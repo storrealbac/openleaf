@@ -51,6 +51,8 @@ export async function newFile(page: Page, path: string): Promise<void> {
   await dialog.getByLabel('File name').fill(path);
   await dialog.getByRole('button', { name: 'Create file' }).click();
   await expect(dialog).toBeHidden();
+  // The new file's editor takes the focus once the dialog has closed.
+  await expect(page.locator(`[data-editor-path="${path}"] .cm-content`)).toBeFocused();
 }
 
 /** Renames a file or folder through its row menu. */

@@ -8,7 +8,6 @@ test('rename and delete a file that is open in the editor', async ({ page }, tes
   const errors = pageErrors(page);
   await createProject(page, 'Rename file');
   await newFile(page, 'notes.tex');
-  await expect(editorOf(page, 'notes.tex')).toBeFocused();
   await page.keyboard.insertText('Before the rename.');
 
   await renamePath(page, fileRow(page, 'notes.tex'), 'notes.tex', 'chapters/notes.tex');

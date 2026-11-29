@@ -18,32 +18,22 @@ const app = arg('--app', 'http://127.0.0.1:5201');
 const browser = await chromium.launch();
 const context = await browser.newContext();
 const page = await context.newPage();
-const cdp = await context.newCDPSession(page);
-await cdp.send('Network.enable');
-await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
-
+// Every request of the page and its workers (the engine downloads from a worker).
+// `sizes()` gives the bytes received: headers plus the encoded (compressed) body.
 const bytesByOrigin = new Map();
-const urls = new Map();
 let total = 0;
-function track(session) {
-  session.on('Network.requestWillBeSent', (e) => urls.set(e.requestId, e.request.url));
-  session.on('Network.loadingFinished', (e) => {
-    const url = urls.get(e.requestId) ?? '';
-    const origin = url.startsWith('http') ? new URL(url).origin : 'other';
-    bytesByOrigin.set(origin, (bytesByOrigin.get(origin) ?? 0) + e.encodedDataLength);
-    total += e.encodedDataLength;
-  });
-}
-track(cdp);
-// Requests made by the engine and PDF.js workers.
-context.on('serviceworker', () => {});
-page.on('worker', async (worker) => {
+let requests = 0;
+context.on('requestfinished', async (request) => {
   try {
-    const session = await context.newCDPSession(worker);
-    await session.send('Network.enable');
-    track(session);
+    const sizes = await request.sizes();
+    const n = sizes.responseBodySize + sizes.responseHeadersSize;
+    const url = request.url();
+    const origin = url.startsWith('http') ? new URL(url).origin : 'other';
+    bytesByOrigin.set(origin, (bytesByOrigin.get(origin) ?? 0) + n);
+    total += n;
+    requests++;
   } catch {
-    // Some workers end before they can be attached.
+    // A request whose response was discarded.
   }
 });
 
@@ -61,19 +51,23 @@ await page.getByRole('button', { name: 'New project' }).first().click();
 await page.getByRole('button', { name: 'Create project' }).click();
 const first = await firstPdf('first visit');
 first.seconds = (performance.now() - t0) / 1000;
+await page.waitForTimeout(500);
 const firstBytes = total;
+const firstRequests = requests;
 const firstByOrigin = new Map(bytesByOrigin);
 
 bytesByOrigin.clear();
 total = 0;
+requests = 0;
 const t1 = performance.now();
 await page.reload();
 const second = await firstPdf('reload');
 second.seconds = (performance.now() - t1) / 1000;
+await page.waitForTimeout(500);
 
 const mb = (n) => (n / 1e6).toFixed(1);
 console.log(JSON.stringify({
-  firstVisit: { seconds: first.seconds.toFixed(1), megabytes: mb(firstBytes), byOrigin: Object.fromEntries([...firstByOrigin].map(([o, b]) => [o, mb(b)])), treeFetches: first.fetches },
-  reload: { seconds: second.seconds.toFixed(1), megabytes: mb(total), treeFetches: second.fetches },
+  firstVisit: { seconds: first.seconds.toFixed(1), megabytes: mb(firstBytes), requests: firstRequests, byOrigin: Object.fromEntries([...firstByOrigin].map(([o, b]) => [o, mb(b)])), treeFetches: first.fetches },
+  reload: { seconds: second.seconds.toFixed(1), megabytes: mb(total), requests, treeFetches: second.fetches },
 }, null, 2));
 await browser.close();

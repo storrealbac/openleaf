@@ -1,9 +1,28 @@
 import { CompilerNetworkError, type CompilerPort, type ToolResult, type ToolRun } from '@core/application';
+import type { EngineKind } from '@core/domain';
+import generatedPrefetch from './default-prefetch.json';
 import type { FromWorker, RunReply, ToWorker, WorkerConfig } from './protocol';
+
+/** Per engine, the tree files to fetch in parallel before its runs; `version` is the asset build it was recorded on. */
+export interface DefaultPrefetch {
+  version: string;
+  engines: Record<EngineKind, string[]>;
+}
+
+/**
+ * The tree files a hello-world document reads on each engine, recorded by
+ * scripts/default-prefetch.gen.ts on the asset build named by `version`. Used
+ * on any build: entries the index lacks are skipped and failed downloads are
+ * ignored, so a stale list costs at most a few wasted requests, never a
+ * compile. The tests fail while `version` differs from the served manifest.
+ */
+export const DEFAULT_PREFETCH: DefaultPrefetch = generatedPrefetch;
 
 export interface BusytexCompilerOptions {
   /** URL of the folder holding manifest.json (see the plan's TeX asset layout). May be on another origin. */
   assetsBaseUrl: string;
+  /** Overrides DEFAULT_PREFETCH's lists (for tests and the generator); `false` turns the default prefetch off. */
+  defaultPrefetch?: Partial<Record<EngineKind, readonly string[]>> | false;
 }
 
 /** The asset manifest, as infra/texlive writes it. All values are URLs relative to the manifest. */
@@ -31,7 +50,11 @@ async function loadManifest(manifestUrl: string): Promise<TexAssetManifest> {
 }
 
 /** Resolves the manifest's relative URLs into what the worker needs. */
-export function workerConfig(manifest: TexAssetManifest, manifestUrl: string): WorkerConfig {
+export function workerConfig(
+  manifest: TexAssetManifest,
+  manifestUrl: string,
+  defaultPrefetch: WorkerConfig['defaultPrefetch'] = DEFAULT_PREFETCH.engines,
+): WorkerConfig {
   const at = (rel: string): string => new URL(rel, manifestUrl).href;
   const engine = at(manifest.engine.dir);
   const biber = at(manifest.biber.dir);
@@ -48,6 +71,7 @@ export function workerConfig(manifest: TexAssetManifest, manifestUrl: string): W
     biberData: new URL('biber.data', biber).href,
     indexUrl: at(manifest.index),
     texmfBase: at(manifest.texmf),
+    defaultPrefetch,
   };
   // Progress totals are the raw sizes of the three large downloads, when the manifest lists them.
   const sizes = manifest.sizes ?? {};
@@ -147,7 +171,8 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
       if (onProgress) e.progress.add(onProgress);
       try {
         const manifest = await loadManifest(manifestUrl);
-        const msg: ToWorker = { type: 'init', config: workerConfig(manifest, manifestUrl) };
+        const defaults = opts.defaultPrefetch === false ? {} : (opts.defaultPrefetch ?? DEFAULT_PREFETCH.engines);
+        const msg: ToWorker = { type: 'init', config: workerConfig(manifest, manifestUrl, defaults) };
         e.worker.postMessage(msg);
       } catch (error) {
         drop(e, error as Error);

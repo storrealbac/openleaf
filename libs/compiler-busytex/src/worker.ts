@@ -104,6 +104,7 @@ const RealXHR = scope.XMLHttpRequest;
 const realFetch = scope.fetch.bind(scope);
 
 let tree: TreeClient | null = null;
+let defaultPrefetch: WorkerConfig['defaultPrefetch'] = {};
 let pipeline: Pipeline | null = null;
 let memHeader: Uint8Array | null = null;
 let currentEngine: TexEngine = 'pdflatex';
@@ -248,6 +249,7 @@ async function init(config: WorkerConfig): Promise<void> {
   });
   failed.catch(() => {});
   tree = new TreeClient({ texmfBase: config.texmfBase, version: config.version }, syncGet);
+  defaultPrefetch = config.defaultPrefetch;
   scope.XMLHttpRequest = LookupXhr;
 
   const treeReady = Promise.all([tree.loadIndex(config.indexUrl), tree.loadPersistent()]);
@@ -354,6 +356,8 @@ async function runTool(req: RunRequest): Promise<RunReply> {
   engineFS = FS;
   t.beginRun();
   currentEngine = ENGINES.has(req.tool) ? (req.tool as TexEngine) : 'pdflatex';
+  // Best effort, and a no-op once this worker holds the files (from memory or the persistent cache).
+  if (ENGINES.has(req.tool)) await t.prefetchOptional(defaultPrefetch[currentEngine] ?? []);
   try {
     await t.prefetch(req.prefetch);
   } catch (e) {

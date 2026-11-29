@@ -18,7 +18,9 @@ const BIB = '@book{knuth, author = {Donald E. Knuth}, title = {The TeXbook}, pub
 let compiler: CompilerPort | null = null;
 function fresh(): CompilerPort {
   compiler?.dispose();
-  compiler = createBusytexCompiler({ assetsBaseUrl: ASSETS });
+  // No default prefetch here: these tests count the requests the run itself makes.
+  // test/default-prefetch.test.ts covers the defaults.
+  compiler = createBusytexCompiler({ assetsBaseUrl: ASSETS, defaultPrefetch: false });
   return compiler;
 }
 

@@ -10,7 +10,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
-    "serve-test-assets": "node scripts/asset-server.mjs"
+    "serve-test-assets": "node scripts/asset-server.mjs",
+    "default-prefetch": "vitest run --config scripts/default-prefetch.config.ts"
   },
   "dependencies": {
     "@core/application": "workspace:*",

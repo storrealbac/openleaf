@@ -138,6 +138,8 @@ export type SyncGet = (url: string) => { status: number; body: ArrayBuffer | nul
 export class TreeClient {
   private index: TexIndex = new Map();
   private readonly files = new Map<string, Uint8Array<ArrayBuffer>>();
+  /** Optional prefetch entries the tree answered with an HTTP error: not asked for again by this worker. */
+  private readonly gone = new Set<string>();
   private run: RunStats = { used: new Set(), networkFetches: 0, failure: null, fresh: new Set() };
   private readonly texmfBase: string;
   private readonly cacheName: string;
@@ -222,6 +224,43 @@ export class TreeClient {
     };
     await Promise.all(Array.from({ length: Math.min(this.concurrency, missing.length) }, lane));
     if (failure) throw failure;
+  }
+
+  /**
+   * Best-effort prefetch, for lists not made from this project (the default
+   * per engine): fetches in parallel what this worker does not hold yet, and
+   * never fails. An entry the index lacks is skipped; one the tree answers with
+   * an HTTP error is not asked for again; a connection failure is left for the
+   * run's own lookups to report. Entries count as read only when a lookup
+   * reads them.
+   */
+  async prefetchOptional(paths: readonly string[]): Promise<void> {
+    const missing = [...new Set(paths)].filter((p) => !this.files.has(p) && !this.gone.has(p) && this.isTreePath(p));
+    let next = 0;
+    let offline = false;
+    const lane = async (): Promise<void> => {
+      while (next < missing.length && !offline) {
+        const path = missing[next++] as string;
+        let res: Response;
+        try {
+          res = await fetch(this.urlOf(path));
+        } catch {
+          offline = true;
+          return;
+        }
+        if (!res.ok) {
+          this.gone.add(path);
+          continue;
+        }
+        try {
+          this.files.set(path, new Uint8Array(await res.arrayBuffer()));
+          this.run.fresh.add(path);
+        } catch {
+          offline = true;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(this.concurrency, missing.length) }, lane));
   }
 
   /** A prefetch entry must name a file of this tree; anything else is ignored. */

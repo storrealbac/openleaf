@@ -4,7 +4,7 @@
   "minPages": 6,
   "mustContain": ["The Name of the Title Is Hope", "Ben Trovato", "ACM Reference Format"],
   "intermittentFailure": {
-    "reason": "Engine runs out of memory on most runs (3 of 15 passed on 2026-11-29, in Chromium and Firefox alike). LuaLaTeX with \\DocumentMetadata tagging and luamml: a passing run allocates 1,977,958 words of token memory; a failing run stops with '! TeX capacity exceeded, sorry [token memory size=1648299]' (LuaTeX could not grow its token array) or its log ends mid-page ('[1.1{...pdftex.map') with no error and no memory summary (the engine aborted). Points at the wasm heap of the reused engine instance, not at the document.",
+    "reason": "Engine runs out of memory on most runs (3 of 15 passed on 2026-11-29, in Chromium and Firefox alike). LuaLaTeX with \\DocumentMetadata tagging and luamml: a passing run allocates 1,977,958 words of token memory; a failing run stops with '! TeX capacity exceeded, sorry [token memory size=1648299]' (LuaTeX could not grow its token array) or its log ends mid-page ('[1.1{...pdftex.map') with no error and no memory summary (the engine aborted). The same document compiled on the same page sometimes passes, so the limit is the engine's memory, not the document; the cause inside the engine (heap growth, or state left by earlier runs in the same instance) is not yet isolated.",
     "logMatches": ["TeX capacity exceeded, sorry \\[token memory size=", "^(?![\\s\\S]*Here is how much of)"]
   }
 }

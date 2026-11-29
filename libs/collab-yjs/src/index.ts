@@ -1,17 +1,21 @@
+import type * as Y from 'yjs';
 import type { ProjectDocument, ProjectDocumentPort } from '@core/application';
-import type { Extension } from '@codemirror/state';
+import { YjsDocuments, YjsProjectDocument } from './document';
 
-/** ProjectDocumentPort on one Y.Doc per project. Task 8 implements it. */
+export { editorBinding } from './binding';
+
+/** ProjectDocumentPort on one Y.Doc per project. */
 export function createYjsDocuments(): ProjectDocumentPort {
-  throw new Error('not implemented');
+  return new YjsDocuments();
 }
 
 /**
- * CodeMirror binding (y-codemirror.next) for one text file of a document made by
- * createYjsDocuments(). Throws when the document came from another adapter.
+ * The Y.Doc behind a document made by createYjsDocuments(), for a sync transport
+ * (later milestones) to apply and broadcast updates. Throws for any other document.
  */
-export function editorBinding(document: ProjectDocument, path: string): Extension {
-  void document;
-  void path;
-  throw new Error('not implemented');
+export function yDocOf(document: ProjectDocument): Y.Doc {
+  if (!(document instanceof YjsProjectDocument)) {
+    throw new Error('yDocOf: this document was not created by @lib/collab-yjs createYjsDocuments()');
+  }
+  return document.ydoc;
 }

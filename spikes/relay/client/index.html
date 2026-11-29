@@ -36,15 +36,42 @@
         const doc = new Y.Doc();
         const text = doc.getText("t");
         const awareness = new awarenessProtocol.Awareness(doc);
-        const provider = new RelayProvider({
+        const relayList = p.get("relays").split(",");
+        const opts = (relays) => ({
           doc,
           awareness,
           roomId: p.get("room"),
           keys,
-          relays: p.get("relays").split(","),
+          relays,
           batchMs: Number(p.get("batch") ?? 0),
           heartbeatMs: Number(p.get("hb") ?? 0),
         });
+        // mode=failover (default): one socket, move down the relay list when it fails.
+        // mode=all: one socket per relay at once; local changes go to every relay, nothing is
+        // re-forwarded, so a peer that can reach only one relay still meets everyone.
+        let provider;
+        if (p.get("mode") === "all") {
+          const providers = relayList.map((r) => new RelayProvider(opts([r])));
+          provider = {
+            providers,
+            get connected() {
+              return providers.some((x) => x.connected);
+            },
+            get relayIndex() {
+              return providers.map((x) => (x.connected ? 1 : 0)).join("");
+            },
+            get stats() {
+              const s = { ...providers[0].stats };
+              for (const k of ["framesSent", "bytesSent", "framesRecv", "bytesRecv", "pingsSent", "heartbeatTimeouts"])
+                s[k] = providers.reduce((n, x) => n + x.stats[k], 0);
+              s.connections = providers.flatMap((x) => x.stats.connections);
+              return s;
+            },
+            get captured() {
+              return providers.flatMap((x) => x.captured);
+            },
+          };
+        } else provider = new RelayProvider(opts(relayList));
         const letter = p.get("letter") ?? "x";
         let cursor = null; // relative position of this client's caret
         let typer = null;

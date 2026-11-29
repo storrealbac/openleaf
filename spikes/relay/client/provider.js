@@ -155,7 +155,8 @@ export class RelayProvider {
     this.captured = []; // last raw frames received, for the tamper test
 
     this._onUpdate = (update, origin) => {
-      if (origin === this) return;
+      // Never re-send what arrived from any relay (several providers may share one doc).
+      if (origin === this || origin instanceof RelayProvider) return;
       this.pendingUpdates.push(update);
       this.pendingTimes.push(now());
       this._schedule();

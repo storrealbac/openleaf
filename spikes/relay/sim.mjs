@@ -14,7 +14,8 @@ import { chromium, firefox } from "playwright";
 import WebSocket from "ws";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-const WORKER = "ws://127.0.0.1:8787";
+// WORKER_URL=wss://relay-spike.<subdomain>.workers.dev points the runs at a deployed Worker.
+const WORKER = process.env.WORKER_URL ?? "ws://127.0.0.1:8787";
 const NODE = "ws://127.0.0.1:8788";
 const PAGE = "http://127.0.0.1:5183/index.html";
 const args = Object.fromEntries(
@@ -69,6 +70,7 @@ async function httpStatus(url) {
 
 let workerChild = null;
 async function startWorker() {
+  if (process.env.WORKER_URL) return;
   workerChild = spawn("pnpm", ["exec", "wrangler", "dev", "--config", "worker/wrangler.jsonc", "--port", "8787", "--ip", "127.0.0.1"], {
     cwd: DIR,
     detached: true,
@@ -107,7 +109,7 @@ async function makeRoom(name, n) {
 
 const LETTERS = "abcdefghijklmnopqrstuvwxy";
 
-async function openClient(browser, room, i, { relays = [WORKER, NODE], batch = 0, identity, allow, key, hb = 0 } = {}) {
+async function openClient(browser, room, i, { relays = [WORKER, NODE], batch = 0, identity, allow, key, hb = 0, mode = "failover" } = {}) {
   const id = identity ?? room.ids[i];
   const frag = new URLSearchParams({
     room: room.room,
@@ -119,6 +121,7 @@ async function openClient(browser, room, i, { relays = [WORKER, NODE], batch = 0
     batch: String(batch),
     letter: LETTERS[i % LETTERS.length],
     hb: String(hb),
+    mode,
   });
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
@@ -195,6 +198,7 @@ async function typeAndMeasure(rooms, durationS) {
         sendTimes: sends,
         dropped: a.dropped,
         maxFrameBytes: a.maxFrameBytes,
+        connections: a.connections.map((c) => `${c.relay === NODE ? "node" : "worker"}:${c.openedAt ? "open" : "fail"}${c.code ? ":" + c.code : ""}`),
       };
     });
     const all = perClient.flatMap((c) => c.sendTimes).sort((a, b) => a - b);
@@ -213,6 +217,7 @@ async function typeAndMeasure(rooms, durationS) {
       roomGapMs: { p50: round(pct(gaps, 50)), p90: round(pct(gaps, 90)), p99: round(pct(gaps, 99)), max: round(pct(gaps, 100)), over10s: gaps.filter((g) => g > 10000).length },
       dropped: perClient.map((c) => c.dropped),
       maxFrameBytes: Math.max(...perClient.map((c) => c.maxFrameBytes)),
+      connections: perClient.map((c) => c.connections),
       ...(args.dump ? { latRaw: perClient.map((c) => c.latencies.map((x) => round(x))) } : {}),
     });
   }
@@ -405,12 +410,13 @@ async function reconvergeAfter(clients, snaps, timeoutMs = 30000) {
 }
 
 const HB = Number(args.hb ?? 3000);
+const MODE = args.mode ?? "failover";
 async function failover(kind) {
   if (!workerChild) await startWorker();
   const browser = await chromium.launch();
   const room = await makeRoom(`fo-${kind}`, 6);
   const clients = [];
-  for (let i = 0; i < 5; i++) clients.push(await openClient(browser, room, i, { batch: 100, hb: HB }));
+  for (let i = 0; i < 5; i++) clients.push(await openClient(browser, room, i, { batch: 100, hb: HB, mode: MODE }));
   await sleep(2000);
   await Promise.all(clients.map((c) => ev(c, () => window.spike.startTyping(5))));
   await sleep(15000);
@@ -426,7 +432,7 @@ async function failover(kind) {
   const reconvergeMs = rc == null ? null : Date.now() - tFail; // measured from the moment of failure
   // A brand-new client joins while the primary is down / over cap.
   const tLate = Date.now();
-  const late = await openClient(browser, room, 5, { batch: 100, hb: HB });
+  const late = await openClient(browser, room, 5, { batch: 100, hb: HB, mode: MODE });
   const lateConnectMs = Date.now() - tLate; // page load + failed primary attempt + secondary open
   await ev(late, () => window.spike.startTyping(5));
   const lateSnaps = await Promise.all(clients.map((c) => ev(c, () => window.spike.svMap())));
@@ -438,6 +444,7 @@ async function failover(kind) {
   const stats = await Promise.all(all.map((c) => ev(c, () => window.spike.stats())));
   const res = {
     kind,
+    mode: MODE,
     reconvergeMs,
     lateJoinerConnectMs: lateConnectMs,
     lateJoinerCatchUpAfterConnectMs: lateCatchUpMs,
@@ -465,7 +472,7 @@ async function failover(kind) {
     process.kill(-workerChild.pid, "SIGCONT");
     await stopWorker();
   } else if (kind !== "stop") await fetch(`http://127.0.0.1:8787/__debug/overcap?on=0`).catch(() => {});
-  writeResult(`failover-${kind}`, res);
+  writeResult(`failover-${kind}${MODE === "all" ? "-all" : ""}`, res);
   return res;
 }
 
@@ -507,6 +514,64 @@ async function hibernation() {
   a.close();
   b.close();
   writeResult("hibernation", res);
+}
+
+// ---------- cost projection (no servers needed) ----------
+// Rules (Cloudflare docs, 2026-11-29): free plan 100,000 DO requests/day and 13,000 GB-s/day;
+// incoming WebSocket messages billed 20:1; a request is needed to create each WebSocket;
+// duration is wall clock x 128 MB while active or idle-but-not-hibernatable; idle hibernatable
+// objects are not billed. Hibernation happens after ~10 s idle.
+function project() {
+  const m = JSON.parse(fs.readFileSync(path.join(DIR, "results/matrix.json"), "utf8"));
+  const h = JSON.parse(fs.readFileSync(path.join(DIR, "results/handler.json"), "utf8"));
+  const usPerMsg = Math.max(...h.map((x) => x.handlerUsPerMessage)); // measured on Node, 5-peer fan-out
+  const GB = 0.128; // Cloudflare's own examples use 128 MB / 1 GB = 0.128
+  const typists = 5;
+  const connectsPerHour = typists; // assume each typist opens one socket per room-hour
+  const rows = [];
+  for (const w of [...new Set(m.results.map((r) => r.batchMs))].sort((a, b) => a - b)) {
+    const runs = m.results.filter((r) => r.size === typists && r.batchMs === w);
+    const two = m.results.filter((r) => r.size === 2 && r.batchMs === w);
+    const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
+    const msgsPerHour = mean(runs.map((r) => r.roomIncomingPerMin)) * 60;
+    const requests = msgsPerHour / 20 + connectsPerHour;
+    const awakeUpper = Math.max(...runs.map((r) => r.roomGapMs.max)) < 10000 ? 3600 : null; // never idle 10 s
+    const gbsUpper = awakeUpper * GB;
+    const activeLowerS = (msgsPerHour * usPerMsg) / 1e6;
+    const gbsLower = activeLowerS * GB;
+    const gbsPessimistic = (msgsPerHour * 1e-3) * GB; // 1 ms billed per message
+    const byReq = 100000 / requests;
+    rows.push({
+      batchMs: w,
+      runs5: runs.length,
+      allConverged: [...runs, ...two].every((r) => r.converged.ok),
+      latencyP50_5: round(mean(runs.map((r) => r.latencyMs.p50))),
+      latencyP95_5: round(mean(runs.map((r) => r.latencyMs.p95))),
+      framesPerClientPerMin_2: round(mean(two.map((r) => r.framesPerClientPerMin))),
+      bytesPerClientPerMin_2: round(mean(two.map((r) => r.bytesPerClientPerMin)), 0),
+      framesPerClientPerMin_5: round(mean(runs.map((r) => r.framesPerClientPerMin))),
+      bytesPerClientPerMin_5: round(mean(runs.map((r) => r.bytesPerClientPerMin)), 0),
+      roomGapMaxMs_5: Math.max(...runs.map((r) => r.roomGapMs.max)),
+      roomGapP50Ms_5: round(mean(runs.map((r) => r.roomGapMs.p50))),
+      msgsPerRoomHour: round(msgsPerHour, 0),
+      requestsPerRoomHour: round(requests, 0),
+      gbsPerRoomHour_upper: round(gbsUpper),
+      gbsPerRoomHour_lowerMeasuredProxy: round(gbsLower, 2),
+      gbsPerRoomHour_1msPerMsg: round(gbsPessimistic, 1),
+      roomHoursPerDay_byRequests: round(byReq),
+      roomHoursPerDay_byDurationUpper: round(13000 / gbsUpper),
+      roomHoursPerDay_byDurationLower: round(13000 / gbsLower),
+      roomHoursPerDay_byDuration1ms: round(13000 / gbsPessimistic),
+    });
+  }
+  const latency0 = rows.find((r) => r.batchMs === 0)?.latencyP50_5 ?? 0;
+  for (const r of rows) r.addedLatencyP50_5 = round(r.latencyP50_5 - latency0);
+  writeResult("projection", { usPerMsgUsed: usPerMsg, rows });
+  console.table(rows.map((r) => ({ w: r.batchMs, msgsH: r.msgsPerRoomHour, reqH: r.requestsPerRoomHour, addLat: r.addedLatencyP50_5, p95: r.latencyP95_5, rhReq: r.roomHoursPerDay_byRequests, rhDurUp: r.roomHoursPerDay_byDurationUpper, rhDur1ms: r.roomHoursPerDay_byDuration1ms })));
+}
+if (scenario === "project") {
+  project();
+  process.exit(0);
 }
 
 // ---------- main ----------

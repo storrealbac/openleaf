@@ -1,0 +1,171 @@
+{
+  "kind": "429-partial",
+  "mode": "all",
+  "reconvergeMs": 120,
+  "lateJoinerConnectMs": 82,
+  "lateJoinerCatchUpAfterConnectMs": 103,
+  "finalConverged": {
+    "ok": true,
+    "ms": 6,
+    "length": 530,
+    "typed": [
+      101,
+      101,
+      101,
+      101,
+      101,
+      25
+    ],
+    "counts": [
+      101,
+      101,
+      101,
+      101,
+      101,
+      25
+    ]
+  },
+  "relayIndexPerClient": [
+    "11",
+    "11",
+    "11",
+    "11",
+    "11",
+    "01"
+  ],
+  "firstOpenOnSecondaryMs": [
+    -17298,
+    -17229,
+    -17166,
+    -17096,
+    -17031,
+    172
+  ],
+  "connections": [
+    [
+      {
+        "relay": "worker",
+        "openedMs": -17289,
+        "endedMs": null
+      },
+      {
+        "relay": "node",
+        "openedMs": -17298,
+        "endedMs": null
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "openedMs": -17226,
+        "endedMs": null
+      },
+      {
+        "relay": "node",
+        "openedMs": -17229,
+        "endedMs": null
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "openedMs": -17157,
+        "endedMs": null
+      },
+      {
+        "relay": "node",
+        "openedMs": -17166,
+        "endedMs": null
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "openedMs": -17085,
+        "endedMs": null
+      },
+      {
+        "relay": "node",
+        "openedMs": -17096,
+        "endedMs": null
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "openedMs": -17028,
+        "endedMs": null
+      },
+      {
+        "relay": "node",
+        "openedMs": -17031,
+        "endedMs": null
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "code": 1006,
+        "openedMs": null,
+        "endedMs": 175
+      },
+      {
+        "relay": "worker",
+        "code": 1006,
+        "openedMs": null,
+        "endedMs": 228
+      },
+      {
+        "relay": "worker",
+        "code": 1006,
+        "openedMs": null,
+        "endedMs": 432
+      },
+      {
+        "relay": "worker",
+        "code": 1006,
+        "openedMs": null,
+        "endedMs": 837
+      },
+      {
+        "relay": "worker",
+        "code": 1006,
+        "openedMs": null,
+        "endedMs": 1642
+      },
+      {
+        "relay": "worker",
+        "code": 1006,
+        "openedMs": null,
+        "endedMs": 3246
+      },
+      {
+        "relay": "worker",
+        "code": 1006,
+        "openedMs": null,
+        "endedMs": 5250
+      },
+      {
+        "relay": "node",
+        "openedMs": 172,
+        "endedMs": null
+      }
+    ]
+  ],
+  "heartbeatTimeouts": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "pingsSent": [
+    14,
+    14,
+    14,
+    14,
+    14,
+    1
+  ]
+}

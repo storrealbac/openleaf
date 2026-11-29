@@ -1,12 +1,210 @@
-import type { CompilerPort } from '@core/application';
+import { CompilerNetworkError, type CompilerPort, type ToolResult, type ToolRun } from '@core/application';
+import type { FromWorker, RunReply, ToWorker, WorkerConfig } from './protocol';
 
 export interface BusytexCompilerOptions {
-  /** URL of the folder holding manifest.json (see the plan's TeX asset layout). */
+  /** URL of the folder holding manifest.json (see the plan's TeX asset layout). May be on another origin. */
   assetsBaseUrl: string;
 }
 
-/** CompilerPort on the BusyTeX WebAssembly engine, in a worker. Task 3 implements it. */
+/** The asset manifest, as infra/texlive writes it. All values are URLs relative to the manifest. */
+export interface TexAssetManifest {
+  version: string;
+  engine: { dir: string };
+  core: { data: string; loader: string };
+  biber: { dir: string };
+  index: string;
+  texmf: string;
+  sizes?: Record<string, { raw: number; br?: number | null }>;
+}
+
+type Progress = { loadedBytes: number; totalBytes: number | null };
+
+async function loadManifest(manifestUrl: string): Promise<TexAssetManifest> {
+  let res: Response;
+  try {
+    res = await fetch(manifestUrl, { cache: 'no-cache' });
+  } catch (e) {
+    throw new CompilerNetworkError(`could not download ${manifestUrl}: ${String(e)}`);
+  }
+  if (!res.ok) throw new CompilerNetworkError(`could not download ${manifestUrl}: HTTP ${res.status}`);
+  return (await res.json()) as TexAssetManifest;
+}
+
+/** Resolves the manifest's relative URLs into what the worker needs. */
+export function workerConfig(manifest: TexAssetManifest, manifestUrl: string): WorkerConfig {
+  const at = (rel: string): string => new URL(rel, manifestUrl).href;
+  const engine = at(manifest.engine.dir);
+  const biber = at(manifest.biber.dir);
+  const config: Omit<WorkerConfig, 'progressTotals'> = {
+    version: manifest.version,
+    busytexJs: new URL('busytex.js', engine).href,
+    busytexWasm: new URL('busytex.wasm', engine).href,
+    pipelineJs: new URL('busytex_pipeline.js', engine).href,
+    biberLoaderJs: new URL('busytex_biber.js', engine).href,
+    coreLoader: at(manifest.core.loader),
+    coreData: at(manifest.core.data),
+    biberJs: new URL('biber.js', biber).href,
+    biberWasm: new URL('biber.wasm', biber).href,
+    biberData: new URL('biber.data', biber).href,
+    indexUrl: at(manifest.index),
+    texmfBase: at(manifest.texmf),
+  };
+  // Progress totals are the raw sizes of the three large downloads, when the manifest lists them.
+  const sizes = manifest.sizes ?? {};
+  const bySize = new Map(Object.entries(sizes).map(([rel, s]) => [at(rel), s.raw]));
+  const tracked = [config.busytexWasm, config.coreData, config.indexUrl];
+  const progressTotals = tracked.every((u) => bySize.has(u))
+    ? Object.fromEntries(tracked.map((u) => [u, bySize.get(u) ?? 0]))
+    : null;
+  return { ...config, progressTotals };
+}
+
+interface Engine {
+  worker: Worker;
+  ready: Promise<void>;
+  progress: Set<(p: Progress) => void>;
+  pending: Map<number, { resolve: (r: RunReply) => void; reject: (e: Error) => void }>;
+  failReady: (e: Error) => void;
+}
+
+/**
+ * CompilerPort on TeXlyre's BusyTeX WebAssembly build, in a worker. One tool run
+ * per `run()`: the caller owns the passes. TeX Live files come from the static
+ * tree named by the manifest, through its filename index, and persist in the
+ * Cache API under the manifest version.
+ *
+ * `fetchedTexFiles` lists every tree file the run read (fetched now, prefetched,
+ * or from the persistent cache), as paths relative to the tree root, so a
+ * project's saved prefetch list is complete on a new device. `treeFetches`
+ * counts only the one-at-a-time downloads the engine made during the run.
+ */
 export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPort {
-  void opts;
-  throw new Error('not implemented');
+  const manifestUrl = new URL('manifest.json', new URL(opts.assetsBaseUrl, globalThis.location?.href)).href;
+  let engine: Engine | null = null;
+  let disposed = false;
+  let nextId = 1;
+  let chain: Promise<unknown> = Promise.resolve();
+
+  const drop = (e: Engine, reason: Error): void => {
+    e.worker.terminate();
+    e.failReady(reason);
+    for (const p of e.pending.values()) p.reject(reason);
+    e.pending.clear();
+    if (engine === e) engine = null;
+  };
+
+  const start = (): Engine => {
+    const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'busytex' });
+    const progress = new Set<(p: Progress) => void>();
+    const pending: Engine['pending'] = new Map();
+    let resolveReady: () => void = () => {};
+    let rejectReady: (e: Error) => void = () => {};
+    const ready = new Promise<void>((resolve, reject) => {
+      resolveReady = resolve;
+      rejectReady = reject;
+    });
+    const e: Engine = { worker, ready, progress, pending, failReady: (error) => rejectReady(error) };
+    worker.onmessage = (event: MessageEvent<FromWorker>) => {
+      const msg = event.data;
+      switch (msg.type) {
+        case 'progress':
+          for (const fn of progress) fn({ loadedBytes: msg.loadedBytes, totalBytes: msg.totalBytes });
+          break;
+        case 'ready':
+          resolveReady();
+          break;
+        case 'init-failed': {
+          const error = msg.kind === 'network' ? new CompilerNetworkError(msg.message) : new Error(msg.message);
+          drop(e, error);
+          break;
+        }
+        case 'result':
+          pending.get(msg.id)?.resolve(msg.reply);
+          pending.delete(msg.id);
+          break;
+        case 'run-failed': {
+          const error = msg.kind === 'network' ? new CompilerNetworkError(msg.message) : new Error(msg.message);
+          pending.get(msg.id)?.reject(error);
+          pending.delete(msg.id);
+          if (msg.broken) drop(e, error);
+          break;
+        }
+      }
+    };
+    worker.onerror = (event: ErrorEvent) => {
+      drop(e, new Error(`engine worker failed: ${event.message}`));
+    };
+    ready.catch(() => {});
+    return e;
+  };
+
+  const ensure = async (onProgress?: (p: Progress) => void): Promise<Engine> => {
+    if (disposed) throw new Error('compiler disposed');
+    if (!engine) {
+      const e = start();
+      engine = e;
+      if (onProgress) e.progress.add(onProgress);
+      try {
+        const manifest = await loadManifest(manifestUrl);
+        const msg: ToWorker = { type: 'init', config: workerConfig(manifest, manifestUrl) };
+        e.worker.postMessage(msg);
+      } catch (error) {
+        drop(e, error as Error);
+        throw error;
+      }
+      try {
+        await e.ready;
+      } finally {
+        if (onProgress) e.progress.delete(onProgress);
+      }
+      return e;
+    }
+    const e = engine;
+    if (onProgress) e.progress.add(onProgress);
+    try {
+      await e.ready;
+    } finally {
+      if (onProgress) e.progress.delete(onProgress);
+    }
+    return e;
+  };
+
+  const runOnce = async (req: ToolRun): Promise<ToolResult> => {
+    const e = await ensure();
+    const t0 = performance.now();
+    const id = nextId++;
+    const reply = await new Promise<RunReply>((resolve, reject) => {
+      e.pending.set(id, { resolve, reject });
+      const msg: ToWorker = {
+        type: 'run',
+        id,
+        req: { tool: req.tool, mainFile: req.mainFile, files: [...req.files], prefetch: [...(req.prefetch ?? [])] },
+      };
+      e.worker.postMessage(msg);
+    });
+    return {
+      exitCode: reply.exitCode,
+      log: reply.log,
+      outputs: new Map(reply.outputs),
+      fetchedTexFiles: reply.fetchedTexFiles,
+      treeFetches: reply.treeFetches,
+      ms: performance.now() - t0,
+    };
+  };
+
+  return {
+    async warmUp(onProgress) {
+      await ensure(onProgress);
+    },
+    run(req) {
+      // One run at a time: the engine has one file system and one heap.
+      const result = chain.then(() => runOnce(req));
+      chain = result.catch(() => {});
+      return result;
+    },
+    dispose() {
+      disposed = true;
+      if (engine) drop(engine, new Error('compiler disposed'));
+    },
+  };
 }

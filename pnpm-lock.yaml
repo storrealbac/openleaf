@@ -206,6 +206,12 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
+  infra/texlive:
+    devDependencies:
+      playwright:
+        specifier: 1.65.1
+        version: 1.65.1
+
   libs/archive-zip:
     dependencies:
       '@core/application':

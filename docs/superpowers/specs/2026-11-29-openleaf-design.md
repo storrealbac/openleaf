@@ -1,6 +1,6 @@
 # OpenLeaf: design and roadmap
 
-Status: approved 2026-11-29. "OpenLeaf" is a working name (see "Steps only you can do").
+Status: approved 2026-11-29. Updated the same day with the M0 spike results (see "M0 results"). "OpenLeaf" is a working name (see "Steps only you can do").
 
 ## Context
 
@@ -160,29 +160,34 @@ Ports live in `packages/application/ports`. Each has one adapter at first, excep
 
 - One warm worker keeps the engine loaded and mirrors project files into its virtual file system. Only changed files are rewritten between compiles.
 - Trigger: debounce after the last local or remote edit. If a compile is running, mark dirty and rerun when it ends.
-- A latexmk-style loop in JS: run the engine, run BibTeX/Biber/makeindex only when their inputs changed, rerun until the aux files are stable. Aux files persist between compiles, so a normal edit is one pass.
-- Package and font files: looked up through a static filename index, fetched from our R2 tree, cached in the browser across sessions. Missing-file lookups are cached too.
+- A latexmk-style loop in JS, owned by the app and not by the engine wrapper: run the engine, run BibTeX/Biber/makeindex only when their inputs changed, rerun until the aux files are stable. The loop reads the aux files back after each compile and passes them in again, so a normal edit is one pass. Measured: one pass takes 0.33 s for a 10-page article where the wrapper's default three passes take 1.2 s.
+- Biber runs only when the `.bcf` file changed. One run costs 2.5 to 6 s.
+- Package and font files: looked up through a static filename index (535 KB gzipped), fetched from our R2 tree. A lookup for a file that does not exist is answered from the index with no network request. Fetched files persist in the browser across sessions (Cache API or OPFS) and are registered with the engine again on load.
+- Prefetch: the engine fetches one file at a time, so each project saves the list of TeX files it used, and the app fetches that list in parallel when the project opens. Measured at 50 ms network delay: 4.9 s down to 1.3 s.
+- First visit: the engine is 10 MB compressed, but TeXlyre's `recommended` data bundle is 146 MB compressed. M1 builds a small core bundle (format files and configuration) and takes everything else from the static tree.
 - Output: PDF to the viewer (keep scroll position, re-render changed pages only), log parsed into editor annotations, SyncTeX for jump between source and PDF.
-- Speed work later: preamble format caching keyed by preamble hash, package prefetch for common classes, our own engine build.
+- Speed work later: preamble format caching keyed by preamble hash, our own engine build.
 
 ### Storage in Google Drive
 
 - A project is one zip-based file in the user's Drive: sources in normal Overleaf layout, plus a metadata folder holding the manifest (main file, engine, room id, room key, editors' public keys, format version) and the Yjs document.
 - Every edit lands in IndexedDB first. Drive sync is a background queue, so an expired Google token never loses work.
-- Save: check Drive's `headRevisionId` against the last one seen. If it moved, download, merge the Yjs states, save again. Drive v3 has no conditional write, so this check is ours.
+- Save: check Drive's `headRevisionId` against the last one seen. If it moved, download, merge the Yjs states, save again. Drive v3 has no conditional write, so this check is ours. Files over 5 MB use the resumable upload method, which Drive requires above that size.
 - History lives in the Yjs document: garbage collection off, automatic snapshots during editing, named versions as labeled snapshots, authors from the signed updates. Binary files record add, remove and replace; old binary contents are kept only for named versions. Drive revisions stay as a coarse backup only.
 - Open risks, measured in M2: figure-heavy projects make every save re-upload the whole file (fallback: split text and assets into two files), and the Yjs document grows with history (fallback: squash history older than a chosen age).
 
 ### Collaboration
 
 - Share: the owner adds people with Drive sharing (`permissions.create`) and sends the project link, which carries the Drive file id.
-- Join: the collaborator opens the link, signs in, approves that one file in Google Picker once, then the app loads the project and reads the room id and key from it.
-- Live sync: Yjs updates and cursors, AES-GCM encrypted with the room key, broadcast by the relay. Peers sync with each other through it; the relay never merges or stores.
-- Edit rights: each editor's browser creates a signing key pair and writes the public key into the project file in Drive. Peers drop any update whose signature does not match a listed key, and learn new keys only by re-reading the file from Drive. Viewers see live changes but cannot make any.
+- Join: the collaborator opens the link and signs in. Google Picker opens showing only that file (Picker can filter by file id but cannot pre-select), the collaborator clicks it and then Select, once. The app then loads the project and reads the room id and key from it.
+- Live sync: Yjs updates and cursors, AES-GCM encrypted with the room key, broadcast by the relay. Peers sync with each other through it; the relay never merges or stores. Sends are batched over a 200 to 250 ms window (or an adaptive one); shorter windows do not reduce message count at normal typing speed. Updates over 256 KiB are split into chunks, each signed.
+- Late join: only one peer answers a newcomer's sync request, the elected Drive saver. With every peer answering, a 1 MB document cost the joiner 3.1 MB.
+- Edit rights: each editor's browser creates a signing key pair and writes the public key into the project file in Drive. Peers drop any content update whose signature does not match a listed key, and learn new keys only by re-reading the file from Drive. Sync requests and cursor positions are accepted from anyone holding the room key, so viewers see live changes but cannot make any.
 - Saving to Drive: one elected editor (lowest client id with a valid token) writes on debounce. Others stand by and take over if it leaves.
 - Removing a collaborator: remove in Drive, delete their public key, rotate the room key.
 - Relay protection: Cloudflare Turnstile on join, caps per IP, peers per room, message size and rate.
-- Relay failover: the client holds a list of relay URLs (Cloudflare, then home server). If none answers, the app drops to solo editing with Drive saves and says so.
+- Relay redundancy: the client keeps one socket per relay (Cloudflare and the home server) and sends local changes to all of them. Plain failover splits the room when the Worker refuses new connections but keeps old ones, which is what running out of the free request quota looks like. If no relay answers, the app drops to solo editing with Drive saves and says so.
+- Heartbeat: a client that has heard nothing for a while pings the relay, which answers without waking the Durable Object. A frozen relay is otherwise never detected. Measured: 0.11 s to recover from a dead relay, 5 s from a frozen one.
 
 ### Import and export
 
@@ -212,7 +217,7 @@ You asked for web research on this. Results (versions as of 2026-11-29):
 | UI components | shadcn/ui on Tailwind CSS, kept in `libs/ui` | Your call. Its Resizable, Command, Dialog, Context Menu and Sidebar components cover the panes, command palette, menus and file-tree shell | Components are copied into the repo, so updates are manual |
 | View state (my call) | Zustand | Small, works outside React for worker messages | None significant |
 | App hosting | Cloudflare Workers static assets | Free asset requests, header control, rewrites unknown paths to the editor's fallback page | 25 MiB per-file cap, so the 31 MB engine cannot live here |
-| Engine + TeX files | Cloudflare R2 behind a custom domain | Takes large files, free egress, CDN cache | 10 GB free storage. `r2.dev` URLs are rate-limited and uncached, so a domain is required |
+| Engine + TeX files | Cloudflare R2 behind a custom domain, as a pre-extracted TeX Live tree (3.29 GB, 155,957 files) plus a filename index. No lookup server | Takes large files, free egress, CDN cache, fits the 10 GB free storage | `r2.dev` URLs are rate-limited and uncached, so a domain is required. A Cache Rule must mark the hostname cacheable, because Cloudflare does not cache `.sty`, `.tex` or `.tfm` files by default |
 | GitHub Pages | Not used for the app | 100 GB/month soft bandwidth cap, no header control | Still fine for a docs site |
 
 BusyTeX's build flags show no threads, so it should not need cross-origin isolation headers. That is a reading of the Makefile; spike 1 confirms it or not.
@@ -229,14 +234,26 @@ BusyTeX's build flags show no threads, so it should not need cross-origin isolat
 | 6 | Google brand verification takes time and needs a domain and privacy policy | Start it at the beginning of M2 |
 | 7 | Phones may not have the memory for a 31 MB engine plus bundles | Desktop-first. Decide mobile scope after spike 1 |
 
+### M0 results
+
+Measured on 2026-11-29. Details, method and the full list of design changes are in `spikes/SUMMARY.md` and `spikes/<name>/RESULT.md` on branch `m0-spikes`.
+
+| Risk | Verdict | Result |
+|---|---|---|
+| 1. Compile speed | GO | Recompile after a one-character edit: 0.33 s (10-page article) and 0.74 s (62-page thesis with Biber) on pdfLaTeX, 1.6 s on LuaLaTeX, 1.2 s for a CJK page on XeLaTeX. Cold first PDF 3.6 to 6.2 s on pdfLaTeX. At 4x slower CPU: 1.4 s and 3.0 s. Works in Firefox, needs no cross-origin isolation headers |
+| 2. Drive sharing | Waiting on the two-account run | Harness and checklist ready in `spikes/drive-share/` |
+| 3. Relay | GO, with the changes now in "Collaboration" | Every run converged. A 200 ms send window projects to 2,305 billable requests per 5-typist room-hour, an estimated 28 to 43 fully active room-hours per day on the free plan. Real billing is unmeasured until a deployed run |
+| 4. TeX Live hosting | GO | The engine compiles from a plain static tree plus a client-side index. Tree 3.29 GB, R2 cost $0 per month. Latency on real R2 is unmeasured until the bucket and domain exist |
+| 7. Phones | Decided | Each tab uses 0.9 to 1.4 GB of extra memory. Desktop first; phones will not compile |
+
 ## Milestones
 
 Estimates are rough and assume serial work. Parallel agents shorten the build time; your own steps (accounts, domain, Google's review) then set the pace.
 
 | # | Milestone | What works at the end | Estimate |
 |---|---|---|---|
-| M0 | Risk spikes (throwaway code in `spikes/`) | Numbers for risks 1 to 4, go/no-go on each | 3 to 4 days |
-| M1 | Local editor | No sign-in: edit, auto-compile on all three engines with BibTeX and Biber, PDF, error annotations, file tree, zip import/export, UI in English, Spanish, German and French, projects saved in the browser. `pnpm selftest` green including the template corpus, `/selftest` page live. Deployed publicly | 1 to 2 weeks |
+| M0 | Risk spikes (throwaway code in `spikes/`) | Numbers for risks 1 to 4, go/no-go on each. Done 2026-11-29 except the Drive two-account run | 3 to 4 days |
+| M1 | Local editor | No sign-in: edit, auto-compile on all three engines with BibTeX and Biber, PDF, error annotations, file tree, zip import/export, UI in English, Spanish, German and French, projects saved in the browser. Small core bundle with the rest of TeX Live fetched from the static tree, per-project prefetch. `pnpm selftest` green including the template corpus, `/selftest` page live. Deployed publicly | 1 to 2 weeks |
 | M2 | Google Drive | Sign in, project list, open/save project file, autosave, conflict merge, history recorded in the file | 1 to 2 weeks, plus Google's review time |
 | M3 | Live collaboration | Share, join, live cursors and typing, encrypted relay, signed updates, single-writer saves, offline merge, relay failover | about 2 weeks |
 | M4 | Overleaf parity | Everything in the parity table below, in that order | ongoing, one feature at a time |

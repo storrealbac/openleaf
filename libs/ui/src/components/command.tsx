@@ -33,26 +33,30 @@ function Command({
   )
 }
 
+/**
+ * A command menu in a modal dialog. Its children are the menu's parts
+ * (`CommandInput`, `CommandList`, ...): the dialog wraps them in `Command`
+ * itself, so callers do not. `title` names the dialog and the search input.
+ * `commandProps` reaches that `Command` (for example `filter` or `loop`).
+ */
 function CommandDialog({
   title = "Command Palette",
   description = "Search for a command to run...",
   children,
   className,
   showCloseButton = false,
+  commandProps,
   ...props
 }: Omit<React.ComponentProps<typeof Dialog>, "children"> & {
   title?: string
   description?: string
   className?: string
   showCloseButton?: boolean
+  commandProps?: Omit<React.ComponentProps<typeof CommandPrimitive>, "children">
   children: React.ReactNode
 }) {
   return (
     <Dialog {...props}>
-      <DialogHeader className="sr-only">
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-      </DialogHeader>
       <DialogContent
         className={cn(
           "top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0",
@@ -60,7 +64,14 @@ function CommandDialog({
         )}
         showCloseButton={showCloseButton}
       >
-        {children}
+        {/* Inside the popup, so the dialog is named and described by them. */}
+        <DialogHeader className="sr-only">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <Command label={title} {...commandProps}>
+          {children}
+        </Command>
       </DialogContent>
     </Dialog>
   )

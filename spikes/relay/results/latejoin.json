@@ -1,0 +1,28 @@
+[
+  {
+    "existingPeers": 1,
+    "docChars": 1048576,
+    "joinToFullDocMs": 124,
+    "joinerFramesRecv": 6,
+    "joinerBytesRecv": 1049631,
+    "otherPeersBytesRecvDuringJoin": [
+      278
+    ],
+    "maxFrameBytes": 145,
+    "identical": true
+  },
+  {
+    "existingPeers": 3,
+    "docChars": 1048576,
+    "joinToFullDocMs": 273,
+    "joinerFramesRecv": 24,
+    "joinerBytesRecv": 3149691,
+    "otherPeersBytesRecvDuringJoin": [
+      2100338,
+      2100338,
+      2100338
+    ],
+    "maxFrameBytes": 145,
+    "identical": true
+  }
+]

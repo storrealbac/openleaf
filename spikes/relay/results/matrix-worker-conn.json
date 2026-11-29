@@ -1,0 +1,467 @@
+{
+  "durationS": 120,
+  "reps": 1,
+  "relay": "ws://127.0.0.1:8787",
+  "results": [
+    {
+      "room": "m5w0r1-37502f5b",
+      "size": 5,
+      "batchMs": 0,
+      "minutes": 2,
+      "converged": {
+        "ok": true,
+        "ms": 7,
+        "length": 3000,
+        "typed": [
+          600,
+          600,
+          600,
+          600,
+          600
+        ],
+        "counts": [
+          600,
+          600,
+          600,
+          600,
+          600
+        ]
+      },
+      "framesPerClientPerMin": 599.9,
+      "bytesPerClientPerMin": 111987,
+      "roomIncomingPerMin": 2999.5,
+      "latencyMs": {
+        "p50": 6,
+        "p95": 12,
+        "max": 32,
+        "n": 12000
+      },
+      "roomGapMs": {
+        "p50": 0,
+        "p90": 2,
+        "p99": 199,
+        "max": 199,
+        "over10s": 0
+      },
+      "dropped": [
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        }
+      ],
+      "maxFrameBytes": 215,
+      "connections": [
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ]
+      ],
+      "rep": 1
+    },
+    {
+      "room": "m5w50r1-4738f155",
+      "size": 5,
+      "batchMs": 50,
+      "minutes": 2,
+      "converged": {
+        "ok": true,
+        "ms": 9,
+        "length": 3000,
+        "typed": [
+          600,
+          600,
+          600,
+          600,
+          600
+        ],
+        "counts": [
+          600,
+          600,
+          600,
+          600,
+          600
+        ]
+      },
+      "framesPerClientPerMin": 299.9,
+      "bytesPerClientPerMin": 73774,
+      "roomIncomingPerMin": 1499.7,
+      "latencyMs": {
+        "p50": 54,
+        "p95": 56,
+        "max": 68,
+        "n": 12000
+      },
+      "roomGapMs": {
+        "p50": 0,
+        "p90": 199,
+        "p99": 199,
+        "max": 200,
+        "over10s": 0
+      },
+      "dropped": [
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        }
+      ],
+      "maxFrameBytes": 247,
+      "connections": [
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ]
+      ],
+      "rep": 1
+    },
+    {
+      "room": "m5w100r1-c090f636",
+      "size": 5,
+      "batchMs": 100,
+      "minutes": 2,
+      "converged": {
+        "ok": true,
+        "ms": 7,
+        "length": 3000,
+        "typed": [
+          600,
+          600,
+          600,
+          600,
+          600
+        ],
+        "counts": [
+          600,
+          600,
+          600,
+          600,
+          600
+        ]
+      },
+      "framesPerClientPerMin": 299.9,
+      "bytesPerClientPerMin": 73894,
+      "roomIncomingPerMin": 1499.7,
+      "latencyMs": {
+        "p50": 105,
+        "p95": 107,
+        "max": 111,
+        "n": 12000
+      },
+      "roomGapMs": {
+        "p50": 0,
+        "p90": 199,
+        "p99": 200,
+        "max": 200,
+        "over10s": 0
+      },
+      "dropped": [
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        }
+      ],
+      "maxFrameBytes": 247,
+      "connections": [
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ]
+      ],
+      "rep": 1
+    },
+    {
+      "room": "m5w200r1-6e019416",
+      "size": 5,
+      "batchMs": 200,
+      "minutes": 2,
+      "converged": {
+        "ok": true,
+        "ms": 10,
+        "length": 3000,
+        "typed": [
+          600,
+          600,
+          600,
+          600,
+          600
+        ],
+        "counts": [
+          600,
+          600,
+          600,
+          600,
+          600
+        ]
+      },
+      "framesPerClientPerMin": 150,
+      "bytesPerClientPerMin": 39614,
+      "roomIncomingPerMin": 749.9,
+      "latencyMs": {
+        "p50": 201,
+        "p95": 208,
+        "max": 228,
+        "n": 12000
+      },
+      "roomGapMs": {
+        "p50": 0,
+        "p90": 399,
+        "p99": 400,
+        "max": 400,
+        "over10s": 0
+      },
+      "dropped": [
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        }
+      ],
+      "maxFrameBytes": 265,
+      "connections": [
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ]
+      ],
+      "rep": 1
+    },
+    {
+      "room": "m5w500r1-b46bdf47",
+      "size": 5,
+      "batchMs": 500,
+      "minutes": 2,
+      "converged": {
+        "ok": true,
+        "ms": 7,
+        "length": 3000,
+        "typed": [
+          600,
+          600,
+          600,
+          600,
+          600
+        ],
+        "counts": [
+          600,
+          600,
+          600,
+          600,
+          600
+        ]
+      },
+      "framesPerClientPerMin": 100,
+      "bytesPerClientPerMin": 28187,
+      "roomIncomingPerMin": 499.9,
+      "latencyMs": {
+        "p50": 304,
+        "p95": 505,
+        "max": 511,
+        "n": 12000
+      },
+      "roomGapMs": {
+        "p50": 0,
+        "p90": 599,
+        "p99": 600,
+        "max": 600,
+        "over10s": 0
+      },
+      "dropped": [
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        },
+        {
+          "decrypt": 0,
+          "unknownKey": 0,
+          "badSig": 0,
+          "malformed": 0
+        }
+      ],
+      "maxFrameBytes": 283,
+      "connections": [
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ],
+        [
+          "worker:open"
+        ]
+      ],
+      "rep": 1
+    }
+  ]
+}

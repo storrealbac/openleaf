@@ -1,0 +1,144 @@
+{
+  "kind": "freeze",
+  "reconvergeMs": 4953,
+  "lateJoinerConnectMs": 3113,
+  "lateJoinerCatchUpAfterConnectMs": 4,
+  "finalConverged": {
+    "ok": true,
+    "ms": 216,
+    "length": 725,
+    "typed": [
+      140,
+      140,
+      140,
+      140,
+      140,
+      25
+    ],
+    "counts": [
+      140,
+      140,
+      140,
+      140,
+      140,
+      25
+    ]
+  },
+  "relayIndexPerClient": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "firstOpenOnSecondaryMs": [
+    4718,
+    4798,
+    4864,
+    4939,
+    4527,
+    8056
+  ],
+  "connections": [
+    [
+      {
+        "relay": "worker",
+        "code": 4000,
+        "reason": "heartbeat timeout",
+        "openedMs": -17334,
+        "endedMs": 4666
+      },
+      {
+        "relay": "node",
+        "openedMs": 4718,
+        "endedMs": null
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "code": 4000,
+        "reason": "heartbeat timeout",
+        "openedMs": -17255,
+        "endedMs": 4745
+      },
+      {
+        "relay": "node",
+        "openedMs": 4798,
+        "endedMs": null
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "code": 4000,
+        "reason": "heartbeat timeout",
+        "openedMs": -17189,
+        "endedMs": 4811
+      },
+      {
+        "relay": "node",
+        "openedMs": 4864,
+        "endedMs": null
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "code": 4000,
+        "reason": "heartbeat timeout",
+        "openedMs": -17114,
+        "endedMs": 4886
+      },
+      {
+        "relay": "node",
+        "openedMs": 4939,
+        "endedMs": null
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "code": 4000,
+        "reason": "heartbeat timeout",
+        "openedMs": -17030,
+        "endedMs": 4471
+      },
+      {
+        "relay": "node",
+        "openedMs": 4527,
+        "endedMs": null
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "code": 4001,
+        "openedMs": null,
+        "endedMs": 8003
+      },
+      {
+        "relay": "node",
+        "openedMs": 8056,
+        "endedMs": null
+      }
+    ]
+  ],
+  "heartbeatTimeouts": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    0
+  ],
+  "pingsSent": [
+    9,
+    9,
+    9,
+    9,
+    9,
+    1
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "name": "spike-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild client/provider.js --bundle --format=esm --outfile=client/dist/provider.bundle.js",
+    "worker": "wrangler dev --config worker/wrangler.jsonc --port 8787",
+    "node-relay": "node node-relay/server.mjs",
+    "sim": "pnpm build && node sim.mjs"
+  },
+  "dependencies": {
+    "lib0": "0.2.120",
+    "ws": "8.23.1",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.65.1",
+    "wrangler": "4.169.1"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild", "workerd"]
+  }
+}

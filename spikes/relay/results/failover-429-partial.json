@@ -1,0 +1,69 @@
+{
+  "kind": "429-partial",
+  "reconvergeMs": 116,
+  "lateJoinerConnectMs": 120,
+  "lateJoinerCatchUpAfterConnectMs": null,
+  "finalConverged": {
+    "ok": false,
+    "ms": 15000
+  },
+  "relayIndexPerClient": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1
+  ],
+  "firstOpenOnSecondaryMs": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    223
+  ],
+  "connections": [
+    [
+      {
+        "relay": "worker",
+        "opened": true
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "opened": true
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "opened": true
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "opened": true
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "opened": true
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "code": 1006,
+        "opened": false
+      },
+      {
+        "relay": "node",
+        "opened": true
+      }
+    ]
+  ]
+}

@@ -43,6 +43,13 @@ function themeProject(theme: 'light' | 'dark') {
 }
 
 export default defineConfig({
+  // Vite finds a dependency imported only inside a Web Worker (PDF.js's worker build)
+  // after the first story using it has started. On a cold cache it then optimizes that
+  // dependency mid-run and reloads the page, which fails whole test files. PDF.js ships
+  // as ES modules and needs no optimizing, so it is excluded: a cold run then behaves
+  // like a warm one. If Vitest prints "Vite unexpectedly reloaded a test" again, the
+  // dependency it names needs the same treatment.
+  optimizeDeps: { exclude: ['pdfjs-dist'] },
   test: {
     projects: [themeProject('light'), themeProject('dark')],
   },

@@ -1,6 +1,6 @@
 import type { CompileState } from '@core/application';
 import { usePdfViewerLabels, useT } from '@lib/i18n';
-import { PdfViewer } from '@lib/pdf-viewer';
+import { PdfViewer } from './pdf-viewer.client';
 import { Button, Progress } from '@lib/ui';
 import type { ReactNode } from 'react';
 import { CloudDownload, FileWarning, History, RotateCw, WifiOff } from 'lucide-react';

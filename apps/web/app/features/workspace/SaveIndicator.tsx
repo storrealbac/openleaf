@@ -1,44 +1,18 @@
-import type { ProjectSession } from '@core/application';
+import type { ProjectSession, SaveState } from '@core/application';
 import { useT } from '@lib/i18n';
 import { Tooltip, TooltipContent, TooltipTrigger, cn } from '@lib/ui';
 import { CircleAlert, Cloud, CloudCheck, LoaderCircle } from 'lucide-react';
 import { useCallback, useSyncExternalStore } from 'react';
 
-/** The session's save state (see the plan's "Contracts"). */
-export type SaveState =
-  | { status: 'saved' }
-  | { status: 'unsaved' }
-  | { status: 'saving' }
-  | { status: 'error'; reason: 'storage-full' | 'other'; message: string };
-
-interface WithSaveState {
-  getSaveState(): SaveState;
-  onSaveState(listener: (s: SaveState) => void): () => void;
-}
-
-function hasSaveState(session: ProjectSession): session is ProjectSession & WithSaveState {
-  const s = session as Partial<WithSaveState>;
-  return typeof s.getSaveState === 'function' && typeof s.onSaveState === 'function';
-}
-
-const NOOP = () => () => {};
-const NONE = () => null;
-
-export function useSaveState(session: ProjectSession): SaveState | null {
-  const supported = hasSaveState(session);
-  const subscribe = useCallback(
-    (onChange: () => void) => (hasSaveState(session) ? session.onSaveState(onChange) : NOOP()),
-    [session],
-  );
-  const get = useCallback(() => (hasSaveState(session) ? session.getSaveState() : null), [session]);
-  return useSyncExternalStore(supported ? subscribe : NOOP, supported ? get : NONE);
+export function useSaveState(session: ProjectSession): SaveState {
+  const subscribe = useCallback((onChange: () => void) => session.onSaveState(onChange), [session]);
+  return useSyncExternalStore(subscribe, () => session.getSaveState());
 }
 
 /** "Saved in this browser", "Saving…", or why saving failed. */
 export function SaveIndicator({ session }: { session: ProjectSession }) {
   const t = useT();
   const state = useSaveState(session);
-  if (state === null) return null;
   const { icon, label, detail } =
     state.status === 'saved'
       ? { icon: <CloudCheck aria-hidden />, label: t('status.saved'), detail: null }

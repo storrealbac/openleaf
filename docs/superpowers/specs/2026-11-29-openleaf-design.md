@@ -1,0 +1,334 @@
+# OpenLeaf: design and roadmap
+
+Status: approved 2026-11-29. "OpenLeaf" is a working name (see "Steps only you can do").
+
+## Context
+
+Overleaf's free plan limits compile time and collaborators, and paywalls history and sync. OpenLeaf is a public, open-source alternative with the same features, but fast and free, because the expensive parts move off our servers:
+
+- LaTeX compiles inside the user's browser (WebAssembly), so there is no compile timeout and no compile server to pay for.
+- Projects live in each user's own Google Drive. We store no user content.
+- Live collaboration goes through a relay that passes encrypted messages and stores nothing.
+
+The repo is empty (`README.md` only). This document is the design plus the milestone order. Each milestone gets its own detailed implementation plan when it starts.
+
+## Folder organization (hexagonal monorepo)
+
+```
+openleaf/
+├─ apps/                       deployables: UI and wiring (driving side)
+│  ├─ web/                     React Router app
+│  │  ├─ app/
+│  │  │  ├─ routes/            public pages (prerendered x4 languages), projects, editor, selftest
+│  │  │  ├─ features/          workspace, file-tree, compile-log, projects, share, history
+│  │  │  ├─ composition/       plugs adapters into ports: production.ts, selftest.ts (fakes)
+│  │  │  └─ state/             Zustand view state
+│  │  ├─ public/
+│  │  ├─ components.json       shadcn config, points at libs/ui
+│  │  ├─ react-router.config.ts
+│  │  └─ vite.config.ts
+│  ├─ relay/                   Cloudflare Worker + Durable Object
+│  ├─ relay-node/              same relay for the home server (failover, self-host)
+│  └─ storybook/               component gallery; every story also runs as a test
+│
+├─ packages/                   the hexagon: pure TypeScript, no browser or vendor APIs
+│  ├─ domain/                  Project, FileTree, Engine, Diagnostic, Version, Role;
+│  │                           log parser, main-file and engine detection, rerun rules
+│  ├─ application/
+│  │  ├─ use-cases/            CompileProject, ImportZip, ExportZip, OpenProject,
+│  │  │                        SaveProject, ShareProject, JoinProject, RecordVersion
+│  │  └─ ports/                CompilerPort, ProjectStorePort, ProjectDocumentPort,
+│  │                           CollabTransportPort, AuthPort, SharingPort,
+│  │                           CryptoPort, ArchivePort
+│  └─ relay-core/              wire protocol + room rules, shared by both relays and the client
+│
+├─ libs/                       adapters (one technology each) and shared UI tech
+│  ├─ compiler-busytex/        CompilerPort         -> BusyTeX WASM worker, package cache
+│  ├─ storage-local/           ProjectStorePort     -> IndexedDB / OPFS
+│  ├─ storage-gdrive/          ProjectStorePort, AuthPort, SharingPort -> Drive API, Picker
+│  ├─ collab-yjs/              ProjectDocumentPort  -> Yjs document, history snapshots
+│  ├─ transport-relay/         CollabTransportPort  -> encrypted, signed WebSocket, failover
+│  ├─ crypto-web/              CryptoPort           -> WebCrypto (AES-GCM, Ed25519)
+│  ├─ archive-zip/             ArchivePort          -> fflate
+│  ├─ editor/                  CodeMirror 6 + LaTeX language + diagnostics gutter
+│  ├─ pdf-viewer/              PDF.js wrapper: flicker-free swap, SyncTeX coordinates
+│  ├─ ui/                      shadcn/ui components + Tailwind theme
+│  ├─ i18n/                    i18next setup, locales/{en,es,de,fr}
+│  ├─ testing/                 a fake adapter for every port + shared contract tests
+│  └─ config/                  shared tsconfig, ESLint dependency rules, Tailwind preset
+│
+├─ infra/
+│  ├─ texlive/                 build, prune and index the TeX Live tree; upload to R2
+│  └─ selfhost/                docker-compose for the home server
+├─ tests/
+│  ├─ e2e/                     Playwright: compile, two-browser collaboration
+│  └─ corpus/                  real Overleaf templates that must compile
+├─ spikes/                     M0 throwaway code and RESULT.md files
+├─ docs/superpowers/           design and per-milestone plans
+├─ package.json  pnpm-workspace.yaml  turbo.json  tsconfig.base.json
+└─ LICENSE (AGPL-3.0)  README.md
+```
+
+How the folders map to hexagonal architecture:
+
+| Folder | Role | May import |
+|---|---|---|
+| `packages/` | Inside the hexagon: domain rules, use cases, ports | `application` imports `domain`. Nothing else |
+| `libs/` | Outside the hexagon: one adapter per technology, plus the UI kit | `packages/`, and the shared `ui`, `i18n`, `config`. Never another adapter |
+| `apps/` | Deployables: the UI calls use cases, `composition/` plugs adapters into ports | Anything |
+
+One deliberate exception: the editor binds directly to the Yjs adapter (`y-codemirror.next` needs the Yjs text object), because routing every keystroke through a port would cost typing speed. Everything else goes through ports.
+
+## Decisions
+
+Yours (from this conversation):
+
+| Topic | Decision |
+|---|---|
+| Audience | Public product, anyone signs in with Google |
+| Goal | Everything Overleaf has, fast and free |
+| Compile | Exact PDF, auto-recompile when typing pauses, no Compile button needed |
+| Languages | UI translations, and documents in any script. LaTeX only (no Typst/Markdown) |
+| License | Open source |
+| Engine | Reuse TeXlyre's BusyTeX build (TeX Live 2026 in WASM) |
+| Drive layout | One project file per project |
+| Relay | Cloudflare free tier |
+| Budget | Free tiers. Home server available as extra |
+| Parity order | History, then comments and track changes, then Zotero/Mendeley, then the rest |
+| Frontend | A React framework, not the bare library |
+| UI components | shadcn/ui |
+| Architecture | Hexagonal (ports and adapters) |
+| Repo | Monorepo with apps, packages and libs |
+| Self-test | The project can test itself, UI and everything |
+| First languages | English, Spanish, German, French |
+
+My calls (correct any of these):
+
+| Topic | Call | Reason |
+|---|---|---|
+| App license | AGPL-3.0 | Forced by the AGPL engine. Same license as Overleaf |
+| Google permission | `drive.file` only | Non-sensitive scope: no security assessment, friendly consent screen |
+| Sign-in | Google Identity Services token model, no backend | Keeps "nothing on our servers" literal. Token lasts about 1 hour, so the app is local-first and asks to reconnect |
+| CRDT | Yjs | Most mature, MIT, best CodeMirror 6 binding |
+| Relay privacy | End-to-end encrypted. Room key lives inside the project file in Drive | Relay cannot read content. Drive sharing is the access control |
+| Edit rights | Every update is signed. Editors' public keys live in the project file | Only Drive editors can write that file, so Drive viewers cannot edit even though they can read the room key |
+| History | Stored inside the project file, not in Drive revisions | Drive drops unpinned revisions after 30 days or 100 revisions, and autosave passes 100 quickly |
+| Engines in M1 | pdfLaTeX, XeLaTeX, LuaLaTeX, BibTeX, Biber | "Any script" is a requirement, and the engine build already includes them |
+| File format names | Brand-neutral (working names: `.texproj` file, `.project/` metadata folder) | A product rename then costs nothing in the format |
+| Engine/package hosting | Cloudflare R2 behind a custom domain | Engine is 31 MB plus bundles; free egress |
+| Home server | Second relay for failover, and a self-host target. Never the only path | Product must not go down with home internet |
+| Which React framework | React Router in framework mode, built to static files | Prerenders public pages, keeps the editor client-only, needs no server. Details in Stack |
+| `packages/` versus `libs/` | `packages/` is the hexagon, `libs/` is adapters and UI tech | Makes the dependency rule visible in the folder names and checkable by lint |
+| Top folder named `apps/`, plural | You wrote `/app` | There are three deployables, and React Router already uses an inner `app/` folder |
+| Monorepo tooling | pnpm workspaces + Turborepo | Standard, fast, caches builds and tests per package |
+| Self-test tools | Vitest, Storybook, Playwright, and a fake adapter for every port | The ports make an offline, no-account test mode cheap. Details in Self-test |
+| German and French strings | First drafts written by Claude Code, then native-speaker review on Weblate | Gets all four languages into M1 without waiting for volunteers |
+
+## Approaches considered
+
+1. Engine. (a) Reuse TeXlyre's BusyTeX build: works today with pdfLaTeX, XeLaTeX, LuaLaTeX, BibTeX, Biber, SyncTeX; AGPL. (b) Own TeX Live build from upstream BusyTeX scripts: license freedom, weeks of delay, no Biber. (c) New engine in Rust: multi-year compatibility effort. Picked (a), wrapped behind our own `Compiler` interface so (b) stays possible as a later speed project.
+2. Drive layout. (a) One project file: works with documented `drive.file` behavior, atomic saves. (b) Folder of plain files: transparent, but collaborators' browsers probably cannot read a shared folder's contents under `drive.file` (undocumented). (c) Full Drive scope: restricted-scope review and a scary consent screen. Picked (a).
+3. Relay. (a) Cloudflare Durable Object: reliable on campus networks, free tier. (b) WebRTC peer-to-peer: cheapest at scale, fails on some networks without TURN. (c) Home server only: single point of failure. Picked (a), with (c) as failover, behind a transport interface so (b) can be added later.
+
+## Architecture
+
+```
+Browser tab
+├─ UI shell (file tree, editor, PDF pane, i18n)
+├─ Project model (Yjs doc: file tree + text files; binary files by content hash)
+├─ Compiler worker  ── BusyTeX WASM ──> PDF, log, SyncTeX
+│     └─ package and font files fetched on demand, cached in the browser
+├─ ProjectStore
+│     ├─ LocalStore (IndexedDB/OPFS): always written first
+│     └─ DriveStore (Drive API v3): background sync of the project file
+└─ CollabTransport ── encrypted WebSocket ──> Relay (Durable Object, stores nothing)
+                                              └─ failover: same relay on the home server
+
+Static hosting on Cloudflare: prerendered public pages + client-only editor,
+plus an R2 bucket (engine, TeX Live files)
+```
+
+Ports live in `packages/application/ports`. Each has one adapter at first, except storage, which has two:
+
+- `CompilerPort`: `compile(files, mainFile, engine) -> { pdf, log, synctex, diagnostics }`. Adapter: BusyTeX.
+- `ProjectStorePort`: `list`, `open`, `save(snapshot, baseRevision)`. Adapters: browser storage, Google Drive.
+- `ProjectDocumentPort`: the live project (file tree, text, history snapshots, merge). Adapter: Yjs.
+- `CollabTransportPort`: sync and presence over an encrypted, signed channel. Adapter: relay WebSocket.
+- `AuthPort`, `SharingPort`, `CryptoPort`, `ArchivePort`: Google sign-in, Drive sharing, WebCrypto, zip.
+
+### Compile pipeline
+
+- One warm worker keeps the engine loaded and mirrors project files into its virtual file system. Only changed files are rewritten between compiles.
+- Trigger: debounce after the last local or remote edit. If a compile is running, mark dirty and rerun when it ends.
+- A latexmk-style loop in JS: run the engine, run BibTeX/Biber/makeindex only when their inputs changed, rerun until the aux files are stable. Aux files persist between compiles, so a normal edit is one pass.
+- Package and font files: looked up through a static filename index, fetched from our R2 tree, cached in the browser across sessions. Missing-file lookups are cached too.
+- Output: PDF to the viewer (keep scroll position, re-render changed pages only), log parsed into editor annotations, SyncTeX for jump between source and PDF.
+- Speed work later: preamble format caching keyed by preamble hash, package prefetch for common classes, our own engine build.
+
+### Storage in Google Drive
+
+- A project is one zip-based file in the user's Drive: sources in normal Overleaf layout, plus a metadata folder holding the manifest (main file, engine, room id, room key, editors' public keys, format version) and the Yjs document.
+- Every edit lands in IndexedDB first. Drive sync is a background queue, so an expired Google token never loses work.
+- Save: check Drive's `headRevisionId` against the last one seen. If it moved, download, merge the Yjs states, save again. Drive v3 has no conditional write, so this check is ours.
+- History lives in the Yjs document: garbage collection off, automatic snapshots during editing, named versions as labeled snapshots, authors from the signed updates. Binary files record add, remove and replace; old binary contents are kept only for named versions. Drive revisions stay as a coarse backup only.
+- Open risks, measured in M2: figure-heavy projects make every save re-upload the whole file (fallback: split text and assets into two files), and the Yjs document grows with history (fallback: squash history older than a chosen age).
+
+### Collaboration
+
+- Share: the owner adds people with Drive sharing (`permissions.create`) and sends the project link, which carries the Drive file id.
+- Join: the collaborator opens the link, signs in, approves that one file in Google Picker once, then the app loads the project and reads the room id and key from it.
+- Live sync: Yjs updates and cursors, AES-GCM encrypted with the room key, broadcast by the relay. Peers sync with each other through it; the relay never merges or stores.
+- Edit rights: each editor's browser creates a signing key pair and writes the public key into the project file in Drive. Peers drop any update whose signature does not match a listed key, and learn new keys only by re-reading the file from Drive. Viewers see live changes but cannot make any.
+- Saving to Drive: one elected editor (lowest client id with a valid token) writes on debounce. Others stand by and take over if it leaves.
+- Removing a collaborator: remove in Drive, delete their public key, rotate the room key.
+- Relay protection: Cloudflare Turnstile on join, caps per IP, peers per room, message size and rate.
+- Relay failover: the client holds a list of relay URLs (Cloudflare, then home server). If none answers, the app drops to solo editing with Drive saves and says so.
+
+### Import and export
+
+- Import: drop an Overleaf zip. Detect the main file (`\documentclass`) and the engine (`latexmkrc`, `% !TEX program`, `fontspec` use), then let the user confirm.
+- Export: zip of sources only, metadata folder stripped, with a `latexmkrc` when the engine is not pdfLaTeX. It uploads straight into Overleaf.
+- "Overleaf-ready" is a test suite: a corpus of real templates (IEEE, ACM, Beamer, a thesis with Biber, moderncv, a CJK document, an Arabic document) must compile in a headless browser in CI.
+
+### Languages
+
+- UI: English, Spanish, German and French in the first version. Every string goes through the i18n layer from day one, ICU plurals, lazy-loaded per language, RTL-safe CSS (logical properties).
+- Public pages (landing, privacy policy, templates) are prerendered once per language, each under its own URL prefix.
+- Documents: XeLaTeX and LuaLaTeX selectable per project. Fonts come from the TeX Live tree on demand; users can also add font files to a project.
+
+### Stack
+
+You asked for web research on this. Results (versions as of 2026-11-29):
+
+| Part | Pick | Main reason | Strongest counter-argument |
+|---|---|---|---|
+| UI library | React 19 + TypeScript | Overleaf and TeXlyre both use React. Largest contributor pool and deepest ecosystem for panes, menus, command palette | Solid and Svelte update long-lived state more cheaply. Mitigated: our heavy state lives in Yjs and CodeMirror, outside the framework |
+| React framework | React Router, framework mode (`ssr: false` plus `prerender`) | Builds to plain static files: public pages become HTML at build time, editor routes stay client-only behind a fallback page. No server. Vite-based, so workers and WASM load the same way | Next.js is more popular, but its static export drops internationalized routing and open-ended dynamic routes, and its strengths need a server. TanStack Start reached 1.0 only recently, and how its SPA mode combines with partial prerendering is less clearly documented |
+| Build | Vite 8, through React Router's Vite plugin | Current standard, bundles workers | Engine `.wasm` and data files must stay out of the bundler and load at runtime from a versioned URL |
+| Code editor | CodeMirror 6 + `y-codemirror.next` + `codemirror-lang-latex` | Overleaf uses CodeMirror 6. Maintained Yjs binding, works on touch, LaTeX grammar with completion and linter | The LaTeX package is AGPL. Fine for us, since the app is AGPL. Monaco has no mobile support and a stale Yjs binding |
+| PDF viewer | PDF.js | Used by Overleaf and TeXlyre. Page viewport transform covers SyncTeX clicks | No built-in flicker-free reload: render the new PDF off-screen, swap, restore scroll ourselves |
+| Translations | i18next + react-i18next, translated on Weblate (libre plan) | Lazy loading per language. Same library as Overleaf | Lingui or Paraglide give smaller bundles and compile-time checks |
+| Zip | fflate | Small, streaming | zip.js has Zip64 and more frequent releases |
+| UI components | shadcn/ui on Tailwind CSS, kept in `libs/ui` | Your call. Its Resizable, Command, Dialog, Context Menu and Sidebar components cover the panes, command palette, menus and file-tree shell | Components are copied into the repo, so updates are manual |
+| View state (my call) | Zustand | Small, works outside React for worker messages | None significant |
+| App hosting | Cloudflare Workers static assets | Free asset requests, header control, rewrites unknown paths to the editor's fallback page | 25 MiB per-file cap, so the 31 MB engine cannot live here |
+| Engine + TeX files | Cloudflare R2 behind a custom domain | Takes large files, free egress, CDN cache | 10 GB free storage. `r2.dev` URLs are rate-limited and uncached, so a domain is required |
+| GitHub Pages | Not used for the app | 100 GB/month soft bandwidth cap, no header control | Still fine for a docs site |
+
+BusyTeX's build flags show no threads, so it should not need cross-origin isolation headers. That is a reading of the Makefile; spike 1 confirms it or not.
+
+## Risks, tested first
+
+| # | Risk | Spike that settles it |
+|---|---|---|
+| 1 | No published browser compile benchmarks. Fonts for XeLaTeX/LuaLaTeX need on-demand fetching | Compile 4 real projects with BusyTeX: an article, a Beamer deck, a thesis with Biber, a CJK document on XeLaTeX. Record first-load bytes, cold time, warm recompile time |
+| 2 | `drive.file` sharing flow is thinly documented | Two Google accounts: A creates and shares a file, B opens the link, approves in Picker, reads and writes it |
+| 3 | Relay free-plan caps: 100,000 requests/day (20 incoming messages count as 1) and 13,000 GB-s/day of awake time. Over the cap it fails for everyone until midnight UTC | Two browsers typing through an encrypted Durable Object relay. Measure requests and awake time per hour, then force the over-cap error and confirm failover to a second relay |
+| 4 | Serving a multi-GB TeX Live tree statically. It may exceed R2's 10 GB free storage | R2 bucket on a custom domain plus filename index, tree pruned of docs and sources. Measure size, per-file fetch latency and cold compile. If it exceeds 10 GB, extra R2 storage is billed per GB at cents per month |
+| 5 | The working name is close to "Overleaf" | You confirm or change the name before buying the domain |
+| 6 | Google brand verification takes time and needs a domain and privacy policy | Start it at the beginning of M2 |
+| 7 | Phones may not have the memory for a 31 MB engine plus bundles | Desktop-first. Decide mobile scope after spike 1 |
+
+## Milestones
+
+Estimates are rough and assume serial work. Parallel agents shorten the build time; your own steps (accounts, domain, Google's review) then set the pace.
+
+| # | Milestone | What works at the end | Estimate |
+|---|---|---|---|
+| M0 | Risk spikes (throwaway code in `spikes/`) | Numbers for risks 1 to 4, go/no-go on each | 3 to 4 days |
+| M1 | Local editor | No sign-in: edit, auto-compile on all three engines with BibTeX and Biber, PDF, error annotations, file tree, zip import/export, UI in English, Spanish, German and French, projects saved in the browser. `pnpm selftest` green including the template corpus, `/selftest` page live. Deployed publicly | 1 to 2 weeks |
+| M2 | Google Drive | Sign in, project list, open/save project file, autosave, conflict merge, history recorded in the file | 1 to 2 weeks, plus Google's review time |
+| M3 | Live collaboration | Share, join, live cursors and typing, encrypted relay, signed updates, single-writer saves, offline merge, relay failover | about 2 weeks |
+| M4 | Overleaf parity | Everything in the parity table below, in that order | ongoing, one feature at a time |
+| M5 | Speed | Preamble caching, prefetch, smaller bundles, own engine build | open-ended |
+
+### Overleaf parity (M4 order)
+
+Your target is everything Overleaf has. Your first three picks lead; the rest is my ordering by value per effort.
+
+| Order | Feature | How it works without our servers |
+|---|---|---|
+| 1 | Full project history: browse, diff, restore, named versions | UI over the snapshots already recorded in the project file since M2 |
+| 2 | Comments and track changes | Stored in the Yjs document as anchored ranges, so they sync and save like text |
+| 3 | Zotero and Mendeley | Zotero: user's API key, called from the browser. Mendeley: browser-only sign-in is unverified, needs a check first |
+| 4 | SyncTeX, stop-on-error, draft mode, word count | Engine already emits SyncTeX. Word count needs a JS reimplementation of `texcount` |
+| 5 | `\ref`/`\cite` autocomplete, spell check, symbol palette, Vim/Emacs keys | Client-side, CodeMirror extensions |
+| 6 | Project dashboard: search, tags, archive, copy, templates gallery | Drive file metadata (`appProperties`); templates as static zips |
+| 7 | Visual (rich text) editor | CodeMirror decorations over the same source, as Overleaf does |
+| 8 | Chat | Messages in the Yjs document |
+| 9 | GitHub sync | GitHub REST API from the browser. Sign-in needs either a pasted token or a tiny stateless token-exchange function |
+
+Three Overleaf behaviors that cannot be copied one to one:
+
+- Anonymous link editing. Every editor needs a Google account, because access is Drive sharing. Anonymous read-only viewing of a link-shared project is likely possible (public Drive files can be read with an API key); verify when built.
+- Git bridge (a `git clone` URL per project). It needs a server that holds the repository. GitHub sync covers the use case.
+- Dropbox sync. Out of scope; Drive is the storage.
+
+## Steps only you can do
+
+1. Confirm or change the name. "OpenLeaf" is close to "Overleaf", and a rename after the domain and Google verification costs a restart of both. Due before step 2.
+2. Buy a domain and put it on Cloudflare (about $10 per year, the one cost free tiers do not cover). Spike 4 needs it; a domain you already own works for the spike.
+3. Create the Cloudflare account and R2 bucket (may ask for a card even on the free tier).
+4. Create the Google Cloud project: OAuth client, Drive API, Picker API.
+
+## Self-test
+
+Your requirement: the project can test itself, UI and everything, with no human in the loop. Agents, CI and contributors all use the same command.
+
+`pnpm selftest` runs every layer below in order, prints one pass/fail table, and exits non-zero on any failure. Layers 1 to 6 need no Google account, no Cloudflare account and no network: self-test mode plugs fake adapters into the ports (`composition/selftest.ts`), and the engine files for tests are a pinned subset downloaded once and cached.
+
+| Layer | What it proves | Tool | When |
+|---|---|---|---|
+| 1. Static | Types, the hexagon's import rules, no untranslated UI string, no missing key in es/de/fr | TypeScript, ESLint | every change |
+| 2. Core | Domain rules and use cases, run against fake adapters | Vitest | every change |
+| 3. Adapters | Each real adapter passes the same contract tests as its fake | Vitest in a real Chromium | every change |
+| 4. Components | Every shadcn-based component and feature view renders in 4 languages, light and dark, passes accessibility checks, and matches its reference screenshot | Storybook stories run as tests | every change |
+| 5. Whole app | The real UI in a headless browser with the real engine: create a project, type, read the text back from the PDF; zip round trip; two browsers collaborate through a local relay; a viewer cannot edit; token expiry and reconnect; offline merge; relay failover | Playwright | every change |
+| 6. Corpus | Real Overleaf templates compile to the expected page count | Playwright | before merging to `main`, and nightly |
+| 7. Live | The deployed site, real Drive with two test accounts, the real relay | Playwright, needs secrets | after each deploy |
+
+How agents test the UI themselves:
+
+- Layers 4 and 5 save a screenshot of every key screen. The implementing agent opens them and compares them with the intended layout before reporting.
+- For exploratory checks, an agent drives the running self-test build with the Playwright browser tools: click, type, read the page, read the console.
+- Done rule: a work package is done only when `pnpm selftest` passes and its output is attached, with screenshots for UI work. The organizer reruns it before merging.
+
+In-app self-test page: the product has a `/selftest` route. One button checks the visitor's own browser: WebAssembly, storage, crypto, engine download and a hello-world compile with timings, the package server, a relay echo, and Google reachability. The result can be copied into a bug report. Layer 7 opens this page on the deployed site.
+
+### Specific assertions
+
+- M0: each spike ends with a short written result (numbers, pass/fail) in `spikes/<name>/RESULT.md`.
+- M1 onward: Playwright runs the template corpus in headless Chromium and asserts a PDF with the expected page count and no fatal log errors.
+- Storage: unit tests against a fake Drive, plus a manual two-account checklist. A simulated six months of edits checks project-file growth.
+- Collaboration: Playwright with two browser contexts typing into one project; assert both converge, an unsigned update is dropped, and the relay wrote nothing to storage. Relay unit tests run in the Workers test runtime.
+- Architecture: CI fails when `packages/` imports from `libs/` or `apps/`, or when one adapter in `libs/` imports another. Use cases are unit-tested with fake adapters, no browser needed.
+- i18n: CI fails on any UI string that bypasses the i18n layer and on missing keys in Spanish, German or French.
+
+## How the work is run
+
+Your instructions: use multiple agents, Fable organizes, Opus implements, and superpowers documents do not go in a branch.
+
+- Organizer: the main session on Fable 5.2. It writes each milestone's implementation plan, splits it into work packages that share no files, briefs the agents, reviews every result, integrates, and reports to you.
+- Implementers: Opus subagents (`model: "opus"`), one per work package, launched in parallel. Each works in its own git worktree, so parallel edits cannot collide.
+- Done means self-tested: an agent reports a package only after `pnpm selftest` passes, with the output attached and screenshots for UI work.
+- Review: the organizer reads each diff and reruns the self-test before merging. Larger packages also get a separate Opus reviewer that sees the code, not the implementer's summary.
+- Documents: this design and every per-milestone plan are committed directly on `main`, never in a feature branch.
+- Code: each milestone has one branch (`m0-spikes`, `m1-local-editor`, ...). Agent worktrees branch off it and the organizer merges them back. Nothing is pushed until you ask.
+
+Fan-out per milestone (final split is set in each milestone's plan):
+
+| Milestone | Parallel Opus agents |
+|---|---|
+| M0 | 4, one per spike: engine benchmark, Drive sharing flow, relay, TeX Live hosting. Each builds up to the point where your credentials are needed and lists exactly what it needs from you |
+| M1 | 1 agent scaffolds the monorepo, the ports, `libs/ui` and the self-test harness (`libs/testing`, Storybook, Playwright, the `selftest` command) first. Then 6 in parallel, one folder each: `packages/domain` + use cases, `libs/compiler-busytex`, `libs/editor`, `libs/pdf-viewer`, `libs/archive-zip` + `libs/storage-local`, `libs/i18n` with the four languages. Then 1 agent wires `apps/web` and the template-corpus CI |
+| M2 | 3: `libs/storage-gdrive`, `libs/collab-yjs` with the project file format and history, project list UI in `apps/web` |
+| M3 | 3: `packages/relay-core` + `apps/relay` + `apps/relay-node`, `libs/transport-relay` + `libs/crypto-web`, share/join UI in `apps/web` |
+| M4 | 1 to 3 per feature, features in table order |
+
+## After approval
+
+1. Commit this design to `docs/superpowers/specs/2026-11-29-openleaf-design.md` directly on `main`.
+2. Organizer writes the M0 implementation plan and commits it on `main`.
+3. Organizer launches the four M0 spike agents in parallel on branch `m0-spikes`.
+4. Organizer reviews the results and brings you the numbers, a go/no-go per risk, and the list of steps only you can do.
+5. Revisit this design with the spike numbers before starting M1.

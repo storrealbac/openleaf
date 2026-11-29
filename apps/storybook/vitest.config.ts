@@ -1,8 +1,13 @@
 // Every story runs as a test (Storybook's Vitest addon, Vitest browser mode in
-// headless Chromium), once per theme. Each run renders the story, fails on any
-// axe-core accessibility violation (parameters.a11y.test = 'error' in preview),
-// runs its play function, and compares a screenshot of the page with the
-// reference in __screenshots__/ next to the story file (see .storybook/vitest.setup.ts).
+// headless Chromium). Each run renders the story, fails on any axe-core
+// accessibility violation (parameters.a11y.test = 'error' in preview), runs its
+// play function, and compares a screenshot of the page with the reference in
+// __screenshots__/ next to the story file (see .storybook/vitest.setup.ts).
+//
+// Projects:
+// - storybook-light, storybook-dark: library stories, in English, 800 x 600.
+// - feature-<language>-<theme>: the app's feature views (stories tagged `feature`,
+//   in apps/web/app/features), in each UI language, light and dark, 1280 x 800.
 //
 // Update reference screenshots: pnpm --filter @app/storybook test:update
 import path from 'node:path';
@@ -16,20 +21,23 @@ const configDir = path.join(import.meta.dirname, '.storybook');
 // pixels until references are recorded on the CI image (see README).
 const compareScreenshots = !process.env['CI'] && process.env['STORYBOOK_SCREENSHOTS'] !== 'off';
 
-function themeProject(theme: 'light' | 'dark') {
+type Theme = 'light' | 'dark';
+type Locale = 'en' | 'es' | 'de' | 'fr';
+
+function project(name: string, theme: Theme, locale: Locale, tags: { include?: string[]; exclude?: string[] }, viewport: { width: number; height: number }) {
   return {
     extends: true as const,
-    plugins: [storybookTest({ configDir, initialGlobals: { theme } })],
+    plugins: [storybookTest({ configDir, initialGlobals: { theme, locale }, tags })],
     test: {
-      name: `storybook-${theme}`,
-      provide: { theme, compareScreenshots },
+      name,
+      provide: { theme, locale, compareScreenshots },
       setupFiles: [path.join(configDir, 'vitest.setup.ts')],
       browser: {
         enabled: true,
         headless: true,
         provider: playwright(),
         instances: [{ browser: 'chromium' as const }],
-        viewport: { width: 800, height: 600 },
+        viewport,
         screenshotFailures: false,
         expect: {
           toMatchScreenshot: {
@@ -42,6 +50,9 @@ function themeProject(theme: 'light' | 'dark') {
   };
 }
 
+const themes: Theme[] = ['light', 'dark'];
+const locales: Locale[] = ['en', 'es', 'de', 'fr'];
+
 export default defineConfig({
   // Vite finds a dependency imported only inside a Web Worker (PDF.js's worker build)
   // after the first story using it has started. On a cold cache it then optimizes that
@@ -51,6 +62,11 @@ export default defineConfig({
   // dependency it names needs the same treatment.
   optimizeDeps: { exclude: ['pdfjs-dist'] },
   test: {
-    projects: [themeProject('light'), themeProject('dark')],
+    projects: [
+      ...themes.map((theme) => project(`storybook-${theme}`, theme, 'en', { include: ['test'], exclude: ['feature'] }, { width: 800, height: 600 })),
+      ...locales.flatMap((locale) =>
+        themes.map((theme) => project(`feature-${locale}-${theme}`, theme, locale, { include: ['feature'] }, { width: 1280, height: 800 })),
+      ),
+    ],
   },
 });

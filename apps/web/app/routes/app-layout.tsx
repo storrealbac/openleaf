@@ -20,8 +20,12 @@ export async function clientLoader() {
 }
 
 /** Shown while the catalogs load (no text: there is no language yet). */
-export function HydrateFallback() {
+function Blank() {
   return <div className="min-h-svh bg-background" aria-busy="true" />;
+}
+
+export function HydrateFallback() {
+  return <Blank />;
 }
 
 export default function AppLayout() {
@@ -35,12 +39,12 @@ export default function AppLayout() {
     i18n.on('languageChanged', sync);
     return () => i18n.off('languageChanged', sync);
   }, [setLanguage]);
-  if (!instance) return <HydrateFallback />;
+  if (!instance) return <Blank />;
   return (
     <I18nextProvider i18n={instance}>
       <ServicesContext.Provider value={productionServices()}>
         <TooltipProvider>
-          <Suspense fallback={<HydrateFallback />}>
+          <Suspense fallback={<Blank />}>
             <Outlet />
           </Suspense>
           <Toaster theme={theme} position="bottom-center" />

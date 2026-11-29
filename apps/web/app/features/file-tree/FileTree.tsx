@@ -328,7 +328,7 @@ function TreeLevel({
   onAction(action: TreeAction): void;
 }) {
   return (
-    <ul className="flex flex-col" role={depth === 0 ? 'list' : 'group'}>
+    <ul className="flex flex-col">
       {nodes.map((node) => (
         <li key={node.path}>
           {node.kind === 'folder' ? (

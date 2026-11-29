@@ -31,11 +31,11 @@ export default function Landing() {
           <h1 className="text-3xl font-semibold tracking-tight text-balance md:text-4xl">{t('hero.title')}</h1>
           <p className="max-w-prose text-base text-pretty text-muted-foreground">{t('hero.subtitle')}</p>
           <div className="flex flex-wrap gap-2">
-            <Button size="lg" render={<Link to="/projects" />}>
+            <Button size="lg" nativeButton={false} render={<Link to="/projects" />}>
               {t('hero.start')}
               <ArrowRight className="rtl:rotate-180" aria-hidden />
             </Button>
-            <Button size="lg" variant="outline" render={<Link to={pathInLanguage('/privacy', language)} />}>
+            <Button size="lg" variant="outline" nativeButton={false} render={<Link to={pathInLanguage('/privacy', language)} />}>
               {t('hero.privacy')}
             </Button>
           </div>

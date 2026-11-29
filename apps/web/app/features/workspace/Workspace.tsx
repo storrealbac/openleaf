@@ -199,9 +199,9 @@ export function Workspace({ session }: { session: ProjectSession }) {
 
   return (
     <div className="flex h-svh flex-col overflow-hidden bg-background">
-      <header role="toolbar" aria-label={t('topBar.label')} className="flex h-11 shrink-0 items-center gap-1 border-b px-2">
+      <header aria-label={t('topBar.label')} className="flex h-11 shrink-0 items-center gap-1 border-b px-2">
         <Tooltip>
-          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t('backToProjects')} render={<Link to="/projects" />} />}>
+          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" nativeButton={false} aria-label={t('backToProjects')} render={<Link to="/projects" />} />}>
             <ArrowLeft aria-hidden />
           </TooltipTrigger>
           <TooltipContent>{t('backToProjects')}</TooltipContent>

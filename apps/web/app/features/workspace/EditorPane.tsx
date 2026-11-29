@@ -97,7 +97,7 @@ export function EditorPane({
   return (
     <section aria-label={t('panes.source')} className="flex h-full min-h-0 flex-col bg-background">
       {textFiles.length > 0 || activeEntry?.kind === 'binary' ? (
-        <div role="tablist" aria-label={t('panes.source')} className="flex h-9 shrink-0 items-end gap-px overflow-x-auto border-b bg-muted/30 px-1">
+        <div role="group" aria-label={t('panes.source')} className="flex h-9 shrink-0 items-end gap-px overflow-x-auto border-b bg-muted/30 px-1">
           {[...textFiles, ...(activeEntry?.kind === 'binary' && active ? [active] : [])].map((path) => {
             const selected = path === active;
             const name = path.split('/').pop() ?? path;
@@ -111,8 +111,7 @@ export function EditorPane({
               >
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={selected}
+                  aria-current={selected}
                   title={path}
                   className="flex min-w-0 items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                   onClick={() => {

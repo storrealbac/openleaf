@@ -66,7 +66,7 @@ export default function ProjectRoute() {
       <p role="alert" className="text-sm">
         {opening.status === 'not-found' ? t('open.notFound') : t('open.failed')}
       </p>
-      <Button render={<Link to="/projects" />}>{t('editor:backToProjects')}</Button>
+      <Button nativeButton={false} render={<Link to="/projects" />}>{t('editor:backToProjects')}</Button>
     </main>
   );
 }

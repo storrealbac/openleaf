@@ -1,0 +1,113 @@
+// The self-test layers, in the order `pnpm selftest` runs them. Each layer is a
+// list of commands run from the repository root; a layer passes when every
+// command exits 0. Plain data plus one pure function, so it is unit-tested and
+// also loaded directly by bin/selftest.mjs (Node strips the types).
+
+export type LayerName = 'static' | 'core' | 'adapters' | 'components' | 'e2e' | 'corpus';
+
+export interface Step {
+  /** Shown in the output before the command runs. */
+  label: string;
+  command: string;
+  args: readonly string[];
+}
+
+export interface Layer {
+  name: LayerName;
+  what: string;
+  steps: readonly Step[];
+  /** Runs only with --full or when named explicitly. */
+  fullOnly?: boolean;
+}
+
+const turbo = (task: string, filters: readonly string[]): Step => ({
+  label: `turbo run ${task} ${filters.join(' ')}`,
+  command: 'pnpm',
+  args: ['exec', 'turbo', 'run', task, ...filters.map((f) => `--filter=${f}`), '--output-logs=errors-only'],
+});
+
+export const LAYERS: readonly Layer[] = [
+  {
+    name: 'static',
+    what: 'types, import rules, untranslated strings, missing translations',
+    steps: [
+      turbo('typecheck', []),
+      { label: 'tsc tests/', command: 'pnpm', args: ['exec', 'tsc', '-p', 'tests/tsconfig.json'] },
+      { label: 'eslint', command: 'pnpm', args: ['exec', 'eslint', '--max-warnings', '0', '.'] },
+      { label: 'i18n check', command: 'pnpm', args: ['--filter', '@lib/i18n', 'check'] },
+    ],
+  },
+  {
+    name: 'core',
+    what: 'domain rules and use cases against fakes (Node)',
+    steps: [turbo('test', ['./packages/*'])],
+  },
+  {
+    name: 'adapters',
+    what: 'adapter contract suites and library tests (real Chromium)',
+    steps: [turbo('test', ['./libs/*', '@app/web'])],
+  },
+  {
+    name: 'components',
+    what: 'every story, light and dark: render, accessibility, screenshot',
+    steps: [{ label: 'storybook tests', command: 'pnpm', args: ['--filter', '@app/storybook', 'test'] }],
+  },
+  {
+    name: 'e2e',
+    what: 'the built app in headless Chromium (Playwright)',
+    steps: [
+      { label: 'build web', command: 'pnpm', args: ['--filter', '@app/web', 'build'] },
+      {
+        label: 'playwright e2e',
+        command: 'pnpm',
+        args: ['exec', 'playwright', 'test', '-c', 'tests/e2e/playwright.config.ts', '--project=e2e'],
+      },
+    ],
+  },
+  {
+    name: 'corpus',
+    what: 'real templates compile to the expected PDF (Playwright)',
+    fullOnly: true,
+    steps: [
+      { label: 'build web', command: 'pnpm', args: ['--filter', '@app/web', 'build'] },
+      {
+        label: 'playwright corpus',
+        command: 'pnpm',
+        args: ['exec', 'playwright', 'test', '-c', 'tests/e2e/playwright.config.ts', '--project=corpus'],
+      },
+    ],
+  },
+];
+
+/**
+ * Which layers to run for the given CLI arguments: named layers in their
+ * canonical order, or every layer (corpus only with --full).
+ * Throws on an unknown argument.
+ */
+export function selectLayers(argv: readonly string[]): Layer[] {
+  const full = argv.includes('--full');
+  const names = argv.filter((a) => a !== '--full');
+  for (const name of names) {
+    if (!LAYERS.some((l) => l.name === name)) {
+      throw new Error(`unknown layer "${name}"; expected one of ${LAYERS.map((l) => l.name).join(', ')}`);
+    }
+  }
+  if (names.length > 0) return LAYERS.filter((l) => names.includes(l.name));
+  return LAYERS.filter((l) => full || !l.fullOnly);
+}
+
+export interface LayerResult {
+  name: LayerName;
+  status: 'PASS' | 'FAIL' | 'SKIP';
+  ms: number;
+  note?: string;
+}
+
+/** The summary table printed at the end of a run. */
+export function formatTable(results: readonly LayerResult[]): string {
+  const rows = results.map((r) => [r.name, r.status, `${(r.ms / 1000).toFixed(1)} s`, r.note ?? '']);
+  const header = ['layer', 'status', 'duration', 'note'];
+  const widths = header.map((h, i) => Math.max(h.length, ...rows.map((row) => (row[i] ?? '').length)));
+  const line = (cells: readonly string[]) => cells.map((c, i) => c.padEnd(widths[i] ?? 0)).join('  ').trimEnd();
+  return [line(header), line(widths.map((w) => '-'.repeat(w))), ...rows.map(line)].join('\n');
+}

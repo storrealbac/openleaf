@@ -46,12 +46,6 @@ export default function ProjectRoute() {
     };
   }, [app, id]);
 
-  const name = opening.status === 'open' ? opening.session.document.getSettings().name : null;
-  const appName = useT('common')('appName');
-  useEffect(() => {
-    if (name) document.title = `${name} · ${appName}`;
-  }, [name, appName]);
-
   if (opening.status === 'open') return <Workspace key={opening.session.id} session={opening.session} />;
   if (opening.status === 'loading') {
     return (

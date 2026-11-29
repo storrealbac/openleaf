@@ -36,8 +36,10 @@ export function SaveIndicator({ session }: { session: ProjectSession }) {
       )}
     >
       {icon}
-      <span className="hidden md:inline">{label}</span>
-      <span className="sr-only md:hidden">{label}</span>
+      {/* Shown from md up; below, read by screen readers only. One element, so the text is said once. */}
+      <span className="sr-only md:not-sr-only">{label}</span>
+      {/* The reason, for screen readers (the tooltip shows it on hover and focus). */}
+      {detail ? <span className="sr-only">{detail}</span> : null}
     </span>
   );
   return (

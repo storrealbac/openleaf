@@ -147,7 +147,9 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
     session.document.createText(path, '');
     dropEmptyFolders([path]);
     setDialog(null);
-    onOpen(path, true);
+    // Shown now; focused once the dialog has closed (PathDialog's onCreated), since
+    // a modal dialog keeps the focus inside it until then.
+    onOpen(path, false);
   };
 
   const rename = (from: string, to: string) => {
@@ -244,6 +246,7 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
         emptyFolders={emptyFolders}
         onClose={() => setDialog(null)}
         onNewFile={createFile}
+        onCreated={(path) => onOpen(path, true)}
         onNewFolder={(path) => {
           addEmptyFolder(path);
           setDialog(null);
@@ -496,6 +499,7 @@ function PathDialog({
   emptyFolders,
   onClose,
   onNewFile,
+  onCreated,
   onNewFolder,
   onRename,
 }: {
@@ -504,11 +508,15 @@ function PathDialog({
   emptyFolders: readonly string[];
   onClose(): void;
   onNewFile(path: string): void;
+  /** After the dialog that created a file has closed. */
+  onCreated(path: string): void;
   onNewFolder(path: string): void;
   onRename(from: string, to: string): void;
 }) {
   const t = useT('files');
   const open = state !== null && state.kind !== 'delete';
+  /** The file this dialog just created, to focus once it has closed. */
+  const created = useRef<string | null>(null);
   const exists = (path: string) =>
     files.has(path) || pathsUnder(files, path).length > 0 || emptyFolders.includes(path);
   let title = '';
@@ -534,8 +542,17 @@ function PathDialog({
     initial = state.path;
   }
   return (
-    <Dialog open={open} onOpenChange={(o) => (o ? null : onClose())}>
-      <DialogContent closeLabel={t('common:actions.close')}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => (o ? null : onClose())}
+      onOpenChangeComplete={(o) => {
+        const path = created.current;
+        created.current = null;
+        if (!o && path !== null) onCreated(path);
+      }}
+    >
+      {/* A created file's editor takes the focus: do not hand it back to the button that opened the dialog. */}
+      <DialogContent closeLabel={t('common:actions.close')} finalFocus={() => created.current === null}>
         <DialogHeader>
           <DialogTitle className="break-all">{title}</DialogTitle>
         </DialogHeader>
@@ -552,8 +569,10 @@ function PathDialog({
               return exists(path) ? t('validation.exists', { path }) : null;
             }}
             onSubmit={(path) => {
-              if (state.kind === 'new-file') onNewFile(path);
-              else if (state.kind === 'new-folder') onNewFolder(path);
+              if (state.kind === 'new-file') {
+                created.current = path;
+                onNewFile(path);
+              } else if (state.kind === 'new-folder') onNewFolder(path);
               else if (state.kind === 'rename') {
                 if (path === state.path) onClose();
                 else onRename(state.path, path);

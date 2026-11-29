@@ -70,6 +70,11 @@ export function Workspace({ session }: { session: ProjectSession }) {
   const navigate = useNavigate();
   const files = useFiles(session.document);
   const settings = useSettings(session.document);
+  // The tab title follows the project name, also when it is renamed here.
+  const appName = t('common:appName');
+  useEffect(() => {
+    document.title = `${settings.name} · ${appName}`;
+  }, [settings.name, appName]);
   const state = useCompileState(session);
   const stats = useCompileStats(session, monitor);
   const registry = useMemo(() => new EditorRegistry(session), [session]);
@@ -129,8 +134,13 @@ export function Workspace({ session }: { session: ProjectSession }) {
       if (!entry) return;
       store().open(path, entry.kind === 'text');
       if (focus && entry.kind === 'text') {
-        // The editor mounts on the next render when the file was not open yet.
-        requestAnimationFrame(() => registry.api(path)?.focus());
+        // The editor mounts on a later render when the file was not open yet.
+        const focusWhenReady = (tries: number) => {
+          const api = registry.api(path);
+          if (api) api.focus();
+          else if (tries > 0) requestAnimationFrame(() => focusWhenReady(tries - 1));
+        };
+        requestAnimationFrame(() => focusWhenReady(10));
       }
     },
     [session, store, registry],
@@ -349,7 +359,12 @@ function ProjectName({ session, name }: { session: ProjectSession; name: string 
   const button = useRef<HTMLButtonElement>(null);
   const finish = (save: boolean) => {
     const trimmed = value.trim();
-    if (save && trimmed && trimmed !== name) session.document.setSettings({ name: trimmed });
+    if (save && trimmed && trimmed !== name) {
+      session.document.setSettings({ name: trimmed });
+      // Save now rather than after the autosave delay: a rename is one deliberate act,
+      // and a reload right after it must not lose it (see the report on pagehide).
+      session.flush().catch(() => {});
+    }
     setEditing(false);
     requestAnimationFrame(() => button.current?.focus());
   };

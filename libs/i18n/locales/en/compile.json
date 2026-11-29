@@ -15,7 +15,10 @@
     "noMainFile": "No main file: no .tex file contains \\documentclass.",
     "networkError": "A TeX Live file could not be downloaded. Check your connection and try again.",
     "retry": "Try again",
-    "stalePdf": "Showing the last PDF that compiled."
+    "stalePdf": "Showing the last PDF that compiled.",
+    "downloads_one": "{{count, number}} TeX Live file downloaded",
+    "downloads_other": "{{count, number}} TeX Live files downloaded",
+    "downloadsNone": "Every TeX Live file came from the browser’s cache"
   },
   "log": {
     "title": "Log",
@@ -46,5 +49,10 @@
     "error": "Error",
     "warning": "Warning",
     "info": "Info"
+  },
+  "pill": {
+    "loadingEngine": "Downloading the engine",
+    "latexError": "LaTeX error",
+    "networkError": "Download failed"
   }
 }

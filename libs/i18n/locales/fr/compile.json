@@ -17,7 +17,11 @@
     "noMainFile": "Aucun fichier principal : aucun fichier .tex ne contient \\documentclass.",
     "networkError": "Impossible de télécharger un fichier TeX Live. Vérifiez votre connexion et réessayez.",
     "retry": "Réessayer",
-    "stalePdf": "Le dernier PDF compilé avec succès est affiché."
+    "stalePdf": "Le dernier PDF compilé avec succès est affiché.",
+    "downloads_one": "{{count, number}} fichier TeX Live téléchargé",
+    "downloads_many": "{{count, number}} de fichiers TeX Live téléchargés",
+    "downloads_other": "{{count, number}} fichiers TeX Live téléchargés",
+    "downloadsNone": "Tous les fichiers TeX Live venaient du cache du navigateur"
   },
   "log": {
     "title": "Journal",
@@ -51,5 +55,10 @@
     "error": "Erreur",
     "warning": "Avertissement",
     "info": "Information"
+  },
+  "pill": {
+    "loadingEngine": "Téléchargement du moteur",
+    "latexError": "Erreur LaTeX",
+    "networkError": "Échec du téléchargement"
   }
 }

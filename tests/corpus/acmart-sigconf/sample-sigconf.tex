@@ -1,0 +1,127 @@
+%%
+%% sample-sigconf.tex
+%% A small ACM sigconf paper for the OpenLeaf template corpus, written for
+%% the test in the layout of acmart's "sample-sigconf.tex" (teaser figure,
+%% CCS concepts, keywords, sections, a table, a figure, BibTeX references
+%% through natbib and ACM-Reference-Format.bst). See LICENSE.md.
+%%
+\documentclass[sigconf]{acmart}
+
+%% Rights management information.
+\setcopyright{acmlicensed}
+\copyrightyear{2025}
+\acmYear{2025}
+\acmDOI{XXXXXXX.XXXXXXX}
+
+%% Conference information.
+\acmConference[Conference acronym 'XX]{Make sure to enter the correct
+  conference title from your rights confirmation email}{June 03--05,
+  2025}{Woodstock, NY}
+\acmISBN{978-1-4503-XXXX-X/2025/06}
+
+\begin{document}
+
+\title{Walrus Papers in the Browser}
+
+\author{Dana Whitlock}
+\email{dana@example.org}
+\orcid{0000-0002-1825-0097}
+\affiliation{%
+  \institution{Example Institute}
+  \city{Dublin}
+  \state{Ohio}
+  \country{USA}
+}
+
+\author{Eli Navarro}
+\affiliation{%
+  \institution{Sample University}
+  \city{Lisbon}
+  \country{Portugal}
+}
+\email{eli@example.org}
+
+\renewcommand{\shortauthors}{Whitlock and Navarro}
+
+\begin{abstract}
+  This short paper checks that a browser build of pdfLaTeX can typeset the
+  ACM sigconf layout: the title block with two authors, the teaser figure,
+  CCS concepts, keywords, the reference format block, a table, a figure and
+  a reference list made by BibTeX with the ACM reference format.
+\end{abstract}
+
+\begin{CCSXML}
+<ccs2012>
+ <concept>
+  <concept_id>00000000.0000000.0000000</concept_id>
+  <concept_desc>Do Not Use This Code, Generate the Correct Terms for Your Paper</concept_desc>
+  <concept_significance>500</concept_significance>
+ </concept>
+</ccs2012>
+\end{CCSXML}
+
+\ccsdesc[500]{Do Not Use This Code~Generate the Correct Terms for Your Paper}
+
+\keywords{Do, Not, Use, This, Code, Put, the, Correct, Terms, for, Your, Paper}
+
+\begin{teaserfigure}
+  \includegraphics[width=\textwidth]{sampleteaser}
+  \caption{A plain color gradient used as the teaser image.}
+  \Description{A horizontal gradient from blue to orange.}
+  \label{fig:teaser}
+\end{teaserfigure}
+
+\received{20 February 2025}
+\received[revised]{12 March 2025}
+\received[accepted]{5 June 2025}
+
+\maketitle
+
+\section{Introduction}
+ACM's consolidated article template, introduced in 2017, provides a
+consistent \LaTeX\ style for use across ACM publications. This paper uses
+the \texttt{sigconf} format, which is the one most conferences ask for.
+Its text is here only to take up room so that the two column layout gets
+exercised. The template is described by its authors in the user
+guide~\cite{Veytsman2025}, and the language it is written in is described
+in~\cite{Lamport1994}.
+
+\section{Tables}
+Table~\ref{tab:freq} shows a small table set with the \texttt{booktabs}
+rules that the class loads.
+
+\begin{table}
+  \caption{Frequency of Special Characters}
+  \label{tab:freq}
+  \begin{tabular}{ccl}
+    \toprule
+    Non-English or Math & Frequency & Comments\\
+    \midrule
+    \O & 1 in 1,000 & For Swedish names\\
+    $\pi$ & 1 in 5 & Common in math\\
+    \$ & 4 in 5 & Used in business\\
+    $\Psi^2_1$ & 1 in 40,000 & Unexplained usage\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Math}
+An inline equation, $\lim_{n\rightarrow \infty}x=0$, and a displayed one:
+\begin{equation}
+  \sum_{i=0}^{\infty} x + 1 = \int_{0}^{\pi+2} f \, dx .
+\end{equation}
+
+\section{Figures}
+Figure~\ref{fig:teaser} at the top of the first page is a teaser figure.
+The quick brown fox jumps over the lazy dog. The quick brown fox jumps over
+the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown
+fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog.
+
+\begin{acks}
+To Robert, for the bagels and explaining CMYK and color spaces.
+\end{acks}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{sample-base}
+
+\end{document}

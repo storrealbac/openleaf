@@ -1,0 +1,68 @@
+%% template.tex
+%% A curriculum vitae for the OpenLeaf template corpus, written for the test
+%% in the layout of moderncv's examples/template.tex (classic style, blue,
+%% personal data with photo and social links, sections with \cventry,
+%% \cvitem, \cvdoubleitem, \cvlistitem). Compile with pdfLaTeX. See
+%% LICENSE.md.
+
+\documentclass[11pt,a4paper,sans]{moderncv}
+
+\moderncvstyle{classic}
+\moderncvcolor{blue}
+
+\usepackage[utf8]{inputenc}
+\usepackage[scale=0.75]{geometry}
+
+\name{Harriet}{Lindqvist}
+\title{Curriculum Vitae}
+\born{4 July 1990}
+\address{12 Harbour Road}{Example Town}{Sweden}
+\phone[mobile]{+46~(0)~123~4567}
+\email{harriet@example.org}
+\homepage{www.example.org}
+\social[linkedin]{harriet.example}
+\social[github]{hexample}
+\extrainfo{Available from May 2026}
+\photo[64pt][0.4pt]{picture}
+\quote{Careful work, quickly done.}
+
+\begin{document}
+
+\makecvtitle
+
+\section{Education}
+\cventry{2012--2014}{Master of Science}{Corpus Institute}{Uppsala}{\textit{Grade A}}{Thesis on page layout in web browsers.}
+\cventry{2009--2012}{Bachelor of Science}{Northern University}{Lund}{}{}
+
+\section{Experience}
+\subsection{Vocational}
+\cventry{2018--Today}{Software Engineer}{Example Company}{Stockholm}{}{Worked on a typesetting service:
+\begin{itemize}
+\item kept the build of the engine up to date;
+\item wrote end to end tests for the editor;
+\item answered questions from users.
+\end{itemize}}
+\cventry{2014--2018}{Junior Developer}{Sample Studio}{Malmo}{}{Built tools for print layout.}
+
+\subsection{Miscellaneous}
+\cventry{2013}{Summer job}{Harbour Library}{Example Town}{}{Sorted the map room.}
+
+\section{Languages}
+\cvitemwithcomment{Swedish}{Mother tongue}{}
+\cvitemwithcomment{English}{Fluent}{Daily use at work}
+\cvitemwithcomment{German}{Basic}{}
+
+\section{Computer skills}
+\cvdoubleitem{Typesetting}{\LaTeX, ConTeXt}{Languages}{Python, TypeScript}
+\cvdoubleitem{Tools}{Git, Make}{Systems}{Linux}
+
+\section{Interests}
+\cvitem{Sailing}{Coastal trips in the summer.}
+\cvitem{Reading}{History and travel writing.}
+
+\section{Extra 1}
+\cvlistitem{Item 1}
+\cvlistitem{Item 2}
+\cvlistitem{Item 3}
+
+\end{document}

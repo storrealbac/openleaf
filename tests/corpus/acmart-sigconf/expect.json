@@ -1,0 +1,6 @@
+{
+  "engine": "pdflatex",
+  "mainFile": "sample-sigconf.tex",
+  "minPages": 1,
+  "mustContain": ["Walrus Papers", "Dana Whitlock", "ACM Reference Format"]
+}

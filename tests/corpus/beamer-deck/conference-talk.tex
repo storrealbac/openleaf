@@ -1,0 +1,83 @@
+% conference-talk.tex
+% A short Beamer talk for the OpenLeaf template corpus, written for the test
+% in the layout of beamer's solutions/conference-talks template (title page,
+% outline, sections, overlays, blocks, columns, summary). See LICENSE.md.
+
+\documentclass{beamer}
+
+\usetheme{Madrid}
+
+\title[Corpus Talk]{The Pelican Talk}
+\subtitle{A Beamer deck for compile tests}
+\author[F.~Author]{Frank~Author\inst{1} \and Sarah~Cherry\inst{2}}
+\institute[Example University]{
+  \inst{1}Department of Computer Science\\
+  Example University
+  \and
+  \inst{2}Department of Theoretical Philosophy\\
+  Sample University}
+\date[CTC 2025]{Conference on Test Corpora, 2025}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Outline}
+  \tableofcontents
+\end{frame}
+
+\section{Motivation}
+
+\begin{frame}{Make Titles Informative}
+  \begin{itemize}
+  \item Use \texttt{itemize} a lot.
+  \pause
+  \item Use very short sentences or short phrases.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Make Titles Informative, Again}
+  You can create overlays\dots
+  \begin{itemize}
+  \item<1-> using the \texttt{pause} command:
+  \item<1-> or using overlay specifications.
+  \end{itemize}
+\end{frame}
+
+\section{Results}
+
+\begin{frame}{Blocks Group Content}
+  \begin{block}{Main Result}
+    Every frame in this deck compiles in the browser.
+  \end{block}
+  \begin{alertblock}{Caveat}
+    Only one engine pass is shown here.
+  \end{alertblock}
+  \begin{exampleblock}{Example}
+    $a^2 + b^2 = c^2$
+  \end{exampleblock}
+\end{frame}
+
+\begin{frame}{Two Columns}
+  \begin{columns}
+    \begin{column}{0.5\textwidth}
+      Left column text about the walrus.
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      Right column text about the pelican.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section*{Summary}
+
+\begin{frame}{Summary}
+  \begin{itemize}
+  \item The \alert{first main message} of your talk in one or two lines.
+  \item The \alert{second main message} of your talk in one or two lines.
+  \end{itemize}
+\end{frame}
+
+\end{document}

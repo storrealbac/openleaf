@@ -1,0 +1,6 @@
+{
+  "engine": "pdflatex",
+  "mainFile": "main.tex",
+  "minPages": 5,
+  "mustContain": ["Habits of the Heron", "Background", "Bringhurst"]
+}

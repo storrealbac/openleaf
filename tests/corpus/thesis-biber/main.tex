@@ -1,0 +1,33 @@
+% main.tex
+% A small multi-file thesis for the OpenLeaf template corpus: report class,
+% chapters pulled in with \include and \input, a figure, and a bibliography
+% made with biblatex and Biber. Assembled for the test; see LICENSE.md.
+
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage{csquotes}
+\usepackage{graphicx}
+\usepackage[backend=biber,style=authoryear]{biblatex}
+\addbibresource{references.bib}
+
+\title{On the Habits of the Heron}
+\author{Grace Holloway}
+\date{Thesis submitted for the degree of Master of Arts\\[1ex] 2025}
+
+\begin{document}
+
+\maketitle
+
+\input{chapters/abstract}
+
+\tableofcontents
+
+\include{chapters/introduction}
+\include{chapters/background}
+
+\printbibliography[heading=bibintoc]
+
+\end{document}

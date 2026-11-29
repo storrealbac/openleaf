@@ -1,0 +1,6 @@
+{
+  "engine": "xelatex",
+  "mainFile": "main.tex",
+  "minPages": 1,
+  "mustContain": ["xeCJK Corpus Sample", "床前明月光"]
+}

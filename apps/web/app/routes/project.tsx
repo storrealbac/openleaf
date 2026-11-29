@@ -1,0 +1,72 @@
+import type { ProjectSession } from '@core/application';
+import { useAppT } from '../i18n';
+import { Button } from '@lib/ui';
+import { LoaderCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { useServices } from '../composition/services';
+import { Workspace } from '../features/workspace/Workspace';
+
+type Opening = { id: string } & ({ status: 'open'; session: ProjectSession } | { status: 'not-found' } | { status: 'failed' });
+
+/** `/p/:id`: opens the project's session, compiles once, closes it (saving) on leave. */
+export default function ProjectRoute() {
+  const { id = '' } = useParams();
+  const { app } = useServices();
+  const t = useAppT('projects');
+  const [result, setOpening] = useState<Opening | null>(null);
+  const opening = result !== null && result.id === id ? result : ({ status: 'loading' } as const);
+
+  useEffect(() => {
+    let cancelled = false;
+    let session: ProjectSession | null = null;
+    app.openProject(id).then(
+      (s) => {
+        session = s;
+        if (cancelled) {
+          void s.close();
+          return;
+        }
+        setOpening({ id, status: 'open', session: s });
+        // A session does not compile when it opens.
+        s.compileNow();
+      },
+      (error: unknown) => {
+        if (cancelled) return;
+        const notFound = error instanceof Error && /not found/i.test(error.message);
+        setOpening({ id, status: notFound ? 'not-found' : 'failed' });
+      },
+    );
+    const flush = () => void session?.flush();
+    window.addEventListener('pagehide', flush);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('pagehide', flush);
+      void session?.close();
+    };
+  }, [app, id]);
+
+  const name = opening.status === 'open' ? opening.session.document.getSettings().name : null;
+  const appName = useAppT('common')('appName');
+  useEffect(() => {
+    if (name) document.title = `${name} · ${appName}`;
+  }, [name, appName]);
+
+  if (opening.status === 'open') return <Workspace key={opening.session.id} session={opening.session} />;
+  if (opening.status === 'loading') {
+    return (
+      <div className="flex h-svh items-center justify-center gap-2 text-sm text-muted-foreground" role="status">
+        <LoaderCircle className="size-4 animate-spin" aria-hidden />
+        {t('open.loading')}
+      </div>
+    );
+  }
+  return (
+    <main className="flex h-svh flex-col items-center justify-center gap-4 p-6 text-center">
+      <p role="alert" className="text-sm">
+        {opening.status === 'not-found' ? t('open.notFound') : t('open.failed')}
+      </p>
+      <Button render={<Link to="/projects" />}>{t('editor:backToProjects')}</Button>
+    </main>
+  );
+}

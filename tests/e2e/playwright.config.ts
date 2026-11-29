@@ -16,6 +16,11 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never', outputFolder: '../../playwright-report' }]],
   forbidOnly: !!process.env['CI'],
   retries: 0,
+  // Each page running the engine uses about 1.2 GB: one at a time.
+  workers: 1,
+  fullyParallel: false,
+  timeout: 300_000,
+  expect: { timeout: 15_000 },
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     trace: 'retain-on-failure',

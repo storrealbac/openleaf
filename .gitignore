@@ -1,0 +1,9 @@
+node_modules/
+vendor/
+dist/
+.wrangler/
+*.part
+*.local.*
+test-results/
+playwright-report/
+.DS_Store

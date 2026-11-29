@@ -1,5 +1,5 @@
 import { detectMainFile, normalizePath, type CompilePlan } from '@core/domain';
-import type { CompileState, Ports, ProjectSession } from '../index';
+import type { CompileState, Ports, ProjectSession, SaveState } from '../index';
 import { CompilerNetworkError } from '../ports/compiler';
 import type { ProjectDocument } from '../ports/project-document';
 import type { StoredProject } from '../ports/project-store';
@@ -43,6 +43,8 @@ class Session implements ProjectSession {
   private saveTimer: Timer | null = null;
   private dirty = false;
   private saving: Promise<void> = Promise.resolve();
+  private saveState: SaveState = { status: 'saved' };
+  private readonly saveListeners = new Set<(s: SaveState) => void>();
 
   private closed = false;
   private closing: Promise<void> | null = null;
@@ -72,6 +74,17 @@ class Session implements ProjectSession {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
+    };
+  }
+
+  getSaveState(): SaveState {
+    return this.saveState;
+  }
+
+  onSaveState(listener: (s: SaveState) => void): () => void {
+    this.saveListeners.add(listener);
+    return () => {
+      this.saveListeners.delete(listener);
     };
   }
 
@@ -132,6 +145,7 @@ class Session implements ProjectSession {
   private async doClose(): Promise<void> {
     this.closed = true;
     this.listeners.clear();
+    this.saveListeners.clear();
     this.unsubscribe();
     if (this.compileTimer !== null) clearTimeout(this.compileTimer);
     this.compileTimer = null;
@@ -265,6 +279,8 @@ class Session implements ProjectSession {
   private markDirty(): void {
     this.dirty = true;
     if (this.closed) return;
+    // An error stays visible until a save succeeds; 'saving' turns into 'unsaved' when it ends.
+    if (this.saveState.status === 'saved') this.emitSave({ status: 'unsaved' });
     if (this.saveTimer !== null) clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
@@ -277,20 +293,36 @@ class Session implements ProjectSession {
     const run = async () => {
       if (!this.dirty) return;
       this.dirty = false;
+      this.emitSave({ status: 'saving' });
       const project = storedProject(this.ports, this.id, this.document, this.blobs, this.aux, this.prefetch);
       try {
         await this.ports.store.save(project);
       } catch (error) {
         this.dirty = true;
+        this.emitSave(saveError(error));
         throw error;
       }
+      this.emitSave(this.dirty ? { status: 'unsaved' } : { status: 'saved' });
     };
     const next = this.saving.then(run, run);
     this.saving = next.catch(() => {});
     return next;
   }
 
+  private emitSave(state: SaveState): void {
+    this.saveState = state;
+    if (this.closed) return;
+    for (const listener of [...this.saveListeners]) listener(state);
+  }
+
   private assertOpen(): void {
     if (this.closed) throw new Error('project session is closed');
   }
+}
+
+/** A store rejection named QuotaExceededError (IndexedDB, Cache API, localStorage) means the browser's storage is full. */
+function saveError(error: unknown): SaveState {
+  const name = typeof error === 'object' && error !== null && 'name' in error ? error.name : null;
+  const message = error instanceof Error ? error.message : String(error);
+  return { status: 'error', reason: name === 'QuotaExceededError' ? 'storage-full' : 'other', message };
 }

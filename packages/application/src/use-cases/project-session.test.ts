@@ -1,0 +1,440 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CompileState, Ports, ProjectSession } from '../index';
+import {
+  FakeArchive,
+  FakeCompiler,
+  FakeCrypto,
+  MemoryProjectDocumentPort,
+  MemoryProjectStore,
+  type MemoryProjectDocument,
+} from '../testing/index';
+import { createApp } from './create-app';
+import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
+
+const text = (b: Uint8Array | null | undefined) => (b ? new TextDecoder().decode(b) : '');
+const doc = (title: string, body = '') =>
+  `\\documentclass{article}\n\\begin{document}\n\\section{${title}}\n${body}\n\\end{document}\n`;
+type Done = Extract<CompileState, { status: 'done' }>;
+
+interface Harness {
+  ports: Ports;
+  compiler: FakeCompiler;
+  store: MemoryProjectStore;
+  session: ProjectSession;
+  editor: MemoryProjectDocument;
+  states: CompileState[];
+  done: () => Done[];
+}
+
+async function open(options: { delayMs?: number; main?: string } = {}): Promise<Harness> {
+  const compiler = new FakeCompiler({ delayMs: options.delayMs ?? 100 });
+  const store = new MemoryProjectStore();
+  let n = 0;
+  const ports: Ports = {
+    compiler,
+    store,
+    documents: new MemoryProjectDocumentPort(),
+    archive: new FakeArchive(),
+    crypto: new FakeCrypto(),
+    newId: () => `p${++n}`,
+    now: () => Date.now(),
+  };
+  const app = createApp(ports);
+  const id = await app.createProject('Test');
+  const session = await app.openProject(id);
+  // The memory adapter's documents have a setText helper that stands in for an editor.
+  const editor = session.document as MemoryProjectDocument;
+  if (options.main !== undefined) {
+    session.setAutoCompile(false);
+    editor.setText('main.tex', options.main);
+    session.setAutoCompile(true);
+  }
+  const states: CompileState[] = [];
+  session.onCompileState((s) => states.push(s));
+  return {
+    ports,
+    compiler,
+    store,
+    session,
+    editor,
+    states,
+    done: () => states.filter((s): s is Done => s.status === 'done'),
+  };
+}
+
+/** Starts a compile now and runs fake time until it has finished. */
+async function compileAndWait(h: Harness, ms = 5000): Promise<Done> {
+  const before = h.done().length;
+  h.session.compileNow();
+  await vi.advanceTimersByTimeAsync(ms);
+  const done = h.done();
+  expect(done.length).toBe(before + 1);
+  return done.at(-1) as Done;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('ProjectSession compile scheduling', () => {
+  it('starts idle and does not compile on open', async () => {
+    const h = await open();
+    expect(h.session.getCompileState()).toEqual({ status: 'idle' });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.compiler.runs).toHaveLength(0);
+  });
+
+  it('compiles once, 500 ms after a document change', async () => {
+    const h = await open();
+    h.editor.setText('main.tex', doc('One'));
+    await vi.advanceTimersByTimeAsync(COMPILE_DEBOUNCE_MS - 1);
+    expect(h.compiler.runs).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.compiler.runs).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.done()).toHaveLength(1);
+    expect(h.done()[0]).toMatchObject({ outcome: 'ok', passes: 2 });
+    expect(text(h.done()[0]?.pdf)).toContain('(One) Tj');
+  });
+
+  it('restarts the debounce on every change', async () => {
+    const h = await open();
+    for (let i = 0; i < 5; i++) {
+      h.editor.setText('main.tex', doc(`V${i}`));
+      await vi.advanceTimersByTimeAsync(300);
+    }
+    expect(h.compiler.runs).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.done()).toHaveLength(1);
+    expect(text(h.done()[0]?.pdf)).toContain('(V4) Tj');
+  });
+
+  it('runs exactly one more compile for changes made during a compile, ending on the final text', async () => {
+    const h = await open({ delayMs: 1000 });
+    h.editor.setText('main.tex', doc('First'));
+    await vi.advanceTimersByTimeAsync(COMPILE_DEBOUNCE_MS + 10);
+    expect(h.compiler.inFlight).toBe(1);
+    // Three edits while the first compile (two passes, 2 s) runs; each debounce fires mid-compile.
+    for (const title of ['Second', 'Third', 'Final']) {
+      h.editor.setText('main.tex', doc(title));
+      await vi.advanceTimersByTimeAsync(COMPILE_DEBOUNCE_MS + 10);
+    }
+    await vi.advanceTimersByTimeAsync(10_000);
+    const done = h.done();
+    expect(done).toHaveLength(2);
+    expect(text(done[1]?.pdf)).toContain('(Final) Tj');
+    expect(text(h.compiler.runs.at(-1)?.files.get('main.tex'))).toContain('Final');
+
+    // The PDF only ever moves forward: once a newer one is shown, an older one never returns.
+    const order = ['First', 'Second', 'Third', 'Final'];
+    const shown = h.states
+      .map((s) => ('pdf' in s ? text(s.pdf) : ''))
+      .map((pdf) => order.findIndex((t) => pdf.includes(`(${t}) Tj`)))
+      .filter((i) => i >= 0);
+    expect(shown).toEqual([...shown].sort((a, b) => a - b));
+    expect(h.session.getCompileState()).toMatchObject({ status: 'done', outcome: 'ok' });
+  });
+
+  it('never runs two compiles at once', async () => {
+    const h = await open({ delayMs: 700 });
+    let maxInFlight = 0;
+    h.compiler.setHandler((req) => {
+      maxInFlight = Math.max(maxInFlight, h.compiler.inFlight);
+      return h.compiler.simulate(req);
+    });
+    for (let i = 0; i < 10; i++) {
+      h.editor.setText('main.tex', doc(`T${i}`));
+      if (i % 3 === 0) h.session.compileNow();
+      await vi.advanceTimersByTimeAsync(400);
+    }
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(maxInFlight).toBe(1);
+    expect(text(h.done().at(-1)?.pdf)).toContain('(T9) Tj');
+  });
+
+  it('shows the PDF of pass 1 while pass 2 runs', async () => {
+    const h = await open({ delayMs: 1000 });
+    h.editor.setText('main.tex', doc('Passes'));
+    await vi.advanceTimersByTimeAsync(COMPILE_DEBOUNCE_MS);
+    expect(h.session.getCompileState()).toEqual({ status: 'compiling', pass: 1, pdf: null });
+    await vi.advanceTimersByTimeAsync(1000);
+    const state = h.session.getCompileState();
+    expect(state).toMatchObject({ status: 'compiling', pass: 2 });
+    expect(text(state.status === 'compiling' ? state.pdf : null)).toContain('(Passes) Tj');
+    expect(h.compiler.inFlight).toBe(1);
+  });
+
+  it('loads the engine before the first compile only', async () => {
+    const h = await open();
+    await compileAndWait(h);
+    expect(h.states[0]).toEqual({ status: 'loading-engine', loadedBytes: 0, totalBytes: null });
+    expect(h.states).toContainEqual({ status: 'loading-engine', loadedBytes: 1000, totalBytes: 1000 });
+    h.states.length = 0;
+    await compileAndWait(h);
+    expect(h.states.some((s) => s.status === 'loading-engine')).toBe(false);
+    expect(h.compiler.warmUpCalls).toBe(1);
+  });
+
+  it('does not compile on changes with auto-compile off, but compileNow still works', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    h.editor.setText('main.tex', doc('Manual'));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.compiler.runs).toHaveLength(0);
+    const done = await compileAndWait(h);
+    expect(text(done.pdf)).toContain('(Manual) Tj');
+  });
+
+  it('turning auto-compile off cancels a pending debounce', async () => {
+    const h = await open();
+    h.editor.setText('main.tex', doc('X'));
+    await vi.advanceTimersByTimeAsync(200);
+    h.session.setAutoCompile(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.compiler.runs).toHaveLength(0);
+  });
+});
+
+describe('ProjectSession compile outcomes', () => {
+  it('gives no-main-file without calling the compiler when no file has \\documentclass', async () => {
+    const h = await open({ main: 'just some text, no preamble' });
+    const done = await compileAndWait(h);
+    expect(done).toMatchObject({ outcome: 'no-main-file', passes: 0 });
+    expect(h.compiler.runs).toHaveLength(0);
+    expect(h.compiler.warmUpCalls).toBe(0);
+  });
+
+  it('compiles another file with \\documentclass when the configured main file has none', async () => {
+    const h = await open({ main: 'not a document' });
+    h.editor.createText('paper.tex', doc('Paper'));
+    const done = await compileAndWait(h);
+    expect(done.outcome).toBe('ok');
+    expect(h.compiler.runs[0]?.mainFile).toBe('paper.tex');
+  });
+
+  it('gives network-error on CompilerNetworkError, and a retry works', async () => {
+    const h = await open({ main: doc('Net') });
+    h.compiler.failNetwork();
+    const failed = await compileAndWait(h);
+    expect(failed).toMatchObject({ outcome: 'network-error', diagnostics: [] });
+    const retried = await compileAndWait(h);
+    expect(retried.outcome).toBe('ok');
+    expect(text(retried.pdf)).toContain('(Net) Tj');
+  });
+
+  it('keeps the previous PDF on a LaTeX error, points at the line, and recovers', async () => {
+    const h = await open({ main: doc('Good') });
+    const good = await compileAndWait(h);
+    h.editor.setText('main.tex', doc('Bad', '\\undefinedCommand'));
+    const bad = await compileAndWait(h);
+    expect(bad.outcome).toBe('latex-error');
+    expect(bad.pdf).toBe(good.pdf);
+    expect(bad.diagnostics).toContainEqual(expect.objectContaining({ severity: 'error', file: 'main.tex', line: 4 }));
+    h.editor.setText('main.tex', doc('Fixed'));
+    const fixed = await compileAndWait(h);
+    expect(fixed.outcome).toBe('ok');
+    expect(text(fixed.pdf)).toContain('(Fixed) Tj');
+  });
+
+  it('reports an unexpected failure while reading the project as an error, and keeps working', async () => {
+    const h = await open({ main: doc('Read') });
+    const readText = h.editor.readText.bind(h.editor);
+    h.editor.readText = () => {
+      throw new Error('adapter broke');
+    };
+    const failed = await compileAndWait(h);
+    expect(failed).toMatchObject({ outcome: 'latex-error', diagnostics: [expect.objectContaining({ message: 'adapter broke' })] });
+    h.editor.readText = readText;
+    expect((await compileAndWait(h)).outcome).toBe('ok');
+  });
+
+  it('passes aux outputs back in on the next run, so a body edit is one pass', async () => {
+    const h = await open({ main: doc('Aux') });
+    await compileAndWait(h);
+    const auxOut = h.compiler.runs.at(-1)?.files.get('main.aux');
+    h.compiler.runs.length = 0;
+    h.editor.setText('main.tex', doc('Aux', 'more body text'));
+    const done = await compileAndWait(h);
+    expect(done.passes).toBe(1);
+    expect(h.compiler.runs).toHaveLength(1);
+    expect(h.compiler.runs[0]?.files.get('main.aux')).toEqual(auxOut);
+  });
+});
+
+describe('ProjectSession persistence', () => {
+  it('autosaves 1,000 ms after the last change', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    const saves = h.store.saves;
+    h.editor.setText('main.tex', doc('S1'));
+    await vi.advanceTimersByTimeAsync(600);
+    h.editor.setText('main.tex', doc('S2'));
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS - 1);
+    expect(h.store.saves).toBe(saves);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.store.saves).toBe(saves + 1);
+    const stored = await h.store.load(h.session.id);
+    const reopened = h.ports.documents.decode(stored?.state ?? new Uint8Array());
+    expect(reopened.readText('main.tex')).toContain('S2');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.store.saves).toBe(saves + 1);
+  });
+
+  it('accumulates fetched TeX files into the saved prefetch and sends them on later runs', async () => {
+    const h = await open({ main: '\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\nx\n\\end{document}\n' });
+    await compileAndWait(h);
+    await h.session.flush();
+    const first = await h.store.load(h.session.id);
+    expect([...(first?.prefetch ?? [])].sort()).toEqual(['tex/latex/base/article.cls', 'tex/latex/tikz/tikz.sty']);
+
+    h.editor.setText('main.tex', '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nx\n\\end{document}\n');
+    await compileAndWait(h);
+    expect(h.compiler.runs.at(-1)?.prefetch).toEqual(expect.arrayContaining(['tex/latex/tikz/tikz.sty']));
+    await h.session.flush();
+    const second = await h.store.load(h.session.id);
+    expect([...(second?.prefetch ?? [])].sort()).toEqual([
+      'tex/latex/amsmath/amsmath.sty',
+      'tex/latex/base/article.cls',
+      'tex/latex/tikz/tikz.sty',
+    ]);
+    expect(second?.aux.has('main.aux')).toBe(true);
+  });
+
+  it('restores aux and prefetch when the project is opened again', async () => {
+    const h = await open({ main: doc('Again') });
+    await compileAndWait(h);
+    await h.session.close();
+    const app = createApp(h.ports);
+    const again = await app.openProject(h.session.id);
+    again.compileNow();
+    await vi.advanceTimersByTimeAsync(5000);
+    const run = h.compiler.runs.at(-1);
+    expect(run?.files.has('main.aux')).toBe(true);
+    expect(run?.prefetch).toContain('tex/latex/base/article.cls');
+    await again.close();
+  });
+
+  it('flush() saves pending changes at once', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    h.editor.setText('main.tex', doc('Flushed'));
+    const saves = h.store.saves;
+    await h.session.flush();
+    expect(h.store.saves).toBe(saves + 1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.store.saves).toBe(saves + 1);
+  });
+
+  it('flush() rejects when the store fails, and a later flush retries', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    const save = h.store.save.bind(h.store);
+    let fail = true;
+    h.store.save = async (p) => {
+      if (fail) throw new Error('disk full');
+      return save(p);
+    };
+    h.editor.setText('main.tex', doc('Retry'));
+    await expect(h.session.flush()).rejects.toThrow('disk full');
+    fail = false;
+    await h.session.flush();
+    const stored = await h.store.load(h.session.id);
+    expect(h.ports.documents.decode(stored?.state ?? new Uint8Array()).readText('main.tex')).toContain('Retry');
+  });
+});
+
+describe('ProjectSession binaries', () => {
+  it('stores added binaries by hash and reads them back byte for byte', async () => {
+    const h = await open();
+    const bytes = Uint8Array.from({ length: 300 }, (_, i) => (i * 7) % 256);
+    await h.session.addBinary('img\\fig.png', bytes);
+    const entry = h.session.document.listFiles().get('img/fig.png');
+    expect(entry).toMatchObject({ kind: 'binary', size: 300 });
+    expect(h.session.readBinary('img/fig.png')).toEqual(bytes);
+    await h.session.flush();
+    const stored = await h.store.load(h.session.id);
+    expect(entry?.kind === 'binary' ? stored?.blobs.get(entry.hash) : null).toEqual(bytes);
+  });
+
+  it('passes binaries to the compiler', async () => {
+    const h = await open({ main: doc('Fig') });
+    await h.session.addBinary('fig.png', Uint8Array.from([1, 2, 3]));
+    await compileAndWait(h);
+    expect(h.compiler.runs[0]?.files.get('fig.png')).toEqual(Uint8Array.from([1, 2, 3]));
+  });
+
+  it('drops blobs no file points at when saving', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    await h.session.addBinary('a.png', Uint8Array.from([9]));
+    h.session.document.remove('a.png');
+    await h.session.flush();
+    expect((await h.store.load(h.session.id))?.blobs.size).toBe(0);
+  });
+
+  it('throws for a path that is not a binary', async () => {
+    const h = await open();
+    expect(() => h.session.readBinary('main.tex')).toThrow();
+    expect(() => h.session.readBinary('nope.png')).toThrow();
+  });
+});
+
+describe('ProjectSession close', () => {
+  it('close() during a compile resolves, leaves nothing running and emits nothing afterwards', async () => {
+    const h = await open({ delayMs: 1000, main: doc('Closing') });
+    let after = 0;
+    h.session.compileNow();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(h.compiler.inFlight).toBe(1);
+    h.session.onCompileState(() => {
+      after++;
+    });
+    const before = h.states.length;
+    const stateBefore = h.session.getCompileState();
+    let closed = false;
+    const closing = h.session.close().then(() => {
+      closed = true;
+    });
+    h.editor.setText('main.tex', doc('Late'));
+    // close() waits for the run in flight, so it cannot resolve while the compiler still works.
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.compiler.inFlight).toBe(1);
+    expect(closed).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await closing;
+    expect(closed).toBe(true);
+    expect(h.compiler.inFlight).toBe(0);
+    expect(h.compiler.runs).toHaveLength(1);
+    expect(h.states.length).toBe(before);
+    expect(after).toBe(0);
+    expect(h.session.getCompileState()).toBe(stateBefore);
+  });
+
+  it('close() saves unsaved changes', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    h.editor.setText('main.tex', doc('Unsaved'));
+    await h.session.close();
+    const stored = await h.store.load(h.session.id);
+    expect(h.ports.documents.decode(stored?.state ?? new Uint8Array()).readText('main.tex')).toContain('Unsaved');
+  });
+
+  it('close() cancels a pending compile and can be called twice', async () => {
+    const h = await open();
+    h.editor.setText('main.tex', doc('Pending'));
+    await vi.advanceTimersByTimeAsync(100);
+    await Promise.all([h.session.close(), h.session.close()]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.compiler.runs).toHaveLength(0);
+    expect(h.done()).toHaveLength(0);
+  });
+
+  it('refuses to add binaries after close', async () => {
+    const h = await open();
+    await h.session.close();
+    await expect(h.session.addBinary('x.png', Uint8Array.from([1]))).rejects.toThrow();
+  });
+});

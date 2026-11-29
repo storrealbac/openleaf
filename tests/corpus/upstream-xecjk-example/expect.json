@@ -1,0 +1,9 @@
+{
+  "engine": "xelatex",
+  "mainFile": "xeCJK-example-boundary-register.tex",
+  "minPages": 1,
+  "mustContain": [
+    "用户命令的边界间距检查"
+  ],
+  "expectedFailure": "Version skew between CTAN and the tree: the example is from xeCJK 3.10.6 and sets experiment/boundary-register, which the tree's xeCJK 3.9.1 does not know: '! LaTeX Error: The key 'xeCJK/options/experiment/boundary-register' is unknown' at line 30."
+}

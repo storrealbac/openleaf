@@ -1,0 +1,7 @@
+{
+  "engine": "pdflatex",
+  "mainFile": "main.tex",
+  "minPages": 1,
+  "mustContain": ["Biber accent check", "Manuela Jürgens", "Anna Müller"],
+  "expectedFailure": "Biber bug in the browser build: {\\\"u} in a .bib field comes out of Biber as 'u' plus U+0308 written double-encoded (bytes C3 8C C2 88), so the .bbl has 'family={J{uÌ\u0088}rgens}' and pdfLaTeX stops with '! LaTeX Error: Unicode character ^^c2^^88 (U+0088) not set up for use with LaTeX.' The UTF-8 entry (Müller) comes out right. Native Biber writes 'J{ü}rgens' (NFC)."
+}

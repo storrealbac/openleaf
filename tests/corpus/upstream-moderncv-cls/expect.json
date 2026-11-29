@@ -1,0 +1,10 @@
+{
+  "engine": "pdflatex",
+  "mainFile": "template.tex",
+  "minPages": 4,
+  "mustContain": [
+    "John Doe",
+    "Résumé title",
+    "Job title, Employer, City"
+  ]
+}

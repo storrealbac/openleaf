@@ -1,0 +1,13 @@
+% main.tex
+% Reduced case for the corpus: biblatex with Biber, one .bib entry whose
+% author is written with a LaTeX accent macro ({\"u}) and one written in
+% UTF-8. Real .bib files (exports from Google Scholar, publishers, JabRef)
+% use the macro form all the time. Written for the test; see LICENSE.md.
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage[backend=biber]{biblatex}
+\addbibresource{refs.bib}
+\begin{document}
+Biber accent check: \cite{macro} and \cite{literal}.
+\printbibliography
+\end{document}

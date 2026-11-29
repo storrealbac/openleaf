@@ -1,0 +1,10 @@
+{
+  "engine": "pdflatex",
+  "mainFile": "elsarticle-template-num.tex",
+  "minPages": 4,
+  "mustContain": [
+    "Research highlight 1",
+    "Example Section",
+    "Leslie Lamport"
+  ]
+}

@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { COMPILE_TIMEOUT, downloadPdf, expectOutcome, pdfPages, pdfText, status } from '../e2e/helpers';
+import { COMPILE_TIMEOUT, downloadPdf, pdfPages, pdfText, status } from '../e2e/helpers';
 import { writeZip, type Entry } from '../e2e/zip';
 
 interface Expectation {
@@ -14,6 +14,12 @@ interface Expectation {
   mustContain: string[];
   /** Set when the document is known not to compile: the reason, with the bug it waits on. */
   expectedFailure?: string;
+  /**
+   * Set when the document fails only some of the time: the reason, and regular expressions
+   * for the logs of the known failure. A failing run whose log matches one is an expected
+   * failure; any other failure still fails the test, and a pass passes.
+   */
+  intermittentFailure?: { reason: string; logMatches: string[] };
 }
 
 /** Opens the log panel's raw tab and returns the log text, or '' when there is none. */
@@ -58,7 +64,8 @@ for (const name of documents) {
     const main = page.getByRole('combobox', { name: 'Main file' });
     if ((await main.textContent())?.trim() !== expected.mainFile) {
       await main.click();
-      await page.getByRole('option', { name: expected.mainFile, exact: true }).click();
+      // The option is there at once or never (the file was not taken as a text file).
+      await page.getByRole('option', { name: expected.mainFile, exact: true }).click({ timeout: 10_000 });
     }
     // Let the compiles started by the import and the settings finish, then compile once more
     // with the final settings and wait for that result.
@@ -70,7 +77,12 @@ for (const name of documents) {
     const log = await rawLog(page);
     writeFileSync(testInfo.outputPath(`${name}.log`), log);
     await testInfo.attach(`${name}.log`, { body: log, contentType: 'text/plain' });
-    await expectOutcome(page, 'ok');
+    const known = expected.intermittentFailure;
+    if (known && (await status(page).getAttribute('data-outcome')) !== 'ok' && known.logMatches.some((re) => new RegExp(re).test(log))) {
+      test.fail(true, known.reason);
+    }
+    // data-outcome is set in the same render as data-status="done": it is final here.
+    await expect(status(page)).toHaveAttribute('data-outcome', 'ok', { timeout: 1_000 });
 
     const pdf = await downloadPdf(page);
     await testInfo.attach(`${name}.pdf`, { body: pdf, contentType: 'application/pdf' });

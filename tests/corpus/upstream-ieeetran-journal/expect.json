@@ -1,0 +1,6 @@
+{
+  "engine": "pdflatex",
+  "mainFile": "bare_jrnl.tex",
+  "minPages": 1,
+  "mustContain": ["Bare Demo of IEEEtran.cls", "Michael Shell"]
+}

@@ -1,0 +1,10 @@
+{
+  "engine": "xelatex",
+  "mainFile": "minimal.tex",
+  "minPages": 1,
+  "mustContain": [
+    "This is some text in English with Arabic insertion",
+    "عربي"
+  ],
+  "expectedFailure": "The Arabic is drawn correctly but cannot be extracted from the PDF: pdftotext finds only a few isolated presentation forms (U+FE8D, U+FE93, ...) and none of 'عربي', where the published examples/minimal.pdf (xdvipdfmx 20150315) extracts it. The ToUnicode data xdvipdfmx writes for Amiri's joined glyphs is missing, so copy, search and screen readers fail on Arabic in XeLaTeX PDFs."
+}

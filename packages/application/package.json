@@ -1,0 +1,31 @@
+{
+  "name": "@core/application",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@core/domain": "workspace:*"
+  },
+  "peerDependencies": {
+    "vitest": "5.1.2"
+  },
+  "peerDependenciesMeta": {
+    "vitest": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@lib/config": "workspace:*",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

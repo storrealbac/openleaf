@@ -1,0 +1,11 @@
+/*
+ * Shared Tailwind CSS v4 preset. Imported by libs/ui/src/styles/globals.css,
+ * which every app and Storybook load. Tailwind v4 is configured in CSS, so this
+ * file holds what a v3 "preset" used to: where classes are scanned and the dark
+ * variant. Paths are relative to this file.
+ */
+@source "../../../apps/web/app";
+@source "../../../libs/*/src";
+
+/* Dark mode follows a `dark` class on <html> (set by the app and by Storybook). */
+@custom-variant dark (&:is(.dark *));

@@ -8,3 +8,10 @@ test-results/
 playwright-report/
 .DS_Store
 .claude/worktrees/
+.turbo/
+build/
+.react-router/
+storybook-static/
+.vitest-attachments/
+__vitest_browser__/
+*.tsbuildinfo

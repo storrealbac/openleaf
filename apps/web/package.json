@@ -1,0 +1,45 @@
+{
+  "name": "@app/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "react-router dev",
+    "build": "react-router build",
+    "preview": "node scripts/serve-build.mjs --port 5201",
+    "test": "vitest run",
+    "typecheck": "react-router typegen && tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@core/application": "workspace:*",
+    "@core/domain": "workspace:*",
+    "@lib/archive-zip": "workspace:*",
+    "@lib/collab-yjs": "workspace:*",
+    "@lib/compiler-busytex": "workspace:*",
+    "@lib/crypto-web": "workspace:*",
+    "@lib/editor": "workspace:*",
+    "@lib/i18n": "workspace:*",
+    "@lib/pdf-viewer": "workspace:*",
+    "@lib/storage-local": "workspace:*",
+    "@lib/ui": "workspace:*",
+    "@react-router/node": "8.5.3",
+    "isbot": "5.2.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.3",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@lib/config": "workspace:*",
+    "@react-router/dev": "8.5.3",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

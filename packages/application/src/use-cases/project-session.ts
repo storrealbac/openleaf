@@ -160,13 +160,19 @@ class Session implements ProjectSession {
       this.rerun = true;
       return;
     }
-    this.running = this.compileOnce().finally(() => {
-      this.running = null;
-      const again = this.rerun;
-      this.rerun = false;
-      // A pending debounce timer will start the next compile itself.
-      if (again && !this.closed && this.compileTimer === null) this.requestCompile();
-    });
+    this.running = this.compileOnce()
+      .catch((error: unknown) => {
+        // runCompile never throws; this catches failures reading the project itself.
+        const message = error instanceof Error ? error.message : String(error);
+        this.emit(this.doneState('latex-error', message, [{ severity: 'error', file: null, line: null, message }]));
+      })
+      .finally(() => {
+        this.running = null;
+        const again = this.rerun;
+        this.rerun = false;
+        // A pending debounce timer will start the next compile itself.
+        if (again && !this.closed && this.compileTimer === null) this.requestCompile();
+      });
   }
 
   private async compileOnce(): Promise<void> {

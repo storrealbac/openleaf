@@ -239,6 +239,18 @@ describe('ProjectSession compile outcomes', () => {
     expect(text(fixed.pdf)).toContain('(Fixed) Tj');
   });
 
+  it('reports an unexpected failure while reading the project as an error, and keeps working', async () => {
+    const h = await open({ main: doc('Read') });
+    const readText = h.editor.readText.bind(h.editor);
+    h.editor.readText = () => {
+      throw new Error('adapter broke');
+    };
+    const failed = await compileAndWait(h);
+    expect(failed).toMatchObject({ outcome: 'latex-error', diagnostics: [expect.objectContaining({ message: 'adapter broke' })] });
+    h.editor.readText = readText;
+    expect((await compileAndWait(h)).outcome).toBe('ok');
+  });
+
   it('passes aux outputs back in on the next run, so a body edit is one pass', async () => {
     const h = await open({ main: doc('Aux') });
     await compileAndWait(h);

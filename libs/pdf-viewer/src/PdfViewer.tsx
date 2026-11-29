@@ -107,7 +107,7 @@ export function PdfViewer({ pdf, theme, labels, onPointClick }: PdfViewerProps):
       >
         <div ref={hostRef} />
         {showEmpty ? (
-          <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted-foreground" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-foreground/75" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {labels.empty}
           </div>
         ) : null}

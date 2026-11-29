@@ -306,6 +306,21 @@ describe('PdfViewer', () => {
     expect(isRendered(1)).toBe(true);
   });
 
+  it('going back to the shown bytes while another document loads cancels that load', async () => {
+    const { rerender } = await mount(fx('solid-a'));
+    await waitRendered(1);
+    const loads = documentStats().loads;
+    const live = documentStats().live;
+    const frames = sampleFrames();
+    await rerender(fx('solid-b'));
+    await rerender(fx('solid-a'));
+    await new Promise((r) => setTimeout(r, 500));
+    frames.stop();
+    expect(documentStats().loads).toBe(loads + 1);
+    expect(documentStats().live).toBe(live);
+    for (const s of frames.samples) expect(near(s.rgb, SOLID.a[0] as Rgb), `sample ${JSON.stringify(s)}`).toBe(true);
+  });
+
   it('keeps the last document when the new bytes are not a valid PDF', async () => {
     const { rerender } = await mount(fx('solid-a'));
     await waitRendered(1);

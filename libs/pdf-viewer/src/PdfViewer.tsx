@@ -103,7 +103,7 @@ export function PdfViewer({ pdf, theme, labels, onPointClick }: PdfViewerProps):
         data-slot="pdf-scroll"
         tabIndex={0}
         className="relative min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
-        style={{ position: 'relative', flex: '1 1 0', minHeight: 0, overflow: 'auto', overflowAnchor: 'none' }}
+        style={{ position: 'relative', flex: '1 1 0', minHeight: 0, overflow: 'auto', overflowAnchor: 'none', scrollbarGutter: 'stable' }}
       >
         <div ref={hostRef} />
         {showEmpty ? (

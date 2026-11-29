@@ -202,10 +202,10 @@ class DocView {
         signal.addEventListener('abort', cancel);
         try {
           await task.promise;
-        } catch (error) {
+        } catch {
+          // Cancelled, or the page failed to draw; a failed page is not retried at this size.
           if (!signal.aborted && !this.#destroyed) slot.failedKey = key;
           releaseCanvas(canvas);
-          void error;
           return;
         } finally {
           signal.removeEventListener('abort', cancel);
@@ -295,13 +295,14 @@ export class ViewerController {
       this.#emit();
       return;
     }
-    const newest = this.#pending ?? this.#current;
-    if (newest && sameBytes(newest.bytes, bytes)) {
-      // Same document as the newest requested one; drop any older one still loading.
-      if (newest === this.#current) this.#dropPending();
+    // Same bytes as the document already being loaded: keep loading it.
+    if (this.#pending && sameBytes(this.#pending.bytes, bytes)) return;
+    this.#dropPending();
+    // Same bytes as the document on screen: nothing to load.
+    if (this.#current && sameBytes(this.#current.bytes, bytes)) {
+      this.#emit();
       return;
     }
-    this.#dropPending();
     const view = new DocView(bytes.slice(), loadDocument(bytes));
     this.#pending = view;
     this.#emit();

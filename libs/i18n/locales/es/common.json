@@ -57,7 +57,8 @@
     "unexpected": "Algo salió mal. Recarga la página y vuelve a intentarlo.",
     "notFound": "Esta página no existe.",
     "storageUnavailable": "Este navegador no permite que el sitio guarde datos, así que no se pueden guardar proyectos. Las ventanas privadas suelen bloquear el almacenamiento.",
-    "storageFull": "El navegador no tiene más espacio para este sitio. Elimina un proyecto o libera espacio en el disco y vuelve a intentarlo."
+    "storageFull": "El navegador no tiene más espacio para este sitio. Elimina un proyecto o libera espacio en el disco y vuelve a intentarlo.",
+    "notFoundBody": "Revisa la dirección o vuelve a tus proyectos."
   },
   "footer": {
     "license": "Software libre con licencia AGPL-3.0"

@@ -57,7 +57,8 @@
     "unexpected": "Une erreur s’est produite. Rechargez la page et réessayez.",
     "notFound": "Cette page n’existe pas.",
     "storageUnavailable": "Ce navigateur n’autorise pas le site à stocker des données : les projets ne peuvent donc pas être enregistrés. Les fenêtres de navigation privée bloquent souvent le stockage.",
-    "storageFull": "Le navigateur n’a plus de place pour ce site. Supprimez un projet ou libérez de l’espace disque, puis réessayez."
+    "storageFull": "Le navigateur n’a plus de place pour ce site. Supprimez un projet ou libérez de l’espace disque, puis réessayez.",
+    "notFoundBody": "Vérifiez l’adresse ou revenez à vos projets."
   },
   "footer": {
     "license": "Logiciel libre sous licence AGPL-3.0"

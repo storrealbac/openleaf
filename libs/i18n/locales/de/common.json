@@ -57,7 +57,8 @@
     "unexpected": "Etwas ist schiefgelaufen. Laden Sie die Seite neu und versuchen Sie es noch einmal.",
     "notFound": "Diese Seite gibt es nicht.",
     "storageUnavailable": "Dieser Browser erlaubt der Website nicht, Daten zu speichern, daher können keine Projekte gespeichert werden. Private Fenster blockieren den Speicher oft.",
-    "storageFull": "Der Browser hat keinen Speicherplatz mehr für diese Website. Löschen Sie ein Projekt oder schaffen Sie Platz auf dem Datenträger und versuchen Sie es dann erneut."
+    "storageFull": "Der Browser hat keinen Speicherplatz mehr für diese Website. Löschen Sie ein Projekt oder schaffen Sie Platz auf dem Datenträger und versuchen Sie es dann erneut.",
+    "notFoundBody": "Prüfen Sie die Adresse oder kehren Sie zu Ihren Projekten zurück."
   },
   "footer": {
     "license": "Freie Software unter der Lizenz AGPL-3.0"

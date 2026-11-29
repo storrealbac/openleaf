@@ -1,0 +1,9 @@
+{
+  "extends": "@lib/config/tsconfig/react.json",
+  "include": [
+    "src",
+    "test",
+    "scripts",
+    "vitest.config.ts"
+  ]
+}

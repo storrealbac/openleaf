@@ -1,0 +1,40 @@
+{
+  "name": "@lib/config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "exports": {
+    "./eslint": "./eslint/index.js",
+    "./vitest/node": "./vitest/node.js",
+    "./vitest/browser": "./vitest/browser.js",
+    "./tsconfig/node.json": "./tsconfig/node.json",
+    "./tsconfig/dom.json": "./tsconfig/dom.json",
+    "./tsconfig/react.json": "./tsconfig/react.json",
+    "./tsconfig/base.json": "./tsconfig/base.json",
+    "./tailwind/preset.css": "./tailwind/preset.css"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@eslint/js": "10.0.1",
+    "@vitest/browser-playwright": "5.1.2",
+    "eslint-plugin-i18next": "6.1.5",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "playwright": "1.65.1",
+    "typescript-eslint": "8.74.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "eslint": "10.16.0",
+    "vitest": "5.1.2"
+  }
+}

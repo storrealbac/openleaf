@@ -1,0 +1,232 @@
+import { describe, expect, it } from 'vitest';
+import type { ProjectDocument, ProjectDocumentPort, ProjectSettings } from '../../ports/project-document';
+
+const SETTINGS: ProjectSettings = { name: 'Thesis', mainFile: 'main.tex', engine: 'pdflatex' };
+const HASH_A = 'a'.repeat(64);
+const HASH_B = 'b'.repeat(64);
+
+type ChangeEvent = { paths: ReadonlySet<string>; settings: boolean };
+
+function record(doc: ProjectDocument): ChangeEvent[] {
+  const events: ChangeEvent[] = [];
+  doc.onChange((e) => events.push({ paths: new Set(e.paths), settings: e.settings }));
+  return events;
+}
+
+/** Every path any event touched, and whether any event touched settings. */
+function touched(events: readonly ChangeEvent[]): { paths: string[]; settings: boolean } {
+  const paths = new Set<string>();
+  for (const e of events) for (const p of e.paths) paths.add(p);
+  return { paths: [...paths].sort(), settings: events.some((e) => e.settings) };
+}
+
+function snapshot(doc: ProjectDocument) {
+  const files = [...doc.listFiles()].sort(([a], [b]) => a.localeCompare(b));
+  return {
+    settings: doc.getSettings(),
+    files,
+    texts: files.filter(([, e]) => e.kind === 'text').map(([p]) => [p, doc.readText(p)]),
+  };
+}
+
+/**
+ * Registers the ProjectDocumentPort contract. Every ProjectDocumentPort adapter
+ * must pass it. `factory` is called at least once per test; documents encoded by
+ * one port instance must decode in another.
+ */
+export function projectDocumentContract(
+  factory: () => ProjectDocumentPort | Promise<ProjectDocumentPort>,
+): void {
+  describe('ProjectDocumentPort contract', () => {
+    it('creates an empty document with the given settings', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      expect(doc.getSettings()).toEqual(SETTINGS);
+      expect(doc.listFiles().size).toBe(0);
+    });
+
+    it('stores text files and reads them back', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      const body = '\\documentclass{article}\n% Grüße, 你好, emoji 🎉\n\\begin{document}\n\\end{document}\n';
+      doc.createText('main.tex', body);
+      doc.createText('chapters/one.tex', '');
+      expect(doc.readText('main.tex')).toBe(body);
+      expect(doc.readText('chapters/one.tex')).toBe('');
+      expect(new Map(doc.listFiles())).toEqual(
+        new Map([
+          ['main.tex', { kind: 'text' }],
+          ['chapters/one.tex', { kind: 'text' }],
+        ]),
+      );
+    });
+
+    it('replaces the content when createText targets an existing path', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      doc.createText('main.tex', 'old');
+      doc.createText('main.tex', 'new');
+      expect(doc.readText('main.tex')).toBe('new');
+      expect(doc.listFiles().size).toBe(1);
+    });
+
+    it('stores binary references', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      doc.setBinary('fig.png', HASH_A, 20_000_000);
+      expect(doc.listFiles().get('fig.png')).toEqual({ kind: 'binary', hash: HASH_A, size: 20_000_000 });
+      doc.setBinary('fig.png', HASH_B, 10);
+      expect(doc.listFiles().get('fig.png')).toEqual({ kind: 'binary', hash: HASH_B, size: 10 });
+    });
+
+    it('throws when reading text from a missing path or a binary file', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      doc.setBinary('fig.png', HASH_A, 3);
+      expect(() => doc.readText('missing.tex')).toThrow();
+      expect(() => doc.readText('fig.png')).toThrow();
+    });
+
+    it('renames a file, keeping its text', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      doc.createText('a.tex', 'A');
+      doc.setBinary('img.png', HASH_A, 5);
+      doc.rename('a.tex', 'b.tex');
+      doc.rename('img.png', 'figures/img.png');
+      expect([...doc.listFiles().keys()].sort()).toEqual(['b.tex', 'figures/img.png']);
+      expect(doc.readText('b.tex')).toBe('A');
+      expect(doc.listFiles().get('figures/img.png')).toEqual({ kind: 'binary', hash: HASH_A, size: 5 });
+    });
+
+    it('renames a folder prefix: every file under it moves, siblings sharing the letters stay', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      doc.createText('sec/a.tex', 'A');
+      doc.createText('sec/deep/b.tex', 'B');
+      doc.setBinary('sec/fig.png', HASH_A, 1);
+      doc.createText('section.tex', 'S');
+      doc.createText('sec2/c.tex', 'C');
+      doc.rename('sec', 'chapters');
+      expect([...doc.listFiles().keys()].sort()).toEqual([
+        'chapters/a.tex',
+        'chapters/deep/b.tex',
+        'chapters/fig.png',
+        'sec2/c.tex',
+        'section.tex',
+      ]);
+      expect(doc.readText('chapters/a.tex')).toBe('A');
+      expect(doc.readText('chapters/deep/b.tex')).toBe('B');
+      expect(doc.readText('section.tex')).toBe('S');
+    });
+
+    it('throws when renaming a path that matches nothing', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      doc.createText('a.tex', 'A');
+      expect(() => doc.rename('nope.tex', 'x.tex')).toThrow();
+      expect(doc.readText('a.tex')).toBe('A');
+    });
+
+    it('removes a file or a folder prefix; removing a missing path does nothing', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      doc.createText('main.tex', 'M');
+      doc.createText('sec/a.tex', 'A');
+      doc.setBinary('sec/b.png', HASH_A, 1);
+      doc.createText('section.tex', 'S');
+      doc.remove('sec');
+      expect([...doc.listFiles().keys()].sort()).toEqual(['main.tex', 'section.tex']);
+      doc.remove('main.tex');
+      expect([...doc.listFiles().keys()]).toEqual(['section.tex']);
+      expect(() => doc.remove('missing.tex')).not.toThrow();
+    });
+
+    it('merges a settings patch', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      doc.setSettings({ engine: 'xelatex' });
+      expect(doc.getSettings()).toEqual({ ...SETTINGS, engine: 'xelatex' });
+      doc.setSettings({ mainFile: 'thesis.tex', name: 'My thesis' });
+      expect(doc.getSettings()).toEqual({ name: 'My thesis', mainFile: 'thesis.tex', engine: 'xelatex' });
+    });
+
+    it('does not let callers mutate settings through the returned object', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      const s = doc.getSettings();
+      s.name = 'changed';
+      expect(doc.getSettings().name).toBe('Thesis');
+    });
+
+    it('reports exactly the touched paths to onChange, by the time each call returns', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      const events = record(doc);
+
+      doc.createText('main.tex', 'x');
+      expect(touched(events)).toEqual({ paths: ['main.tex'], settings: false });
+
+      events.length = 0;
+      doc.setBinary('fig.png', HASH_A, 1);
+      expect(touched(events)).toEqual({ paths: ['fig.png'], settings: false });
+
+      events.length = 0;
+      doc.createText('sec/a.tex', 'a');
+      doc.createText('sec/b.tex', 'b');
+      events.length = 0;
+      doc.rename('sec', 'part');
+      expect(touched(events)).toEqual({
+        paths: ['part/a.tex', 'part/b.tex', 'sec/a.tex', 'sec/b.tex'],
+        settings: false,
+      });
+
+      events.length = 0;
+      doc.remove('part/a.tex');
+      expect(touched(events)).toEqual({ paths: ['part/a.tex'], settings: false });
+
+      events.length = 0;
+      doc.setSettings({ engine: 'lualatex' });
+      expect(touched(events)).toEqual({ paths: [], settings: true });
+    });
+
+    it('stops calling a listener once it unsubscribes', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      const events: ChangeEvent[] = [];
+      const off = doc.onChange((e) => events.push(e));
+      doc.createText('a.tex', 'a');
+      off();
+      doc.createText('b.tex', 'b');
+      expect(events).toHaveLength(1);
+    });
+
+    it('round-trips through encode and decode, also in another port instance', async () => {
+      const port = await factory();
+      const doc = port.create(SETTINGS);
+      doc.createText('main.tex', '\\documentclass{article}\n🎉\n');
+      doc.createText('sec/intro.tex', 'Intro');
+      doc.setBinary('fig.png', HASH_A, 123);
+      doc.setSettings({ engine: 'xelatex' });
+      const state = doc.encode();
+      expect(state).toBeInstanceOf(Uint8Array);
+
+      const same = port.decode(state);
+      expect(snapshot(same)).toEqual(snapshot(doc));
+
+      const other = (await factory()).decode(state);
+      expect(snapshot(other)).toEqual(snapshot(doc));
+    });
+
+    it('gives independent documents when the same state is decoded twice', async () => {
+      const port = await factory();
+      const doc = port.create(SETTINGS);
+      doc.createText('main.tex', 'base');
+      const state = doc.encode();
+      const a = port.decode(state);
+      const b = port.decode(state);
+      a.createText('main.tex', 'changed in a');
+      a.setSettings({ name: 'A' });
+      expect(b.readText('main.tex')).toBe('base');
+      expect(b.getSettings().name).toBe('Thesis');
+      expect(doc.readText('main.tex')).toBe('base');
+    });
+
+    it('keeps working after encode, and destroy does not throw', async () => {
+      const port = await factory();
+      const doc = port.create(SETTINGS);
+      doc.createText('a.tex', 'a');
+      doc.encode();
+      doc.createText('b.tex', 'b');
+      expect(port.decode(doc.encode()).readText('b.tex')).toBe('b');
+      expect(() => doc.destroy()).not.toThrow();
+    });
+  });
+}

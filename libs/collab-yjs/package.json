@@ -1,0 +1,27 @@
+{
+  "name": "@lib/collab-yjs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@core/application": "workspace:*",
+    "@core/domain": "workspace:*",
+    "yjs": "13.6.33",
+    "y-codemirror.next": "0.3.6",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2"
+  },
+  "devDependencies": {
+    "@lib/config": "workspace:*",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

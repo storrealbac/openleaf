@@ -1,0 +1,13 @@
+/*
+ * Shared Tailwind CSS v4 preset, imported by libs/ui/src/styles/globals.css,
+ * which the app and Storybook load. Tailwind v4 is configured in CSS, so this
+ * file holds what a v3 "preset" held: where class names are found, and the dark
+ * variant. Paths are relative to this file (Tailwind resolves the real path).
+ * Globs name the extensions on purpose: a bare folder is skipped when a parent
+ * .gitignore ignores the checkout (as in agent worktrees under .claude/worktrees/).
+ */
+@source "../../../apps/web/app/**/*.{ts,tsx}";
+@source "../../../libs/*/src/**/*.{ts,tsx}";
+
+/* Dark mode follows a `dark` class on <html> (set by the app and by Storybook). */
+@custom-variant dark (&:is(.dark *));

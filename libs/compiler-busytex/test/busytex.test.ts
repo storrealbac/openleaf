@@ -184,7 +184,12 @@ describe('warmUp', () => {
       const expected = ['engine/busytex.wasm', manifest.core.data, manifest.index].reduce((s, f) => s + (sizes[f]?.raw ?? 0), 0);
       const c = fresh();
       const progress: { loadedBytes: number; totalBytes: number | null }[] = [];
+      await resetServerLog();
       await c.warmUp((p) => progress.push(p));
+      // Every engine file is downloaded once (the stock pipeline fetches the core loader twice).
+      const paths = (await serverLog()).map((r) => r.path);
+      expect(paths.filter((p) => p === `/${manifest.core.loader}`)).toHaveLength(1);
+      expect(paths.filter((p) => p === '/engine/busytex.wasm')).toHaveLength(1);
       expect(progress.length).toBeGreaterThan(0);
       for (const p of progress) expect(p.totalBytes).toBe(expected);
       const last = progress.at(-1);

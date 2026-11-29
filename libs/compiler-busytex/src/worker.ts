@@ -237,8 +237,10 @@ async function init(config: WorkerConfig): Promise<void> {
   // The core loader asks for its data file by the name it was packed under; serve the manifest's file.
   Pipeline.locateFile = (name) => (name.endsWith('.data') ? config.coreData : name);
   const noop = (): void => {};
+  // The first list feeds the pipeline's package resolver, used only by its own compile(), which
+  // this worker does not call; leaving it empty saves a second download of the core loader.
   const p = new Pipeline(
-    config.busytexJs, config.busytexWasm, [config.coreLoader], [config.coreLoader], [], noop, noop, true, loadScript,
+    config.busytexJs, config.busytexWasm, [], [config.coreLoader], [], noop, noop, true, loadScript,
     config.biberJs, config.biberWasm, config.biberData,
   );
   p.print = noop; // the pipeline wraps print with console.log; the engine is chatty

@@ -79,7 +79,8 @@ interface Engine {
  * counts only the one-at-a-time downloads the engine made during the run.
  */
 export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPort {
-  const manifestUrl = new URL('manifest.json', new URL(opts.assetsBaseUrl, globalThis.location?.href)).href;
+  const base = opts.assetsBaseUrl.endsWith('/') ? opts.assetsBaseUrl : `${opts.assetsBaseUrl}/`;
+  const manifestUrl = new URL('manifest.json', new URL(base, globalThis.location?.href)).href;
   let engine: Engine | null = null;
   let disposed = false;
   let nextId = 1;

@@ -9,6 +9,8 @@
   },
   "scripts": {
     "test": "vitest run",
+    "dev-assets": "node scripts/dev-assets.mjs",
+    "serve-dev-assets": "node scripts/asset-server.mjs",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

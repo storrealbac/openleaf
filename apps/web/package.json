@@ -24,9 +24,11 @@
     "@lib/storage-local": "workspace:*",
     "@lib/ui": "workspace:*",
     "@react-router/node": "8.5.3",
+    "i18next": "27.2.10",
     "isbot": "5.2.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-i18next": "18.0.3",
     "react-router": "8.5.3",
     "zustand": "5.1.0"
   },

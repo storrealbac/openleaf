@@ -1,0 +1,155 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { userEvent } from 'vitest/browser';
+import * as Y from 'yjs';
+import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import type { ProjectDocument, ProjectSettings } from '@core/application';
+import { MemoryProjectDocumentPort } from '@core/application/testing';
+import { createYjsDocuments, editorBinding, yDocOf } from '../src/index';
+
+const SETTINGS: ProjectSettings = { name: 'Thesis', mainFile: 'main.tex', engine: 'pdflatex' };
+
+const views: EditorView[] = [];
+afterEach(() => {
+  for (const v of views.splice(0)) v.destroy();
+});
+
+function open(doc: ProjectDocument, path: string, initial: string = doc.readText(path)): EditorView {
+  const parent = document.createElement('div');
+  document.body.append(parent);
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({ doc: initial, extensions: [editorBinding(doc, path)] }),
+  });
+  views.push(view);
+  return view;
+}
+
+function type(view: EditorView, at: number, text: string): void {
+  view.dispatch({ changes: { from: at, insert: text }, userEvent: 'input.type' });
+}
+
+async function undoIn(view: EditorView): Promise<void> {
+  view.focus();
+  await userEvent.keyboard('{Control>}z{/Control}');
+}
+
+describe('editorBinding', () => {
+  it('throws a clear error for a document from another adapter', () => {
+    const foreign = new MemoryProjectDocumentPort().create(SETTINGS);
+    foreign.createText('main.tex', 'x');
+    expect(() => editorBinding(foreign, 'main.tex')).toThrow(/not created by @lib\/collab-yjs/);
+  });
+
+  it('throws for a missing path or a binary file', () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.setBinary('fig.png', 'a'.repeat(64), 1);
+    expect(() => editorBinding(doc, 'missing.tex')).toThrow(/no text file/);
+    expect(() => editorBinding(doc, 'fig.png')).toThrow(/no text file/);
+  });
+
+  it('puts typed text into the document and reports it through onChange', () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.createText('main.tex', 'Hello');
+    const events: string[][] = [];
+    doc.onChange((e) => events.push([...e.paths]));
+    const view = open(doc, 'main.tex');
+    type(view, 5, ' world');
+    expect(doc.readText('main.tex')).toBe('Hello world');
+    expect(events).toEqual([['main.tex']]);
+  });
+
+  it('accepts real keyboard input', async () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.createText('main.tex', '');
+    const view = open(doc, 'main.tex');
+    view.focus();
+    await userEvent.keyboard('abc');
+    expect(doc.readText('main.tex')).toBe('abc');
+  });
+
+  it('fills an editor created with an empty doc from the file text', async () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.createText('main.tex', 'from the file');
+    const view = open(doc, 'main.tex', '');
+    await Promise.resolve();
+    expect(view.state.doc.toString()).toBe('from the file');
+    expect(doc.readText('main.tex')).toBe('from the file');
+  });
+
+  it('shows changes made through the API and by remote peers', () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.createText('main.tex', 'one');
+    const view = open(doc, 'main.tex');
+    doc.createText('main.tex', 'replaced');
+    expect(view.state.doc.toString()).toBe('replaced');
+
+    const remote = new Y.Doc();
+    Y.applyUpdate(remote, doc.encode());
+    const record = [...remote.getMap<Y.Map<unknown>>('files').values()][0];
+    (record?.get('text') as Y.Text).insert(0, '>> ');
+    Y.applyUpdate(yDocOf(doc), Y.encodeStateAsUpdate(remote, Y.encodeStateVector(yDocOf(doc))));
+    expect(view.state.doc.toString()).toBe('>> replaced');
+  });
+
+  it("undo reverts only that editor's own edits", async () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.createText('main.tex', 'base');
+    const a = open(doc, 'main.tex');
+    const b = open(doc, 'main.tex');
+    type(a, 4, ' A');
+    type(b, 0, 'B ');
+    expect(doc.readText('main.tex')).toBe('B base A');
+
+    await undoIn(a);
+    expect(doc.readText('main.tex')).toBe('B base');
+    expect(a.state.doc.toString()).toBe('B base');
+    expect(b.state.doc.toString()).toBe('B base');
+
+    await undoIn(b);
+    expect(doc.readText('main.tex')).toBe('base');
+  });
+
+  it('undo does not revert changes made through the API or by a remote peer', async () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.createText('main.tex', 'x');
+    const view = open(doc, 'main.tex');
+    doc.createText('main.tex', 'api');
+    await undoIn(view);
+    expect(doc.readText('main.tex')).toBe('api');
+  });
+
+  it('keeps editing the same text after its file is renamed, now under the new path', () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.createText('sec/a.tex', 'A');
+    const view = open(doc, 'sec/a.tex');
+    doc.rename('sec', 'chapters');
+    type(view, 1, '!');
+    expect(doc.readText('chapters/a.tex')).toBe('A!');
+    expect([...doc.listFiles().keys()]).toEqual(['chapters/a.tex']);
+  });
+
+  it('stops local edits once its file is removed, without throwing', () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.createText('a.tex', 'A');
+    const view = open(doc, 'a.tex');
+    doc.remove('a.tex');
+    expect(() => type(view, 1, '!')).not.toThrow();
+    expect(view.state.doc.toString()).toBe('A');
+    expect(doc.listFiles().size).toBe(0);
+
+    // A new file at the same path is a new text; the old editor stays detached.
+    doc.createText('a.tex', 'new');
+    type(view, 0, '?');
+    expect(doc.readText('a.tex')).toBe('new');
+  });
+
+  it('stops local edits once the document is destroyed', () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.createText('a.tex', 'A');
+    const view = open(doc, 'a.tex');
+    doc.destroy();
+    expect(() => type(view, 1, '!')).not.toThrow();
+    expect(view.state.doc.toString()).toBe('A');
+  });
+});

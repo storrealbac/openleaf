@@ -5,7 +5,7 @@ import { useAppT } from '../../i18n';
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@lib/ui';
 import { ArrowLeft, Cpu, Download, FilePlus, FileText, Languages, ListTree, Moon, Package, Play, Sun, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useThemeStore } from '../../state/theme';
+import { useTheme, useThemeStore } from '../../state/theme';
 
 const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
 
@@ -43,6 +43,7 @@ export function CommandPalette({
   const t = useAppT('editor');
   const { i18n } = useTranslation();
   const setTheme = useThemeStore((s) => s.setChoice);
+  const theme = useTheme();
   const run = (fn: () => void) => () => {
     onOpenChange(false);
     fn();
@@ -84,14 +85,17 @@ export function CommandPalette({
             <ListTree aria-hidden />
             {t('palette.commands.showLog')}
           </CommandItem>
-          <CommandItem onSelect={run(() => setTheme('light'))}>
-            <Sun aria-hidden />
-            {t('palette.commands.useLightTheme')}
-          </CommandItem>
-          <CommandItem onSelect={run(() => setTheme('dark'))}>
-            <Moon aria-hidden />
-            {t('palette.commands.useDarkTheme')}
-          </CommandItem>
+          {theme === 'dark' ? (
+            <CommandItem onSelect={run(() => setTheme('light'))}>
+              <Sun aria-hidden />
+              {t('palette.commands.useLightTheme')}
+            </CommandItem>
+          ) : (
+            <CommandItem onSelect={run(() => setTheme('dark'))}>
+              <Moon aria-hidden />
+              {t('palette.commands.useDarkTheme')}
+            </CommandItem>
+          )}
           <CommandItem onSelect={run(actions.back)}>
             <ArrowLeft aria-hidden />
             {t('palette.commands.backToProjects')}

@@ -10,7 +10,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  Badge,
   Button,
   Dialog,
   DialogContent,
@@ -265,7 +264,7 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t('common:actions.cancel')}</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={() => remove(dialog.path)}>
+              <AlertDialogAction onClick={() => remove(dialog.path)}>
                 {t('delete.confirm')}
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -430,10 +429,10 @@ function FileRow({
         <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="truncate">{name}</span>
         {isMain ? (
-          <Badge variant="secondary" className="ms-auto h-4 shrink-0 gap-0.5 px-1 text-[10px]">
-            <Star className="size-2.5" aria-hidden />
-            {t('tree.mainFileBadge')}
-          </Badge>
+          <span className="ms-auto flex shrink-0 items-center pe-1 text-muted-foreground" title={t('tree.mainFileBadge')}>
+            <Star className="size-3 fill-current" aria-hidden />
+            <span className="sr-only">{t('tree.mainFileBadge')}</span>
+          </span>
         ) : null}
       </button>
       <RowMenu

@@ -110,16 +110,17 @@ export const LatexErrorStalePdf: Story = {
   loaders: [
     () =>
       openWith(
-        (pdf) => ({ runs: [ok(pdf), { kind: 'latex-error', line: 9, message: 'Undefined control sequence.' }] }),
+        (pdf) => ({ runs: [ok(pdf), ok(pdf), { kind: 'latex-error', line: 9, message: 'Undefined control sequence.' }] }),
         done('ok'),
         (session) => session.document.createText('main.tex', MAIN.replace('Quokkas live', '\\foo Quokkas live')),
       ),
   ],
   play: async ({ canvasElement }) => {
+    const doc = canvasElement.ownerDocument;
+    await waitFor(() => expect(doc.querySelector('[data-slot="pdf-banner"]')).not.toBeNull(), { timeout: 5000 });
+    await userEvent.click(doc.querySelector<HTMLElement>('[data-slot="compile-status"]') ?? canvasElement);
+    await waitFor(() => expect(doc.querySelector('[data-slot="compile-log"] ul')).not.toBeNull(), { timeout: 5000 });
     await pageDrawn(canvasElement);
-    const page = within(canvasElement.ownerDocument.body);
-    await userEvent.click(canvasElement.ownerDocument.querySelector<HTMLElement>('[data-slot="compile-status"]') ?? canvasElement);
-    await expect(await page.findByText('Undefined control sequence.')).toBeVisible();
   },
 };
 

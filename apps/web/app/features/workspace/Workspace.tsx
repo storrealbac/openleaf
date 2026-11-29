@@ -248,7 +248,7 @@ export function Workspace({ session }: { session: ProjectSession }) {
           </Select>
           <label className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground hover:text-foreground" title={t('autoCompile.hint')}>
             <Switch size="sm" checked={autoCompile} onCheckedChange={(on: boolean) => setAutoCompile(on)} aria-label={t('autoCompile.label')} />
-            <span className="hidden xl:inline">{t('autoCompile.label')}</span>
+            <span className="hidden lg:inline">{t('autoCompile.label')}</span>
           </label>
           <Button size="sm" onClick={recompile} title={t('recompile')} disabled={state.status === 'loading-engine'}>
             <Play aria-hidden />

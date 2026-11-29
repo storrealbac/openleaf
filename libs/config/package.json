@@ -11,6 +11,7 @@
     "./tsconfig/node.json": "./tsconfig/node.json",
     "./tsconfig/dom.json": "./tsconfig/dom.json",
     "./tsconfig/react.json": "./tsconfig/react.json",
+    "./tsconfig/base.json": "./tsconfig/base.json",
     "./tailwind/preset.css": "./tailwind/preset.css"
   },
   "scripts": {

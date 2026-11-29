@@ -375,24 +375,12 @@ importers:
       '@lezer/lr':
         specifier: 1.4.13
         version: 1.4.13
-      '@lib/i18n':
-        specifier: workspace:*
-        version: link:../i18n
-      '@lib/ui':
-        specifier: workspace:*
-        version: link:../ui
-      codemirror:
-        specifier: 6.0.2
-        version: 6.0.2
       codemirror-lang-latex:
         specifier: 0.6.2
         version: 0.6.2(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)(@lezer/common@1.5.7)(@lezer/generator@1.8.1)(@lezer/highlight@1.2.5)(@lezer/lr@1.4.13)
       react:
         specifier: 19.3.1
         version: 19.3.1
-      react-dom:
-        specifier: 19.3.1
-        version: 19.3.1(react@19.3.1)
     devDependencies:
       '@lib/config':
         specifier: workspace:*
@@ -406,6 +394,9 @@ importers:
       '@types/react-dom':
         specifier: 19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
       storybook:
         specifier: 10.6.9
         version: 10.6.9(@types/react@19.3.3)(react@19.3.1)
@@ -2383,9 +2374,6 @@ packages:
       '@lezer/generator': ^1.8.0
       '@lezer/highlight': ^1.2.3
       '@lezer/lr': ^1.4.8
-
-  codemirror@6.0.2:
-    resolution: {integrity: sha512-VhydHotNW5w1UGK0Qj96BwSk/Zqbp9WbnyK2W/eVMv4QyF41INRGpjUhFJY7/uDNuudSc33a/PKr4iDqRduvHw==}
 
   commander@11.1.0:
     resolution: {integrity: sha512-yPVavfyCcRhmorC7rWlkHn15b4wDVgVmBA7kV4QVBsF7kv/9TKJAbAXVTxvTnwP8HHKjRCJDClKbciiYS7p0DQ==}
@@ -5569,16 +5557,6 @@ snapshots:
       '@lezer/generator': 1.8.1
       '@lezer/highlight': 1.2.5
       '@lezer/lr': 1.4.13
-
-  codemirror@6.0.2:
-    dependencies:
-      '@codemirror/autocomplete': 6.20.4
-      '@codemirror/commands': 6.11.2
-      '@codemirror/language': 6.13.1
-      '@codemirror/lint': 6.9.8
-      '@codemirror/search': 6.7.3
-      '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.2
 
   commander@11.1.0: {}
 

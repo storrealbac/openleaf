@@ -1,0 +1,69 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>texlive-hosting spike</title></head>
+<body>
+<pre id="out">loading</pre>
+<script>
+// window.spike.compile({ project, engine, prefetch }) resolves to
+// { ok, exitCode, pdf (base64), log, lookups, prefetched, ready, ms }
+// Each call starts a new worker, so every call is a cold compile with empty
+// in-memory caches (run in a fresh browser context for an empty HTTP cache too).
+const ENGINE = '/engine/';
+const DRIVERS = { pdflatex: 'pdftex_bibtex8', xelatex: 'xetex_bibtex8_dvipdfmx', lualatex: 'luahbtex_bibtex8' };
+const out = document.getElementById('out');
+const say = (s) => { out.textContent += '\n' + s; };
+
+function rpc(worker, msg, key) {
+  return new Promise((resolve, reject) => {
+    const prev = worker.onmessage;
+    worker.onmessage = ({ data }) => {
+      if (data.exception) { worker.onmessage = prev; reject(new Error(data.exception)); return; }
+      if (data.print !== undefined) { (worker.prints ||= []).push(data.print); return; }
+      if (key in data) { worker.onmessage = prev; resolve(data[key] === undefined ? data : data); }
+    };
+    worker.postMessage(msg);
+  });
+}
+
+async function compile({ project, engine, prefetch = null, indexUrl = '/index/texmf-index.txt', concurrency = 16, texmfBase = '/texmf/' }) {
+  const t0 = performance.now();
+  const files = [];
+  const manifest = await (await fetch(`/projects/${project}/files.json`)).json();
+  for (const p of manifest) files.push({ path: p, contents: new Uint8Array(await (await fetch(`/projects/${project}/${p}`)).arrayBuffer()) });
+  const worker = new Worker(ENGINE + 'static-worker.js');
+  worker.prints = [];
+  const ready = (await rpc(worker, { spike_config: { texmfBase, indexUrl, engine } }, 'spike_ready')).spike_ready;
+  const init = await rpc(worker, {
+    busytex_wasm: ENGINE + 'busytex.wasm', busytex_js: ENGINE + 'busytex.js',
+    preload_data_packages_js: [ENGINE + 'texlive-basic.js'], data_packages_js: [ENGINE + 'texlive-basic.js'],
+    texmf_local: [], preload: true, verbose: 'silent',
+  }, 'initialized');
+  const tInit = performance.now();
+  let prefetched = null;
+  if (prefetch) prefetched = (await rpc(worker, { spike_prefetch: prefetch, concurrency }, 'spike_prefetched')).spike_prefetched;
+  await rpc(worker, { spike_reset_stats: true }, 'spike_stats_reset');
+  const tCompile = performance.now();
+  const res = await rpc(worker, {
+    files, main_tex_path: 'main.tex', bibtex: false, biber: false, makeindex: false, rerun: false,
+    verbose: 'silent', driver: DRIVERS[engine], data_packages_js: [ENGINE + 'texlive-basic.js'],
+    remote_endpoint: 'https://static-index.invalid/', shell_escape: false,
+  }, 'exit_code');
+  const tDone = performance.now();
+  const lookups = (await rpc(worker, { spike_stats: true }, 'spike_stats')).spike_stats.log;
+  worker.terminate();
+  let pdf = null;
+  if (res.pdf && res.pdf.length) {
+    let s = ''; const b = res.pdf;
+    for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+    pdf = btoa(s);
+  }
+  return {
+    ok: res.exit_code === 0 && !!pdf, exitCode: res.exit_code, pdf, log: res.log, lookups, prefetched, ready,
+    ms: { init: tInit - t0, prefetch: prefetched ? prefetched.ms : 0, compile: tDone - tCompile, total: tDone - t0 },
+  };
+}
+window.spike = { compile };
+say('ready');
+</script>
+</body>
+</html>

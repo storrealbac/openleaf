@@ -1,0 +1,622 @@
+[
+ {
+  "name": "beamer.cls",
+  "format": 26,
+  "path": "tex/latex/beamer/beamer.cls"
+ },
+ {
+  "name": "beamerbasemodes.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasemodes.sty"
+ },
+ {
+  "name": "beamerbasedecode.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasedecode.sty"
+ },
+ {
+  "name": "beamerbaseoptions.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbaseoptions.sty"
+ },
+ {
+  "name": "pgfmath.sty",
+  "format": 26,
+  "path": "tex/latex/pgf/math/pgfmath.sty"
+ },
+ {
+  "name": "pgfrcs.sty",
+  "format": 26,
+  "path": "tex/latex/pgf/utilities/pgfrcs.sty"
+ },
+ {
+  "name": "pgfutil-common.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/utilities/pgfutil-common.tex"
+ },
+ {
+  "name": "pgfutil-latex.def",
+  "format": 26,
+  "path": "tex/generic/pgf/utilities/pgfutil-latex.def"
+ },
+ {
+  "name": "pgfrcs.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/utilities/pgfrcs.code.tex"
+ },
+ {
+  "name": "pgf.revision.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/pgf.revision.tex"
+ },
+ {
+  "name": "pgfkeys.sty",
+  "format": 26,
+  "path": "tex/latex/pgf/utilities/pgfkeys.sty"
+ },
+ {
+  "name": "pgfkeys.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/utilities/pgfkeys.code.tex"
+ },
+ {
+  "name": "pgfkeyslibraryfiltered.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/utilities/pgfkeyslibraryfiltered.code.tex"
+ },
+ {
+  "name": "pgfmath.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfmath.code.tex"
+ },
+ {
+  "name": "pgfmathutil.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfmathutil.code.tex"
+ },
+ {
+  "name": "pgfmathparser.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfmathparser.code.tex"
+ },
+ {
+  "name": "pgfmathfunctions.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfmathfunctions.code.tex"
+ },
+ {
+  "name": "pgfmathfunctions.basic.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfmathfunctions.basic.code.tex"
+ },
+ {
+  "name": "pgfmathfunctions.trigonometric.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfmathfunctions.trigonometric.code.tex"
+ },
+ {
+  "name": "pgfmathfunctions.random.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfmathfunctions.random.code.tex"
+ },
+ {
+  "name": "pgfmathfunctions.comparison.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfmathfunctions.comparison.code.tex"
+ },
+ {
+  "name": "pgfmathfunctions.base.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfmathfunctions.base.code.tex"
+ },
+ {
+  "name": "pgfmathfunctions.round.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfmathfunctions.round.code.tex"
+ },
+ {
+  "name": "pgfmathfunctions.misc.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfmathfunctions.misc.code.tex"
+ },
+ {
+  "name": "pgfmathfunctions.integerarithmetics.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfmathfunctions.integerarithmetics.code.tex"
+ },
+ {
+  "name": "pgfmathcalc.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfmathcalc.code.tex"
+ },
+ {
+  "name": "pgfmathfloat.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfmathfloat.code.tex"
+ },
+ {
+  "name": "pgfcore.sty",
+  "format": 26,
+  "path": "tex/latex/pgf/basiclayer/pgfcore.sty"
+ },
+ {
+  "name": "pgfsys.sty",
+  "format": 26,
+  "path": "tex/latex/pgf/systemlayer/pgfsys.sty"
+ },
+ {
+  "name": "pgfsys.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/systemlayer/pgfsys.code.tex"
+ },
+ {
+  "name": "pgf.cfg",
+  "format": 26,
+  "path": "tex/generic/pgf/systemlayer/pgf.cfg"
+ },
+ {
+  "name": "pgfsys-pdftex.def",
+  "format": 26,
+  "path": "tex/generic/pgf/systemlayer/pgfsys-pdftex.def"
+ },
+ {
+  "name": "pgfsys-common-pdf.def",
+  "format": 26,
+  "path": "tex/generic/pgf/systemlayer/pgfsys-common-pdf.def"
+ },
+ {
+  "name": "pgfsyssoftpath.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/systemlayer/pgfsyssoftpath.code.tex"
+ },
+ {
+  "name": "pgfsysprotocol.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/systemlayer/pgfsysprotocol.code.tex"
+ },
+ {
+  "name": "xcolor.sty",
+  "format": 26,
+  "path": "tex/latex/xcolor/xcolor.sty"
+ },
+ {
+  "name": "pgfcore.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcore.code.tex"
+ },
+ {
+  "name": "pgfint.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/math/pgfint.code.tex"
+ },
+ {
+  "name": "pgfcorepoints.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcorepoints.code.tex"
+ },
+ {
+  "name": "pgfcorepathconstruct.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcorepathconstruct.code.tex"
+ },
+ {
+  "name": "pgfcorepathusage.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcorepathusage.code.tex"
+ },
+ {
+  "name": "pgfcorescopes.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcorescopes.code.tex"
+ },
+ {
+  "name": "pgfcoregraphicstate.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcoregraphicstate.code.tex"
+ },
+ {
+  "name": "pgfcoretransformations.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcoretransformations.code.tex"
+ },
+ {
+  "name": "pgfcorequick.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcorequick.code.tex"
+ },
+ {
+  "name": "pgfcoreobjects.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcoreobjects.code.tex"
+ },
+ {
+  "name": "pgfcorepathprocessing.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcorepathprocessing.code.tex"
+ },
+ {
+  "name": "pgfcorearrows.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcorearrows.code.tex"
+ },
+ {
+  "name": "pgfcoreshade.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcoreshade.code.tex"
+ },
+ {
+  "name": "pgfcoreimage.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcoreimage.code.tex"
+ },
+ {
+  "name": "pgfcoreexternal.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcoreexternal.code.tex"
+ },
+ {
+  "name": "pgfcorelayers.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcorelayers.code.tex"
+ },
+ {
+  "name": "pgfcoretransparency.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcoretransparency.code.tex"
+ },
+ {
+  "name": "pgfcorepatterns.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcorepatterns.code.tex"
+ },
+ {
+  "name": "pgfcorerdf.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/basiclayer/pgfcorerdf.code.tex"
+ },
+ {
+  "name": "xxcolor.sty",
+  "format": 26,
+  "path": "tex/latex/pgf/utilities/xxcolor.sty"
+ },
+ {
+  "name": "beamerbaserequires.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbaserequires.sty"
+ },
+ {
+  "name": "beamerbasecompatibility.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasecompatibility.sty"
+ },
+ {
+  "name": "beamerbasefont.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasefont.sty"
+ },
+ {
+  "name": "sansmathaccent.sty",
+  "format": 26,
+  "path": "tex/latex/sansmathaccent/sansmathaccent.sty"
+ },
+ {
+  "name": "scrlfile.sty",
+  "format": 26,
+  "path": "tex/latex/koma-script/scrlfile.sty"
+ },
+ {
+  "name": "scrlfile-hook.sty",
+  "format": 26,
+  "path": "tex/latex/koma-script/scrlfile-hook.sty"
+ },
+ {
+  "name": "scrlogo.sty",
+  "format": 26,
+  "path": "tex/latex/koma-script/scrlogo.sty"
+ },
+ {
+  "name": "beamerbasetranslator.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasetranslator.sty"
+ },
+ {
+  "name": "translator.sty",
+  "format": 26,
+  "path": "tex/latex/translator/translator.sty"
+ },
+ {
+  "name": "beamerbasemisc.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasemisc.sty"
+ },
+ {
+  "name": "beamerbasetwoscreens.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasetwoscreens.sty"
+ },
+ {
+  "name": "beamerbaseoverlay.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbaseoverlay.sty"
+ },
+ {
+  "name": "beamerbasetitle.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasetitle.sty"
+ },
+ {
+  "name": "beamerbasesection.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasesection.sty"
+ },
+ {
+  "name": "beamerbaseframe.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbaseframe.sty"
+ },
+ {
+  "name": "beamerbaseverbatim.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbaseverbatim.sty"
+ },
+ {
+  "name": "beamerbaseframesize.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbaseframesize.sty"
+ },
+ {
+  "name": "beamerbaseframecomponents.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbaseframecomponents.sty"
+ },
+ {
+  "name": "beamerbasecolor.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasecolor.sty"
+ },
+ {
+  "name": "beamerbasenotes.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasenotes.sty"
+ },
+ {
+  "name": "beamerbasetoc.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasetoc.sty"
+ },
+ {
+  "name": "beamerbasetemplates.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasetemplates.sty"
+ },
+ {
+  "name": "beamerbaseauxtemplates.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbaseauxtemplates.sty"
+ },
+ {
+  "name": "beamerbaseboxes.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbaseboxes.sty"
+ },
+ {
+  "name": "beamerbaselocalstructure.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbaselocalstructure.sty"
+ },
+ {
+  "name": "beamerbasenavigation.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasenavigation.sty"
+ },
+ {
+  "name": "beamerbasenavigationsymbols",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasenavigationsymbols.tex"
+ },
+ {
+  "name": "beamerbasenavigationsymbols.tex",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasenavigationsymbols.tex"
+ },
+ {
+  "name": "beamerbasetheorems.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasetheorems.sty"
+ },
+ {
+  "name": "beamerbasethemes.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerbasethemes.sty"
+ },
+ {
+  "name": "beamerthemedefault.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerthemedefault.sty"
+ },
+ {
+  "name": "beamerfontthemedefault.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerfontthemedefault.sty"
+ },
+ {
+  "name": "beamercolorthemedefault.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamercolorthemedefault.sty"
+ },
+ {
+  "name": "beamerinnerthemedefault.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerinnerthemedefault.sty"
+ },
+ {
+  "name": "beamericonbook.pdf",
+  "format": 26,
+  "path": "tex/latex/beamer/beamericonbook.pdf"
+ },
+ {
+  "name": "beamericonbook.20.pdf",
+  "format": 26,
+  "path": "tex/latex/beamer/beamericonbook.20.pdf"
+ },
+ {
+  "name": "beamericonarticle.pdf",
+  "format": 26,
+  "path": "tex/latex/beamer/beamericonarticle.pdf"
+ },
+ {
+  "name": "beamericonarticle.20.pdf",
+  "format": 26,
+  "path": "tex/latex/beamer/beamericonarticle.20.pdf"
+ },
+ {
+  "name": "beamericononline.pdf",
+  "format": 26,
+  "path": "tex/latex/beamer/beamericononline.pdf"
+ },
+ {
+  "name": "beamericononline.20.pdf",
+  "format": 26,
+  "path": "tex/latex/beamer/beamericononline.20.pdf"
+ },
+ {
+  "name": "beamerouterthemedefault.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerouterthemedefault.sty"
+ },
+ {
+  "name": "beamerthemeMadrid.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerthemeMadrid.sty"
+ },
+ {
+  "name": "beamerinnerthemerounded.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerinnerthemerounded.sty"
+ },
+ {
+  "name": "beamercolorthemewhale.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamercolorthemewhale.sty"
+ },
+ {
+  "name": "beamercolorthemeorchid.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamercolorthemeorchid.sty"
+ },
+ {
+  "name": "beamerouterthemeinfolines.sty",
+  "format": 26,
+  "path": "tex/latex/beamer/beamerouterthemeinfolines.sty"
+ },
+ {
+  "name": "tikz.sty",
+  "format": 26,
+  "path": "tex/latex/pgf/frontendlayer/tikz.sty"
+ },
+ {
+  "name": "pgf.sty",
+  "format": 26,
+  "path": "tex/latex/pgf/basiclayer/pgf.sty"
+ },
+ {
+  "name": "pgfmoduleshapes.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/modules/pgfmoduleshapes.code.tex"
+ },
+ {
+  "name": "pgfmoduleplot.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/modules/pgfmoduleplot.code.tex"
+ },
+ {
+  "name": "pgfcomp-version-0-65.sty",
+  "format": 26,
+  "path": "tex/latex/pgf/compatibility/pgfcomp-version-0-65.sty"
+ },
+ {
+  "name": "pgfcomp-version-1-18.sty",
+  "format": 26,
+  "path": "tex/latex/pgf/compatibility/pgfcomp-version-1-18.sty"
+ },
+ {
+  "name": "pgffor.sty",
+  "format": 26,
+  "path": "tex/latex/pgf/utilities/pgffor.sty"
+ },
+ {
+  "name": "pgffor.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/utilities/pgffor.code.tex"
+ },
+ {
+  "name": "tikz.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/frontendlayer/tikz/tikz.code.tex"
+ },
+ {
+  "name": "pgflibraryplothandlers.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/libraries/pgflibraryplothandlers.code.tex"
+ },
+ {
+  "name": "pgfmodulematrix.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/modules/pgfmodulematrix.code.tex"
+ },
+ {
+  "name": "tikzlibrarytopaths.code.tex",
+  "format": 26,
+  "path": "tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrarytopaths.code.tex"
+ },
+ {
+  "name": "booktabs.sty",
+  "format": 26,
+  "path": "tex/latex/booktabs/booktabs.sty"
+ },
+ {
+  "name": "translator-basic-dictionary-English.dict",
+  "format": 26,
+  "path": "tex/latex/translator/translator-basic-dictionary-English.dict"
+ },
+ {
+  "name": "translator-bibliography-dictionary-English.dict",
+  "format": 26,
+  "path": "tex/latex/translator/translator-bibliography-dictionary-English.dict"
+ },
+ {
+  "name": "translator-environment-dictionary-English.dict",
+  "format": 26,
+  "path": "tex/latex/translator/translator-environment-dictionary-English.dict"
+ },
+ {
+  "name": "translator-months-dictionary-English.dict",
+  "format": 26,
+  "path": "tex/latex/translator/translator-months-dictionary-English.dict"
+ },
+ {
+  "name": "translator-numbers-dictionary-English.dict",
+  "format": 26,
+  "path": "tex/latex/translator/translator-numbers-dictionary-English.dict"
+ },
+ {
+  "name": "translator-theorem-dictionary-English.dict",
+  "format": 26,
+  "path": "tex/latex/translator/translator-theorem-dictionary-English.dict"
+ },
+ {
+  "name": "ot1mathkerncmss.fd",
+  "format": 26,
+  "path": "tex/latex/sansmathaccent/ot1mathkerncmss.fd"
+ },
+ {
+  "name": "mathkerncmssi10",
+  "format": 3,
+  "path": "fonts/tfm/public/sansmathaccent/mathkerncmssi10.tfm"
+ },
+ {
+  "name": "mathkerncmssi8",
+  "format": 3,
+  "path": "fonts/tfm/public/sansmathaccent/mathkerncmssi8.tfm"
+ }
+]

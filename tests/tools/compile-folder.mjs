@@ -51,10 +51,13 @@ try {
     await page.getByRole('option', { name: expected.mainFile, exact: true }).click();
   }
   await page.waitForFunction(() => document.querySelector('[data-slot="compile-status"]')?.getAttribute('data-status') === 'done', null, { timeout: 300_000 });
-  await page.getByRole('button', { name: 'Recompile' }).click();
-  await page.waitForFunction(() => document.querySelector('[data-slot="compile-status"]')?.getAttribute('data-status') !== 'done', null, { polling: 'raf', timeout: 10_000 });
   const started = Date.now();
-  await page.waitForFunction(() => document.querySelector('[data-slot="compile-status"]')?.getAttribute('data-status') === 'done', null, { timeout: 300_000 });
+  // NO_RECOMPILE=1 keeps the result of the compiles the import and the settings started.
+  if (process.env.NO_RECOMPILE !== '1') {
+    await page.getByRole('button', { name: 'Recompile' }).click();
+    await page.waitForFunction(() => document.querySelector('[data-slot="compile-status"]')?.getAttribute('data-status') !== 'done', null, { polling: 'raf', timeout: 10_000 });
+    await page.waitForFunction(() => document.querySelector('[data-slot="compile-status"]')?.getAttribute('data-status') === 'done', null, { timeout: 300_000 });
+  }
   const outcome = await status.getAttribute('data-outcome');
   console.log(`${name}: outcome ${outcome} after ${((Date.now() - started) / 1000).toFixed(1)} s`);
 

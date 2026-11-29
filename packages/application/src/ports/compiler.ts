@@ -12,7 +12,7 @@ export interface ToolResult {
   log: string;
   /** Files the tool wrote or changed (.aux, .toc, .bbl, .bcf, .pdf, .synctex.gz ...). */
   outputs: ReadonlyMap<string, Uint8Array>;
-  /** TeX Live files fetched from the tree during this run or its prefetch. */
+  /** Every TeX Live tree file the run read, wherever it came from (fetched now, prefetched, or already cached). */
   fetchedTexFiles: readonly string[];
   /** Files fetched one at a time during the run itself, after the prefetch. */
   treeFetches: number;

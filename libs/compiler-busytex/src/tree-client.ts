@@ -98,7 +98,8 @@ export interface TreeClientOptions {
   concurrency?: number;
 }
 
-export const CACHE_PREFIX = 'openleaf-texlive:';
+/** Cache API name prefix; the manifest version follows it. Neutral, with no product name. */
+export const CACHE_PREFIX = 'texlive-files:';
 
 /** Per-run accounting, reset by `beginRun()`. */
 interface RunStats {

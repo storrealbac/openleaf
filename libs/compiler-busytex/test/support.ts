@@ -1,3 +1,5 @@
+import { CACHE_PREFIX } from '../src/tree-client';
+
 // Helpers for the browser tests. The asset server (test/global-setup.ts) runs on
 // 127.0.0.1:5191; the test page is served by Vitest from another port, so every
 // asset request in these tests is cross-origin, as in production.
@@ -29,7 +31,7 @@ export async function unblock(): Promise<void> {
 
 /** Empties the adapter's persistent TeX file cache, as in a fresh browser profile. */
 export async function clearTexCache(): Promise<void> {
-  for (const name of await caches.keys()) if (name.startsWith('openleaf-texlive:')) await caches.delete(name);
+  for (const name of await caches.keys()) if (name.startsWith(CACHE_PREFIX)) await caches.delete(name);
 }
 
 const encoder = new TextEncoder();

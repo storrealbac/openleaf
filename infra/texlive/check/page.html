@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>texlive check</title></head>
+<body>
+<pre id="out">loading</pre>
+<script>
+// window.check.compile({ manifestUrl, engine, files: [{ path, text }], mainFile })
+// resolves to { exitCode, pdf (base64 or null), log, lookups, ready, ms }.
+// Each call starts a new worker; run it in a fresh browser context for a first visit.
+const DRIVERS = { pdflatex: 'pdftex_bibtex8', xelatex: 'xetex_bibtex8_dvipdfmx', lualatex: 'luahbtex_bibtex8' };
+
+function rpc(worker, msg, key) {
+  return new Promise((resolve, reject) => {
+    worker.onmessage = ({ data }) => {
+      if (data.exception) { reject(new Error(data.exception)); return; }
+      if (data.print !== undefined) return;
+      if (key in data) resolve(data);
+    };
+    worker.postMessage(msg);
+  });
+}
+
+async function compile({ manifestUrl, engine, files, mainFile }) {
+  const t0 = performance.now();
+  const worker = new Worker('/worker.js');
+  const ready = (await rpc(worker, { check_config: { manifestUrl, engine } }, 'check_ready')).check_ready;
+  const e = ready.engineBase;
+  await rpc(worker, {
+    busytex_wasm: e + 'busytex.wasm', busytex_js: e + 'busytex.js',
+    preload_data_packages_js: [ready.coreJs], data_packages_js: [ready.coreJs],
+    texmf_local: [], preload: true, verbose: 'silent',
+  }, 'initialized');
+  const tInit = performance.now();
+  const res = await rpc(worker, {
+    files: files.map((f) => ({ path: f.path, contents: f.text })), main_tex_path: mainFile,
+    bibtex: false, biber: false, makeindex: false, rerun: false, verbose: 'silent',
+    driver: DRIVERS[engine], data_packages_js: [ready.coreJs],
+    remote_endpoint: 'https://static-index.invalid/', shell_escape: false,
+  }, 'exit_code');
+  const tDone = performance.now();
+  const lookups = (await rpc(worker, { check_stats: true }, 'check_stats')).check_stats.log;
+  worker.terminate();
+  let pdf = null;
+  if (res.pdf && res.pdf.length) {
+    let s = '';
+    for (let i = 0; i < res.pdf.length; i += 0x8000) s += String.fromCharCode.apply(null, res.pdf.subarray(i, i + 0x8000));
+    pdf = btoa(s);
+  }
+  return {
+    exitCode: res.exit_code, pdf, log: res.log, lookups,
+    ready: { names: ready.names, indexBytes: ready.indexBytes, version: ready.manifest.version },
+    ms: { init: Math.round(tInit - t0), compile: Math.round(tDone - tInit), total: Math.round(tDone - t0) },
+  };
+}
+window.check = { compile };
+document.getElementById('out').textContent = 'ready';
+</script>
+</body>
+</html>

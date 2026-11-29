@@ -11,7 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "serve-test-assets": "node scripts/asset-server.mjs",
-    "default-prefetch": "vitest run --config scripts/default-prefetch.config.ts"
+    "default-prefetch": "vitest run --config scripts/gen.config.ts default-prefetch",
+    "capture-logs": "vitest run --config scripts/gen.config.ts capture-logs"
   },
   "dependencies": {
     "@core/application": "workspace:*",

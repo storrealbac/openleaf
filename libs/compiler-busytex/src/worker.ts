@@ -14,7 +14,7 @@
 // those lookups from TreeClient: the index, the files in memory, or a
 // synchronous GET of the file's place in the static tree.
 import type { FailureKind, FromWorker, RunReply, RunRequest, ToWorker, WorkerConfig } from './protocol';
-import { TreeClient, TreeFetchError, type TexEngine } from './tree-client';
+import { REMOTE_DIR, TreeClient, TreeFetchError, extensionAlias, type TexEngine } from './tree-client';
 
 interface EmFS {
   analyzePath(path: string): { exists: boolean; object: { mount: { mountpoint: string } } | null };
@@ -27,6 +27,7 @@ interface EmFS {
   stat(path: string): { mode: number };
   isDir(mode: number): boolean;
   unlink(path: string): void;
+  symlink(target: string, path: string): void;
   chdir(path: string): void;
   filesystems: { MEMFS: unknown };
 }
@@ -91,7 +92,6 @@ const post = (message: FromWorker, transfer: Transferable[] = []): void => scope
 /** The engine's lookups go here; no request ever reaches this host. */
 const MARKER = 'https://texlive-lookup.invalid/';
 const MEM_HEADER_SIZE = 2 ** 26; // as busytex_pipeline.js: the heap is reset to this after each command
-const REMOTE_DIR = '/tmp/texlive_remote';
 
 class AssetError extends Error {
   constructor(url: string, detail: string) {
@@ -107,6 +107,8 @@ let tree: TreeClient | null = null;
 let pipeline: Pipeline | null = null;
 let memHeader: Uint8Array | null = null;
 let currentEngine: TexEngine = 'pdflatex';
+/** The engine's file system, for the extension aliases of fetched files. */
+let engineFS: EmFS | null = null;
 /** Set while warmUp runs: a failed asset download rejects init at once instead of hanging. */
 let onAssetFailure: ((error: AssetError) => void) | null = null;
 
@@ -213,8 +215,27 @@ class LookupXhr extends RealXHR {
     const answer = tree ? tree.lookup(name, format, currentEngine) : { kind: 'failed' as const };
     // 404 makes the engine remember a miss; 0 (a failed download) does not, so a retry fetches again.
     const status = answer.kind === 'file' ? 200 : answer.kind === 'absent' ? 404 : 0;
+    if (answer.kind === 'file') addExtensionAlias(name, format, answer.path);
     Object.defineProperty(this, 'status', { value: status, configurable: true });
     Object.defineProperty(this, 'response', { value: answer.kind === 'file' ? answer.bytes.buffer : null, configurable: true });
+  }
+}
+
+/**
+ * After a lookup the engine saves the file under the name it asked for; when
+ * that name lacks the file's extension, a link with the extension lets
+ * xdvipdfmx find it too (see extensionAlias). The link may be made before the
+ * engine writes its target.
+ */
+function addExtensionAlias(name: string, format: number, treePath: string): void {
+  const link = extensionAlias(name, format, treePath);
+  const FS = engineFS;
+  if (!link || !FS) return;
+  if (!FS.analyzePath(REMOTE_DIR).exists) FS.mkdir(REMOTE_DIR);
+  try {
+    FS.symlink(link.stored, link.alias);
+  } catch {
+    // Already linked (analyzePath follows links, so a link to a file not yet written looks absent).
   }
 }
 
@@ -330,6 +351,7 @@ async function runTool(req: RunRequest): Promise<RunReply> {
   const t = tree;
   const module = await p.Module;
   const { FS } = module;
+  engineFS = FS;
   t.beginRun();
   currentEngine = ENGINES.has(req.tool) ? (req.tool as TexEngine) : 'pdflatex';
   try {

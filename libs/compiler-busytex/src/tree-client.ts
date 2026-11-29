@@ -81,6 +81,27 @@ export function resolveTexFile(index: TexIndex, name: string, format: number, en
   return null;
 }
 
+/** Where the engine saves a file its lookup hook returned (KPSE_REMOTE.pathFor in busytex.js). */
+export const REMOTE_DIR = '/tmp/texlive_remote';
+export function remotePath(name: string, format: number): string {
+  return `${REMOTE_DIR}/${format}_${name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+}
+
+/**
+ * The engine saves a fetched file under the name it asked for. XeTeX asks for
+ * some fonts without an extension (the kernel's `[lmroman10-regular]`) and
+ * writes that saved path into the `.xdv`; xdvipdfmx then looks for the path
+ * plus `.otf` and stops with "Cannot proceed without the font". When the tree
+ * file's name is the asked name plus a suffix, this gives the link to add,
+ * from the suffixed name to the saved file, so both names work.
+ */
+export function extensionAlias(name: string, format: number, treePath: string): { stored: string; alias: string } | null {
+  const base = treePath.slice(treePath.lastIndexOf('/') + 1);
+  if (base.length <= name.length || base.slice(0, name.length).toLowerCase() !== name.toLowerCase()) return null;
+  const stored = remotePath(name, format);
+  return { stored, alias: stored + base.slice(name.length).replace(/[^a-zA-Z0-9._-]/g, '_') };
+}
+
 /** A download from the tree failed (connection error or a status other than 200). */
 export class TreeFetchError extends Error {
   constructor(readonly path: string, detail: string) {
@@ -109,7 +130,7 @@ interface RunStats {
   fresh: Set<string>;
 }
 
-export type LookupResult = { kind: 'file'; bytes: Uint8Array<ArrayBuffer> } | { kind: 'absent' } | { kind: 'failed' };
+export type LookupResult = { kind: 'file'; path: string; bytes: Uint8Array<ArrayBuffer> } | { kind: 'absent' } | { kind: 'failed' };
 
 /** Synchronous GET of an absolute URL, as the engine's lookup hook needs. Returns null on a connection error. */
 export type SyncGet = (url: string) => { status: number; body: ArrayBuffer | null } | null;
@@ -221,7 +242,7 @@ export class TreeClient {
     const held = this.files.get(path);
     if (held) {
       this.run.used.add(path);
-      return { kind: 'file', bytes: held };
+      return { kind: 'file', path, bytes: held };
     }
     // After one failed download the run is lost; fail the rest fast.
     if (this.run.failure) return { kind: 'failed' };
@@ -235,7 +256,7 @@ export class TreeClient {
     this.files.set(path, bytes);
     this.run.used.add(path);
     this.run.fresh.add(path);
-    return { kind: 'file', bytes };
+    return { kind: 'file', path, bytes };
   }
 
   /** The first failed download of this run, if any. */

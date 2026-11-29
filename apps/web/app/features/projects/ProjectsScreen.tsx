@@ -1,6 +1,5 @@
 import type { ProjectMeta } from '@core/application';
-import { formatBytes, formatRelativeTime } from '@lib/i18n';
-import { useAppT } from '../../i18n';
+import { formatBytes, formatRelativeTime, useT } from '@lib/i18n';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -56,7 +55,7 @@ export interface ProjectsScreenProps {
 
 /** `/projects`: the projects saved in this browser. */
 export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
-  const t = useAppT('projects');
+  const t = useT('projects');
   const { i18n } = useTranslation();
   const { app } = useServices();
   const navigate = useNavigate();
@@ -328,7 +327,7 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
 }
 
 function EmptyState({ onNew, onImport }: { onNew(): void; onImport(): void }) {
-  const t = useAppT('projects');
+  const t = useT('projects');
   return (
     <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed px-6 py-16 text-center">
       <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -366,7 +365,7 @@ function NameForm({
   onSubmit(name: string): Promise<void>;
   onCancel(): void;
 }) {
-  const t = useAppT('projects');
+  const t = useT('projects');
   const id = useId();
   const [name, setName] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -428,7 +427,7 @@ function NewProjectDialog({
   onOpenChange(open: boolean): void;
   onCreate(name: string): Promise<void>;
 }) {
-  const t = useAppT('projects');
+  const t = useT('projects');
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent closeLabel={t('common:actions.close')}>
@@ -459,7 +458,7 @@ function RenameProjectDialog({
   onClose(): void;
   onRename(meta: ProjectMeta, name: string): Promise<void>;
 }) {
-  const t = useAppT('projects');
+  const t = useT('projects');
   return (
     <Dialog open={meta !== null} onOpenChange={(open) => (open ? null : onClose())}>
       <DialogContent closeLabel={t('common:actions.close')}>
@@ -489,7 +488,7 @@ function ImportReportDialog({
   onClose(): void;
   onOpen(id: string): void;
 }) {
-  const t = useAppT('projects');
+  const t = useT('projects');
   return (
     <Dialog open={report !== null} onOpenChange={(open) => (open ? null : onClose())}>
       <DialogContent closeLabel={t('common:actions.close')} className="sm:max-w-md">

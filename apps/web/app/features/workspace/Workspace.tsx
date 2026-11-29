@@ -1,7 +1,6 @@
 import type { ProjectSession } from '@core/application';
 import type { Diagnostic, EngineKind } from '@core/domain';
-import { chooseLanguage, languageNames, supportedLanguages } from '@lib/i18n';
-import { useAppT } from '../../i18n';
+import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
 import {
   Button,
   DropdownMenu,
@@ -66,7 +65,7 @@ export function fileBaseName(name: string): string {
 
 /** `/p/:id`: file tree, editor and log, PDF. */
 export function Workspace({ session }: { session: ProjectSession }) {
-  const t = useAppT('editor');
+  const t = useT('editor');
   const { monitor } = useServices();
   const navigate = useNavigate();
   const files = useFiles(session.document);
@@ -344,7 +343,7 @@ export function Workspace({ session }: { session: ProjectSession }) {
 }
 
 function ProjectName({ session, name }: { session: ProjectSession; name: string }) {
-  const t = useAppT('editor');
+  const t = useT('editor');
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(name);
   const button = useRef<HTMLButtonElement>(null);
@@ -388,7 +387,7 @@ function ProjectName({ session, name }: { session: ProjectSession; name: string 
 }
 
 function MoreMenu({ onPalette }: { onPalette(): void }) {
-  const t = useAppT('editor');
+  const t = useT('editor');
   const { i18n } = useTranslation();
   const choice = useThemeStore((s) => s.choice);
   const setChoice = useThemeStore((s) => s.setChoice);

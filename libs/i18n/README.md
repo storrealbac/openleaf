@@ -31,8 +31,14 @@ function Toolbar() {
   const t = useT('editor');            // keys of editor.json, typed
   return <Button>{t('recompile')}</Button>;
 }
-// Another namespace from the same t: t('compile:status.upToDate')
+// Another namespace from the same t, also typed: t('compile:status.upToDate')
 ```
+
+`useT('editor')` waits only for `editor`. A key of another namespace written
+as `ns:key` is typed like the others, but its namespace must already be
+loaded (list it in `loadI18n({ namespaces })`, or let a component that uses
+it mount first); otherwise the key itself is shown. `test/use-t.test.tsx`
+checks both forms, and that a wrong key in either form fails `tsc`.
 
 - `loadI18n({ language: 'es' })` forces a language, for example on a page
   prerendered under `/es`.

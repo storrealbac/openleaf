@@ -1,6 +1,6 @@
 import type { DocEntry, ProjectSession } from '@core/application';
 import { decodeUtf8Strict, isTextPath, normalizePath } from '@core/domain';
-import { useAppT } from '../../i18n';
+import { useT } from '@lib/i18n';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -88,7 +88,7 @@ export async function addFiles(session: ProjectSession, folder: string, list: re
 
 /** The project's files: open, create, rename, delete, upload. */
 export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, commandsRef }: FileTreeProps) {
-  const t = useAppT('files');
+  const t = useT('files');
   const emptyFolders = useWorkspaceStore((s) => s.emptyFolders);
   const addEmptyFolder = useWorkspaceStore((s) => s.addEmptyFolder);
   const dropEmptyFolders = useWorkspaceStore((s) => s.dropEmptyFoldersWithin);
@@ -357,7 +357,7 @@ function FolderRow({
   onOpen(path: string, focus: boolean): void;
   onAction(action: TreeAction): void;
 }) {
-  const t = useAppT('files');
+  const t = useT('files');
   const collapsed = useWorkspaceStore((s) => s.collapsed.includes(node.path));
   const toggle = useWorkspaceStore((s) => s.toggleFolder);
   return (
@@ -414,7 +414,7 @@ function FileRow({
   onOpen(path: string, focus: boolean): void;
   onAction(action: TreeAction): void;
 }) {
-  const t = useAppT('files');
+  const t = useT('files');
   const active = useWorkspaceStore((s) => s.active === path);
   const Icon = entry.kind === 'text' ? FileText : IMAGE.test(path) ? ImageIcon : FileIcon;
   return (
@@ -501,7 +501,7 @@ function PathDialog({
   onNewFolder(path: string): void;
   onRename(from: string, to: string): void;
 }) {
-  const t = useAppT('files');
+  const t = useT('files');
   const open = state !== null && state.kind !== 'delete';
   const exists = (path: string) =>
     files.has(path) || pathsUnder(files, path).length > 0 || emptyFolders.includes(path);
@@ -581,7 +581,7 @@ function PathForm({
   /** Select the name after this many characters of folder prefix (null: caret at the end). */
   selectBaseName: number | null;
 }) {
-  const t = useAppT('files');
+  const t = useT('files');
   const id = useId();
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | null>(null);

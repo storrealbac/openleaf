@@ -1,5 +1,5 @@
 import type { ProjectSession } from '@core/application';
-import { useAppT } from '../i18n';
+import { useT } from '@lib/i18n';
 import { Button } from '@lib/ui';
 import { LoaderCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -13,7 +13,7 @@ type Opening = { id: string } & ({ status: 'open'; session: ProjectSession } | {
 export default function ProjectRoute() {
   const { id = '' } = useParams();
   const { app } = useServices();
-  const t = useAppT('projects');
+  const t = useT('projects');
   const [result, setOpening] = useState<Opening | null>(null);
   const opening = result !== null && result.id === id ? result : ({ status: 'loading' } as const);
 
@@ -47,7 +47,7 @@ export default function ProjectRoute() {
   }, [app, id]);
 
   const name = opening.status === 'open' ? opening.session.document.getSettings().name : null;
-  const appName = useAppT('common')('appName');
+  const appName = useT('common')('appName');
   useEffect(() => {
     if (name) document.title = `${name} · ${appName}`;
   }, [name, appName]);

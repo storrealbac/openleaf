@@ -1,5 +1,5 @@
 import type { Diagnostic } from '@core/domain';
-import { useAppT } from '../../i18n';
+import { useT } from '@lib/i18n';
 import { Badge, Button, Tabs, TabsContent, TabsList, TabsTrigger, cn } from '@lib/ui';
 import { ChevronDown, ChevronUp, CircleAlert, Copy, Info, TriangleAlert } from 'lucide-react';
 import { useMemo } from 'react';
@@ -28,7 +28,7 @@ function SeverityIcon({ severity, className }: { severity: Diagnostic['severity'
 
 /** The log panel under the editor: diagnostics (click one to jump to it) and the raw log. */
 export function CompileLog({ diagnostics, log, open, tab, onOpenChange, onTabChange, onJump }: CompileLogProps) {
-  const t = useAppT('compile');
+  const t = useT('compile');
   const sorted = useMemo(
     () => [...(diagnostics ?? [])].sort((a, b) => ORDER[a.severity] - ORDER[b.severity]),
     [diagnostics],
@@ -132,7 +132,7 @@ export function CompileLog({ diagnostics, log, open, tab, onOpenChange, onTabCha
 }
 
 function DiagnosticRow({ diagnostic: d, onJump }: { diagnostic: Diagnostic; onJump(d: Diagnostic): void }) {
-  const t = useAppT('compile');
+  const t = useT('compile');
   const location =
     d.file === null
       ? t('log.locationUnknown')

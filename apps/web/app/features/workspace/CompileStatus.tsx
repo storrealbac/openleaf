@@ -1,5 +1,5 @@
 import type { CompileState } from '@core/application';
-import { useAppT } from '../../i18n';
+import { useT } from '@lib/i18n';
 import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from '@lib/ui';
 import { CircleAlert, CircleCheck, CircleDashed, CloudDownload, FileWarning, LoaderCircle, WifiOff } from 'lucide-react';
 import type { CompileStats } from './hooks';
@@ -10,7 +10,7 @@ function errorCount(state: CompileState): number {
 
 /** The short label and icon for a compile state (the PDF pane shows the long text). */
 export function useStatusLabel(state: CompileState): { label: string; detail: string | null; tone: 'muted' | 'busy' | 'ok' | 'error' } {
-  const t = useAppT('compile');
+  const t = useT('compile');
   switch (state.status) {
     case 'idle':
       return { label: t('status.idle'), detail: null, tone: 'muted' };
@@ -55,7 +55,7 @@ function StatusIcon({ state }: { state: CompileState }) {
  * the end-to-end tests.
  */
 export function CompileStatus({ state, stats, onClick }: { state: CompileState; stats: CompileStats | null; onClick(): void }) {
-  const t = useAppT('compile');
+  const t = useT('compile');
   const { label, detail, tone } = useStatusLabel(state);
   const downloads =
     state.status === 'done' && stats !== null

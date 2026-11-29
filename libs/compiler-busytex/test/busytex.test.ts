@@ -9,7 +9,7 @@ import { ASSETS, block, clearTexCache, files, resetServerLog, serverLog, unblock
 
 const TIMEOUT = 180_000;
 const TIKZ =
-  '\\documentclass{article}\n\\usepackage{tikz}\n\\IfFileExists{openleaf-no-such-file.cfg}{}{}\n\\begin{document}\n\\tikz \\draw (0,0) -- (1,1);\n\\end{document}\n';
+  '\\documentclass{article}\n\\usepackage{tikz}\n\\IfFileExists{no-such-file-in-the-tree.cfg}{}{}\n\\begin{document}\n\\tikz \\draw (0,0) -- (1,1);\n\\end{document}\n';
 const BOOKTABS = '\\documentclass{article}\n\\usepackage{booktabs}\n\\begin{document}\n\\begin{tabular}{l}\\toprule a\\\\\\bottomrule\\end{tabular}\n\\end{document}\n';
 const REF = '\\documentclass{article}\n\\begin{document}\n\\section{A}\\label{a}\nSee \\ref{a}.\n\\end{document}\n';
 const CITE = '\\documentclass{article}\n\\begin{document}\nSee \\cite{knuth}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n';
@@ -18,7 +18,9 @@ const BIB = '@book{knuth, author = {Donald E. Knuth}, title = {The TeXbook}, pub
 let compiler: CompilerPort | null = null;
 function fresh(): CompilerPort {
   compiler?.dispose();
-  compiler = createBusytexCompiler({ assetsBaseUrl: ASSETS });
+  // No default prefetch here: these tests count the requests the run itself makes.
+  // test/default-prefetch.test.ts covers the defaults.
+  compiler = createBusytexCompiler({ assetsBaseUrl: ASSETS, defaultPrefetch: false });
   return compiler;
 }
 
@@ -80,7 +82,7 @@ describe('tree client', () => {
       const tree = (await serverLog()).filter((r) => r.path.startsWith('/texmf/'));
       expect(tree.length).toBe(first.treeFetches);
       expect(tree.every((r) => r.status === 200)).toBe(true);
-      expect(tree.some((r) => r.path.includes('openleaf-no-such-file'))).toBe(false);
+      expect(tree.some((r) => r.path.includes('no-such-file-in-the-tree'))).toBe(false);
       // Index misses include the project's own aux files and optional .cfg lookups.
       expect((await serverLog()).filter((r) => r.status === 404)).toEqual([]);
 
@@ -129,7 +131,7 @@ describe('tree client', () => {
 
       const names = await caches.keys();
       const manifest = (await (await fetch(`${ASSETS}manifest.json`)).json()) as TexAssetManifest;
-      expect(names).toContain(`openleaf-texlive:${manifest.version}`);
+      expect(names).toContain(`texlive-files:${manifest.version}`);
     },
     TIMEOUT,
   );

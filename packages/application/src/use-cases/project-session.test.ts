@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CompileState, Ports, ProjectSession } from '../index';
+import type { CompileState, Ports, ProjectSession, SaveState } from '../index';
 import {
   FakeArchive,
   FakeCompiler,
@@ -343,6 +343,139 @@ describe('ProjectSession persistence', () => {
     await h.session.flush();
     const stored = await h.store.load(h.session.id);
     expect(h.ports.documents.decode(stored?.state ?? new Uint8Array()).readText('main.tex')).toContain('Retry');
+  });
+});
+
+describe('ProjectSession save state', () => {
+  /** Replaces the store's save with one that rejects with `error` while `failing()` is true. */
+  function failingStore(h: Harness, error: unknown, failing: () => boolean): void {
+    const save = h.store.save.bind(h.store);
+    h.store.save = async (p) => {
+      if (failing()) throw error;
+      return save(p);
+    };
+  }
+
+  function quotaError(): Error {
+    const e = new Error('The quota has been exceeded.');
+    e.name = 'QuotaExceededError';
+    return e;
+  }
+
+  it('starts saved, is unsaved after a change, saving while the store works, then saved', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    expect(h.session.getSaveState()).toEqual({ status: 'saved' });
+    const seen: SaveState[] = [];
+    h.session.onSaveState((s) => seen.push(s));
+    h.editor.setText('main.tex', doc('S1'));
+    expect(h.session.getSaveState()).toEqual({ status: 'unsaved' });
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect(h.session.getSaveState()).toEqual({ status: 'saved' });
+    expect(seen.map((s) => s.status)).toEqual(['unsaved', 'saving', 'saved']);
+  });
+
+  it('a rejected autosave gives error with reason storage-full for a QuotaExceededError', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    failingStore(h, quotaError(), () => true);
+    h.editor.setText('main.tex', doc('Full'));
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect(h.session.getSaveState()).toEqual({
+      status: 'error',
+      reason: 'storage-full',
+      message: 'The quota has been exceeded.',
+    });
+  });
+
+  it('a rejected autosave with any other error gives reason other', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    failingStore(h, new Error('database closed'), () => true);
+    h.editor.setText('main.tex', doc('Other'));
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect(h.session.getSaveState()).toEqual({ status: 'error', reason: 'other', message: 'database closed' });
+  });
+
+  it('after an error, the next change retries, and success gives saved', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    let failing = true;
+    failingStore(h, quotaError(), () => failing);
+    h.editor.setText('main.tex', doc('First'));
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect(h.session.getSaveState().status).toBe('error');
+    const seen: SaveState[] = [];
+    h.session.onSaveState((s) => seen.push(s));
+
+    failing = false;
+    const saves = h.store.saves;
+    h.editor.setText('main.tex', doc('Second'));
+    // The error stays visible until a save succeeds.
+    expect(h.session.getSaveState().status).toBe('error');
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect(h.store.saves).toBe(saves + 1);
+    expect(h.session.getSaveState()).toEqual({ status: 'saved' });
+    expect(seen.map((s) => s.status)).toEqual(['saving', 'saved']);
+    const stored = await h.store.load(h.session.id);
+    expect(h.ports.documents.decode(stored?.state ?? new Uint8Array()).readText('main.tex')).toContain('Second');
+  });
+
+  it('after an error, flush() retries; it still rejects with the store error while the store fails', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    let failing = true;
+    const error = quotaError();
+    failingStore(h, error, () => failing);
+    h.editor.setText('main.tex', doc('Flush'));
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect(h.session.getSaveState().status).toBe('error');
+
+    await expect(h.session.flush()).rejects.toBe(error);
+    expect(h.session.getSaveState()).toMatchObject({ status: 'error', reason: 'storage-full' });
+
+    failing = false;
+    await h.session.flush();
+    expect(h.session.getSaveState()).toEqual({ status: 'saved' });
+  });
+
+  it('a change during a save leaves the state unsaved, not saved, when that save ends', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    const save = h.store.save.bind(h.store);
+    let release: () => void = () => {};
+    h.store.save = (p) =>
+      new Promise<void>((resolve) => {
+        release = () => resolve(save(p));
+      });
+    h.editor.setText('main.tex', doc('A'));
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect(h.session.getSaveState()).toEqual({ status: 'saving' });
+    h.editor.setText('main.tex', doc('B'));
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.session.getSaveState()).toEqual({ status: 'unsaved' });
+    h.store.save = save;
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect(h.session.getSaveState()).toEqual({ status: 'saved' });
+  });
+
+  it('stops calling a listener once it unsubscribes, and emits nothing after close', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    const seen: SaveState[] = [];
+    const off = h.session.onSaveState((s) => seen.push(s));
+    h.editor.setText('main.tex', doc('X'));
+    off();
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect(seen.map((s) => s.status)).toEqual(['unsaved']);
+
+    const after: SaveState[] = [];
+    h.session.onSaveState((s) => after.push(s));
+    h.editor.setText('main.tex', doc('Y'));
+    after.length = 0;
+    await h.session.close();
+    expect(after).toEqual([]);
   });
 });
 

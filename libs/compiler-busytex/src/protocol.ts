@@ -15,6 +15,8 @@ export interface WorkerConfig {
   biberData: string;
   indexUrl: string;
   texmfBase: string;
+  /** Tree files fetched, best effort, before each engine's runs (see DEFAULT_PREFETCH). */
+  defaultPrefetch: Partial<Record<'pdflatex' | 'xelatex' | 'lualatex', readonly string[]>>;
   /** Raw byte sizes of the downloads warmUp makes, by URL, when the manifest lists them all. */
   progressTotals: Record<string, number> | null;
 }

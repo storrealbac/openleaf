@@ -1,4 +1,4 @@
-// Static server for the dev assets built by dev-assets.mjs, on its own origin
+// Static server for the TeX asset site built by infra/texlive, on its own origin
 // (port 5191) so the tests exercise the production setup: app and TeX assets on
 // different origins. Sends `Access-Control-Allow-Origin: *` and no COOP/COEP.
 //
@@ -8,15 +8,23 @@
 //   POST /__control/block?prefix=/texmf/  -> requests under the prefix get their socket destroyed
 //   POST /__control/unblock
 //
-// Usage: node scripts/asset-server.mjs [--port 5191] [--root vendor/assets]
+// The folder is TEX_ASSETS_DIR when set, else infra/texlive/vendor/site.
+//
+// Usage: node scripts/asset-server.mjs [--port 5191] [--root <site folder>]
 import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { dirname, extname, join, normalize, sep } from 'node:path';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PKG = dirname(dirname(fileURLToPath(import.meta.url)));
-export const DEFAULT_ROOT = join(PKG, 'vendor', 'assets');
+export const DEFAULT_ROOT = resolve(PKG, '..', '..', 'infra', 'texlive', 'vendor', 'site');
 export const DEFAULT_PORT = 5191;
+
+/** The asset site folder: TEX_ASSETS_DIR when set (relative to the working directory), else DEFAULT_ROOT. */
+export function assetsRoot() {
+  const env = process.env['TEX_ASSETS_DIR'];
+  return env ? resolve(env) : DEFAULT_ROOT;
+}
 
 const TYPES = {
   '.wasm': 'application/wasm',
@@ -32,7 +40,7 @@ const TYPES = {
  */
 export function startAssetServer(options = {}) {
   const port = options.port ?? DEFAULT_PORT;
-  const root = options.root ?? DEFAULT_ROOT;
+  const root = resolve(options.root ?? assetsRoot());
   const host = options.host ?? '127.0.0.1';
   /** @type {{ method: string, path: string, status: number }[]} */
   let log = [];
@@ -116,5 +124,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     return i > 0 ? process.argv[i + 1] : undefined;
   };
   const { url } = await startAssetServer({ port: Number(arg('--port') ?? DEFAULT_PORT), root: arg('--root') });
-  console.log(`serving ${arg('--root') ?? DEFAULT_ROOT} at ${url}`);
+  console.log(`serving ${arg('--root') ?? assetsRoot()} at ${url}`);
 }

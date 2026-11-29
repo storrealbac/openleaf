@@ -9,9 +9,10 @@
   },
   "scripts": {
     "test": "vitest run",
-    "dev-assets": "node scripts/dev-assets.mjs",
-    "serve-dev-assets": "node scripts/asset-server.mjs",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "serve-test-assets": "node scripts/asset-server.mjs",
+    "default-prefetch": "vitest run --config scripts/gen.config.ts default-prefetch",
+    "capture-logs": "vitest run --config scripts/gen.config.ts capture-logs"
   },
   "dependencies": {
     "@core/application": "workspace:*",

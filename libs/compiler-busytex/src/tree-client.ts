@@ -81,6 +81,27 @@ export function resolveTexFile(index: TexIndex, name: string, format: number, en
   return null;
 }
 
+/** Where the engine saves a file its lookup hook returned (KPSE_REMOTE.pathFor in busytex.js, as engine-patch.ts changes it). */
+export const REMOTE_DIR = '/tmp/texlive_remote';
+export function remotePath(name: string, format: number): string {
+  return `${REMOTE_DIR}/${format}/${name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+}
+
+/**
+ * The engine saves a fetched file under the name it asked for. XeTeX asks for
+ * some fonts without an extension (the kernel's `[lmroman10-regular]`) and
+ * writes that saved path into the `.xdv`; xdvipdfmx then looks for the path
+ * plus `.otf` and stops with "Cannot proceed without the font". When the tree
+ * file's name is the asked name plus a suffix, this gives the link to add,
+ * from the suffixed name to the saved file, so both names work.
+ */
+export function extensionAlias(name: string, format: number, treePath: string): { stored: string; alias: string } | null {
+  const base = treePath.slice(treePath.lastIndexOf('/') + 1);
+  if (base.length <= name.length || base.slice(0, name.length).toLowerCase() !== name.toLowerCase()) return null;
+  const stored = remotePath(name, format);
+  return { stored, alias: stored + base.slice(name.length).replace(/[^a-zA-Z0-9._-]/g, '_') };
+}
+
 /** A download from the tree failed (connection error or a status other than 200). */
 export class TreeFetchError extends Error {
   constructor(readonly path: string, detail: string) {
@@ -98,7 +119,8 @@ export interface TreeClientOptions {
   concurrency?: number;
 }
 
-export const CACHE_PREFIX = 'openleaf-texlive:';
+/** Cache API name prefix; the manifest version follows it. Neutral, with no product name. */
+export const CACHE_PREFIX = 'texlive-files:';
 
 /** Per-run accounting, reset by `beginRun()`. */
 interface RunStats {
@@ -108,7 +130,7 @@ interface RunStats {
   fresh: Set<string>;
 }
 
-export type LookupResult = { kind: 'file'; bytes: Uint8Array<ArrayBuffer> } | { kind: 'absent' } | { kind: 'failed' };
+export type LookupResult = { kind: 'file'; path: string; bytes: Uint8Array<ArrayBuffer> } | { kind: 'absent' } | { kind: 'failed' };
 
 /** Synchronous GET of an absolute URL, as the engine's lookup hook needs. Returns null on a connection error. */
 export type SyncGet = (url: string) => { status: number; body: ArrayBuffer | null } | null;
@@ -116,6 +138,8 @@ export type SyncGet = (url: string) => { status: number; body: ArrayBuffer | nul
 export class TreeClient {
   private index: TexIndex = new Map();
   private readonly files = new Map<string, Uint8Array<ArrayBuffer>>();
+  /** Optional prefetch entries the tree answered with an HTTP error: not asked for again by this worker. */
+  private readonly gone = new Set<string>();
   private run: RunStats = { used: new Set(), networkFetches: 0, failure: null, fresh: new Set() };
   private readonly texmfBase: string;
   private readonly cacheName: string;
@@ -202,6 +226,43 @@ export class TreeClient {
     if (failure) throw failure;
   }
 
+  /**
+   * Best-effort prefetch, for lists not made from this project (the default
+   * per engine): fetches in parallel what this worker does not hold yet, and
+   * never fails. An entry the index lacks is skipped; one the tree answers with
+   * an HTTP error is not asked for again; a connection failure is left for the
+   * run's own lookups to report. Entries count as read only when a lookup
+   * reads them.
+   */
+  async prefetchOptional(paths: readonly string[]): Promise<void> {
+    const missing = [...new Set(paths)].filter((p) => !this.files.has(p) && !this.gone.has(p) && this.isTreePath(p));
+    let next = 0;
+    let offline = false;
+    const lane = async (): Promise<void> => {
+      while (next < missing.length && !offline) {
+        const path = missing[next++] as string;
+        let res: Response;
+        try {
+          res = await fetch(this.urlOf(path));
+        } catch {
+          offline = true;
+          return;
+        }
+        if (!res.ok) {
+          this.gone.add(path);
+          continue;
+        }
+        try {
+          this.files.set(path, new Uint8Array(await res.arrayBuffer()));
+          this.run.fresh.add(path);
+        } catch {
+          offline = true;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(this.concurrency, missing.length) }, lane));
+  }
+
   /** A prefetch entry must name a file of this tree; anything else is ignored. */
   private isTreePath(path: string): boolean {
     const slash = path.lastIndexOf('/');
@@ -220,7 +281,7 @@ export class TreeClient {
     const held = this.files.get(path);
     if (held) {
       this.run.used.add(path);
-      return { kind: 'file', bytes: held };
+      return { kind: 'file', path, bytes: held };
     }
     // After one failed download the run is lost; fail the rest fast.
     if (this.run.failure) return { kind: 'failed' };
@@ -234,7 +295,7 @@ export class TreeClient {
     this.files.set(path, bytes);
     this.run.used.add(path);
     this.run.fresh.add(path);
-    return { kind: 'file', bytes };
+    return { kind: 'file', path, bytes };
   }
 
   /** The first failed download of this run, if any. */

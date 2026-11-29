@@ -309,10 +309,14 @@ export interface LatexEditorProps {
   diagnostics: readonly EditorDiagnostic[];
   readOnly?: boolean;
   theme: 'light' | 'dark';
+  ariaLabel: string;            // accessible name of the editing area
+  phrases?: Readonly<Record<string, string>>;   // translations for CodeMirror's own panels (EditorState.phrases)
   onReady?(api: EditorApi): void;
 }
 export function LatexEditor(props: LatexEditorProps): JSX.Element;
 ```
+
+The editor does not import `@lib/i18n` and adds no translation keys: `libs/i18n` belongs to Task 9 during the parallel phase. Text comes in through `ariaLabel` and `phrases`; Task 10 passes the translated values.
 
 - [ ] **Step 1:** Tests (browser mode): typing `\begin{` offers environment completions; a diagnostic on line 12 shows a gutter marker on line 12 with its message; `revealLine(200)` scrolls line 200 into view; `readOnly` rejects input; with a `binding`, `initialText` is ignored.
 - [ ] **Step 2:** Implement with CodeMirror 6 and `codemirror-lang-latex`: highlighting, line numbers, bracket matching, search, soft wrap, completion, lint gutter, light and dark themes matching `libs/ui` tokens.
@@ -330,13 +334,14 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element;
 export interface PdfViewerProps {
   pdf: Uint8Array | null;
   theme: 'light' | 'dark';
+  labels: PdfViewerLabels;
   onPointClick?(p: { page: number; x: number; y: number }): void;   // PDF points, origin bottom-left
 }
 export function PdfViewer(props: PdfViewerProps): JSX.Element;
 ```
 
 - [ ] **Step 1:** Tests (browser mode): a 3-page PDF shows page 1 and reports 3 pages; only pages near the viewport are rendered; replacing `pdf` with a new document while scrolled to page 2 keeps page 2 in view and never shows a blank frame (sample the canvas during the swap); zoom in, zoom out and fit-width work; a click reports the right page and coordinates for a known point; `pdf: null` shows the empty state.
-- [ ] **Step 2:** Implement with PDF.js: render the new document off-screen, swap when its visible pages are ready, restore scroll by page and offset. Toolbar from `@lib/ui`, labels from `@lib/i18n`.
+- [ ] **Step 2:** Implement with PDF.js: render the new document off-screen, swap when its visible pages are ready, restore scroll by page and offset. Toolbar from `@lib/ui`. All text comes in through `labels`: `export interface PdfViewerLabels { toolbar: string; zoomIn: string; zoomOut: string; fitWidth: string; empty: string; pageStatus(page: number, total: number): string }`. The viewer does not import `@lib/i18n` and adds no translation keys; Task 10 passes the translated values.
 - [ ] **Step 3:** Stories and component self-test. Commit.
 
 ### Task 7: Adapters `libs/archive-zip`, `libs/storage-local`, `libs/crypto-web`
@@ -366,7 +371,7 @@ export function PdfViewer(props: PdfViewerProps): JSX.Element;
 
 - [ ] **Step 1:** `check.mjs` fails when any language lacks a key that `en` has, has a key `en` lacks, or leaves a value identical to English for a string longer than three words. Test it on fixtures first.
 - [ ] **Step 2:** i18next setup: language from a stored choice, else the browser, else `en`; namespaces loaded on demand; plural forms through `Intl.PluralRules`; `document.documentElement.lang` kept in sync.
-- [ ] **Step 3:** Write the catalogs for the M1 surface: project list (new, import, delete with confirmation, empty state), editor shell (file tree actions, engine names, main file, auto-compile, recompile, download PDF, export), compile states and outcomes including the network error, self-test page, a landing page and a privacy page that says plainly that nothing leaves the browser in this version. German and French are first drafts for later native review; say so in `libs/i18n/README.md`.
+- [ ] **Step 3:** Write the catalogs for the M1 surface: project list (new, import, delete with confirmation, empty state), editor shell (file tree actions, engine names, main file, auto-compile, recompile, download PDF, export), compile states and outcomes including the network error, the PDF toolbar (`toolbar`, `zoomIn`, `zoomOut`, `fitWidth`, `empty`, `pageStatus` with page and total), the editor's accessible name and CodeMirror's own panel phrases (search and replace, go to line, diagnostics; take the exact English phrase strings from the CodeMirror packages), self-test page, a landing page and a privacy page that says plainly that nothing leaves the browser in this version. German and French are first drafts for later native review; say so in `libs/i18n/README.md`.
 - [ ] **Step 4:** Run: `pnpm i18n:check` and the package tests. Commit.
 
 ### Task 10: Wire `apps/web`, end-to-end tests, corpus (one agent, after Tasks 2 to 9 are merged)
@@ -376,7 +381,7 @@ export function PdfViewer(props: PdfViewerProps): JSX.Element;
 - Create: `tests/e2e/*.spec.ts`, `tests/corpus/<name>/` with `expect.json`
 
 - [ ] **Step 0: Assets.** Composition reads the asset base URL from `VITE_ASSETS_BASE_URL` (default `http://localhost:5190/`). Point `libs/compiler-busytex`'s tests at `infra/texlive`'s assets and delete its `scripts/dev-assets.mjs`.
-- [ ] **Step 1: Screens.** `/projects`: list, new, import by button and by drop, delete with confirmation, language and theme switch. `/p/:id`: three resizable panes (file tree, editor, PDF); top bar with project name, compile status, engine, main file, auto-compile, recompile, download PDF, export zip; a log panel listing diagnostics (click jumps to the line) and the raw log; file tree with new file, rename, delete, upload; engine download progress on first use; image preview for binary files; command palette.
+- [ ] **Step 1: Screens.** `/projects`: list, new, import by button and by drop, delete with confirmation, language and theme switch. `/p/:id`: three resizable panes (file tree, editor, PDF); top bar with project name, compile status, engine, main file, auto-compile, recompile, download PDF, export zip; a log panel listing diagnostics (click jumps to the line) and the raw log; file tree with new file, rename, delete, upload; engine download progress on first use; image preview for binary files; command palette. The editor's `ariaLabel` and `phrases` and the PDF viewer's `labels` are filled from `@lib/i18n` here.
 - [ ] **Step 2: End-to-end tests**, each failing first, against the built app with the real engine and local assets:
   1. Create a project, type a section title, read that title back from the PDF's text.
   2. Add an undefined command: the log panel shows an error on that line, clicking it reveals the line, the previous PDF is still shown; remove it: the error clears.

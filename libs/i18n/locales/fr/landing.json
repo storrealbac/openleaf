@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "title": "$t(common:appName) : un éditeur LaTeX qui fonctionne dans votre navigateur",
+    "description": "Rédigez en LaTeX et compilez sur votre propre ordinateur, dans le navigateur. Sans connexion à un compte et sans limite de temps de compilation. Vos projets restent dans votre navigateur."
+  },
+  "hero": {
+    "title": "Rédigez en LaTeX dans votre navigateur",
+    "subtitle": "$t(common:appName) compile vos documents sur votre propre ordinateur. Pas de compte, pas de limite de temps de compilation, et vos projets restent dans ce navigateur.",
+    "start": "Ouvrir l’éditeur",
+    "privacy": "Comment vos données sont traitées"
+  },
+  "features": {
+    "title": "Ce qu’il fait",
+    "local": {
+      "title": "Compile sur votre ordinateur",
+      "body": "Le moteur LaTeX fonctionne dans le navigateur. Pas de file d’attente ni de limite de temps, et vos documents ne sont jamais envoyés sur un serveur."
+    },
+    "engines": {
+      "title": "pdfLaTeX, XeLaTeX et LuaLaTeX",
+      "body": "Choisissez le moteur de chaque projet. BibTeX, Biber et MakeIndex sont lancés quand votre document en a besoin."
+    },
+    "errors": {
+      "title": "Les erreurs à la bonne ligne",
+      "body": "Les erreurs et avertissements LaTeX sont signalés dans la source. Cliquez sur l’un d’eux pour aller à sa ligne."
+    },
+    "zip": {
+      "title": "Import et export en zip",
+      "body": "Importez un projet au format zip, par exemple un projet exporté depuis Overleaf, et exportez votre projet en zip à tout moment."
+    },
+    "autoCompile": {
+      "title": "Le PDF se met à jour pendant la saisie",
+      "body": "La compilation automatique régénère le PDF dès que vous arrêtez de taper, et continue d’afficher le dernier PDF correct pendant que vous corrigez une erreur."
+    },
+    "free": {
+      "title": "Logiciel libre",
+      "body": "Le code source est publié sous licence AGPL-3.0."
+    }
+  },
+  "notes": {
+    "firstVisit": "La première compilation télécharge le moteur LaTeX et les fichiers TeX Live dont votre document a besoin. Les compilations suivantes les reprennent dans le cache du navigateur.",
+    "desktop": "Conçu pour les navigateurs d’ordinateur. Les téléphones ne peuvent pas compiler de documents.",
+    "storage": "Les projets sont enregistrés dans ce navigateur. Effacer les données du site les supprime : exportez donc un zip pour en garder une copie."
+  }
+}

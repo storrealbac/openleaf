@@ -1,0 +1,50 @@
+{
+  "status": {
+    "label": "Compile status",
+    "idle": "Not compiled yet",
+    "loadingEngine": "Downloading the LaTeX engine: {{loaded, bytes}} of {{total, bytes}}",
+    "loadingEngineUnknownTotal": "Downloading the LaTeX engine: {{loaded, bytes}}",
+    "loadingEngineHint": "This download happens once. Later visits load the engine from the browser’s cache.",
+    "compiling": "Compiling (pass {{pass}})…",
+    "upToDate": "Up to date",
+    "details_one": "Compiled in {{duration, duration}}, {{count, number}} pass",
+    "details_other": "Compiled in {{duration, duration}}, {{count, number}} passes",
+    "latexError_one": "{{count, number}} LaTeX error",
+    "latexError_other": "{{count, number}} LaTeX errors",
+    "latexErrorUnknown": "LaTeX stopped with an error. See the log.",
+    "noMainFile": "No main file: no .tex file contains \\documentclass.",
+    "networkError": "A TeX Live file could not be downloaded. Check your connection and try again.",
+    "retry": "Try again",
+    "stalePdf": "Showing the last PDF that compiled."
+  },
+  "log": {
+    "title": "Log",
+    "show": "Show the log",
+    "hide": "Hide the log",
+    "tabs": {
+      "diagnostics": "Errors and warnings",
+      "raw": "Raw log"
+    },
+    "summary": {
+      "errors_one": "{{count, number}} error",
+      "errors_other": "{{count, number}} errors",
+      "warnings_one": "{{count, number}} warning",
+      "warnings_other": "{{count, number}} warnings",
+      "infos_one": "{{count, number}} message",
+      "infos_other": "{{count, number}} messages"
+    },
+    "empty": "No errors or warnings.",
+    "noLog": "No log yet. Compile to see one.",
+    "copy": "Copy the log",
+    "copied": "Log copied",
+    "location": "{{file}}, line {{line}}",
+    "locationNoLine": "{{file}}",
+    "locationUnknown": "Location unknown",
+    "goTo": "Go to {{file}}, line {{line}}"
+  },
+  "severity": {
+    "error": "Error",
+    "warning": "Warning",
+    "info": "Info"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "*": [
+    "common:appName",
+    "common:engines.pdflatex",
+    "common:engines.xelatex",
+    "common:engines.lualatex",
+    "common:tools.bibtex",
+    "common:tools.biber",
+    "common:tools.makeindex",
+    "compile:log.locationNoLine",
+    "editor:panes.pdf",
+    "projects:list.sizeValue",
+    "selftest:checks.webassembly",
+    "selftest:checks.crypto",
+    "selftest:checks.google",
+    "selftest:duration"
+  ],
+  "es": [
+    "compile:log.summary.errors_one",
+    "compile:severity.error"
+  ],
+  "de": [
+    "editor:engine.label",
+    "editor:palette.groups.engine",
+    "privacy:hosting.title",
+    "projects:list.name",
+    "selftest:table.details"
+  ],
+  "fr": [
+    "compile:log.summary.infos_one",
+    "compile:log.summary.infos_other",
+    "editor:codemirror.diagnostics",
+    "editor:panes.source"
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "status": {
+    "label": "Estado de la compilación",
+    "idle": "Todavía sin compilar",
+    "loadingEngine": "Descargando el motor de LaTeX: {{loaded, bytes}} de {{total, bytes}}",
+    "loadingEngineUnknownTotal": "Descargando el motor de LaTeX: {{loaded, bytes}}",
+    "loadingEngineHint": "Esta descarga se hace una sola vez. En las próximas visitas el motor se carga desde la caché del navegador.",
+    "compiling": "Compilando (pasada {{pass}})…",
+    "upToDate": "Actualizado",
+    "details_one": "Compilado en {{duration, duration}}, {{count, number}} pasada",
+    "details_many": "Compilado en {{duration, duration}}, {{count, number}} de pasadas",
+    "details_other": "Compilado en {{duration, duration}}, {{count, number}} pasadas",
+    "latexError_one": "{{count, number}} error de LaTeX",
+    "latexError_many": "{{count, number}} de errores de LaTeX",
+    "latexError_other": "{{count, number}} errores de LaTeX",
+    "latexErrorUnknown": "LaTeX se detuvo por un error. Consulta el registro.",
+    "noMainFile": "No hay archivo principal: ningún archivo .tex contiene \\documentclass.",
+    "networkError": "No se pudo descargar un archivo de TeX Live. Revisa tu conexión y vuelve a intentarlo.",
+    "retry": "Reintentar",
+    "stalePdf": "Se muestra el último PDF que compiló correctamente."
+  },
+  "log": {
+    "title": "Registro",
+    "show": "Mostrar el registro",
+    "hide": "Ocultar el registro",
+    "tabs": {
+      "diagnostics": "Errores y advertencias",
+      "raw": "Registro completo"
+    },
+    "summary": {
+      "errors_one": "{{count, number}} error",
+      "errors_many": "{{count, number}} de errores",
+      "errors_other": "{{count, number}} errores",
+      "warnings_one": "{{count, number}} advertencia",
+      "warnings_many": "{{count, number}} de advertencias",
+      "warnings_other": "{{count, number}} advertencias",
+      "infos_one": "{{count, number}} mensaje",
+      "infos_many": "{{count, number}} de mensajes",
+      "infos_other": "{{count, number}} mensajes"
+    },
+    "empty": "No hay errores ni advertencias.",
+    "noLog": "Todavía no hay registro. Compila para ver uno.",
+    "copy": "Copiar el registro",
+    "copied": "Registro copiado",
+    "location": "{{file}}, línea {{line}}",
+    "locationNoLine": "{{file}}",
+    "locationUnknown": "Ubicación desconocida",
+    "goTo": "Ir a {{file}}, línea {{line}}"
+  },
+  "severity": {
+    "error": "Error",
+    "warning": "Advertencia",
+    "info": "Información"
+  }
+}

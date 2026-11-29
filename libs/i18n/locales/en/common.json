@@ -1,1 +1,66 @@
-{ "appName": "OpenLeaf", "placeholder": { "title": "A LaTeX editor that runs in your browser", "action": "Get started" } }
+{
+  "appName": "OpenLeaf",
+  "placeholder": {
+    "title": "A LaTeX editor that runs in your browser",
+    "action": "Get started"
+  },
+  "actions": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "create": "Create",
+    "delete": "Delete",
+    "rename": "Rename",
+    "save": "Save",
+    "open": "Open",
+    "upload": "Upload",
+    "download": "Download",
+    "copy": "Copy",
+    "copied": "Copied",
+    "retry": "Try again",
+    "back": "Back",
+    "more": "More actions"
+  },
+  "status": {
+    "loading": "Loading…",
+    "saving": "Saving…",
+    "saved": "Saved in this browser"
+  },
+  "language": {
+    "label": "Language"
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "Same as system",
+    "useLight": "Use light theme",
+    "useDark": "Use dark theme"
+  },
+  "nav": {
+    "main": "Main navigation",
+    "home": "Home",
+    "projects": "Projects",
+    "privacy": "Privacy",
+    "selftest": "Browser self-test",
+    "skipToContent": "Skip to main content"
+  },
+  "engines": {
+    "pdflatex": "pdfLaTeX",
+    "xelatex": "XeLaTeX",
+    "lualatex": "LuaLaTeX"
+  },
+  "tools": {
+    "bibtex": "BibTeX",
+    "biber": "Biber",
+    "makeindex": "MakeIndex"
+  },
+  "errors": {
+    "unexpected": "Something went wrong. Reload the page and try again.",
+    "notFound": "This page does not exist.",
+    "storageUnavailable": "This browser does not allow the site to store data, so projects cannot be saved. Private windows often block storage.",
+    "storageFull": "The browser has no space left for this site. Delete a project or free up disk space, then try again."
+  },
+  "footer": {
+    "license": "Free software under the AGPL-3.0 license"
+  }
+}

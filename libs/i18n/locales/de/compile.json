@@ -1,0 +1,50 @@
+{
+  "status": {
+    "label": "Kompilierstatus",
+    "idle": "Noch nicht kompiliert",
+    "loadingEngine": "LaTeX-Engine wird heruntergeladen: {{loaded, bytes}} von {{total, bytes}}",
+    "loadingEngineUnknownTotal": "LaTeX-Engine wird heruntergeladen: {{loaded, bytes}}",
+    "loadingEngineHint": "Dieser Download erfolgt nur einmal. Bei späteren Besuchen wird die Engine aus dem Browser-Cache geladen.",
+    "compiling": "Wird kompiliert (Durchlauf {{pass}}) …",
+    "upToDate": "Aktuell",
+    "details_one": "In {{duration, duration}} kompiliert, {{count, number}} Durchlauf",
+    "details_other": "In {{duration, duration}} kompiliert, {{count, number}} Durchläufe",
+    "latexError_one": "{{count, number}} LaTeX-Fehler",
+    "latexError_other": "{{count, number}} LaTeX-Fehler",
+    "latexErrorUnknown": "LaTeX wurde mit einem Fehler beendet. Siehe Protokoll.",
+    "noMainFile": "Keine Hauptdatei: Keine .tex-Datei enthält \\documentclass.",
+    "networkError": "Eine TeX-Live-Datei konnte nicht heruntergeladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+    "retry": "Erneut versuchen",
+    "stalePdf": "Angezeigt wird das zuletzt erfolgreich kompilierte PDF."
+  },
+  "log": {
+    "title": "Protokoll",
+    "show": "Protokoll anzeigen",
+    "hide": "Protokoll ausblenden",
+    "tabs": {
+      "diagnostics": "Fehler und Warnungen",
+      "raw": "Vollständiges Protokoll"
+    },
+    "summary": {
+      "errors_one": "{{count, number}} Fehler",
+      "errors_other": "{{count, number}} Fehler",
+      "warnings_one": "{{count, number}} Warnung",
+      "warnings_other": "{{count, number}} Warnungen",
+      "infos_one": "{{count, number}} Hinweis",
+      "infos_other": "{{count, number}} Hinweise"
+    },
+    "empty": "Keine Fehler oder Warnungen.",
+    "noLog": "Noch kein Protokoll. Kompilieren Sie, um eines zu sehen.",
+    "copy": "Protokoll kopieren",
+    "copied": "Protokoll kopiert",
+    "location": "{{file}}, Zeile {{line}}",
+    "locationNoLine": "{{file}}",
+    "locationUnknown": "Ort unbekannt",
+    "goTo": "Zu {{file}}, Zeile {{line}} springen"
+  },
+  "severity": {
+    "error": "Fehler",
+    "warning": "Warnung",
+    "info": "Hinweis"
+  }
+}

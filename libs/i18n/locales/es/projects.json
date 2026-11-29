@@ -1,0 +1,66 @@
+{
+  "title": "Proyectos",
+  "storageNote": "Los proyectos se guardan solo en este navegador. Exporta un zip para tener una copia en otro lugar.",
+  "new": {
+    "button": "Nuevo proyecto",
+    "title": "Nuevo proyecto",
+    "nameLabel": "Nombre del proyecto",
+    "defaultName": "Proyecto sin título",
+    "submit": "Crear proyecto",
+    "nameRequired": "Escribe un nombre para el proyecto."
+  },
+  "import": {
+    "button": "Importar zip",
+    "dropTarget": "Suelta aquí un archivo zip para importarlo como proyecto",
+    "dropActive": "Suelta para importar",
+    "inProgress": "Importando {{name}}…",
+    "notZip": "{{name}} no es un archivo zip.",
+    "failed": "No se pudo importar {{name}}. Es posible que el archivo esté dañado.",
+    "report": {
+      "title": "Importación terminada",
+      "imported": "Se importó {{name}}.",
+      "allImported": "Se importaron todos los archivos.",
+      "skipped_one": "Se omitió {{count, number}} archivo:",
+      "skipped_many": "Se omitieron {{count, number}} de archivos:",
+      "skipped_other": "Se omitieron {{count, number}} archivos:",
+      "skippedReason": "Se omiten los archivos de sistema y ocultos (como __MACOSX, .DS_Store y las carpetas que empiezan con un punto) y las rutas que no están permitidas en un proyecto.",
+      "noMainFile": "Ningún archivo contiene \\documentclass, así que todavía no hay archivo principal. Elige uno en el editor.",
+      "open": "Abrir proyecto"
+    }
+  },
+  "list": {
+    "label": "Tus proyectos",
+    "name": "Nombre",
+    "lastEdited": "Última edición",
+    "size": "Tamaño",
+    "editedAt": "Editado {{when}}",
+    "sizeValue": "{{size, bytes}}",
+    "open": "Abrir {{name}}",
+    "actions": "Acciones de {{name}}",
+    "count_one": "{{count, number}} proyecto",
+    "count_many": "{{count, number}} de proyectos",
+    "count_other": "{{count, number}} proyectos"
+  },
+  "empty": {
+    "title": "Todavía no hay proyectos",
+    "body": "Crea un proyecto nuevo o importa un zip, por ejemplo uno exportado desde Overleaf."
+  },
+  "rename": {
+    "action": "Cambiar nombre",
+    "title": "Cambiar el nombre del proyecto",
+    "nameLabel": "Nombre del proyecto",
+    "submit": "Cambiar nombre"
+  },
+  "delete": {
+    "action": "Eliminar",
+    "title": "¿Eliminar {{name}}?",
+    "body": "El proyecto y todos sus archivos se eliminarán de este navegador. Esta acción no se puede deshacer. Si quieres conservar una copia, exporta antes un zip.",
+    "confirm": "Eliminar proyecto",
+    "done": "Se eliminó {{name}}."
+  },
+  "open": {
+    "loading": "Abriendo el proyecto…",
+    "notFound": "Este proyecto no está guardado en este navegador.",
+    "failed": "No se pudo abrir el proyecto."
+  }
+}

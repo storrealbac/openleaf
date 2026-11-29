@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "title": "Datenschutz: $t(common:appName)",
+    "description": "Wie $t(common:appName) in dieser Version mit Ihren Dokumenten und Daten umgeht."
+  },
+  "title": "Datenschutz",
+  "scope": "Diese Seite beschreibt die aktuelle Version von $t(common:appName). Wenn eine spätere Version anders mit Daten umgeht, wird diese Seite geändert, bevor die Version erscheint.",
+  "summary": {
+    "title": "Kurz gesagt",
+    "documents": "Ihre Dokumente verlassen nie Ihren Browser.",
+    "account": "Es gibt kein Konto und keine Anmeldung.",
+    "files": "Zum Kompilieren lädt der Browser LaTeX-Paketdateien von unserem Dateiserver herunter. Dieser Server sieht daher, welche Dateien Ihr Browser anfordert."
+  },
+  "documents": {
+    "title": "Ihre Dokumente",
+    "body": "Projekte, ihre Dateien und ihre PDFs werden in diesem Browser auf Ihrem Gerät gespeichert (im IndexedDB-Speicher des Browsers). Auch das Kompilieren findet auf Ihrem Gerät statt: Die LaTeX-Engine läuft im Browser. Wir erhalten weder Ihre Dokumente noch Ihre PDFs."
+  },
+  "files": {
+    "title": "LaTeX-Engine und Paketdateien",
+    "body": "Zum Kompilieren lädt der Browser die LaTeX-Engine und die TeX-Live-Dateien, die Ihr Dokument braucht, etwa Pakete, Klassen und Schriften, vom Dateiserver von $t(common:appName) herunter. Dieser Server sieht, welche Dateien Ihr Browser anfordert, und wie jede Website Ihre IP-Adresse und Angaben zu Ihrem Browser. Ihre Dokumente erhält er nicht.",
+    "cache": "Heruntergeladene Dateien bleiben im Browser-Cache, und jedes Projekt merkt sich, welche Dateien es verwendet hat. So fragen spätere Kompiliervorgänge weniger Dateien beim Server an."
+  },
+  "account": {
+    "title": "Kein Konto",
+    "body": "Es gibt keine Anmeldung und kein Benutzerkonto. Die Website enthält keinen Code für Analyse, Werbung oder Tracking."
+  },
+  "hosting": {
+    "title": "Hosting",
+    "body": "Die Website und der Dateiserver laufen bei einem Hosting-Anbieter, der jede Anfrage (IP-Adresse, Uhrzeit und angeforderte Adresse) verarbeitet, um sie auszuliefern."
+  },
+  "storage": {
+    "title": "Was in Ihrem Browser gespeichert wird",
+    "body": "Ihre Projekte und deren Dateien, die Liste der TeX-Live-Dateien, die jedes Projekt verwendet hat, die heruntergeladene Engine und die Paketdateien sowie Ihre Einstellungen, etwa die Sprache der Oberfläche. Wenn Sie die Daten dieser Website in Ihrem Browser löschen, wird all das gelöscht. Exportieren Sie eine ZIP-Datei, um eine Kopie eines Projekts zu behalten."
+  }
+}

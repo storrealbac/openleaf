@@ -1,0 +1,93 @@
+{
+  "backToProjects": "Zurück zu den Projekten",
+  "topBar": {
+    "label": "Projekt-Werkzeugleiste",
+    "projectName": "Projektname",
+    "renameProject": "Projekt umbenennen"
+  },
+  "panes": {
+    "files": "Dateien",
+    "source": "Quelltext",
+    "pdf": "PDF",
+    "resize": "Bereichsgröße ändern"
+  },
+  "source": {
+    "label": "LaTeX-Quelltext",
+    "labelWithFile": "LaTeX-Quelltext von {{path}}"
+  },
+  "engine": {
+    "label": "Engine",
+    "hint": "Das Programm, das den LaTeX-Quelltext in ein PDF umwandelt. XeLaTeX und LuaLaTeX verarbeiten Unicode-Text und OpenType-Schriften direkt."
+  },
+  "mainFile": {
+    "label": "Hauptdatei",
+    "none": "Keine Hauptdatei",
+    "hint": "Die Datei, mit der das Kompilieren beginnt. Sie muss \\documentclass enthalten."
+  },
+  "autoCompile": {
+    "label": "Automatisch kompilieren",
+    "hint": "Kompiliert automatisch, sobald Sie mit dem Tippen aufhören."
+  },
+  "recompile": "Neu kompilieren",
+  "downloadPdf": "PDF herunterladen",
+  "exportZip": "ZIP exportieren",
+  "exporting": "ZIP-Datei wird vorbereitet …",
+  "palette": {
+    "open": "Befehlspalette",
+    "title": "Befehlspalette",
+    "placeholder": "Befehl oder Dateinamen eingeben …",
+    "empty": "Keine Ergebnisse.",
+    "groups": {
+      "commands": "Befehle",
+      "files": "Dateien",
+      "engine": "Engine",
+      "language": "Sprache"
+    },
+    "commands": {
+      "recompile": "Neu kompilieren",
+      "autoCompileOn": "Automatisches Kompilieren einschalten",
+      "autoCompileOff": "Automatisches Kompilieren ausschalten",
+      "downloadPdf": "PDF herunterladen",
+      "exportZip": "Projekt als ZIP exportieren",
+      "newFile": "Neue Datei",
+      "uploadFiles": "Dateien hochladen",
+      "showLog": "Protokoll anzeigen",
+      "useEngine": "Mit {{engine}} kompilieren",
+      "openFile": "{{path}} öffnen",
+      "useLightTheme": "Helles Farbschema verwenden",
+      "useDarkTheme": "Dunkles Farbschema verwenden",
+      "backToProjects": "Zurück zu den Projekten"
+    }
+  },
+  "codemirror": {
+    "find": "Suchen",
+    "replace": "Ersetzen",
+    "next": "weiter",
+    "previous": "zurück",
+    "all": "alle",
+    "matchCase": "Groß-/Kleinschreibung",
+    "regexp": "regulärer Ausdruck",
+    "byWord": "ganzes Wort",
+    "replaceOne": "ersetzen",
+    "replaceAll": "alle ersetzen",
+    "close": "schließen",
+    "currentMatch": "aktueller Treffer",
+    "onLine": "in Zeile",
+    "replacedMatches": "$ Treffer ersetzt",
+    "replacedMatchOnLine": "Treffer in Zeile $ ersetzt",
+    "goToLine": "Gehe zu Zeile",
+    "go": "los",
+    "diagnostics": "Meldungen",
+    "noDiagnostics": "Keine Meldungen",
+    "completions": "Vorschläge",
+    "foldedLines": "Zeilen eingeklappt",
+    "unfoldedLines": "Zeilen ausgeklappt",
+    "to": "bis",
+    "foldedCode": "eingeklappter Code",
+    "unfold": "ausklappen",
+    "foldLine": "Zeile einklappen",
+    "unfoldLine": "Zeile ausklappen",
+    "controlCharacter": "Steuerzeichen",
+    "selectionDeleted": "Auswahl gelöscht"
+  }
+}

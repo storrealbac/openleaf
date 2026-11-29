@@ -1,0 +1,64 @@
+{
+  "tree": {
+    "label": "Projektdateien",
+    "empty": "Dieses Projekt enthält keine Dateien.",
+    "folder": "Ordner {{path}}",
+    "mainFileBadge": "Hauptdatei",
+    "binaryBadge": "Binär"
+  },
+  "actions": {
+    "menu": "Aktionen für {{path}}",
+    "newFile": "Neue Datei",
+    "newFolder": "Neuer Ordner",
+    "upload": "Dateien hochladen",
+    "rename": "Umbenennen",
+    "delete": "Löschen",
+    "setMainFile": "Als Hauptdatei festlegen",
+    "download": "Herunterladen"
+  },
+  "newFile": {
+    "title": "Neue Datei",
+    "nameLabel": "Dateiname",
+    "namePlaceholder": "kapitel1.tex",
+    "submit": "Datei erstellen"
+  },
+  "newFolder": {
+    "title": "Neuer Ordner",
+    "nameLabel": "Ordnername",
+    "submit": "Ordner erstellen"
+  },
+  "rename": {
+    "title": "{{path}} umbenennen",
+    "nameLabel": "Neuer Name",
+    "submit": "Umbenennen"
+  },
+  "delete": {
+    "title": "{{path}} löschen?",
+    "fileBody": "Die Datei wird aus dem Projekt entfernt. Das lässt sich nicht rückgängig machen.",
+    "folderBody_one": "Der Ordner und die darin enthaltene Datei werden aus dem Projekt entfernt. Das lässt sich nicht rückgängig machen.",
+    "folderBody_other": "Der Ordner und die {{count, number}} darin enthaltenen Dateien werden aus dem Projekt entfernt. Das lässt sich nicht rückgängig machen.",
+    "mainFileWarning": "Das ist die Hauptdatei. Wählen Sie eine andere Hauptdatei, bevor Sie erneut kompilieren.",
+    "confirm": "Löschen"
+  },
+  "validation": {
+    "empty": "Geben Sie einen Namen ein.",
+    "invalid": "Dieser Name ist nicht erlaubt. Verwenden Sie einen Pfad innerhalb des Projekts, ohne „..“ und ohne „/“ am Anfang.",
+    "exists": "{{path}} existiert bereits."
+  },
+  "upload": {
+    "dropTarget": "Legen Sie hier Dateien ab, um sie dem Projekt hinzuzufügen",
+    "inProgress_one": "{{count, number}} Datei wird hinzugefügt …",
+    "inProgress_other": "{{count, number}} Dateien werden hinzugefügt …",
+    "done_one": "{{count, number}} Datei hinzugefügt.",
+    "done_other": "{{count, number}} Dateien hinzugefügt.",
+    "failed": "{{name}} konnte nicht hinzugefügt werden.",
+    "replaceTitle": "{{path}} ersetzen?",
+    "replaceBody": "Es gibt bereits eine Datei mit diesem Namen. Die hochgeladene Datei ersetzt sie.",
+    "replaceConfirm": "Ersetzen"
+  },
+  "preview": {
+    "imageAlt": "Vorschau von {{path}}",
+    "binary": "{{path}} ist eine Binärdatei ({{size, bytes}}). Sie kann hier nicht bearbeitet werden.",
+    "noSelection": "Wählen Sie eine Datei aus, um sie zu bearbeiten."
+  }
+}

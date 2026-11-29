@@ -1,0 +1,67 @@
+{
+  "tree": {
+    "label": "Archivos del proyecto",
+    "empty": "Este proyecto no tiene archivos.",
+    "folder": "Carpeta {{path}}",
+    "mainFileBadge": "Archivo principal",
+    "binaryBadge": "Binario"
+  },
+  "actions": {
+    "menu": "Acciones de {{path}}",
+    "newFile": "Nuevo archivo",
+    "newFolder": "Nueva carpeta",
+    "upload": "Subir archivos",
+    "rename": "Cambiar nombre",
+    "delete": "Eliminar",
+    "setMainFile": "Usar como archivo principal",
+    "download": "Descargar"
+  },
+  "newFile": {
+    "title": "Nuevo archivo",
+    "nameLabel": "Nombre del archivo",
+    "namePlaceholder": "capitulo1.tex",
+    "submit": "Crear archivo"
+  },
+  "newFolder": {
+    "title": "Nueva carpeta",
+    "nameLabel": "Nombre de la carpeta",
+    "submit": "Crear carpeta"
+  },
+  "rename": {
+    "title": "Cambiar el nombre de {{path}}",
+    "nameLabel": "Nombre nuevo",
+    "submit": "Cambiar nombre"
+  },
+  "delete": {
+    "title": "¿Eliminar {{path}}?",
+    "fileBody": "El archivo se eliminará del proyecto. Esta acción no se puede deshacer.",
+    "folderBody_one": "La carpeta y el archivo que contiene se eliminarán del proyecto. Esta acción no se puede deshacer.",
+    "folderBody_many": "La carpeta y los {{count, number}} de archivos que contiene se eliminarán del proyecto. Esta acción no se puede deshacer.",
+    "folderBody_other": "La carpeta y los {{count, number}} archivos que contiene se eliminarán del proyecto. Esta acción no se puede deshacer.",
+    "mainFileWarning": "Este es el archivo principal. Elige otro archivo principal antes de volver a compilar.",
+    "confirm": "Eliminar"
+  },
+  "validation": {
+    "empty": "Escribe un nombre.",
+    "invalid": "Este nombre no está permitido. Usa una ruta dentro del proyecto, sin «..» y sin «/» al principio.",
+    "exists": "{{path}} ya existe."
+  },
+  "upload": {
+    "dropTarget": "Suelta aquí los archivos para añadirlos al proyecto",
+    "inProgress_one": "Añadiendo {{count, number}} archivo…",
+    "inProgress_many": "Añadiendo {{count, number}} de archivos…",
+    "inProgress_other": "Añadiendo {{count, number}} archivos…",
+    "done_one": "Se añadió {{count, number}} archivo.",
+    "done_many": "Se añadieron {{count, number}} de archivos.",
+    "done_other": "Se añadieron {{count, number}} archivos.",
+    "failed": "No se pudo añadir {{name}}.",
+    "replaceTitle": "¿Reemplazar {{path}}?",
+    "replaceBody": "Ya existe un archivo con este nombre. El archivo subido lo reemplazará.",
+    "replaceConfirm": "Reemplazar"
+  },
+  "preview": {
+    "imageAlt": "Vista previa de {{path}}",
+    "binary": "{{path}} es un archivo binario ({{size, bytes}}). No se puede editar aquí.",
+    "noSelection": "Selecciona un archivo para editarlo."
+  }
+}

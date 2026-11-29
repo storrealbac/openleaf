@@ -1,0 +1,43 @@
+{
+  "title": "Browser-Selbsttest",
+  "intro": "Prüft, ob dieser Browser $t(common:appName) ausführen kann: Er lädt die LaTeX-Engine herunter und kompiliert ein einseitiges Testdokument. Ihre Projekte bleiben unberührt.",
+  "run": "Tests starten",
+  "running": "Tests laufen …",
+  "rerun": "Erneut ausführen",
+  "table": {
+    "label": "Ergebnisse des Selbsttests",
+    "check": "Test",
+    "result": "Ergebnis",
+    "time": "Dauer",
+    "details": "Details"
+  },
+  "checks": {
+    "webassembly": "WebAssembly",
+    "storage": "Speicher in diesem Browser (IndexedDB)",
+    "crypto": "Web Crypto",
+    "engineDownload": "Download der LaTeX-Engine",
+    "compile": "Testkompilierung",
+    "packageServer": "TeX-Live-Dateiserver",
+    "relay": "Relay für die Zusammenarbeit",
+    "google": "Google Drive"
+  },
+  "result": {
+    "pending": "Wartet",
+    "running": "Läuft",
+    "pass": "Bestanden",
+    "fail": "Fehlgeschlagen",
+    "notConfigured": "Nicht eingerichtet",
+    "skipped": "Übersprungen"
+  },
+  "duration": "{{duration, duration}}",
+  "notConfiguredHint": "Nicht Teil dieser Version.",
+  "skippedHint": "Übersprungen, weil ein vorheriger Test fehlgeschlagen ist.",
+  "summary": {
+    "allPassed": "Alle Tests bestanden.",
+    "failed_one": "{{count, number}} Test fehlgeschlagen.",
+    "failed_other": "{{count, number}} Tests fehlgeschlagen."
+  },
+  "copy": "Ergebnisse kopieren",
+  "copied": "Ergebnisse kopiert",
+  "copyHint": "Fügen Sie die Ergebnisse in einen Fehlerbericht ein. Sie beschreiben diesen Browser und die Tests, nichts aus Ihren Projekten."
+}

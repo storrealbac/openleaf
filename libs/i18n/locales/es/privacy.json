@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "title": "Privacidad: $t(common:appName)",
+    "description": "Cómo trata $t(common:appName) tus documentos y tus datos en esta versión."
+  },
+  "title": "Privacidad",
+  "scope": "Esta página describe la versión actual de $t(common:appName). Si una versión posterior trata los datos de otra forma, esta página cambiará antes de que esa versión se publique.",
+  "summary": {
+    "title": "En resumen",
+    "documents": "Tus documentos nunca salen de tu navegador.",
+    "account": "No hay cuentas ni inicio de sesión.",
+    "files": "Para compilar, el navegador descarga archivos de paquetes de LaTeX desde nuestro servidor de archivos, así que ese servidor ve qué archivos pide tu navegador."
+  },
+  "documents": {
+    "title": "Tus documentos",
+    "body": "Los proyectos, sus archivos y sus PDF se guardan en este navegador, en tu dispositivo (en el almacenamiento IndexedDB del navegador). La compilación también ocurre en tu dispositivo: el motor de LaTeX funciona dentro del navegador. Nunca recibimos tus documentos ni tus PDF."
+  },
+  "files": {
+    "title": "Motor de LaTeX y archivos de paquetes",
+    "body": "Para compilar, el navegador descarga el motor de LaTeX y los archivos de TeX Live que necesita tu documento, como paquetes, clases y fuentes, desde el servidor de archivos de $t(common:appName). Ese servidor ve qué archivos pide tu navegador y, como cualquier sitio web, tu dirección IP y los datos de tu navegador. No recibe tus documentos.",
+    "cache": "Los archivos descargados se guardan en la caché del navegador, y cada proyecto recuerda qué archivos usó, así que las compilaciones siguientes piden menos archivos al servidor."
+  },
+  "account": {
+    "title": "Sin cuenta",
+    "body": "No hay inicio de sesión ni cuentas de usuario. El sitio no contiene código de analítica, publicidad ni seguimiento."
+  },
+  "hosting": {
+    "title": "Alojamiento",
+    "body": "El sitio y el servidor de archivos funcionan en un proveedor de alojamiento, que procesa cada solicitud (dirección IP, hora y dirección solicitada) para poder entregarla."
+  },
+  "storage": {
+    "title": "Qué se guarda en tu navegador",
+    "body": "Tus proyectos y sus archivos, la lista de archivos de TeX Live que usó cada proyecto, el motor y los archivos de paquetes descargados, y tus ajustes, como el idioma de la interfaz. Si borras los datos de este sitio en tu navegador, se elimina todo. Exporta un zip para conservar una copia de un proyecto."
+  }
+}

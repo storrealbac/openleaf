@@ -1,0 +1,8 @@
+{
+  "toolbar": "PDF-Werkzeugleiste",
+  "zoomIn": "Vergrößern",
+  "zoomOut": "Verkleinern",
+  "fitWidth": "An Breite anpassen",
+  "empty": "Noch kein PDF. Es erscheint hier nach dem ersten Kompilieren.",
+  "pageStatus": "Seite {{page}} von {{total}}"
+}

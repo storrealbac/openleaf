@@ -1,1 +1,66 @@
-{ "appName": "OpenLeaf", "placeholder": { "title": "Un éditeur LaTeX qui fonctionne dans votre navigateur", "action": "Commencer" } }
+{
+  "appName": "OpenLeaf",
+  "placeholder": {
+    "title": "Un éditeur LaTeX qui fonctionne dans votre navigateur",
+    "action": "Commencer"
+  },
+  "actions": {
+    "cancel": "Annuler",
+    "close": "Fermer",
+    "create": "Créer",
+    "delete": "Supprimer",
+    "rename": "Renommer",
+    "save": "Enregistrer",
+    "open": "Ouvrir",
+    "upload": "Ajouter",
+    "download": "Télécharger",
+    "copy": "Copier",
+    "copied": "Copié",
+    "retry": "Réessayer",
+    "back": "Retour",
+    "more": "Plus d’actions"
+  },
+  "status": {
+    "loading": "Chargement…",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré dans ce navigateur"
+  },
+  "language": {
+    "label": "Langue"
+  },
+  "theme": {
+    "label": "Thème",
+    "light": "Clair",
+    "dark": "Sombre",
+    "system": "Comme le système",
+    "useLight": "Utiliser le thème clair",
+    "useDark": "Utiliser le thème sombre"
+  },
+  "nav": {
+    "main": "Navigation principale",
+    "home": "Accueil",
+    "projects": "Projets",
+    "privacy": "Confidentialité",
+    "selftest": "Autotest du navigateur",
+    "skipToContent": "Aller au contenu principal"
+  },
+  "engines": {
+    "pdflatex": "pdfLaTeX",
+    "xelatex": "XeLaTeX",
+    "lualatex": "LuaLaTeX"
+  },
+  "tools": {
+    "bibtex": "BibTeX",
+    "biber": "Biber",
+    "makeindex": "MakeIndex"
+  },
+  "errors": {
+    "unexpected": "Une erreur s’est produite. Rechargez la page et réessayez.",
+    "notFound": "Cette page n’existe pas.",
+    "storageUnavailable": "Ce navigateur n’autorise pas le site à stocker des données : les projets ne peuvent donc pas être enregistrés. Les fenêtres de navigation privée bloquent souvent le stockage.",
+    "storageFull": "Le navigateur n’a plus de place pour ce site. Supprimez un projet ou libérez de l’espace disque, puis réessayez."
+  },
+  "footer": {
+    "license": "Logiciel libre sous licence AGPL-3.0"
+  }
+}

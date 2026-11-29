@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "title": "Privacy: $t(common:appName)",
+    "description": "How $t(common:appName) handles your documents and data in this version."
+  },
+  "title": "Privacy",
+  "scope": "This page describes the current version of $t(common:appName). If a later version handles data differently, this page will change before that version is released.",
+  "summary": {
+    "title": "In short",
+    "documents": "Your documents never leave your browser.",
+    "account": "There is no account and no sign-in.",
+    "files": "To compile, the browser downloads LaTeX package files from our file server, so that server sees which files your browser asks for."
+  },
+  "documents": {
+    "title": "Your documents",
+    "body": "Projects, their files and their PDFs are stored in this browser, on your device (in the browser’s IndexedDB storage). Compiling happens on your device too: the LaTeX engine runs inside the browser. We never receive your documents or your PDFs."
+  },
+  "files": {
+    "title": "LaTeX engine and package files",
+    "body": "To compile, the browser downloads the LaTeX engine and the TeX Live files your document needs, such as packages, classes and fonts, from the $t(common:appName) file server. That server sees which files your browser requests, and, as with any website, your IP address and browser details. It does not receive your documents.",
+    "cache": "Downloaded files are kept in the browser’s cache, and each project remembers which files it used, so later compiles ask the server for fewer files."
+  },
+  "account": {
+    "title": "No account",
+    "body": "There is no sign-in and no user account. The site contains no analytics, advertising or tracking code."
+  },
+  "hosting": {
+    "title": "Hosting",
+    "body": "The site and the file server run on a hosting provider, which processes each request (IP address, time and requested address) in order to deliver it."
+  },
+  "storage": {
+    "title": "What is stored in your browser",
+    "body": "Your projects and their files, the list of TeX Live files each project used, the downloaded engine and package files, and your settings, such as the interface language. Clearing this site’s data in your browser deletes all of it. Export a zip to keep a copy of a project."
+  }
+}

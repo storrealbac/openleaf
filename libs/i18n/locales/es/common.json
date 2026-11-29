@@ -1,1 +1,66 @@
-{ "appName": "OpenLeaf", "placeholder": { "title": "Un editor de LaTeX que funciona en tu navegador", "action": "Empezar" } }
+{
+  "appName": "OpenLeaf",
+  "placeholder": {
+    "title": "Un editor de LaTeX que funciona en tu navegador",
+    "action": "Empezar"
+  },
+  "actions": {
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "create": "Crear",
+    "delete": "Eliminar",
+    "rename": "Cambiar nombre",
+    "save": "Guardar",
+    "open": "Abrir",
+    "upload": "Subir",
+    "download": "Descargar",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "retry": "Reintentar",
+    "back": "Volver",
+    "more": "Más acciones"
+  },
+  "status": {
+    "loading": "Cargando…",
+    "saving": "Guardando…",
+    "saved": "Guardado en este navegador"
+  },
+  "language": {
+    "label": "Idioma"
+  },
+  "theme": {
+    "label": "Tema",
+    "light": "Claro",
+    "dark": "Oscuro",
+    "system": "Igual que el sistema",
+    "useLight": "Usar tema claro",
+    "useDark": "Usar tema oscuro"
+  },
+  "nav": {
+    "main": "Navegación principal",
+    "home": "Inicio",
+    "projects": "Proyectos",
+    "privacy": "Privacidad",
+    "selftest": "Prueba del navegador",
+    "skipToContent": "Ir al contenido principal"
+  },
+  "engines": {
+    "pdflatex": "pdfLaTeX",
+    "xelatex": "XeLaTeX",
+    "lualatex": "LuaLaTeX"
+  },
+  "tools": {
+    "bibtex": "BibTeX",
+    "biber": "Biber",
+    "makeindex": "MakeIndex"
+  },
+  "errors": {
+    "unexpected": "Algo salió mal. Recarga la página y vuelve a intentarlo.",
+    "notFound": "Esta página no existe.",
+    "storageUnavailable": "Este navegador no permite que el sitio guarde datos, así que no se pueden guardar proyectos. Las ventanas privadas suelen bloquear el almacenamiento.",
+    "storageFull": "El navegador no tiene más espacio para este sitio. Elimina un proyecto o libera espacio en el disco y vuelve a intentarlo."
+  },
+  "footer": {
+    "license": "Software libre con licencia AGPL-3.0"
+  }
+}

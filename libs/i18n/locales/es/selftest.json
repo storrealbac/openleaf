@@ -1,0 +1,44 @@
+{
+  "title": "Prueba del navegador",
+  "intro": "Comprueba si este navegador puede ejecutar $t(common:appName): descarga el motor de LaTeX y compila un documento de prueba de una página. Tus proyectos no se modifican.",
+  "run": "Ejecutar las comprobaciones",
+  "running": "Ejecutando las comprobaciones…",
+  "rerun": "Ejecutar de nuevo",
+  "table": {
+    "label": "Resultados de la prueba",
+    "check": "Comprobación",
+    "result": "Resultado",
+    "time": "Tiempo",
+    "details": "Detalles"
+  },
+  "checks": {
+    "webassembly": "WebAssembly",
+    "storage": "Almacenamiento en este navegador (IndexedDB)",
+    "crypto": "Web Crypto",
+    "engineDownload": "Descarga del motor de LaTeX",
+    "compile": "Compilación de prueba",
+    "packageServer": "Servidor de archivos de TeX Live",
+    "relay": "Relé de colaboración",
+    "google": "Google Drive"
+  },
+  "result": {
+    "pending": "En espera",
+    "running": "En curso",
+    "pass": "Correcto",
+    "fail": "Falló",
+    "notConfigured": "No configurado",
+    "skipped": "Omitido"
+  },
+  "duration": "{{duration, duration}}",
+  "notConfiguredHint": "No forma parte de esta versión.",
+  "skippedHint": "Se omitió porque falló una comprobación anterior.",
+  "summary": {
+    "allPassed": "Todas las comprobaciones fueron correctas.",
+    "failed_one": "Falló {{count, number}} comprobación.",
+    "failed_many": "Fallaron {{count, number}} de comprobaciones.",
+    "failed_other": "Fallaron {{count, number}} comprobaciones."
+  },
+  "copy": "Copiar los resultados",
+  "copied": "Resultados copiados",
+  "copyHint": "Pega los resultados en un informe de error. Describen este navegador y las comprobaciones, nada de tus proyectos."
+}

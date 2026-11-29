@@ -1,0 +1,93 @@
+{
+  "backToProjects": "Back to projects",
+  "topBar": {
+    "label": "Project toolbar",
+    "projectName": "Project name",
+    "renameProject": "Rename project"
+  },
+  "panes": {
+    "files": "Files",
+    "source": "Source",
+    "pdf": "PDF",
+    "resize": "Resize panes"
+  },
+  "source": {
+    "label": "LaTeX source",
+    "labelWithFile": "LaTeX source of {{path}}"
+  },
+  "engine": {
+    "label": "Engine",
+    "hint": "The program that turns the LaTeX source into a PDF. XeLaTeX and LuaLaTeX handle Unicode text and OpenType fonts directly."
+  },
+  "mainFile": {
+    "label": "Main file",
+    "none": "No main file",
+    "hint": "The file compiling starts from. It must contain \\documentclass."
+  },
+  "autoCompile": {
+    "label": "Auto-compile",
+    "hint": "Compile automatically when you stop typing."
+  },
+  "recompile": "Recompile",
+  "downloadPdf": "Download PDF",
+  "exportZip": "Export zip",
+  "exporting": "Preparing the zip…",
+  "palette": {
+    "open": "Command palette",
+    "title": "Command palette",
+    "placeholder": "Type a command or a file name…",
+    "empty": "No results.",
+    "groups": {
+      "commands": "Commands",
+      "files": "Files",
+      "engine": "Engine",
+      "language": "Language"
+    },
+    "commands": {
+      "recompile": "Recompile",
+      "autoCompileOn": "Turn on auto-compile",
+      "autoCompileOff": "Turn off auto-compile",
+      "downloadPdf": "Download PDF",
+      "exportZip": "Export project as zip",
+      "newFile": "New file",
+      "uploadFiles": "Upload files",
+      "showLog": "Show the log",
+      "useEngine": "Compile with {{engine}}",
+      "openFile": "Open {{path}}",
+      "useLightTheme": "Use light theme",
+      "useDarkTheme": "Use dark theme",
+      "backToProjects": "Back to projects"
+    }
+  },
+  "codemirror": {
+    "find": "Find",
+    "replace": "Replace",
+    "next": "next",
+    "previous": "previous",
+    "all": "all",
+    "matchCase": "match case",
+    "regexp": "regexp",
+    "byWord": "by word",
+    "replaceOne": "replace",
+    "replaceAll": "replace all",
+    "close": "close",
+    "currentMatch": "current match",
+    "onLine": "on line",
+    "replacedMatches": "replaced $ matches",
+    "replacedMatchOnLine": "replaced match on line $",
+    "goToLine": "Go to line",
+    "go": "go",
+    "diagnostics": "Diagnostics",
+    "noDiagnostics": "No diagnostics",
+    "completions": "Completions",
+    "foldedLines": "Folded lines",
+    "unfoldedLines": "Unfolded lines",
+    "to": "to",
+    "foldedCode": "folded code",
+    "unfold": "unfold",
+    "foldLine": "Fold line",
+    "unfoldLine": "Unfold line",
+    "controlCharacter": "Control character",
+    "selectionDeleted": "Selection deleted"
+  }
+}

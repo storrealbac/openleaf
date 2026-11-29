@@ -1,0 +1,93 @@
+{
+  "backToProjects": "Volver a los proyectos",
+  "topBar": {
+    "label": "Barra de herramientas del proyecto",
+    "projectName": "Nombre del proyecto",
+    "renameProject": "Cambiar el nombre del proyecto"
+  },
+  "panes": {
+    "files": "Archivos",
+    "source": "Código fuente",
+    "pdf": "PDF",
+    "resize": "Cambiar el tamaño de los paneles"
+  },
+  "source": {
+    "label": "Código fuente LaTeX",
+    "labelWithFile": "Código fuente LaTeX de {{path}}"
+  },
+  "engine": {
+    "label": "Motor",
+    "hint": "El programa que convierte el código fuente LaTeX en un PDF. XeLaTeX y LuaLaTeX manejan directamente texto Unicode y fuentes OpenType."
+  },
+  "mainFile": {
+    "label": "Archivo principal",
+    "none": "Sin archivo principal",
+    "hint": "El archivo desde el que empieza la compilación. Debe contener \\documentclass."
+  },
+  "autoCompile": {
+    "label": "Compilación automática",
+    "hint": "Compila automáticamente cuando dejas de escribir."
+  },
+  "recompile": "Volver a compilar",
+  "downloadPdf": "Descargar PDF",
+  "exportZip": "Exportar zip",
+  "exporting": "Preparando el zip…",
+  "palette": {
+    "open": "Paleta de comandos",
+    "title": "Paleta de comandos",
+    "placeholder": "Escribe un comando o un nombre de archivo…",
+    "empty": "Sin resultados.",
+    "groups": {
+      "commands": "Comandos",
+      "files": "Archivos",
+      "engine": "Motor",
+      "language": "Idioma"
+    },
+    "commands": {
+      "recompile": "Volver a compilar",
+      "autoCompileOn": "Activar la compilación automática",
+      "autoCompileOff": "Desactivar la compilación automática",
+      "downloadPdf": "Descargar PDF",
+      "exportZip": "Exportar el proyecto como zip",
+      "newFile": "Nuevo archivo",
+      "uploadFiles": "Subir archivos",
+      "showLog": "Mostrar el registro",
+      "useEngine": "Compilar con {{engine}}",
+      "openFile": "Abrir {{path}}",
+      "useLightTheme": "Usar tema claro",
+      "useDarkTheme": "Usar tema oscuro",
+      "backToProjects": "Volver a los proyectos"
+    }
+  },
+  "codemirror": {
+    "find": "Buscar",
+    "replace": "Reemplazar",
+    "next": "siguiente",
+    "previous": "anterior",
+    "all": "todas",
+    "matchCase": "mayúsculas y minúsculas",
+    "regexp": "expresión regular",
+    "byWord": "palabra completa",
+    "replaceOne": "reemplazar",
+    "replaceAll": "reemplazar todas",
+    "close": "cerrar",
+    "currentMatch": "coincidencia actual",
+    "onLine": "en la línea",
+    "replacedMatches": "se reemplazaron $ coincidencias",
+    "replacedMatchOnLine": "se reemplazó la coincidencia en la línea $",
+    "goToLine": "Ir a la línea",
+    "go": "ir",
+    "diagnostics": "Diagnósticos",
+    "noDiagnostics": "Sin diagnósticos",
+    "completions": "Sugerencias",
+    "foldedLines": "Líneas plegadas",
+    "unfoldedLines": "Líneas desplegadas",
+    "to": "a",
+    "foldedCode": "código plegado",
+    "unfold": "desplegar",
+    "foldLine": "Plegar línea",
+    "unfoldLine": "Desplegar línea",
+    "controlCharacter": "Carácter de control",
+    "selectionDeleted": "Selección eliminada"
+  }
+}

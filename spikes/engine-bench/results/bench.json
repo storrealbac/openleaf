@@ -1,0 +1,6019 @@
+{
+  "startedAt": "2026-11-29T19:50:02.969Z",
+  "host": {
+    "node": "v24.14.1",
+    "playwright": "1.65.1",
+    "cpus": 16,
+    "cpuModel": "Intel(R) Core(TM) Ultra 7 255H",
+    "loadavgAtStart": [
+      2.9,
+      4.58,
+      4.45
+    ],
+    "chromium": "159.0.8154.6",
+    "firefox": "159.0",
+    "loadavgAtEnd": [
+      4.14,
+      5.07,
+      5.08
+    ]
+  },
+  "repeats": 5,
+  "cases": [
+    {
+      "name": "article-pdflatex",
+      "project": "article",
+      "engine": "pdflatex",
+      "browser": "chromium",
+      "cpuThrottle": 1,
+      "throttleReport": null,
+      "pages": 10,
+      "ok": true,
+      "crossOriginIsolated": false,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+      "cold": {
+        "ok": true,
+        "exitCode": 0,
+        "pages": 10,
+        "pdfBytes": 434352,
+        "synctexBytes": 69165,
+        "ms": 1432,
+        "finishedAt": 3729,
+        "initMs": 2246,
+        "waitedForInitMs": 2246.2999999998137,
+        "breakdown": {
+          "setupMs": 60.40000000037253,
+          "commands": [
+            {
+              "cmd": "pdflatex",
+              "ms": 464
+            },
+            {
+              "cmd": "bibtex8",
+              "ms": 17
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 320
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 286
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 282
+            }
+          ],
+          "firstPrintMs": 2.2999999998137355
+        },
+        "editedFile": null,
+        "auxReadMs": 2.099999999627471,
+        "auxFiles": [
+          "main.aux:1280",
+          "main.out:463",
+          "main.blg:672",
+          "main.bbl:445"
+        ],
+        "crossOriginIsolated": false,
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "coldFirstPdfSinceNavigationMs": 3729,
+        "bytesTransferred": 238321873,
+        "requests": 43,
+        "remote": {
+          "requests": 31,
+          "hits200": 2,
+          "misses404": 29,
+          "bytes": 110215,
+          "upstreamFetches": 0
+        },
+        "byPath": {
+          "/__stats/reset": {
+            "n": 1,
+            "bytes": 2
+          },
+          "/": {
+            "n": 1,
+            "bytes": 386
+          },
+          "/bench-page.js": {
+            "n": 1,
+            "bytes": 7012
+          },
+          "/lib/texlyre-busytex.js": {
+            "n": 1,
+            "bytes": 21748
+          },
+          "/busytex/busytex_worker.js": {
+            "n": 1,
+            "bytes": 3123
+          },
+          "/busytex/busytex_biber.js": {
+            "n": 1,
+            "bytes": 3688
+          },
+          "/busytex/busytex_pipeline.js": {
+            "n": 1,
+            "bytes": 36266
+          },
+          "/busytex/busytex.wasm": {
+            "n": 1,
+            "bytes": 32507525
+          },
+          "/busytex/busytex.js": {
+            "n": 1,
+            "bytes": 271047
+          },
+          "/busytex/texlive-recommended.js": {
+            "n": 1,
+            "bytes": 3929114
+          },
+          "/busytex/texlive-recommended.data": {
+            "n": 1,
+            "bytes": 201197697
+          },
+          "/api/project/article": {
+            "n": 1,
+            "bytes": 234050
+          },
+          "/remote/*": {
+            "n": 31,
+            "bytes": 110215
+          }
+        }
+      },
+      "contentCheck": {
+        "saved": "results/pdf/article-pdflatex.pdf",
+        "pdfinfoPages": 10,
+        "expected": {
+          "Recompilation": true
+        },
+        "textOk": true
+      },
+      "contentCheckIncremental": {
+        "saved": "results/pdf/article-pdflatex-incremental.pdf",
+        "pdfinfoPages": 10,
+        "expected": {
+          "Recompilation": true
+        },
+        "textOk": true
+      },
+      "warm": {
+        "medianMs": 1166,
+        "allMs": [
+          1147,
+          1147,
+          2089,
+          1191,
+          1166
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434352,
+            "synctexBytes": 69165,
+            "ms": 1147,
+            "finishedAt": 4940,
+            "initMs": 2246,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 50.299999999813735,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 274
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 12
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 272
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 269
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 267
+                }
+              ],
+              "firstPrintMs": 0.599999999627471
+            },
+            "editedFile": null,
+            "auxReadMs": 1.7999999998137355,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434352,
+            "synctexBytes": 69165,
+            "ms": 1147,
+            "finishedAt": 6098,
+            "initMs": 2246,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 52.700000000186265,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 272
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 12
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 271
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 268
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 269
+                }
+              ],
+              "firstPrintMs": 0.40000000037252903
+            },
+            "editedFile": null,
+            "auxReadMs": 1.900000000372529,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434352,
+            "synctexBytes": 69165,
+            "ms": 2089,
+            "finishedAt": 8199,
+            "initMs": 2246,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 51.40000000037253,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1193
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 12
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 291
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 272
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 270
+                }
+              ],
+              "firstPrintMs": 0.7000000001862645
+            },
+            "editedFile": null,
+            "auxReadMs": 1.7000000001862645,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434352,
+            "synctexBytes": 69165,
+            "ms": 1191,
+            "finishedAt": 9402,
+            "initMs": 2246,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 65.20000000018626,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 288
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 11
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 270
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 270
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 286
+                }
+              ],
+              "firstPrintMs": 1.1000000005587935
+            },
+            "editedFile": null,
+            "auxReadMs": 1.7000000001862645,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434352,
+            "synctexBytes": 69165,
+            "ms": 1166,
+            "finishedAt": 10580,
+            "initMs": 2246,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 53.90000000037253,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 268
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 12
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 291
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 269
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 270
+                }
+              ],
+              "firstPrintMs": 0.5
+            },
+            "editedFile": null,
+            "auxReadMs": 1.7000000001862645,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "editFull": {
+        "medianMs": 1298,
+        "allMs": [
+          1197,
+          1298,
+          1422,
+          1386,
+          1271
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434349,
+            "synctexBytes": 69168,
+            "ms": 1197,
+            "finishedAt": 11789,
+            "initMs": 2246,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 56.69999999925494,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 286
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 12
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 289
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 280
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 273
+                }
+              ],
+              "firstPrintMs": 0.5
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 1.900000000372529,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434352,
+            "synctexBytes": 69166,
+            "ms": 1298,
+            "finishedAt": 13100,
+            "initMs": 2246,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 55.5,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 342
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 12
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 303
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 295
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 288
+                }
+              ],
+              "firstPrintMs": 0.5
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 2.099999999627471,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434356,
+            "synctexBytes": 69167,
+            "ms": 1422,
+            "finishedAt": 14536,
+            "initMs": 2246,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 54.90000000037253,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 339
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 13
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 332
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 335
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 346
+                }
+              ],
+              "firstPrintMs": 0.900000000372529
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 2.099999999627471,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434354,
+            "synctexBytes": 69166,
+            "ms": 1386,
+            "finishedAt": 15937,
+            "initMs": 2246,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 64.20000000018626,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 330
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 13
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 326
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 328
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 323
+                }
+              ],
+              "firstPrintMs": 0.7999999998137355
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 2.1000000005587935,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434354,
+            "synctexBytes": 69167,
+            "ms": 1271,
+            "finishedAt": 17222,
+            "initMs": 2246,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 60.30000000074506,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 321
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 12
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 293
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 286
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 296
+                }
+              ],
+              "firstPrintMs": 0.8000000007450581
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 1.7000000001862645,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "editIncremental": {
+        "medianMs": 340,
+        "allMs": [
+          337,
+          340,
+          336,
+          379,
+          345
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434354,
+            "synctexBytes": 69166,
+            "ms": 337,
+            "finishedAt": 17573,
+            "initMs": 2246,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 55.799999999813735,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 280
+                }
+              ],
+              "firstPrintMs": 0.5
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 1.6000000005587935,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.bbl:445",
+              "main.blg:672",
+              "main.out:463"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434354,
+            "synctexBytes": 69166,
+            "ms": 340,
+            "finishedAt": 17924,
+            "initMs": 2246,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 56.200000000186265,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 282
+                }
+              ],
+              "firstPrintMs": 0.6000000005587935
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 2,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.bbl:445",
+              "main.blg:672",
+              "main.out:463"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434354,
+            "synctexBytes": 69167,
+            "ms": 336,
+            "finishedAt": 18275,
+            "initMs": 2246,
+            "waitedForInitMs": 0.10000000055879354,
+            "breakdown": {
+              "setupMs": 54.90000000037253,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 281
+                }
+              ],
+              "firstPrintMs": 0.40000000037252903
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 2.5,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.bbl:445",
+              "main.blg:672",
+              "main.out:463"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434356,
+            "synctexBytes": 69165,
+            "ms": 379,
+            "finishedAt": 18667,
+            "initMs": 2246,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 62.40000000037253,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 316
+                }
+              ],
+              "firstPrintMs": 0.5
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 1.900000000372529,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.bbl:445",
+              "main.blg:672",
+              "main.out:463"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434351,
+            "synctexBytes": 69166,
+            "ms": 345,
+            "finishedAt": 19024,
+            "initMs": 2246,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 58.40000000037253,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 286
+                }
+              ],
+              "firstPrintMs": 0.599999999627471
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 1.900000000372529,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.bbl:445",
+              "main.blg:672",
+              "main.out:463"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "synctexBytes": 69165,
+      "memory": {
+        "baselineMB": 62,
+        "peakMB": 1273,
+        "peakDeltaMB": 1211
+      }
+    },
+    {
+      "name": "beamer-pdflatex",
+      "project": "beamer",
+      "engine": "pdflatex",
+      "browser": "chromium",
+      "cpuThrottle": 1,
+      "throttleReport": null,
+      "pages": 15,
+      "ok": true,
+      "crossOriginIsolated": false,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+      "cold": {
+        "ok": true,
+        "exitCode": 0,
+        "pages": 15,
+        "pdfBytes": 77184,
+        "synctexBytes": 21996,
+        "ms": 7151,
+        "finishedAt": 9332,
+        "initMs": 2140,
+        "waitedForInitMs": 2140.600000000559,
+        "breakdown": {
+          "setupMs": 65.5,
+          "commands": [
+            {
+              "cmd": "pdflatex",
+              "ms": 3919
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 762
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 745
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 1657
+            }
+          ],
+          "firstPrintMs": 1.5
+        },
+        "editedFile": null,
+        "auxReadMs": 1.2999999998137355,
+        "auxFiles": [
+          "main.aux:3441",
+          "main.out:365",
+          "main.nav:2177",
+          "main.toc:183",
+          "main.snm:0"
+        ],
+        "crossOriginIsolated": false,
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "coldFirstPdfSinceNavigationMs": 9332,
+        "bytesTransferred": 237989911,
+        "requests": 31,
+        "remote": {
+          "requests": 19,
+          "hits200": 4,
+          "misses404": 15,
+          "bytes": 8953,
+          "upstreamFetches": 10
+        },
+        "byPath": {
+          "/__stats/reset": {
+            "n": 1,
+            "bytes": 2
+          },
+          "/": {
+            "n": 1,
+            "bytes": 386
+          },
+          "/bench-page.js": {
+            "n": 1,
+            "bytes": 7012
+          },
+          "/lib/texlyre-busytex.js": {
+            "n": 1,
+            "bytes": 21748
+          },
+          "/busytex/busytex_worker.js": {
+            "n": 1,
+            "bytes": 3123
+          },
+          "/busytex/busytex_biber.js": {
+            "n": 1,
+            "bytes": 3688
+          },
+          "/busytex/busytex_pipeline.js": {
+            "n": 1,
+            "bytes": 36266
+          },
+          "/busytex/busytex.wasm": {
+            "n": 1,
+            "bytes": 32507525
+          },
+          "/busytex/busytex.js": {
+            "n": 1,
+            "bytes": 271047
+          },
+          "/busytex/texlive-recommended.js": {
+            "n": 1,
+            "bytes": 3929114
+          },
+          "/busytex/texlive-recommended.data": {
+            "n": 1,
+            "bytes": 201197697
+          },
+          "/api/project/beamer": {
+            "n": 1,
+            "bytes": 3266
+          },
+          "/remote/*": {
+            "n": 19,
+            "bytes": 9037
+          }
+        }
+      },
+      "contentCheck": {
+        "saved": "results/pdf/beamer-pdflatex.pdf",
+        "pdfinfoPages": 15,
+        "expected": {
+          "Browser": true
+        },
+        "textOk": true
+      },
+      "contentCheckIncremental": {
+        "saved": "results/pdf/beamer-pdflatex-incremental.pdf",
+        "pdfinfoPages": 15,
+        "expected": {
+          "Browser": true
+        },
+        "textOk": true
+      },
+      "warm": {
+        "medianMs": 3914,
+        "allMs": [
+          3108,
+          3958,
+          3914,
+          4132,
+          3029
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77184,
+            "synctexBytes": 21996,
+            "ms": 3108,
+            "finishedAt": 12490,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 51.700000000186265,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 763
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 783
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 757
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 752
+                }
+              ],
+              "firstPrintMs": 0.7000000001862645
+            },
+            "editedFile": null,
+            "auxReadMs": 1.099999999627471,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.out:365",
+              "main.nav:2177",
+              "main.toc:183",
+              "main.snm:0"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77184,
+            "synctexBytes": 21996,
+            "ms": 3958,
+            "finishedAt": 16467,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 55.69999999925494,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 742
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1654
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 750
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 753
+                }
+              ],
+              "firstPrintMs": 0.599999999627471
+            },
+            "editedFile": null,
+            "auxReadMs": 0.6000000005587935,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.out:365",
+              "main.nav:2177",
+              "main.toc:183",
+              "main.snm:0"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77184,
+            "synctexBytes": 21996,
+            "ms": 3914,
+            "finishedAt": 20387,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 52,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 722
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1660
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 742
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 737
+                }
+              ],
+              "firstPrintMs": 0.7000000001862645
+            },
+            "editedFile": null,
+            "auxReadMs": 0.7000000001862645,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.out:365",
+              "main.nav:2177",
+              "main.toc:183",
+              "main.snm:0"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77184,
+            "synctexBytes": 21996,
+            "ms": 4132,
+            "finishedAt": 24523,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 52.90000000037253,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 728
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1689
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 877
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 784
+                }
+              ],
+              "firstPrintMs": 0.2999999998137355
+            },
+            "editedFile": null,
+            "auxReadMs": 1,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.out:365",
+              "main.nav:2177",
+              "main.toc:183",
+              "main.snm:0"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77184,
+            "synctexBytes": 21996,
+            "ms": 3029,
+            "finishedAt": 27557,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 50.39999999944121,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 741
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 743
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 741
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 752
+                }
+              ],
+              "firstPrintMs": 0.20000000018626451
+            },
+            "editedFile": null,
+            "auxReadMs": 0.6999999992549419,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.out:365",
+              "main.nav:2177",
+              "main.toc:183",
+              "main.snm:0"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "editFull": {
+        "medianMs": 3128,
+        "allMs": [
+          3153,
+          4018,
+          3093,
+          3050,
+          3128
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77186,
+            "synctexBytes": 21993,
+            "ms": 3153,
+            "finishedAt": 30716,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 51.799999999813735,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 791
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 799
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 763
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 747
+                }
+              ],
+              "firstPrintMs": 0.2999999998137355
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.5,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.out:365",
+              "main.nav:2177",
+              "main.toc:183",
+              "main.snm:0"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77186,
+            "synctexBytes": 21996,
+            "ms": 4018,
+            "finishedAt": 34739,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 60.30000000074506,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 740
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1678
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 783
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 756
+                }
+              ],
+              "firstPrintMs": 0.40000000037252903
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.5,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.out:365",
+              "main.nav:2177",
+              "main.toc:183",
+              "main.snm:0"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77187,
+            "synctexBytes": 21994,
+            "ms": 3093,
+            "finishedAt": 37836,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 63.39999999944121,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 746
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 771
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 751
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 760
+                }
+              ],
+              "firstPrintMs": 0.2999999998137355
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.6000000005587935,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.out:365",
+              "main.nav:2177",
+              "main.toc:183",
+              "main.snm:0"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77186,
+            "synctexBytes": 21992,
+            "ms": 3050,
+            "finishedAt": 40891,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 54,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 734
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 772
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 749
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 738
+                }
+              ],
+              "firstPrintMs": 0.8000000007450581
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.7000000001862645,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.out:365",
+              "main.nav:2177",
+              "main.toc:183",
+              "main.snm:0"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77186,
+            "synctexBytes": 21994,
+            "ms": 3128,
+            "finishedAt": 44024,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 53.799999999813735,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 737
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 767
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 770
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 798
+                }
+              ],
+              "firstPrintMs": 1
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.599999999627471,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.out:365",
+              "main.nav:2177",
+              "main.toc:183",
+              "main.snm:0"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "editIncremental": {
+        "medianMs": 842,
+        "allMs": [
+          809,
+          842,
+          904,
+          828,
+          871
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77186,
+            "synctexBytes": 21995,
+            "ms": 809,
+            "finishedAt": 44852,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 53.10000000055879,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 756
+                }
+              ],
+              "firstPrintMs": 0.7000000001862645
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.599999999627471,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.nav:2177",
+              "main.out:365",
+              "main.snm:0",
+              "main.toc:183"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77186,
+            "synctexBytes": 21995,
+            "ms": 842,
+            "finishedAt": 45698,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 51.200000000186265,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 790
+                }
+              ],
+              "firstPrintMs": 0.30000000074505806
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 1.3999999994412065,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.nav:2177",
+              "main.out:365",
+              "main.snm:0",
+              "main.toc:183"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77186,
+            "synctexBytes": 21995,
+            "ms": 904,
+            "finishedAt": 46607,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 56.40000000037253,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 847
+                }
+              ],
+              "firstPrintMs": 0.5
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.7000000001862645,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.nav:2177",
+              "main.out:365",
+              "main.snm:0",
+              "main.toc:183"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77186,
+            "synctexBytes": 21994,
+            "ms": 828,
+            "finishedAt": 47442,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 56.700000000186265,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 771
+                }
+              ],
+              "firstPrintMs": 0.6000000005587935
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 1,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.nav:2177",
+              "main.out:365",
+              "main.snm:0",
+              "main.toc:183"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 15,
+            "pdfBytes": 77186,
+            "synctexBytes": 21994,
+            "ms": 871,
+            "finishedAt": 48319,
+            "initMs": 2140,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 59.19999999925494,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 811
+                }
+              ],
+              "firstPrintMs": 1.099999999627471
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.8999999994412065,
+            "auxFiles": [
+              "main.aux:3441",
+              "main.nav:2177",
+              "main.out:365",
+              "main.snm:0",
+              "main.toc:183"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "synctexBytes": 21996,
+      "memory": {
+        "baselineMB": 309,
+        "peakMB": 1200,
+        "peakDeltaMB": 891
+      }
+    },
+    {
+      "name": "thesis-pdflatex",
+      "project": "thesis",
+      "engine": "pdflatex",
+      "browser": "chromium",
+      "cpuThrottle": 1,
+      "throttleReport": null,
+      "pages": 62,
+      "ok": true,
+      "crossOriginIsolated": false,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+      "cold": {
+        "ok": true,
+        "exitCode": 0,
+        "pages": 62,
+        "pdfBytes": 343684,
+        "synctexBytes": 487055,
+        "ms": 4275,
+        "finishedAt": 6490,
+        "initMs": 2183,
+        "waitedForInitMs": 2182.699999999255,
+        "breakdown": {
+          "setupMs": 58.200000000186265,
+          "commands": [
+            {
+              "cmd": "pdflatex",
+              "ms": 873
+            },
+            {
+              "cmd": "biber",
+              "ms": 2835
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 695
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 682
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 720
+            }
+          ],
+          "firstPrintMs": 1
+        },
+        "editedFile": null,
+        "auxReadMs": 7.2999999998137355,
+        "auxFiles": [
+          "chapters/ch1.aux:4421",
+          "chapters/ch2.aux:4426",
+          "chapters/ch3.aux:4427",
+          "chapters/ch4.aux:4427",
+          "chapters/ch5.aux:4427",
+          "main.aux:1437",
+          "main.bcf:109182",
+          "main.out:1851",
+          "main.toc:1356",
+          "main.run.xml:2307",
+          "main.bbl:4248"
+        ],
+        "crossOriginIsolated": false,
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "coldFirstPdfSinceNavigationMs": 6490,
+        "bytesTransferred": 270753816,
+        "requests": 58,
+        "remote": {
+          "requests": 43,
+          "hits200": 17,
+          "misses404": 26,
+          "bytes": 978711,
+          "upstreamFetches": 0
+        },
+        "byPath": {
+          "/__stats/reset": {
+            "n": 1,
+            "bytes": 2
+          },
+          "/": {
+            "n": 1,
+            "bytes": 386
+          },
+          "/bench-page.js": {
+            "n": 1,
+            "bytes": 7012
+          },
+          "/lib/texlyre-busytex.js": {
+            "n": 1,
+            "bytes": 21748
+          },
+          "/busytex/busytex_worker.js": {
+            "n": 1,
+            "bytes": 3123
+          },
+          "/busytex/busytex_biber.js": {
+            "n": 1,
+            "bytes": 3688
+          },
+          "/busytex/busytex_pipeline.js": {
+            "n": 1,
+            "bytes": 36266
+          },
+          "/busytex/busytex.wasm": {
+            "n": 1,
+            "bytes": 32507525
+          },
+          "/busytex/busytex.js": {
+            "n": 1,
+            "bytes": 271047
+          },
+          "/busytex/texlive-recommended.js": {
+            "n": 1,
+            "bytes": 3929114
+          },
+          "/busytex/texlive-recommended.data": {
+            "n": 1,
+            "bytes": 201197697
+          },
+          "/api/project/thesis": {
+            "n": 1,
+            "bytes": 4010
+          },
+          "/remote/*": {
+            "n": 43,
+            "bytes": 978711
+          },
+          "/busytex/biber.js": {
+            "n": 1,
+            "bytes": 1069103
+          },
+          "/busytex/biber.wasm": {
+            "n": 1,
+            "bytes": 9644474
+          },
+          "/busytex/biber.data": {
+            "n": 1,
+            "bytes": 21079910
+          }
+        }
+      },
+      "contentCheck": {
+        "saved": "results/pdf/thesis-pdflatex.pdf",
+        "pdfinfoPages": 62,
+        "expected": {
+          "Zzyzx": true
+        },
+        "textOk": true
+      },
+      "contentCheckIncremental": {
+        "saved": "results/pdf/thesis-pdflatex-incremental.pdf",
+        "pdfinfoPages": 62,
+        "expected": {
+          "Zzyzx": true
+        },
+        "textOk": true
+      },
+      "warm": {
+        "medianMs": 4182,
+        "allMs": [
+          3697,
+          4149,
+          4350,
+          4182,
+          4292
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343684,
+            "synctexBytes": 487055,
+            "ms": 3697,
+            "finishedAt": 10307,
+            "initMs": 2183,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 68.5,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 661
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 2656
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 669
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 729
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 723
+                }
+              ],
+              "firstPrintMs": 0.30000000074505806
+            },
+            "editedFile": null,
+            "auxReadMs": 4.2000000001862645,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343684,
+            "synctexBytes": 487055,
+            "ms": 4149,
+            "finishedAt": 14469,
+            "initMs": 2183,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 57.299999999813735,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 669
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 2645
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 696
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 724
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 690
+                }
+              ],
+              "firstPrintMs": 0.5
+            },
+            "editedFile": null,
+            "auxReadMs": 2.2000000001862645,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343684,
+            "synctexBytes": 487055,
+            "ms": 4350,
+            "finishedAt": 18856,
+            "initMs": 2183,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 55.90000000037253,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 674
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 2795
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 728
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 756
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 707
+                }
+              ],
+              "firstPrintMs": 0.7999999998137355
+            },
+            "editedFile": null,
+            "auxReadMs": 6.400000000372529,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343684,
+            "synctexBytes": 487055,
+            "ms": 4182,
+            "finishedAt": 23054,
+            "initMs": 2183,
+            "waitedForInitMs": 0.10000000055879354,
+            "breakdown": {
+              "setupMs": 52.69999999925494,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 660
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 2612
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 707
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 693
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 682
+                }
+              ],
+              "firstPrintMs": 0.39999999944120646
+            },
+            "editedFile": null,
+            "auxReadMs": 2.2999999998137355,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343684,
+            "synctexBytes": 487055,
+            "ms": 4292,
+            "finishedAt": 27358,
+            "initMs": 2183,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 53.10000000055879,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 680
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 2718
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 719
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 700
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 741
+                }
+              ],
+              "firstPrintMs": 0.40000000037252903
+            },
+            "editedFile": null,
+            "auxReadMs": 2.400000000372529,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "editFull": {
+        "medianMs": 4079,
+        "allMs": [
+          4324,
+          4079,
+          4094,
+          4034,
+          4012
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343684,
+            "synctexBytes": 487055,
+            "ms": 4324,
+            "finishedAt": 31694,
+            "initMs": 2183,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 59.60000000055879,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 719
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 2706
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 681
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 726
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 719
+                }
+              ],
+              "firstPrintMs": 0.40000000037252903
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 4.7000000001862645,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343685,
+            "synctexBytes": 487056,
+            "ms": 4079,
+            "finishedAt": 35788,
+            "initMs": 2183,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 58.700000000186265,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 663
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 2559
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 673
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 680
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 674
+                }
+              ],
+              "firstPrintMs": 0.2999999998137355
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.900000000372529,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343688,
+            "synctexBytes": 487054,
+            "ms": 4094,
+            "finishedAt": 39908,
+            "initMs": 2183,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 57.299999999813735,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 698
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 2566
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 686
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 695
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 671
+                }
+              ],
+              "firstPrintMs": 1.7000000001862645
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.099999999627471,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343688,
+            "synctexBytes": 487052,
+            "ms": 4034,
+            "finishedAt": 43952,
+            "initMs": 2183,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 52.700000000186265,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 665
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 2543
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 667
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 681
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 666
+                }
+              ],
+              "firstPrintMs": 0.7000000001862645
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 3.7999999998137355,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343688,
+            "synctexBytes": 487056,
+            "ms": 4012,
+            "finishedAt": 47978,
+            "initMs": 2183,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 51.40000000037253,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 652
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 2536
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 681
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 668
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 666
+                }
+              ],
+              "firstPrintMs": 0.2999999998137355
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.7000000001862645,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "editIncremental": {
+        "medianMs": 728,
+        "allMs": [
+          735,
+          728,
+          728,
+          738,
+          713
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343688,
+            "synctexBytes": 487055,
+            "ms": 735,
+            "finishedAt": 48733,
+            "initMs": 2183,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 56.299999999813735,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 678
+                }
+              ],
+              "firstPrintMs": 0.599999999627471
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.7999999998137355,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bbl:4248",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.run.xml:2307",
+              "main.toc:1356"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343688,
+            "synctexBytes": 487057,
+            "ms": 728,
+            "finishedAt": 49472,
+            "initMs": 2183,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 54,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 672
+                }
+              ],
+              "firstPrintMs": 0.40000000037252903
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.1000000005587935,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bbl:4248",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.run.xml:2307",
+              "main.toc:1356"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343688,
+            "synctexBytes": 487054,
+            "ms": 728,
+            "finishedAt": 50209,
+            "initMs": 2183,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 58.200000000186265,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 668
+                }
+              ],
+              "firstPrintMs": 0.7000000001862645
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.199999999254942,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bbl:4248",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.run.xml:2307",
+              "main.toc:1356"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343688,
+            "synctexBytes": 487053,
+            "ms": 738,
+            "finishedAt": 50957,
+            "initMs": 2183,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 60.59999999962747,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 676
+                }
+              ],
+              "firstPrintMs": 0.40000000037252903
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.099999999627471,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bbl:4248",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.run.xml:2307",
+              "main.toc:1356"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343688,
+            "synctexBytes": 487055,
+            "ms": 713,
+            "finishedAt": 51679,
+            "initMs": 2183,
+            "waitedForInitMs": 0.09999999962747097,
+            "breakdown": {
+              "setupMs": 52,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 660
+                }
+              ],
+              "firstPrintMs": 0.7999999998137355
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.599999999627471,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bbl:4248",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.run.xml:2307",
+              "main.toc:1356"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "synctexBytes": 487055,
+      "memory": {
+        "baselineMB": 308,
+        "peakMB": 1546,
+        "peakDeltaMB": 1238
+      }
+    },
+    {
+      "name": "thesis-lualatex",
+      "project": "thesis",
+      "engine": "lualatex",
+      "browser": "chromium",
+      "cpuThrottle": 1,
+      "throttleReport": null,
+      "pages": 62,
+      "ok": true,
+      "crossOriginIsolated": false,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+      "cold": {
+        "ok": true,
+        "exitCode": 0,
+        "pages": 62,
+        "pdfBytes": 254238,
+        "synctexBytes": 405289,
+        "ms": 8887,
+        "finishedAt": 11054,
+        "initMs": 2116,
+        "waitedForInitMs": 2115.9000000003725,
+        "breakdown": {
+          "setupMs": 58.700000000186265,
+          "commands": [
+            {
+              "cmd": "luahblatex",
+              "ms": 2287
+            },
+            {
+              "cmd": "biber",
+              "ms": 5981
+            },
+            {
+              "cmd": "luahblatex",
+              "ms": 1825
+            },
+            {
+              "cmd": "luahblatex",
+              "ms": 1696
+            },
+            {
+              "cmd": "luahblatex",
+              "ms": 1704
+            }
+          ],
+          "firstPrintMs": 1.2000000001862645
+        },
+        "editedFile": null,
+        "auxReadMs": 2.5,
+        "auxFiles": [
+          "chapters/ch1.aux:4421",
+          "chapters/ch2.aux:4426",
+          "chapters/ch3.aux:4427",
+          "chapters/ch4.aux:4427",
+          "chapters/ch5.aux:4427",
+          "main.aux:1437",
+          "main.bcf:109182",
+          "main.out:1851",
+          "main.toc:1356",
+          "main.run.xml:2342",
+          "main.bbl:4248"
+        ],
+        "crossOriginIsolated": false,
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "coldFirstPdfSinceNavigationMs": 11054,
+        "bytesTransferred": 270757642,
+        "requests": 90,
+        "remote": {
+          "requests": 75,
+          "hits200": 18,
+          "misses404": 57,
+          "bytes": 982537,
+          "upstreamFetches": 0
+        },
+        "byPath": {
+          "/__stats/reset": {
+            "n": 1,
+            "bytes": 2
+          },
+          "/": {
+            "n": 1,
+            "bytes": 386
+          },
+          "/bench-page.js": {
+            "n": 1,
+            "bytes": 7012
+          },
+          "/lib/texlyre-busytex.js": {
+            "n": 1,
+            "bytes": 21748
+          },
+          "/busytex/busytex_worker.js": {
+            "n": 1,
+            "bytes": 3123
+          },
+          "/busytex/busytex_biber.js": {
+            "n": 1,
+            "bytes": 3688
+          },
+          "/busytex/busytex_pipeline.js": {
+            "n": 1,
+            "bytes": 36266
+          },
+          "/busytex/busytex.wasm": {
+            "n": 1,
+            "bytes": 32507525
+          },
+          "/busytex/busytex.js": {
+            "n": 1,
+            "bytes": 271047
+          },
+          "/busytex/texlive-recommended.js": {
+            "n": 1,
+            "bytes": 3929114
+          },
+          "/busytex/texlive-recommended.data": {
+            "n": 1,
+            "bytes": 201197697
+          },
+          "/api/project/thesis": {
+            "n": 1,
+            "bytes": 4010
+          },
+          "/remote/*": {
+            "n": 75,
+            "bytes": 982537
+          },
+          "/busytex/biber.js": {
+            "n": 1,
+            "bytes": 1069103
+          },
+          "/busytex/biber.wasm": {
+            "n": 1,
+            "bytes": 9644474
+          },
+          "/busytex/biber.data": {
+            "n": 1,
+            "bytes": 21079910
+          }
+        }
+      },
+      "contentCheck": {
+        "saved": "results/pdf/thesis-lualatex.pdf",
+        "pdfinfoPages": 62,
+        "expected": {
+          "Zzyzx": true
+        },
+        "textOk": true
+      },
+      "contentCheckIncremental": {
+        "saved": "results/pdf/thesis-lualatex-incremental.pdf",
+        "pdfinfoPages": 62,
+        "expected": {
+          "Zzyzx": true
+        },
+        "textOk": true
+      },
+      "warm": {
+        "medianMs": 7730,
+        "allMs": [
+          7730,
+          7697,
+          7862,
+          7936,
+          7713
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254238,
+            "synctexBytes": 405289,
+            "ms": 7730,
+            "finishedAt": 18870,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 55.10000000055879,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1631
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 5712
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1678
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1737
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1702
+                }
+              ],
+              "firstPrintMs": 0.40000000037252903
+            },
+            "editedFile": null,
+            "auxReadMs": 2,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2342",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254238,
+            "synctexBytes": 405289,
+            "ms": 7697,
+            "finishedAt": 26577,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 56,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1529
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 5321
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1580
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1590
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1618
+                }
+              ],
+              "firstPrintMs": 0.7999999998137355
+            },
+            "editedFile": null,
+            "auxReadMs": 2.5,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2342",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254238,
+            "synctexBytes": 405289,
+            "ms": 7862,
+            "finishedAt": 34448,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 56.700000000186265,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1572
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 5413
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1584
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1642
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1643
+                }
+              ],
+              "firstPrintMs": 0.40000000037252903
+            },
+            "editedFile": null,
+            "auxReadMs": 3,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2342",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254238,
+            "synctexBytes": 405289,
+            "ms": 7936,
+            "finishedAt": 42399,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 55.5,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1573
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 5493
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1572
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1673
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1705
+                }
+              ],
+              "firstPrintMs": 0.39999999944120646
+            },
+            "editedFile": null,
+            "auxReadMs": 2.099999999627471,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2342",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254238,
+            "synctexBytes": 405289,
+            "ms": 7713,
+            "finishedAt": 50123,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 51.60000000055879,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1530
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 5365
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1608
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1600
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1619
+                }
+              ],
+              "firstPrintMs": 0.40000000037252903
+            },
+            "editedFile": null,
+            "auxReadMs": 2.2999999998137355,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2342",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "editFull": {
+        "medianMs": 7683,
+        "allMs": [
+          7660,
+          7852,
+          7633,
+          7898,
+          7683
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254240,
+            "synctexBytes": 405290,
+            "ms": 7660,
+            "finishedAt": 57794,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 57.59999999962747,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1538
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 5282
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1576
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1601
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1580
+                }
+              ],
+              "firstPrintMs": 4.900000000372529
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.2999999998137355,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2342",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254243,
+            "synctexBytes": 405291,
+            "ms": 7852,
+            "finishedAt": 65678,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 55,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1630
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 5337
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1562
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1593
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1626
+                }
+              ],
+              "firstPrintMs": 0.8000000007450581
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.2999999998137355,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2342",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254243,
+            "synctexBytes": 405290,
+            "ms": 7633,
+            "finishedAt": 73321,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 55.60000000055879,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1555
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 5256
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1577
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1566
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1595
+                }
+              ],
+              "firstPrintMs": 0.2999999998137355
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.099999999627471,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2342",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254243,
+            "synctexBytes": 405290,
+            "ms": 7898,
+            "finishedAt": 81243,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 50.700000000186265,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1650
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 5393
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1606
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1602
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1644
+                }
+              ],
+              "firstPrintMs": 0.40000000037252903
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.2999999998137355,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2342",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254243,
+            "synctexBytes": 405289,
+            "ms": 7683,
+            "finishedAt": 88937,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 56.90000000037253,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1536
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 5294
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1586
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1568
+                },
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1620
+                }
+              ],
+              "firstPrintMs": 1.1000000005587935
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 4.7999999998137355,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2342",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "editIncremental": {
+        "medianMs": 1639,
+        "allMs": [
+          1610,
+          1660,
+          1639,
+          1639,
+          1630
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254243,
+            "synctexBytes": 405291,
+            "ms": 1610,
+            "finishedAt": 90563,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 55.80000000074506,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1553
+                }
+              ],
+              "firstPrintMs": 1.2000000001862645
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 1.900000000372529,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bbl:4248",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.run.xml:2342",
+              "main.toc:1356"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254245,
+            "synctexBytes": 405293,
+            "ms": 1660,
+            "finishedAt": 92235,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 59.89999999944121,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1599
+                }
+              ],
+              "firstPrintMs": 1.2000000001862645
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 4.5,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bbl:4248",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.run.xml:2342",
+              "main.toc:1356"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254245,
+            "synctexBytes": 405292,
+            "ms": 1639,
+            "finishedAt": 93889,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 53.799999999813735,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1583
+                }
+              ],
+              "firstPrintMs": 1.2999999998137355
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.5,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bbl:4248",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.run.xml:2342",
+              "main.toc:1356"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254245,
+            "synctexBytes": 405289,
+            "ms": 1639,
+            "finishedAt": 95540,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 52.09999999962747,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1585
+                }
+              ],
+              "firstPrintMs": 1
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.5,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bbl:4248",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.run.xml:2342",
+              "main.toc:1356"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 254245,
+            "synctexBytes": 405292,
+            "ms": 1630,
+            "finishedAt": 97185,
+            "initMs": 2116,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 52.80000000074506,
+              "commands": [
+                {
+                  "cmd": "luahblatex",
+                  "ms": 1575
+                }
+              ],
+              "firstPrintMs": 0.6000000005587935
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 4.2999999998137355,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bbl:4248",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.run.xml:2342",
+              "main.toc:1356"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "synctexBytes": 405289,
+      "memory": {
+        "baselineMB": 357,
+        "peakMB": 1512,
+        "peakDeltaMB": 1156
+      }
+    },
+    {
+      "name": "cjk-xelatex",
+      "project": "cjk",
+      "engine": "xelatex",
+      "browser": "chromium",
+      "cpuThrottle": 1,
+      "throttleReport": null,
+      "pages": 1,
+      "ok": true,
+      "crossOriginIsolated": false,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+      "cold": {
+        "ok": true,
+        "exitCode": 0,
+        "pages": 1,
+        "pdfBytes": 26981,
+        "synctexBytes": 1356,
+        "ms": 2600,
+        "finishedAt": 4783,
+        "initMs": 2146,
+        "waitedForInitMs": 2145.9000000003725,
+        "breakdown": {
+          "setupMs": 58.700000000186265,
+          "commands": [
+            {
+              "cmd": "xelatex",
+              "ms": 1364
+            },
+            {
+              "cmd": "xelatex",
+              "ms": 1073
+            },
+            {
+              "cmd": "xdvipdfmx",
+              "ms": 103
+            }
+          ],
+          "firstPrintMs": 1.2000000001862645
+        },
+        "editedFile": null,
+        "auxReadMs": 0.7000000001862645,
+        "auxFiles": [
+          "main.aux:128"
+        ],
+        "crossOriginIsolated": false,
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "coldFirstPdfSinceNavigationMs": 4783,
+        "bytesTransferred": 254755248,
+        "requests": 24,
+        "remote": {
+          "requests": 12,
+          "hits200": 8,
+          "misses404": 4,
+          "bytes": 16776878,
+          "upstreamFetches": 0
+        },
+        "byPath": {
+          "/__stats/reset": {
+            "n": 1,
+            "bytes": 2
+          },
+          "/": {
+            "n": 1,
+            "bytes": 386
+          },
+          "/bench-page.js": {
+            "n": 1,
+            "bytes": 7012
+          },
+          "/lib/texlyre-busytex.js": {
+            "n": 1,
+            "bytes": 21748
+          },
+          "/busytex/busytex_worker.js": {
+            "n": 1,
+            "bytes": 3123
+          },
+          "/busytex/busytex_biber.js": {
+            "n": 1,
+            "bytes": 3688
+          },
+          "/busytex/busytex_pipeline.js": {
+            "n": 1,
+            "bytes": 36266
+          },
+          "/busytex/busytex.wasm": {
+            "n": 1,
+            "bytes": 32507525
+          },
+          "/busytex/busytex.js": {
+            "n": 1,
+            "bytes": 271047
+          },
+          "/busytex/texlive-recommended.js": {
+            "n": 1,
+            "bytes": 3929114
+          },
+          "/busytex/texlive-recommended.data": {
+            "n": 1,
+            "bytes": 201197697
+          },
+          "/api/project/cjk": {
+            "n": 1,
+            "bytes": 762
+          },
+          "/remote/*": {
+            "n": 12,
+            "bytes": 16776878
+          }
+        }
+      },
+      "contentCheck": {
+        "saved": "results/pdf/cjk-xelatex.pdf",
+        "pdfinfoPages": 1,
+        "expected": {
+          "你好世界": true
+        },
+        "textOk": true
+      },
+      "contentCheckIncremental": {
+        "saved": "results/pdf/cjk-xelatex-incremental.pdf",
+        "pdfinfoPages": 1,
+        "expected": {
+          "你好世界": true
+        },
+        "textOk": true
+      },
+      "warm": {
+        "medianMs": 2312,
+        "allMs": [
+          2290,
+          2353,
+          2337,
+          2258,
+          2312
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26981,
+            "synctexBytes": 1356,
+            "ms": 2290,
+            "finishedAt": 7121,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 53.299999999813735,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1067
+                },
+                {
+                  "cmd": "xelatex",
+                  "ms": 1077
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 93
+                }
+              ],
+              "firstPrintMs": 0.5
+            },
+            "editedFile": null,
+            "auxReadMs": 0.2999999998137355,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26973,
+            "synctexBytes": 1356,
+            "ms": 2353,
+            "finishedAt": 9477,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 56.299999999813735,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1113
+                },
+                {
+                  "cmd": "xelatex",
+                  "ms": 1094
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 90
+                }
+              ],
+              "firstPrintMs": 0.39999999944120646
+            },
+            "editedFile": null,
+            "auxReadMs": 1.099999999627471,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26981,
+            "synctexBytes": 1356,
+            "ms": 2337,
+            "finishedAt": 11841,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 56.5,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1112
+                },
+                {
+                  "cmd": "xelatex",
+                  "ms": 1074
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 95
+                }
+              ],
+              "firstPrintMs": 0.7999999998137355
+            },
+            "editedFile": null,
+            "auxReadMs": 0.7999999998137355,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26981,
+            "synctexBytes": 1356,
+            "ms": 2258,
+            "finishedAt": 14102,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 66.80000000074506,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1062
+                },
+                {
+                  "cmd": "xelatex",
+                  "ms": 1043
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 86
+                }
+              ],
+              "firstPrintMs": 0.6000000005587935
+            },
+            "editedFile": null,
+            "auxReadMs": 0.7000000001862645,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26982,
+            "synctexBytes": 1356,
+            "ms": 2312,
+            "finishedAt": 16418,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 54.69999999925494,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1094
+                },
+                {
+                  "cmd": "xelatex",
+                  "ms": 1075
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 87
+                }
+              ],
+              "firstPrintMs": 0.7999999998137355
+            },
+            "editedFile": null,
+            "auxReadMs": 3.2999999998137355,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "editFull": {
+        "medianMs": 2271,
+        "allMs": [
+          2262,
+          2342,
+          2322,
+          2256,
+          2271
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26987,
+            "synctexBytes": 1368,
+            "ms": 2262,
+            "finishedAt": 18686,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 53.09999999962747,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1063
+                },
+                {
+                  "cmd": "xelatex",
+                  "ms": 1055
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 91
+                }
+              ],
+              "firstPrintMs": 1
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.7999999998137355,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26989,
+            "synctexBytes": 1368,
+            "ms": 2342,
+            "finishedAt": 21031,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 53.09999999962747,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1116
+                },
+                {
+                  "cmd": "xelatex",
+                  "ms": 1086
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 87
+                }
+              ],
+              "firstPrintMs": 0.2999999998137355
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.5,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26991,
+            "synctexBytes": 1368,
+            "ms": 2322,
+            "finishedAt": 23357,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 60.60000000055879,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1095
+                },
+                {
+                  "cmd": "xelatex",
+                  "ms": 1074
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 92
+                }
+              ],
+              "firstPrintMs": 0.900000000372529
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.7000000001862645,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26991,
+            "synctexBytes": 1367,
+            "ms": 2256,
+            "finishedAt": 25616,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 54.39999999944121,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1065
+                },
+                {
+                  "cmd": "xelatex",
+                  "ms": 1049
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 87
+                }
+              ],
+              "firstPrintMs": 0.2999999998137355
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.30000000074505806,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26993,
+            "synctexBytes": 1367,
+            "ms": 2271,
+            "finishedAt": 27890,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 50,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1075
+                },
+                {
+                  "cmd": "xelatex",
+                  "ms": 1057
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 89
+                }
+              ],
+              "firstPrintMs": 0.7000000001862645
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.7999999998137355,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "editIncremental": {
+        "medianMs": 1226,
+        "allMs": [
+          1275,
+          1236,
+          1201,
+          1208,
+          1226
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26991,
+            "synctexBytes": 1368,
+            "ms": 1275,
+            "finishedAt": 29169,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 58.799999999813735,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1126
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 89
+                }
+              ],
+              "firstPrintMs": 0.5
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.6000000005587935,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26992,
+            "synctexBytes": 1368,
+            "ms": 1236,
+            "finishedAt": 30408,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 54.5,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1086
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 96
+                }
+              ],
+              "firstPrintMs": 0.20000000018626451
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.19999999925494194,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26992,
+            "synctexBytes": 1368,
+            "ms": 1201,
+            "finishedAt": 31613,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 56.89999999944121,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1061
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 83
+                }
+              ],
+              "firstPrintMs": 0.39999999944120646
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.39999999944120646,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26993,
+            "synctexBytes": 1369,
+            "ms": 1208,
+            "finishedAt": 32825,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 53.60000000055879,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1066
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 87
+                }
+              ],
+              "firstPrintMs": 0.20000000018626451
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.6000000005587935,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 1,
+            "pdfBytes": 26993,
+            "synctexBytes": 1368,
+            "ms": 1226,
+            "finishedAt": 34055,
+            "initMs": 2146,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 55.80000000074506,
+              "commands": [
+                {
+                  "cmd": "xelatex",
+                  "ms": 1077
+                },
+                {
+                  "cmd": "xdvipdfmx",
+                  "ms": 92
+                }
+              ],
+              "firstPrintMs": 0.30000000074505806
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0.900000000372529,
+            "auxFiles": [
+              "main.aux:128"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "synctexBytes": 1356,
+      "memory": {
+        "baselineMB": 300,
+        "peakMB": 1498,
+        "peakDeltaMB": 1199
+      }
+    }
+  ],
+  "throttled": [
+    {
+      "name": "article-pdflatex-cpu4x",
+      "project": "article",
+      "engine": "pdflatex",
+      "browser": "chromium",
+      "cpuThrottle": 4,
+      "throttleReport": {
+        "method": "systemd CPUQuota on the Chromium scope",
+        "scope": "app-org.chromium.Chromium-38266.scope",
+        "quota": "25%",
+        "cpuMax": "25000 100000"
+      },
+      "pages": 10,
+      "ok": true,
+      "crossOriginIsolated": false,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+      "cold": {
+        "ok": true,
+        "exitCode": 0,
+        "pages": 10,
+        "pdfBytes": 434352,
+        "synctexBytes": 69165,
+        "ms": 6616,
+        "finishedAt": 17101,
+        "initMs": 10342,
+        "waitedForInitMs": 10342,
+        "breakdown": {
+          "setupMs": 302.20000000018626,
+          "commands": [
+            {
+              "cmd": "pdflatex",
+              "ms": 2600
+            },
+            {
+              "cmd": "bibtex8",
+              "ms": 100
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 1293
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 1112
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 1206
+            }
+          ],
+          "firstPrintMs": 1.7000000001862645
+        },
+        "editedFile": null,
+        "auxReadMs": 2.2000000001862645,
+        "auxFiles": [
+          "main.aux:1280",
+          "main.out:463",
+          "main.blg:672",
+          "main.bbl:445"
+        ],
+        "crossOriginIsolated": false,
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "coldFirstPdfSinceNavigationMs": 17101,
+        "bytesTransferred": 238321873,
+        "requests": 43,
+        "remote": {
+          "requests": 31,
+          "hits200": 2,
+          "misses404": 29,
+          "bytes": 110215,
+          "upstreamFetches": 0
+        },
+        "byPath": {
+          "/__stats/reset": {
+            "n": 1,
+            "bytes": 2
+          },
+          "/": {
+            "n": 1,
+            "bytes": 386
+          },
+          "/bench-page.js": {
+            "n": 1,
+            "bytes": 7012
+          },
+          "/lib/texlyre-busytex.js": {
+            "n": 1,
+            "bytes": 21748
+          },
+          "/busytex/busytex_worker.js": {
+            "n": 1,
+            "bytes": 3123
+          },
+          "/busytex/busytex_biber.js": {
+            "n": 1,
+            "bytes": 3688
+          },
+          "/busytex/busytex_pipeline.js": {
+            "n": 1,
+            "bytes": 36266
+          },
+          "/busytex/busytex.wasm": {
+            "n": 1,
+            "bytes": 32507525
+          },
+          "/busytex/busytex.js": {
+            "n": 1,
+            "bytes": 271047
+          },
+          "/busytex/texlive-recommended.js": {
+            "n": 1,
+            "bytes": 3929114
+          },
+          "/busytex/texlive-recommended.data": {
+            "n": 1,
+            "bytes": 201197697
+          },
+          "/api/project/article": {
+            "n": 1,
+            "bytes": 234050
+          },
+          "/remote/*": {
+            "n": 31,
+            "bytes": 110215
+          }
+        }
+      },
+      "contentCheck": {
+        "saved": "results/pdf/article-pdflatex-cpu4x.pdf",
+        "pdfinfoPages": 10,
+        "expected": {
+          "Recompilation": true
+        },
+        "textOk": true
+      },
+      "contentCheckIncremental": {
+        "saved": "results/pdf/article-pdflatex-cpu4x-incremental.pdf",
+        "pdfinfoPages": 10,
+        "expected": {
+          "Recompilation": true
+        },
+        "textOk": true
+      },
+      "warm": {
+        "medianMs": 4893,
+        "allMs": [
+          4954,
+          4893,
+          4878
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434352,
+            "synctexBytes": 69165,
+            "ms": 4954,
+            "finishedAt": 22186,
+            "initMs": 10342,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 165.29999999981374,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1103
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 10
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1193
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1111
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1289
+                }
+              ],
+              "firstPrintMs": 0.599999999627471
+            },
+            "editedFile": null,
+            "auxReadMs": 2,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434352,
+            "synctexBytes": 69165,
+            "ms": 4893,
+            "finishedAt": 27092,
+            "initMs": 10342,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 291.69999999925494,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1201
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 91
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1101
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1101
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1105
+                }
+              ],
+              "firstPrintMs": 0.599999999627471
+            },
+            "editedFile": null,
+            "auxReadMs": 1.7000000001862645,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434352,
+            "synctexBytes": 69165,
+            "ms": 4878,
+            "finishedAt": 31986,
+            "initMs": 10342,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 283.6000000005588,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1103
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 90
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1106
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1198
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1097
+                }
+              ],
+              "firstPrintMs": 0.6000000005587935
+            },
+            "editedFile": null,
+            "auxReadMs": 1.800000000745058,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "editFull": {
+        "medianMs": 4820,
+        "allMs": [
+          4886,
+          4695,
+          4820
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434349,
+            "synctexBytes": 69168,
+            "ms": 4886,
+            "finishedAt": 36884,
+            "initMs": 10342,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 293,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1112
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 87
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1100
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1117
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1177
+                }
+              ],
+              "firstPrintMs": 0.599999999627471
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 1.5,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434352,
+            "synctexBytes": 69166,
+            "ms": 4695,
+            "finishedAt": 41590,
+            "initMs": 10342,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 206.09999999962747,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1101
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 88
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1108
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1097
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1095
+                }
+              ],
+              "firstPrintMs": 0.39999999944120646
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 1.7999999998137355,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434356,
+            "synctexBytes": 69167,
+            "ms": 4820,
+            "finishedAt": 46503,
+            "initMs": 10342,
+            "waitedForInitMs": 0.09999999962747097,
+            "breakdown": {
+              "setupMs": 217.6000000005588,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1286
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 12
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1100
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1101
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1102
+                }
+              ],
+              "firstPrintMs": 0.8000000007450581
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 1.599999999627471,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "editIncremental": {
+        "medianMs": 1407,
+        "allMs": [
+          1315,
+          1491,
+          1407
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434354,
+            "synctexBytes": 69166,
+            "ms": 1315,
+            "finishedAt": 47905,
+            "initMs": 10342,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 206.09999999962747,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1108
+                }
+              ],
+              "firstPrintMs": 0.5
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 77.40000000037253,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.bbl:445",
+              "main.blg:672",
+              "main.out:463"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434354,
+            "synctexBytes": 69167,
+            "ms": 1491,
+            "finishedAt": 49483,
+            "initMs": 10342,
+            "waitedForInitMs": 0.09999999962747097,
+            "breakdown": {
+              "setupMs": 291.20000000018626,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1123
+                }
+              ],
+              "firstPrintMs": 0.6000000005587935
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 1.7000000001862645,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.bbl:445",
+              "main.blg:672",
+              "main.out:463"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434354,
+            "synctexBytes": 69166,
+            "ms": 1407,
+            "finishedAt": 50902,
+            "initMs": 10342,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 210.5,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 1196
+                }
+              ],
+              "firstPrintMs": 0.599999999627471
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 1.699999999254942,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.bbl:445",
+              "main.blg:672",
+              "main.out:463"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "synctexBytes": 69165,
+      "memory": {
+        "baselineMB": 67,
+        "peakMB": 1164,
+        "peakDeltaMB": 1096
+      }
+    },
+    {
+      "name": "thesis-pdflatex-cpu4x",
+      "project": "thesis",
+      "engine": "pdflatex",
+      "browser": "chromium",
+      "cpuThrottle": 4,
+      "throttleReport": {
+        "method": "systemd CPUQuota on the Chromium scope",
+        "scope": "app-org.chromium.Chromium-38266.scope",
+        "quota": "25%",
+        "cpuMax": "25000 100000"
+      },
+      "pages": 62,
+      "ok": true,
+      "crossOriginIsolated": false,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+      "cold": {
+        "ok": true,
+        "exitCode": 0,
+        "pages": 62,
+        "pdfBytes": 343684,
+        "synctexBytes": 487055,
+        "ms": 21209,
+        "finishedAt": 32117,
+        "initMs": 10570,
+        "waitedForInitMs": 10570.299999999814,
+        "breakdown": {
+          "setupMs": 303.59999999962747,
+          "commands": [
+            {
+              "cmd": "pdflatex",
+              "ms": 4209
+            },
+            {
+              "cmd": "biber",
+              "ms": 14512
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 2896
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 3002
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 2906
+            }
+          ],
+          "firstPrintMs": 1.099999999627471
+        },
+        "editedFile": null,
+        "auxReadMs": 2.400000000372529,
+        "auxFiles": [
+          "chapters/ch1.aux:4421",
+          "chapters/ch2.aux:4426",
+          "chapters/ch3.aux:4427",
+          "chapters/ch4.aux:4427",
+          "chapters/ch5.aux:4427",
+          "main.aux:1437",
+          "main.bcf:109182",
+          "main.out:1851",
+          "main.toc:1356",
+          "main.run.xml:2307",
+          "main.bbl:4248"
+        ],
+        "crossOriginIsolated": false,
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+        "coldFirstPdfSinceNavigationMs": 32117,
+        "bytesTransferred": 270753816,
+        "requests": 58,
+        "remote": {
+          "requests": 43,
+          "hits200": 17,
+          "misses404": 26,
+          "bytes": 978711,
+          "upstreamFetches": 0
+        },
+        "byPath": {
+          "/__stats/reset": {
+            "n": 1,
+            "bytes": 2
+          },
+          "/": {
+            "n": 1,
+            "bytes": 386
+          },
+          "/bench-page.js": {
+            "n": 1,
+            "bytes": 7012
+          },
+          "/lib/texlyre-busytex.js": {
+            "n": 1,
+            "bytes": 21748
+          },
+          "/busytex/busytex_worker.js": {
+            "n": 1,
+            "bytes": 3123
+          },
+          "/busytex/busytex_biber.js": {
+            "n": 1,
+            "bytes": 3688
+          },
+          "/busytex/busytex_pipeline.js": {
+            "n": 1,
+            "bytes": 36266
+          },
+          "/busytex/busytex.wasm": {
+            "n": 1,
+            "bytes": 32507525
+          },
+          "/busytex/busytex.js": {
+            "n": 1,
+            "bytes": 271047
+          },
+          "/busytex/texlive-recommended.js": {
+            "n": 1,
+            "bytes": 3929114
+          },
+          "/busytex/texlive-recommended.data": {
+            "n": 1,
+            "bytes": 201197697
+          },
+          "/api/project/thesis": {
+            "n": 1,
+            "bytes": 4010
+          },
+          "/remote/*": {
+            "n": 43,
+            "bytes": 978711
+          },
+          "/busytex/biber.js": {
+            "n": 1,
+            "bytes": 1069103
+          },
+          "/busytex/biber.wasm": {
+            "n": 1,
+            "bytes": 9644474
+          },
+          "/busytex/biber.data": {
+            "n": 1,
+            "bytes": 21079910
+          }
+        }
+      },
+      "contentCheck": {
+        "saved": "results/pdf/thesis-pdflatex-cpu4x.pdf",
+        "pdfinfoPages": 62,
+        "expected": {
+          "Zzyzx": true
+        },
+        "textOk": true
+      },
+      "contentCheckIncremental": {
+        "saved": "results/pdf/thesis-pdflatex-cpu4x-incremental.pdf",
+        "pdfinfoPages": 62,
+        "expected": {
+          "Zzyzx": true
+        },
+        "textOk": true
+      },
+      "warm": {
+        "medianMs": 17095,
+        "allMs": [
+          15323,
+          17310,
+          17095
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343684,
+            "synctexBytes": 487055,
+            "ms": 15323,
+            "finishedAt": 47601,
+            "initMs": 10570,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 227.29999999981374,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2800
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 10883
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2699
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2804
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2796
+                }
+              ],
+              "firstPrintMs": 0.2999999998137355
+            },
+            "editedFile": null,
+            "auxReadMs": 2.199999999254942,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343684,
+            "synctexBytes": 487055,
+            "ms": 17310,
+            "finishedAt": 64923,
+            "initMs": 10570,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 305.79999999981374,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2789
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 10902
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2907
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2893
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2716
+                }
+              ],
+              "firstPrintMs": 0.5
+            },
+            "editedFile": null,
+            "auxReadMs": 78.29999999981374,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343684,
+            "synctexBytes": 487055,
+            "ms": 17095,
+            "finishedAt": 82105,
+            "initMs": 10570,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 298.79999999981374,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2809
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 10682
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2799
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2702
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2692
+                }
+              ],
+              "firstPrintMs": 0.40000000037252903
+            },
+            "editedFile": null,
+            "auxReadMs": 193.79999999981374,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "editFull": {
+        "medianMs": 17191,
+        "allMs": [
+          17310,
+          17191,
+          16501
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343684,
+            "synctexBytes": 487055,
+            "ms": 17310,
+            "finishedAt": 99709,
+            "initMs": 10570,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 214,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2896
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 10785
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2711
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2795
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2895
+                }
+              ],
+              "firstPrintMs": 1.6000000005587935
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.400000000372529,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343685,
+            "synctexBytes": 487056,
+            "ms": 17191,
+            "finishedAt": 116911,
+            "initMs": 10570,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 291.40000000037253,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2810
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 10788
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 3002
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2706
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2702
+                }
+              ],
+              "firstPrintMs": 0.7000000001862645
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 2.5,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343688,
+            "synctexBytes": 487054,
+            "ms": 16501,
+            "finishedAt": 133423,
+            "initMs": 10570,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 377.3999999994412,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2699
+                },
+                {
+                  "cmd": "biber",
+                  "ms": 10223
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2699
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2703
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2607
+                }
+              ],
+              "firstPrintMs": 76.3999999994412
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 78.20000000018626,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.toc:1356",
+              "main.run.xml:2307",
+              "main.bbl:4248"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "editIncremental": {
+        "medianMs": 2998,
+        "allMs": [
+          2998,
+          2818,
+          3102
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343688,
+            "synctexBytes": 487052,
+            "ms": 2998,
+            "finishedAt": 136511,
+            "initMs": 10570,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 293.09999999962747,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2704
+                }
+              ],
+              "firstPrintMs": 1
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 3.5,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bbl:4248",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.run.xml:2307",
+              "main.toc:1356"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343688,
+            "synctexBytes": 487056,
+            "ms": 2818,
+            "finishedAt": 139422,
+            "initMs": 10570,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 213.79999999981374,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2603
+                }
+              ],
+              "firstPrintMs": 0.5
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 77.59999999962747,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bbl:4248",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.run.xml:2307",
+              "main.toc:1356"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 62,
+            "pdfBytes": 343688,
+            "synctexBytes": 487055,
+            "ms": 3102,
+            "finishedAt": 142611,
+            "initMs": 10570,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 297,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 2804
+                }
+              ],
+              "firstPrintMs": 0.6999999992549419
+            },
+            "editedFile": "chapters/ch1.tex",
+            "auxReadMs": 4.2000000001862645,
+            "auxFiles": [
+              "chapters/ch1.aux:4421",
+              "chapters/ch2.aux:4426",
+              "chapters/ch3.aux:4427",
+              "chapters/ch4.aux:4427",
+              "chapters/ch5.aux:4427",
+              "main.aux:1437",
+              "main.bbl:4248",
+              "main.bcf:109182",
+              "main.out:1851",
+              "main.run.xml:2307",
+              "main.toc:1356"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36"
+          }
+        ]
+      },
+      "synctexBytes": 487055,
+      "memory": {
+        "baselineMB": 319,
+        "peakMB": 1417,
+        "peakDeltaMB": 1098
+      }
+    }
+  ],
+  "edge": {
+    "probes": {
+      "initMs": 2290,
+      "_minimal": {
+        "onePassMedianMs": 174,
+        "allMs": [
+          171,
+          174,
+          179,
+          184,
+          173
+        ],
+        "lastBreakdown": {
+          "setupMs": 54.10000000055879,
+          "commands": [
+            {
+              "cmd": "pdflatex",
+              "ms": 119
+            }
+          ],
+          "firstPrintMs": 1
+        }
+      },
+      "_preamble": {
+        "onePassMedianMs": 286,
+        "allMs": [
+          278,
+          286,
+          286,
+          288,
+          307
+        ],
+        "lastBreakdown": {
+          "setupMs": 59.200000000186265,
+          "commands": [
+            {
+              "cmd": "pdflatex",
+              "ms": 248
+            }
+          ],
+          "firstPrintMs": 0.8000000007450581
+        }
+      },
+      "article": {
+        "onePassMedianMs": 344,
+        "allMs": [
+          329,
+          338,
+          348,
+          344,
+          359
+        ],
+        "lastBreakdown": {
+          "setupMs": 60.80000000074506,
+          "commands": [
+            {
+              "cmd": "pdflatex",
+              "ms": 297
+            }
+          ],
+          "firstPrintMs": 0.7000000001862645
+        }
+      },
+      "_minimal-lualatex": {
+        "onePassMedianMs": 419,
+        "allMs": [
+          427,
+          409,
+          413,
+          419,
+          419
+        ]
+      },
+      "_minimal-xelatex": {
+        "onePassMedianMs": 1000,
+        "allMs": [
+          995,
+          1000,
+          1009,
+          999,
+          1002
+        ]
+      }
+    },
+    "brokenThenGood": {
+      "pass": true,
+      "broken": {
+        "ok": false,
+        "exitCode": 1,
+        "ms": 322,
+        "wallMs": 329,
+        "mentionsLine12": true,
+        "undefinedControlSequence": true,
+        "logExcerpt": [
+          "! Undefined control sequence.",
+          "l.12 \\thisMacroIsUndefined",
+          "! Undefined control sequence.",
+          "l.12 \\thisMacroIsUndefined"
+        ],
+        "error": null
+      },
+      "after": {
+        "ok": true,
+        "ms": 1248,
+        "pages": 10,
+        "check": {
+          "saved": "results/pdf/edge-after-broken-article.pdf",
+          "pdfinfoPages": 10,
+          "expected": {
+            "Recompilation": true
+          },
+          "textOk": true
+        }
+      }
+    },
+    "firefox": {
+      "name": "article-pdflatex-firefox",
+      "project": "article",
+      "engine": "pdflatex",
+      "browser": "firefox",
+      "cpuThrottle": 1,
+      "throttleReport": null,
+      "pages": 10,
+      "ok": true,
+      "crossOriginIsolated": false,
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0",
+      "cold": {
+        "ok": true,
+        "exitCode": 0,
+        "pages": 10,
+        "pdfBytes": 434352,
+        "synctexBytes": 69165,
+        "ms": 1458,
+        "finishedAt": 3297,
+        "initMs": 1633,
+        "waitedForInitMs": 1633,
+        "breakdown": {
+          "setupMs": 87,
+          "commands": [
+            {
+              "cmd": "pdflatex",
+              "ms": 489
+            },
+            {
+              "cmd": "bibtex8",
+              "ms": 15
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 310
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 279
+            },
+            {
+              "cmd": "pdflatex",
+              "ms": 277
+            }
+          ],
+          "firstPrintMs": 0
+        },
+        "editedFile": null,
+        "auxReadMs": 2,
+        "auxFiles": [
+          "main.aux:1280",
+          "main.out:463",
+          "main.blg:672",
+          "main.bbl:445"
+        ],
+        "crossOriginIsolated": false,
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0",
+        "coldFirstPdfSinceNavigationMs": 3297,
+        "bytesTransferred": 238321882,
+        "requests": 44,
+        "remote": {
+          "requests": 31,
+          "hits200": 2,
+          "misses404": 29,
+          "bytes": 110215,
+          "upstreamFetches": 0
+        },
+        "byPath": {
+          "/__stats/reset": {
+            "n": 1,
+            "bytes": 2
+          },
+          "/": {
+            "n": 1,
+            "bytes": 386
+          },
+          "/bench-page.js": {
+            "n": 1,
+            "bytes": 7012
+          },
+          "/lib/texlyre-busytex.js": {
+            "n": 1,
+            "bytes": 21748
+          },
+          "/favicon.ico": {
+            "n": 1,
+            "bytes": 9
+          },
+          "/busytex/busytex_worker.js": {
+            "n": 1,
+            "bytes": 3123
+          },
+          "/busytex/busytex_biber.js": {
+            "n": 1,
+            "bytes": 3688
+          },
+          "/busytex/busytex_pipeline.js": {
+            "n": 1,
+            "bytes": 36266
+          },
+          "/busytex/busytex.wasm": {
+            "n": 1,
+            "bytes": 32507525
+          },
+          "/busytex/busytex.js": {
+            "n": 1,
+            "bytes": 271047
+          },
+          "/busytex/texlive-recommended.js": {
+            "n": 1,
+            "bytes": 3929114
+          },
+          "/busytex/texlive-recommended.data": {
+            "n": 1,
+            "bytes": 201197697
+          },
+          "/api/project/article": {
+            "n": 1,
+            "bytes": 234050
+          },
+          "/remote/*": {
+            "n": 31,
+            "bytes": 110215
+          }
+        }
+      },
+      "contentCheck": {
+        "saved": "results/pdf/article-pdflatex-firefox.pdf",
+        "pdfinfoPages": 10,
+        "expected": {
+          "Recompilation": true
+        },
+        "textOk": true
+      },
+      "contentCheckIncremental": {
+        "saved": "results/pdf/article-pdflatex-firefox-incremental.pdf",
+        "pdfinfoPages": 10,
+        "expected": {
+          "Recompilation": true
+        },
+        "textOk": true
+      },
+      "warm": {
+        "medianMs": 1227,
+        "allMs": [
+          1213,
+          1241,
+          1227
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434352,
+            "synctexBytes": 69165,
+            "ms": 1213,
+            "finishedAt": 4599,
+            "initMs": 1633,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 82,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 280
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 12
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 280
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 277
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 281
+                }
+              ],
+              "firstPrintMs": 2
+            },
+            "editedFile": null,
+            "auxReadMs": 1,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434352,
+            "synctexBytes": 69165,
+            "ms": 1241,
+            "finishedAt": 5857,
+            "initMs": 1633,
+            "waitedForInitMs": 1,
+            "breakdown": {
+              "setupMs": 74,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 299
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 13
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 293
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 281
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 279
+                }
+              ],
+              "firstPrintMs": 0
+            },
+            "editedFile": null,
+            "auxReadMs": 1,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434352,
+            "synctexBytes": 69165,
+            "ms": 1227,
+            "finishedAt": 7103,
+            "initMs": 1633,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 83,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 280
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 12
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 283
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 277
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 289
+                }
+              ],
+              "firstPrintMs": 1
+            },
+            "editedFile": null,
+            "auxReadMs": 1,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0"
+          }
+        ]
+      },
+      "editFull": {
+        "medianMs": 1216,
+        "allMs": [
+          1216,
+          1195,
+          1227
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434349,
+            "synctexBytes": 69168,
+            "ms": 1216,
+            "finishedAt": 8337,
+            "initMs": 1633,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 94,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 275
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 12
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 278
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 280
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 276
+                }
+              ],
+              "firstPrintMs": 1
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434352,
+            "synctexBytes": 69166,
+            "ms": 1195,
+            "finishedAt": 9547,
+            "initMs": 1633,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 76,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 275
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 13
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 277
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 273
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 278
+                }
+              ],
+              "firstPrintMs": 1
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434356,
+            "synctexBytes": 69167,
+            "ms": 1227,
+            "finishedAt": 10789,
+            "initMs": 1633,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 76,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 278
+                },
+                {
+                  "cmd": "bibtex8",
+                  "ms": 12
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 280
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 276
+                },
+                {
+                  "cmd": "pdflatex",
+                  "ms": 301
+                }
+              ],
+              "firstPrintMs": 1
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 0,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.out:463",
+              "main.blg:672",
+              "main.bbl:445"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0"
+          }
+        ]
+      },
+      "editIncremental": {
+        "medianMs": 356,
+        "allMs": [
+          374,
+          356,
+          351
+        ],
+        "runs": [
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434354,
+            "synctexBytes": 69166,
+            "ms": 374,
+            "finishedAt": 11179,
+            "initMs": 1633,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 91,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 283
+                }
+              ],
+              "firstPrintMs": 1
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 1,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.bbl:445",
+              "main.blg:672",
+              "main.out:463"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434354,
+            "synctexBytes": 69167,
+            "ms": 356,
+            "finishedAt": 11548,
+            "initMs": 1633,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 77,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 278
+                }
+              ],
+              "firstPrintMs": 1
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 1,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.bbl:445",
+              "main.blg:672",
+              "main.out:463"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0"
+          },
+          {
+            "ok": true,
+            "exitCode": 0,
+            "pages": 10,
+            "pdfBytes": 434354,
+            "synctexBytes": 69166,
+            "ms": 351,
+            "finishedAt": 11912,
+            "initMs": 1633,
+            "waitedForInitMs": 0,
+            "breakdown": {
+              "setupMs": 75,
+              "commands": [
+                {
+                  "cmd": "pdflatex",
+                  "ms": 276
+                }
+              ],
+              "firstPrintMs": 1
+            },
+            "editedFile": "main.tex",
+            "auxReadMs": 26,
+            "auxFiles": [
+              "main.aux:1280",
+              "main.bbl:445",
+              "main.blg:672",
+              "main.out:463"
+            ],
+            "crossOriginIsolated": false,
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0"
+          }
+        ]
+      },
+      "synctexBytes": 69165,
+      "memory": null
+    }
+  },
+  "finishedAt": "2026-11-29T19:58:28.967Z"
+}

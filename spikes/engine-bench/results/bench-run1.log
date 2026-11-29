@@ -1,0 +1,60 @@
+
+== article-pdflatex (chromium, cpu x1)
+  cold: ok=true pages=10 init=2246ms compile=1432ms firstPdfAt=3729ms bytes=238321873 remote=31 text=true
+  warm (full, no edit): median 1166ms [1147, 1147, 2089, 1191, 1166]
+  edit (full): median 1298ms [1197, 1298, 1422, 1386, 1271]
+  edit (incremental, 1 pass): median 340ms [337, 340, 336, 379, 345]
+
+== beamer-pdflatex (chromium, cpu x1)
+  cold: ok=true pages=15 init=2140ms compile=7151ms firstPdfAt=9332ms bytes=237989911 remote=19 text=true
+  warm (full, no edit): median 3914ms [3108, 3958, 3914, 4132, 3029]
+  edit (full): median 3128ms [3153, 4018, 3093, 3050, 3128]
+  edit (incremental, 1 pass): median 842ms [809, 842, 904, 828, 871]
+
+== thesis-pdflatex (chromium, cpu x1)
+  cold: ok=true pages=62 init=2183ms compile=4275ms firstPdfAt=6490ms bytes=270753816 remote=43 text=true
+  warm (full, no edit): median 4182ms [3697, 4149, 4350, 4182, 4292]
+  edit (full): median 4079ms [4324, 4079, 4094, 4034, 4012]
+  edit (incremental, 1 pass): median 728ms [735, 728, 728, 738, 713]
+
+== thesis-lualatex (chromium, cpu x1)
+  cold: ok=true pages=62 init=2116ms compile=8887ms firstPdfAt=11054ms bytes=270757642 remote=75 text=true
+  warm (full, no edit): median 7730ms [7730, 7697, 7862, 7936, 7713]
+  edit (full): median 7683ms [7660, 7852, 7633, 7898, 7683]
+  edit (incremental, 1 pass): median 1639ms [1610, 1660, 1639, 1639, 1630]
+
+== cjk-xelatex (chromium, cpu x1)
+  cold: ok=true pages=1 init=2146ms compile=2600ms firstPdfAt=4783ms bytes=254755248 remote=12 text=true
+  warm (full, no edit): median 2312ms [2290, 2353, 2337, 2258, 2312]
+  edit (full): median 2271ms [2262, 2342, 2322, 2256, 2271]
+  edit (incremental, 1 pass): median 1226ms [1275, 1236, 1201, 1208, 1226]
+
+== probes: where the time goes
+  _minimal: one pass median 174ms
+  _preamble: one pass median 286ms
+  article: one pass median 344ms
+  _minimal/lualatex: one pass median 419ms
+  _minimal/xelatex: one pass median 1000ms
+
+== edge: broken then article in the same warm worker
+  broken: ok=false ms=322 line12=true | then article ok=true ms=1248 -> PASS
+
+== article-pdflatex-cpu4x (chromium, cpu x4)
+  cold: ok=true pages=10 init=10342ms compile=6616ms firstPdfAt=17101ms bytes=238321873 remote=31 text=true
+  warm (full, no edit): median 4893ms [4954, 4893, 4878]
+  edit (full): median 4820ms [4886, 4695, 4820]
+  edit (incremental, 1 pass): median 1407ms [1315, 1491, 1407]
+
+== thesis-pdflatex-cpu4x (chromium, cpu x4)
+  cold: ok=true pages=62 init=10570ms compile=21209ms firstPdfAt=32117ms bytes=270753816 remote=43 text=true
+  warm (full, no edit): median 17095ms [15323, 17310, 17095]
+  edit (full): median 17191ms [17310, 17191, 16501]
+  edit (incremental, 1 pass): median 2998ms [2998, 2818, 3102]
+
+== article-pdflatex-firefox (firefox, cpu x1)
+  cold: ok=true pages=10 init=1633ms compile=1458ms firstPdfAt=3297ms bytes=238321882 remote=31 text=true
+  warm (full, no edit): median 1227ms [1213, 1241, 1227]
+  edit (full): median 1216ms [1216, 1195, 1227]
+  edit (incremental, 1 pass): median 356ms [374, 356, 351]
+
+wrote results/bench.json

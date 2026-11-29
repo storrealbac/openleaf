@@ -1,0 +1,21 @@
+\documentclass{article}
+\usepackage{xeCJK}
+% Fandol fonts ship with TeX Live (package "fandol"); looked up by file name.
+\setCJKmainfont{FandolSong-Regular.otf}[BoldFont=FandolSong-Bold.otf]
+\setCJKsansfont{FandolHei-Regular.otf}
+
+\title{CJK test}
+\author{Engine Bench}
+
+\begin{document}
+\maketitle
+
+\section{Greeting}
+你好世界
+
+这是一个用于测试的中文段落。浏览器中的 XeLaTeX 应该能够排版这段文字。%EDIT
+
+\textbf{粗体文字} and \textsf{黑体文字}.
+
+English text and 中文 mixed in one line.
+\end{document}

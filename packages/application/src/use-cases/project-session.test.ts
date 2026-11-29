@@ -381,11 +381,16 @@ describe('ProjectSession close', () => {
       after++;
     });
     const before = h.states.length;
+    const stateBefore = h.session.getCompileState();
     let closed = false;
     const closing = h.session.close().then(() => {
       closed = true;
     });
     h.editor.setText('main.tex', doc('Late'));
+    // close() waits for the run in flight, so it cannot resolve while the compiler still works.
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.compiler.inFlight).toBe(1);
+    expect(closed).toBe(false);
     await vi.advanceTimersByTimeAsync(10_000);
     await closing;
     expect(closed).toBe(true);
@@ -393,6 +398,7 @@ describe('ProjectSession close', () => {
     expect(h.compiler.runs).toHaveLength(1);
     expect(h.states.length).toBe(before);
     expect(after).toBe(0);
+    expect(h.session.getCompileState()).toBe(stateBefore);
   });
 
   it('close() saves unsaved changes', async () => {

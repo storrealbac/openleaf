@@ -1,0 +1,14 @@
+{
+  "name": "spike-drive-share",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "serve": "node server.mjs",
+    "smoke": "node smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  },
+  "packageManager": "pnpm@11.0.9"
+}

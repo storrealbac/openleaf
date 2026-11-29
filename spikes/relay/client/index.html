@@ -1,0 +1,101 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>relay spike client</title>
+  </head>
+  <body>
+    <pre id="status">loading</pre>
+    <script type="module">
+      // Spike only: room id, room key, signing keys, allowed keys, relay list and batching window
+      // all come from the URL fragment, e.g.
+      // #room=r1&key=<b64u AES>&sk=<b64u pkcs8>&pk=<b64u raw>&allow=<b64u,b64u>&relays=<ws://..,ws://..>&batch=100&letter=a
+      import {
+        Y,
+        awarenessProtocol,
+        RelayProvider,
+        importKeys,
+        sealFrame,
+        openFrame,
+        encryptOnly,
+        updateEnvelopeBody,
+        b64u,
+        now,
+      } from "./dist/provider.bundle.js";
+
+      const p = new URLSearchParams(location.hash.slice(1));
+      const status = document.getElementById("status");
+      window.spike = { ready: false };
+      try {
+        const keys = await importKeys({
+          roomKeyB64: p.get("key"),
+          skB64: p.get("sk"),
+          pkB64: p.get("pk"),
+          allowB64: (p.get("allow") ?? "").split(",").filter(Boolean),
+        });
+        const doc = new Y.Doc();
+        const text = doc.getText("t");
+        const awareness = new awarenessProtocol.Awareness(doc);
+        const provider = new RelayProvider({
+          doc,
+          awareness,
+          roomId: p.get("room"),
+          keys,
+          relays: p.get("relays").split(","),
+          batchMs: Number(p.get("batch") ?? 0),
+        });
+        const letter = p.get("letter") ?? "x";
+        let cursor = null; // relative position of this client's caret
+        let typer = null;
+        let typed = 0;
+
+        function typeOne() {
+          const abs = cursor && Y.createAbsolutePositionFromRelativePosition(cursor, doc);
+          const index = abs ? abs.index : 0;
+          text.insert(index, letter);
+          typed++;
+          cursor = Y.createRelativePositionFromTypeIndex(text, index + 1);
+          const rel = Y.relativePositionToJSON(cursor);
+          awareness.setLocalStateField("cursor", { anchor: rel, head: rel });
+        }
+
+        Object.assign(window.spike, {
+          ready: true,
+          Y,
+          doc,
+          text,
+          awareness,
+          provider,
+          keys,
+          lib: { sealFrame, openFrame, encryptOnly, updateEnvelopeBody, b64u },
+          startTyping(cps) {
+            typer = setInterval(typeOne, 1000 / cps);
+          },
+          stopTyping() {
+            clearInterval(typer);
+            typer = null;
+          },
+          insertBig(n) {
+            text.insert(0, "z".repeat(n));
+          },
+          typedCount: () => typed,
+          stateVector: () => b64u.enc(Y.encodeStateVector(doc)),
+          svMap: () => Object.fromEntries(Y.decodeStateVector(Y.encodeStateVector(doc))),
+          textLength: () => text.length,
+          textHash: async () =>
+            b64u.enc(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text.toString()))),
+          countOf: (ch) => text.toString().split(ch).length - 1,
+          contains: (s) => text.toString().includes(s),
+          remoteCursors: () => [...awareness.getStates().keys()].filter((k) => k !== doc.clientID).length,
+          stats: () => ({ ...provider.stats, connected: provider.connected, relayIndex: provider.relayIndex }),
+          now,
+          ua: navigator.userAgent,
+        });
+        status.textContent = `ready room=${p.get("room")} batch=${p.get("batch")}`;
+      } catch (e) {
+        window.spike.error = String(e?.stack ?? e);
+        status.textContent = "error: " + e;
+      }
+    </script>
+  </body>
+</html>

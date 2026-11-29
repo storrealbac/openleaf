@@ -1,0 +1,132 @@
+{
+  "pass": true,
+  "baseline": {
+    "A": {
+      "decrypt": 1,
+      "unknownKey": 1,
+      "badSig": 0,
+      "malformed": 0
+    },
+    "B": {
+      "decrypt": 1,
+      "unknownKey": 1,
+      "badSig": 0,
+      "malformed": 0
+    }
+  },
+  "tests": [
+    {
+      "test": "unknown signing key",
+      "evilVisible": {
+        "A": false,
+        "B": false
+      },
+      "drops": {
+        "A": {
+          "decrypt": 1,
+          "unknownKey": 2,
+          "badSig": 0,
+          "malformed": 0
+        },
+        "B": {
+          "decrypt": 1,
+          "unknownKey": 2,
+          "badSig": 0,
+          "malformed": 0
+        }
+      }
+    },
+    {
+      "test": "ciphertext bit flip",
+      "drops": {
+        "A": {
+          "decrypt": 2,
+          "unknownKey": 2,
+          "badSig": 0,
+          "malformed": 0
+        },
+        "B": {
+          "decrypt": 2,
+          "unknownKey": 2,
+          "badSig": 0,
+          "malformed": 0
+        }
+      }
+    },
+    {
+      "test": "spliced signature (room-key holder forges A)",
+      "note": "sent",
+      "evilVisible": {
+        "A": false,
+        "B": false
+      },
+      "drops": {
+        "A": {
+          "decrypt": 2,
+          "unknownKey": 2,
+          "badSig": 1,
+          "malformed": 0
+        },
+        "B": {
+          "decrypt": 2,
+          "unknownKey": 2,
+          "badSig": 1,
+          "malformed": 0
+        }
+      }
+    },
+    {
+      "test": "wrong room key",
+      "evilVisible": {
+        "A": false,
+        "B": false
+      },
+      "drops": {
+        "A": {
+          "decrypt": 3,
+          "unknownKey": 2,
+          "badSig": 1,
+          "malformed": 0
+        },
+        "B": {
+          "decrypt": 3,
+          "unknownKey": 2,
+          "badSig": 1,
+          "malformed": 0
+        }
+      }
+    },
+    {
+      "test": "replay of a valid frame",
+      "textLengthBefore": 14,
+      "textLengthAfter": 14,
+      "drops": {
+        "A": {
+          "decrypt": 3,
+          "unknownKey": 2,
+          "badSig": 1,
+          "malformed": 0
+        },
+        "B": {
+          "decrypt": 3,
+          "unknownKey": 2,
+          "badSig": 1,
+          "malformed": 0
+        }
+      }
+    }
+  ],
+  "converged": {
+    "ok": true,
+    "ms": 208,
+    "length": 29,
+    "typed": [
+      0,
+      0
+    ],
+    "counts": [
+      0,
+      0
+    ]
+  }
+}

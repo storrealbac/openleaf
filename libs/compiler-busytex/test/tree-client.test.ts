@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseIndex, resolveTexFile } from '../src/tree-client';
+import { extensionAlias, parseIndex, resolveTexFile } from '../src/tree-client';
 
 const INDEX = [
   '# texmf-index 1',
@@ -39,5 +39,27 @@ describe('tree index', () => {
 
   it('matches names case-insensitively', () => {
     expect(resolveTexFile(index, 'mixedcase.sty', 26, 'pdflatex')).toBe('tex/latex/Mixed/MixedCase.sty');
+  });
+});
+
+describe('extension alias for files the engine saves under the name asked', () => {
+  it('links the extension-less name XeTeX asks for to the name xdvipdfmx looks for', () => {
+    expect(extensionAlias('lmroman10-regular', 47, 'fonts/opentype/public/lm/lmroman10-regular.otf')).toEqual({
+      stored: '/tmp/texlive_remote/47/lmroman10-regular',
+      alias: '/tmp/texlive_remote/47/lmroman10-regular.otf',
+    });
+  });
+
+  it('needs no alias when the name asked already has the extension, or is not a prefix of the file', () => {
+    expect(extensionAlias('lmroman10-regular.otf', 47, 'fonts/opentype/public/lm/lmroman10-regular.otf')).toBeNull();
+    expect(extensionAlias('article', 26, 'tex/latex/base/article.cls')).not.toBeNull();
+    expect(extensionAlias('other', 47, 'fonts/opentype/public/lm/lmroman10-regular.otf')).toBeNull();
+  });
+
+  it('sanitizes the stored name as the engine does', () => {
+    expect(extensionAlias('My Font', 47, 'fonts/opentype/x/My Font.otf')).toEqual({
+      stored: '/tmp/texlive_remote/47/My_Font',
+      alias: '/tmp/texlive_remote/47/My_Font.otf',
+    });
   });
 });

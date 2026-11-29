@@ -23,11 +23,18 @@ export type CompileState =
   | { status: 'loading-engine'; loadedBytes: number; totalBytes: number | null }
   | { status: 'compiling'; pass: number; pdf: Uint8Array | null }
   | { status: 'done'; outcome: 'ok' | 'latex-error' | 'no-main-file' | 'network-error'; pdf: Uint8Array | null; synctex: Uint8Array | null; diagnostics: readonly Diagnostic[]; log: string; passes: number; ms: number };
+export type SaveState =
+  | { status: 'saved' }
+  | { status: 'unsaved' }
+  | { status: 'saving' }
+  | { status: 'error'; reason: 'storage-full' | 'other'; message: string };
 export interface ProjectSession {
   readonly id: string;
   readonly document: ProjectDocument;
   getCompileState(): CompileState;
   onCompileState(listener: (s: CompileState) => void): () => void;
+  getSaveState(): SaveState;
+  onSaveState(listener: (s: SaveState) => void): () => void;
   addBinary(path: string, bytes: Uint8Array): Promise<void>;
   readBinary(path: string): Uint8Array;
   exportZip(): Promise<Uint8Array>;

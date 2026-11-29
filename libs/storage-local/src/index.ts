@@ -9,7 +9,7 @@ import type { ProjectMeta, ProjectStorePort, StoredProject } from '@core/applica
  *   content-addressed blob a project already has is never written again.
  * Every save and remove is a single transaction over all three stores.
  */
-export const DEFAULT_DB_NAME = 'openleaf';
+export const DEFAULT_DB_NAME = 'latex-projects';
 const DB_VERSION = 1;
 const PROJECTS = 'projects';
 const CONTENTS = 'contents';

@@ -1,7 +1,10 @@
 // Logs for the log parser tests. Hand-written, modelled on real pdfTeX/LuaTeX
 // output from TeX Live 2026 (the spike recorded only a two-line excerpt of the
 // `broken` project: `! Undefined control sequence.` / `l.12 \thisMacroIsUndefined`).
-// Line wrapping at 79 columns is reproduced where it matters.
+// Line wrapping at 79 columns is reproduced where it matters. Real logs from the
+// app's engine are in log-fixtures.real.test-data.ts (log-parser.real.test.ts);
+// they agree with these on every behaviour both cover. These remain for what the
+// real ones lack (-file-line-error lines, underfull boxes, citation warnings).
 
 /** spikes/engine-bench/projects/broken: \thisMacroIsUndefined on line 12 of main.tex. */
 export const UNDEFINED_IN_MAIN = String.raw`This is pdfTeX, Version 3.141592653-2.6-1.40.28 (TeX Live 2026) (preloaded format=pdflatex 2026.11.1)  29 NOV 2026 18:00

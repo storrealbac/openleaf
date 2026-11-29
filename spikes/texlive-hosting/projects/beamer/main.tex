@@ -1,0 +1,35 @@
+% Self-written extra case for the texlive-hosting spike (not in the plan):
+% a Beamer deck with a common theme, to see how many tree files a heavier
+% class pulls in on a cold compile. Engine: pdfLaTeX.
+\documentclass{beamer}
+\usetheme{Madrid}
+\usepackage{tikz}
+\usepackage{booktabs}
+
+\title{Static tree check}
+\author{Spike}
+\date{}
+
+\begin{document}
+\frame{\titlepage}
+
+\begin{frame}{A list}
+  \begin{itemize}
+    \item The index answers misses without a request.
+    \item Every hit is one static GET.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{A picture}
+  \begin{tikzpicture}
+    \draw[thick,->] (0,0) -- (3,1) node[right] {fetch};
+    \fill[blue!40] (1,-1) circle (0.4);
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{A table}
+  \begin{tabular}{lr}\toprule A & 1 \\ B & 2 \\ \bottomrule\end{tabular}
+
+  SPIKE-BEAMER-OK
+\end{frame}
+\end{document}

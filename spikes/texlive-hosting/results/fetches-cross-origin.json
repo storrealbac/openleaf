@@ -1,0 +1,2099 @@
+{
+  "at": "2026-11-29T19:46:25.845Z",
+  "indexUrl": "/index/texmf-index.txt.gz",
+  "texmfBase": "http://localhost:5185/texmf/",
+  "cases": [
+    {
+      "project": "packages",
+      "engine": "pdflatex",
+      "expect": "SPIKE-PACKAGES-OK",
+      "cold": {
+        "ok": true,
+        "exitCode": 0,
+        "treeFetchesDuringCompile": 79,
+        "treeBytesDuringCompile": 2710439,
+        "indexAnsweredMisses": 14,
+        "failedFetches": 0,
+        "fetchesOverlapping": 0,
+        "sequential": true,
+        "localFetchMs": {
+          "sum": 166.8,
+          "max": 11
+        },
+        "byFormat": {
+          "26": {
+            "count": 74,
+            "bytes": 2101306
+          },
+          "32": {
+            "count": 4,
+            "bytes": 606162
+          },
+          "44": {
+            "count": 1,
+            "bytes": 2971
+          }
+        },
+        "ms": {
+          "init": 1335.2999999998137,
+          "prefetch": 0,
+          "compile": 749.7999999998137,
+          "total": 2085.2000000001863
+        },
+        "index": {
+          "names": 155821,
+          "indexBytes": 535151,
+          "indexMs": 77.1000000005588
+        },
+        "prefetch": null,
+        "crossOriginIsolated": false,
+        "server": {
+          "requestsTotal": 91,
+          "bytesTotal": 133045821,
+          "treeRequests": 79,
+          "treeBytes": 2710439,
+          "tree404": 0,
+          "nonTree": [
+            "/projects/packages/files.json 12",
+            "/projects/packages/main.tex 1295",
+            "/engine/static-worker.js 8911",
+            "/engine/busytex_worker.js 3123",
+            "/engine/busytex_biber.js 3688",
+            "/engine/busytex_pipeline.js 36266",
+            "/index/texmf-index.txt.gz 535151",
+            "/engine/texlive-basic.js 2091651",
+            "/engine/busytex.js 271047",
+            "/engine/busytex.wasm 32507525",
+            "/engine/texlive-basic.js 2091651",
+            "/engine/texlive-basic.data 92785062"
+          ]
+        },
+        "consoleErrors": [],
+        "pdfBytes": 96156,
+        "pdfFonts": [
+          "QTCHVC+SFBX1440",
+          "BFNORQ+SFRM1000",
+          "ZTHSFK+CMR10",
+          "PXBGHL+CMSY7",
+          "EJASTL+CMR7",
+          "CUJHND+CMMI10",
+          "INERUM+SFBX1000",
+          "WOXLHO+SFTI1000"
+        ],
+        "expectedTextFound": true
+      },
+      "coldWithPrefetch": {
+        "ok": true,
+        "exitCode": 0,
+        "treeFetchesDuringCompile": 0,
+        "treeBytesDuringCompile": 0,
+        "indexAnsweredMisses": 14,
+        "failedFetches": 0,
+        "fetchesOverlapping": 0,
+        "sequential": true,
+        "localFetchMs": {
+          "sum": 0,
+          "max": 0
+        },
+        "byFormat": {},
+        "ms": {
+          "init": 1307.7999999998137,
+          "prefetch": 30.799999999813735,
+          "compile": 573.1000000005588,
+          "total": 1913
+        },
+        "index": {
+          "names": 155821,
+          "indexBytes": 535151,
+          "indexMs": 71.3999999994412
+        },
+        "prefetch": {
+          "count": 79,
+          "bytes": 2710439,
+          "ms": 30.8,
+          "concurrency": 16,
+          "maxInFlight": 16
+        },
+        "crossOriginIsolated": false,
+        "server": {
+          "requestsTotal": 91,
+          "bytesTotal": 133045821,
+          "treeRequests": 79,
+          "treeBytes": 2710439,
+          "tree404": 0,
+          "nonTree": [
+            "/projects/packages/files.json 12",
+            "/projects/packages/main.tex 1295",
+            "/engine/static-worker.js 8911",
+            "/engine/busytex_worker.js 3123",
+            "/engine/busytex_biber.js 3688",
+            "/engine/busytex_pipeline.js 36266",
+            "/index/texmf-index.txt.gz 535151",
+            "/engine/texlive-basic.js 2091651",
+            "/engine/busytex.wasm 32507525",
+            "/engine/busytex.js 271047",
+            "/engine/texlive-basic.js 2091651",
+            "/engine/texlive-basic.data 92785062"
+          ]
+        },
+        "consoleErrors": [],
+        "pdfBytes": 96156,
+        "pdfFonts": [
+          "QTCHVC+SFBX1440",
+          "BFNORQ+SFRM1000",
+          "ZTHSFK+CMR10",
+          "PXBGHL+CMSY7",
+          "EJASTL+CMR7",
+          "CUJHND+CMMI10",
+          "INERUM+SFBX1000",
+          "WOXLHO+SFTI1000"
+        ],
+        "expectedTextFound": true
+      },
+      "coldLookups": [
+        {
+          "kind": "fetch",
+          "name": "tikz.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/frontendlayer/tikz.sty",
+          "bytes": 339
+        },
+        {
+          "kind": "fetch",
+          "name": "pgf.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/basiclayer/pgf.sty",
+          "bytes": 1090
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfrcs.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/utilities/pgfrcs.sty",
+          "bytes": 325
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfutil-common.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/utilities/pgfutil-common.tex",
+          "bytes": 30029
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfutil-latex.def",
+          "format": 26,
+          "path": "tex/generic/pgf/utilities/pgfutil-latex.def",
+          "bytes": 7067
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfrcs.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/utilities/pgfrcs.code.tex",
+          "bytes": 4385
+        },
+        {
+          "kind": "fetch",
+          "name": "pgf.revision.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/pgf.revision.tex",
+          "bytes": 116
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcore.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/basiclayer/pgfcore.sty",
+          "bytes": 373
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfsys.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/systemlayer/pgfsys.sty",
+          "bytes": 443
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfsys.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/systemlayer/pgfsys.code.tex",
+          "bytes": 61355
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfkeys.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/utilities/pgfkeys.code.tex",
+          "bytes": 39784
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfkeyslibraryfiltered.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/utilities/pgfkeyslibraryfiltered.code.tex",
+          "bytes": 37436
+        },
+        {
+          "kind": "fetch",
+          "name": "pgf.cfg",
+          "format": 26,
+          "path": "tex/generic/pgf/systemlayer/pgf.cfg",
+          "bytes": 926
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfsys-pdftex.def",
+          "format": 26,
+          "path": "tex/generic/pgf/systemlayer/pgfsys-pdftex.def",
+          "bytes": 12612
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfsys-common-pdf.def",
+          "format": 26,
+          "path": "tex/generic/pgf/systemlayer/pgfsys-common-pdf.def",
+          "bytes": 5542
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfsyssoftpath.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/systemlayer/pgfsyssoftpath.code.tex",
+          "bytes": 7778
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfsysprotocol.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/systemlayer/pgfsysprotocol.code.tex",
+          "bytes": 1896
+        },
+        {
+          "kind": "fetch",
+          "name": "xcolor.sty",
+          "format": 26,
+          "path": "tex/latex/xcolor/xcolor.sty",
+          "bytes": 55384
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcore.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcore.code.tex",
+          "bytes": 1016
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmath.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmath.code.tex",
+          "bytes": 949
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathutil.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathutil.code.tex",
+          "bytes": 8471
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathparser.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathparser.code.tex",
+          "bytes": 37733
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.code.tex",
+          "bytes": 9649
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.basic.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.basic.code.tex",
+          "bytes": 28178
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.trigonometric.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.trigonometric.code.tex",
+          "bytes": 92405
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.random.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.random.code.tex",
+          "bytes": 7889
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.comparison.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.comparison.code.tex",
+          "bytes": 3865
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.base.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.base.code.tex",
+          "bytes": 10165
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.round.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.round.code.tex",
+          "bytes": 3379
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.misc.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.misc.code.tex",
+          "bytes": 11024
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.integerarithmetics.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.integerarithmetics.code.tex",
+          "bytes": 3177
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathcalc.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathcalc.code.tex",
+          "bytes": 13272
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfloat.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfloat.code.tex",
+          "bytes": 104717
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfint.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfint.code.tex",
+          "bytes": 3063
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorepoints.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorepoints.code.tex",
+          "bytes": 33335
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorepathconstruct.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorepathconstruct.code.tex",
+          "bytes": 44195
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorepathusage.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorepathusage.code.tex",
+          "bytes": 21302
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorescopes.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorescopes.code.tex",
+          "bytes": 20821
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcoregraphicstate.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcoregraphicstate.code.tex",
+          "bytes": 6038
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcoretransformations.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcoretransformations.code.tex",
+          "bytes": 22012
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorequick.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorequick.code.tex",
+          "bytes": 2965
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcoreobjects.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcoreobjects.code.tex",
+          "bytes": 2544
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorepathprocessing.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorepathprocessing.code.tex",
+          "bytes": 17311
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorearrows.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorearrows.code.tex",
+          "bytes": 43906
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcoreshade.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcoreshade.code.tex",
+          "bytes": 35251
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcoreimage.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcoreimage.code.tex",
+          "bytes": 6911
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcoreexternal.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcoreexternal.code.tex",
+          "bytes": 19324
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorelayers.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorelayers.code.tex",
+          "bytes": 4883
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcoretransparency.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcoretransparency.code.tex",
+          "bytes": 8893
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorepatterns.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorepatterns.code.tex",
+          "bytes": 9691
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorerdf.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorerdf.code.tex",
+          "bytes": 5196
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmoduleshapes.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/modules/pgfmoduleshapes.code.tex",
+          "bytes": 44792
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmoduleplot.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/modules/pgfmoduleplot.code.tex",
+          "bytes": 16218
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcomp-version-0-65.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/compatibility/pgfcomp-version-0-65.sty",
+          "bytes": 21013
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcomp-version-1-18.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/compatibility/pgfcomp-version-1-18.sty",
+          "bytes": 989
+        },
+        {
+          "kind": "fetch",
+          "name": "pgffor.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/utilities/pgffor.sty",
+          "bytes": 348
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfkeys.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/utilities/pgfkeys.sty",
+          "bytes": 274
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmath.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/math/pgfmath.sty",
+          "bytes": 306
+        },
+        {
+          "kind": "fetch",
+          "name": "pgffor.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/utilities/pgffor.code.tex",
+          "bytes": 24033
+        },
+        {
+          "kind": "fetch",
+          "name": "tikz.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/frontendlayer/tikz/tikz.code.tex",
+          "bytes": 186859
+        },
+        {
+          "kind": "fetch",
+          "name": "pgflibraryplothandlers.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/libraries/pgflibraryplothandlers.code.tex",
+          "bytes": 32995
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmodulematrix.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/modules/pgfmodulematrix.code.tex",
+          "bytes": 21211
+        },
+        {
+          "kind": "fetch",
+          "name": "tikzlibrarytopaths.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrarytopaths.code.tex",
+          "bytes": 11518
+        },
+        {
+          "kind": "index-miss",
+          "name": "tikzlibraryarrows.meta.code.tex",
+          "format": 26
+        },
+        {
+          "kind": "fetch",
+          "name": "pgflibraryarrows.meta.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/libraries/pgflibraryarrows.meta.code.tex",
+          "bytes": 58801
+        },
+        {
+          "kind": "fetch",
+          "name": "tikzlibrarypositioning.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrarypositioning.code.tex",
+          "bytes": 3937
+        },
+        {
+          "kind": "fetch",
+          "name": "siunitx.sty",
+          "format": 26,
+          "path": "tex/latex/siunitx/siunitx.sty",
+          "bytes": 344221
+        },
+        {
+          "kind": "fetch",
+          "name": "translations.sty",
+          "format": 26,
+          "path": "tex/latex/translations/translations.sty",
+          "bytes": 44247
+        },
+        {
+          "kind": "fetch",
+          "name": "booktabs.sty",
+          "format": 26,
+          "path": "tex/latex/booktabs/booktabs.sty",
+          "bytes": 6078
+        },
+        {
+          "kind": "fetch",
+          "name": "listings.sty",
+          "format": 26,
+          "path": "tex/latex/listings/listings.sty",
+          "bytes": 81627
+        },
+        {
+          "kind": "fetch",
+          "name": "lstpatch.sty",
+          "format": 26,
+          "path": "tex/latex/listings/lstpatch.sty",
+          "bytes": 353
+        },
+        {
+          "kind": "index-miss",
+          "name": "lstmisc0.sty",
+          "format": 26
+        },
+        {
+          "kind": "fetch",
+          "name": "lstmisc.sty",
+          "format": 26,
+          "path": "tex/latex/listings/lstmisc.sty",
+          "bytes": 77105
+        },
+        {
+          "kind": "fetch",
+          "name": "listings.cfg",
+          "format": 26,
+          "path": "tex/latex/listings/listings.cfg",
+          "bytes": 1865
+        },
+        {
+          "kind": "index-miss",
+          "name": "lstlocal.cfg",
+          "format": 26
+        },
+        {
+          "kind": "index-miss",
+          "name": "main.aux",
+          "format": 26
+        },
+        {
+          "kind": "index-miss",
+          "name": "epstopdf.cfg",
+          "format": 26
+        },
+        {
+          "kind": "fetch",
+          "name": "translations-basic-dictionary-english.trsl",
+          "format": 26,
+          "path": "tex/latex/translations/translations-basic-dictionary-english.trsl",
+          "bytes": 5588
+        },
+        {
+          "kind": "index-miss",
+          "name": "lstlang0.sty",
+          "format": 26
+        },
+        {
+          "kind": "fetch",
+          "name": "lstlang1.sty",
+          "format": 26,
+          "path": "tex/latex/listings/lstlang1.sty",
+          "bytes": 206518
+        },
+        {
+          "kind": "index-miss",
+          "name": "ecbx1440.vf",
+          "format": 33
+        },
+        {
+          "kind": "fetch",
+          "name": "cm-super-t1.enc",
+          "format": 44,
+          "path": "fonts/enc/dvips/cm-super/cm-super-t1.enc",
+          "bytes": 2971
+        },
+        {
+          "kind": "index-miss",
+          "name": "ecrm1000.vf",
+          "format": 33
+        },
+        {
+          "kind": "index-miss",
+          "name": "cmr10.vf",
+          "format": 33
+        },
+        {
+          "kind": "index-miss",
+          "name": "cmsy7.vf",
+          "format": 33
+        },
+        {
+          "kind": "index-miss",
+          "name": "cmr7.vf",
+          "format": 33
+        },
+        {
+          "kind": "index-miss",
+          "name": "cmmi10.vf",
+          "format": 33
+        },
+        {
+          "kind": "index-miss",
+          "name": "ecbx1000.vf",
+          "format": 33
+        },
+        {
+          "kind": "index-miss",
+          "name": "ecti1000.vf",
+          "format": 33
+        },
+        {
+          "kind": "fetch",
+          "name": "sfbx1000.pfb",
+          "format": 32,
+          "path": "fonts/type1/public/cm-super/sfbx1000.pfb",
+          "bytes": 145408
+        },
+        {
+          "kind": "fetch",
+          "name": "sfbx1440.pfb",
+          "format": 32,
+          "path": "fonts/type1/public/cm-super/sfbx1440.pfb",
+          "bytes": 135942
+        },
+        {
+          "kind": "fetch",
+          "name": "sfrm1000.pfb",
+          "format": 32,
+          "path": "fonts/type1/public/cm-super/sfrm1000.pfb",
+          "bytes": 138258
+        },
+        {
+          "kind": "fetch",
+          "name": "sfti1000.pfb",
+          "format": 32,
+          "path": "fonts/type1/public/cm-super/sfti1000.pfb",
+          "bytes": 186554
+        }
+      ]
+    },
+    {
+      "project": "fonts",
+      "engine": "xelatex",
+      "expect": "SPIKE-FONTS-OK",
+      "cold": {
+        "ok": true,
+        "exitCode": 0,
+        "treeFetchesDuringCompile": 11,
+        "treeBytesDuringCompile": 2507518,
+        "indexAnsweredMisses": 7,
+        "failedFetches": 0,
+        "fetchesOverlapping": 0,
+        "sequential": true,
+        "localFetchMs": {
+          "sum": 40.9,
+          "max": 6.5
+        },
+        "byFormat": {
+          "26": {
+            "count": 4,
+            "bytes": 543686
+          },
+          "47": {
+            "count": 7,
+            "bytes": 1963832
+          }
+        },
+        "ms": {
+          "init": 1289.7000000001863,
+          "prefetch": 0,
+          "compile": 1342.4000000003725,
+          "total": 2632.2000000001863
+        },
+        "index": {
+          "names": 155821,
+          "indexBytes": 535151,
+          "indexMs": 73.79999999981374
+        },
+        "prefetch": null,
+        "crossOriginIsolated": false,
+        "server": {
+          "requestsTotal": 23,
+          "bytesTotal": 132842348,
+          "treeRequests": 11,
+          "treeBytes": 2507518,
+          "tree404": 0,
+          "nonTree": [
+            "/projects/fonts/files.json 12",
+            "/projects/fonts/main.tex 743",
+            "/engine/static-worker.js 8911",
+            "/engine/busytex_worker.js 3123",
+            "/engine/busytex_biber.js 3688",
+            "/engine/busytex_pipeline.js 36266",
+            "/index/texmf-index.txt.gz 535151",
+            "/engine/texlive-basic.js 2091651",
+            "/engine/busytex.js 271047",
+            "/engine/busytex.wasm 32507525",
+            "/engine/texlive-basic.js 2091651",
+            "/engine/texlive-basic.data 92785062"
+          ]
+        },
+        "consoleErrors": [],
+        "pdfBytes": 13845,
+        "pdfFonts": [
+          "KMDIKK+TeXGyrePagella-Bold-Identity-H",
+          "LGAMIW+TeXGyrePagella-Regular-Identity-H",
+          "TJZWWM+TeXGyrePagella-Italic-Identity-H",
+          "RXULKN+LibertinusSerif-Regular-Identity-H"
+        ],
+        "expectedTextFound": true
+      },
+      "coldWithPrefetch": {
+        "ok": true,
+        "exitCode": 0,
+        "treeFetchesDuringCompile": 0,
+        "treeBytesDuringCompile": 0,
+        "indexAnsweredMisses": 7,
+        "failedFetches": 0,
+        "fetchesOverlapping": 0,
+        "sequential": true,
+        "localFetchMs": {
+          "sum": 0,
+          "max": 0
+        },
+        "byFormat": {},
+        "ms": {
+          "init": 1269.5,
+          "prefetch": 13.700000000186265,
+          "compile": 1380.4000000003725,
+          "total": 2664.300000000745
+        },
+        "index": {
+          "names": 155821,
+          "indexBytes": 535151,
+          "indexMs": 72.80000000074506
+        },
+        "prefetch": {
+          "count": 11,
+          "bytes": 2507518,
+          "ms": 13.7,
+          "concurrency": 16,
+          "maxInFlight": 11
+        },
+        "crossOriginIsolated": false,
+        "server": {
+          "requestsTotal": 23,
+          "bytesTotal": 132842348,
+          "treeRequests": 11,
+          "treeBytes": 2507518,
+          "tree404": 0,
+          "nonTree": [
+            "/projects/fonts/files.json 12",
+            "/projects/fonts/main.tex 743",
+            "/engine/static-worker.js 8911",
+            "/engine/busytex_worker.js 3123",
+            "/engine/busytex_biber.js 3688",
+            "/engine/busytex_pipeline.js 36266",
+            "/index/texmf-index.txt.gz 535151",
+            "/engine/texlive-basic.js 2091651",
+            "/engine/busytex.js 271047",
+            "/engine/busytex.wasm 32507525",
+            "/engine/texlive-basic.js 2091651",
+            "/engine/texlive-basic.data 92785062"
+          ]
+        },
+        "consoleErrors": [],
+        "pdfBytes": 13845,
+        "pdfFonts": [
+          "KMDIKK+TeXGyrePagella-Bold-Identity-H",
+          "LGAMIW+TeXGyrePagella-Regular-Identity-H",
+          "TJZWWM+TeXGyrePagella-Italic-Identity-H",
+          "RXULKN+LibertinusSerif-Regular-Identity-H"
+        ],
+        "expectedTextFound": true
+      },
+      "coldLookups": [
+        {
+          "kind": "fetch",
+          "name": "fontspec.sty",
+          "format": 26,
+          "path": "tex/latex/fontspec/fontspec.sty",
+          "bytes": 3804
+        },
+        {
+          "kind": "fetch",
+          "name": "fontspec-xetex.sty",
+          "format": 26,
+          "path": "tex/latex/fontspec/fontspec-xetex.sty",
+          "bytes": 164714
+        },
+        {
+          "kind": "fetch",
+          "name": "fontspec.cfg",
+          "format": 26,
+          "path": "tex/latex/fontspec/fontspec.cfg",
+          "bytes": 549
+        },
+        {
+          "kind": "index-miss",
+          "name": "texgyrepagella-regular.fontspec",
+          "format": 26
+        },
+        {
+          "kind": "fetch",
+          "name": "texgyrepagella-regular.otf",
+          "format": 47,
+          "path": "fonts/opentype/public/tex-gyre/texgyrepagella-regular.otf",
+          "bytes": 218100
+        },
+        {
+          "kind": "index-miss",
+          "name": "texgyrepagella-bold.fontspec",
+          "format": 26
+        },
+        {
+          "kind": "fetch",
+          "name": "texgyrepagella-bold.otf",
+          "format": 47,
+          "path": "fonts/opentype/public/tex-gyre/texgyrepagella-bold.otf",
+          "bytes": 219564
+        },
+        {
+          "kind": "index-miss",
+          "name": "texgyrepagella-italic.fontspec",
+          "format": 26
+        },
+        {
+          "kind": "fetch",
+          "name": "texgyrepagella-italic.otf",
+          "format": 47,
+          "path": "fonts/opentype/public/tex-gyre/texgyrepagella-italic.otf",
+          "bytes": 221936
+        },
+        {
+          "kind": "index-miss",
+          "name": "LibertinusSerif.fontspec",
+          "format": 26
+        },
+        {
+          "kind": "index-miss",
+          "name": "pdftexspace.afm",
+          "format": 4
+        },
+        {
+          "kind": "index-miss",
+          "name": "dummy-space.afm",
+          "format": 4
+        },
+        {
+          "kind": "fetch",
+          "name": "busytex-fontindex.txt",
+          "format": 26,
+          "path": "busytex-fontindex.txt",
+          "bytes": 374619
+        },
+        {
+          "kind": "fetch",
+          "name": "LibertinusSerif-Regular.otf",
+          "format": 47,
+          "path": "fonts/opentype/public/libertinus-fonts/LibertinusSerif-Regular.otf",
+          "bytes": 337132
+        },
+        {
+          "kind": "fetch",
+          "name": "LibertinusSerif-SemiboldItalic.otf",
+          "format": 47,
+          "path": "fonts/opentype/public/libertinus-fonts/LibertinusSerif-SemiboldItalic.otf",
+          "bytes": 343148
+        },
+        {
+          "kind": "fetch",
+          "name": "LibertinusSerif-Semibold.otf",
+          "format": 47,
+          "path": "fonts/opentype/public/libertinus-fonts/LibertinusSerif-Semibold.otf",
+          "bytes": 291640
+        },
+        {
+          "kind": "fetch",
+          "name": "LibertinusSerif-Italic.otf",
+          "format": 47,
+          "path": "fonts/opentype/public/libertinus-fonts/LibertinusSerif-Italic.otf",
+          "bytes": 332312
+        },
+        {
+          "kind": "index-miss",
+          "name": "main.aux",
+          "format": 26
+        }
+      ]
+    },
+    {
+      "project": "beamer",
+      "engine": "pdflatex",
+      "expect": "SPIKE-BEAMER-OK",
+      "cold": {
+        "ok": true,
+        "exitCode": 0,
+        "treeFetchesDuringCompile": 124,
+        "treeBytesDuringCompile": 1736362,
+        "indexAnsweredMisses": 13,
+        "failedFetches": 0,
+        "fetchesOverlapping": 0,
+        "sequential": true,
+        "localFetchMs": {
+          "sum": 312.5,
+          "max": 9.1
+        },
+        "byFormat": {
+          "3": {
+            "count": 2,
+            "bytes": 3372
+          },
+          "26": {
+            "count": 122,
+            "bytes": 1732990
+          }
+        },
+        "ms": {
+          "init": 1320.9000000003725,
+          "prefetch": 0,
+          "compile": 1108.5,
+          "total": 2429.9000000003725
+        },
+        "index": {
+          "names": 155821,
+          "indexBytes": 535151,
+          "indexMs": 86.5
+        },
+        "prefetch": null,
+        "crossOriginIsolated": false,
+        "server": {
+          "requestsTotal": 136,
+          "bytesTotal": 132071301,
+          "treeRequests": 124,
+          "treeBytes": 1736362,
+          "tree404": 0,
+          "nonTree": [
+            "/projects/beamer/files.json 12",
+            "/projects/beamer/main.tex 852",
+            "/engine/static-worker.js 8911",
+            "/engine/busytex_worker.js 3123",
+            "/engine/busytex_biber.js 3688",
+            "/engine/busytex_pipeline.js 36266",
+            "/index/texmf-index.txt.gz 535151",
+            "/engine/texlive-basic.js 2091651",
+            "/engine/busytex.js 271047",
+            "/engine/busytex.wasm 32507525",
+            "/engine/texlive-basic.js 2091651",
+            "/engine/texlive-basic.data 92785062"
+          ]
+        },
+        "consoleErrors": [],
+        "pdfBytes": 42139,
+        "pdfFonts": [
+          "BOGWOJ+CMSS12",
+          "GPGFAD+CMSS10",
+          "RLUSOW+CMSS8"
+        ],
+        "expectedTextFound": true
+      },
+      "coldWithPrefetch": {
+        "ok": true,
+        "exitCode": 0,
+        "treeFetchesDuringCompile": 0,
+        "treeBytesDuringCompile": 0,
+        "indexAnsweredMisses": 13,
+        "failedFetches": 0,
+        "fetchesOverlapping": 0,
+        "sequential": true,
+        "localFetchMs": {
+          "sum": 0,
+          "max": 0
+        },
+        "byFormat": {},
+        "ms": {
+          "init": 1221,
+          "prefetch": 36.60000000055879,
+          "compile": 750.5,
+          "total": 2008.7000000001863
+        },
+        "index": {
+          "names": 155821,
+          "indexBytes": 535151,
+          "indexMs": 75
+        },
+        "prefetch": {
+          "count": 124,
+          "bytes": 1736362,
+          "ms": 36.6,
+          "concurrency": 16,
+          "maxInFlight": 16
+        },
+        "crossOriginIsolated": false,
+        "server": {
+          "requestsTotal": 136,
+          "bytesTotal": 132071301,
+          "treeRequests": 124,
+          "treeBytes": 1736362,
+          "tree404": 0,
+          "nonTree": [
+            "/projects/beamer/files.json 12",
+            "/projects/beamer/main.tex 852",
+            "/engine/static-worker.js 8911",
+            "/engine/busytex_worker.js 3123",
+            "/engine/busytex_biber.js 3688",
+            "/engine/busytex_pipeline.js 36266",
+            "/index/texmf-index.txt.gz 535151",
+            "/engine/texlive-basic.js 2091651",
+            "/engine/busytex.js 271047",
+            "/engine/busytex.wasm 32507525",
+            "/engine/texlive-basic.js 2091651",
+            "/engine/texlive-basic.data 92785062"
+          ]
+        },
+        "consoleErrors": [],
+        "pdfBytes": 42139,
+        "pdfFonts": [
+          "BOGWOJ+CMSS12",
+          "GPGFAD+CMSS10",
+          "RLUSOW+CMSS8"
+        ],
+        "expectedTextFound": true
+      },
+      "coldLookups": [
+        {
+          "kind": "fetch",
+          "name": "beamer.cls",
+          "format": 26,
+          "path": "tex/latex/beamer/beamer.cls",
+          "bytes": 12968
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasemodes.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasemodes.sty",
+          "bytes": 7951
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasedecode.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasedecode.sty",
+          "bytes": 9397
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbaseoptions.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbaseoptions.sty",
+          "bytes": 1743
+        },
+        {
+          "kind": "index-miss",
+          "name": "geometry.cfg",
+          "format": 26
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmath.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/math/pgfmath.sty",
+          "bytes": 306
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfrcs.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/utilities/pgfrcs.sty",
+          "bytes": 325
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfutil-common.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/utilities/pgfutil-common.tex",
+          "bytes": 30029
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfutil-latex.def",
+          "format": 26,
+          "path": "tex/generic/pgf/utilities/pgfutil-latex.def",
+          "bytes": 7067
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfrcs.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/utilities/pgfrcs.code.tex",
+          "bytes": 4385
+        },
+        {
+          "kind": "fetch",
+          "name": "pgf.revision.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/pgf.revision.tex",
+          "bytes": 116
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfkeys.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/utilities/pgfkeys.sty",
+          "bytes": 274
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfkeys.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/utilities/pgfkeys.code.tex",
+          "bytes": 39784
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfkeyslibraryfiltered.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/utilities/pgfkeyslibraryfiltered.code.tex",
+          "bytes": 37436
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmath.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmath.code.tex",
+          "bytes": 949
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathutil.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathutil.code.tex",
+          "bytes": 8471
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathparser.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathparser.code.tex",
+          "bytes": 37733
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.code.tex",
+          "bytes": 9649
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.basic.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.basic.code.tex",
+          "bytes": 28178
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.trigonometric.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.trigonometric.code.tex",
+          "bytes": 92405
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.random.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.random.code.tex",
+          "bytes": 7889
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.comparison.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.comparison.code.tex",
+          "bytes": 3865
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.base.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.base.code.tex",
+          "bytes": 10165
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.round.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.round.code.tex",
+          "bytes": 3379
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.misc.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.misc.code.tex",
+          "bytes": 11024
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfunctions.integerarithmetics.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfunctions.integerarithmetics.code.tex",
+          "bytes": 3177
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathcalc.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathcalc.code.tex",
+          "bytes": 13272
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmathfloat.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfmathfloat.code.tex",
+          "bytes": 104717
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcore.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/basiclayer/pgfcore.sty",
+          "bytes": 373
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfsys.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/systemlayer/pgfsys.sty",
+          "bytes": 443
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfsys.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/systemlayer/pgfsys.code.tex",
+          "bytes": 61355
+        },
+        {
+          "kind": "fetch",
+          "name": "pgf.cfg",
+          "format": 26,
+          "path": "tex/generic/pgf/systemlayer/pgf.cfg",
+          "bytes": 926
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfsys-pdftex.def",
+          "format": 26,
+          "path": "tex/generic/pgf/systemlayer/pgfsys-pdftex.def",
+          "bytes": 12612
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfsys-common-pdf.def",
+          "format": 26,
+          "path": "tex/generic/pgf/systemlayer/pgfsys-common-pdf.def",
+          "bytes": 5542
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfsyssoftpath.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/systemlayer/pgfsyssoftpath.code.tex",
+          "bytes": 7778
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfsysprotocol.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/systemlayer/pgfsysprotocol.code.tex",
+          "bytes": 1896
+        },
+        {
+          "kind": "fetch",
+          "name": "xcolor.sty",
+          "format": 26,
+          "path": "tex/latex/xcolor/xcolor.sty",
+          "bytes": 55384
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcore.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcore.code.tex",
+          "bytes": 1016
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfint.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/math/pgfint.code.tex",
+          "bytes": 3063
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorepoints.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorepoints.code.tex",
+          "bytes": 33335
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorepathconstruct.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorepathconstruct.code.tex",
+          "bytes": 44195
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorepathusage.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorepathusage.code.tex",
+          "bytes": 21302
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorescopes.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorescopes.code.tex",
+          "bytes": 20821
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcoregraphicstate.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcoregraphicstate.code.tex",
+          "bytes": 6038
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcoretransformations.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcoretransformations.code.tex",
+          "bytes": 22012
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorequick.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorequick.code.tex",
+          "bytes": 2965
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcoreobjects.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcoreobjects.code.tex",
+          "bytes": 2544
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorepathprocessing.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorepathprocessing.code.tex",
+          "bytes": 17311
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorearrows.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorearrows.code.tex",
+          "bytes": 43906
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcoreshade.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcoreshade.code.tex",
+          "bytes": 35251
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcoreimage.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcoreimage.code.tex",
+          "bytes": 6911
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcoreexternal.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcoreexternal.code.tex",
+          "bytes": 19324
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorelayers.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorelayers.code.tex",
+          "bytes": 4883
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcoretransparency.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcoretransparency.code.tex",
+          "bytes": 8893
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorepatterns.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorepatterns.code.tex",
+          "bytes": 9691
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcorerdf.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/basiclayer/pgfcorerdf.code.tex",
+          "bytes": 5196
+        },
+        {
+          "kind": "fetch",
+          "name": "xxcolor.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/utilities/xxcolor.sty",
+          "bytes": 2232
+        },
+        {
+          "kind": "index-miss",
+          "name": "gettitlestring.cfg",
+          "format": 26
+        },
+        {
+          "kind": "index-miss",
+          "name": "pd1enc.dfu",
+          "format": 26
+        },
+        {
+          "kind": "index-miss",
+          "name": "puenc.dfu",
+          "format": 26
+        },
+        {
+          "kind": "index-miss",
+          "name": "hyperref.cfg",
+          "format": 26
+        },
+        {
+          "kind": "index-miss",
+          "name": "rerunfilecheck.cfg",
+          "format": 26
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbaserequires.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbaserequires.sty",
+          "bytes": 1583
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasecompatibility.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasecompatibility.sty",
+          "bytes": 27675
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasefont.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasefont.sty",
+          "bytes": 13683
+        },
+        {
+          "kind": "fetch",
+          "name": "sansmathaccent.sty",
+          "format": 26,
+          "path": "tex/latex/sansmathaccent/sansmathaccent.sty",
+          "bytes": 4282
+        },
+        {
+          "kind": "fetch",
+          "name": "scrlfile.sty",
+          "format": 26,
+          "path": "tex/latex/koma-script/scrlfile.sty",
+          "bytes": 3330
+        },
+        {
+          "kind": "fetch",
+          "name": "scrlfile-hook.sty",
+          "format": 26,
+          "path": "tex/latex/koma-script/scrlfile-hook.sty",
+          "bytes": 11187
+        },
+        {
+          "kind": "fetch",
+          "name": "scrlogo.sty",
+          "format": 26,
+          "path": "tex/latex/koma-script/scrlogo.sty",
+          "bytes": 2164
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasetranslator.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasetranslator.sty",
+          "bytes": 627
+        },
+        {
+          "kind": "fetch",
+          "name": "translator.sty",
+          "format": 26,
+          "path": "tex/latex/translator/translator.sty",
+          "bytes": 8765
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasemisc.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasemisc.sty",
+          "bytes": 8303
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasetwoscreens.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasetwoscreens.sty",
+          "bytes": 1847
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbaseoverlay.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbaseoverlay.sty",
+          "bytes": 28757
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasetitle.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasetitle.sty",
+          "bytes": 5334
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasesection.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasesection.sty",
+          "bytes": 13841
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbaseframe.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbaseframe.sty",
+          "bytes": 25312
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbaseverbatim.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbaseverbatim.sty",
+          "bytes": 4016
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbaseframesize.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbaseframesize.sty",
+          "bytes": 9013
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbaseframecomponents.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbaseframecomponents.sty",
+          "bytes": 12830
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasecolor.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasecolor.sty",
+          "bytes": 13233
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasenotes.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasenotes.sty",
+          "bytes": 5751
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasetoc.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasetoc.sty",
+          "bytes": 7794
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasetemplates.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasetemplates.sty",
+          "bytes": 5743
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbaseauxtemplates.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbaseauxtemplates.sty",
+          "bytes": 24827
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbaseboxes.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbaseboxes.sty",
+          "bytes": 8736
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbaselocalstructure.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbaselocalstructure.sty",
+          "bytes": 18143
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasenavigation.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasenavigation.sty",
+          "bytes": 21614
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasenavigationsymbols",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasenavigationsymbols.tex",
+          "bytes": 8135
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasenavigationsymbols.tex",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasenavigationsymbols.tex",
+          "bytes": 8135
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasetheorems.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasetheorems.sty",
+          "bytes": 4539
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerbasethemes.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerbasethemes.sty",
+          "bytes": 1130
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerthemedefault.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerthemedefault.sty",
+          "bytes": 345
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerfontthemedefault.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerfontthemedefault.sty",
+          "bytes": 4226
+        },
+        {
+          "kind": "fetch",
+          "name": "beamercolorthemedefault.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamercolorthemedefault.sty",
+          "bytes": 7201
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerinnerthemedefault.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerinnerthemedefault.sty",
+          "bytes": 13779
+        },
+        {
+          "kind": "fetch",
+          "name": "beamericonbook.pdf",
+          "format": 26,
+          "path": "tex/latex/beamer/beamericonbook.pdf",
+          "bytes": 2667
+        },
+        {
+          "kind": "fetch",
+          "name": "beamericonbook.20.pdf",
+          "format": 26,
+          "path": "tex/latex/beamer/beamericonbook.20.pdf",
+          "bytes": 2734
+        },
+        {
+          "kind": "fetch",
+          "name": "beamericonarticle.pdf",
+          "format": 26,
+          "path": "tex/latex/beamer/beamericonarticle.pdf",
+          "bytes": 2936
+        },
+        {
+          "kind": "fetch",
+          "name": "beamericonarticle.20.pdf",
+          "format": 26,
+          "path": "tex/latex/beamer/beamericonarticle.20.pdf",
+          "bytes": 2958
+        },
+        {
+          "kind": "fetch",
+          "name": "beamericononline.pdf",
+          "format": 26,
+          "path": "tex/latex/beamer/beamericononline.pdf",
+          "bytes": 24611
+        },
+        {
+          "kind": "fetch",
+          "name": "beamericononline.20.pdf",
+          "format": 26,
+          "path": "tex/latex/beamer/beamericononline.20.pdf",
+          "bytes": 24451
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerouterthemedefault.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerouterthemedefault.sty",
+          "bytes": 6863
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerthemeMadrid.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerthemeMadrid.sty",
+          "bytes": 695
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerinnerthemerounded.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerinnerthemerounded.sty",
+          "bytes": 1002
+        },
+        {
+          "kind": "fetch",
+          "name": "beamercolorthemewhale.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamercolorthemewhale.sty",
+          "bytes": 1003
+        },
+        {
+          "kind": "fetch",
+          "name": "beamercolorthemeorchid.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamercolorthemeorchid.sty",
+          "bytes": 825
+        },
+        {
+          "kind": "fetch",
+          "name": "beamerouterthemeinfolines.sty",
+          "format": 26,
+          "path": "tex/latex/beamer/beamerouterthemeinfolines.sty",
+          "bytes": 2362
+        },
+        {
+          "kind": "fetch",
+          "name": "tikz.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/frontendlayer/tikz.sty",
+          "bytes": 339
+        },
+        {
+          "kind": "fetch",
+          "name": "pgf.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/basiclayer/pgf.sty",
+          "bytes": 1090
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmoduleshapes.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/modules/pgfmoduleshapes.code.tex",
+          "bytes": 44792
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmoduleplot.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/modules/pgfmoduleplot.code.tex",
+          "bytes": 16218
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcomp-version-0-65.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/compatibility/pgfcomp-version-0-65.sty",
+          "bytes": 21013
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfcomp-version-1-18.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/compatibility/pgfcomp-version-1-18.sty",
+          "bytes": 989
+        },
+        {
+          "kind": "fetch",
+          "name": "pgffor.sty",
+          "format": 26,
+          "path": "tex/latex/pgf/utilities/pgffor.sty",
+          "bytes": 348
+        },
+        {
+          "kind": "fetch",
+          "name": "pgffor.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/utilities/pgffor.code.tex",
+          "bytes": 24033
+        },
+        {
+          "kind": "fetch",
+          "name": "tikz.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/frontendlayer/tikz/tikz.code.tex",
+          "bytes": 186859
+        },
+        {
+          "kind": "fetch",
+          "name": "pgflibraryplothandlers.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/libraries/pgflibraryplothandlers.code.tex",
+          "bytes": 32995
+        },
+        {
+          "kind": "fetch",
+          "name": "pgfmodulematrix.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/modules/pgfmodulematrix.code.tex",
+          "bytes": 21211
+        },
+        {
+          "kind": "fetch",
+          "name": "tikzlibrarytopaths.code.tex",
+          "format": 26,
+          "path": "tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrarytopaths.code.tex",
+          "bytes": 11518
+        },
+        {
+          "kind": "fetch",
+          "name": "booktabs.sty",
+          "format": 26,
+          "path": "tex/latex/booktabs/booktabs.sty",
+          "bytes": 6078
+        },
+        {
+          "kind": "index-miss",
+          "name": "main.aux",
+          "format": 26
+        },
+        {
+          "kind": "index-miss",
+          "name": "epstopdf.cfg",
+          "format": 26
+        },
+        {
+          "kind": "index-miss",
+          "name": "main.out",
+          "format": 26
+        },
+        {
+          "kind": "fetch",
+          "name": "translator-basic-dictionary-English.dict",
+          "format": 26,
+          "path": "tex/latex/translator/translator-basic-dictionary-English.dict",
+          "bytes": 3535
+        },
+        {
+          "kind": "fetch",
+          "name": "translator-bibliography-dictionary-English.dict",
+          "format": 26,
+          "path": "tex/latex/translator/translator-bibliography-dictionary-English.dict",
+          "bytes": 903
+        },
+        {
+          "kind": "fetch",
+          "name": "translator-environment-dictionary-English.dict",
+          "format": 26,
+          "path": "tex/latex/translator/translator-environment-dictionary-English.dict",
+          "bytes": 433
+        },
+        {
+          "kind": "fetch",
+          "name": "translator-months-dictionary-English.dict",
+          "format": 26,
+          "path": "tex/latex/translator/translator-months-dictionary-English.dict",
+          "bytes": 1337
+        },
+        {
+          "kind": "fetch",
+          "name": "translator-numbers-dictionary-English.dict",
+          "format": 26,
+          "path": "tex/latex/translator/translator-numbers-dictionary-English.dict",
+          "bytes": 1638
+        },
+        {
+          "kind": "fetch",
+          "name": "translator-theorem-dictionary-English.dict",
+          "format": 26,
+          "path": "tex/latex/translator/translator-theorem-dictionary-English.dict",
+          "bytes": 3523
+        },
+        {
+          "kind": "index-miss",
+          "name": "main.nav",
+          "format": 26
+        },
+        {
+          "kind": "index-miss",
+          "name": "cmss12.vf",
+          "format": 33
+        },
+        {
+          "kind": "index-miss",
+          "name": "cmss10.vf",
+          "format": 33
+        },
+        {
+          "kind": "index-miss",
+          "name": "cmss8.vf",
+          "format": 33
+        },
+        {
+          "kind": "fetch",
+          "name": "ot1mathkerncmss.fd",
+          "format": 26,
+          "path": "tex/latex/sansmathaccent/ot1mathkerncmss.fd",
+          "bytes": 1299
+        },
+        {
+          "kind": "fetch",
+          "name": "mathkerncmssi10",
+          "format": 3,
+          "path": "fonts/tfm/public/sansmathaccent/mathkerncmssi10.tfm",
+          "bytes": 1696
+        },
+        {
+          "kind": "fetch",
+          "name": "mathkerncmssi8",
+          "format": 3,
+          "path": "fonts/tfm/public/sansmathaccent/mathkerncmssi8.tfm",
+          "bytes": 1676
+        }
+      ]
+    }
+  ]
+}

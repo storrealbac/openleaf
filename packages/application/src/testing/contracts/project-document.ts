@@ -178,6 +178,24 @@ export function projectDocumentContract(
       expect(touched(events)).toEqual({ paths: [], settings: true });
     });
 
+    it('reports a folder rename touching several files as exactly one change event', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      doc.createText('sec/a.tex', 'a');
+      doc.createText('sec/b.tex', 'b');
+      doc.setBinary('sec/deep/fig.png', HASH_A, 1);
+      const events = record(doc);
+      doc.rename('sec', 'part');
+      expect(events).toHaveLength(1);
+      expect([...(events[0]?.paths ?? [])].sort()).toEqual([
+        'part/a.tex',
+        'part/b.tex',
+        'part/deep/fig.png',
+        'sec/a.tex',
+        'sec/b.tex',
+        'sec/deep/fig.png',
+      ]);
+    });
+
     it('stops calling a listener once it unsubscribes', async () => {
       const doc = (await factory()).create(SETTINGS);
       const events: ChangeEvent[] = [];

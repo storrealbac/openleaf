@@ -1,0 +1,37 @@
+% main.tex
+% A short LuaLaTeX document for the OpenLeaf template corpus, written for the
+% test: fontspec loading the Libertinus fonts that ship with TeX Live by
+% family name (through luaotfload's font name database). See LICENSE.md.
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{fontspec}
+\setmainfont{Libertinus Serif}
+\setsansfont{Libertinus Sans}
+\setmonofont{Libertinus Mono}
+
+\title{Lua Corpus Sample}
+\author{Test Author}
+\date{2025}
+
+\begin{document}
+
+\maketitle
+
+\section{Serif}
+
+This paragraph is set in Libertinus Serif, loaded by its family name. It
+has \textit{italic}, \textbf{bold} and \textbf{\textit{bold italic}} words
+so that four faces of the family are used.
+
+\section{Sans and Mono}
+
+{\sffamily This sentence is set in Libertinus Sans.}
+{\ttfamily This one is set in Libertinus Mono.}
+
+\section{Unicode}
+
+LuaTeX reads UTF-8 input directly: café, naïve, Zürich, Ærøskøbing,
+Łódź, São Paulo.
+
+\end{document}

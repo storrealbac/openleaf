@@ -1,0 +1,651 @@
+import type { DocEntry, ProjectSession } from '@core/application';
+import { decodeUtf8Strict, isTextPath, normalizePath } from '@core/domain';
+import { useAppT } from '../../i18n';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Input,
+  Label,
+  cn,
+} from '@lib/ui';
+import {
+  ChevronRight,
+  Download,
+  FilePlus,
+  FileText,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  ImageIcon,
+  File as FileIcon,
+  MoreHorizontal,
+  Pencil,
+  Star,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode, type RefObject, useEffect } from 'react';
+import { toast } from 'sonner';
+import { useWorkspaceStore } from '../../state/workspace';
+import { buildTree, joinPath, parentOf, pathsUnder, type TreeNode } from './tree';
+
+export interface FileTreeProps {
+  session: ProjectSession;
+  files: ReadonlyMap<string, DocEntry>;
+  mainFile: string;
+  /** Open a file in the editor pane (and focus its editor when `focus`). */
+  onOpen(path: string, focus: boolean): void;
+  /** Called before the document renames, so open editors follow. */
+  onBeforeRename(from: string, to: string): void;
+  /** Filled with the tree's commands, for the command palette. */
+  commandsRef?: RefObject<TreeCommands | null>;
+}
+
+export interface TreeCommands {
+  upload(): void;
+  newFile(): void;
+}
+
+type DialogState =
+  | { kind: 'new-file'; folder: string }
+  | { kind: 'new-folder'; folder: string }
+  | { kind: 'rename'; path: string; isFolder: boolean }
+  | { kind: 'delete'; path: string; isFolder: boolean }
+  | null;
+
+const IMAGE = /\.(png|jpe?g|gif|svg|webp|bmp|pdf|eps)$/i;
+
+/** Uploads files into a folder: text files that are valid UTF-8 as text, others as binaries. */
+export async function addFiles(session: ProjectSession, folder: string, list: readonly File[]): Promise<number> {
+  let added = 0;
+  for (const file of list) {
+    const path = normalizePath(joinPath(folder, file.name));
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const text = isTextPath(path) ? decodeUtf8Strict(bytes) : null;
+    if (text !== null) session.document.createText(path, text);
+    else await session.addBinary(path, bytes);
+    added++;
+  }
+  return added;
+}
+
+/** The project's files: open, create, rename, delete, upload. */
+export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, commandsRef }: FileTreeProps) {
+  const t = useAppT('files');
+  const emptyFolders = useWorkspaceStore((s) => s.emptyFolders);
+  const addEmptyFolder = useWorkspaceStore((s) => s.addEmptyFolder);
+  const dropEmptyFolders = useWorkspaceStore((s) => s.dropEmptyFoldersWithin);
+  const tree = useMemo(() => buildTree(files, emptyFolders), [files, emptyFolders]);
+  const [dialog, setDialog] = useState<DialogState>(null);
+  const [replace, setReplace] = useState<{ folder: string; files: File[]; conflicts: string[] } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const uploadInput = useRef<HTMLInputElement>(null);
+  const uploadFolder = useRef('');
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  const startUpload = (folder: string) => {
+    uploadFolder.current = folder;
+    uploadInput.current?.click();
+  };
+  useEffect(() => {
+    if (!commandsRef) return;
+    commandsRef.current = {
+      upload() {
+        uploadFolder.current = '';
+        uploadInput.current?.click();
+      },
+      newFile: () => setDialog({ kind: 'new-file', folder: '' }),
+    };
+    return () => {
+      commandsRef.current = null;
+    };
+  }, [commandsRef]);
+
+  const upload = async (folder: string, list: File[], confirmed = false) => {
+    if (list.length === 0) return;
+    const conflicts = list.map((f) => joinPath(folder, f.name)).filter((p) => files.has(p));
+    if (!confirmed && conflicts.length > 0) {
+      setReplace({ folder, files: list, conflicts });
+      return;
+    }
+    const pending = toast.loading(t('upload.inProgress', { count: list.length }));
+    try {
+      const added = await addFiles(session, folder, list);
+      dropEmptyFolders(list.map((f) => joinPath(folder, f.name)));
+      toast.success(t('upload.done', { count: added }), { id: pending });
+      const first = list[0];
+      if (list.length === 1 && first) onOpen(joinPath(folder, first.name), false);
+    } catch {
+      toast.error(t('upload.failed', { name: list.map((f) => f.name).join(', ') }), { id: pending });
+    }
+  };
+
+  const onDrop = (event: DragEvent) => {
+    event.preventDefault();
+    setDragging(false);
+    void upload('', [...event.dataTransfer.files]);
+  };
+
+  const createFile = (path: string) => {
+    session.document.createText(path, '');
+    dropEmptyFolders([path]);
+    setDialog(null);
+    onOpen(path, true);
+  };
+
+  const rename = (from: string, to: string) => {
+    onBeforeRename(from, to);
+    if (pathsUnder(files, from).length > 0) session.document.rename(from, to);
+    useWorkspaceStore.getState().renamed(from, to);
+    if (mainFile === from || mainFile.startsWith(`${from}/`)) session.document.setSettings({ mainFile: to + mainFile.slice(from.length) });
+    setDialog(null);
+  };
+
+  const remove = (path: string) => {
+    session.document.remove(path);
+    dropEmptyFolders([path]);
+    setDialog(null);
+    heading.current?.focus();
+  };
+
+  return (
+    <section
+      aria-labelledby="file-tree-heading"
+      className={cn('relative flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground', dragging && 'ring-2 ring-ring/60 ring-inset')}
+      onDragEnter={(e) => {
+        if (e.dataTransfer.types.includes('Files')) setDragging(true);
+      }}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDragging(false);
+      }}
+      onDrop={onDrop}
+    >
+      <div className="flex h-9 shrink-0 items-center gap-0.5 border-b ps-3 pe-1">
+        <h2 id="file-tree-heading" ref={heading} tabIndex={-1} className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground outline-none">
+          {t('editor:panes.files')}
+        </h2>
+        <Button variant="ghost" size="icon-sm" aria-label={t('actions.newFile')} title={t('actions.newFile')} onClick={() => setDialog({ kind: 'new-file', folder: '' })}>
+          <FilePlus aria-hidden />
+        </Button>
+        <Button variant="ghost" size="icon-sm" aria-label={t('actions.newFolder')} title={t('actions.newFolder')} onClick={() => setDialog({ kind: 'new-folder', folder: '' })}>
+          <FolderPlus aria-hidden />
+        </Button>
+        <Button variant="ghost" size="icon-sm" aria-label={t('actions.upload')} title={t('actions.upload')} onClick={() => startUpload('')}>
+          <Upload aria-hidden />
+        </Button>
+        <input
+          ref={uploadInput}
+          type="file"
+          multiple
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          data-testid="upload-files-input"
+          onChange={(e) => {
+            const list = [...(e.target.files ?? [])];
+            e.target.value = '';
+            void upload(uploadFolder.current, list);
+          }}
+        />
+      </div>
+      <nav aria-label={t('tree.label')} className="min-h-0 flex-1 overflow-auto py-1">
+        {tree.length === 0 ? (
+          <div className="flex flex-col items-start gap-2 px-3 py-4 text-sm text-muted-foreground">
+            <p>{t('tree.empty')}</p>
+            <Button variant="outline" size="sm" onClick={() => setDialog({ kind: 'new-file', folder: '' })}>
+              <FilePlus aria-hidden />
+              {t('actions.newFile')}
+            </Button>
+          </div>
+        ) : (
+          <TreeLevel
+            nodes={tree}
+            depth={0}
+            mainFile={mainFile}
+            onOpen={onOpen}
+            onAction={(action) => {
+              if (action.kind === 'upload') startUpload(action.folder);
+              else if (action.kind === 'main') session.document.setSettings({ mainFile: action.path });
+              else if (action.kind === 'download') download(session, action.path);
+              else setDialog(action);
+            }}
+          />
+        )}
+      </nav>
+      {dragging ? (
+        <div aria-hidden className="pointer-events-none absolute inset-x-2 bottom-2 rounded-md border border-dashed bg-background/95 px-3 py-2 text-center text-xs">
+          {t('upload.dropTarget')}
+        </div>
+      ) : null}
+
+      <PathDialog
+        state={dialog}
+        files={files}
+        emptyFolders={emptyFolders}
+        onClose={() => setDialog(null)}
+        onNewFile={createFile}
+        onNewFolder={(path) => {
+          addEmptyFolder(path);
+          setDialog(null);
+        }}
+        onRename={rename}
+      />
+      <AlertDialog open={dialog?.kind === 'delete'} onOpenChange={(open) => (open ? null : setDialog(null))}>
+        {dialog?.kind === 'delete' ? (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('delete.title', { path: dialog.path })}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {dialog.isFolder ? t('delete.folderBody', { count: pathsUnder(files, dialog.path).length }) : t('delete.fileBody')}
+              </AlertDialogDescription>
+              {dialog.path === mainFile || mainFile.startsWith(`${dialog.path}/`) ? (
+                <p className="text-sm font-medium text-destructive">{t('delete.mainFileWarning')}</p>
+              ) : null}
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t('common:actions.cancel')}</AlertDialogCancel>
+              <AlertDialogAction onClick={() => remove(dialog.path)}>
+                {t('delete.confirm')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        ) : null}
+      </AlertDialog>
+      <AlertDialog open={replace !== null} onOpenChange={(open) => (open ? null : setReplace(null))}>
+        {replace ? (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('upload.replaceTitle', { path: replace.conflicts.join(', ') })}</AlertDialogTitle>
+              <AlertDialogDescription>{t('upload.replaceBody')}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t('common:actions.cancel')}</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  const pending = replace;
+                  setReplace(null);
+                  void upload(pending.folder, pending.files, true);
+                }}
+              >
+                {t('upload.replaceConfirm')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        ) : null}
+      </AlertDialog>
+    </section>
+  );
+}
+
+function download(session: ProjectSession, path: string) {
+  const bytes = session.readBinary(path);
+  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = path.split('/').pop() ?? path;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+type TreeAction =
+  | Exclude<DialogState, null>
+  | { kind: 'upload'; folder: string }
+  | { kind: 'main'; path: string }
+  | { kind: 'download'; path: string };
+
+function TreeLevel({
+  nodes,
+  depth,
+  mainFile,
+  onOpen,
+  onAction,
+}: {
+  nodes: readonly TreeNode[];
+  depth: number;
+  mainFile: string;
+  onOpen(path: string, focus: boolean): void;
+  onAction(action: TreeAction): void;
+}) {
+  return (
+    <ul className="flex flex-col">
+      {nodes.map((node) => (
+        <li key={node.path}>
+          {node.kind === 'folder' ? (
+            <FolderRow node={node} depth={depth} mainFile={mainFile} onOpen={onOpen} onAction={onAction} />
+          ) : (
+            <FileRow path={node.path} name={node.name} entry={node.entry} depth={depth} isMain={node.path === mainFile} onOpen={onOpen} onAction={onAction} />
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const rowClass =
+  'group/row flex h-7 items-center gap-1 rounded-md pe-0.5 text-sm hover:bg-sidebar-accent has-[button[aria-current=true]]:bg-sidebar-accent has-[button[aria-current=true]]:font-medium';
+
+function FolderRow({
+  node,
+  depth,
+  mainFile,
+  onOpen,
+  onAction,
+}: {
+  node: Extract<TreeNode, { kind: 'folder' }>;
+  depth: number;
+  mainFile: string;
+  onOpen(path: string, focus: boolean): void;
+  onAction(action: TreeAction): void;
+}) {
+  const t = useAppT('files');
+  const collapsed = useWorkspaceStore((s) => s.collapsed.includes(node.path));
+  const toggle = useWorkspaceStore((s) => s.toggleFolder);
+  return (
+    <>
+      <div className={cn(rowClass, 'mx-1')} style={{ paddingInlineStart: `${depth * 12}px` }}>
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          aria-label={t('tree.folder', { path: node.path })}
+          className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md ps-1.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          onClick={() => toggle(node.path)}
+        >
+          <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', !collapsed && 'rotate-90')} aria-hidden />
+          {collapsed ? <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : <FolderOpen className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+          <span className="truncate">{node.name}</span>
+        </button>
+        <RowMenu
+          label={t('actions.menu', { path: node.path })}
+          items={[
+            { key: 'new-file', icon: <FilePlus aria-hidden />, label: t('actions.newFile'), run: () => onAction({ kind: 'new-file', folder: node.path }) },
+            { key: 'new-folder', icon: <FolderPlus aria-hidden />, label: t('actions.newFolder'), run: () => onAction({ kind: 'new-folder', folder: node.path }) },
+            { key: 'upload', icon: <Upload aria-hidden />, label: t('actions.upload'), run: () => onAction({ kind: 'upload', folder: node.path }) },
+            'separator',
+            { key: 'rename', icon: <Pencil aria-hidden />, label: t('actions.rename'), run: () => onAction({ kind: 'rename', path: node.path, isFolder: true }) },
+            { key: 'delete', icon: <Trash2 aria-hidden />, label: t('actions.delete'), destructive: true, run: () => onAction({ kind: 'delete', path: node.path, isFolder: true }) },
+          ]}
+        />
+      </div>
+      {collapsed ? null : node.children.length === 0 ? (
+        <p className="mx-1 py-1 text-xs text-muted-foreground italic" style={{ paddingInlineStart: `${(depth + 1) * 12 + 26}px` }}>
+          {t('tree.emptyFolder')}
+        </p>
+      ) : (
+        <TreeLevel nodes={node.children} depth={depth + 1} mainFile={mainFile} onOpen={onOpen} onAction={onAction} />
+      )}
+    </>
+  );
+}
+
+function FileRow({
+  path,
+  name,
+  entry,
+  depth,
+  isMain,
+  onOpen,
+  onAction,
+}: {
+  path: string;
+  name: string;
+  entry: DocEntry;
+  depth: number;
+  isMain: boolean;
+  onOpen(path: string, focus: boolean): void;
+  onAction(action: TreeAction): void;
+}) {
+  const t = useAppT('files');
+  const active = useWorkspaceStore((s) => s.active === path);
+  const Icon = entry.kind === 'text' ? FileText : IMAGE.test(path) ? ImageIcon : FileIcon;
+  return (
+    <div className={cn(rowClass, 'mx-1')} style={{ paddingInlineStart: `${depth * 12}px` }}>
+      <button
+        type="button"
+        aria-current={active}
+        title={path}
+        className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md ps-[26px] text-start outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        onClick={() => onOpen(path, true)}
+      >
+        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="truncate">{name}</span>
+        {isMain ? (
+          <span className="ms-auto flex shrink-0 items-center pe-1 text-muted-foreground" title={t('tree.mainFileBadge')}>
+            <Star className="size-3 fill-current" aria-hidden />
+            <span className="sr-only">{t('tree.mainFileBadge')}</span>
+          </span>
+        ) : null}
+      </button>
+      <RowMenu
+        label={t('actions.menu', { path })}
+        items={[
+          ...(entry.kind === 'text' && /\.tex$/i.test(path) && !isMain
+            ? [{ key: 'main', icon: <Star aria-hidden />, label: t('actions.setMainFile'), run: () => onAction({ kind: 'main', path }) }]
+            : []),
+          ...(entry.kind === 'binary' ? [{ key: 'download', icon: <Download aria-hidden />, label: t('actions.download'), run: () => onAction({ kind: 'download', path }) }] : []),
+          { key: 'rename', icon: <Pencil aria-hidden />, label: t('actions.rename'), run: () => onAction({ kind: 'rename', path, isFolder: false }) },
+          { key: 'delete', icon: <Trash2 aria-hidden />, label: t('actions.delete'), destructive: true, run: () => onAction({ kind: 'delete', path, isFolder: false }) },
+        ]}
+      />
+    </div>
+  );
+}
+
+type MenuItem = { key: string; icon: ReactNode; label: string; run(): void; destructive?: boolean } | 'separator';
+
+function RowMenu({ label, items }: { label: string; items: readonly MenuItem[] }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={label}
+            title={label}
+            className="opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+          />
+        }
+      >
+        <MoreHorizontal aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-44">
+        {items.map((item, i) =>
+          item === 'separator' ? (
+            <DropdownMenuSeparator key={`sep-${i}`} />
+          ) : (
+            <DropdownMenuItem key={item.key} variant={item.destructive ? 'destructive' : 'default'} onClick={item.run}>
+              {item.icon}
+              {item.label}
+            </DropdownMenuItem>
+          ),
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function PathDialog({
+  state,
+  files,
+  emptyFolders,
+  onClose,
+  onNewFile,
+  onNewFolder,
+  onRename,
+}: {
+  state: DialogState;
+  files: ReadonlyMap<string, DocEntry>;
+  emptyFolders: readonly string[];
+  onClose(): void;
+  onNewFile(path: string): void;
+  onNewFolder(path: string): void;
+  onRename(from: string, to: string): void;
+}) {
+  const t = useAppT('files');
+  const open = state !== null && state.kind !== 'delete';
+  const exists = (path: string) =>
+    files.has(path) || pathsUnder(files, path).length > 0 || emptyFolders.includes(path);
+  let title = '';
+  let label = '';
+  let submit = '';
+  let initial = '';
+  let placeholder: string | undefined;
+  if (state?.kind === 'new-file') {
+    title = t('newFile.title');
+    label = t('newFile.nameLabel');
+    submit = t('newFile.submit');
+    initial = state.folder ? `${state.folder}/` : '';
+    placeholder = t('newFile.namePlaceholder');
+  } else if (state?.kind === 'new-folder') {
+    title = t('newFolder.title');
+    label = t('newFolder.nameLabel');
+    submit = t('newFolder.submit');
+    initial = state.folder ? `${state.folder}/` : '';
+  } else if (state?.kind === 'rename') {
+    title = t('rename.title', { path: state.path });
+    label = t('rename.nameLabel');
+    submit = t('rename.submit');
+    initial = state.path;
+  }
+  return (
+    <Dialog open={open} onOpenChange={(o) => (o ? null : onClose())}>
+      <DialogContent closeLabel={t('common:actions.close')}>
+        <DialogHeader>
+          <DialogTitle className="break-all">{title}</DialogTitle>
+        </DialogHeader>
+        {open && state ? (
+          <PathForm
+            key={`${state.kind}-${'path' in state ? state.path : state.folder}`}
+            label={label}
+            initial={initial}
+            placeholder={placeholder}
+            submit={submit}
+            onCancel={onClose}
+            validate={(path) => {
+              if (state.kind === 'rename' && path === state.path) return null;
+              return exists(path) ? t('validation.exists', { path }) : null;
+            }}
+            onSubmit={(path) => {
+              if (state.kind === 'new-file') onNewFile(path);
+              else if (state.kind === 'new-folder') onNewFolder(path);
+              else if (state.kind === 'rename') {
+                if (path === state.path) onClose();
+                else onRename(state.path, path);
+              }
+            }}
+            selectBaseName={state.kind === 'rename' ? parentOf(state.path).length : null}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PathForm({
+  label,
+  initial,
+  placeholder,
+  submit,
+  validate,
+  onSubmit,
+  onCancel,
+  selectBaseName,
+}: {
+  label: string;
+  initial: string;
+  placeholder?: string | undefined;
+  submit: string;
+  validate(path: string): string | null;
+  onSubmit(path: string): void;
+  onCancel(): void;
+  /** Select the name after this many characters of folder prefix (null: caret at the end). */
+  selectBaseName: number | null;
+}) {
+  const t = useAppT('files');
+  const id = useId();
+  const [value, setValue] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const submitForm = (e: FormEvent) => {
+    e.preventDefault();
+    if (!value.trim()) {
+      setError(t('validation.empty'));
+      return;
+    }
+    let path: string;
+    try {
+      path = normalizePath(value.trim());
+    } catch {
+      setError(t('validation.invalid'));
+      return;
+    }
+    const problem = validate(path);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    onSubmit(path);
+  };
+  return (
+    <form onSubmit={submitForm} className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={id}>{label}</Label>
+        <Input
+          id={id}
+          value={value}
+          placeholder={placeholder}
+          autoFocus
+          spellCheck={false}
+          autoComplete="off"
+          className="font-mono"
+          onFocus={(e) => {
+            const input = e.currentTarget;
+            if (selectBaseName === null) {
+              input.setSelectionRange(input.value.length, input.value.length);
+              return;
+            }
+            const start = selectBaseName > 0 ? selectBaseName + 1 : 0;
+            const dot = input.value.lastIndexOf('.');
+            input.setSelectionRange(start, dot > start ? dot : input.value.length);
+          }}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setError(null);
+          }}
+          aria-invalid={error !== null}
+          aria-describedby={error ? `${id}-error` : undefined}
+        />
+        {error ? (
+          <p id={`${id}-error`} className="text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          {t('common:actions.cancel')}
+        </Button>
+        <Button type="submit">{submit}</Button>
+      </DialogFooter>
+    </form>
+  );
+}

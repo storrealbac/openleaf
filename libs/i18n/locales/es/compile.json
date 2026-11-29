@@ -17,7 +17,11 @@
     "noMainFile": "No hay archivo principal: ningún archivo .tex contiene \\documentclass.",
     "networkError": "No se pudo descargar un archivo de TeX Live. Revisa tu conexión y vuelve a intentarlo.",
     "retry": "Reintentar",
-    "stalePdf": "Se muestra el último PDF que compiló correctamente."
+    "stalePdf": "Se muestra el último PDF que compiló correctamente.",
+    "downloads_one": "{{count, number}} archivo de TeX Live descargado",
+    "downloads_many": "{{count, number}} de archivos de TeX Live descargados",
+    "downloads_other": "{{count, number}} archivos de TeX Live descargados",
+    "downloadsNone": "Todos los archivos de TeX Live salieron de la caché del navegador"
   },
   "log": {
     "title": "Registro",
@@ -51,5 +55,10 @@
     "error": "Error",
     "warning": "Advertencia",
     "info": "Información"
+  },
+  "pill": {
+    "loadingEngine": "Descargando el motor",
+    "latexError": "Error de LaTeX",
+    "networkError": "Descarga fallida"
   }
 }

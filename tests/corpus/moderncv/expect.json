@@ -1,0 +1,6 @@
+{
+  "engine": "pdflatex",
+  "mainFile": "template.tex",
+  "minPages": 1,
+  "mustContain": ["Lindqvist", "Education", "Corpus Institute"]
+}

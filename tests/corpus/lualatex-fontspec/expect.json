@@ -1,0 +1,6 @@
+{
+  "engine": "lualatex",
+  "mainFile": "main.tex",
+  "minPages": 1,
+  "mustContain": ["Lua Corpus Sample", "Zürich"]
+}

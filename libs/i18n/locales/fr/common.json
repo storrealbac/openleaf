@@ -1,9 +1,5 @@
 {
   "appName": "OpenLeaf",
-  "placeholder": {
-    "title": "Un éditeur LaTeX qui fonctionne dans votre navigateur",
-    "action": "Commencer"
-  },
   "actions": {
     "cancel": "Annuler",
     "close": "Fermer",
@@ -23,7 +19,10 @@
   "status": {
     "loading": "Chargement…",
     "saving": "Enregistrement…",
-    "saved": "Enregistré dans ce navigateur"
+    "saved": "Enregistré dans ce navigateur",
+    "unsaved": "Modifications non enregistrées",
+    "saveFailed": "Non enregistré",
+    "saveFailedDetail": "Le navigateur a refusé d’enregistrer le projet ({{message}}). Vos modifications restent sur cette page et l’enregistrement sera retenté à la prochaine modification."
   },
   "language": {
     "label": "Langue"
@@ -62,5 +61,9 @@
   },
   "footer": {
     "license": "Logiciel libre sous licence AGPL-3.0"
+  },
+  "placeholder": {
+    "title": "Un éditeur LaTeX qui fonctionne dans votre navigateur",
+    "action": "Commencer"
   }
 }

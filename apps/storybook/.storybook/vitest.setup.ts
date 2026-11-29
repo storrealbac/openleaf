@@ -6,6 +6,7 @@ import { page } from 'vitest/browser';
 declare module 'vitest' {
   export interface ProvidedContext {
     theme: 'light' | 'dark';
+    locale: 'en' | 'es' | 'de' | 'fr';
     compareScreenshots: boolean;
   }
 }
@@ -22,6 +23,7 @@ afterEach(async ({ task }) => {
   if (!inject('compareScreenshots')) return;
   if (task.result?.state === 'fail') return;
   await document.fonts.ready;
-  const name = `${task.name}-${inject('theme')}`.replace(/[^A-Za-z0-9_-]+/g, '-');
+  const locale = inject('locale');
+  const name = `${task.name}${locale === 'en' ? '' : `-${locale}`}-${inject('theme')}`.replace(/[^A-Za-z0-9_-]+/g, '-');
   await expect(page.elementLocator(document.body)).toMatchScreenshot(name);
 });

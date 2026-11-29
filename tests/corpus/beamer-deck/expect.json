@@ -1,0 +1,6 @@
+{
+  "engine": "pdflatex",
+  "mainFile": "conference-talk.tex",
+  "minPages": 7,
+  "mustContain": ["The Pelican Talk", "Blocks Group Content", "Main Result"]
+}

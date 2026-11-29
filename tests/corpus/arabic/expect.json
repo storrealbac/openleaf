@@ -1,0 +1,6 @@
+{
+  "engine": "xelatex",
+  "mainFile": "main.tex",
+  "minPages": 1,
+  "mustContain": ["Arabic Corpus Sample", "Closing Note"]
+}

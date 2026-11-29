@@ -1,0 +1,39 @@
+% main.tex
+% A short Chinese document for the OpenLeaf template corpus, written for the
+% test: xeCJK with the Fandol fonts that ship with TeX Live. Compile with
+% XeLaTeX. See LICENSE.md.
+
+\documentclass[12pt,a4paper]{article}
+
+\usepackage{xeCJK}
+\setCJKmainfont{FandolSong-Regular.otf}[BoldFont=FandolSong-Bold.otf]
+\setCJKsansfont{FandolHei-Regular.otf}[BoldFont=FandolHei-Bold.otf]
+\setCJKmonofont{FandolFang-Regular.otf}
+
+\title{xeCJK Corpus Sample}
+\author{测试作者}
+\date{2025年}
+
+\begin{document}
+
+\maketitle
+
+\section{简介}
+
+这是一个用于测试的中文文档。汉字排版需要合适的字体，本文使用
+\TeX\ Live 自带的 Fandol 字体。中文和 English 可以混合排版，
+xeCJK 会在汉字和西文之间自动加入适当的间距。
+
+\section{正文}
+
+床前明月光，疑是地上霜。举头望明月，低头思故乡。
+
+{\sffamily 这一段使用黑体。}{\bfseries 这一段使用粗体。}
+
+\begin{itemize}
+  \item 第一项：字体设置。
+  \item 第二项：标点压缩。
+  \item 第三项：中西文混排。
+\end{itemize}
+
+\end{document}

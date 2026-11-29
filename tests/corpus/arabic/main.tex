@@ -1,0 +1,41 @@
+% main.tex
+% A short English and Arabic document for the OpenLeaf template corpus,
+% written for the test: polyglossia (which loads bidi under XeTeX) with the
+% Amiri font that ships with TeX Live, loaded by family name. Compile with
+% XeLaTeX. See LICENSE.md.
+
+\documentclass[12pt,a4paper]{article}
+
+\usepackage{polyglossia}
+\setmainlanguage{english}
+\setotherlanguage{arabic}
+\newfontfamily\arabicfont[Script=Arabic]{Amiri}
+
+\title{Arabic Corpus Sample}
+\author{Test Author}
+\date{2025}
+
+\begin{document}
+
+\maketitle
+
+\section{English}
+
+This document mixes left to right and right to left text. The paragraph
+below is set in Arabic with the Amiri typeface, and the word
+\textarabic{العربية} appears inline in this English sentence.
+
+\section{\textarabic{العربية}}
+
+\begin{Arabic}
+هذا نص تجريبي باللغة العربية. يكتب النص من اليمين إلى اليسار، وتتصل
+الحروف بعضها ببعض داخل الكلمة.
+
+مرحبا بالعالم.
+\end{Arabic}
+
+\section{Closing Note}
+
+Back to English: the bidi package keeps the direction of each paragraph.
+
+\end{document}

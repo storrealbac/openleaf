@@ -1,9 +1,5 @@
 {
   "appName": "OpenLeaf",
-  "placeholder": {
-    "title": "Ein LaTeX-Editor, der in Ihrem Browser läuft",
-    "action": "Loslegen"
-  },
   "actions": {
     "cancel": "Abbrechen",
     "close": "Schließen",
@@ -23,7 +19,10 @@
   "status": {
     "loading": "Wird geladen …",
     "saving": "Wird gespeichert …",
-    "saved": "In diesem Browser gespeichert"
+    "saved": "In diesem Browser gespeichert",
+    "unsaved": "Nicht gespeichert",
+    "saveFailed": "Speichern fehlgeschlagen",
+    "saveFailedDetail": "Der Browser hat das Speichern des Projekts verweigert ({{message}}). Ihre Änderungen bleiben auf dieser Seite erhalten; bei der nächsten Änderung wird erneut gespeichert."
   },
   "language": {
     "label": "Sprache"
@@ -62,5 +61,9 @@
   },
   "footer": {
     "license": "Freie Software unter der Lizenz AGPL-3.0"
+  },
+  "placeholder": {
+    "title": "Ein LaTeX-Editor, der in Ihrem Browser läuft",
+    "action": "Loslegen"
   }
 }

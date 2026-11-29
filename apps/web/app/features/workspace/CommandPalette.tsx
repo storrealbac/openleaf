@@ -1,0 +1,134 @@
+import type { DocEntry } from '@core/application';
+import type { EngineKind } from '@core/domain';
+import { chooseLanguage, languageNames, supportedLanguages } from '@lib/i18n';
+import { useAppT } from '../../i18n';
+import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@lib/ui';
+import { ArrowLeft, Cpu, Download, FilePlus, FileText, Languages, ListTree, Moon, Package, Play, Sun, Upload } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { useTheme, useThemeStore } from '../../state/theme';
+
+const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
+
+export interface PaletteActions {
+  recompile(): void;
+  setAutoCompile(on: boolean): void;
+  downloadPdf(): void;
+  exportZip(): void;
+  newFile(): void;
+  uploadFiles(): void;
+  showLog(): void;
+  setEngine(engine: EngineKind): void;
+  openFile(path: string): void;
+  back(): void;
+}
+
+/** Ctrl/Cmd+K: every workspace command, and every file, by name. */
+export function CommandPalette({
+  open,
+  onOpenChange,
+  files,
+  autoCompile,
+  engine,
+  hasPdf,
+  actions,
+}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  files: ReadonlyMap<string, DocEntry>;
+  autoCompile: boolean;
+  engine: EngineKind;
+  hasPdf: boolean;
+  actions: PaletteActions;
+}) {
+  const t = useAppT('editor');
+  const { i18n } = useTranslation();
+  const setTheme = useThemeStore((s) => s.setChoice);
+  const theme = useTheme();
+  const run = (fn: () => void) => () => {
+    onOpenChange(false);
+    fn();
+  };
+  return (
+    <CommandDialog open={open} onOpenChange={onOpenChange} title={t('palette.title')} description={t('palette.placeholder')}>
+      <Command>
+      <CommandInput placeholder={t('palette.placeholder')} />
+      <CommandList>
+        <CommandEmpty>{t('palette.empty')}</CommandEmpty>
+        <CommandGroup heading={t('palette.groups.commands')}>
+          <CommandItem onSelect={run(actions.recompile)}>
+            <Play aria-hidden />
+            {t('palette.commands.recompile')}
+          </CommandItem>
+          <CommandItem onSelect={run(() => actions.setAutoCompile(!autoCompile))}>
+            <Cpu aria-hidden />
+            {autoCompile ? t('palette.commands.autoCompileOff') : t('palette.commands.autoCompileOn')}
+          </CommandItem>
+          {hasPdf ? (
+            <CommandItem onSelect={run(actions.downloadPdf)}>
+              <Download aria-hidden />
+              {t('palette.commands.downloadPdf')}
+            </CommandItem>
+          ) : null}
+          <CommandItem onSelect={run(actions.exportZip)}>
+            <Package aria-hidden />
+            {t('palette.commands.exportZip')}
+          </CommandItem>
+          <CommandItem onSelect={run(actions.newFile)}>
+            <FilePlus aria-hidden />
+            {t('palette.commands.newFile')}
+          </CommandItem>
+          <CommandItem onSelect={run(actions.uploadFiles)}>
+            <Upload aria-hidden />
+            {t('palette.commands.uploadFiles')}
+          </CommandItem>
+          <CommandItem onSelect={run(actions.showLog)}>
+            <ListTree aria-hidden />
+            {t('palette.commands.showLog')}
+          </CommandItem>
+          {theme === 'dark' ? (
+            <CommandItem onSelect={run(() => setTheme('light'))}>
+              <Sun aria-hidden />
+              {t('palette.commands.useLightTheme')}
+            </CommandItem>
+          ) : (
+            <CommandItem onSelect={run(() => setTheme('dark'))}>
+              <Moon aria-hidden />
+              {t('palette.commands.useDarkTheme')}
+            </CommandItem>
+          )}
+          <CommandItem onSelect={run(actions.back)}>
+            <ArrowLeft aria-hidden />
+            {t('palette.commands.backToProjects')}
+          </CommandItem>
+        </CommandGroup>
+        <CommandGroup heading={t('palette.groups.engine')}>
+          {ENGINES.filter((e) => e !== engine).map((e) => (
+            <CommandItem key={e} onSelect={run(() => actions.setEngine(e))}>
+              <Cpu aria-hidden />
+              {t('palette.commands.useEngine', { engine: t(`common:engines.${e}`) })}
+            </CommandItem>
+          ))}
+        </CommandGroup>
+        <CommandGroup heading={t('palette.groups.files')}>
+          {[...files.keys()].sort().map((path) => (
+            <CommandItem key={path} value={path} onSelect={run(() => actions.openFile(path))}>
+              <FileText aria-hidden />
+              {t('palette.commands.openFile', { path })}
+            </CommandItem>
+          ))}
+        </CommandGroup>
+        <CommandGroup heading={t('palette.groups.language')}>
+          {supportedLanguages
+            .filter((l) => l !== i18n.language)
+            .map((l) => (
+              <CommandItem key={l} lang={l} onSelect={run(() => void chooseLanguage(i18n, l))}>
+                <Languages aria-hidden />
+                {languageNames[l]}
+              </CommandItem>
+            ))}
+        </CommandGroup>
+      </CommandList>
+      </Command>
+    </CommandDialog>
+  );
+}

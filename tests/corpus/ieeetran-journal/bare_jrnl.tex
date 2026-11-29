@@ -1,0 +1,129 @@
+%% bare_jrnl.tex
+%% A minimal IEEEtran journal paper for the OpenLeaf template corpus.
+%% Written for the test in the layout of the IEEEtran "bare_jrnl.tex"
+%% sample (journal option, abstract, index terms, sections, a table, an
+%% equation, a manual bibliography). See LICENSE.md.
+
+\documentclass[journal]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{array}
+
+\hyphenation{op-tical net-works semi-conduc-tor}
+
+\begin{document}
+
+\title{Notes on Quokka Journals}
+
+\author{Ada~Marlow,~\IEEEmembership{Member,~IEEE,}
+        Ben~Okafor,
+        and~Clara~Vance,~\IEEEmembership{Senior~Member,~IEEE}% <-this % stops a space
+\thanks{A. Marlow is with the Department of Electrical Engineering, Example
+University, Springfield, USA (e-mail: ada@example.org).}%
+\thanks{Manuscript received April 19, 2025; revised August 26, 2025.}}
+
+\markboth{Journal of Corpus Testing,~Vol.~14, No.~8, August~2025}%
+{Marlow \MakeLowercase{\textit{et al.}}: Notes on Quokka Journals}
+
+\maketitle
+
+\begin{abstract}
+The abstract goes here. This short paper exists to check that a browser
+build of pdfLaTeX can typeset the IEEEtran journal layout: the title block,
+two columns, running heads, a table, an equation and a reference list.
+\end{abstract}
+
+\begin{IEEEkeywords}
+IEEE, IEEEtran, journal, \LaTeX, paper, template.
+\end{IEEEkeywords}
+
+\IEEEpeerreviewmaketitle
+
+\section{Introduction}
+\IEEEPARstart{T}{his} demo file is intended to serve as a starter file for
+IEEE journal papers produced under \LaTeX\ using IEEEtran.cls version 1.8b
+and later. The text below is plain prose meant to take up some room so that
+the two column layout and the balancing of the last page get exercised.
+
+Sample text keeps going here. A journal paper usually opens with the
+problem, the reason it matters, what earlier work did, and what this paper
+adds to it. We keep each of those parts short, since the only reader of
+this page is a test that counts pages and looks for a few words.
+
+\section{Method}
+We model the time a compile takes as the sum of the time to load the
+engine and the time spent in each pass,
+\begin{equation}
+T = T_0 + \sum_{k=1}^{n} t_k ,
+\end{equation}
+where $n$ is the number of passes and $t_k$ is the time of pass $k$.
+Table~\ref{tab:runs} lists some sample values.
+
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.3}
+\caption{Sample Compile Times}
+\label{tab:runs}
+\centering
+\begin{tabular}{|c||c|c|}
+\hline
+Engine & First run (s) & Second run (s)\\
+\hline
+pdfLaTeX & 2.1 & 0.9\\
+XeLaTeX & 3.4 & 1.6\\
+LuaLaTeX & 4.0 & 2.2\\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Subsection Heading Here}
+Subsection text here. The quick brown fox jumps over the lazy dog. The
+quick brown fox jumps over the lazy dog. The quick brown fox jumps over the
+lazy dog. The quick brown fox jumps over the lazy dog.
+
+\subsubsection{Subsubsection Heading Here}
+Subsubsection text here. The quick brown fox jumps over the lazy dog. The
+quick brown fox jumps over the lazy dog. The quick brown fox jumps over the
+lazy dog.
+
+\section{Results}
+The engine ran every pass without error, and the output had the expected
+number of pages. Earlier work on typesetting in the browser is described
+in~\cite{IEEEhowto:kopka} and~\cite{IEEEhowto:lamport}. The quick brown fox
+jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The
+quick brown fox jumps over the lazy dog. The quick brown fox jumps over the
+lazy dog. The quick brown fox jumps over the lazy dog.
+
+\section{Conclusion}
+The conclusion goes here. The quick brown fox jumps over the lazy dog. The
+quick brown fox jumps over the lazy dog.
+
+\appendices
+\section{Proof of the First Zonklar Equation}
+Appendix one text goes here.
+
+\section*{Acknowledgment}
+The authors would like to thank the testers.
+
+\begin{thebibliography}{1}
+
+\bibitem{IEEEhowto:kopka}
+H.~Kopka and P.~W. Daly, \emph{A Guide to \LaTeX}, 3rd~ed.\hskip 1em plus
+  0.5em minus 0.4em\relax Harlow, England: Addison-Wesley, 1999.
+
+\bibitem{IEEEhowto:lamport}
+L.~Lamport, \emph{\LaTeX: A Document Preparation System}, 2nd~ed.\hskip 1em
+  plus 0.5em minus 0.4em\relax Reading, MA: Addison-Wesley, 1994.
+
+\end{thebibliography}
+
+\begin{IEEEbiographynophoto}{Ada Marlow}
+Biography text here.
+\end{IEEEbiographynophoto}
+
+\begin{IEEEbiographynophoto}{Ben Okafor}
+Biography text here.
+\end{IEEEbiographynophoto}
+
+\end{document}

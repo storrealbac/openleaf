@@ -1,9 +1,5 @@
 {
   "appName": "OpenLeaf",
-  "placeholder": {
-    "title": "Un editor de LaTeX que funciona en tu navegador",
-    "action": "Empezar"
-  },
   "actions": {
     "cancel": "Cancelar",
     "close": "Cerrar",
@@ -23,7 +19,10 @@
   "status": {
     "loading": "Cargando…",
     "saving": "Guardando…",
-    "saved": "Guardado en este navegador"
+    "saved": "Guardado en este navegador",
+    "unsaved": "Cambios sin guardar",
+    "saveFailed": "Sin guardar",
+    "saveFailedDetail": "El navegador no permitió guardar el proyecto ({{message}}). Tus cambios siguen en esta página y se volverá a intentar con el siguiente cambio."
   },
   "language": {
     "label": "Idioma"
@@ -62,5 +61,9 @@
   },
   "footer": {
     "license": "Software libre con licencia AGPL-3.0"
+  },
+  "placeholder": {
+    "title": "Un editor de LaTeX que funciona en tu navegador",
+    "action": "Empezar"
   }
 }

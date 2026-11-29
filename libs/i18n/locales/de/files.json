@@ -4,7 +4,8 @@
     "empty": "Dieses Projekt enthält keine Dateien.",
     "folder": "Ordner {{path}}",
     "mainFileBadge": "Hauptdatei",
-    "binaryBadge": "Binär"
+    "binaryBadge": "Binär",
+    "emptyFolder": "Leerer Ordner"
   },
   "actions": {
     "menu": "Aktionen für {{path}}",

@@ -1,21 +1,24 @@
-import { initI18n } from '@lib/i18n';
 import type { ReactNode } from 'react';
-import { I18nextProvider } from 'react-i18next';
-import { Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router';
+import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation } from 'react-router';
+import { isPublicPath, languageOfPath, useLanguageStore } from './state/language';
+import { THEME_BOOT_SCRIPT, useThemeSync } from './state/theme';
 import './app.css';
 
-const i18n = initI18n('en');
-
 export function Layout({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const appLanguage = useLanguageStore((s) => s.language);
+  const lang = isPublicPath(pathname) ? languageOfPath(pathname) : appLanguage;
   return (
-    <html lang="en">
+    // The theme class and color-scheme are set by THEME_BOOT_SCRIPT and useThemeSync, not by React.
+    <html lang={lang} suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         <Meta />
         <Links />
       </head>
-      <body>
+      <body className="bg-background text-foreground antialiased">
         {children}
         <ScrollRestoration />
         <Scripts />
@@ -24,10 +27,7 @@ export function Layout({ children }: { children: ReactNode }) {
   );
 }
 
-export default function App() {
-  return (
-    <I18nextProvider i18n={i18n}>
-      <Outlet />
-    </I18nextProvider>
-  );
+export default function Root() {
+  useThemeSync();
+  return <Outlet />;
 }

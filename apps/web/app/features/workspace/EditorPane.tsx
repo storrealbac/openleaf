@@ -1,0 +1,202 @@
+import type { Diagnostic } from '@core/domain';
+import type { DocEntry, ProjectSession } from '@core/application';
+import { editorBinding } from '@lib/collab-yjs';
+import { LatexEditor, type EditorApi, type EditorDiagnostic } from '@lib/editor';
+import { useCodemirrorPhrases } from '@lib/i18n';
+import { useAppT } from '../../i18n';
+import { Button, cn } from '@lib/ui';
+import { FileQuestion, FileText, ImageIcon, X } from 'lucide-react';
+import { useEffect, useMemo } from 'react';
+
+type Extension = ReturnType<typeof editorBinding>;
+import { useWorkspaceStore } from '../../state/workspace';
+import { useTheme } from '../../state/theme';
+
+/**
+ * One binding and one editor per open text file. A binding follows the file's
+ * text, not its path, so a rename keeps the editor (and its undo history); the
+ * cache entry moves with the path. A removed file's binding is dropped: its
+ * editor stops accepting input and is closed.
+ */
+export class EditorRegistry {
+  private next = 1;
+  private readonly entries = new Map<string, { key: number; binding: Extension; api: EditorApi | null }>();
+
+  constructor(private readonly session: ProjectSession) {}
+
+  entry(path: string) {
+    let entry = this.entries.get(path);
+    if (!entry) {
+      entry = { key: this.next++, binding: editorBinding(this.session.document, path), api: null };
+      this.entries.set(path, entry);
+    }
+    return entry;
+  }
+
+  setApi(path: string, api: EditorApi): void {
+    const entry = this.entries.get(path);
+    if (entry) entry.api = api;
+  }
+
+  api(path: string): EditorApi | null {
+    return this.entries.get(path)?.api ?? null;
+  }
+
+  renamed(from: string, to: string): void {
+    for (const [path, entry] of [...this.entries]) {
+      if (path === from || path.startsWith(`${from}/`)) {
+        this.entries.delete(path);
+        this.entries.set(to + path.slice(from.length), entry);
+      }
+    }
+  }
+
+  drop(paths: Iterable<string>): void {
+    for (const path of paths) this.entries.delete(path);
+  }
+}
+
+const IMAGE = /\.(png|jpe?g|gif|svg|webp|bmp)$/i;
+
+const NONE: readonly EditorDiagnostic[] = [];
+
+/** Diagnostics with a line, grouped by file, for the editors' gutters. */
+export function diagnosticsByFile(diagnostics: readonly Diagnostic[]): ReadonlyMap<string, readonly EditorDiagnostic[]> {
+  const out = new Map<string, EditorDiagnostic[]>();
+  for (const d of diagnostics) {
+    if (d.file === null || d.line === null) continue;
+    const list = out.get(d.file) ?? [];
+    list.push({ line: d.line, severity: d.severity, message: d.message });
+    out.set(d.file, list);
+  }
+  return out;
+}
+
+export function EditorPane({
+  session,
+  registry,
+  files,
+  diagnostics,
+}: {
+  session: ProjectSession;
+  registry: EditorRegistry;
+  files: ReadonlyMap<string, DocEntry>;
+  diagnostics: readonly Diagnostic[];
+}) {
+  const t = useAppT('editor');
+  const openFiles = useWorkspaceStore((s) => s.openFiles);
+  const active = useWorkspaceStore((s) => s.active);
+  const open = useWorkspaceStore((s) => s.open);
+  const closeFile = useWorkspaceStore((s) => s.closeFile);
+  const theme = useTheme();
+  const phrases = useCodemirrorPhrases();
+  const activeEntry = active === null ? undefined : files.get(active);
+  const textFiles = openFiles.filter((p) => files.get(p)?.kind === 'text');
+  const byFile = useMemo(() => diagnosticsByFile(diagnostics), [diagnostics]);
+
+  return (
+    <section aria-label={t('panes.source')} className="flex h-full min-h-0 flex-col bg-background">
+      {textFiles.length > 0 || activeEntry?.kind === 'binary' ? (
+        <div role="group" aria-label={t('panes.source')} className="flex h-9 shrink-0 items-end gap-px overflow-x-auto border-b bg-muted/30 px-1">
+          {[...textFiles, ...(activeEntry?.kind === 'binary' && active ? [active] : [])].map((path) => {
+            const selected = path === active;
+            const name = path.split('/').pop() ?? path;
+            return (
+              <div
+                key={path}
+                className={cn(
+                  'group flex h-8 max-w-48 shrink-0 items-center gap-1 rounded-t-md border border-b-0 px-2 text-xs',
+                  selected ? 'border-border bg-background text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <button
+                  type="button"
+                  aria-current={selected}
+                  title={path}
+                  className="flex min-w-0 items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  onClick={() => {
+                    open(path, files.get(path)?.kind === 'text');
+                    registry.api(path)?.focus();
+                  }}
+                >
+                  {files.get(path)?.kind === 'binary' ? <ImageIcon className="size-3.5 shrink-0" aria-hidden /> : <FileText className="size-3.5 shrink-0" aria-hidden />}
+                  <span className="truncate">{name}</span>
+                </button>
+                {files.get(path)?.kind === 'text' ? (
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="size-5 opacity-60 group-hover:opacity-100"
+                    aria-label={t('common:actions.close')}
+                    title={t('common:actions.close')}
+                    onClick={() => closeFile(path)}
+                  >
+                    <X aria-hidden />
+                  </Button>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+      <div className="relative min-h-0 flex-1">
+        {textFiles.map((path) => {
+          const entry = registry.entry(path);
+          return (
+            <div key={entry.key} className="absolute inset-0" hidden={path !== active} data-editor-path={path}>
+              <LatexEditor
+                binding={entry.binding}
+                diagnostics={byFile.get(path) ?? NONE}
+                theme={theme}
+                ariaLabel={t('source.labelWithFile', { path })}
+                phrases={phrases}
+                onReady={(api) => registry.setApi(path, api)}
+              />
+            </div>
+          );
+        })}
+        {activeEntry?.kind === 'binary' && active ? <BinaryPreview session={session} path={active} size={activeEntry.size} hash={activeEntry.hash} /> : null}
+        {activeEntry === undefined ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
+            <FileText className="size-6 opacity-60" aria-hidden />
+            {t('files:preview.noSelection')}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+function BinaryPreview({ session, path, size, hash }: { session: ProjectSession; path: string; size: number; hash: string }) {
+  const t = useAppT('files');
+  const isImage = IMAGE.test(path);
+  const bytes = useMemo(() => {
+    try {
+      return session.readBinary(path);
+    } catch {
+      return null;
+    }
+    // The hash identifies the content; a new upload under the same path changes it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, path, hash]);
+  const url = useMemo(() => {
+    if (!isImage || !bytes) return null;
+    const type = /\.svg$/i.test(path) ? 'image/svg+xml' : '';
+    return URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], type ? { type } : {}));
+  }, [bytes, isImage, path]);
+  useEffect(() => () => {
+    if (url) URL.revokeObjectURL(url);
+  }, [url]);
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 overflow-auto bg-muted/30 p-6 text-center">
+      {isImage && url ? (
+        <img src={url} alt={t('preview.imageAlt', { path })} className="max-h-[80%] max-w-full rounded-md border bg-[repeating-conic-gradient(var(--muted)_0%_25%,transparent_0%_50%)] bg-[length:16px_16px] object-contain shadow-sm" />
+      ) : (
+        <FileQuestion className="size-8 text-muted-foreground" aria-hidden />
+      )}
+      <p className="max-w-sm text-sm text-muted-foreground">
+        {t('preview.binary', { path, size })}
+      </p>
+    </div>
+  );
+}

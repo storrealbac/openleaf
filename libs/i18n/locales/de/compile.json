@@ -15,7 +15,10 @@
     "noMainFile": "Keine Hauptdatei: Keine .tex-Datei enthält \\documentclass.",
     "networkError": "Eine TeX-Live-Datei konnte nicht heruntergeladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
     "retry": "Erneut versuchen",
-    "stalePdf": "Angezeigt wird das zuletzt erfolgreich kompilierte PDF."
+    "stalePdf": "Angezeigt wird das zuletzt erfolgreich kompilierte PDF.",
+    "downloads_one": "{{count, number}} TeX-Live-Datei heruntergeladen",
+    "downloads_other": "{{count, number}} TeX-Live-Dateien heruntergeladen",
+    "downloadsNone": "Alle TeX-Live-Dateien kamen aus dem Browser-Cache"
   },
   "log": {
     "title": "Protokoll",
@@ -46,5 +49,10 @@
     "error": "Fehler",
     "warning": "Warnung",
     "info": "Hinweis"
+  },
+  "pill": {
+    "loadingEngine": "Engine wird heruntergeladen",
+    "latexError": "LaTeX-Fehler",
+    "networkError": "Download fehlgeschlagen"
   }
 }

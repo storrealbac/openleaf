@@ -1,3 +1,23 @@
-import { type RouteConfig, index } from '@react-router/dev/routes';
+import { type RouteConfig, index, layout, route } from '@react-router/dev/routes';
 
-export default [index('routes/home.tsx')] satisfies RouteConfig;
+/** Languages whose public pages live under their own prefix; English has none. */
+const prefixed = ['es', 'de', 'fr'] as const;
+
+export default [
+  // Public pages, prerendered once per language.
+  layout('routes/public-layout.tsx', [
+    index('routes/landing.tsx', { id: 'landing-en' }),
+    route('privacy', 'routes/privacy.tsx', { id: 'privacy-en' }),
+    ...prefixed.flatMap((lang) => [
+      route(lang, 'routes/landing.tsx', { id: `landing-${lang}` }),
+      route(`${lang}/privacy`, 'routes/privacy.tsx', { id: `privacy-${lang}` }),
+    ]),
+  ]),
+  // The editor: rendered in the browser only.
+  layout('routes/app-layout.tsx', [
+    route('projects', 'routes/projects.tsx'),
+    route('p/:id', 'routes/project.tsx'),
+    route('selftest', 'routes/selftest.tsx'),
+    route('*', 'routes/not-found.tsx'),
+  ]),
+] satisfies RouteConfig;

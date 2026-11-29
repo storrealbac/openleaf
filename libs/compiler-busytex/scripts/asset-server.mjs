@@ -87,9 +87,9 @@ export function startAssetServer(options = {}) {
       return;
     }
     entry.status = 200;
-    // Tree files are never HTTP-cached, so every tree fetch the adapter makes reaches
-    // this log. The large engine files may be cached for the length of a test run.
-    const cache = path.startsWith('/texmf/') || path === '/manifest.json' ? 'no-store' : 'max-age=3600';
+    // Nothing is HTTP-cached, so every download the adapter makes reaches this log
+    // and a blocked prefix really blocks it.
+    const cache = 'no-store';
     res.writeHead(200, {
       'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
       'Content-Length': String(size),

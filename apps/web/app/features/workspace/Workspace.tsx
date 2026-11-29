@@ -1,7 +1,6 @@
 import type { ProjectSession } from '@core/application';
 import type { Diagnostic, EngineKind } from '@core/domain';
-import { chooseLanguage, languageNames, supportedLanguages } from '@lib/i18n';
-import { useAppT } from '../../i18n';
+import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
 import {
   Button,
   DropdownMenu,
@@ -66,11 +65,16 @@ export function fileBaseName(name: string): string {
 
 /** `/p/:id`: file tree, editor and log, PDF. */
 export function Workspace({ session }: { session: ProjectSession }) {
-  const t = useAppT('editor');
+  const t = useT('editor');
   const { monitor } = useServices();
   const navigate = useNavigate();
   const files = useFiles(session.document);
   const settings = useSettings(session.document);
+  // The tab title follows the project name, also when it is renamed here.
+  const appName = t('common:appName');
+  useEffect(() => {
+    document.title = `${settings.name} · ${appName}`;
+  }, [settings.name, appName]);
   const state = useCompileState(session);
   const stats = useCompileStats(session, monitor);
   const registry = useMemo(() => new EditorRegistry(session), [session]);
@@ -130,8 +134,13 @@ export function Workspace({ session }: { session: ProjectSession }) {
       if (!entry) return;
       store().open(path, entry.kind === 'text');
       if (focus && entry.kind === 'text') {
-        // The editor mounts on the next render when the file was not open yet.
-        requestAnimationFrame(() => registry.api(path)?.focus());
+        // The editor mounts on a later render when the file was not open yet.
+        const focusWhenReady = (tries: number) => {
+          const api = registry.api(path);
+          if (api) api.focus();
+          else if (tries > 0) requestAnimationFrame(() => focusWhenReady(tries - 1));
+        };
+        requestAnimationFrame(() => focusWhenReady(10));
       }
     },
     [session, store, registry],
@@ -248,12 +257,12 @@ export function Workspace({ session }: { session: ProjectSession }) {
           </Select>
           <label className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground hover:text-foreground" title={t('autoCompile.hint')}>
             <Switch size="sm" checked={autoCompile} onCheckedChange={(on: boolean) => setAutoCompile(on)} aria-label={t('autoCompile.label')} />
-            <span className="hidden lg:inline">{t('autoCompile.label')}</span>
+            <span className="hidden xl:inline">{t('autoCompile.label')}</span>
           </label>
           <Button size="sm" onClick={recompile} title={t('recompile')} disabled={state.status === 'loading-engine'}>
             <Play aria-hidden />
-            <span className="hidden lg:inline">{t('recompile')}</span>
-            <span className="sr-only lg:hidden">{t('recompile')}</span>
+            {/* Icon only below 1,280 px, where the German labels would push the bar's end out of view. */}
+            <span className="sr-only xl:not-sr-only">{t('recompile')}</span>
           </Button>
           <Tooltip>
             <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t('downloadPdf')} disabled={!pdf} onClick={downloadPdf} />}>
@@ -344,13 +353,18 @@ export function Workspace({ session }: { session: ProjectSession }) {
 }
 
 function ProjectName({ session, name }: { session: ProjectSession; name: string }) {
-  const t = useAppT('editor');
+  const t = useT('editor');
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(name);
   const button = useRef<HTMLButtonElement>(null);
   const finish = (save: boolean) => {
     const trimmed = value.trim();
-    if (save && trimmed && trimmed !== name) session.document.setSettings({ name: trimmed });
+    if (save && trimmed && trimmed !== name) {
+      session.document.setSettings({ name: trimmed });
+      // Save now rather than after the autosave delay: a rename is one deliberate act,
+      // and a reload right after it must not lose it (see the report on pagehide).
+      session.flush().catch(() => {});
+    }
     setEditing(false);
     requestAnimationFrame(() => button.current?.focus());
   };
@@ -388,7 +402,7 @@ function ProjectName({ session, name }: { session: ProjectSession; name: string 
 }
 
 function MoreMenu({ onPalette }: { onPalette(): void }) {
-  const t = useAppT('editor');
+  const t = useT('editor');
   const { i18n } = useTranslation();
   const choice = useThemeStore((s) => s.choice);
   const setChoice = useThemeStore((s) => s.setChoice);

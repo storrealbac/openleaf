@@ -1,8 +1,7 @@
 import type { DocEntry } from '@core/application';
 import type { EngineKind } from '@core/domain';
-import { chooseLanguage, languageNames, supportedLanguages } from '@lib/i18n';
-import { useAppT } from '../../i18n';
-import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@lib/ui';
+import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
+import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@lib/ui';
 import { ArrowLeft, Cpu, Download, FilePlus, FileText, Languages, ListTree, Moon, Package, Play, Sun, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTheme, useThemeStore } from '../../state/theme';
@@ -40,7 +39,7 @@ export function CommandPalette({
   hasPdf: boolean;
   actions: PaletteActions;
 }) {
-  const t = useAppT('editor');
+  const t = useT('editor');
   const { i18n } = useTranslation();
   const setTheme = useThemeStore((s) => s.setChoice);
   const theme = useTheme();
@@ -50,7 +49,6 @@ export function CommandPalette({
   };
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} title={t('palette.title')} description={t('palette.placeholder')}>
-      <Command>
       <CommandInput placeholder={t('palette.placeholder')} />
       <CommandList>
         <CommandEmpty>{t('palette.empty')}</CommandEmpty>
@@ -128,7 +126,6 @@ export function CommandPalette({
             ))}
         </CommandGroup>
       </CommandList>
-      </Command>
     </CommandDialog>
   );
 }

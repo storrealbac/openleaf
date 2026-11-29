@@ -5,7 +5,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nextProvider } from 'react-i18next';
 import { describe, expect, it } from 'vitest';
-import { initI18n, LanguageSwitcher } from '../src/index';
+import { initI18n } from '../src/bundled';
+import { LanguageSwitcher } from '../src/index';
 
 function render(language: 'en' | 'es' | 'de' | 'fr') {
   const i18n = initI18n(language, { document: null });

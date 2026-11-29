@@ -31,16 +31,33 @@ function Toolbar() {
   const t = useT('editor');            // keys of editor.json, typed
   return <Button>{t('recompile')}</Button>;
 }
-// Another namespace from the same t: t('compile:status.upToDate')
+// Another namespace from the same t, also typed: t('compile:status.upToDate')
 ```
 
-- `loadI18n({ language: 'es' })` forces a language, for example on a page
-  prerendered under `/es`.
-- `initI18n(language)` returns an instance with every catalog bundled, ready
-  synchronously: for tests, stories and prerendering. A bundler drops the
-  bundled catalogs when only `loadI18n` is used.
+`useT('editor')` waits only for `editor`. A key of another namespace written
+as `ns:key` is typed like the others, but its namespace must already be
+loaded (list it in `loadI18n({ namespaces })`, or let a component that uses
+it mount first); otherwise the key itself is shown. `test/use-t.test.tsx`
+checks both forms, and that a wrong key in either form fails `tsc`.
+
+- `loadI18n` fetches the active language's catalogs only, one chunk per
+  namespace. It loads no English fallback: `pnpm i18n:check` guarantees every
+  language has every key. `loadI18n({ language: 'es' })` forces a language.
+- `createI18n(language, { [language]: catalogs })` returns an instance from
+  catalogs already in hand, ready synchronously. The app's prerendered public
+  pages use it with the catalogs their build-time loader returned, so those
+  catalogs travel in the page, not in the JavaScript.
+- `initI18n(language)`, from the separate entry `@lib/i18n/bundled`, returns
+  an instance with every catalog of every language: for tests, stories and
+  build-time code. `bundledCatalogs(language, namespaces)` (same entry) picks
+  some of them, for a prerender loader. Anything that imports
+  `@lib/i18n/bundled` bundles all the catalogs, so the app's browser code
+  never does; `test/entry-imports.test.ts` fails if the main entry imports a
+  catalog statically.
 - `chooseLanguage(i18n, 'de')` switches language and remembers the choice
   (`localStorage`, key `ui-language`). `LanguageSwitcher` calls it.
+  `rememberLanguage(i18n, 'de')` only remembers: `LanguageSwitcher` uses it
+  when given `onNavigate`, for pages whose URL carries the language.
 - Both keep `<html lang>` and `<html dir>` in sync with the language. Use
   logical CSS properties (`ms-*`, `ps-*`, `start-*`) so right-to-left
   languages can be added later.
@@ -114,9 +131,6 @@ How `CompileState` maps to keys:
 | `done`, `no-main-file` | `compile:status.noMainFile` |
 | `done`, `network-error` | `compile:status.networkError` and the button `compile:status.retry` |
 
-The scaffold keys `common:placeholder.*` are used by the placeholder route
-`apps/web/app/routes/home.tsx`. Delete them when that route is replaced.
-
 ### Rules (enforced by `pnpm i18n:check`)
 
 - Every language has exactly the keys `en` has.
@@ -139,7 +153,8 @@ The scaffold keys `common:placeholder.*` are used by the placeholder route
 
 Adding a key: add it to the English file, then to `es`, `de` and `fr` in the
 same commit, and run `pnpm i18n:check`. Adding a namespace: add the JSON file
-in every language and list it in `src/resources.ts`.
+in every language, list it in `src/resources.ts` (`namespaces` and
+`Resources`) and import it in `src/bundled.ts`.
 
 ## Style and terminology
 

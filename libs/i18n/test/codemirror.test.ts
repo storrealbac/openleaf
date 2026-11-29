@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { codemirrorPhraseKeys, codemirrorPhrases, initI18n, supportedLanguages } from '../src/index';
+import { initI18n } from '../src/bundled';
+import { codemirrorPhraseKeys, codemirrorPhrases, supportedLanguages } from '../src/index';
 
 const require = createRequire(import.meta.url);
 const PACKAGES = ['search', 'lint', 'autocomplete', 'language', 'view', 'commands'];

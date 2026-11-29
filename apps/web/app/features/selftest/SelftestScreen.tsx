@@ -1,5 +1,4 @@
-import { formatDuration } from '@lib/i18n';
-import { useAppT } from '../../i18n';
+import { formatDuration, useT } from '@lib/i18n';
 import { Badge, Button } from '@lib/ui';
 import { CircleCheck, CircleDashed, CircleMinus, CircleSlash, CircleX, ClipboardCopy, LoaderCircle, Play } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -19,7 +18,7 @@ const ICONS: Record<CheckStatus, typeof CircleCheck> = {
 
 /** `/selftest`: checks the visitor's browser and lets them copy the result into a bug report. */
 export function SelftestScreen({ checks, initial }: { checks: readonly Check[]; initial?: CheckRow[] }) {
-  const t = useAppT('selftest');
+  const t = useT('selftest');
   const { i18n } = useTranslation();
   const [rows, setRows] = useState<CheckRow[]>(() => initial ?? initialRows(checks));
   const [running, setRunning] = useState(false);

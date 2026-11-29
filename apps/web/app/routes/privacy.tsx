@@ -1,11 +1,12 @@
 import { useT } from '@lib/i18n';
 import { Check } from 'lucide-react';
 import type { MetaArgs } from 'react-router';
-import { publicI18n } from '../features/public/i18n';
-import { languageOfPath } from '../state/language';
+import { publicCatalogsOf, publicI18n } from '../features/public/i18n';
 
-export function meta({ location }: MetaArgs) {
-  const t = publicI18n(languageOfPath(location.pathname)).getFixedT(null, 'privacy');
+export function meta({ matches }: MetaArgs) {
+  const data = publicCatalogsOf(matches);
+  if (!data) return [];
+  const t = publicI18n(data).getFixedT(null, 'privacy');
   return [{ title: t('meta.title') }, { name: 'description', content: t('meta.description') }];
 }
 

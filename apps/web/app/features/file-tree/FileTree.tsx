@@ -1,6 +1,6 @@
 import type { DocEntry, ProjectSession } from '@core/application';
 import { decodeUtf8Strict, isTextPath, normalizePath } from '@core/domain';
-import { useAppT } from '../../i18n';
+import { useT } from '@lib/i18n';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -88,7 +88,7 @@ export async function addFiles(session: ProjectSession, folder: string, list: re
 
 /** The project's files: open, create, rename, delete, upload. */
 export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, commandsRef }: FileTreeProps) {
-  const t = useAppT('files');
+  const t = useT('files');
   const emptyFolders = useWorkspaceStore((s) => s.emptyFolders);
   const addEmptyFolder = useWorkspaceStore((s) => s.addEmptyFolder);
   const dropEmptyFolders = useWorkspaceStore((s) => s.dropEmptyFoldersWithin);
@@ -147,7 +147,9 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
     session.document.createText(path, '');
     dropEmptyFolders([path]);
     setDialog(null);
-    onOpen(path, true);
+    // Shown now; focused once the dialog has closed (PathDialog's onCreated), since
+    // a modal dialog keeps the focus inside it until then.
+    onOpen(path, false);
   };
 
   const rename = (from: string, to: string) => {
@@ -244,6 +246,7 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
         emptyFolders={emptyFolders}
         onClose={() => setDialog(null)}
         onNewFile={createFile}
+        onCreated={(path) => onOpen(path, true)}
         onNewFolder={(path) => {
           addEmptyFolder(path);
           setDialog(null);
@@ -264,7 +267,7 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t('common:actions.cancel')}</AlertDialogCancel>
-              <AlertDialogAction onClick={() => remove(dialog.path)}>
+              <AlertDialogAction variant="destructive" onClick={() => remove(dialog.path)}>
                 {t('delete.confirm')}
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -342,7 +345,7 @@ function TreeLevel({
 }
 
 const rowClass =
-  'group/row flex h-7 items-center gap-1 rounded-md pe-0.5 text-sm hover:bg-sidebar-accent has-[button[aria-current=true]]:bg-sidebar-accent has-[button[aria-current=true]]:font-medium';
+  'group/row flex h-7 items-center rounded-md pe-0.5 text-sm hover:bg-sidebar-accent has-[button[aria-current=true]]:bg-sidebar-accent has-[button[aria-current=true]]:font-medium';
 
 function FolderRow({
   node,
@@ -357,7 +360,7 @@ function FolderRow({
   onOpen(path: string, focus: boolean): void;
   onAction(action: TreeAction): void;
 }) {
-  const t = useAppT('files');
+  const t = useT('files');
   const collapsed = useWorkspaceStore((s) => s.collapsed.includes(node.path));
   const toggle = useWorkspaceStore((s) => s.toggleFolder);
   return (
@@ -414,7 +417,7 @@ function FileRow({
   onOpen(path: string, focus: boolean): void;
   onAction(action: TreeAction): void;
 }) {
-  const t = useAppT('files');
+  const t = useT('files');
   const active = useWorkspaceStore((s) => s.active === path);
   const Icon = entry.kind === 'text' ? FileText : IMAGE.test(path) ? ImageIcon : FileIcon;
   return (
@@ -423,14 +426,19 @@ function FileRow({
         type="button"
         aria-current={active}
         title={path}
-        className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md ps-[26px] text-start outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        className="flex h-full min-w-0 flex-1 items-center rounded-md ps-[26px] text-start outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         onClick={() => onOpen(path, true)}
       >
-        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <Icon className="me-1.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="truncate">{name}</span>
+        {/* The badge takes only the room the name leaves (no width of its own), so the name wins.
+            Without room for the whole star, the star wraps onto a second line, which is clipped. */}
         {isMain ? (
-          <span className="ms-auto flex shrink-0 items-center pe-1 text-muted-foreground" title={t('tree.mainFileBadge')}>
-            <Star className="size-3 fill-current" aria-hidden />
+          <span className="flex h-4 min-w-0 grow basis-0 flex-wrap justify-end overflow-hidden text-muted-foreground" title={t('tree.mainFileBadge')}>
+            <span className="h-4 w-0" aria-hidden />
+            <span className="flex h-4 items-center ps-1.5 pe-1" aria-hidden>
+              <Star className="size-3 fill-current" />
+            </span>
             <span className="sr-only">{t('tree.mainFileBadge')}</span>
           </span>
         ) : null}
@@ -462,7 +470,8 @@ function RowMenu({ label, items }: { label: string; items: readonly MenuItem[] }
             size="icon-xs"
             aria-label={label}
             title={label}
-            className="opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+            // Takes no room until the row is hovered or the button focused or open, so names keep the width.
+            className="h-6 w-0 min-w-0 overflow-hidden opacity-0 group-hover/row:ms-1 group-hover/row:w-6 group-hover/row:opacity-100 focus-visible:ms-1 focus-visible:w-6 focus-visible:opacity-100 aria-expanded:ms-1 aria-expanded:w-6 aria-expanded:opacity-100"
           />
         }
       >
@@ -490,6 +499,7 @@ function PathDialog({
   emptyFolders,
   onClose,
   onNewFile,
+  onCreated,
   onNewFolder,
   onRename,
 }: {
@@ -498,11 +508,15 @@ function PathDialog({
   emptyFolders: readonly string[];
   onClose(): void;
   onNewFile(path: string): void;
+  /** After the dialog that created a file has closed. */
+  onCreated(path: string): void;
   onNewFolder(path: string): void;
   onRename(from: string, to: string): void;
 }) {
-  const t = useAppT('files');
+  const t = useT('files');
   const open = state !== null && state.kind !== 'delete';
+  /** The file this dialog just created, to focus once it has closed. */
+  const created = useRef<string | null>(null);
   const exists = (path: string) =>
     files.has(path) || pathsUnder(files, path).length > 0 || emptyFolders.includes(path);
   let title = '';
@@ -528,8 +542,17 @@ function PathDialog({
     initial = state.path;
   }
   return (
-    <Dialog open={open} onOpenChange={(o) => (o ? null : onClose())}>
-      <DialogContent closeLabel={t('common:actions.close')}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => (o ? null : onClose())}
+      onOpenChangeComplete={(o) => {
+        const path = created.current;
+        created.current = null;
+        if (!o && path !== null) onCreated(path);
+      }}
+    >
+      {/* A created file's editor takes the focus: do not hand it back to the button that opened the dialog. */}
+      <DialogContent closeLabel={t('common:actions.close')} finalFocus={() => created.current === null}>
         <DialogHeader>
           <DialogTitle className="break-all">{title}</DialogTitle>
         </DialogHeader>
@@ -546,8 +569,10 @@ function PathDialog({
               return exists(path) ? t('validation.exists', { path }) : null;
             }}
             onSubmit={(path) => {
-              if (state.kind === 'new-file') onNewFile(path);
-              else if (state.kind === 'new-folder') onNewFolder(path);
+              if (state.kind === 'new-file') {
+                created.current = path;
+                onNewFile(path);
+              } else if (state.kind === 'new-folder') onNewFolder(path);
               else if (state.kind === 'rename') {
                 if (path === state.path) onClose();
                 else onRename(state.path, path);
@@ -581,7 +606,7 @@ function PathForm({
   /** Select the name after this many characters of folder prefix (null: caret at the end). */
   selectBaseName: number | null;
 }) {
-  const t = useAppT('files');
+  const t = useT('files');
   const id = useId();
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | null>(null);

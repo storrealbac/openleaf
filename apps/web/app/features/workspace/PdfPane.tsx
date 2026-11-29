@@ -1,7 +1,6 @@
 import type { CompileState } from '@core/application';
-import { usePdfViewerLabels } from '@lib/i18n';
-import { useAppT } from '../../i18n';
-import { PdfViewer } from '@lib/pdf-viewer';
+import { usePdfViewerLabels, useT } from '@lib/i18n';
+import { PdfViewer } from './pdf-viewer.client';
 import { Button, Progress } from '@lib/ui';
 import type { ReactNode } from 'react';
 import { CloudDownload, FileWarning, History, RotateCw, WifiOff } from 'lucide-react';
@@ -28,7 +27,7 @@ export function PdfPane({
   onRetry(): void;
   onShowLog(): void;
 }) {
-  const t = useAppT('compile');
+  const t = useT('compile');
   const labels = usePdfViewerLabels();
   const theme = useTheme();
   const done = state.status === 'done' ? state : null;
@@ -84,7 +83,7 @@ function Banner({ tone, icon, children }: { tone: 'error' | 'warning'; icon: Rea
 }
 
 function EngineDownload({ loaded, total }: { loaded: number; total: number | null }) {
-  const t = useAppT('compile');
+  const t = useT('compile');
   const percent = total ? Math.min(100, Math.round((loaded / total) * 100)) : null;
   return (
     <div className="absolute inset-x-0 top-10 bottom-0 flex items-center justify-center bg-muted p-6">

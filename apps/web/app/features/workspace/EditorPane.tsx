@@ -2,8 +2,7 @@ import type { Diagnostic } from '@core/domain';
 import type { DocEntry, ProjectSession } from '@core/application';
 import { editorBinding } from '@lib/collab-yjs';
 import { LatexEditor, type EditorApi, type EditorDiagnostic } from '@lib/editor';
-import { useCodemirrorPhrases } from '@lib/i18n';
-import { useAppT } from '../../i18n';
+import { useCodemirrorPhrases, useT } from '@lib/i18n';
 import { Button, cn } from '@lib/ui';
 import { FileQuestion, FileText, ImageIcon, X } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
@@ -83,7 +82,7 @@ export function EditorPane({
   files: ReadonlyMap<string, DocEntry>;
   diagnostics: readonly Diagnostic[];
 }) {
-  const t = useAppT('editor');
+  const t = useT('editor');
   const openFiles = useWorkspaceStore((s) => s.openFiles);
   const active = useWorkspaceStore((s) => s.active);
   const open = useWorkspaceStore((s) => s.open);
@@ -168,7 +167,7 @@ export function EditorPane({
 }
 
 function BinaryPreview({ session, path, size, hash }: { session: ProjectSession; path: string; size: number; hash: string }) {
-  const t = useAppT('files');
+  const t = useT('files');
   const isImage = IMAGE.test(path);
   const bytes = useMemo(() => {
     try {

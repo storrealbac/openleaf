@@ -57,13 +57,10 @@
     "unexpected": "Something went wrong. Reload the page and try again.",
     "notFound": "This page does not exist.",
     "storageUnavailable": "This browser does not allow the site to store data, so projects cannot be saved. Private windows often block storage.",
-    "storageFull": "The browser has no space left for this site. Delete a project or free up disk space, then try again."
+    "storageFull": "The browser has no space left for this site. Delete a project or free up disk space, then try again.",
+    "notFoundBody": "Check the address, or go back to your projects."
   },
   "footer": {
     "license": "Free software under the AGPL-3.0 license"
-  },
-  "placeholder": {
-    "title": "A LaTeX editor that runs in your browser",
-    "action": "Get started"
   }
 }

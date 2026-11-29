@@ -61,9 +61,5 @@
   },
   "footer": {
     "license": "Software libre con licencia AGPL-3.0"
-  },
-  "placeholder": {
-    "title": "Un editor de LaTeX que funciona en tu navegador",
-    "action": "Empezar"
   }
 }

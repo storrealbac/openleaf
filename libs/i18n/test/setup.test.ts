@@ -25,11 +25,6 @@ describe('initI18n (bundled, synchronous)', () => {
     expect(i18n.t('pdf:zoomIn')).not.toBe('zoomIn');
   });
 
-  it('keeps the scaffold keys the placeholder route uses', () => {
-    expect(initI18n('es').t('placeholder.action')).toBe('Empezar');
-    expect(initI18n('fr').t('placeholder.action')).toBe('Commencer');
-  });
-
   it('nests the product name', () => {
     const i18n = initI18n('en');
     expect(i18n.t('landing:hero.subtitle')).toMatch(/^OpenLeaf compiles/);

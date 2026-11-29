@@ -61,9 +61,5 @@
   },
   "footer": {
     "license": "Free software under the AGPL-3.0 license"
-  },
-  "placeholder": {
-    "title": "A LaTeX editor that runs in your browser",
-    "action": "Get started"
   }
 }

@@ -114,9 +114,6 @@ How `CompileState` maps to keys:
 | `done`, `no-main-file` | `compile:status.noMainFile` |
 | `done`, `network-error` | `compile:status.networkError` and the button `compile:status.retry` |
 
-The scaffold keys `common:placeholder.*` are used by the placeholder route
-`apps/web/app/routes/home.tsx`. Delete them when that route is replaced.
-
 ### Rules (enforced by `pnpm i18n:check`)
 
 - Every language has exactly the keys `en` has.

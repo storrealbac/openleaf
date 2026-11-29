@@ -9,7 +9,8 @@
 // run by `pnpm selftest --full`).
 import { defineConfig, devices } from '@playwright/test';
 
-const port = 5201;
+// E2E_PORT lets two checkouts run the end-to-end tests at the same time.
+const port = Number(process.env['E2E_PORT'] ?? 5201);
 
 export default defineConfig({
   outputDir: '../../test-results/e2e',

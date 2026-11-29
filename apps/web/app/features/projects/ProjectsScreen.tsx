@@ -315,7 +315,7 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common:actions.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => deleting && void remove(deleting)}>
+            <AlertDialogAction variant="destructive" onClick={() => deleting && void remove(deleting)}>
               {t('delete.confirm')}
             </AlertDialogAction>
           </AlertDialogFooter>

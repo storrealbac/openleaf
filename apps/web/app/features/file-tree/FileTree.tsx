@@ -264,7 +264,7 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t('common:actions.cancel')}</AlertDialogCancel>
-              <AlertDialogAction onClick={() => remove(dialog.path)}>
+              <AlertDialogAction variant="destructive" onClick={() => remove(dialog.path)}>
                 {t('delete.confirm')}
               </AlertDialogAction>
             </AlertDialogFooter>

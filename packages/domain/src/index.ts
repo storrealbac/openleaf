@@ -1,0 +1,17 @@
+// Public API of @core/domain. Signatures are fixed by the plan's "Contracts";
+// Task 1 ships stubs that throw Error('not implemented'), Task 2 implements them.
+export type {
+  CompilePlan,
+  Diagnostic,
+  EngineKind,
+  ImportPlan,
+  RunObservation,
+  Severity,
+  Tool,
+} from './types';
+export { InvalidPathError, isTextPath, normalizePath } from './paths';
+export { decodeUtf8Strict, fingerprint } from './text';
+export { parseLatexLog } from './log-parser';
+export { detectEngine, detectMainFile, latexmkrcFor } from './detect';
+export { planImport } from './import-plan';
+export { nextStep, startPlan } from './compile-plan';

@@ -1,5 +1,6 @@
 import type { ProjectSession } from '@core/application';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, within } from 'storybook/test';
 import { fakeServices } from '../../composition/selftest';
 import { useWorkspaceStore } from '../../state/workspace';
 import { useFiles, useSettings } from '../workspace/hooks';
@@ -17,11 +18,11 @@ async function project(setup: (session: ProjectSession) => Promise<void> | void,
   return { services, session };
 }
 
-function Harness({ session }: { session: ProjectSession }) {
+function Harness({ session, width = 280 }: { session: ProjectSession; width?: number }) {
   const files = useFiles(session.document);
   const settings = useSettings(session.document);
   return (
-    <div style={{ height: 420, width: 280 }} className="border">
+    <div style={{ height: 420, width }} className="border">
       <FileTree session={session} files={files} mainFile={settings.mainFile} onOpen={(p) => useWorkspaceStore.getState().open(p, true)} onBeforeRename={() => {}} />
     </div>
   );
@@ -31,7 +32,7 @@ const meta = {
   title: 'App/FileTree',
   tags: ['feature'],
   decorators: [withApp()],
-  render: (_args, context) => <Harness session={(context.loaded as { session: ProjectSession }).session} />,
+  render: (args: { width?: number }, context) => <Harness session={(context.loaded as { session: ProjectSession }).session} {...args} />,
 } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -54,4 +55,22 @@ export const EmptyFolder: Story = {
 
 export const NoFiles: Story = {
   loaders: [() => project((s) => s.document.remove('main.tex'))],
+};
+
+/**
+ * A narrow file pane (the tree near its minimum width): the main file's name
+ * is shown in full; the "Main file" badge gives way first.
+ */
+export const NarrowPane: Story = {
+  args: { width: 128 },
+  loaders: [() => project(() => {})],
+  play: async ({ canvasElement }) => {
+    await canvasElement.ownerDocument.fonts.ready;
+    const label = within(canvasElement).getByText('main.tex', { selector: 'span' });
+    // The text's own width against its box (scrollWidth rounds away a cut of under a pixel,
+    // which already shows an ellipsis).
+    const range = canvasElement.ownerDocument.createRange();
+    range.selectNodeContents(label);
+    await expect(range.getBoundingClientRect().width).toBeLessThanOrEqual(label.getBoundingClientRect().width);
+  },
 };

@@ -342,7 +342,7 @@ function TreeLevel({
 }
 
 const rowClass =
-  'group/row flex h-7 items-center gap-1 rounded-md pe-0.5 text-sm hover:bg-sidebar-accent has-[button[aria-current=true]]:bg-sidebar-accent has-[button[aria-current=true]]:font-medium';
+  'group/row flex h-7 items-center rounded-md pe-0.5 text-sm hover:bg-sidebar-accent has-[button[aria-current=true]]:bg-sidebar-accent has-[button[aria-current=true]]:font-medium';
 
 function FolderRow({
   node,
@@ -423,14 +423,19 @@ function FileRow({
         type="button"
         aria-current={active}
         title={path}
-        className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md ps-[26px] text-start outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        className="flex h-full min-w-0 flex-1 items-center rounded-md ps-[26px] text-start outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         onClick={() => onOpen(path, true)}
       >
-        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <Icon className="me-1.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="truncate">{name}</span>
+        {/* The badge takes only the room the name leaves (no width of its own), so the name wins.
+            Without room for the whole star, the star wraps onto a second line, which is clipped. */}
         {isMain ? (
-          <span className="ms-auto flex shrink-0 items-center pe-1 text-muted-foreground" title={t('tree.mainFileBadge')}>
-            <Star className="size-3 fill-current" aria-hidden />
+          <span className="flex h-4 min-w-0 grow basis-0 flex-wrap justify-end overflow-hidden text-muted-foreground" title={t('tree.mainFileBadge')}>
+            <span className="h-4 w-0" aria-hidden />
+            <span className="flex h-4 items-center ps-1.5 pe-1" aria-hidden>
+              <Star className="size-3 fill-current" />
+            </span>
             <span className="sr-only">{t('tree.mainFileBadge')}</span>
           </span>
         ) : null}
@@ -462,7 +467,8 @@ function RowMenu({ label, items }: { label: string; items: readonly MenuItem[] }
             size="icon-xs"
             aria-label={label}
             title={label}
-            className="opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+            // Takes no room until the row is hovered or the button focused or open, so names keep the width.
+            className="h-6 w-0 min-w-0 overflow-hidden opacity-0 group-hover/row:ms-1 group-hover/row:w-6 group-hover/row:opacity-100 focus-visible:ms-1 focus-visible:w-6 focus-visible:opacity-100 aria-expanded:ms-1 aria-expanded:w-6 aria-expanded:opacity-100"
           />
         }
       >

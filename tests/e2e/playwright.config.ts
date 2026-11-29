@@ -5,8 +5,8 @@
 //   pnpm selftest:e2e                       build, then run the e2e project
 //   pnpm exec playwright test -c tests/e2e/playwright.config.ts --project=e2e
 //
-// Projects: `e2e` (tests/e2e/*.spec.ts) and `corpus` (tests/corpus/**/*.spec.ts,
-// run by `pnpm selftest --full`).
+// Projects: `e2e` (tests/e2e/*.spec.ts), `corpus` (tests/corpus/**/*.spec.ts,
+// run by `pnpm selftest --full`) and `firefox` (the e2e tests in Desktop Firefox).
 import { defineConfig, devices } from '@playwright/test';
 
 // E2E_PORT lets two checkouts run the end-to-end tests at the same time.
@@ -29,6 +29,8 @@ export default defineConfig({
   projects: [
     { name: 'e2e', testDir: '.', testMatch: '**/*.spec.ts', use: { ...devices['Desktop Chrome'] } },
     { name: 'corpus', testDir: '../corpus', testMatch: '**/*.spec.ts', use: { ...devices['Desktop Chrome'] } },
+    // The e2e tests again in Firefox. Not part of `pnpm selftest`; run with --project=firefox.
+    { name: 'firefox', testDir: '.', testMatch: '**/*.spec.ts', use: { ...devices['Desktop Firefox'] } },
   ],
   webServer: {
     command: `node ../../apps/web/scripts/serve-build.mjs --port ${port}`,

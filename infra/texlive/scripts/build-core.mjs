@@ -68,7 +68,7 @@ const all = extractBundle(basicJs, basicData, BASIC_EXTRACTED);
 
 const outDir = join(SITE, 'core');
 mkdirSync(outDir, { recursive: true });
-for (const f of readdirSync(outDir)) rmSync(join(outDir, f), { recursive: true, force: true });
+for (const f of readdirSync(outDir)) if (f !== 'core.data' && f !== 'core.js') rmSync(join(outDir, f), { recursive: true, force: true });
 
 let files; // [{ filename, bytes }]
 if (fallback) {
@@ -128,8 +128,12 @@ const dirs = [...new Set(files.flatMap((f) => {
 const provides = fallback ? readLoader(basicJs).provides.join('\n') + '\n' : '';
 const loader = `${provides}${loaderSource({ dirs, files: meta, size: data.length, uuid })}`;
 
-writeAtomic(join(outDir, 'core.data'), data);
-writeAtomic(join(outDir, 'core.js'), loader);
+// Rewrite only on change: an unchanged file keeps its mtime, so serve's Brotli copy stays valid.
+const writeIfChanged = (file, bytes) => {
+  if (!existsSync(file) || !readFileSync(file).equals(Buffer.from(bytes))) writeAtomic(file, bytes);
+};
+writeIfChanged(join(outDir, 'core.data'), data);
+writeIfChanged(join(outDir, 'core.js'), loader);
 
 const report = {
   mode: fallback ? 'fallback: texlive-basic' : 'custom',

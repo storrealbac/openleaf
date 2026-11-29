@@ -11,6 +11,7 @@
 //
 // Messages added on top of busytex_worker.js's protocol:
 //   { check_config: { manifestUrl, engine } } -> { check_ready: { manifest, names, indexBytes } }
+//   { check_bind: true }                      -> { check_bound: true }  (after initialized)
 //   { check_stats: true }                     -> { check_stats: { log } }
 'use strict';
 
@@ -43,7 +44,7 @@ const FORMAT_PREF = {
   53: ['fonts/cid/', 'fonts/cmap/'],
 };
 
-const state = { texmfBase: null, engineBase: null, engine: 'pdflatex', byName: new Map(), log: [] };
+const state = { texmfBase: null, engineBase: null, engine: 'pdflatex', byName: new Map(), log: [], FS: null };
 
 function choose(paths, format, name) {
   if (!paths || paths.length === 0) return null;
@@ -122,11 +123,25 @@ class StaticIndexXHR extends RealXHR {
       return undefined;
     }
     set(real.status, real.response);
+    if (real.status === 200) aliasExtension(name, format, path);
     state.log.push({ kind: 'fetch', name, format, path, status: real.status, bytes: real.response ? real.response.byteLength : 0, ms: performance.now() - start });
     return undefined;
   }
 }
 self.XMLHttpRequest = StaticIndexXHR;
+
+// The engine stores a fetched file as /tmp/texlive_remote/<format>_<name>, with
+// the name as asked. XeTeX asks for some fonts without an extension (the kernel's
+// "[lmroman10-regular]"), records that extension-less path in the .xdv, and
+// xdvipdfmx then looks for "<that path>.otf" and stops with "Cannot proceed
+// without the font". A symlink with the real extension makes both names work.
+function aliasExtension(name, format, path) {
+  const base = path.slice(path.lastIndexOf('/') + 1);
+  if (!state.FS || base.length <= name.length || base.slice(0, name.length).toLowerCase() !== name.toLowerCase()) return;
+  const stored = `/tmp/texlive_remote/${format}_${name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+  try { state.FS.mkdir('/tmp/texlive_remote'); } catch { /* exists */ }
+  try { state.FS.symlink(stored, stored + base.slice(name.length)); } catch { /* exists */ }
+}
 
 let busytexOnMessage = null;
 
@@ -160,6 +175,11 @@ self.onmessage = async (ev) => {
 
 function route(ev) {
   const d = ev.data;
+  if (d && d.check_bind) {
+    // The engine's file system, for aliasExtension(); same Module across compiles.
+    self.pipeline.Module.then((M) => { state.FS = M.FS; postMessage({ check_bound: true }); });
+    return undefined;
+  }
   if (d && d.check_stats) {
     postMessage({ check_stats: { log: state.log } });
     return undefined;

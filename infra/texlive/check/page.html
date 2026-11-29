@@ -30,6 +30,7 @@ async function compile({ manifestUrl, engine, files, mainFile }) {
     preload_data_packages_js: [ready.coreJs], data_packages_js: [ready.coreJs],
     texmf_local: [], preload: true, verbose: 'silent',
   }, 'initialized');
+  await rpc(worker, { check_bind: true }, 'check_bound');
   const tInit = performance.now();
   const res = await rpc(worker, {
     files: files.map((f) => ({ path: f.path, contents: f.text })), main_tex_path: mainFile,

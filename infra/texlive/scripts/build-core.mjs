@@ -82,7 +82,9 @@ if (fallback) {
     .map((f) => ({ filename: f.filename, bytes: readFileSync(join(BASIC_EXTRACTED, f.filename)) }));
   // kpathsea searches TEXMFDIST only through its ls-R (texmf.cnf: !!$TEXMFDIST), so
   // the core carries ls-R files that list exactly the core's own files. Anything
-  // they do not list goes to the lookup hook.
+  // they do not list goes to the lookup hook. The texmf-dist ls-R also lists
+  // texmf-var/ (it sits inside texmf-dist), as the stock bundle's does: without
+  // that, xdvipdfmx does not find pdftex.map and kanjix.map.
   for (const root of [DIST, VAR]) files.push({ filename: `${root}/ls-R`, bytes: Buffer.from(lsR(root, files)) });
 }
 files.sort((a, b) => (a.filename < b.filename ? -1 : a.filename > b.filename ? 1 : 0));
@@ -93,7 +95,6 @@ function lsR(root, list) {
   for (const { filename } of list) {
     if (!filename.startsWith(`${root}/`)) continue;
     const rel = filename.slice(root.length + 1);
-    if (rel.startsWith('texmf-var/') && root === DIST) continue; // listed by texmf-var/ls-R
     const parts = rel.split('/');
     for (let i = 0; i < parts.length; i++) {
       const dir = parts.slice(0, i).join('/');

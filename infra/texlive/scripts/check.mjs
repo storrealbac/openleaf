@@ -165,7 +165,8 @@ for (const c of CASES) {
         out.checks.text = execFileSync('pdftotext', [pdfPath, '-'], { encoding: 'utf8' }).includes(c.expect);
         const fonts = execFileSync('pdffonts', [pdfPath], { encoding: 'utf8' }).trim().split('\n').slice(2).map((l) => l.split(/\s+/)[0]);
         out.pdfFonts = fonts;
-        if (c.font) out.checks.font = fonts.some((f) => f.replace(/^[A-Z]{6}\+/, '') === c.font);
+        // Subset tag "ABCDEF+" in front; xdvipdfmx adds "-Identity-H" to CID-keyed fonts.
+        if (c.font) out.checks.font = fonts.some((f) => f.replace(/^[A-Z]{6}\+/, '').replace(/-Identity-[HV]$/, '') === c.font);
       } else if (c.font) {
         out.checks.font = pdf.includes(Buffer.from(c.font));
       }

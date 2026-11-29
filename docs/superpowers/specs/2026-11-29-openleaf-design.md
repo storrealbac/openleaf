@@ -1,6 +1,6 @@
 # OpenLeaf: design and roadmap
 
-Status: approved 2026-11-29. Updated the same day with the M0 spike results (see "M0 results"). "OpenLeaf" is a working name (see "Steps only you can do").
+Status: approved 2026-11-29. Updated the same day with the M0 spike results and the M1 results (see "M0 results" and "M1 results"). "OpenLeaf" is a working name (see "Steps only you can do").
 
 ## Context
 
@@ -258,6 +258,31 @@ Estimates are rough and assume serial work. Parallel agents shorten the build ti
 | M3 | Live collaboration | Share, join, live cursors and typing, encrypted relay, signed updates, single-writer saves, offline merge, relay failover | about 2 weeks |
 | M4 | Overleaf parity | Everything in the parity table below, in that order | ongoing, one feature at a time |
 | M5 | Speed | Preamble caching, prefetch, smaller bundles, own engine build | open-ended |
+
+### M1 results
+
+Built on 2026-11-29 on branch `m1-local-editor`, not yet deployed. `pnpm selftest --full` passes all six layers: static, core, adapters, components, end-to-end and corpus.
+
+| What | Measured |
+|---|---|
+| First visit, cold browser to first PDF | 2.2 s locally, 3.2 s with 50 ms of network delay, 27.7 MB received (TeX assets 25.5 MB, app 2.2 MB) |
+| First-visit TeX assets | 25.4 MB Brotli for pdfLaTeX (engine 8.4, core bundle 16.4). TeXlyre's smallest stock bundle alone is 92.8 MB raw |
+| Reopen a project after reload | 1.6 to 1.8 s, no TeX file fetched one at a time |
+| End-to-end tests | 10 of 10, with the real engine |
+| Corpus | 8 of 8 documents: IEEEtran, acmart, Beamer, thesis with Biber, moderncv, CJK and Arabic on XeLaTeX, LuaLaTeX with a font by family name |
+
+Open after M1:
+
+- The corpus documents were written for the test, modelled on the named templates. The TeX Live tree we mirror has no `doc/` folder, so no upstream sample file was available. "Overleaf-ready" is not proven against real templates until upstream samples are added, with their licenses checked.
+- Built but with no test: drop-to-import, drop-to-upload, rename and delete of files and folders, project rename, and the save-error state.
+- The end-to-end tests were written after the screens, not before.
+- Nothing in M1 has run in Firefox.
+- German and French are first drafts awaiting native review.
+- Deployment is configured but unverified: the Workers routing file, a missing 404 page, and the upload of the core bundle pre-compressed (Cloudflare does not compress `application/octet-stream`).
+- The engine's JavaScript is fetched from the asset origin and evaluated, so a Content Security Policy would need `unsafe-eval`. Decide before deploying whether to serve that JavaScript from the app's own origin instead.
+- Found in shared libraries and worked around in the app: the UI kit's command dialog lacks its wrapper; the destructive button fails contrast in dark mode; the translation catalogs are bundled into the app instead of loaded lazily.
+- The default prefetch lists and the captured engine logs must be regenerated whenever the TeX assets are rebuilt. Only the prefetch list has a test that fails when stale.
+- Two people creating the same file path at the same time: one text is hidden. Harmless with one user; must be handled in M3.
 
 ### Overleaf parity (M4 order)
 

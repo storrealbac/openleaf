@@ -67,7 +67,11 @@ function join(roomId, ws) {
   ws.on("message", (data, isBinary) => {
     const t0 = process.hrtime.bigint();
     stats.messages++;
-    if (!isBinary) return closeFor(ws, 1003, "binary only");
+    if (!isBinary) {
+      // Heartbeat, same as the Worker's setWebSocketAutoResponse("ping" -> "pong").
+      if (data.toString() === "ping") return ws.send("pong");
+      return closeFor(ws, 1003, "binary only");
+    }
     const len = data.byteLength;
     stats.bytesIn += len;
     if (len > MAX_MESSAGE_BYTES) return closeFor(ws, 1009, "message too big");

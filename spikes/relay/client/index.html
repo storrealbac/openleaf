@@ -43,6 +43,7 @@
           keys,
           relays: p.get("relays").split(","),
           batchMs: Number(p.get("batch") ?? 0),
+          heartbeatMs: Number(p.get("hb") ?? 0),
         });
         const letter = p.get("letter") ?? "x";
         let cursor = null; // relative position of this client's caret

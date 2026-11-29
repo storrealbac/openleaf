@@ -27,7 +27,9 @@ const BODY_CHUNK = 1;
 const CHUNK_BYTES = 192 * 1024; // relay drops anything over 256 KiB; leave room for 124 B overhead
 const SIG_CONTEXT = new TextEncoder().encode("relay-spike/v1");
 
-export const now = () => performance.timeOrigin + performance.now();
+// Wall clock: all simulated clients run on one machine, so Date.now() is comparable across
+// browser contexts (performance.timeOrigin is not reliable across Firefox contexts).
+export const now = () => Date.now();
 
 export const b64u = {
   enc: (bytes) =>
@@ -114,7 +116,8 @@ export async function openFrame(frame, roomKey) {
 }
 
 export class RelayProvider {
-  constructor({ doc, awareness, roomId, keys, relays, batchMs }) {
+  constructor({ doc, awareness, roomId, keys, relays, batchMs, heartbeatMs = 0 }) {
+    this.heartbeatMs = heartbeatMs;
     this.doc = doc;
     this.awareness = awareness;
     this.roomId = roomId;
@@ -146,6 +149,8 @@ export class RelayProvider {
       latencies: [],
       connections: [],
       maxFrameBytes: 0,
+      pingsSent: 0,
+      heartbeatTimeouts: 0,
     };
     this.captured = []; // last raw frames received, for the tamper test
 
@@ -177,10 +182,37 @@ export class RelayProvider {
     this.ws = ws;
     let opened = false;
     const startedAt = now();
+    // A relay that accepts TCP but never answers the upgrade would leave us CONNECTING forever.
+    if (this.heartbeatMs > 0) {
+      setTimeout(() => {
+        if (!opened && this.ws === ws) this._dropped(ws, false, 4001, "connect timeout", base, startedAt);
+      }, this.heartbeatMs);
+    }
     ws.onopen = () => {
       opened = true;
       this.attempts = 0;
+      this.lastSeen = now();
       this.stats.connections.push({ relay: base, openedAt: now(), startedAt });
+      // Heartbeat: a text "ping" that the Worker answers with setWebSocketAutoResponse (does not
+      // wake the Durable Object). A relay that stops answering is treated as dead, which catches
+      // silent failures where no TCP close ever arrives.
+      if (this.heartbeatMs > 0) {
+        clearInterval(this.hb);
+        let sinceLastPing = 0;
+        this.hb = setInterval(() => {
+          if (this.ws !== ws) return clearInterval(this.hb);
+          if (now() - this.lastSeen > this.heartbeatMs * 1.5) {
+            this.stats.heartbeatTimeouts++;
+            return this._dropped(ws, true, 4000, "heartbeat timeout", base, startedAt);
+          }
+          sinceLastPing += 500;
+          if (sinceLastPing >= this.heartbeatMs) {
+            sinceLastPing = 0;
+            ws.send("ping");
+            this.stats.pingsSent++;
+          }
+        }, 500);
+      }
       // Handshake: HELLO carries sync step 1; also announce our awareness state.
       const hello = encoding.createEncoder();
       encoding.writeVarUint(hello, MSG_HELLO);
@@ -191,6 +223,8 @@ export class RelayProvider {
       this._sendEnvelope([encoding.toUint8Array(hello), encoding.toUint8Array(aw)], [], "handshake");
     };
     ws.onmessage = (ev) => {
+      this.lastSeen = now();
+      if (typeof ev.data === "string") return; // "pong"
       const frame = new Uint8Array(ev.data);
       this.stats.framesRecv++;
       this.stats.bytesRecv += frame.length;
@@ -199,21 +233,27 @@ export class RelayProvider {
       if (this.captured.length > 20) this.captured.shift();
       this.recvChain = this.recvChain.then(() => this._receive(frame, at)).catch((e) => console.error(e));
     };
-    ws.onclose = (ev) => {
-      if (this.ws !== ws) return;
-      this.ws = null;
-      const last = this.stats.connections.at(-1);
-      if (opened && last) Object.assign(last, { closedAt: now(), code: ev.code, reason: ev.reason });
-      else this.stats.connections.push({ relay: base, failedAt: now(), startedAt, code: ev.code });
-      if (this.destroyed) return;
-      // Failover rule: any close moves to the next relay in the list. A browser cannot read the
-      // HTTP status of a refused upgrade (429 looks the same as a dead host), so it cannot tell why.
-      this.relayIndex = (this.relayIndex + 1) % this.relays.length;
-      this.attempts++;
-      const delay = this.attempts <= this.relays.length ? 50 : Math.min(2000, 100 * 2 ** (this.attempts - this.relays.length));
-      setTimeout(() => this._connect(), delay);
-    };
+    ws.onclose = (ev) => this._dropped(ws, opened, ev.code, ev.reason, base, startedAt);
     ws.onerror = () => {};
+  }
+
+  _dropped(ws, opened, code, reason, base, startedAt) {
+    if (this.ws !== ws) return;
+    this.ws = null;
+    clearInterval(this.hb);
+    try {
+      ws.close();
+    } catch {}
+    const last = this.stats.connections.at(-1);
+    if (opened && last) Object.assign(last, { closedAt: now(), code, reason });
+    else this.stats.connections.push({ relay: base, failedAt: now(), startedAt, code });
+    if (this.destroyed) return;
+    // Failover rule: any close moves to the next relay in the list. A browser cannot read the
+    // HTTP status of a refused upgrade (429 looks the same as a dead host), so it cannot tell why.
+    this.relayIndex = (this.relayIndex + 1) % this.relays.length;
+    this.attempts++;
+    const delay = this.attempts <= this.relays.length ? 50 : Math.min(2000, 100 * 2 ** (this.attempts - this.relays.length));
+    setTimeout(() => this._connect(), delay);
   }
 
   _schedule() {
@@ -389,6 +429,7 @@ export class RelayProvider {
   destroy() {
     this.destroyed = true;
     clearTimeout(this.timer);
+    clearInterval(this.hb);
     this.doc.off("update", this._onUpdate);
     this.awareness.off("update", this._onAwareness);
     this.ws?.close();

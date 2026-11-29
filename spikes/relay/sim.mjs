@@ -107,7 +107,7 @@ async function makeRoom(name, n) {
 
 const LETTERS = "abcdefghijklmnopqrstuvwxy";
 
-async function openClient(browser, room, i, { relays = [WORKER, NODE], batch = 0, identity, allow, key } = {}) {
+async function openClient(browser, room, i, { relays = [WORKER, NODE], batch = 0, identity, allow, key, hb = 0 } = {}) {
   const id = identity ?? room.ids[i];
   const frag = new URLSearchParams({
     room: room.room,
@@ -118,6 +118,7 @@ async function openClient(browser, room, i, { relays = [WORKER, NODE], batch = 0
     relays: relays.join(","),
     batch: String(batch),
     letter: LETTERS[i % LETTERS.length],
+    hb: String(hb),
   });
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
@@ -212,6 +213,7 @@ async function typeAndMeasure(rooms, durationS) {
       roomGapMs: { p50: round(pct(gaps, 50)), p90: round(pct(gaps, 90)), p99: round(pct(gaps, 99)), max: round(pct(gaps, 100)), over10s: gaps.filter((g) => g > 10000).length },
       dropped: perClient.map((c) => c.dropped),
       maxFrameBytes: Math.max(...perClient.map((c) => c.maxFrameBytes)),
+      ...(args.dump ? { latRaw: perClient.map((c) => c.latencies.map((x) => round(x))) } : {}),
     });
   }
   return out;
@@ -402,25 +404,30 @@ async function reconvergeAfter(clients, snaps, timeoutMs = 30000) {
   return null;
 }
 
+const HB = Number(args.hb ?? 3000);
 async function failover(kind) {
   if (!workerChild) await startWorker();
   const browser = await chromium.launch();
   const room = await makeRoom(`fo-${kind}`, 6);
   const clients = [];
-  for (let i = 0; i < 5; i++) clients.push(await openClient(browser, room, i, { batch: 100 }));
+  for (let i = 0; i < 5; i++) clients.push(await openClient(browser, room, i, { batch: 100, hb: HB }));
   await sleep(2000);
   await Promise.all(clients.map((c) => ev(c, () => window.spike.startTyping(5))));
   await sleep(15000);
   const snaps = await Promise.all(clients.map((c) => ev(c, () => window.spike.svMap())));
   const tFail = Date.now();
   if (kind === "stop") await stopWorker();
+  else if (kind === "freeze") process.kill(-workerChild.pid, "SIGSTOP"); // silent failure: sockets stay open, nothing answers
   else {
     const q = kind === "429" ? `on=1&room=${room.room}` : "on=1"; // partial: existing sockets stay open
     log(await (await fetch(`http://127.0.0.1:8787/__debug/overcap?${q}`)).json());
   }
-  const reconvergeMs = await reconvergeAfter(clients, snaps);
+  const rc = await reconvergeAfter(clients, snaps);
+  const reconvergeMs = rc == null ? null : Date.now() - tFail; // measured from the moment of failure
   // A brand-new client joins while the primary is down / over cap.
-  const late = await openClient(browser, room, 5, { batch: 100 });
+  const tLate = Date.now();
+  const late = await openClient(browser, room, 5, { batch: 100, hb: HB });
+  const lateConnectMs = Date.now() - tLate; // page load + failed primary attempt + secondary open
   await ev(late, () => window.spike.startTyping(5));
   const lateSnaps = await Promise.all(clients.map((c) => ev(c, () => window.spike.svMap())));
   const lateCatchUpMs = await reconvergeAfter([late], lateSnaps, 15000);
@@ -432,18 +439,32 @@ async function failover(kind) {
   const res = {
     kind,
     reconvergeMs,
-    lateJoinerCatchUpMs: lateCatchUpMs,
+    lateJoinerConnectMs: lateConnectMs,
+    lateJoinerCatchUpAfterConnectMs: lateCatchUpMs,
     finalConverged: conv,
     relayIndexPerClient: stats.map((s) => s.relayIndex),
     firstOpenOnSecondaryMs: stats.map((s) => {
       const c = s.connections.find((x) => x.relay === NODE && x.openedAt);
       return c ? round(c.openedAt - (tFail - 0), 0) : null;
     }),
-    connections: stats.map((s) => s.connections.map((c) => ({ relay: c.relay === NODE ? "node" : "worker", code: c.code, opened: !!c.openedAt }))),
+    connections: stats.map((s) =>
+      s.connections.map((c) => ({
+        relay: c.relay === NODE ? "node" : "worker",
+        code: c.code,
+        reason: c.reason,
+        openedMs: c.openedAt ? round(c.openedAt - tFail, 0) : null,
+        endedMs: c.closedAt ?? c.failedAt ? round((c.closedAt ?? c.failedAt) - tFail, 0) : null,
+      })),
+    ),
+    heartbeatTimeouts: stats.map((s) => s.heartbeatTimeouts),
+    pingsSent: stats.map((s) => s.pingsSent),
   };
   log(JSON.stringify(res));
   await browser.close();
-  if (kind !== "stop") await fetch(`http://127.0.0.1:8787/__debug/overcap?on=0`).catch(() => {});
+  if (kind === "freeze") {
+    process.kill(-workerChild.pid, "SIGCONT");
+    await stopWorker();
+  } else if (kind !== "stop") await fetch(`http://127.0.0.1:8787/__debug/overcap?on=0`).catch(() => {});
   writeResult(`failover-${kind}`, res);
   return res;
 }
@@ -505,6 +526,7 @@ try {
     "failover-stop": () => failover("stop"),
     "failover-429": () => failover("429"),
     "failover-429-partial": () => failover("429-partial"),
+    "failover-freeze": () => failover("freeze"),
     all: async () => {
       await attack();
       await latejoin();
@@ -513,6 +535,7 @@ try {
       await handler();
       await failover("429");
       await failover("429-partial");
+      await failover("freeze");
       await failover("stop");
       await matrix();
     },

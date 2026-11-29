@@ -1,0 +1,111 @@
+{
+  "kind": "stop",
+  "reconvergeMs": 112,
+  "lateJoinerConnectMs": 118,
+  "lateJoinerCatchUpAfterConnectMs": 2,
+  "finalConverged": {
+    "ok": true,
+    "ms": 209,
+    "length": 530,
+    "typed": [
+      101,
+      101,
+      101,
+      101,
+      101,
+      25
+    ],
+    "counts": [
+      101,
+      101,
+      101,
+      101,
+      101,
+      25
+    ]
+  },
+  "relayIndexPerClient": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "firstOpenOnSecondaryMs": [
+    62,
+    62,
+    62,
+    63,
+    61,
+    213
+  ],
+  "connections": [
+    [
+      {
+        "relay": "worker",
+        "code": 1006,
+        "opened": true
+      },
+      {
+        "relay": "node",
+        "opened": true
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "code": 1006,
+        "opened": true
+      },
+      {
+        "relay": "node",
+        "opened": true
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "code": 1006,
+        "opened": true
+      },
+      {
+        "relay": "node",
+        "opened": true
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "code": 1006,
+        "opened": true
+      },
+      {
+        "relay": "node",
+        "opened": true
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "code": 1006,
+        "opened": true
+      },
+      {
+        "relay": "node",
+        "opened": true
+      }
+    ],
+    [
+      {
+        "relay": "worker",
+        "code": 1006,
+        "opened": false
+      },
+      {
+        "relay": "node",
+        "opened": true
+      }
+    ]
+  ]
+}

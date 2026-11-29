@@ -6,11 +6,12 @@ import { useTranslation } from 'react-i18next';
 import type { Namespace, Resources } from './resources';
 
 export { detectLanguage, isLanguage, languageNames, supportedLanguages, type Language } from './languages';
-export { namespaces, type Namespace, type Resources } from './resources';
+export { namespaces, type Catalogs, type Namespace, type Resources } from './resources';
 export {
   chooseLanguage,
-  initI18n,
+  createI18n,
   loadI18n,
+  rememberLanguage,
   LANGUAGE_STORAGE_KEY,
   type LanguageDocument,
   type LanguageStorage,

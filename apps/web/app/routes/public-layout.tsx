@@ -1,22 +1,52 @@
 import { LanguageSwitcher, useT } from '@lib/i18n';
+import { bundledCatalogs } from '@lib/i18n/bundled';
+import type { ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router';
-import { publicI18n } from '../features/public/i18n';
+import { Link, Outlet, useLoaderData, useLocation, useNavigate, type LoaderFunctionArgs, type ShouldRevalidateFunctionArgs } from 'react-router';
+import { PUBLIC_NAMESPACES, publicI18n, type PublicCatalogs } from '../features/public/i18n';
 import { Brand } from '../features/settings/AppHeader';
 import { ThemeMenu } from '../features/settings/ThemeMenu';
 import { languageOfPath, pathInLanguage } from '../state/language';
 
+/**
+ * Runs at build time only: the public pages are prerendered (react-router.config.ts),
+ * so this loader and the catalogs it imports never reach the browser's bundle.
+ * Each page's HTML (and its `.data` file, for navigation) carries the catalogs
+ * of its own language.
+ */
+export function loader({ request }: LoaderFunctionArgs): PublicCatalogs {
+  // Prerendering asks for the page (`/de`) and for its data file (`/de.data`, `/_.data` for `/`).
+  const language = languageOfPath(new URL(request.url).pathname.replace(/\.data$/, ''));
+  return { language, catalogs: bundledCatalogs(language, PUBLIC_NAMESPACES) };
+}
+
+/**
+ * The layout has no URL params, so by default its data would not reload when
+ * the page's language changes (`/fr` to `/de`): reload it then.
+ */
+export function shouldRevalidate({ currentUrl, nextUrl, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs): boolean {
+  return languageOfPath(currentUrl.pathname) !== languageOfPath(nextUrl.pathname) || defaultShouldRevalidate;
+}
+
 export default function PublicLayout() {
-  const { pathname } = useLocation();
-  const language = languageOfPath(pathname);
+  const data = useLoaderData<typeof loader>();
   return (
-    <I18nextProvider i18n={publicI18n(language)} key={language}>
+    <PublicI18n data={data}>
       <PublicShell />
+    </PublicI18n>
+  );
+}
+
+/** The public pages' translations, from the catalogs of the page's language. */
+export function PublicI18n({ data, children }: { data: PublicCatalogs; children: ReactNode }) {
+  return (
+    <I18nextProvider i18n={publicI18n(data)} key={data.language}>
+      {children}
     </I18nextProvider>
   );
 }
 
-function PublicShell() {
+export function PublicShell() {
   const t = useT();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -39,7 +69,7 @@ function PublicShell() {
               {t('nav.projects')}
             </Link>
           </nav>
-          <LanguageSwitcher className="h-7 w-auto min-w-28 text-xs" onChange={(l) => void navigate(pathInLanguage(pathname, l))} />
+          <LanguageSwitcher className="h-7 w-auto min-w-28 text-xs" onNavigate={(l) => void navigate(pathInLanguage(pathname, l))} />
           <ThemeMenu />
         </div>
       </header>

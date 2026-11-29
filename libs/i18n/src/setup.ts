@@ -3,7 +3,7 @@ import { initReactI18next } from 'react-i18next';
 import { formatBytes, formatDuration } from './format';
 import { detectLanguage, isLanguage, supportedLanguages, type Language } from './languages';
 import { lazyCatalogs } from './lazy';
-import { bundledResources, namespaces, type Namespace } from './resources';
+import type { Catalogs, Namespace } from './resources';
 
 /** Where the chosen language is remembered. `localStorage` fits. */
 export interface LanguageStorage {
@@ -77,21 +77,25 @@ function readStored(storage: LanguageStorage | null): string | null {
 }
 
 /**
- * An i18next instance with every catalog bundled, ready synchronously.
- * For tests, stories and prerendering a page in a known language. Does not
- * remember choices unless given a `storage`.
+ * An i18next instance from catalogs already in hand, ready synchronously: a
+ * prerendered page hydrating with the catalogs its build-time loader returned,
+ * for example. Only the namespaces given are available. Does not remember
+ * choices unless given a `storage`. For every catalog bundled, see
+ * `initI18n` in `@lib/i18n/bundled`.
  */
-export function initI18n(
-  language: Language = 'en',
+export function createI18n(
+  language: Language,
+  resources: Readonly<Partial<Record<Language, Catalogs>>>,
   options: { document?: LanguageDocument | null; storage?: LanguageStorage | null } = {},
 ): i18n {
   const instance = i18next.createInstance();
   instance.use(initReactI18next);
+  const ns = [...new Set(Object.values(resources).flatMap((catalogs) => Object.keys(catalogs ?? {})))];
   void instance.init({
     ...baseOptions(),
     lng: language,
-    ns: [...namespaces],
-    resources: bundledResources,
+    ns: ns.length > 0 ? ns : ['common'],
+    resources: resources as Record<string, Record<string, Record<string, unknown>>>,
     initAsync: false,
   });
   if (options.storage) storages.set(instance, options.storage);
@@ -130,9 +134,26 @@ export async function loadI18n(options: LoadI18nOptions = {}): Promise<i18n> {
     ...baseOptions(),
     lng: language,
     ns: ['common', ...(options.namespaces ?? []).filter((ns) => ns !== 'common')],
+    // No English fallback to download as well: `pnpm i18n:check` guarantees every
+    // language has every key, so only the active language's catalogs are fetched.
+    fallbackLng: false,
   });
   wire(instance, options.document === undefined ? defaultDocument() : options.document);
   return instance;
+}
+
+/**
+ * Remembers the user's choice of language (in the instance's `storage`),
+ * without switching the instance. For a page whose URL carries the language:
+ * it remembers, then navigates to the page in that language.
+ */
+export function rememberLanguage(instance: i18n, language: Language): void {
+  if (!isLanguage(language)) throw new Error(`unsupported language ${String(language)}`);
+  try {
+    storages.get(instance)?.setItem(LANGUAGE_STORAGE_KEY, language);
+  } catch {
+    // Storage blocked: the choice lasts for this page only.
+  }
 }
 
 /**
@@ -140,11 +161,6 @@ export async function loadI18n(options: LoadI18nOptions = {}): Promise<i18n> {
  * choice. Resolves when the new language's loaded namespaces are ready.
  */
 export async function chooseLanguage(instance: i18n, language: Language): Promise<void> {
-  if (!isLanguage(language)) throw new Error(`unsupported language ${String(language)}`);
-  try {
-    storages.get(instance)?.setItem(LANGUAGE_STORAGE_KEY, language);
-  } catch {
-    // Storage blocked: the choice lasts for this page only.
-  }
+  rememberLanguage(instance, language);
   await instance.changeLanguage(language);
 }

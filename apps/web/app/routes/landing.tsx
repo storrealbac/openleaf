@@ -3,11 +3,13 @@ import { Button } from '@lib/ui';
 import { ArrowRight, Cpu, FileArchive, Infinity as InfinityIcon, MapPin, Scale, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useLocation, type MetaArgs } from 'react-router';
-import { publicI18n } from '../features/public/i18n';
+import { publicCatalogsOf, publicI18n } from '../features/public/i18n';
 import { languageOfPath, pathInLanguage } from '../state/language';
 
-export function meta({ location }: MetaArgs) {
-  const t = publicI18n(languageOfPath(location.pathname)).getFixedT(null, 'landing');
+export function meta({ matches }: MetaArgs) {
+  const data = publicCatalogsOf(matches);
+  if (!data) return [];
+  const t = publicI18n(data).getFixedT(null, 'landing');
   return [{ title: t('meta.title') }, { name: 'description', content: t('meta.description') }];
 }
 

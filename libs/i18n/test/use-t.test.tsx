@@ -4,7 +4,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nextProvider } from 'react-i18next';
 import { describe, expect, it } from 'vitest';
-import { initI18n, useT } from '../src/index';
+import { initI18n } from '../src/bundled';
+import { useT } from '../src/index';
 
 function Probe() {
   const t = useT('editor');

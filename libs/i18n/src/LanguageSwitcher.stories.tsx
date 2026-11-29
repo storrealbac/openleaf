@@ -4,7 +4,7 @@ import { I18nextProvider } from 'react-i18next';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { isLanguage, type Language } from './languages';
 import { LanguageSwitcher } from './LanguageSwitcher';
-import { initI18n } from './setup';
+import { initI18n } from './bundled';
 
 /**
  * Each story gets its own i18n instance in the toolbar's language, so

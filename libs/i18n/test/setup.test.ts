@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { chooseLanguage, initI18n, loadI18n, namespaces, type LanguageStorage } from '../src/index';
+import { initI18n } from '../src/bundled';
+import { chooseLanguage, createI18n, loadI18n, namespaces, rememberLanguage, type LanguageStorage } from '../src/index';
 
 function memoryStorage(initial: string | null = null): LanguageStorage & { value: string | null } {
   return {
@@ -34,6 +35,19 @@ describe('initI18n (bundled, synchronous)', () => {
     const doc = fakeDocument();
     initI18n('de', { document: doc });
     expect(doc.documentElement).toEqual({ lang: 'de', dir: 'ltr' });
+  });
+});
+
+describe('createI18n (catalogs in hand, synchronous)', () => {
+  it('translates the namespaces it is given, right away', () => {
+    const i18n = createI18n(
+      'de',
+      { de: { common: { appName: 'X', language: { label: 'Sprache' } }, pdf: { zoomIn: 'Vergrößern' } } },
+      { document: null },
+    );
+    expect(i18n.t('common:language.label')).toBe('Sprache');
+    expect(i18n.t('pdf:zoomIn')).toBe('Vergrößern');
+    expect(i18n.exists('editor:recompile')).toBe(false);
   });
 });
 
@@ -86,9 +100,16 @@ describe('loadI18n (detected language, namespaces on demand)', () => {
   it('loads only common at first, and other namespaces when asked', async () => {
     const i18n = await loadI18n({ language: 'es', storage: null, browserLanguages: [], document: null });
     expect(i18n.hasLoadedNamespace('common')).toBe(true);
-    expect(i18n.hasLoadedNamespace('editor')).toBe(false);
+    expect(i18n.exists('editor:recompile')).toBe(false);
     await i18n.loadNamespaces('editor');
     expect(i18n.t('editor:recompile')).toBe('Volver a compilar');
+  });
+
+  it('loads the catalogs of its language only, not English as a fallback', async () => {
+    const i18n = await loadI18n({ language: 'de', namespaces: ['pdf'], storage: null, browserLanguages: [], document: null });
+    expect(i18n.hasResourceBundle('de', 'common')).toBe(true);
+    expect(i18n.hasResourceBundle('en', 'common')).toBe(false);
+    expect(i18n.hasResourceBundle('en', 'pdf')).toBe(false);
   });
 
   it('preloads the namespaces it is given', async () => {
@@ -109,6 +130,14 @@ describe('loadI18n (detected language, namespaces on demand)', () => {
     expect(doc.documentElement.dir).toBe('ltr');
     expect(storage.value).toBe('es');
     expect(i18n.t('common:language.label')).toBe('Idioma');
+  });
+
+  it('remembers a choice without switching the instance', async () => {
+    const storage = memoryStorage();
+    const i18n = await loadI18n({ language: 'fr', storage, browserLanguages: [], document: null });
+    rememberLanguage(i18n, 'de');
+    expect(storage.value).toBe('de');
+    expect(i18n.language).toBe('fr');
   });
 
   it('survives storage that throws', async () => {

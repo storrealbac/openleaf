@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { initI18n, pdfViewerLabels } from '../src/index';
+import { initI18n } from '../src/bundled';
+import { pdfViewerLabels } from '../src/index';
 
 describe('pdfViewerLabels', () => {
   it('fills every label, with page and total in pageStatus', () => {

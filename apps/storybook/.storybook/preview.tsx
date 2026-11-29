@@ -1,6 +1,7 @@
 import { withThemeByClassName } from '@storybook/addon-themes';
 import type { Decorator, Preview } from '@storybook/react-vite';
-import { initI18n, supportedLanguages, type Language } from '@lib/i18n';
+import { supportedLanguages, type Language } from '@lib/i18n';
+import { initI18n } from '@lib/i18n/bundled';
 import { I18nextProvider } from 'react-i18next';
 import './storybook.css';
 

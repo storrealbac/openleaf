@@ -86,6 +86,10 @@ export function editorExtensions(settings: DynamicSettings, binding: Extension |
     compartments.theme.of(editorThemeFor(settings.theme)),
     compartments.ariaLabel.of(ariaLabelExtension(settings.ariaLabel)),
     compartments.phrases.of(phrasesExtension(settings.phrases)),
+    // A contenteditable element is already in the tab order; the explicit tabindex lets
+    // tools that only count tabindex (axe's scrollable-region-focusable) see that the
+    // scrolling area has keyboard access.
+    EditorView.contentAttributes.of({ tabindex: '0' }),
     binding ?? [],
   ];
 }

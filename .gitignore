@@ -15,3 +15,8 @@ storybook-static/
 .vitest-attachments/
 __vitest_browser__/
 *.tsbuildinfo
+
+# Test run artifacts (reference screenshots live in __screenshots__/ and are tracked)
+apps/storybook/.vitest/
+*-actual-*.png
+*-diff-*.png

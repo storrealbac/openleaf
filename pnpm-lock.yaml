@@ -452,12 +452,12 @@ importers:
 
   libs/pdf-viewer:
     dependencies:
-      '@lib/i18n':
-        specifier: workspace:*
-        version: link:../i18n
       '@lib/ui':
         specifier: workspace:*
         version: link:../ui
+      lucide-react:
+        specifier: 1.84.0
+        version: 1.84.0(@types/react@19.3.3)(react@19.3.1)
       pdfjs-dist:
         specifier: 6.5.438
         version: 6.5.438

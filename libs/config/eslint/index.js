@@ -29,6 +29,8 @@ export function openleafConfig({ rootDir }) {
     {
       ignores: [
         'spikes/**',
+        // Agent worktrees are whole copies of the repository nested inside it.
+        '.claude/**',
         '**/node_modules/**',
         '**/dist/**',
         '**/build/**',

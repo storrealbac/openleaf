@@ -1,0 +1,44 @@
+{
+  "title": "Autotest du navigateur",
+  "intro": "Vérifie si ce navigateur peut faire fonctionner $t(common:appName) : il télécharge le moteur LaTeX et compile un document de test d’une page. Vos projets ne sont pas modifiés.",
+  "run": "Lancer les tests",
+  "running": "Tests en cours…",
+  "rerun": "Relancer",
+  "table": {
+    "label": "Résultats de l’autotest",
+    "check": "Test",
+    "result": "Résultat",
+    "time": "Durée",
+    "details": "Détails"
+  },
+  "checks": {
+    "webassembly": "WebAssembly",
+    "storage": "Stockage dans ce navigateur (IndexedDB)",
+    "crypto": "Web Crypto",
+    "engineDownload": "Téléchargement du moteur LaTeX",
+    "compile": "Compilation de test",
+    "packageServer": "Serveur de fichiers TeX Live",
+    "relay": "Relais de collaboration",
+    "google": "Google Drive"
+  },
+  "result": {
+    "pending": "En attente",
+    "running": "En cours",
+    "pass": "Réussi",
+    "fail": "Échec",
+    "notConfigured": "Non configuré",
+    "skipped": "Ignoré"
+  },
+  "duration": "{{duration, duration}}",
+  "notConfiguredHint": "Ne fait pas partie de cette version.",
+  "skippedHint": "Ignoré parce qu’un test précédent a échoué.",
+  "summary": {
+    "allPassed": "Tous les tests ont réussi.",
+    "failed_one": "{{count, number}} test a échoué.",
+    "failed_many": "{{count, number}} de tests ont échoué.",
+    "failed_other": "{{count, number}} tests ont échoué."
+  },
+  "copy": "Copier les résultats",
+  "copied": "Résultats copiés",
+  "copyHint": "Collez les résultats dans un rapport de bug. Ils décrivent ce navigateur et les tests, rien de vos projets."
+}

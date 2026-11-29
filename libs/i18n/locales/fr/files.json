@@ -1,0 +1,67 @@
+{
+  "tree": {
+    "label": "Fichiers du projet",
+    "empty": "Ce projet ne contient aucun fichier.",
+    "folder": "Dossier {{path}}",
+    "mainFileBadge": "Fichier principal",
+    "binaryBadge": "Binaire"
+  },
+  "actions": {
+    "menu": "Actions pour {{path}}",
+    "newFile": "Nouveau fichier",
+    "newFolder": "Nouveau dossier",
+    "upload": "Ajouter des fichiers",
+    "rename": "Renommer",
+    "delete": "Supprimer",
+    "setMainFile": "Définir comme fichier principal",
+    "download": "Télécharger"
+  },
+  "newFile": {
+    "title": "Nouveau fichier",
+    "nameLabel": "Nom du fichier",
+    "namePlaceholder": "chapitre1.tex",
+    "submit": "Créer le fichier"
+  },
+  "newFolder": {
+    "title": "Nouveau dossier",
+    "nameLabel": "Nom du dossier",
+    "submit": "Créer le dossier"
+  },
+  "rename": {
+    "title": "Renommer {{path}}",
+    "nameLabel": "Nouveau nom",
+    "submit": "Renommer"
+  },
+  "delete": {
+    "title": "Supprimer {{path}} ?",
+    "fileBody": "Le fichier sera supprimé du projet. Cette action est irréversible.",
+    "folderBody_one": "Le dossier et le fichier qu’il contient seront supprimés du projet. Cette action est irréversible.",
+    "folderBody_many": "Le dossier et les {{count, number}} de fichiers qu’il contient seront supprimés du projet. Cette action est irréversible.",
+    "folderBody_other": "Le dossier et les {{count, number}} fichiers qu’il contient seront supprimés du projet. Cette action est irréversible.",
+    "mainFileWarning": "C’est le fichier principal. Choisissez un autre fichier principal avant de compiler à nouveau.",
+    "confirm": "Supprimer"
+  },
+  "validation": {
+    "empty": "Saisissez un nom.",
+    "invalid": "Ce nom n’est pas autorisé. Utilisez un chemin à l’intérieur du projet, sans « .. » et sans « / » au début.",
+    "exists": "{{path}} existe déjà."
+  },
+  "upload": {
+    "dropTarget": "Déposez des fichiers ici pour les ajouter au projet",
+    "inProgress_one": "Ajout de {{count, number}} fichier…",
+    "inProgress_many": "Ajout de {{count, number}} de fichiers…",
+    "inProgress_other": "Ajout de {{count, number}} fichiers…",
+    "done_one": "{{count, number}} fichier ajouté.",
+    "done_many": "{{count, number}} de fichiers ajoutés.",
+    "done_other": "{{count, number}} fichiers ajoutés.",
+    "failed": "Impossible d’ajouter {{name}}.",
+    "replaceTitle": "Remplacer {{path}} ?",
+    "replaceBody": "Un fichier portant ce nom existe déjà. Le fichier ajouté le remplacera.",
+    "replaceConfirm": "Remplacer"
+  },
+  "preview": {
+    "imageAlt": "Aperçu de {{path}}",
+    "binary": "{{path}} est un fichier binaire ({{size, bytes}}). Il ne peut pas être modifié ici.",
+    "noSelection": "Sélectionnez un fichier pour le modifier."
+  }
+}

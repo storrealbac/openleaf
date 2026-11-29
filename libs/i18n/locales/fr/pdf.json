@@ -1,0 +1,8 @@
+{
+  "toolbar": "Barre d’outils du PDF",
+  "zoomIn": "Zoom avant",
+  "zoomOut": "Zoom arrière",
+  "fitWidth": "Ajuster à la largeur",
+  "empty": "Pas encore de PDF. Il apparaîtra ici après la première compilation.",
+  "pageStatus": "Page {{page}} sur {{total}}"
+}

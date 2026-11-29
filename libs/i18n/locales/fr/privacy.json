@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "title": "Confidentialité : $t(common:appName)",
+    "description": "Comment $t(common:appName) traite vos documents et vos données dans cette version."
+  },
+  "title": "Confidentialité",
+  "scope": "Cette page décrit la version actuelle de $t(common:appName). Si une version ultérieure traite les données autrement, cette page sera modifiée avant la sortie de cette version.",
+  "summary": {
+    "title": "En bref",
+    "documents": "Vos documents ne quittent jamais votre navigateur.",
+    "account": "Il n’y a ni compte ni connexion.",
+    "files": "Pour compiler, le navigateur télécharge des fichiers de paquets LaTeX depuis notre serveur de fichiers : ce serveur voit donc quels fichiers votre navigateur demande."
+  },
+  "documents": {
+    "title": "Vos documents",
+    "body": "Les projets, leurs fichiers et leurs PDF sont stockés dans ce navigateur, sur votre appareil (dans le stockage IndexedDB du navigateur). La compilation a lieu elle aussi sur votre appareil : le moteur LaTeX fonctionne dans le navigateur. Nous ne recevons jamais vos documents ni vos PDF."
+  },
+  "files": {
+    "title": "Moteur LaTeX et fichiers de paquets",
+    "body": "Pour compiler, le navigateur télécharge le moteur LaTeX et les fichiers TeX Live dont votre document a besoin, comme des paquets, des classes et des polices, depuis le serveur de fichiers de $t(common:appName). Ce serveur voit quels fichiers votre navigateur demande et, comme tout site web, votre adresse IP et des informations sur votre navigateur. Il ne reçoit pas vos documents.",
+    "cache": "Les fichiers téléchargés sont conservés dans le cache du navigateur, et chaque projet retient les fichiers qu’il a utilisés : les compilations suivantes demandent donc moins de fichiers au serveur."
+  },
+  "account": {
+    "title": "Pas de compte",
+    "body": "Il n’y a ni connexion ni compte utilisateur. Le site ne contient aucun code de mesure d’audience, de publicité ou de pistage."
+  },
+  "hosting": {
+    "title": "Hébergement",
+    "body": "Le site et le serveur de fichiers fonctionnent chez un hébergeur, qui traite chaque requête (adresse IP, heure et adresse demandée) afin de la servir."
+  },
+  "storage": {
+    "title": "Ce qui est stocké dans votre navigateur",
+    "body": "Vos projets et leurs fichiers, la liste des fichiers TeX Live utilisés par chaque projet, le moteur et les fichiers de paquets téléchargés, ainsi que vos réglages, comme la langue de l’interface. Effacer les données de ce site dans votre navigateur supprime tout cela. Exportez un zip pour garder une copie d’un projet."
+  }
+}

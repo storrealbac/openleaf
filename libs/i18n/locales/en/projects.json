@@ -1,0 +1,64 @@
+{
+  "title": "Projects",
+  "storageNote": "Projects are saved in this browser only. Export a zip to keep a copy somewhere else.",
+  "new": {
+    "button": "New project",
+    "title": "New project",
+    "nameLabel": "Project name",
+    "defaultName": "Untitled project",
+    "submit": "Create project",
+    "nameRequired": "Enter a name for the project."
+  },
+  "import": {
+    "button": "Import zip",
+    "dropTarget": "Drop a zip file here to import it as a project",
+    "dropActive": "Release to import",
+    "inProgress": "Importing {{name}}…",
+    "notZip": "{{name}} is not a zip file.",
+    "failed": "{{name}} could not be imported. The file may be damaged.",
+    "report": {
+      "title": "Import finished",
+      "imported": "{{name}} was imported.",
+      "allImported": "Every file was imported.",
+      "skipped_one": "{{count, number}} file was skipped:",
+      "skipped_other": "{{count, number}} files were skipped:",
+      "skippedReason": "Skipped files are system and hidden files (such as __MACOSX, .DS_Store and folders whose name starts with a dot) and paths that are not allowed in a project.",
+      "noMainFile": "No file contains \\documentclass, so there is no main file yet. Choose one in the editor.",
+      "open": "Open project"
+    }
+  },
+  "list": {
+    "label": "Your projects",
+    "name": "Name",
+    "lastEdited": "Last edited",
+    "size": "Size",
+    "editedAt": "Edited {{when}}",
+    "sizeValue": "{{size, bytes}}",
+    "open": "Open {{name}}",
+    "actions": "Actions for {{name}}",
+    "count_one": "{{count, number}} project",
+    "count_other": "{{count, number}} projects"
+  },
+  "empty": {
+    "title": "No projects yet",
+    "body": "Create a new project, or import a zip, for example one exported from Overleaf."
+  },
+  "rename": {
+    "action": "Rename",
+    "title": "Rename project",
+    "nameLabel": "Project name",
+    "submit": "Rename"
+  },
+  "delete": {
+    "action": "Delete",
+    "title": "Delete {{name}}?",
+    "body": "The project and all its files will be removed from this browser. This cannot be undone. Export a zip first if you want to keep a copy.",
+    "confirm": "Delete project",
+    "done": "{{name}} was deleted."
+  },
+  "open": {
+    "loading": "Opening the project…",
+    "notFound": "This project is not saved in this browser.",
+    "failed": "The project could not be opened."
+  }
+}

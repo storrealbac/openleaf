@@ -1,0 +1,8 @@
+{
+  "toolbar": "PDF toolbar",
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out",
+  "fitWidth": "Fit to width",
+  "empty": "No PDF yet. It appears here after the first compile.",
+  "pageStatus": "Page {{page}} of {{total}}"
+}

@@ -1,0 +1,43 @@
+{
+  "title": "Browser self-test",
+  "intro": "Checks whether this browser can run $t(common:appName): it downloads the LaTeX engine and compiles a one-page test document. Your projects are not touched.",
+  "run": "Run the checks",
+  "running": "Running the checks…",
+  "rerun": "Run again",
+  "table": {
+    "label": "Self-test results",
+    "check": "Check",
+    "result": "Result",
+    "time": "Time",
+    "details": "Details"
+  },
+  "checks": {
+    "webassembly": "WebAssembly",
+    "storage": "Storage in this browser (IndexedDB)",
+    "crypto": "Web Crypto",
+    "engineDownload": "LaTeX engine download",
+    "compile": "Test compile",
+    "packageServer": "TeX Live file server",
+    "relay": "Collaboration relay",
+    "google": "Google Drive"
+  },
+  "result": {
+    "pending": "Waiting",
+    "running": "Running",
+    "pass": "Pass",
+    "fail": "Fail",
+    "notConfigured": "Not configured",
+    "skipped": "Skipped"
+  },
+  "duration": "{{duration, duration}}",
+  "notConfiguredHint": "Not part of this version.",
+  "skippedHint": "Skipped because an earlier check failed.",
+  "summary": {
+    "allPassed": "Every check passed.",
+    "failed_one": "{{count, number}} check failed.",
+    "failed_other": "{{count, number}} checks failed."
+  },
+  "copy": "Copy results",
+  "copied": "Results copied",
+  "copyHint": "Paste the results into a bug report. They describe this browser and the checks, nothing from your projects."
+}

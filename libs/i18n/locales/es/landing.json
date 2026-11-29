@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "title": "$t(common:appName): un editor de LaTeX que funciona en tu navegador",
+    "description": "Escribe LaTeX y compílalo en tu propio equipo, dentro del navegador. Sin iniciar sesión y sin límite de tiempo de compilación. Tus proyectos se quedan en tu navegador."
+  },
+  "hero": {
+    "title": "Escribe LaTeX en tu navegador",
+    "subtitle": "$t(common:appName) compila tus documentos en tu propio equipo. No hay que iniciar sesión ni hay límite de tiempo de compilación, y tus proyectos se quedan en este navegador.",
+    "start": "Abrir el editor",
+    "privacy": "Cómo se tratan tus datos"
+  },
+  "features": {
+    "title": "Qué hace",
+    "local": {
+      "title": "Compila en tu equipo",
+      "body": "El motor de LaTeX funciona dentro del navegador. No hay colas ni límite de tiempo, y tus documentos nunca se suben a ningún servidor."
+    },
+    "engines": {
+      "title": "pdfLaTeX, XeLaTeX y LuaLaTeX",
+      "body": "Elige el motor de cada proyecto. BibTeX, Biber y MakeIndex se ejecutan cuando tu documento los necesita."
+    },
+    "errors": {
+      "title": "Errores en la línea correcta",
+      "body": "Los errores y advertencias de LaTeX se marcan en el código fuente. Haz clic en uno para ir a su línea."
+    },
+    "zip": {
+      "title": "Importa y exporta zips",
+      "body": "Importa un proyecto en zip, por ejemplo uno exportado desde Overleaf, y exporta tu proyecto como zip cuando quieras."
+    },
+    "autoCompile": {
+      "title": "El PDF se actualiza mientras escribes",
+      "body": "La compilación automática regenera el PDF cuando dejas de escribir, y sigue mostrando el último PDF correcto mientras corriges un error."
+    },
+    "free": {
+      "title": "Software libre",
+      "body": "El código fuente tiene licencia AGPL-3.0."
+    }
+  },
+  "notes": {
+    "firstVisit": "La primera compilación descarga el motor de LaTeX y los archivos de TeX Live que necesita tu documento. Las siguientes los toman de la caché del navegador.",
+    "desktop": "Pensado para navegadores de escritorio. En el teléfono no se pueden compilar documentos.",
+    "storage": "Los proyectos se guardan en este navegador. Si borras los datos del sitio, se eliminan, así que exporta un zip para tener una copia."
+  }
+}

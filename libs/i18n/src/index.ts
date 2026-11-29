@@ -1,40 +1,35 @@
-// Scaffold for @lib/i18n (Task 1). Task 9 replaces this with the full setup:
-// stored/browser language choice, namespaces loaded on demand, LanguageSwitcher,
-// and catalogs for the whole M1 surface.
-import i18next, { type i18n } from 'i18next';
-import { initReactI18next, useTranslation } from 'react-i18next';
-import deCommon from '../locales/de/common.json';
-import enCommon from '../locales/en/common.json';
-import esCommon from '../locales/es/common.json';
-import frCommon from '../locales/fr/common.json';
+// Public API of @lib/i18n: the UI languages, the i18next setup, the language
+// switcher, and helpers that turn the catalogs into the text props other
+// libraries take (CodeMirror phrases, PDF viewer labels). See README.md.
+import { useTranslation } from 'react-i18next';
+import type { Namespace, Resources } from './resources';
 
-export const supportedLanguages = ['en', 'es', 'de', 'fr'] as const;
-export type Language = (typeof supportedLanguages)[number];
+export { detectLanguage, isLanguage, languageNames, supportedLanguages, type Language } from './languages';
+export { namespaces, type Namespace, type Resources } from './resources';
+export {
+  chooseLanguage,
+  initI18n,
+  loadI18n,
+  LANGUAGE_STORAGE_KEY,
+  type LanguageDocument,
+  type LanguageStorage,
+  type LoadI18nOptions,
+} from './setup';
+export { formatBytes, formatDuration, formatRelativeTime } from './format';
+export { codemirrorPhraseKeys, codemirrorPhrases, useCodemirrorPhrases, type CodemirrorPhrase } from './codemirror';
+export { pdfViewerLabels, usePdfViewerLabels, type PdfLabels } from './pdf';
+export { LanguageSwitcher, type LanguageSwitcherProps } from './LanguageSwitcher';
 
-const resources = {
-  en: { common: enCommon },
-  es: { common: esCommon },
-  de: { common: deCommon },
-  fr: { common: frCommon },
-};
-
-/** Initializes i18next synchronously with the bundled catalogs. */
-export function initI18n(language: Language = 'en'): i18n {
-  const instance = i18next.createInstance();
-  void instance.use(initReactI18next).init({
-    lng: language,
-    fallbackLng: 'en',
-    supportedLngs: [...supportedLanguages],
-    ns: ['common'],
-    defaultNS: 'common',
-    resources,
-    initAsync: false,
-    interpolation: { escapeValue: false },
-  });
-  return instance;
+// Keys are typed from the English catalogs: `t('editor:recompile')` and
+// `useT('compile')('status.upToDate')` are checked at compile time.
+declare module 'i18next' {
+  interface CustomTypeOptions {
+    defaultNS: 'common';
+    resources: Resources;
+  }
 }
 
-/** The translate function for a namespace (default `common`). */
-export function useT(namespace = 'common') {
-  return useTranslation(namespace).t;
+/** The translate function for one namespace (default `common`). Other namespaces: `t('ns:key')`. */
+export function useT<N extends Namespace = 'common'>(namespace?: N) {
+  return useTranslation(namespace ?? 'common').t;
 }

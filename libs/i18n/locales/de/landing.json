@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "title": "$t(common:appName): ein LaTeX-Editor, der in Ihrem Browser läuft",
+    "description": "Schreiben Sie LaTeX und kompilieren Sie es auf Ihrem eigenen Computer, im Browser. Ohne Anmeldung und ohne Zeitlimit beim Kompilieren. Ihre Projekte bleiben in Ihrem Browser."
+  },
+  "hero": {
+    "title": "LaTeX schreiben, direkt im Browser",
+    "subtitle": "$t(common:appName) kompiliert Ihre Dokumente auf Ihrem eigenen Computer. Es gibt keine Anmeldung und kein Zeitlimit beim Kompilieren, und Ihre Projekte bleiben in diesem Browser.",
+    "start": "Editor öffnen",
+    "privacy": "Wie mit Ihren Daten umgegangen wird"
+  },
+  "features": {
+    "title": "Was es kann",
+    "local": {
+      "title": "Kompiliert auf Ihrem Computer",
+      "body": "Die LaTeX-Engine läuft im Browser. Es gibt keine Warteschlange und kein Zeitlimit, und Ihre Dokumente werden nie hochgeladen."
+    },
+    "engines": {
+      "title": "pdfLaTeX, XeLaTeX und LuaLaTeX",
+      "body": "Wählen Sie die Engine für jedes Projekt. BibTeX, Biber und MakeIndex laufen, wenn Ihr Dokument sie braucht."
+    },
+    "errors": {
+      "title": "Fehler in der richtigen Zeile",
+      "body": "LaTeX-Fehler und -Warnungen werden im Quelltext markiert. Ein Klick darauf springt zur betreffenden Zeile."
+    },
+    "zip": {
+      "title": "ZIP-Import und -Export",
+      "body": "Importieren Sie ein Projekt als ZIP-Datei, zum Beispiel eine aus Overleaf exportierte, und exportieren Sie Ihr Projekt jederzeit als ZIP-Datei."
+    },
+    "autoCompile": {
+      "title": "Das PDF aktualisiert sich beim Tippen",
+      "body": "Automatisches Kompilieren erstellt das PDF neu, sobald Sie mit dem Tippen aufhören, und zeigt weiter das letzte fehlerfreie PDF, während Sie einen Fehler beheben."
+    },
+    "free": {
+      "title": "Freie Software",
+      "body": "Der Quellcode steht unter der Lizenz AGPL-3.0."
+    }
+  },
+  "notes": {
+    "firstVisit": "Beim ersten Kompilieren werden die LaTeX-Engine und die TeX-Live-Dateien heruntergeladen, die Ihr Dokument braucht. Spätere Kompiliervorgänge holen sie aus dem Browser-Cache.",
+    "desktop": "Für Desktop-Browser gemacht. Auf Smartphones lassen sich keine Dokumente kompilieren.",
+    "storage": "Projekte werden in diesem Browser gespeichert. Wenn Sie die Website-Daten löschen, sind sie weg. Exportieren Sie daher eine ZIP-Datei, um eine Kopie zu behalten."
+  }
+}

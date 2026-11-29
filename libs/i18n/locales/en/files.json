@@ -1,0 +1,64 @@
+{
+  "tree": {
+    "label": "Project files",
+    "empty": "This project has no files.",
+    "folder": "Folder {{path}}",
+    "mainFileBadge": "Main file",
+    "binaryBadge": "Binary"
+  },
+  "actions": {
+    "menu": "Actions for {{path}}",
+    "newFile": "New file",
+    "newFolder": "New folder",
+    "upload": "Upload files",
+    "rename": "Rename",
+    "delete": "Delete",
+    "setMainFile": "Set as main file",
+    "download": "Download"
+  },
+  "newFile": {
+    "title": "New file",
+    "nameLabel": "File name",
+    "namePlaceholder": "chapter1.tex",
+    "submit": "Create file"
+  },
+  "newFolder": {
+    "title": "New folder",
+    "nameLabel": "Folder name",
+    "submit": "Create folder"
+  },
+  "rename": {
+    "title": "Rename {{path}}",
+    "nameLabel": "New name",
+    "submit": "Rename"
+  },
+  "delete": {
+    "title": "Delete {{path}}?",
+    "fileBody": "The file will be removed from the project. This cannot be undone.",
+    "folderBody_one": "The folder and the file in it will be removed from the project. This cannot be undone.",
+    "folderBody_other": "The folder and the {{count, number}} files in it will be removed from the project. This cannot be undone.",
+    "mainFileWarning": "This is the main file. Choose another main file before compiling again.",
+    "confirm": "Delete"
+  },
+  "validation": {
+    "empty": "Enter a name.",
+    "invalid": "This name is not allowed. Use a path inside the project, without “..” and without a leading “/”.",
+    "exists": "{{path}} already exists."
+  },
+  "upload": {
+    "dropTarget": "Drop files here to add them to the project",
+    "inProgress_one": "Adding {{count, number}} file…",
+    "inProgress_other": "Adding {{count, number}} files…",
+    "done_one": "{{count, number}} file added.",
+    "done_other": "{{count, number}} files added.",
+    "failed": "{{name}} could not be added.",
+    "replaceTitle": "Replace {{path}}?",
+    "replaceBody": "A file with this name already exists. The uploaded file will replace it.",
+    "replaceConfirm": "Replace"
+  },
+  "preview": {
+    "imageAlt": "Preview of {{path}}",
+    "binary": "{{path}} is a binary file ({{size, bytes}}). It cannot be edited here.",
+    "noSelection": "Select a file to edit it."
+  }
+}

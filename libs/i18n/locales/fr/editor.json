@@ -1,0 +1,93 @@
+{
+  "backToProjects": "Retour aux projets",
+  "topBar": {
+    "label": "Barre d’outils du projet",
+    "projectName": "Nom du projet",
+    "renameProject": "Renommer le projet"
+  },
+  "panes": {
+    "files": "Fichiers",
+    "source": "Source",
+    "pdf": "PDF",
+    "resize": "Redimensionner les panneaux"
+  },
+  "source": {
+    "label": "Source LaTeX",
+    "labelWithFile": "Source LaTeX de {{path}}"
+  },
+  "engine": {
+    "label": "Moteur",
+    "hint": "Le programme qui transforme la source LaTeX en PDF. XeLaTeX et LuaLaTeX gèrent directement le texte Unicode et les polices OpenType."
+  },
+  "mainFile": {
+    "label": "Fichier principal",
+    "none": "Aucun fichier principal",
+    "hint": "Le fichier à partir duquel la compilation démarre. Il doit contenir \\documentclass."
+  },
+  "autoCompile": {
+    "label": "Compilation automatique",
+    "hint": "Compile automatiquement quand vous arrêtez de taper."
+  },
+  "recompile": "Recompiler",
+  "downloadPdf": "Télécharger le PDF",
+  "exportZip": "Exporter en zip",
+  "exporting": "Préparation du zip…",
+  "palette": {
+    "open": "Palette de commandes",
+    "title": "Palette de commandes",
+    "placeholder": "Tapez une commande ou un nom de fichier…",
+    "empty": "Aucun résultat.",
+    "groups": {
+      "commands": "Commandes",
+      "files": "Fichiers",
+      "engine": "Moteur",
+      "language": "Langue"
+    },
+    "commands": {
+      "recompile": "Recompiler",
+      "autoCompileOn": "Activer la compilation automatique",
+      "autoCompileOff": "Désactiver la compilation automatique",
+      "downloadPdf": "Télécharger le PDF",
+      "exportZip": "Exporter le projet en zip",
+      "newFile": "Nouveau fichier",
+      "uploadFiles": "Ajouter des fichiers",
+      "showLog": "Afficher le journal",
+      "useEngine": "Compiler avec {{engine}}",
+      "openFile": "Ouvrir {{path}}",
+      "useLightTheme": "Utiliser le thème clair",
+      "useDarkTheme": "Utiliser le thème sombre",
+      "backToProjects": "Retour aux projets"
+    }
+  },
+  "codemirror": {
+    "find": "Rechercher",
+    "replace": "Remplacer",
+    "next": "suivant",
+    "previous": "précédent",
+    "all": "tout",
+    "matchCase": "respecter la casse",
+    "regexp": "expression régulière",
+    "byWord": "mot entier",
+    "replaceOne": "remplacer",
+    "replaceAll": "tout remplacer",
+    "close": "fermer",
+    "currentMatch": "occurrence actuelle",
+    "onLine": "à la ligne",
+    "replacedMatches": "$ occurrences remplacées",
+    "replacedMatchOnLine": "occurrence remplacée à la ligne $",
+    "goToLine": "Aller à la ligne",
+    "go": "aller",
+    "diagnostics": "Diagnostics",
+    "noDiagnostics": "Aucun diagnostic",
+    "completions": "Suggestions",
+    "foldedLines": "Lignes repliées",
+    "unfoldedLines": "Lignes dépliées",
+    "to": "à",
+    "foldedCode": "code replié",
+    "unfold": "déplier",
+    "foldLine": "Replier la ligne",
+    "unfoldLine": "Déplier la ligne",
+    "controlCharacter": "Caractère de contrôle",
+    "selectionDeleted": "Sélection supprimée"
+  }
+}

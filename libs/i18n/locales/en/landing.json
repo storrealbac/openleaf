@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "title": "$t(common:appName): a LaTeX editor that runs in your browser",
+    "description": "Write LaTeX and compile it on your own computer, in the browser. No sign-in and no compile time limit. Your projects stay in your browser."
+  },
+  "hero": {
+    "title": "Write LaTeX in your browser",
+    "subtitle": "$t(common:appName) compiles your documents on your own computer. There is no sign-in and no compile time limit, and your projects stay in this browser.",
+    "start": "Open the editor",
+    "privacy": "How your data is handled"
+  },
+  "features": {
+    "title": "What it does",
+    "local": {
+      "title": "Compiles on your computer",
+      "body": "The LaTeX engine runs inside the browser. There is no queue and no time limit, and your documents are never uploaded."
+    },
+    "engines": {
+      "title": "pdfLaTeX, XeLaTeX and LuaLaTeX",
+      "body": "Choose the engine for each project. BibTeX, Biber and MakeIndex run when your document needs them."
+    },
+    "errors": {
+      "title": "Errors on the right line",
+      "body": "LaTeX errors and warnings are marked in the source. Click one to jump to its line."
+    },
+    "zip": {
+      "title": "Import and export zips",
+      "body": "Import a project as a zip, for example one exported from Overleaf, and export your project as a zip at any time."
+    },
+    "autoCompile": {
+      "title": "PDF updates as you type",
+      "body": "Auto-compile rebuilds the PDF when you stop typing, and keeps showing the last good PDF while you fix an error."
+    },
+    "free": {
+      "title": "Free software",
+      "body": "The source code is licensed under the AGPL-3.0."
+    }
+  },
+  "notes": {
+    "firstVisit": "The first compile downloads the LaTeX engine and the TeX Live files your document needs. Later compiles take them from the browser’s cache.",
+    "desktop": "Made for desktop browsers. Phones cannot compile documents.",
+    "storage": "Projects are saved in this browser. Clearing the site’s data deletes them, so export a zip to keep a copy."
+  }
+}

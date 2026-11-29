@@ -1,0 +1,64 @@
+{
+  "title": "Projekte",
+  "storageNote": "Projekte werden nur in diesem Browser gespeichert. Exportieren Sie eine ZIP-Datei, um anderswo eine Kopie aufzubewahren.",
+  "new": {
+    "button": "Neues Projekt",
+    "title": "Neues Projekt",
+    "nameLabel": "Projektname",
+    "defaultName": "Unbenanntes Projekt",
+    "submit": "Projekt erstellen",
+    "nameRequired": "Geben Sie einen Namen für das Projekt ein."
+  },
+  "import": {
+    "button": "ZIP importieren",
+    "dropTarget": "Legen Sie hier eine ZIP-Datei ab, um sie als Projekt zu importieren",
+    "dropActive": "Zum Importieren loslassen",
+    "inProgress": "{{name}} wird importiert …",
+    "notZip": "{{name}} ist keine ZIP-Datei.",
+    "failed": "{{name}} konnte nicht importiert werden. Die Datei ist möglicherweise beschädigt.",
+    "report": {
+      "title": "Import abgeschlossen",
+      "imported": "{{name}} wurde importiert.",
+      "allImported": "Alle Dateien wurden importiert.",
+      "skipped_one": "{{count, number}} Datei wurde übersprungen:",
+      "skipped_other": "{{count, number}} Dateien wurden übersprungen:",
+      "skippedReason": "Übersprungen werden System- und versteckte Dateien (etwa __MACOSX, .DS_Store und Ordner, die mit einem Punkt beginnen) sowie Pfade, die in einem Projekt nicht erlaubt sind.",
+      "noMainFile": "Keine Datei enthält \\documentclass, daher gibt es noch keine Hauptdatei. Wählen Sie eine im Editor aus.",
+      "open": "Projekt öffnen"
+    }
+  },
+  "list": {
+    "label": "Ihre Projekte",
+    "name": "Name",
+    "lastEdited": "Zuletzt bearbeitet",
+    "size": "Größe",
+    "editedAt": "Bearbeitet {{when}}",
+    "sizeValue": "{{size, bytes}}",
+    "open": "{{name}} öffnen",
+    "actions": "Aktionen für {{name}}",
+    "count_one": "{{count, number}} Projekt",
+    "count_other": "{{count, number}} Projekte"
+  },
+  "empty": {
+    "title": "Noch keine Projekte",
+    "body": "Erstellen Sie ein neues Projekt oder importieren Sie eine ZIP-Datei, zum Beispiel eine aus Overleaf exportierte."
+  },
+  "rename": {
+    "action": "Umbenennen",
+    "title": "Projekt umbenennen",
+    "nameLabel": "Projektname",
+    "submit": "Umbenennen"
+  },
+  "delete": {
+    "action": "Löschen",
+    "title": "{{name}} löschen?",
+    "body": "Das Projekt und alle seine Dateien werden aus diesem Browser entfernt. Das lässt sich nicht rückgängig machen. Exportieren Sie vorher eine ZIP-Datei, wenn Sie eine Kopie behalten möchten.",
+    "confirm": "Projekt löschen",
+    "done": "{{name}} wurde gelöscht."
+  },
+  "open": {
+    "loading": "Projekt wird geöffnet …",
+    "notFound": "Dieses Projekt ist in diesem Browser nicht gespeichert.",
+    "failed": "Das Projekt konnte nicht geöffnet werden."
+  }
+}

@@ -1,1 +1,66 @@
-{ "appName": "OpenLeaf", "placeholder": { "title": "Ein LaTeX-Editor, der in Ihrem Browser läuft", "action": "Loslegen" } }
+{
+  "appName": "OpenLeaf",
+  "placeholder": {
+    "title": "Ein LaTeX-Editor, der in Ihrem Browser läuft",
+    "action": "Loslegen"
+  },
+  "actions": {
+    "cancel": "Abbrechen",
+    "close": "Schließen",
+    "create": "Erstellen",
+    "delete": "Löschen",
+    "rename": "Umbenennen",
+    "save": "Speichern",
+    "open": "Öffnen",
+    "upload": "Hochladen",
+    "download": "Herunterladen",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "retry": "Erneut versuchen",
+    "back": "Zurück",
+    "more": "Weitere Aktionen"
+  },
+  "status": {
+    "loading": "Wird geladen …",
+    "saving": "Wird gespeichert …",
+    "saved": "In diesem Browser gespeichert"
+  },
+  "language": {
+    "label": "Sprache"
+  },
+  "theme": {
+    "label": "Farbschema",
+    "light": "Hell",
+    "dark": "Dunkel",
+    "system": "Wie im System",
+    "useLight": "Helles Farbschema verwenden",
+    "useDark": "Dunkles Farbschema verwenden"
+  },
+  "nav": {
+    "main": "Hauptnavigation",
+    "home": "Startseite",
+    "projects": "Projekte",
+    "privacy": "Datenschutz",
+    "selftest": "Browser-Selbsttest",
+    "skipToContent": "Zum Hauptinhalt springen"
+  },
+  "engines": {
+    "pdflatex": "pdfLaTeX",
+    "xelatex": "XeLaTeX",
+    "lualatex": "LuaLaTeX"
+  },
+  "tools": {
+    "bibtex": "BibTeX",
+    "biber": "Biber",
+    "makeindex": "MakeIndex"
+  },
+  "errors": {
+    "unexpected": "Etwas ist schiefgelaufen. Laden Sie die Seite neu und versuchen Sie es noch einmal.",
+    "notFound": "Diese Seite gibt es nicht.",
+    "storageUnavailable": "Dieser Browser erlaubt der Website nicht, Daten zu speichern, daher können keine Projekte gespeichert werden. Private Fenster blockieren den Speicher oft.",
+    "storageFull": "Der Browser hat keinen Speicherplatz mehr für diese Website. Löschen Sie ein Projekt oder schaffen Sie Platz auf dem Datenträger und versuchen Sie es dann erneut."
+  },
+  "footer": {
+    "license": "Freie Software unter der Lizenz AGPL-3.0"
+  }
+}

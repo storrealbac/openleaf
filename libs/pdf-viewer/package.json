@@ -12,8 +12,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@lib/i18n": "workspace:*",
     "@lib/ui": "workspace:*",
+    "lucide-react": "1.84.0",
     "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1"

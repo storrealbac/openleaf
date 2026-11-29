@@ -30,6 +30,22 @@ describe('fonts', () => {
     TIMEOUT,
   );
 
+  // LuaTeX names a TFM font after the file it was read from; a fetched file saved
+  // as `3_cmr10` gave "font 3_cmr10 at 600 not found" and no PDF.
+  for (const tool of ['pdflatex', 'xelatex', 'lualatex'] as const) {
+    it(
+      `${tool} typesets math in Computer Modern (TFM fonts fetched from the tree)`,
+      async () => {
+        const math = '\\documentclass{article}\n\\begin{document}\nEnergy $E = mc^2$ and $\\sum_{i=1}^n x_i$.\n\\end{document}\n';
+        const r = await compiler.run({ tool, mainFile: 'main.tex', files: files({ 'main.tex': math }) });
+        expect(r.exitCode, r.log).toBe(0);
+        const fonts = await pdfFontNames(r.outputs.get('main.pdf') ?? new Uint8Array());
+        expect(fonts.some((f) => /^CMMI10$/i.test(f)), fonts.join(', ')).toBe(true);
+      },
+      TIMEOUT,
+    );
+  }
+
   for (const tool of ['xelatex', 'lualatex'] as const) {
     it(
       `${tool} loads a font by family name (\\setmainfont{Libertinus Serif})`,

@@ -14,6 +14,7 @@
 // those lookups from TreeClient: the index, the files in memory, or a
 // synchronous GET of the file's place in the static tree.
 import type { FailureKind, FromWorker, RunReply, RunRequest, ToWorker, WorkerConfig } from './protocol';
+import { patchBusytexSource } from './engine-patch';
 import { REMOTE_DIR, TreeClient, TreeFetchError, extensionAlias, type TexEngine } from './tree-client';
 
 interface EmFS {
@@ -28,6 +29,8 @@ interface EmFS {
   isDir(mode: number): boolean;
   unlink(path: string): void;
   symlink(target: string, path: string): void;
+  lstat(path: string): { mode: number };
+  rmdir(path: string): void;
   chdir(path: string): void;
   filesystems: { MEMFS: unknown };
 }
@@ -166,11 +169,15 @@ function installFetch(config: WorkerConfig): void {
 }
 let stopProgress = (): void => {};
 
+/** busytex.js gets patched as it loads (engine-patch.ts); set by init. */
+let busytexJsUrl: string | null = null;
+
 /** Loads one of the engine's classic scripts as a global script. */
 async function loadScript(url: string): Promise<void> {
   const res = await scope.fetch(url);
   if (!res.ok) throw new AssetError(url, `HTTP ${res.status}`);
-  const code = await res.text();
+  const text = await res.text();
+  const code = url === busytexJsUrl ? patchBusytexSource(text) : text;
   // Indirect eval runs the code in global scope, as importScripts would.
   (0, eval)(`${code}\n//# sourceURL=${url}`);
 }
@@ -232,7 +239,8 @@ function addExtensionAlias(name: string, format: number, treePath: string): void
   const link = extensionAlias(name, format, treePath);
   const FS = engineFS;
   if (!link || !FS) return;
-  if (!FS.analyzePath(REMOTE_DIR).exists) FS.mkdir(REMOTE_DIR);
+  const dir = link.alias.slice(0, link.alias.lastIndexOf('/'));
+  mkdirP(FS, dir);
   try {
     FS.symlink(link.stored, link.alias);
   } catch {
@@ -244,6 +252,7 @@ function addExtensionAlias(name: string, format: number, treePath: string): void
 
 async function init(config: WorkerConfig): Promise<void> {
   installFetch(config);
+  busytexJsUrl = config.busytexJs;
   const failed = new Promise<never>((_, reject) => {
     onAssetFailure = reject;
   });
@@ -315,6 +324,20 @@ function readTree(FS: EmFS, root: string): Map<string, Uint8Array<ArrayBuffer>> 
   return out;
 }
 
+/** Deletes everything under `dir` (files, links, folders), keeping `dir`. */
+function removeTree(FS: EmFS, dir: string): void {
+  if (!FS.analyzePath(dir).exists) return;
+  for (const name of FS.readdir(dir)) {
+    if (name === '.' || name === '..') continue;
+    const full = `${dir}/${name}`;
+    const st = FS.lstat(full);
+    if (FS.isDir(st.mode)) {
+      removeTree(FS, full);
+      FS.rmdir(full);
+    } else FS.unlink(full);
+  }
+}
+
 function readText(FS: EmFS, path: string): string {
   return FS.analyzePath(path).exists ? new TextDecoder().decode(FS.readFile(path, { encoding: 'binary' })) : '';
 }
@@ -380,9 +403,7 @@ async function runTool(req: RunRequest): Promise<RunReply> {
   } else {
     // Every lookup this run makes reaches the hook, so the run's list of tree files is complete.
     module.kpse_remote_clear?.();
-    if (FS.analyzePath(REMOTE_DIR).exists) {
-      for (const name of FS.readdir(REMOTE_DIR)) if (name !== '.' && name !== '..') FS.unlink(`${REMOTE_DIR}/${name}`);
-    }
+    removeTree(FS, REMOTE_DIR);
     const root = p.project_dir;
     FS.chdir('/');
     if (FS.analyzePath(root).object?.mount.mountpoint === root) FS.unmount(root);

@@ -45,8 +45,8 @@ describe('tree index', () => {
 describe('extension alias for files the engine saves under the name asked', () => {
   it('links the extension-less name XeTeX asks for to the name xdvipdfmx looks for', () => {
     expect(extensionAlias('lmroman10-regular', 47, 'fonts/opentype/public/lm/lmroman10-regular.otf')).toEqual({
-      stored: '/tmp/texlive_remote/47_lmroman10-regular',
-      alias: '/tmp/texlive_remote/47_lmroman10-regular.otf',
+      stored: '/tmp/texlive_remote/47/lmroman10-regular',
+      alias: '/tmp/texlive_remote/47/lmroman10-regular.otf',
     });
   });
 
@@ -58,8 +58,8 @@ describe('extension alias for files the engine saves under the name asked', () =
 
   it('sanitizes the stored name as the engine does', () => {
     expect(extensionAlias('My Font', 47, 'fonts/opentype/x/My Font.otf')).toEqual({
-      stored: '/tmp/texlive_remote/47_My_Font',
-      alias: '/tmp/texlive_remote/47_My_Font.otf',
+      stored: '/tmp/texlive_remote/47/My_Font',
+      alias: '/tmp/texlive_remote/47/My_Font.otf',
     });
   });
 });

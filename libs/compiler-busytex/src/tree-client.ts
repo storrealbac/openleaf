@@ -81,10 +81,10 @@ export function resolveTexFile(index: TexIndex, name: string, format: number, en
   return null;
 }
 
-/** Where the engine saves a file its lookup hook returned (KPSE_REMOTE.pathFor in busytex.js). */
+/** Where the engine saves a file its lookup hook returned (KPSE_REMOTE.pathFor in busytex.js, as engine-patch.ts changes it). */
 export const REMOTE_DIR = '/tmp/texlive_remote';
 export function remotePath(name: string, format: number): string {
-  return `${REMOTE_DIR}/${format}_${name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+  return `${REMOTE_DIR}/${format}/${name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 }
 
 /**

@@ -194,6 +194,21 @@ export interface ProjectSession {
 }
 ```
 
+Added after the parallel phase, because a failed autosave had no way to reach the user (Task 10a implements it, Task 10b shows it):
+
+```ts
+export type SaveState =
+  | { status: 'saved' }
+  | { status: 'unsaved' }
+  | { status: 'saving' }
+  | { status: 'error'; reason: 'storage-full' | 'other'; message: string };
+// ProjectSession gains:
+//   getSaveState(): SaveState;
+//   onSaveState(listener: (s: SaveState) => void): () => void;
+```
+
+A store rejection whose `name` is `'QuotaExceededError'` maps to `reason: 'storage-full'`. After an error the session retries on the next change and on `flush()`.
+
 `packages/application/src/testing/` (exported as `@core/application/testing`): `FakeCompiler` (scriptable results; default returns a one-page PDF), `MemoryProjectStore`, `MemoryProjectDocumentPort`, and one contract suite per port: `compilerContract`, `projectStoreContract`, `projectDocumentContract`, `archiveContract`, `cryptoContract`. Each suite is a function taking a factory for the adapter under test and registering Vitest tests. Fakes live beside the ports, not in `libs/testing`, so the core's tests import nothing outward.
 
 TeX asset layout, shared by Tasks 3, 4 and 10. `manifest.json` at the asset base URL:
@@ -374,13 +389,28 @@ export function PdfViewer(props: PdfViewerProps): JSX.Element;
 - [ ] **Step 3:** Write the catalogs for the M1 surface: project list (new, import, delete with confirmation, empty state), editor shell (file tree actions, engine names, main file, auto-compile, recompile, download PDF, export), compile states and outcomes including the network error, the PDF toolbar (`toolbar`, `zoomIn`, `zoomOut`, `fitWidth`, `empty`, `pageStatus` with page and total), the editor's accessible name and CodeMirror's own panel phrases (search and replace, go to line, diagnostics; take the exact English phrase strings from the CodeMirror packages), self-test page, a landing page and a privacy page that says plainly that nothing leaves the browser in this version. German and French are first drafts for later native review; say so in `libs/i18n/README.md`.
 - [ ] **Step 4:** Run: `pnpm i18n:check` and the package tests. Commit.
 
-### Task 10: Wire `apps/web`, end-to-end tests, corpus (one agent, after Tasks 2 to 9 are merged)
+### Task 10a: Integration fixes found in the parallel phase (one agent, alongside Task 10b)
+
+Folders: `libs/compiler-busytex/`, `packages/`, `libs/storage-local/`, `libs/collab-yjs/` (only if the stronger contract case fails there), and `libs/editor/package.json`. Local port: 5191 only.
+
+- [ ] **Step 1: Compiler on the real assets.** The adapter's tests use `infra/texlive`'s built site instead of their own dev assets: the asset folder comes from `TEX_ASSETS_DIR` (default `infra/texlive/vendor/site`), served by the package's own test server on 5191 with its block controls. Delete `scripts/dev-assets.mjs`. `compilerContract` must pass for all three engines on the small core bundle.
+- [ ] **Step 2: XeLaTeX default font.** With the small core, XeTeX asks for a font without an extension, the engine saves it under that name, and `xdvipdfmx` then fails to find it with its extension. `aliasExtension()` in `infra/texlive/check/worker.js` shows the fix. Tests, failing first: XeLaTeX hello world with the default font; a XeLaTeX document loading a font by family name; a LuaLaTeX document loading a font by family name.
+- [ ] **Step 3: Default prefetch per engine.** A first LuaLaTeX compile makes 61 to 74 fetches one at a time. Ship, per engine, the list of tree files a hello-world document reads, and fetch it in parallel before that engine's first run. Test: in a fresh profile, hello world on each engine reports `treeFetches` of at most 3.
+- [ ] **Step 4: Save state.** Implement `SaveState` from "Contracts" in the session. Tests with a failing fake store: a rejected autosave gives `error` with the right `reason`; the next change retries; success gives `saved`; `flush()` still rejects with the store's error.
+- [ ] **Step 5: One call, one event.** Add a case to `projectDocumentContract`: a folder rename touching several files produces exactly one change event. The in-memory fake and the Yjs adapter must both pass it.
+- [ ] **Step 6: Real logs.** Capture real engine logs through the adapter (undefined command in the main file, and in an `\input` file; a missing package; an undefined reference; an overfull box; one each on pdfLaTeX, XeLaTeX and LuaLaTeX) into the domain's log fixtures. Fix the parser wherever a real log disagrees with it, and check its line-wrap width against what the engine writes.
+- [ ] **Step 7: Names and comments.** No product name in storage identifiers: neutral defaults for the IndexedDB database name and the Cache API cache name. Correct the `fetchedTexFiles` comment in the compiler port to say what the adapter returns: every tree file the run read, wherever it came from. Remove unused dependencies from `libs/editor/package.json`.
+- [ ] **Step 8:** Run the tests of every package touched, then `pnpm selftest static core adapters`. Commit.
+
+### Task 10b: Wire `apps/web`, end-to-end tests, corpus (one agent, alongside Task 10a)
+
+Folders: `apps/web/`, `tests/`, `apps/storybook/`, and new keys in `libs/i18n/locales/`. Local ports: 5201 for the built app, 5202 for a dev server. The organizer runs the asset server on 5190 and a dev server on 5200 from the main checkout; do not start another on those ports.
 
 **Files:**
 - Create: `apps/web/app/composition/production.ts`, `selftest.ts`; `app/state/`; `app/features/{projects,workspace,file-tree,compile-log,settings,selftest}/` with stories; `app/routes/` (`/` and `/privacy` prerendered under ``, `/es`, `/de`, `/fr`; `/projects`; `/p/:id`; `/selftest`); `apps/web/wrangler.jsonc` (static assets, single-page-application fallback; not deployed)
 - Create: `tests/e2e/*.spec.ts`, `tests/corpus/<name>/` with `expect.json`
 
-- [ ] **Step 0: Assets.** Composition reads the asset base URL from `VITE_ASSETS_BASE_URL` (default `http://localhost:5190/`). Point `libs/compiler-busytex`'s tests at `infra/texlive`'s assets and delete its `scripts/dev-assets.mjs`.
+- [ ] **Step 0: Assets and composition.** Composition reads the asset base URL from `VITE_ASSETS_BASE_URL` (default `http://localhost:5190/`). `production.ts` plugs in the real adapters; `selftest.ts` is the same except where a test needs a fake. Call `compileNow()` after opening a project: the session does not compile on open. Show the save state from "Contracts" once Task 10a is merged (the organizer will say when; until then build everything else). Close an editor whose file was removed. Story tests for the app's feature views run in all four languages as well as light and dark.
 - [ ] **Step 1: Screens.** `/projects`: list, new, import by button and by drop, delete with confirmation, language and theme switch. `/p/:id`: three resizable panes (file tree, editor, PDF); top bar with project name, compile status, engine, main file, auto-compile, recompile, download PDF, export zip; a log panel listing diagnostics (click jumps to the line) and the raw log; file tree with new file, rename, delete, upload; engine download progress on first use; image preview for binary files; command palette. The editor's `ariaLabel` and `phrases` and the PDF viewer's `labels` are filled from `@lib/i18n` here.
 - [ ] **Step 2: End-to-end tests**, each failing first, against the built app with the real engine and local assets:
   1. Create a project, type a section title, read that title back from the PDF's text.
@@ -401,5 +431,5 @@ export function PdfViewer(props: PdfViewerProps): JSX.Element;
 
 - [ ] **Step 1:** After Task 1: review, rerun `pnpm selftest`, merge into `m1-local-editor`, then launch Tasks 2 to 9 together.
 - [ ] **Step 2:** As each of Tasks 2 to 9 reports: review the diff, rerun its tests, merge. After the last: `pnpm install`, commit `pnpm-lock.yaml`, run `pnpm selftest`. Resolve any reported contract problem before Task 10.
-- [ ] **Step 3:** Launch Task 10. When it reports: rerun `pnpm selftest --full`, look at the screenshots, merge.
+- [ ] **Step 3:** Launch Tasks 10a and 10b together. Merge 10a when it reports, then tell 10b to merge `m1-local-editor` into its branch. When 10b reports: rerun `pnpm selftest --full`, look at the screenshots, merge.
 - [ ] **Step 4:** Report to the user with screenshots, the first-visit numbers, any corpus document that does not compile and why, and the steps only they can do to deploy (domain, R2 bucket and upload, Cache Rule, Workers deploy).

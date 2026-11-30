@@ -47,16 +47,18 @@ describe('one tool run per run() call', () => {
   );
 
   it(
-    'reports an undefined command on line 3, then compiles a good document in the same worker',
+    'by default goes on past an undefined command on line 3 (exit code 1, the PDF written, the error in the log), then compiles a good document in the same worker',
     async () => {
+      // test/errors.test.ts covers both modes, haltOnError too, on the three engines.
       const c = compiler ?? fresh();
       const bad = await c.run({
         tool: 'pdflatex',
         mainFile: 'main.tex',
-        files: files({ 'main.tex': '\\documentclass{article}\n\\begin{document}\n\\nosuchcommand\n\\end{document}\n' }),
+        files: files({ 'main.tex': '\\documentclass{article}\n\\begin{document}\n\\nosuchcommand\nText after it.\n\\end{document}\n' }),
       });
       expect(bad.exitCode).not.toBe(0);
       expect(bad.log).toContain('l.3');
+      expect(bad.outputs.has('main.pdf')).toBe(true);
       const good = await c.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': REF }) });
       expect(good.exitCode, good.log).toBe(0);
     },

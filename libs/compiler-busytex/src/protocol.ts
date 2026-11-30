@@ -26,6 +26,8 @@ export interface RunRequest {
   mainFile: string;
   files: [string, Uint8Array][];
   prefetch: string[];
+  /** Engine runs only; helpers ignore them. */
+  options: { haltOnError: boolean; draft: boolean };
 }
 
 export interface RunReply {

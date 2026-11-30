@@ -101,6 +101,13 @@ interface Engine {
  * or from the persistent cache), as paths relative to the tree root, so a
  * project's saved prefetch list is complete on a new device. `treeFetches`
  * counts only the one-at-a-time downloads the engine made during the run.
+ *
+ * Engine runs (M4d): by default the engine goes on past errors (nonstop mode,
+ * no --halt-on-error) and writes the PDF and SyncTeX data it can; the exit
+ * code is still non-zero and the log holds every error. `haltOnError` stops at
+ * the first error. `draft` sets graphics' draft flag once the package loads,
+ * so \includegraphics draws a frame of the image's size and the image is not
+ * read into the PDF (see worker.ts).
  */
 export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPort {
   const base = opts.assetsBaseUrl.endsWith('/') ? opts.assetsBaseUrl : `${opts.assetsBaseUrl}/`;
@@ -204,7 +211,13 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
       const msg: ToWorker = {
         type: 'run',
         id,
-        req: { tool: req.tool, mainFile: req.mainFile, files: [...req.files], prefetch: [...(req.prefetch ?? [])] },
+        req: {
+          tool: req.tool,
+          mainFile: req.mainFile,
+          files: [...req.files],
+          prefetch: [...(req.prefetch ?? [])],
+          options: { haltOnError: req.options?.haltOnError === true, draft: req.options?.draft === true },
+        },
       };
       e.worker.postMessage(msg);
     });

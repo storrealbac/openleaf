@@ -53,6 +53,7 @@ export function PublicShell() {
   const language = languageOfPath(pathname);
   const home = pathInLanguage('/', language);
   const privacy = pathInLanguage('/privacy', language);
+  const licenses = pathInLanguage('/licenses', language);
   return (
     <div className="flex min-h-svh flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:ring-3 focus:ring-ring/50">
@@ -79,6 +80,9 @@ export function PublicShell() {
           <span>{t('footer.license')}</span>
           <Link to={privacy} className="hover:text-foreground">
             {t('nav.privacy')}
+          </Link>
+          <Link to={licenses} className="hover:text-foreground">
+            {t('nav.licenses')}
           </Link>
           <Link to="/selftest" className="hover:text-foreground">
             {t('nav.selftest')}

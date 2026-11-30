@@ -31,5 +31,34 @@
   "storage": {
     "title": "Ce qui est stocké dans votre navigateur",
     "body": "Vos projets et leurs fichiers, la liste des fichiers TeX Live utilisés par chaque projet, le moteur et les fichiers de paquets téléchargés, ainsi que vos réglages, comme la langue de l’interface. Effacer les données de ce site dans votre navigateur supprime tout cela. Exportez un zip pour garder une copie d’un projet."
+  },
+  "licenses": {
+    "meta": {
+      "title": "Licences : $t(common:appName)",
+      "description": "Les licences et les avis du code et des listes de mots d’autres auteurs que $t(common:appName) fournit."
+    },
+    "title": "Licences",
+    "intro": "$t(common:appName) fournit du code et des listes de mots écrits par d’autres. Leurs licences demandent que leurs avis les accompagnent : les voici, chacun avec l’endroit où se trouve son code source. Les avis sont affichés tels que leurs auteurs les ont écrits.",
+    "groups": {
+      "spelling": "Moteur et dictionnaires du correcteur orthographique",
+      "builtIn": "Compilé dans le moteur du correcteur",
+      "editor": "Éditeur"
+    },
+    "fields": {
+      "version": "Version",
+      "license": "Licence",
+      "declared": "Selon le paquet",
+      "copyright": "Droit d’auteur",
+      "source": "Code source",
+      "note": "Remarque"
+    },
+    "showText": "Afficher le texte complet",
+    "showTextOf": "de {{name}}",
+    "missing": "Texte de l’avis à ajouter avant la publication.",
+    "missingSummary": "Le texte de l’avis de ces composants manque encore et sera ajouté avant la publication : {{names}}.",
+    "emacs": {
+      "what": "Raccourcis Emacs pour l’éditeur : ses commandes, adaptées",
+      "note": "Les commandes sont adaptées du code source du paquet ; l’avis est celui qui les accompagne."
+    }
   }
 }

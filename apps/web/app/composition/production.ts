@@ -19,6 +19,7 @@ import { RELAY_URLS, collabServices, googleSharing, relayTransport } from './col
 import { driveServices, driveSimulatorOrigin, installDriveTestHooks, testAccount, testRelays } from './drive';
 import { monitorCompiler } from './instrumented';
 import type { Services } from './services';
+import { spellingPorts } from './spelling';
 
 /** Where manifest.json and the TeX Live tree are served. */
 export const ASSETS_BASE_URL: string = import.meta.env['VITE_ASSETS_BASE_URL'] ?? 'http://localhost:5190/';
@@ -107,6 +108,8 @@ export function productionServices(): Services {
     references,
     newId: () => crypto.randomUUID(),
     now: () => Date.now(),
+    // The app's language: the i18n setup has put it on <html lang> before the app renders.
+    ...spellingPorts(document.documentElement.lang),
     organization: createIndexedDbOrganization(),
   });
   restoreOnce(references);

@@ -3,6 +3,7 @@ import { useT } from '@lib/i18n';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch } from '@lib/ui';
 import { Keyboard } from 'lucide-react';
 import { useId } from 'react';
+import { SpellingSettings, type SpellingSettingsProps } from '../spelling/SpellingSettings';
 import { DEFAULT_EDITOR_SETTINGS, FONT_SIZES, KEY_BINDINGS, type EditorSettings, type KeyBindingsChoice } from './settings';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -38,10 +39,17 @@ export function collisionsOf(mode: KeyBindingsChoice, mac = isMac): readonly str
   return mac ? [] : keyBindingCollisions[mode];
 }
 
+/** Where the focus goes when the dialog opens from a spell check command; else the dialog's first control. */
+export type EditorSettingsFocus = 'spellLanguage' | 'myWords';
+
+const FOCUS_SLOT: Readonly<Record<EditorSettingsFocus, string>> = { spellLanguage: 'spell-language', myWords: 'my-words' };
+
 /**
  * The editor settings of this device (settings.ts): key bindings with the app shortcuts
  * the chosen mode keeps inside the editor, font size, line wrapping, completion. Each
- * change applies at once to every open editor; there is nothing to save.
+ * change applies at once to every open editor; there is nothing to save. With `spelling`,
+ * also the spell check (M4f, features/spelling): the switch, the project's language and
+ * "My words".
  */
 export function EditorSettingsDialog({
   open,
@@ -49,6 +57,8 @@ export function EditorSettingsDialog({
   settings,
   onChange,
   mac = isMac,
+  spelling,
+  focus = null,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
@@ -56,6 +66,10 @@ export function EditorSettingsDialog({
   onChange(patch: Partial<EditorSettings>): void;
   /** Stories and tests: how the keys are named (macOS or not). */
   mac?: boolean;
+  /** The spell check part; absent, it is not shown. Its switch is `settings.spellCheck`. */
+  spelling?: Omit<SpellingSettingsProps, 'enabled' | 'onEnabledChange'>;
+  /** The control that gets the focus when the dialog opens. */
+  focus?: EditorSettingsFocus | null;
 }) {
   const t = useT('editor');
   const ids = { keys: useId(), keysHint: useId(), size: useId(), wrap: useId(), wrapHint: useId(), completion: useId(), completionHint: useId(), collisions: useId() };
@@ -66,7 +80,12 @@ export function EditorSettingsDialog({
     size === DEFAULT_EDITOR_SETTINGS.fontSize ? t('editorAids.settings.fontSizeDefault', { size }) : t('editorAids.settings.fontSizeValue', { size });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-slot="editor-settings" data-key-bindings={mode} className="sm:max-w-lg">
+      <DialogContent
+        data-slot="editor-settings"
+        data-key-bindings={mode}
+        className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg"
+        {...(focus ? { initialFocus: () => document.querySelector<HTMLElement>(`[data-slot="editor-settings"] [data-slot="${FOCUS_SLOT[focus]}"]`) ?? true } : {})}
+      >
         <DialogHeader>
           <DialogTitle>{t('editorAids.settings.title')}</DialogTitle>
           <DialogDescription>{t('editorAids.settings.description')}</DialogDescription>
@@ -174,6 +193,7 @@ export function EditorSettingsDialog({
             onChange={(on) => onChange({ completion: on })}
             slot="completion"
           />
+          {spelling ? <SpellingSettings {...spelling} enabled={settings.spellCheck} onEnabledChange={(on) => onChange({ spellCheck: on })} /> : null}
         </div>
         <DialogFooter showCloseButton closeLabel={t('common:actions.close')} />
       </DialogContent>

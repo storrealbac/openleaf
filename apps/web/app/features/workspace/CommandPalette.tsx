@@ -2,7 +2,7 @@ import type { DocEntry } from '@core/application';
 import type { EngineKind } from '@core/domain';
 import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@lib/ui';
-import { ArrowLeft, ArrowRightToLine, Cpu, Download, FilePlus, FileText, Languages, ListTree, MessageSquare, Moon, Package, Play, Sigma, SlidersHorizontal, Sun, Upload, WholeWord } from 'lucide-react';
+import { ArrowLeft, ArrowRightToLine, BookA, Cpu, Download, FilePlus, FileText, Languages, ListTree, MessageSquare, Moon, Package, Play, Sigma, SlidersHorizontal, SpellCheck, Sun, Upload, WholeWord } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTheme, useThemeStore } from '../../state/theme';
 
@@ -25,6 +25,12 @@ export interface PaletteActions {
   editorSettings(): void;
   /** Shows or hides the symbol palette below the editor. */
   toggleSymbols(): void;
+  /** Opens the editor settings at the project's spell check language. */
+  spellLanguage(): void;
+  /** Turns this device's spell check on or off. */
+  toggleSpellCheck(): void;
+  /** Opens the editor settings at "My words". */
+  myWords(): void;
   setEngine(engine: EngineKind): void;
   openFile(path: string): void;
   back(): void;
@@ -41,6 +47,7 @@ export function CommandPalette({
   reviewOpen = false,
   readOnly = false,
   symbolsOpen = false,
+  spellCheck = true,
   actions,
 }: {
   open: boolean;
@@ -55,6 +62,8 @@ export function CommandPalette({
   readOnly?: boolean;
   /** The symbol palette is shown: the command hides it. Not offered to a viewer. */
   symbolsOpen?: boolean;
+  /** This device's spell check is on: the command turns it off. */
+  spellCheck?: boolean;
   actions: PaletteActions;
 }) {
   const t = useT('editor');
@@ -123,6 +132,18 @@ export function CommandPalette({
               {symbolsOpen ? t('editorAids.palette.hideSymbols') : t('editorAids.palette.showSymbols')}
             </CommandItem>
           )}
+          <CommandItem onSelect={run(actions.spellLanguage)}>
+            <SpellCheck aria-hidden />
+            {t('spellcheck.palette.language')}
+          </CommandItem>
+          <CommandItem onSelect={run(actions.toggleSpellCheck)}>
+            <SpellCheck aria-hidden />
+            {spellCheck ? t('spellcheck.palette.turnOff') : t('spellcheck.palette.turnOn')}
+          </CommandItem>
+          <CommandItem onSelect={run(actions.myWords)}>
+            <BookA aria-hidden />
+            {t('spellcheck.palette.myWords')}
+          </CommandItem>
           <CommandItem onSelect={run(actions.toggleReview)}>
             <MessageSquare aria-hidden />
             {reviewOpen ? t('palette.commands.hideReview') : t('palette.commands.showReview')}

@@ -23,6 +23,7 @@
     "@lib/i18n": "workspace:*",
     "@lib/pdf-viewer": "workspace:*",
     "@lib/refs-zotero": "workspace:*",
+    "@lib/spell-hunspell": "workspace:*",
     "@lib/storage-gdrive": "workspace:*",
     "@lib/storage-local": "workspace:*",
     "@lib/transport-relay": "workspace:*",

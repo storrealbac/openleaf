@@ -188,6 +188,9 @@ importers:
       '@lib/refs-zotero':
         specifier: workspace:*
         version: link:../../libs/refs-zotero
+      '@lib/spell-hunspell':
+        specifier: workspace:*
+        version: link:../../libs/spell-hunspell
       '@lib/storage-gdrive':
         specifier: workspace:*
         version: link:../../libs/storage-gdrive

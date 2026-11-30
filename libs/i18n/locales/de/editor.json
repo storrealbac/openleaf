@@ -853,5 +853,53 @@
     "noneHere": "Kein Rechtschreibfehler an der Cursorposition.",
     "replaced": "Ersetzt durch „{{word}}“.",
     "learned": "„{{word}}“ wurde zu deinen Wörtern hinzugefügt."
+  },
+  "spellcheck": {
+    "title": "Rechtschreibprüfung",
+    "enabled": "Rechtschreibung prüfen",
+    "enabledHint": "In diesem Browser, für jedes Projekt. Wörter werden auf deinem Gerät geprüft und nirgendwohin gesendet.",
+    "language": "Sprache",
+    "languageHint": "Die Sprache des Projekts: Wenn du sie änderst, ändert sie sich für alle im Projekt.",
+    "languageViewer": "Die Sprache des Projekts. Nur wer das Projekt bearbeiten darf, kann sie ändern.",
+    "languages": {
+      "en-US": "Englisch (USA)",
+      "en-GB": "Englisch (Vereinigtes Königreich)",
+      "es": "Spanisch",
+      "de": "Deutsch",
+      "fr": "Französisch"
+    },
+    "status": {
+      "off": "Die Rechtschreibprüfung ist in diesem Browser ausgeschaltet.",
+      "loading": "Das Wörterbuch wird geladen ({{language}}) …",
+      "loadingProgress": "Das Wörterbuch wird geladen ({{language}}) … {{percent, number}} %",
+      "ready": "Geprüft wird in dieser Sprache: {{language}}.",
+      "unavailable": "Die Rechtschreibprüfung konnte in diesem Browser nicht geladen werden. Bearbeiten geht wie bisher."
+    },
+    "retry": "Erneut versuchen",
+    "dismiss": "Diesen Hinweis ausblenden",
+    "myWords": "Meine Wörter",
+    "myWordsHint": "Wörter, die du mit „Zu meinen Wörtern hinzufügen“ hinzugefügt hast. In diesem Browser gespeichert, für jedes Projekt und jede Sprache.",
+    "myWordsEmpty": "Noch keine Wörter. Wähle bei einem markierten Wort „Zu meinen Wörtern hinzufügen“.",
+    "myWordsCount_one": "{{count, number}} Wort",
+    "myWordsCount_other": "{{count, number}} Wörter",
+    "remove": "„{{word}}“ aus meinen Wörtern entfernen",
+    "removeFailed": "„{{word}}“ konnte nicht aus deinen Wörtern entfernt werden.",
+    "licenses": "Lizenzen der Rechtschreibprüfung und ihrer Wörterbücher",
+    "refused": {
+      "full": "„{{word}}“ wurde nicht hinzugefügt: Deine Wortliste ist voll.",
+      "tooLong": "„{{word}}“ wurde nicht hinzugefügt: Das Wort ist zu lang.",
+      "characters": "„{{word}}“ wurde nicht hinzugefügt: Ein Wort darf keine Leerzeichen oder Steuerzeichen enthalten.",
+      "failed": "„{{word}}“ konnte nicht zu deinen Wörtern hinzugefügt werden."
+    },
+    "languageFailed": "Die Sprache der Rechtschreibprüfung konnte nicht geändert werden.",
+    "palette": {
+      "language": "Sprache der Rechtschreibprüfung …",
+      "turnOn": "Rechtschreibprüfung einschalten",
+      "turnOff": "Rechtschreibprüfung ausschalten",
+      "myWords": "Meine Wörter …"
+    },
+    "menu": {
+      "language": "Sprache der Rechtschreibprüfung …"
+    }
   }
 }

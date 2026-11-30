@@ -31,5 +31,34 @@
   "storage": {
     "title": "Was in Ihrem Browser gespeichert wird",
     "body": "Ihre Projekte und deren Dateien, die Liste der TeX-Live-Dateien, die jedes Projekt verwendet hat, die heruntergeladene Engine und die Paketdateien sowie Ihre Einstellungen, etwa die Sprache der Oberfläche. Wenn Sie die Daten dieser Website in Ihrem Browser löschen, wird all das gelöscht. Exportieren Sie eine ZIP-Datei, um eine Kopie eines Projekts zu behalten."
+  },
+  "licenses": {
+    "meta": {
+      "title": "Lizenzen: $t(common:appName)",
+      "description": "Die Lizenzen und Hinweise des Codes und der Wortlisten anderer, die $t(common:appName) mitliefert."
+    },
+    "title": "Lizenzen",
+    "intro": "$t(common:appName) liefert Code und Wortlisten mit, die andere geschrieben haben. Ihre Lizenzen verlangen, dass ihre Hinweise sie begleiten: Hier steht jeder davon, mit dem Ort seines Quellcodes. Die Hinweise erscheinen so, wie ihre Autoren sie geschrieben haben.",
+    "groups": {
+      "spelling": "Engine und Wörterbücher der Rechtschreibprüfung",
+      "builtIn": "In die Engine der Rechtschreibprüfung kompiliert",
+      "editor": "Editor"
+    },
+    "fields": {
+      "version": "Version",
+      "license": "Lizenz",
+      "declared": "Laut Paket",
+      "copyright": "Urheberrecht",
+      "source": "Quellcode",
+      "note": "Hinweis"
+    },
+    "showText": "Vollständigen Text anzeigen",
+    "showTextOf": "von {{name}}",
+    "missing": "Der Hinweistext wird vor der Veröffentlichung ergänzt.",
+    "missingSummary": "Bei diesen fehlt der Hinweistext noch; er wird vor der Veröffentlichung ergänzt: {{names}}.",
+    "emacs": {
+      "what": "Emacs-Tastenbelegung für den Editor: ihre Befehle, angepasst",
+      "note": "Die Befehle sind aus dem Quellcode des Pakets übernommen und angepasst; der Hinweis ist der, der bei ihnen steht."
+    }
   }
 }

@@ -8,7 +8,7 @@
 //   the Drive controls are shown.
 // The end-to-end runs use production.ts itself, pointed at the Drive simulator
 // (see drive.ts), so that they test the real IndexedDB store and Drive adapter.
-import { createApp, type AuthPort, type ReferenceSourcePort, type RemoteProjectStorePort } from '@core/application';
+import { createApp, type AuthPort, type Ports, type ReferenceSourcePort, type RemoteProjectStorePort } from '@core/application';
 import { FakeReferenceSource } from '@core/application/fakes';
 import { createZipArchive } from '@lib/archive-zip';
 import { createYjsDocuments } from '@lib/collab-yjs';
@@ -20,6 +20,7 @@ import { monitorCompiler } from './instrumented';
 import { ASSETS_BASE_URL, inertRemote, sharedCompiler } from './production';
 import { inertReferences } from './references-inert';
 import type { Services } from './services';
+import { acceptingSpellCheck } from '../features/spelling/fakes';
 
 let counter = 0;
 const newId = () => `selftest-${Date.now().toString(36)}-${(counter++).toString(36)}`;
@@ -47,8 +48,17 @@ export interface StoryDrive {
   remote: RemoteProjectStorePort;
 }
 
-/** With `references`, the story's reference source (a FakeReferenceSource it scripts); else a fresh one. */
-export function fakeServices(script: ScriptedCompilerOptions, now: () => number = () => Date.now(), drive?: StoryDrive, references?: ReferenceSourcePort): Services {
+/**
+ * With `references`, the story's reference source (a FakeReferenceSource it scripts); else a fresh one.
+ * With `spelling`, the story's spell check ports; else an engine that finds every word right.
+ */
+export function fakeServices(
+  script: ScriptedCompilerOptions,
+  now: () => number = () => Date.now(),
+  drive?: StoryDrive,
+  references?: ReferenceSourcePort,
+  spelling?: Pick<Ports, 'spellCheck' | 'personalWords' | 'spellLanguage'>,
+): Services {
   const { compiler, monitor } = monitorCompiler(new ScriptedCompiler(script));
   const store = new MemoryStore();
   const app = createApp({
@@ -62,6 +72,7 @@ export function fakeServices(script: ScriptedCompilerOptions, now: () => number 
     references: references ?? new FakeReferenceSource(),
     newId,
     now,
+    ...(spelling ?? { spellCheck: acceptingSpellCheck }),
   });
   return { app, monitor, assetsBaseUrl: 'http://assets.invalid/', drive: drive ? driveServices(store) : null, collab: null };
 }

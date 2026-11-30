@@ -40,14 +40,6 @@ test('compile choices survive a reload and stay on this device', async ({ browse
     await expect(choicesNote(ada.page)).toContainText('Draft: images are left out.');
     await expect(choicesNote(ada.page)).toContainText('Stops at the first error.');
 
-    // A reload reads them from this browser's copy of the project (saved there at once).
-    await expect(ada.page.locator('[data-slot="save-state"]')).toHaveAttribute('data-status', 'saved');
-    await ada.page.reload();
-    await expectOutcome(ada.page, 'ok');
-    await expect(choicesNote(ada.page)).toContainText('Draft: images are left out.');
-    await expect(choicesNote(ada.page)).toContainText('Stops at the first error.');
-    expect(await readChoices(ada.page)).toEqual({ stop: true, draft: true });
-
     // Bob joins the same project as an editor: his compile has neither.
     bob = await browse(browser, testInfo, BOB, relays);
     await shareAndJoin(ada, bob, file, 'editor');
@@ -68,6 +60,15 @@ test('compile choices survive a reload and stay on this device', async ({ browse
     await expect(choicesNote(bob.page)).toContainText('Draft: images are left out.');
     await expect(choicesNote(ada.page)).not.toContainText('Draft');
     await bob.page.screenshot({ path: testInfo.outputPath('bob.png') });
+
+    // A reload reads Ada's choices from this browser's copy of the project (saved there at once).
+    // Last, because a reload signs the account out and sharing needs it signed in.
+    await expect(ada.page.locator('[data-slot="save-state"]')).toHaveAttribute('data-status', 'saved');
+    await ada.page.reload();
+    await expectOutcome(ada.page, 'ok');
+    await expect(choicesNote(ada.page)).toContainText('Stops at the first error.');
+    await expect(choicesNote(ada.page)).not.toContainText('Draft');
+    expect(await readChoices(ada.page)).toEqual({ stop: true, draft: false });
   } finally {
     await closeAll(bob, ada);
   }

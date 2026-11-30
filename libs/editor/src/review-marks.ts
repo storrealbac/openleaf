@@ -1,5 +1,5 @@
 import { MAX_DELETED_TEXT_LENGTH, type TextRange } from '@core/domain';
-import { Facet, Prec, StateEffect, StateField, type ChangeDesc, type EditorState, type Extension, type Range } from '@codemirror/state';
+import { Facet, Prec, StateEffect, StateField, Transaction, type ChangeDesc, type EditorState, type Extension, type Range } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -89,6 +89,13 @@ export interface ReviewOptions {
   source: ReviewMarksSource | undefined;
   /** Offer the add-comment control and shortcut (onAddComment given, editor editable). */
   commentable: boolean;
+  /**
+   * The text comes from a binding, after the view is created and possibly in steps: a read
+   * with marks past the end of the text is for text that has not arrived yet, so none of it
+   * is drawn until the text changes again (see reviewField). Without a binding the text is
+   * there from the start, and a mark past its end is simply dropped.
+   */
+  textFromBinding: boolean;
   selectMark(id: string): void;
   addComment(range: TextRange): void;
 }
@@ -128,9 +135,17 @@ function cleanDeletedText(text: unknown): string {
 
 /** The marks that can be drawn in a text of `length`, cleaned, in document order (stable). */
 export function cleanMarks(marks: readonly ReviewMark[], length: number): Mark[] {
-  const valid = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= length;
+  return readMarks(marks, length).marks;
+}
+
+/** cleanMarks, and whether a mark that is otherwise well formed ends past the end of the text. */
+function readMarks(marks: readonly ReviewMark[], length: number): { marks: Mark[]; pastEnd: boolean } {
+  const position = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+  const valid = (n: unknown): n is number => position(n) && n <= length;
   const out: Mark[] = [];
+  let pastEnd = false;
   for (const m of marks) {
+    if (KINDS.has(m.kind) && position(m.from) && position(m.to) && (m.from > length || m.to > length)) pastEnd = true;
     if (!KINDS.has(m.kind) || !valid(m.from) || !valid(m.to)) continue;
     const deletion = m.kind === 'delete';
     if (!deletion && m.from >= m.to) continue;
@@ -147,7 +162,18 @@ export function cleanMarks(marks: readonly ReviewMark[], length: number): Mark[]
       active: m.active === true,
     });
   }
-  return out.sort((a, b) => a.from - b.from);
+  return { marks: out.sort((a, b) => a.from - b.from), pastEnd };
+}
+
+/** The change deletes all of a non-empty text (a binding loading another file, select all and type). */
+function replacesAll(tr: Transaction): boolean {
+  const length = tr.startState.doc.length;
+  if (length === 0) return false;
+  let all = false;
+  tr.changes.iterChangedRanges((fromA, toA) => {
+    if (fromA === 0 && toA === length) all = true;
+  });
+  return all;
 }
 
 function mapMark(m: Mark, changes: ChangeDesc): Mark {
@@ -178,11 +204,18 @@ const reviewField = StateField.define<ReviewState>({
   create: () => ({ marks: [], activeId: null, activeSeq: 0, reached: null }),
   update(value, tr) {
     let { marks, activeId, activeSeq, reached } = value;
-    if (tr.docChanged && marks.length > 0) marks = marks.map((m) => mapMark(m, tr.changes));
+    // Marks are positions in the text they were read for. Mapped through an edit they stay
+    // right; squeezed through the replacement of the whole text they would land anywhere, so
+    // they go until the next read (the reader reads again after any change from outside).
+    if (tr.docChanged && marks.length > 0) marks = replacesAll(tr) ? [] : marks.map((m) => mapMark(m, tr.changes));
     let reachedNow = false;
     for (const e of tr.effects) {
       if (e.is(setMarks)) {
-        marks = cleanMarks(e.value, tr.newDoc.length);
+        const read = readMarks(e.value, tr.newDoc.length);
+        // Marks past the end of a text a binding is still filling belong to text that has not
+        // arrived: draw none of this read rather than the ones that happen to fit, which may sit
+        // on the wrong words. The next change from outside reads again.
+        marks = read.pastEnd && tr.state.facet(optionsFacet)?.textFromBinding ? [] : read.marks;
         const active = marks.find((m) => m.active)?.id ?? null;
         if (active !== activeId) {
           activeId = active;
@@ -580,6 +613,12 @@ function readerFor(source: ReviewMarksSource): Extension {
     const unsubscribe = source.onChange(schedule);
     schedule();
     return {
+      update(u: ViewUpdate) {
+        // A change that is not the user's (a binding filling the text, a peer's edit, a whole
+        // file loaded): read again, so the marks match the text that is there now, whatever
+        // the order in which the text and the first read arrived. Microtask, so before paint.
+        if (u.transactions.some((tr) => tr.docChanged && tr.annotation(Transaction.userEvent) === undefined)) schedule();
+      },
       destroy() {
         destroyed = true;
         unsubscribe();

@@ -52,6 +52,8 @@
       "newFile": "Neue Datei",
       "uploadFiles": "Dateien hochladen",
       "showLog": "Protokoll anzeigen",
+      "showReview": "Überprüfungsbereich anzeigen",
+      "hideReview": "Überprüfungsbereich ausblenden",
       "useEngine": "Mit {{engine}} kompilieren",
       "openFile": "{{path}} öffnen",
       "useLightTheme": "Helles Farbschema verwenden",

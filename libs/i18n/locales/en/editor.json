@@ -52,6 +52,8 @@
       "newFile": "New file",
       "uploadFiles": "Upload files",
       "showLog": "Show the log",
+      "showReview": "Show the review panel",
+      "hideReview": "Hide the review panel",
       "useEngine": "Compile with {{engine}}",
       "openFile": "Open {{path}}",
       "useLightTheme": "Use light theme",

@@ -334,15 +334,6 @@ export class ReviewSelection {
     }
   }
 
-  /**
-   * Has every editor read its marks again. Works around @lib/editor dropping the
-   * marks it read before a binding filled the editor's text (both happen on a
-   * microtask after the view is created, the marks first): see EditorRegistry.
-   */
-  reread(): void {
-    this.notify();
-  }
-
   /** Thread ids whose marks are not drawn. */
   setHidden(ids: ReadonlySet<string>): void {
     if (sameSet(ids, this.hidden)) return;

@@ -67,10 +67,6 @@ export class EditorRegistry {
   setApi(path: string, api: EditorApi): void {
     const entry = this.entries.get(path);
     if (entry) entry.api = api;
-    // The editor read its marks before the binding filled its text, and dropped them as out of range;
-    // read again once that has happened (both were microtasks queued when the view was created).
-    const review = this.review;
-    if (review) requestAnimationFrame(() => review.selection.reread());
   }
 
   api(path: string): EditorApi | null {

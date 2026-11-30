@@ -25,6 +25,39 @@ export const misspellings = (page: Page): Locator => page.locator('[data-editor-
 /** The marks on exactly `word` in the visible editor. */
 export const misspelling = (page: Page, word: string): Locator => misspellings(page).filter({ hasText: new RegExp(`^${escape(word)}$`) });
 
+/**
+ * The words marked in the visible editor, as text. Use this where another person's cursor may be
+ * inside a marked word: their caret is drawn inside the line and splits the mark's span in two,
+ * so a locator for the whole word finds nothing although the word is marked.
+ */
+export async function markedWords(page: Page): Promise<string[]> {
+  return page.locator('[data-editor-path]:not([hidden]) .cm-content').evaluate((el) => {
+    const out: string[] = [];
+    for (const line of el.querySelectorAll('.cm-line')) {
+      const copy = line.cloneNode(true) as HTMLElement;
+      for (const caret of copy.querySelectorAll('.cm-remoteCaret')) caret.remove();
+      copy.normalize();
+      let word = '';
+      // Marks that touch (nothing but a removed caret between them) are one word.
+      const walk = (node: Node, marked: boolean): void => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          if (marked) word += node.textContent ?? '';
+          else if ((node.textContent ?? '') !== '') {
+            if (word) out.push(word);
+            word = '';
+          }
+          return;
+        }
+        const inMark = marked || (node instanceof HTMLElement && node.classList.contains('cm-spellingError'));
+        for (const child of node.childNodes) walk(child, inMark);
+      };
+      walk(copy, false);
+      if (word) out.push(word);
+    }
+    return out;
+  });
+}
+
 /** Waits until `word` is marked in the visible editor. */
 export async function expectMarked(page: Page, word: string): Promise<void> {
   await expect(misspelling(page, word).first()).toBeVisible({ timeout: SPELL_TIMEOUT });

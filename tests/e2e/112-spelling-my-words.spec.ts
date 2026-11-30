@@ -8,7 +8,7 @@ import { simReset } from './drive';
 import { closeEditorSettings, openEditorSettings } from './editor-aids';
 import { expectOutcome } from './helpers';
 import { startRelays, type Relays } from './relays';
-import { expectMarked, misspelling, openSpellingMenu } from './spelling';
+import { expectMarked, markedWords, misspelling, openSpellingMenu } from './spelling';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
@@ -60,7 +60,9 @@ test('my words are mine: the mark goes here, stays for Bob, and the word survive
     await page.screenshot({ path: testInfo.outputPath('ada-learned.png') });
 
     // Bob's words are his own: the mark stays in his editor, and his list is empty.
-    await expect(misspelling(bob.page, 'Kwongan')).toHaveCount(1);
+    // Ada's cursor is inside the word (she opened its menu), and Bob's editor draws her caret there.
+    const bobsPage = bob.page;
+    await expect.poll(() => markedWords(bobsPage)).toContain('Kwongan');
     const bobs = await openEditorSettings(bob.page);
     await expect(bobs.locator('[data-slot="my-words-empty"]')).toBeVisible();
     await closeEditorSettings(bob.page);

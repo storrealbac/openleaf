@@ -8,6 +8,7 @@ import { mathLoaderFacet, mathPlugin, type MathLoader } from './math';
 import { visualPaste, type PasteTexts } from './paste';
 import { visualTexts, type VisualTexts } from './texts';
 import { visualTheme } from './theme';
+import { tableExtension } from './table/index';
 import { preambleState, titleTheme } from './title';
 
 /*
@@ -21,6 +22,7 @@ export type EditorMode = 'source' | 'visual';
 export type { MathLoader, MathRenderer } from './math';
 export type { ImagesLoader } from './figures';
 export type { VisualTexts } from './texts';
+export type { VisualTableTexts } from './table/texts';
 
 export interface VisualSettings {
   mode: EditorMode;
@@ -51,6 +53,7 @@ export function visualExtension(settings: VisualSettings): Extension {
     visualTheme,
     titleTheme,
     figureTheme,
+    tableExtension,
     EditorView.editorAttributes.of({ class: 'cm-ol-visualMode' }),
   ];
 }

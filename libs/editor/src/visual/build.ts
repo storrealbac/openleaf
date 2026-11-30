@@ -28,6 +28,7 @@ import {
   type LabelledEnvironment,
   type VisualTexts,
 } from './texts';
+import { tableWalker } from './table/walker';
 import { titleWalker } from './title';
 import { ChipWidget, EnvironmentLabelWidget, ItemMarkerWidget, LineBreakWidget, TildeWidget } from './widgets';
 
@@ -442,6 +443,7 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
   const kit: BuildKit = { state, tree, texts, construct, hide, style, braced, aloneOnLine };
   const titles = titleWalker(kit);
   const figures = figureWalker(kit);
+  const tables = tableWalker(kit);
 
   tree.iterate({
     enter(ref) {
@@ -525,6 +527,9 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
         case 'Centering':
           figures.enter(ref.node);
           return undefined;
+        case 'TabularEnvironment':
+          // A drawn table is all one grid: nothing inside it is walked (table/walker.ts).
+          return tables.enter(ref.node) ? false : undefined;
         default:
           break;
       }
@@ -534,6 +539,7 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
         return undefined;
       }
       if (type.is('$Environment')) {
+        if (tables.enter(ref.node)) return false;
         const n = envName(ref.node.getChild('BeginEnv'));
         const unstarred = n?.replace(/\*$/, '');
         const known = (LABELLED_ENVIRONMENTS as readonly string[]).includes(unstarred ?? '') && (n === unstarred || unstarred === 'figure' || unstarred === 'table');

@@ -1,5 +1,6 @@
 import { Facet } from '@codemirror/state';
 import { HIDDEN } from '../remote-cursors';
+import type { VisualTableTexts } from './table/texts';
 
 /** The environments whose begin and end lines are drawn as quiet labels. */
 export const LABELLED_ENVIRONMENTS = ['figure', 'table', 'quote', 'center', 'abstract', 'verbatim', 'document'] as const;
@@ -33,6 +34,8 @@ export interface VisualTexts {
   imagePdf(path: string): string;
   imageNotShown(path: string): string;
   imageFailed(path: string): string;
+  /** The table editor's texts (table/texts.ts); absent: English. */
+  table?: VisualTableTexts;
 }
 
 /** English, for an editor given no texts (tests of single modules). */

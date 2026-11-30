@@ -1076,5 +1076,72 @@
     "needs": "Dafür wird {{packages}} in der Präambel benötigt.",
     "options": "Einfügeoptionen: {{key}}.",
     "plainDone": "Als reiner Text eingefügt."
+  },
+  "visualInsert": {
+    "figure": {
+      "command": "Abbildung einfügen",
+      "palette": "Abbildung einfügen…",
+      "title": "Abbildung einfügen",
+      "description": "Fügt an der Cursorposition eine Abbildung mit einem Bild des Projekts ein.",
+      "image": "Bild",
+      "noImages": "Das Projekt hat noch keine PNG-, JPEG- oder PDF-Bilder. Laden Sie unten eines hoch.",
+      "folder": "Ordner für hochgeladene Bilder",
+      "folderHint": "Ein hochgeladenes Bild kommt in diesen Ordner des Projekts; leer lassen für den obersten Ordner.",
+      "upload": "Bild hochladen…",
+      "width": "Breite",
+      "widthValue": "{{percent}} % der Textbreite",
+      "placement": "Platzierung",
+      "placementHint": "Wo LaTeX die Abbildung setzen darf; es nimmt die erste Stelle, an die sie passt.",
+      "placements": {
+        "h": "Hier",
+        "t": "Oben auf einer Seite",
+        "b": "Unten auf einer Seite",
+        "p": "Auf einer Seite nur mit Abbildungen"
+      }
+    },
+    "table": {
+      "command": "Tabelle einfügen",
+      "palette": "Tabelle einfügen…",
+      "title": "Tabelle einfügen",
+      "description": "Fügt an der Cursorposition eine Tabelle mit leeren Zellen ein; der Cursor steht dann in der ersten Zelle.",
+      "size": "Größe",
+      "sizeCell": "Zeilen: {{rows}}, Spalten: {{columns}}",
+      "rows": "Zeilen",
+      "columns": "Spalten",
+      "header": "Erste Zeile ist eine Kopfzeile",
+      "borders": "Linien",
+      "bordersChoice": {
+        "none": "Keine Linien",
+        "all": "Alle Linien",
+        "booktabs": "Booktabs-Linien (oben, unter der Kopfzeile, unten)"
+      }
+    },
+    "caption": "Beschriftung (optional)",
+    "captionHint": "Wird als LaTeX geschrieben: \\% für ein Prozentzeichen und \\& für ein Und-Zeichen.",
+    "label": "Marke für Verweise (optional)",
+    "labelHint": "Ein Name, um mit \\ref darauf zu verweisen, ohne Leerzeichen.",
+    "insert": "Einfügen",
+    "needsGraphicx": "Benötigt \\usepackage{graphicx} in der Präambel.",
+    "needsBooktabs": "Benötigt \\usepackage{booktabs} in der Präambel.",
+    "errors": {
+      "chooseImage": "Wählen Sie ein Bild aus oder laden Sie eines hoch.",
+      "placement": "Wählen Sie mindestens eine Platzierung.",
+      "number": "Geben Sie eine ganze Zahl von {{min}} bis {{max}} ein.",
+      "uploadName": "{{name}} kann mit diesem Namen nicht in LaTeX verwendet werden. Benennen Sie die Datei ohne { } # % & ~ ^ oder Anführungszeichen um und laden Sie sie erneut hoch.",
+      "uploadType": "{{name}} ist kein PNG-, JPEG- oder PDF-Bild.",
+      "caption": {
+        "braces": "Die geschweiften Klammern { und } sind nicht ausgeglichen.",
+        "percent": "Ein % würde den Rest der Beschriftung verbergen: Schreiben Sie \\% für ein Prozentzeichen.",
+        "backslash": "Die Beschriftung endet mit \\, das ihre schließende Klammer verschlucken würde."
+      },
+      "label": {
+        "spaces": "Eine Marke darf keine Leerzeichen enthalten.",
+        "braces": "Eine Marke darf weder { noch } enthalten.",
+        "comma": "Eine Marke darf kein Komma enthalten: \\cref würde sie als zwei Marken lesen.",
+        "characters": "Eine Marke darf weder \\ % # ~ ^ & noch $ enthalten.",
+        "tooLong": "Diese Marke ist zu lang (höchstens {{max}} Zeichen).",
+        "duplicate": "{{label}} ist bereits eine Marke in {{path}}."
+      }
+    }
   }
 }

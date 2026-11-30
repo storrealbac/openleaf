@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor } from 'storybook/test';
 import type { KeyBindingsChoice } from '../editor-aids/settings';
 import { withApp } from '../story-support';
+import type { InsertCommand } from './commands';
 import { FormatToolbar } from './FormatToolbar';
 
 // The formatting toolbar above the editor (M4h), in each state the cursor can give it: nothing
@@ -14,6 +15,7 @@ interface Args {
   width: number;
   keyBindings?: KeyBindingsChoice;
   onFormat: (command: FormatCommand) => void;
+  onInsert: (command: InsertCommand) => void;
   onFocusText: () => void;
 }
 
@@ -23,10 +25,10 @@ const meta = {
   title: 'App/Visual editing/Formatting toolbar',
   tags: ['feature'],
   decorators: [withApp({ router: false })],
-  args: { state: PLAIN, width: 720, onFormat: fn(), onFocusText: fn() },
-  render: ({ state, width, keyBindings, onFormat, onFocusText }: Args) => (
+  args: { state: PLAIN, width: 720, onFormat: fn(), onInsert: fn(), onFocusText: fn() },
+  render: ({ state, width, keyBindings, onFormat, onInsert, onFocusText }: Args) => (
     <div className="flex h-48 flex-col border" style={{ width }}>
-      <FormatToolbar state={state} onFormat={onFormat} onFocusText={onFocusText} keyBindings={keyBindings ?? 'default'} mac={false} />
+      <FormatToolbar state={state} onFormat={onFormat} onInsert={onInsert} onFocusText={onFocusText} keyBindings={keyBindings ?? 'default'} mac={false} />
       {/* Where the text would be. */}
       <div className="min-h-0 flex-1 bg-muted/20" />
     </div>
@@ -120,6 +122,8 @@ export const Keyboard: Story = {
     await waitFor(() => expect(button(canvasElement, 'bold')).toHaveFocus());
     await expect(button(canvasElement, 'bold')).toHaveAttribute('tabindex', '0');
     await userEvent.keyboard('{End}');
+    await waitFor(() => expect(button(canvasElement, 'insertTable')).toHaveFocus());
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
     await waitFor(() => expect(button(canvasElement, 'ref')).toHaveFocus());
     await userEvent.keyboard('{Enter}');
     await expect(args.onFormat).toHaveBeenCalledWith({ kind: 'ref' });
@@ -134,5 +138,43 @@ export const ClickKeepsFocus: Story = {
     await userEvent.click(bold);
     await expect(args.onFormat).toHaveBeenCalledWith({ kind: 'bold' });
     await expect(bold).not.toHaveFocus();
+  },
+};
+
+/** The insert buttons, last in the bar: each opens its dialog (onInsert), never a format command. */
+export const InsertButtons: Story = {
+  play: async ({ canvasElement, args }) => {
+    const figure = button(canvasElement, 'insertFigure');
+    const table = button(canvasElement, 'insertTable');
+    await expect(figure).toHaveAccessibleName();
+    await expect(figure).not.toHaveAttribute('aria-pressed');
+    if (!figure || !table) throw new Error('no insert buttons');
+    await userEvent.click(figure);
+    await expect(args.onInsert).toHaveBeenCalledWith('insertFigure');
+    await userEvent.click(table);
+    await expect(args.onInsert).toHaveBeenCalledWith('insertTable');
+    await expect(args.onFormat).not.toHaveBeenCalled();
+  },
+};
+
+/** Narrower: the insert buttons fold first; from "More formatting" the dialog opens once the menu has closed. */
+export const InsertFolded: Story = {
+  args: { width: 560 },
+  play: async ({ canvasElement, args }) => {
+    const bar = canvasElement.querySelector<HTMLElement>('[data-slot="format-toolbar"]');
+    await waitFor(() => expect(Number(bar?.getAttribute('data-folded'))).toBeGreaterThan(0));
+    await expect(button(canvasElement, 'insertTable')).toBeNull();
+    const more = canvasElement.querySelector<HTMLElement>('[data-slot="format-more"]');
+    if (!more) throw new Error('no folded toolbar');
+    await userEvent.click(more);
+    const item = await waitFor(() => {
+      const found = canvasElement.ownerDocument.querySelector<HTMLElement>('[role="menu"] [data-command="insertTable"]');
+      expect(found).not.toBeNull();
+      return found;
+    });
+    if (item) await userEvent.click(item);
+    await waitFor(() => expect(args.onInsert).toHaveBeenCalledWith('insertTable'));
+    await expect(args.onFormat).not.toHaveBeenCalled();
+    await expect(args.onFocusText).not.toHaveBeenCalled();
   },
 };

@@ -3,10 +3,11 @@ import type { EngineKind } from '@core/domain';
 import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@lib/ui';
 import type { EditorMode, FormatCommand } from '@lib/editor';
-import { ArrowLeft, ArrowRightToLine, BookA, Code, Cpu, Download, Eye, FilePlus, FileText, Heading, Languages, ListTree, MessageSquare, MessagesSquare, Moon, Package, Pilcrow, Play, Sigma, SlidersHorizontal, SpellCheck, Sun, Upload, WholeWord } from 'lucide-react';
+import { ArrowLeft, ArrowRightToLine, BookA, Code, Cpu, Download, Eye, FilePlus, FileText, Heading, ImagePlus, Languages, ListTree, MessageSquare, MessagesSquare, Moon, Package, Pilcrow, Play, Sigma, SlidersHorizontal, SpellCheck, Sun, Table, Upload, WholeWord } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTheme, useThemeStore } from '../../state/theme';
-import { HEADING_LEVELS, TOOLBAR_GROUPS, commandOf } from '../visual/commands';
+import { HEADING_LEVELS, TOOLBAR_GROUPS, commandOf, isInsertCommand, type FormatToolbarCommand } from '../visual/commands';
+import { showInsertDialog } from '../visual/insert-dialog';
 
 const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
 
@@ -191,12 +192,23 @@ export function CommandPalette({
         </CommandGroup>
         {formatting && !readOnly ? (
           <CommandGroup heading={t('visualBar.palette.group')}>
-            {TOOLBAR_GROUPS.flat().map((c) => (
-              <CommandItem key={c} onSelect={run(() => actions.format(commandOf(c)))} data-command={c}>
-                <Pilcrow aria-hidden />
-                {t('visualBar.palette.format', { command: t(`visualBar.commands.${c}`) })}
-              </CommandItem>
-            ))}
+            {TOOLBAR_GROUPS.flat()
+              .filter((c): c is FormatToolbarCommand => !isInsertCommand(c))
+              .map((c) => (
+                <CommandItem key={c} onSelect={run(() => actions.format(commandOf(c)))} data-command={c}>
+                  <Pilcrow aria-hidden />
+                  {t('visualBar.palette.format', { command: t(`visualBar.commands.${c}`) })}
+                </CommandItem>
+              ))}
+            {/* After the palette closes (it gives the focus back first), so the dialog can take it. */}
+            <CommandItem onSelect={run(() => requestAnimationFrame(() => showInsertDialog('figure')))} data-command="insertFigure">
+              <ImagePlus aria-hidden />
+              {t('visualInsert.figure.palette')}
+            </CommandItem>
+            <CommandItem onSelect={run(() => requestAnimationFrame(() => showInsertDialog('table')))} data-command="insertTable">
+              <Table aria-hidden />
+              {t('visualInsert.table.palette')}
+            </CommandItem>
             {HEADING_LEVELS.map((level) => (
               <CommandItem key={level} onSelect={run(() => actions.format({ kind: 'heading', level }))} data-level={level}>
                 <Heading aria-hidden />

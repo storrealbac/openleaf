@@ -20,6 +20,7 @@ import {
 import {
   AtSign,
   Bold,
+  ImagePlus,
   Indent,
   Italic,
   Link,
@@ -30,11 +31,12 @@ import {
   Quote,
   Radical,
   Sigma,
+  Table,
   type LucideIcon,
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import type { KeyBindingsChoice } from '../editor-aids/settings';
-import { FOLD_ORDER, HEADING_LEVELS, TOOLBAR_GROUPS, commandOf, keyHintFor, visibleCount, type ToolbarCommand } from './commands';
+import { FOLD_ORDER, HEADING_LEVELS, TOOLBAR_GROUPS, commandOf, isInsertCommand, keyHintFor, visibleCount, type InsertCommand, type ToolbarCommand } from './commands';
 
 const ICONS: Readonly<Record<ToolbarCommand, LucideIcon>> = {
   bold: Bold,
@@ -48,6 +50,8 @@ const ICONS: Readonly<Record<ToolbarCommand, LucideIcon>> = {
   link: Link,
   cite: Quote,
   ref: AtSign,
+  insertFigure: ImagePlus,
+  insertTable: Table,
 };
 
 /** Whether a command is shown pressed for the state at the cursor; undefined: not a toggle. */
@@ -79,6 +83,7 @@ function pressedOf(c: ToolbarCommand, state: FormatState | null): boolean | unde
 export function FormatToolbar({
   state,
   onFormat,
+  onInsert,
   onFocusText,
   keyBindings = 'default',
   mac,
@@ -86,6 +91,8 @@ export function FormatToolbar({
   state: FormatState | null;
   /** Runs the command on the editor's selection and gives the editor the focus. */
   onFormat(command: FormatCommand): void;
+  /** Opens "Insert figure" or "Insert table" (the dialog gives the focus back to the text when it closes). */
+  onInsert(command: InsertCommand): void;
   /** Gives the editor the focus (after the select or the menu closed on a choice). */
   onFocusText(): void;
   keyBindings?: KeyBindingsChoice;
@@ -98,6 +105,8 @@ export function FormatToolbar({
   const [shown, setShown] = useState(FOLD_ORDER.length);
   const [active, setActive] = useState('heading');
   const chosen = useRef(false);
+  /** An insert command chosen in "More formatting": its dialog opens once the menu has closed. */
+  const inserting = useRef<InsertCommand | null>(null);
 
   useLayoutEffect(() => {
     const el = bar.current;
@@ -119,7 +128,7 @@ export function FormatToolbar({
   const current = keys.includes(active) ? active : 'heading';
   const tab = (key: string) => (key === current ? 0 : -1);
 
-  const name = (c: ToolbarCommand) => t(`visualBar.commands.${c}`);
+  const name = (c: ToolbarCommand) => (isInsertCommand(c) ? t(c === 'insertFigure' ? 'visualInsert.figure.command' : 'visualInsert.table.command') : t(`visualBar.commands.${c}`));
   const tip = (c: ToolbarCommand) => {
     const hint = keyHintFor(c, keyBindings, mac);
     if (!hint) return name(c);
@@ -148,7 +157,7 @@ export function FormatToolbar({
     if (item && e.currentTarget.contains(item)) setActive(item.dataset['toolbarItem'] ?? 'heading');
   };
 
-  const run = (c: ToolbarCommand) => onFormat(commandOf(c));
+  const run = (c: ToolbarCommand) => (isInsertCommand(c) ? onInsert(c) : onFormat(commandOf(c)));
 
   return (
     <div
@@ -241,7 +250,11 @@ export function FormatToolbar({
           <span aria-hidden className="mx-1 h-5 w-px bg-border" />
           <DropdownMenu
             onOpenChangeComplete={(open) => {
-              if (open || !chosen.current) return;
+              if (open) return;
+              const insert = inserting.current;
+              inserting.current = null;
+              if (insert) onInsert(insert);
+              if (!chosen.current) return;
               chosen.current = false;
               onFocusText();
             }}
@@ -281,6 +294,11 @@ export function FormatToolbar({
                   </>
                 );
                 const choose = () => {
+                  // A dialog opens after the menu has closed (its focus first goes back to "More formatting").
+                  if (isInsertCommand(c)) {
+                    inserting.current = c;
+                    return;
+                  }
                   chosen.current = true;
                   run(c);
                 };

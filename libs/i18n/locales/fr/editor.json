@@ -1109,5 +1109,72 @@
     "needs": "Il faut {{packages}} dans le préambule.",
     "options": "Options de collage : {{key}}.",
     "plainDone": "Collé en texte brut."
+  },
+  "visualInsert": {
+    "figure": {
+      "command": "Insérer une figure",
+      "palette": "Insérer une figure…",
+      "title": "Insérer une figure",
+      "description": "Ajoute au curseur une figure avec une image du projet.",
+      "image": "Fichier image",
+      "noImages": "Le projet n’a pas encore d’image PNG, JPEG ou PDF. Importez-en une ci-dessous.",
+      "folder": "Dossier des images importées",
+      "folderHint": "Une image importée va dans ce dossier du projet ; laissez-le vide pour le dossier principal.",
+      "upload": "Importer une image…",
+      "width": "Largeur",
+      "widthValue": "{{percent}} % de la largeur du texte",
+      "placement": "Position",
+      "placementHint": "Où LaTeX peut placer la figure ; il prend le premier emplacement où elle tient.",
+      "placements": {
+        "h": "Ici",
+        "t": "En haut d’une page",
+        "b": "En bas d’une page",
+        "p": "Sur une page de figures"
+      }
+    },
+    "table": {
+      "command": "Insérer un tableau",
+      "palette": "Insérer un tableau…",
+      "title": "Insérer un tableau",
+      "description": "Ajoute au curseur un tableau aux cellules vides ; le curseur va dans la première cellule.",
+      "size": "Taille",
+      "sizeCell": "Lignes : {{rows}}, colonnes : {{columns}}",
+      "rows": "Lignes",
+      "columns": "Colonnes",
+      "header": "La première ligne est un en-tête",
+      "borders": "Bordures",
+      "bordersChoice": {
+        "none": "Aucun filet",
+        "all": "Tous les filets",
+        "booktabs": "Filets booktabs (en haut, sous l’en-tête, en bas)"
+      }
+    },
+    "caption": "Légende (facultative)",
+    "captionHint": "Écrite en LaTeX : tapez \\% pour un signe pour cent et \\& pour une esperluette.",
+    "label": "Étiquette (facultative)",
+    "labelHint": "Un nom pour y renvoyer avec \\ref, sans espaces.",
+    "insert": "Insérer",
+    "needsGraphicx": "Nécessite \\usepackage{graphicx} dans le préambule.",
+    "needsBooktabs": "Nécessite \\usepackage{booktabs} dans le préambule.",
+    "errors": {
+      "chooseImage": "Choisissez une image ou importez-en une.",
+      "placement": "Choisissez au moins une position.",
+      "number": "Saisissez un nombre entier de {{min}} à {{max}}.",
+      "uploadName": "{{name}} ne peut pas être utilisé dans LaTeX sous ce nom. Renommez-le sans { } # % & ~ ^ ni guillemets, puis importez-le de nouveau.",
+      "uploadType": "{{name}} n’est pas une image PNG, JPEG ou PDF.",
+      "caption": {
+        "braces": "Les accolades { et } ne sont pas équilibrées.",
+        "percent": "Un % masquerait la fin de la légende : tapez \\% pour un signe pour cent.",
+        "backslash": "La légende se termine par \\, qui avalerait son accolade fermante."
+      },
+      "label": {
+        "spaces": "Une étiquette ne peut pas contenir d’espaces.",
+        "braces": "Une étiquette ne peut contenir ni { ni }.",
+        "comma": "Une étiquette ne peut pas contenir de virgule : \\cref la lirait comme deux étiquettes.",
+        "characters": "Une étiquette ne peut contenir ni \\ % # ~ ^ & ni $.",
+        "tooLong": "Cette étiquette est trop longue ({{max}} caractères au plus).",
+        "duplicate": "{{label}} est déjà une étiquette dans {{path}}."
+      }
+    }
   }
 }

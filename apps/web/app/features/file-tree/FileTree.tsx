@@ -56,6 +56,8 @@ export interface FileTreeProps {
   onBeforeRename(from: string, to: string): void;
   /** Filled with the tree's commands, for the command palette. */
   commandsRef?: RefObject<TreeCommands | null>;
+  /** A viewer's tree: files open and binaries download; nothing is created, renamed, removed or uploaded. */
+  readOnly?: boolean;
 }
 
 export interface TreeCommands {
@@ -87,7 +89,7 @@ export async function addFiles(session: ProjectSession, folder: string, list: re
 }
 
 /** The project's files: open, create, rename, delete, upload. */
-export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, commandsRef }: FileTreeProps) {
+export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, commandsRef, readOnly = false }: FileTreeProps) {
   const t = useT('files');
   const emptyFolders = useWorkspaceStore((s) => s.emptyFolders);
   const addEmptyFolder = useWorkspaceStore((s) => s.addEmptyFolder);
@@ -105,7 +107,7 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
     uploadInput.current?.click();
   };
   useEffect(() => {
-    if (!commandsRef) return;
+    if (!commandsRef || readOnly) return;
     commandsRef.current = {
       upload() {
         uploadFolder.current = '';
@@ -116,7 +118,7 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
     return () => {
       commandsRef.current = null;
     };
-  }, [commandsRef]);
+  }, [commandsRef, readOnly]);
 
   const upload = async (folder: string, list: File[], confirmed = false) => {
     if (list.length === 0) return;
@@ -140,6 +142,7 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
     setDragging(false);
+    if (readOnly) return;
     void upload('', [...event.dataTransfer.files]);
   };
 
@@ -172,10 +175,10 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
       aria-labelledby="file-tree-heading"
       className={cn('relative flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground', dragging && 'ring-2 ring-ring/60 ring-inset')}
       onDragEnter={(e) => {
-        if (e.dataTransfer.types.includes('Files')) setDragging(true);
+        if (!readOnly && e.dataTransfer.types.includes('Files')) setDragging(true);
       }}
       onDragOver={(e) => {
-        if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+        if (!readOnly && e.dataTransfer.types.includes('Files')) e.preventDefault();
       }}
       onDragLeave={(e) => {
         if (e.currentTarget === e.target) setDragging(false);
@@ -186,15 +189,19 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
         <h2 id="file-tree-heading" ref={heading} tabIndex={-1} className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground outline-none">
           {t('editor:panes.files')}
         </h2>
-        <Button variant="ghost" size="icon-sm" aria-label={t('actions.newFile')} title={t('actions.newFile')} onClick={() => setDialog({ kind: 'new-file', folder: '' })}>
-          <FilePlus aria-hidden />
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label={t('actions.newFolder')} title={t('actions.newFolder')} onClick={() => setDialog({ kind: 'new-folder', folder: '' })}>
-          <FolderPlus aria-hidden />
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label={t('actions.upload')} title={t('actions.upload')} onClick={() => startUpload('')}>
-          <Upload aria-hidden />
-        </Button>
+        {readOnly ? null : (
+          <>
+            <Button variant="ghost" size="icon-sm" aria-label={t('actions.newFile')} title={t('actions.newFile')} onClick={() => setDialog({ kind: 'new-file', folder: '' })}>
+              <FilePlus aria-hidden />
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label={t('actions.newFolder')} title={t('actions.newFolder')} onClick={() => setDialog({ kind: 'new-folder', folder: '' })}>
+              <FolderPlus aria-hidden />
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label={t('actions.upload')} title={t('actions.upload')} onClick={() => startUpload('')}>
+              <Upload aria-hidden />
+            </Button>
+          </>
+        )}
         <input
           ref={uploadInput}
           type="file"
@@ -214,16 +221,19 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
         {tree.length === 0 ? (
           <div className="flex flex-col items-start gap-2 px-3 py-4 text-sm text-muted-foreground">
             <p>{t('tree.empty')}</p>
-            <Button variant="outline" size="sm" onClick={() => setDialog({ kind: 'new-file', folder: '' })}>
-              <FilePlus aria-hidden />
-              {t('actions.newFile')}
-            </Button>
+            {readOnly ? null : (
+              <Button variant="outline" size="sm" onClick={() => setDialog({ kind: 'new-file', folder: '' })}>
+                <FilePlus aria-hidden />
+                {t('actions.newFile')}
+              </Button>
+            )}
           </div>
         ) : (
           <TreeLevel
             nodes={tree}
             depth={0}
             mainFile={mainFile}
+            readOnly={readOnly}
             onOpen={onOpen}
             onAction={(action) => {
               if (action.kind === 'upload') startUpload(action.folder);
@@ -320,12 +330,14 @@ function TreeLevel({
   nodes,
   depth,
   mainFile,
+  readOnly,
   onOpen,
   onAction,
 }: {
   nodes: readonly TreeNode[];
   depth: number;
   mainFile: string;
+  readOnly: boolean;
   onOpen(path: string, focus: boolean): void;
   onAction(action: TreeAction): void;
 }) {
@@ -334,9 +346,9 @@ function TreeLevel({
       {nodes.map((node) => (
         <li key={node.path}>
           {node.kind === 'folder' ? (
-            <FolderRow node={node} depth={depth} mainFile={mainFile} onOpen={onOpen} onAction={onAction} />
+            <FolderRow node={node} depth={depth} mainFile={mainFile} readOnly={readOnly} onOpen={onOpen} onAction={onAction} />
           ) : (
-            <FileRow path={node.path} name={node.name} entry={node.entry} depth={depth} isMain={node.path === mainFile} onOpen={onOpen} onAction={onAction} />
+            <FileRow path={node.path} name={node.name} entry={node.entry} depth={depth} isMain={node.path === mainFile} readOnly={readOnly} onOpen={onOpen} onAction={onAction} />
           )}
         </li>
       ))}
@@ -351,12 +363,14 @@ function FolderRow({
   node,
   depth,
   mainFile,
+  readOnly,
   onOpen,
   onAction,
 }: {
   node: Extract<TreeNode, { kind: 'folder' }>;
   depth: number;
   mainFile: string;
+  readOnly: boolean;
   onOpen(path: string, focus: boolean): void;
   onAction(action: TreeAction): void;
 }) {
@@ -377,6 +391,7 @@ function FolderRow({
           {collapsed ? <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : <FolderOpen className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
           <span className="truncate">{node.name}</span>
         </button>
+        {readOnly ? null : (
         <RowMenu
           label={t('actions.menu', { path: node.path })}
           items={[
@@ -388,13 +403,14 @@ function FolderRow({
             { key: 'delete', icon: <Trash2 aria-hidden />, label: t('actions.delete'), destructive: true, run: () => onAction({ kind: 'delete', path: node.path, isFolder: true }) },
           ]}
         />
+        )}
       </div>
       {collapsed ? null : node.children.length === 0 ? (
         <p className="mx-1 py-1 text-xs text-muted-foreground italic" style={{ paddingInlineStart: `${(depth + 1) * 12 + 26}px` }}>
           {t('tree.emptyFolder')}
         </p>
       ) : (
-        <TreeLevel nodes={node.children} depth={depth + 1} mainFile={mainFile} onOpen={onOpen} onAction={onAction} />
+        <TreeLevel nodes={node.children} depth={depth + 1} mainFile={mainFile} readOnly={readOnly} onOpen={onOpen} onAction={onAction} />
       )}
     </>
   );
@@ -406,6 +422,7 @@ function FileRow({
   entry,
   depth,
   isMain,
+  readOnly,
   onOpen,
   onAction,
 }: {
@@ -414,6 +431,7 @@ function FileRow({
   entry: DocEntry;
   depth: number;
   isMain: boolean;
+  readOnly: boolean;
   onOpen(path: string, focus: boolean): void;
   onAction(action: TreeAction): void;
 }) {
@@ -443,17 +461,23 @@ function FileRow({
           </span>
         ) : null}
       </button>
-      <RowMenu
-        label={t('actions.menu', { path })}
-        items={[
-          ...(entry.kind === 'text' && /\.tex$/i.test(path) && !isMain
-            ? [{ key: 'main', icon: <Star aria-hidden />, label: t('actions.setMainFile'), run: () => onAction({ kind: 'main', path }) }]
-            : []),
-          ...(entry.kind === 'binary' ? [{ key: 'download', icon: <Download aria-hidden />, label: t('actions.download'), run: () => onAction({ kind: 'download', path }) }] : []),
-          { key: 'rename', icon: <Pencil aria-hidden />, label: t('actions.rename'), run: () => onAction({ kind: 'rename', path, isFolder: false }) },
-          { key: 'delete', icon: <Trash2 aria-hidden />, label: t('actions.delete'), destructive: true, run: () => onAction({ kind: 'delete', path, isFolder: false }) },
-        ]}
-      />
+      {readOnly && entry.kind !== 'binary' ? null : (
+        <RowMenu
+          label={t('actions.menu', { path })}
+          items={
+            readOnly
+              ? [{ key: 'download', icon: <Download aria-hidden />, label: t('actions.download'), run: () => onAction({ kind: 'download', path }) }]
+              : [
+                  ...(entry.kind === 'text' && /\.tex$/i.test(path) && !isMain
+                    ? [{ key: 'main', icon: <Star aria-hidden />, label: t('actions.setMainFile'), run: () => onAction({ kind: 'main', path }) }]
+                    : []),
+                  ...(entry.kind === 'binary' ? [{ key: 'download', icon: <Download aria-hidden />, label: t('actions.download'), run: () => onAction({ kind: 'download', path }) }] : []),
+                  { key: 'rename', icon: <Pencil aria-hidden />, label: t('actions.rename'), run: () => onAction({ kind: 'rename', path, isFolder: false }) },
+                  { key: 'delete', icon: <Trash2 aria-hidden />, label: t('actions.delete'), destructive: true, run: () => onAction({ kind: 'delete', path, isFolder: false }) },
+                ]
+          }
+        />
+      )}
     </div>
   );
 }

@@ -19,7 +19,8 @@
     "compile": "Compilation de test",
     "packageServer": "Serveur de fichiers TeX Live",
     "relay": "Relais de collaboration",
-    "google": "Google Drive"
+    "google": "Google Drive",
+    "collabCrypto": "Chiffrement de la modification en direct"
   },
   "result": {
     "pending": "En attente",
@@ -40,5 +41,9 @@
   },
   "copy": "Copier les résultats",
   "copied": "Résultats copiés",
-  "copyHint": "Collez les résultats dans un rapport de bug. Ils décrivent ce navigateur et les tests, rien de vos projets."
+  "copyHint": "Collez les résultats dans un rapport de bug. Ils décrivent ce navigateur et les tests, rien de vos projets.",
+  "notConfigured": {
+    "relay": "Aucun relais n’est configuré dans cette version : la modification en direct est désactivée.",
+    "google": "Aucun identifiant client Google n’est configuré dans cette version : Google Drive est désactivé."
+  }
 }

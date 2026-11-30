@@ -1,6 +1,7 @@
-// Collaboration stand-ins that do nothing, until M3b Task 6 wires the relays and
-// Drive sharing: a transport with no relay (collaboration is not configured, so
-// the core opens no socket) and a sharing port that refuses every call.
+// Collaboration stand-ins that do nothing, for a page without collaboration (no
+// relay or no Google client id configured), the self-test page and the stories: a
+// transport with no relay (the core opens no socket) and a sharing port that
+// refuses every call.
 import { SharingUnavailableError, type CollabTransportPort, type Room, type SharingPort } from '@core/application';
 
 const silentRoom: Room = {

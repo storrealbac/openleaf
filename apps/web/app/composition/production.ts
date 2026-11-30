@@ -2,16 +2,19 @@
 // browser only (prerendering never calls it): the engine worker is large (about
 // 1.2 GB once loaded), so every project opened on the page shares one compiler.
 // Google Drive: see drive.ts for the three cases (simulator, client id, none).
-import { createApp, type AuthPort, type CompilerPort, type RemoteProjectStorePort } from '@core/application';
+// Collaboration: see collab.ts (relays, Picker settings).
+import { createApp, type AuthPort, type CollabTransportPort, type CompilerPort, type RemoteProjectStorePort, type SharingPort } from '@core/application';
 import { FakeAuth, MemoryRemoteStore } from '@core/application/fakes';
 import { createZipArchive } from '@lib/archive-zip';
 import { createYjsDocuments } from '@lib/collab-yjs';
 import { createBusytexCompiler } from '@lib/compiler-busytex';
 import { createWebCrypto } from '@lib/crypto-web';
-import { createDriveStore, createGoogleAuth } from '@lib/storage-gdrive';
+import { createDriveSharing, createDriveStore, createGoogleAuth } from '@lib/storage-gdrive';
+import { httpPickerStandIn } from '@lib/storage-gdrive/testing/picker';
 import { createIndexedDbStore } from '@lib/storage-local';
-import { inertCollab } from './collab-inert';
-import { driveServices, driveSimulatorOrigin, installDriveTestHooks } from './drive';
+import { inertSharing, inertTransport } from './collab-inert';
+import { RELAY_URLS, collabServices, googleSharing, relayTransport } from './collab';
+import { driveServices, driveSimulatorOrigin, installDriveTestHooks, testAccount, testRelays } from './drive';
 import { monitorCompiler } from './instrumented';
 import type { Services } from './services';
 
@@ -44,30 +47,50 @@ export function inertRemote(): { auth: FakeAuth; remote: MemoryRemoteStore } {
   return { auth, remote: new MemoryRemoteStore({ auth }) };
 }
 
-/** The page's account and remote store, and whether Drive is offered at all. */
-function remotePorts(): { auth: AuthPort; remote: RemoteProjectStorePort; enabled: boolean } {
+interface RemotePorts {
+  auth: AuthPort;
+  remote: RemoteProjectStorePort;
+  sharing: SharingPort;
+  transport: CollabTransportPort;
+  enabled: boolean;
+}
+
+/** The page's account, remote store, sharing and relays, and whether Drive is offered at all. */
+function remotePorts(): RemotePorts {
   const simulator = driveSimulatorOrigin();
   if (simulator) {
-    const auth = new FakeAuth();
-    installDriveTestHooks(auth, simulator);
-    return { auth, remote: createDriveStore({ auth, baseUrl: simulator }), enabled: true };
+    // End-to-end run: the context's fake account, the simulator, a Picker stand-in that
+    // approves through it, and the relays the test started (none unless it asked).
+    const chosen = testAccount();
+    const auth = new FakeAuth(chosen ? { account: chosen.account, tokenPrefix: chosen.tokenPrefix } : {});
+    const picker = httpPickerStandIn(simulator);
+    installDriveTestHooks(auth, simulator, picker);
+    return {
+      auth,
+      remote: createDriveStore({ auth, baseUrl: simulator }),
+      sharing: createDriveSharing({ auth, apiKey: 'e2e-api-key', appId: 'e2e-app-id', baseUrl: simulator, loadPicker: () => picker.load() }),
+      transport: relayTransport(testRelays() ?? RELAY_URLS),
+      enabled: true,
+    };
   }
   if (GOOGLE_CLIENT_ID) {
-    // Nothing is fetched here: Google's script loads on the first signIn(), and the
-    // store makes no call without a token.
+    // Nothing is fetched here: Google's script loads on the first signIn() (or when the
+    // pointer reaches a sign-in control), the store makes no call without a token, the
+    // Picker loads only when the user asks to approve a file, and a socket opens only
+    // for a shared project.
     const auth = createGoogleAuth({ clientId: GOOGLE_CLIENT_ID });
-    return { auth, remote: createDriveStore({ auth }), enabled: true };
+    return { auth, remote: createDriveStore({ auth }), sharing: googleSharing(auth), transport: relayTransport(RELAY_URLS), enabled: true };
   }
   // No client id: an account that stays signed out and a remote that refuses every
-  // call for lack of a token. No request leaves the page.
-  return { ...inertRemote(), enabled: false };
+  // call for lack of a token. No request leaves the page, and no relay is used.
+  return { ...inertRemote(), sharing: inertSharing, transport: inertTransport, enabled: false };
 }
 
 export function productionServices(): Services {
   if (services) return services;
   const { compiler: monitored, monitor } = monitorCompiler(sharedCompiler());
   const store = createIndexedDbStore(PROJECTS_DB_NAME);
-  const { auth, remote, enabled } = remotePorts();
+  const { auth, remote, sharing, transport, enabled } = remotePorts();
   const app = createApp({
     compiler: monitored,
     store,
@@ -76,11 +99,11 @@ export function productionServices(): Services {
     crypto: createWebCrypto(),
     auth,
     remote,
-    // Live collaboration is not wired yet (M3b Task 6): no relay, and sharing refuses every call.
-    ...inertCollab(),
+    transport,
+    sharing,
     newId: () => crypto.randomUUID(),
     now: () => Date.now(),
   });
-  services = { app, monitor, assetsBaseUrl: ASSETS_BASE_URL, drive: enabled ? driveServices(store) : null };
+  services = { app, monitor, assetsBaseUrl: ASSETS_BASE_URL, drive: enabled ? driveServices(store) : null, collab: collabServices(enabled, transport) };
   return services;
 }

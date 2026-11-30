@@ -191,6 +191,9 @@ importers:
       '@lib/storage-local':
         specifier: workspace:*
         version: link:../../libs/storage-local
+      '@lib/transport-relay':
+        specifier: workspace:*
+        version: link:../../libs/transport-relay
       '@lib/ui':
         specifier: workspace:*
         version: link:../../libs/ui

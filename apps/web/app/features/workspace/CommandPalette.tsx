@@ -29,6 +29,7 @@ export function CommandPalette({
   autoCompile,
   engine,
   hasPdf,
+  readOnly = false,
   actions,
 }: {
   open: boolean;
@@ -37,6 +38,8 @@ export function CommandPalette({
   autoCompile: boolean;
   engine: EngineKind;
   hasPdf: boolean;
+  /** A viewer: no command that changes the project. */
+  readOnly?: boolean;
   actions: PaletteActions;
 }) {
   const t = useT('editor');
@@ -71,14 +74,18 @@ export function CommandPalette({
             <Package aria-hidden />
             {t('palette.commands.exportZip')}
           </CommandItem>
-          <CommandItem onSelect={run(actions.newFile)}>
-            <FilePlus aria-hidden />
-            {t('palette.commands.newFile')}
-          </CommandItem>
-          <CommandItem onSelect={run(actions.uploadFiles)}>
-            <Upload aria-hidden />
-            {t('palette.commands.uploadFiles')}
-          </CommandItem>
+          {readOnly ? null : (
+            <>
+              <CommandItem onSelect={run(actions.newFile)}>
+                <FilePlus aria-hidden />
+                {t('palette.commands.newFile')}
+              </CommandItem>
+              <CommandItem onSelect={run(actions.uploadFiles)}>
+                <Upload aria-hidden />
+                {t('palette.commands.uploadFiles')}
+              </CommandItem>
+            </>
+          )}
           <CommandItem onSelect={run(actions.showLog)}>
             <ListTree aria-hidden />
             {t('palette.commands.showLog')}
@@ -99,14 +106,16 @@ export function CommandPalette({
             {t('palette.commands.backToProjects')}
           </CommandItem>
         </CommandGroup>
-        <CommandGroup heading={t('palette.groups.engine')}>
-          {ENGINES.filter((e) => e !== engine).map((e) => (
-            <CommandItem key={e} onSelect={run(() => actions.setEngine(e))}>
-              <Cpu aria-hidden />
-              {t('palette.commands.useEngine', { engine: t(`common:engines.${e}`) })}
-            </CommandItem>
-          ))}
-        </CommandGroup>
+        {readOnly ? null : (
+          <CommandGroup heading={t('palette.groups.engine')}>
+            {ENGINES.filter((e) => e !== engine).map((e) => (
+              <CommandItem key={e} onSelect={run(() => actions.setEngine(e))}>
+                <Cpu aria-hidden />
+                {t('palette.commands.useEngine', { engine: t(`common:engines.${e}`) })}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
         <CommandGroup heading={t('palette.groups.files')}>
           {[...files.keys()].sort().map((path) => (
             <CommandItem key={path} value={path} onSelect={run(() => actions.openFile(path))}>

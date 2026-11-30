@@ -1,3 +1,5 @@
 /projects    /__spa-fallback.html  200
 /p/*        /__spa-fallback.html  200
 /selftest   /__spa-fallback.html  200
+/join       /__spa-fallback.html  200
+/open       /__spa-fallback.html  200

@@ -50,11 +50,16 @@ interface DriveTestHooks {
   authState(): string;
   windowsOpened(): number;
   simulatorDown(on: boolean): Promise<void>;
+  nextPicker(outcome: 'grant' | 'cancel' | 'unavailable' | 'error' | 'silent'): void;
 }
 
 declare global {
   interface Window {
     __driveSimulator?: string;
+    /** e2e 40 to 52: the context's fake account (tests/e2e/collab.ts). */
+    __driveAccount?: { email: string; name: string | null; tokenPrefix: string };
+    /** e2e 40 to 52: the relays of the context's rooms. */
+    __collabRelays?: readonly string[];
     __driveTest?: DriveTestHooks;
   }
 }
@@ -201,6 +206,15 @@ export async function hook(page: Page, name: 'grant' | 'expire' | 'revoke' | 'ca
     if (!hooks) throw new Error('the app is not using the Drive simulator');
     hooks[n]();
   }, name);
+}
+
+/** What the page's next Google Picker (the stand-in) does. */
+export async function nextPicker(page: Page, outcome: 'grant' | 'cancel' | 'unavailable'): Promise<void> {
+  await page.evaluate((o) => {
+    const hooks = window.__driveTest;
+    if (!hooks) throw new Error('the app is not using the Drive simulator');
+    hooks.nextPicker(o);
+  }, outcome);
 }
 
 /** Sign-in windows the page's FakeAuth has opened. */

@@ -260,7 +260,7 @@ describe('the spell check language in the settings (M4f)', () => {
     const doc = port.create({ ...SETTINGS, spellLanguage: 'fr' });
     expect(doc.getSettings().spellLanguage).toBe('fr');
     doc.createText('main.tex', 'x');
-    const v = doc.createVersion(1_800_000_000_000, null);
+    const v = doc.createVersion(1_800_000_000_000);
     expect(doc.readVersion(v.id).settings).toEqual(SETTINGS);
   });
 });

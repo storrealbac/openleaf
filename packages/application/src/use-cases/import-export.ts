@@ -67,13 +67,15 @@ export function exportEntries(doc: ProjectDocument, blobs: ReadonlyMap<string, U
   return entries;
 }
 
-/** Blobs the document still points at; others are dropped on save. */
+/**
+ * Blobs the document still points at, through a current file or a labelled
+ * version (`referencedHashes()`); others are dropped on save.
+ */
 export function referencedBlobs(doc: ProjectDocument, blobs: ReadonlyMap<string, Uint8Array>): Map<string, Uint8Array> {
   const out = new Map<string, Uint8Array>();
-  for (const entry of doc.listFiles().values()) {
-    if (entry.kind !== 'binary') continue;
-    const bytes = blobs.get(entry.hash);
-    if (bytes) out.set(entry.hash, bytes);
+  for (const hash of doc.referencedHashes()) {
+    const bytes = blobs.get(hash);
+    if (bytes) out.set(hash, bytes);
   }
   return out;
 }

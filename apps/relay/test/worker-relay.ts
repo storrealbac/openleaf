@@ -39,6 +39,11 @@ export class WorkerWebSocket extends EventTarget {
           this.dispatchEvent(event('close', { code: 1006, reason: '', wasClean: false }));
           return;
         }
+        // From compatibility date 2026-03-17 a Worker's WebSocket delivers binary frames as Blob
+        // unless binaryType is assigned before accept(); a test that checks
+        // `instanceof ArrayBuffer` would then drop every frame without a word.
+        // https://developers.cloudflare.com/changelog/post/2026-04-21-websocket-standard-binary-type/
+        socket.binaryType = this.binaryType;
         socket.accept();
         this.socket = socket;
         this.readyState = WorkerWebSocket.OPEN;

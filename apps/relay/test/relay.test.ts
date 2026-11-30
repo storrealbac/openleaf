@@ -96,8 +96,6 @@ describe('Worker relay', { timeout: 20_000 }, () => {
     const address = { 'CF-Connecting-IP': '192.0.2.2' };
     const clients: TestClient[] = [];
     for (let i = 0; i < LIMITS.maxPeersPerAddress; i++) clients.push(await join(room, address));
-    const [first, broken, third] = clients;
-    if (!first || !broken || !third) throw new Error('missing clients');
 
     // The runtime calls webSocketError when a socket fails; the test runtime cannot make a
     // socket fail, so the handler is called the way the runtime would.
@@ -109,8 +107,13 @@ describe('Worker relay', { timeout: 20_000 }, () => {
       if (!target) throw new Error('no socket');
       await instance.webSocketError(target, new Error('simulated'));
     });
-    await until(() => broken.closed !== null, 'the broken socket to close');
+    // getWebSockets() promises no order, so the test finds out which client was dropped.
+    await until(() => clients.some((client) => client.closed !== null), 'the broken socket to close');
+    const broken = clients.find((client) => client.closed !== null);
+    const [first, third] = clients.filter((client) => client.closed === null);
+    if (!first || !broken || !third) throw new Error('missing clients');
     expect(broken.closed).toBe(1011);
+    expect(clients.filter((client) => client.closed === null)).toHaveLength(LIMITS.maxPeersPerAddress - 1);
 
     // It no longer counts toward the address limit, and the others still talk.
     const replacement = await join(room, address);

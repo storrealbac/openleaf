@@ -4,6 +4,7 @@ import {
   RemoteNetworkError,
   RemoteNotFoundError,
   RemoteQuotaError,
+  type RemoteOwner,
   type RemoteProjectMeta,
   type RemoteProjectStorePort,
 } from '../ports/remote-store';
@@ -24,8 +25,11 @@ export interface RemoteCall {
   bytes?: Uint8Array;
   /** update. */
   expectedRevision?: string;
-  /** 'stale': an update refused because the revision moved. 'read-only': a write to a file this account may only read (rejected with RemoteAuthError). */
-  outcome: 'ok' | 'stale' | 'read-only' | RemoteFailure;
+  /**
+   * 'stale': an update refused because the revision moved. 'read-only': a write to a file this account may only read
+   * (rejected with RemoteAuthError). 'not-owner': a trash of a file another account owns (rejected with RemoteAuthError).
+   */
+  outcome: 'ok' | 'stale' | 'read-only' | 'not-owner' | RemoteFailure;
 }
 
 export interface MemoryRemoteFile {
@@ -42,6 +46,13 @@ export interface MemoryRemoteStoreOptions {
   now?: () => number;
   /** Each call waits this long before it answers (setTimeout, so fake timers control it). Default 0. */
   delayMs?: number;
+  /** This account's name, as Drive gives it for the files it owns (M4g). Default 'Me'. */
+  accountName?: string;
+}
+
+/** A meta as given out: a copy, the owner too. */
+function copyMeta(meta: RemoteProjectMeta): RemoteProjectMeta {
+  return { ...meta, owner: meta.owner ? { ...meta.owner } : (meta.owner ?? null) };
 }
 
 const errorFor: Record<RemoteFailure, (op: RemoteOp) => Error> = {
@@ -67,6 +78,11 @@ const errorFor: Record<RemoteFailure, (op: RemoteOp) => Error> = {
  *   file was shared with this account as a viewer. Its meta says canEdit false,
  *   and update, rename and trash reject with RemoteAuthError, recorded as
  *   'read-only'. Files default to canEdit true.
+ * - Owner (M4g): files this store creates, and `seed`ed ones by default, are
+ *   owned by this account (`owner: { name: accountName, me: true }`).
+ *   `seed(name, bytes, { owner: 'Bob' })` makes one another account owns (me
+ *   false; trash then rejects with RemoteAuthError, recorded as 'not-owner');
+ *   `setOwner(id, null)` makes the listing not say who owns it.
  * - `pause()` holds every call (they start, count in `inFlight`, and answer
  *   after `resume()`); `delayMs` delays each one on timers.
  * - `calls` records every call and how it ended; `uploads` counts successful
@@ -85,9 +101,11 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
   private readonly auth: AuthPort | undefined;
   private readonly now: () => number;
   private readonly delayMs: number;
+  private readonly accountName: string;
 
   constructor(options: MemoryRemoteStoreOptions = {}) {
     this.auth = options.auth;
+    this.accountName = options.accountName ?? 'Me';
     this.now = options.now ?? (() => Date.now());
     this.delayMs = options.delayMs ?? 0;
   }
@@ -99,20 +117,20 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
       [...this.stored.values()]
         .filter((f) => !f.trashed)
         .sort((a, b) => b.meta.modifiedAt - a.meta.modifiedAt || b.seq - a.seq)
-        .map((f) => ({ ...f.meta })),
+        .map((f) => copyMeta(f.meta)),
     );
   }
 
   download(remoteId: string): Promise<{ meta: RemoteProjectMeta; bytes: Uint8Array }> {
     return this.call({ op: 'download', remoteId }, () => {
       const f = this.live(remoteId, 'download');
-      return { meta: { ...f.meta }, bytes: f.bytes.slice() };
+      return { meta: copyMeta(f.meta), bytes: f.bytes.slice() };
     });
   }
 
   create(name: string, bytes: Uint8Array): Promise<RemoteProjectMeta> {
     const copy = bytes.slice();
-    return this.call({ op: 'create', remoteId: null, name, bytes: copy }, () => ({ ...this.put(name, copy).meta }));
+    return this.call({ op: 'create', remoteId: null, name, bytes: copy }, () => copyMeta(this.put(name, copy).meta));
   }
 
   update(remoteId: string, bytes: Uint8Array, expectedRevision: string): Promise<{ saved: boolean; meta: RemoteProjectMeta }> {
@@ -121,10 +139,10 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
       const f = this.writable(remoteId, 'update', record);
       if (f.meta.revision !== expectedRevision) {
         record.outcome = 'stale';
-        return { saved: false, meta: { ...f.meta } };
+        return { saved: false, meta: copyMeta(f.meta) };
       }
       this.write(f, copy);
-      return { saved: true, meta: { ...f.meta } };
+      return { saved: true, meta: copyMeta(f.meta) };
     });
   }
 
@@ -132,13 +150,19 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
     return this.call({ op: 'rename', remoteId, name }, (record) => {
       const f = this.writable(remoteId, 'rename', record);
       f.meta = { ...f.meta, name, modifiedAt: this.tick(f) };
-      return { ...f.meta };
+      return copyMeta(f.meta);
     });
   }
 
   trash(remoteId: string): Promise<void> {
     return this.call({ op: 'trash', remoteId }, (record) => {
-      this.writable(remoteId, 'trash', record).trashed = true;
+      const f = this.live(remoteId, 'trash');
+      // Only the owner may trash; an unknown owner is left to Drive, which this store plays: it allows it.
+      if (f.meta.owner && !f.meta.owner.me) {
+        record.outcome = 'not-owner';
+        throw new RemoteAuthError('trash: only the owner may trash the file');
+      }
+      f.trashed = true;
     });
   }
 
@@ -172,11 +196,22 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
     p?.release();
   }
 
-  /** A file another device created. Not counted in `calls` or `uploads`. `canEdit: false`: shared with this account as a viewer. */
-  seed(name: string, bytes: Uint8Array, options: { canEdit?: boolean } = {}): RemoteProjectMeta {
+  /**
+   * A file another device created. Not counted in `calls` or `uploads`. `canEdit: false`: shared with this account as a
+   * viewer. `owner`: the name of another account that owns it (shared with this one); default this account.
+   */
+  seed(name: string, bytes: Uint8Array, options: { canEdit?: boolean; owner?: string } = {}): RemoteProjectMeta {
     const f = this.put(name, bytes.slice());
-    f.meta = { ...f.meta, canEdit: options.canEdit ?? true };
-    return { ...f.meta };
+    f.meta = { ...f.meta, canEdit: options.canEdit ?? true, owner: options.owner === undefined ? f.meta.owner ?? null : { name: options.owner, me: false } };
+    return copyMeta(f.meta);
+  }
+
+  /** Who owns the file, as the listing says it; null: the listing does not say. */
+  setOwner(remoteId: string, owner: RemoteOwner | null): RemoteProjectMeta {
+    const f = this.stored.get(remoteId);
+    if (!f) throw new Error(`setOwner: no file ${remoteId}`);
+    f.meta = { ...f.meta, owner: owner ? { ...owner } : null };
+    return copyMeta(f.meta);
   }
 
   /** The owner changes this account's role on the file: false makes it a viewer, true an editor again. The revision does not move. */
@@ -184,7 +219,7 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
     const f = this.stored.get(remoteId);
     if (!f) throw new Error(`setCanEdit: no file ${remoteId}`);
     f.meta = { ...f.meta, canEdit };
-    return { ...f.meta };
+    return copyMeta(f.meta);
   }
 
   /** Another device saves new content: the revision moves. */
@@ -192,7 +227,7 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
     const f = this.stored.get(remoteId);
     if (!f || f.trashed) throw new Error(`writeBehind: no live file ${remoteId}`);
     this.write(f, bytes.slice());
-    return { ...f.meta };
+    return copyMeta(f.meta);
   }
 
   /** The user renames the file in Drive. */
@@ -200,7 +235,7 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
     const f = this.stored.get(remoteId);
     if (!f || f.trashed) throw new Error(`renameBehind: no live file ${remoteId}`);
     f.meta = { ...f.meta, name, modifiedAt: this.tick(f) };
-    return { ...f.meta };
+    return copyMeta(f.meta);
   }
 
   /** The file is deleted in Drive, or access to it was removed: it answers as not found from now on. */
@@ -213,7 +248,7 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
   /** What is stored for this id (trashed files included), as a copy; null when it never existed. */
   file(remoteId: string): MemoryRemoteFile | null {
     const f = this.stored.get(remoteId);
-    return f ? { meta: { ...f.meta }, bytes: f.bytes.slice(), trashed: f.trashed } : null;
+    return f ? { meta: copyMeta(f.meta), bytes: f.bytes.slice(), trashed: f.trashed } : null;
   }
 
   /** Every file ever stored, trashed ones included, in creation order. */
@@ -246,7 +281,7 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
         return result;
       } catch (error) {
         if (error instanceof RemoteNotFoundError) this.calls.push({ ...record, outcome: 'not-found' });
-        else if (answered.outcome === 'read-only') this.calls.push(answered);
+        else if (answered.outcome === 'read-only' || answered.outcome === 'not-owner') this.calls.push(answered);
         throw error;
       }
     } finally {
@@ -273,7 +308,7 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
   private put(name: string, bytes: Uint8Array): MemoryRemoteFile & { seq: number } {
     const remoteId = `remote-${++this.counter}`;
     const file = {
-      meta: { remoteId, name, modifiedAt: this.now(), revision: `rev-${++this.counter}`, sizeBytes: bytes.length, canEdit: true },
+      meta: { remoteId, name, modifiedAt: this.now(), revision: `rev-${++this.counter}`, sizeBytes: bytes.length, canEdit: true, owner: { name: this.accountName, me: true } } as RemoteProjectMeta,
       bytes,
       trashed: false,
       seq: this.counter,

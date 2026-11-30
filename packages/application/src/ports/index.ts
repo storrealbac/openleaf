@@ -41,8 +41,9 @@ export type {
   ReferenceSourcePort,
   ReferenceSourceRef,
 } from './reference-source';
-export { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError } from './remote-store';
-export type { RemoteProjectMeta, RemoteProjectStorePort } from './remote-store';
+export { MAX_OWNER_NAME_LENGTH, RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf } from './remote-store';
+export type { RemoteOwner, RemoteProjectMeta, RemoteProjectStorePort } from './remote-store';
+export type { OrganizationPort } from './organization';
 export { SharingDeniedError, SharingUnavailableError } from './sharing';
 export type { SharePerson, ShareRole, SharingPort } from './sharing';
 export { SPELL_LANGUAGES, SpellUnavailableError, isSpellLanguage } from './spell-check';

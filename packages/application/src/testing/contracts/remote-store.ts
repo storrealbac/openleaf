@@ -14,6 +14,18 @@ const READ_ONLY = 'canEdit: a file shared with this account as a viewer says can
 /** The names of the M3b cases, for `expectedFailures`. */
 export const REMOTE_STORE_CAN_EDIT_CASES: readonly string[] = [READ_ONLY];
 
+const OWNER_MINE = 'owner: a file this account created says owner me, with a name, in create, list and download';
+const OWNER_OTHER = "owner: a file another account owns says me false with its owner's name; trash rejects with RemoteAuthError and the file stays";
+
+/** The names of the M4g cases, for `expectedFailures`. */
+export const REMOTE_STORE_OWNER_CASES: readonly string[] = [OWNER_MINE, OWNER_OTHER];
+
+/** The meta without owner: the cases before M4g do not look at it. */
+const plainMeta = (m: RemoteProjectMeta): Omit<RemoteProjectMeta, 'owner'> => {
+  const { owner: _owner, ...rest } = m;
+  return rest;
+};
+
 /**
  * What the remote store suite needs beyond the port: making the remote fail,
  * and changing it the way another device or the user in Drive would.
@@ -33,6 +45,12 @@ export interface RemoteStoreHarness {
   removeBehind(remoteId: string): void | Promise<void>;
   /** The file's owner makes this account a viewer of the file, outside this store. */
   makeReadOnly(remoteId: string): void | Promise<void>;
+  /**
+   * M4g. Another account (named `ownerName`) creates a file and shares it with this account as an editor; returns its
+   * meta as this account sees it. Optional so that a harness written before M4g still type-checks; without it the
+   * owner case fails (mark it in `expectedFailures`).
+   */
+  shareFromOther?(name: string, bytes: Uint8Array, ownerName: string): RemoteProjectMeta | Promise<RemoteProjectMeta>;
 }
 
 const ALL_BYTES = Uint8Array.from({ length: 256 }, (_, i) => i);
@@ -58,7 +76,31 @@ export function remoteProjectStoreContract(
   options?: ContractOptions,
 ): void {
   describe('RemoteProjectStorePort contract', () => {
-    const test = registrar(it, options, REMOTE_STORE_CAN_EDIT_CASES);
+    const test = registrar(it, options, [...REMOTE_STORE_CAN_EDIT_CASES, ...REMOTE_STORE_OWNER_CASES]);
+
+    test(OWNER_MINE, async () => {
+      const { store } = await factory();
+      const meta = await store.create('Mine.texproj', utf8('mine'));
+      expect(meta.owner).toEqual({ name: expect.any(String), me: true });
+      expect(meta.owner?.name).not.toBe('');
+      expect((await store.list())[0]?.owner).toEqual(meta.owner);
+      expect((await store.download(meta.remoteId)).meta.owner).toEqual(meta.owner);
+    });
+
+    test(OWNER_OTHER, async () => {
+      const h = await factory();
+      if (!h.shareFromOther) throw new Error('this harness cannot make a file another account owns');
+      const mine = await h.store.create('Mine.texproj', utf8('mine'));
+      const theirs = await h.shareFromOther('Theirs.texproj', utf8('theirs'), 'Bob Example');
+      expect(theirs.owner).toEqual({ name: 'Bob Example', me: false });
+      const listed = new Map((await h.store.list()).map((m) => [m.remoteId, m.owner]));
+      expect(listed.get(theirs.remoteId)).toEqual({ name: 'Bob Example', me: false });
+      expect(listed.get(mine.remoteId)?.me).toBe(true);
+      expect((await h.store.download(theirs.remoteId)).meta.owner).toEqual({ name: 'Bob Example', me: false });
+      await expect(h.store.trash(theirs.remoteId)).rejects.toBeInstanceOf(RemoteAuthError);
+      expect((await h.store.list()).map((m) => m.remoteId)).toContain(theirs.remoteId);
+      expect((await h.store.download(theirs.remoteId)).bytes).toEqual(utf8('theirs'));
+    });
 
     test(READ_ONLY, async () => {
       const h = await factory();
@@ -82,7 +124,7 @@ export function remoteProjectStoreContract(
     it('creates a file and downloads exactly its bytes and meta', async () => {
       const { store } = await factory();
       const meta = await store.create('Thesis.texproj', ALL_BYTES);
-      expect(meta).toEqual({
+      expect(plainMeta(meta)).toEqual({
         remoteId: expect.any(String),
         name: 'Thesis.texproj',
         modifiedAt: expect.any(Number),

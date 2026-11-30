@@ -5,7 +5,7 @@
 export * from './fakes';
 
 export { compilerContract, type CompilerContractOptions } from './contracts/compiler';
-export { projectStoreContract, PROJECT_STORE_ACCESS_CASES, PROJECT_STORE_COMPILE_CASES, PROJECT_STORE_LINK_CASES, PROJECT_STORE_ROLE_CASES, PROJECT_STORE_REMOTE_CASES } from './contracts/project-store';
+export { projectStoreContract, PROJECT_STORE_ACCESS_CASES, PROJECT_STORE_COMPILE_CASES, PROJECT_STORE_OWNER_CASES, PROJECT_STORE_LINK_CASES, PROJECT_STORE_ROLE_CASES, PROJECT_STORE_REMOTE_CASES } from './contracts/project-store';
 export { projectDocumentContract, type ProjectDocumentContractOptions } from './contracts/project-document';
 export { PROJECT_DOCUMENT_VERSION_CASES } from './contracts/project-document-versions';
 export { PROJECT_DOCUMENT_LIVE_CASES } from './contracts/project-document-live';
@@ -16,11 +16,12 @@ export { PROJECT_DOCUMENT_SPELL_CASES } from './contracts/project-document-spell
 export { ARCHIVE_GZIP_CASES, archiveContract, type ArchiveContractOptions } from './contracts/archive';
 export { cryptoContract, CRYPTO_COLLAB_CASES } from './contracts/crypto';
 export { authContract, type AuthHarness } from './contracts/auth';
-export { remoteProjectStoreContract, REMOTE_STORE_CAN_EDIT_CASES, type RemoteStoreHarness } from './contracts/remote-store';
+export { remoteProjectStoreContract, REMOTE_STORE_CAN_EDIT_CASES, REMOTE_STORE_OWNER_CASES, type RemoteStoreHarness } from './contracts/remote-store';
 export { collabTransportContract, COLLAB_TRANSPORT_CASES, type CollabTransportHarness } from './contracts/collab-transport';
 export { sharingContract, SHARING_CASES, type SharingHarness } from './contracts/sharing';
 export { referenceSourceContract, REFERENCE_SOURCE_CASES, type ReferenceSourceHarness } from './contracts/reference-source';
 export { fakeReferenceHarness } from './fake-reference-harness';
 export { spellCheckContract, SPELL_CHECK_CASES, SPELL_SAMPLES, type SpellCheckHarness, type SpellSample } from './contracts/spell-check';
 export { personalWordsContract, PERSONAL_WORDS_CASES, type PersonalWordsHarness } from './contracts/personal-words';
+export { organizationContract, ORGANIZATION_CASES, type OrganizationHarness } from './contracts/organization';
 export type { ContractOptions } from './contracts/helpers';

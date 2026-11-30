@@ -1,5 +1,22 @@
-/** canEdit: this account may change the file's content (false: it was shared with this account as a viewer). */
-export interface RemoteProjectMeta { remoteId: string; name: string; modifiedAt: number; revision: string; sizeBytes: number; canEdit: boolean }
+import { cutName } from '@core/domain';
+/**
+ * canEdit: this account may change the file's content (false: it was shared with this account as a viewer).
+ * owner (M4g): who owns the file, as Drive says (`owners[0].displayName`, `ownedByMe`); `me` true when this account does.
+ * Null when Drive did not say. Optional only so that an adapter written before M4g still type-checks: readers treat
+ * absent as null (RemoteOwner, ownerOf).
+ */
+export interface RemoteOwner { name: string; me: boolean }
+export interface RemoteProjectMeta { remoteId: string; name: string; modifiedAt: number; revision: string; sizeBytes: number; canEdit: boolean; owner?: RemoteOwner | null }
+/** The owner a meta or a stored link names: null when absent or not one; the name cut to MAX_OWNER_NAME_LENGTH. */
+export function ownerOf(value: { owner?: unknown } | null | undefined): RemoteOwner | null {
+  const o = value?.owner;
+  if (typeof o !== 'object' || o === null) return null;
+  const { name, me } = o as Record<string, unknown>;
+  if (typeof name !== 'string' || typeof me !== 'boolean') return null;
+  return { name: cutName(name, MAX_OWNER_NAME_LENGTH), me };
+}
+/** An owner's name is text another person chose: cut to this many UTF-16 code units. */
+export const MAX_OWNER_NAME_LENGTH = 200;
 export class RemoteAuthError extends Error {}      // no valid token, or the provider rejected it
 export class RemoteNetworkError extends Error {}
 export class RemoteNotFoundError extends Error {}  // deleted, or access removed
@@ -11,5 +28,10 @@ export interface RemoteProjectStorePort {
   /** Writes only if the remote revision still equals expectedRevision. Otherwise changes nothing and returns the current meta. */
   update(remoteId: string, bytes: Uint8Array, expectedRevision: string): Promise<{ saved: boolean; meta: RemoteProjectMeta }>;
   rename(remoteId: string, name: string): Promise<RemoteProjectMeta>;
+  /**
+   * Moves the file to Drive's trash (`files.update` with `trashed: true`; never a delete for good), from which Drive
+   * removes it after 30 days. RemoteNotFoundError when it is not there any more; RemoteAuthError when this account
+   * may not trash it (only the owner may), changing nothing.
+   */
   trash(remoteId: string): Promise<void>;
 }

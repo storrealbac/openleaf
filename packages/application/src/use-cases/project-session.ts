@@ -28,6 +28,7 @@ import { SessionSpelling, spellingPorts } from './spelling';
 import { runCompile } from './compile-loop';
 import { exportEntries, referencedBlobs, storedProject } from './import-export';
 import { RemoteSync, runFinalSync, syncFingerprint, type FinalSync, type RemoteLink } from './sync';
+import { moveProjectKey } from './project-list';
 
 /** The plan's timing constants. */
 export const COMPILE_DEBOUNCE_MS = 500;
@@ -904,10 +905,15 @@ class Session implements ProjectSession {
 
   /** Stores the project with this link at once. Never rejects: a failed local save shows in the save state. */
   private storeLink(link: RemoteLink | null): Promise<void> {
+    const wasLinked = this.remote !== null;
     this.remote = link ? { ...link } : null;
-    if (this.closed) return Promise.resolve();
+    // M4g: a device-only project just got its Drive file. Its key becomes 'remote:<id>', so its tags and flags move
+    // with it, right after the link is stored (until then the list still knows it by its device key; a move cut short
+    // is finished by the next ProjectList.load()).
+    const moveKey = !wasLinked && link !== null ? () => moveProjectKey(this.ports, this.id, link.remoteId) : () => Promise.resolve();
+    if (this.closed) return moveKey();
     this.dirty = true;
-    return this.save().catch(() => {});
+    return this.save().catch(() => {}).then(moveKey);
   }
 
   // --- autosave ---

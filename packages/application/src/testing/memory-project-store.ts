@@ -1,5 +1,6 @@
 import type { ProjectAccess } from '@core/domain';
 import type { ProjectMeta, ProjectStorePort, StoredProject } from '../ports/project-store';
+import { ownerOf } from '../ports/remote-store';
 
 const copyMap = (m: ReadonlyMap<string, Uint8Array>) => new Map([...m].map(([k, v]) => [k, v.slice()]));
 
@@ -12,13 +13,13 @@ const copyAccess = (a: ProjectAccess): ProjectAccess => ({
 function clone(p: StoredProject): StoredProject {
   return {
     // A record saved before remoteId existed lists null.
-    meta: { ...p.meta, remoteId: p.meta.remoteId ?? null },
+    meta: { ...p.meta, remoteId: p.meta.remoteId ?? null, ...(p.meta.owner ? { owner: { ...p.meta.owner } } : {}) },
     state: p.state.slice(),
     blobs: copyMap(p.blobs),
     aux: copyMap(p.aux),
     prefetch: [...p.prefetch],
-    // A link saved before canEdit existed loads with canEdit true.
-    remote: p.remote ? { ...p.remote, canEdit: p.remote.canEdit ?? true } : null,
+    // A link saved before canEdit existed loads with canEdit true; one saved before M4g with owner null.
+    remote: p.remote ? { ...p.remote, canEdit: p.remote.canEdit ?? true, owner: ownerOf(p.remote) } : null,
     // A record saved before M3b has no access field: it loads as null.
     access: p.access ? copyAccess(p.access) : null,
     // A record saved before M4d has no compile field: both choices false.
@@ -34,7 +35,7 @@ export class MemoryProjectStore implements ProjectStorePort {
 
   async list(): Promise<ProjectMeta[]> {
     return [...this.projects.values()]
-      .map((p) => ({ ...p.meta }))
+      .map((p) => ({ ...p.meta, owner: p.meta.owner ? { ...p.meta.owner } : null }))
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
@@ -46,8 +47,8 @@ export class MemoryProjectStore implements ProjectStorePort {
   async save(project: StoredProject): Promise<void> {
     this.saves++;
     const copy = clone(project);
-    // The store derives remoteId from remote; a caller's meta.remoteId is ignored.
-    copy.meta = { ...copy.meta, remoteId: project.remote?.remoteId ?? null };
+    // The store derives remoteId, owner and canEdit from remote; the caller's are ignored.
+    copy.meta = { ...copy.meta, remoteId: copy.remote?.remoteId ?? null, owner: copy.remote?.owner ?? null, canEdit: copy.remote?.canEdit ?? true };
     this.projects.set(project.meta.id, copy);
   }
 

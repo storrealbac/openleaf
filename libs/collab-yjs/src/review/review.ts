@@ -4,7 +4,9 @@ import {
   MAX_DELETED_TEXT_LENGTH,
   MAX_NAME_LENGTH,
   MAX_QUOTE_LENGTH,
+  beforeEdit,
   cutText,
+  presenceColor,
   trackEdit,
   type CutFrom,
   type TextEdit,
@@ -173,6 +175,17 @@ interface FileCache {
   stamp: string;
   changes: Resolved[];
   threads: CommentThread[] | null;
+  marks: ReviewMark[] | null;
+}
+
+/** What the editor draws (LatexEditor declares the same shape; the two packages cannot import each other). */
+export interface ReviewMark {
+  kind: 'comment' | 'insert' | 'delete';
+  id: string;
+  from: number; to: number;          // equal for a deletion
+  text?: string;                     // a deletion's kept text
+  author: string; color: string;     // color: presenceColor(author)
+  active?: boolean;                  // the one selected in the panel
 }
 
 export class YjsReview implements DocumentReview {
@@ -360,7 +373,6 @@ export class YjsReview implements DocumentReview {
    */
   recordIn(fileId: string, text: Y.Text, edit: TextEdit, author: string, at: number, removed: readonly Run[] | null): void {
     const who = name(author);
-    this.gen++;
     const after = this.resolvedOf(fileId, '', text);
     const ops = trackEdit(
       after.map((r) => r.change),
@@ -429,6 +441,47 @@ export class YjsReview implements DocumentReview {
   }
 
   // --- for the binding ---
+
+  /**
+   * Inside the caller's transaction: applies one local edit to `text` and
+   * records it, as record() does, reading what it needs just before.
+   * `removed` is the text at [from, from + removedLength).
+   */
+  trackedEdit(fileId: string, text: Y.Text, from: number, removed: string, inserted: string, author: string, at: number): void {
+    const listed = this.resolvedOf(fileId, '', text)
+      .map((r) => r.change)
+      .filter((c) => c.kind === 'delete' || c.range.from < c.range.to);
+    const before = beforeEdit(listed, from, removed.length);
+    const runs = this.index(text).runsAt(from, removed.length);
+    if (removed.length > 0) text.delete(from, removed.length);
+    if (inserted.length > 0) text.insert(from, inserted);
+    this.recordIn(fileId, text, { from, removed, inserted, before }, author, at, runs);
+  }
+
+  /** The marks of the live text file with record id `fileId`, in text order; the same array while nothing changed. */
+  marksOf(fileId: string): readonly ReviewMark[] {
+    const live = this.host.liveText(fileId);
+    if (!live) return [];
+    const c = this.cacheFor(fileId, live.path, live.text);
+    if (c.marks) return c.marks;
+    c.threads ??= this.computeThreads(fileId, live.path, live.text);
+    const marks: ReviewMark[] = [];
+    for (const t of c.threads) {
+      const author = t.messages[0]?.author ?? '';
+      if (t.range) marks.push({ kind: 'comment', id: t.id, from: t.range.from, to: t.range.to, author, color: presenceColor(author) });
+    }
+    for (const { change: ch } of c.changes) {
+      if (ch.kind === 'insert') {
+        if (ch.range.from < ch.range.to) marks.push({ kind: 'insert', id: ch.id, from: ch.range.from, to: ch.range.to, author: ch.author, color: presenceColor(ch.author) });
+      } else {
+        marks.push({ kind: 'delete', id: ch.id, from: ch.position, to: ch.position, text: ch.text, author: ch.author, color: presenceColor(ch.author) });
+      }
+    }
+    // Stable: a deletion before a comment or insertion starting at its position, deletions in the order of their characters.
+    marks.sort((a, b) => a.from - b.from || (a.kind === 'delete' ? 0 : 1) - (b.kind === 'delete' ? 0 : 1) || a.to - b.to);
+    c.marks = marks;
+    return marks;
+  }
 
   /** The current index of a text, rebuilt when it changed. */
   index(text: Y.Text): TextIndex {
@@ -561,7 +614,7 @@ export class YjsReview implements DocumentReview {
     const stamp = `${index.version}|${this.gen}|${path}`;
     let c = this.cache.get(fileId);
     if (!c || c.stamp !== stamp) {
-      c = { stamp, changes: this.computeChanges(fileId, path, index), threads: null };
+      c = { stamp, changes: this.computeChanges(fileId, path, index), threads: null, marks: null };
       this.cache.set(fileId, c);
     }
     return c;
@@ -905,6 +958,7 @@ export class YjsReview implements DocumentReview {
           this.changeMap.delete(op.id);
           break;
       }
+      this.gen++;
     }
   }
 }

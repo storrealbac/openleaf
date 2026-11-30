@@ -2,8 +2,9 @@ import type * as Y from 'yjs';
 import type { ProjectDocument, ProjectDocumentPort } from '@core/application';
 import { YjsDocuments, YjsProjectDocument } from './document';
 
-export { editorBinding, remoteCursorSource } from './binding';
-export type { RemoteCursor, RemoteCursorSource } from './binding';
+export { editorBinding, remoteCursorSource, reviewMarksSource } from './binding';
+export type { EditorBindingOptions, RemoteCursor, RemoteCursorSource, ReviewMarksSource } from './binding';
+export type { ReviewMark } from './review/review';
 
 /** ProjectDocumentPort on one Y.Doc per project. */
 export function createYjsDocuments(): ProjectDocumentPort {

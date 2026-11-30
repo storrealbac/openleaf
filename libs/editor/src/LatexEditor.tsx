@@ -131,16 +131,17 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
   const commentable = props.onAddComment !== undefined && !readOnly;
   // Latest props, read when the view is (re)created, without making the view depend on them.
   // Declared before the effect that creates the view, so it runs first.
-  const latest = useRef({ props, readOnly, remoteCursors, phrases, diagnostics, t, commentable });
+  const latest = useRef({ props, readOnly, remoteCursors, phrases, diagnostics, t, commentable, hasBinding: binding !== undefined });
   const clamped = useRef(false);
   useLayoutEffect(() => {
-    latest.current = { props, readOnly, remoteCursors, phrases, diagnostics, t, commentable };
+    latest.current = { props, readOnly, remoteCursors, phrases, diagnostics, t, commentable, hasBinding: binding !== undefined };
   });
   /** The review settings now. The callbacks read the props when called, so a new function on every render reconfigures nothing. */
   const reviewOptions = (): ReviewOptions => ({
     texts: reviewTexts(reviewTemplates(latest.current.t), latest.current.t),
     source: latest.current.props.reviewMarks,
     commentable: latest.current.commentable,
+    textFromBinding: latest.current.hasBinding,
     selectMark: (id) => latest.current.props.onSelectMark?.(id),
     addComment: (range) => latest.current.props.onAddComment?.(range),
   });

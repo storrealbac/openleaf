@@ -23,3 +23,8 @@ export type { FileChange, FileState } from './history';
 export { fileChanges } from './history';
 export type { CutFrom, EditBefore, TextEdit, TextRange, TrackOp, TrackedChange } from './review';
 export { MAX_COMMENT_LENGTH, MAX_DELETED_TEXT_LENGTH, MAX_NAME_LENGTH, MAX_QUOTE_LENGTH, beforeEdit, cutText, trackEdit } from './review';
+export type { PdfBox, SourcePlace, SynctexIndex, SynctexOptions, SynctexParse } from './synctex';
+export { SYNCTEX_LOOKAHEAD, SYNCTEX_NEAR_PT, SynctexFormatError, parseSynctex, pdfToSource, sourceToPdf, startSynctexParse } from './synctex';
+export { pdfPageHeights } from './pdf-pages';
+export type { WordCount } from './word-count';
+export { countWords } from './word-count';

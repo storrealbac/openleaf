@@ -1,4 +1,5 @@
 import {
+  countWords,
   detectMainFile,
   encodeText,
   mergeAccess,
@@ -9,8 +10,9 @@ import {
   type Diagnostic,
   type ProjectAccess,
   type TextEncoding,
+  type WordCount,
 } from '@core/domain';
-import type { CollabState, CompileState, Ports, ProjectRole, ProjectSession, SaveState, SyncState } from '../index';
+import type { CollabState, CompileChoices, CompileState, Ports, ProjectRole, ProjectSession, SaveState, SyncState } from '../index';
 import { CompilerNetworkError } from '../ports/compiler';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError } from '../ports/remote-store';
 import type { SharePerson, ShareRole } from '../ports/sharing';
@@ -19,6 +21,7 @@ import type { StoredProject } from '../ports/project-store';
 import { CollabSession } from './collab';
 import { SessionHistory } from './history';
 import { SessionReview } from './review';
+import { SessionLocate } from './locate';
 import { runCompile } from './compile-loop';
 import { exportEntries, referencedBlobs, storedProject } from './import-export';
 import { RemoteSync, runFinalSync, syncFingerprint, type FinalSync, type RemoteLink } from './sync';
@@ -32,6 +35,12 @@ export const AUTO_VERSION_MS = 600_000;
 type Timer = ReturnType<typeof setTimeout>;
 
 const COLLAB_OFF: CollabState = { status: 'off' };
+
+/** The main file a compile uses: the configured one when it is a LaTeX document, else the one detection finds. */
+function mainFileOf(configured: string, texts: ReadonlyMap<string, string>): string | null {
+  const text = texts.get(configured);
+  return text !== undefined && detectMainFile(new Map([[configured, text]])) !== null ? configured : detectMainFile(texts);
+}
 
 const sameEmail = (a: string | null, b: string | null): boolean => a !== null && b !== null && a.toLowerCase() === b.toLowerCase();
 
@@ -127,6 +136,8 @@ class Session implements ProjectSession {
   private plan: CompilePlan | undefined;
   private pdf: Uint8Array | null = null;
   private synctex: Uint8Array | null = null;
+  /** This device's compile choices for this project (M4d): saved with it, never in the document. */
+  private choices: CompileChoices;
 
   private state: CompileState = { status: 'idle' };
   private readonly listeners = new Set<(s: CompileState) => void>();
@@ -150,6 +161,7 @@ class Session implements ProjectSession {
   private readonly unsubscribeReview: () => void;
   readonly history: SessionHistory;
   readonly review: SessionReview;
+  readonly locate: SessionLocate;
 
   constructor(
     private readonly ports: Ports,
@@ -161,6 +173,15 @@ class Session implements ProjectSession {
     this.aux = new Map(stored.aux);
     this.prefetch = [...stored.prefetch];
     this.remote = stored.remote ? { ...stored.remote } : null;
+    // A record saved before M4d has no compile field: both false.
+    this.choices = { stopOnFirstError: stored.compile?.stopOnFirstError === true, draft: stored.compile?.draft === true };
+    this.locate = new SessionLocate({
+      archive: ports.archive,
+      hasText: (path) => document.listFiles().get(path)?.kind === 'text',
+      schedule: (task) => {
+        setTimeout(task, 0);
+      },
+    });
     this.sync = new RemoteSync(
       ports,
       {
@@ -549,6 +570,34 @@ class Session implements ProjectSession {
     return this.ports.archive.zip(exportEntries(this.document, this.blobs));
   }
 
+  // --- compile tools (M4d) ---
+
+  wordCount(): WordCount {
+    const texts = new Map<string, string>();
+    for (const [path, entry] of this.document.listFiles()) if (entry.kind === 'text') texts.set(path, this.document.readText(path));
+    const main = mainFileOf(this.document.getSettings().mainFile, texts);
+    if (main === null) return { words: 0, headers: 0, captions: 0, inlineMath: 0, displayMath: 0, perFile: new Map(), missing: [] };
+    return countWords(texts, main);
+  }
+
+  getCompileChoices(): CompileChoices {
+    return { ...this.choices };
+  }
+
+  setCompileChoices(patch: Partial<CompileChoices>): void {
+    this.assertOpen();
+    const next: CompileChoices = {
+      stopOnFirstError: patch.stopOnFirstError ?? this.choices.stopOnFirstError,
+      draft: patch.draft ?? this.choices.draft,
+    };
+    if (next.stopOnFirstError === this.choices.stopOnFirstError && next.draft === this.choices.draft) return;
+    this.choices = next;
+    // Saved on this device now, like the remote link; the sync and the room never see it.
+    this.dirty = true;
+    this.save().catch(() => {});
+    this.compileNow();
+  }
+
   setAutoCompile(on: boolean): void {
     this.autoCompile = on;
     if (!on && this.compileTimer !== null) {
@@ -588,6 +637,7 @@ class Session implements ProjectSession {
     this.closed = true;
     this.history.close();
     this.review.close();
+    this.locate.close();
     this.unsubscribeReview();
     // The remote never delays close: the sync stops its timers and listeners and drops a run in flight.
     this.sync.close();
@@ -689,11 +739,7 @@ class Session implements ProjectSession {
       }
     }
 
-    const configured = texts.get(settings.mainFile);
-    const mainFile =
-      configured !== undefined && detectMainFile(new Map([[settings.mainFile, configured]])) !== null
-        ? settings.mainFile
-        : detectMainFile(texts);
+    const mainFile = mainFileOf(settings.mainFile, texts);
     if (mainFile === null) {
       this.emit(this.doneState('no-main-file', ''));
       return;
@@ -728,6 +774,8 @@ class Session implements ProjectSession {
       plan: this.plan,
       previousPdf: this.pdf,
       previousSynctex: this.synctex,
+      // The choices as they are when the compile starts; a change during it compiles again.
+      options: { haltOnError: this.choices.stopOnFirstError, draft: this.choices.draft },
       onPass: (pass, pdf) => this.emit({ status: 'compiling', pass, pdf }),
       isCancelled: () => this.closed,
     });
@@ -745,6 +793,8 @@ class Session implements ProjectSession {
         ? { ...out.state, diagnostics: [...out.state.diagnostics, ...warnings] }
         : out.state,
     );
+    // After the result is shown: the SyncTeX data is read in later tasks (locate.ts).
+    this.locate.shown(out.state.pdf, out.state.synctex, mainFile);
     if (auxChanged || prefetchChanged) this.markDirty();
   }
 
@@ -845,7 +895,9 @@ class Session implements ProjectSession {
     this.emitSave({ status: 'saving' });
     let stored: Promise<void>;
     try {
-      stored = this.ports.store.save(storedProject(this.ports, this.id, this.document, this.blobs, this.aux, this.prefetch, this.remote, this.sync.getAccess()));
+      stored = this.ports.store.save(
+        storedProject(this.ports, this.id, this.document, this.blobs, this.aux, this.prefetch, this.remote, this.sync.getAccess(), this.choices),
+      );
     } catch (error) {
       stored = Promise.reject(error);
     }

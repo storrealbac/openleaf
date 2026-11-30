@@ -81,7 +81,7 @@ describe('the warning before the tab closes', () => {
 describe('which projects are in Drive', () => {
   it('comes from the listing: the store derives remoteId from the link on every save', async () => {
     const store = new MemoryStore();
-    const base = { state: new Uint8Array([1]), blobs: new Map(), aux: new Map(), prefetch: [], access: null };
+    const base = { state: new Uint8Array([1]), blobs: new Map(), aux: new Map(), prefetch: [], access: null, compile: { stopOnFirstError: false, draft: false } };
     await store.save({ ...base, meta: { id: 'a', name: 'A', updatedAt: 2, sizeBytes: 1, remoteId: 'stale' }, remote: null });
     await store.save({ ...base, meta: { id: 'b', name: 'B', updatedAt: 1, sizeBytes: 1, remoteId: null }, remote: { remoteId: 'file-b', revision: 'r1', syncedAt: 1, syncedFingerprint: 'f', canEdit: true } });
     expect((await store.list()).map((m) => [m.id, m.remoteId])).toEqual([

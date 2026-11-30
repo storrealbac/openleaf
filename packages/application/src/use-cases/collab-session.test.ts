@@ -1243,3 +1243,29 @@ describe('review in a room (M4b)', () => {
     await closeAll(w);
   });
 });
+
+describe('compile choices in a room (M4d)', () => {
+  it("one editor's compile choices stay on that device: the room, Drive and the other's compiles never see them", async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    const fingerprint = fp(a);
+    a.session.setCompileChoices({ stopOnFirstError: true, draft: true });
+    await tick(UPLOAD_DEBOUNCE_MS + SEND_WINDOW_MS + 1_000);
+    // A's compile uses them, B's does not.
+    const engine = (x: Browser) => x.compiler.runs.filter((r) => r.tool === 'pdflatex').at(-1)?.options;
+    expect(engine(a)).toEqual({ haltOnError: true, draft: true });
+    b.session.compileNow();
+    await tick(2_000);
+    expect(engine(b)).toEqual({ haltOnError: false, draft: false });
+    expect(b.session.getCompileChoices()).toEqual({ stopOnFirstError: false, draft: false });
+    expect((await b.store.load(b.session.id))?.compile).toEqual({ stopOnFirstError: false, draft: false });
+    // Nothing went through the room or to Drive: the document is unchanged, and no update or upload carried them.
+    expect(fp(a)).toBe(fingerprint);
+    expect(fp(b)).toBe(fingerprint);
+    expect(a.remote.uploads()).toBe(0);
+    const fromA = (await opened(roomKeys(await accessOf(a)), w.hub.sent(a.transport))).map((m) => m.type);
+    expect(fromA).not.toContain('update');
+    expect((await a.store.load(a.session.id))?.compile).toEqual({ stopOnFirstError: true, draft: true });
+    await closeAll(w);
+  });
+});

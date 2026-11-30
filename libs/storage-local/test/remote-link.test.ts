@@ -16,6 +16,7 @@ function project(id: string, updatedAt: number, overrides: Partial<StoredProject
     prefetch: [],
     remote: null,
     access: null,
+    compile: { stopOnFirstError: false, draft: false },
     ...overrides,
   };
 }

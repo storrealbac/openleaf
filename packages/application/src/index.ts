@@ -1,6 +1,6 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { Diagnostic, FileChange, ProjectAccess, TextRange } from '@core/domain';
+import type { Diagnostic, FileChange, PdfBox, ProjectAccess, TextRange, WordCount } from '@core/domain';
 import type { ArchivePort } from './ports/archive';
 import type { AuthPort } from './ports/auth';
 import type { CollabTransportPort } from './ports/collab-transport';
@@ -12,6 +12,8 @@ import type { RemoteProjectMeta, RemoteProjectStorePort } from './ports/remote-s
 import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
 
 export * from './ports/index';
+// The domain's types that the session's interfaces use, for the UI.
+export type { PdfBox, WordCount } from '@core/domain';
 export { createApp } from './use-cases/create-app';
 export { readUnencodable, unencodableMessage } from './use-cases/project-session';
 // The project file (format 1). The error classes live beside the functions, to
@@ -101,11 +103,31 @@ export interface ProjectReview {
   acceptAll(path?: string): number;      // how many; one change
   rejectAll(path?: string): number;      // how many; one change
 }
+/**
+ * Source to PDF and back (M4d), from the SyncTeX data of the compile whose PDF
+ * is shown. Read after the compile's result is shown, in slices; see
+ * use-cases/locate.ts. Lines are 1-based, columns 0-based, PDF places in
+ * points from the bottom left of a 1-based page.
+ */
+export interface ProjectLocate {
+  available(): boolean;                                                    // the last compile left SyncTeX data and it was read
+  onChange(listener: () => void): () => void;                              // it became available, or changed with a new compile
+  toPdf(path: string, line: number, column?: number): PdfBox | null;       // path: a project file
+  toSource(page: number, x: number, y: number): { path: string; line: number; column: number | null } | null;   // null also when the place is in a file outside the project (a class or package file)
+}
+/** How this device compiles this project (M4d). Both false by default: a compile goes on past errors, and reads images. */
+export interface CompileChoices { stopOnFirstError: boolean; draft: boolean }
 export interface ProjectSession {
   readonly id: string;
   readonly document: ProjectDocument;
   readonly history: ProjectHistory;
   readonly review: ProjectReview;
+  readonly locate: ProjectLocate;
+  /** The project's words, from its main file through \input and \include, with texcount's rules (@core/domain countWords). */
+  wordCount(): WordCount;
+  getCompileChoices(): CompileChoices;
+  /** Saved with the project on this device, never in the shared document; a change compiles again, once. */
+  setCompileChoices(patch: Partial<CompileChoices>): void;
   getCompileState(): CompileState;
   onCompileState(listener: (s: CompileState) => void): () => void;
   getSaveState(): SaveState;

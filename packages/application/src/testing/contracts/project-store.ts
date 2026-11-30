@@ -29,6 +29,12 @@ const ROLE_OLD = 'role: a link saved before canEdit existed loads with canEdit t
 /** The names of the M3b role cases, for `expectedFailures`. */
 export const PROJECT_STORE_ROLE_CASES: readonly string[] = [ROLE_KEEPS, ROLE_OLD];
 
+const COMPILE_KEEPS = 'compile: the compile choices are saved and loaded back, and a later save replaces them';
+const COMPILE_OLD = 'compile: a project saved with no compile field loads with both choices false';
+
+/** The names of the M4d cases, for `expectedFailures`. */
+export const PROJECT_STORE_COMPILE_CASES: readonly string[] = [COMPILE_KEEPS, COMPILE_OLD];
+
 /** The meta without remoteId: the cases before M3b do not look at it. */
 const plain = (m: ProjectMeta) => ({ id: m.id, name: m.name, updatedAt: m.updatedAt, sizeBytes: m.sizeBytes });
 const listed = async (store: ProjectStorePort) => (await store.list()).map(plain);
@@ -61,6 +67,7 @@ function project(id: string, updatedAt: number, overrides: Partial<StoredProject
     prefetch: ['tex/latex/base/article.cls', 'fonts/tfm/public/cm/cmr10.tfm'],
     remote: null,
     access: null,
+    compile: { stopOnFirstError: false, draft: false },
     ...overrides,
   };
 }
@@ -76,6 +83,7 @@ function expectSameProject(actual: StoredProject | null, expected: StoredProject
   expect(actual.remote).toEqual(expected.remote);
   // Compared only when the case sets one, so the cases before M3b hold for an adapter that has no access field yet.
   if (expected.access !== null) expect(actual.access).toEqual(expected.access);
+  // The compile choices are compared by the M4d cases only, for the same reason.
 }
 
 /**
@@ -84,14 +92,44 @@ function expectSameProject(actual: StoredProject | null, expected: StoredProject
  * (for a persistent store, use a fresh database name per call). The M2 cases
  * (the `remote` link) are named in PROJECT_STORE_REMOTE_CASES, the M3b cases
  * (the `access` list) in PROJECT_STORE_ACCESS_CASES; `options.expectedFailures`
- * marks those an adapter cannot pass yet.
+ * marks those an adapter cannot pass yet; the M4d cases (the `compile`
+ * choices) are in PROJECT_STORE_COMPILE_CASES.
  */
 export function projectStoreContract(
   factory: () => ProjectStorePort | Promise<ProjectStorePort>,
   options?: ContractOptions,
 ): void {
   describe('ProjectStorePort contract', () => {
-    const test = registrar(it, options, [...PROJECT_STORE_REMOTE_CASES, ...PROJECT_STORE_ACCESS_CASES, ...PROJECT_STORE_LINK_CASES, ...PROJECT_STORE_ROLE_CASES]);
+    const test = registrar(it, options, [
+      ...PROJECT_STORE_REMOTE_CASES,
+      ...PROJECT_STORE_ACCESS_CASES,
+      ...PROJECT_STORE_LINK_CASES,
+      ...PROJECT_STORE_ROLE_CASES,
+      ...PROJECT_STORE_COMPILE_CASES,
+    ]);
+
+    test(COMPILE_KEEPS, async () => {
+      const store = await factory();
+      await store.save(project('p1', 1, { compile: { stopOnFirstError: true, draft: false } }));
+      await store.save(project('p2', 2, { compile: { stopOnFirstError: false, draft: true } }));
+      expect((await store.load('p1'))?.compile).toEqual({ stopOnFirstError: true, draft: false });
+      expect((await store.load('p2'))?.compile).toEqual({ stopOnFirstError: false, draft: true });
+      await store.save(project('p1', 3, { compile: { stopOnFirstError: false, draft: true } }));
+      expect((await store.load('p1'))?.compile).toEqual({ stopOnFirstError: false, draft: true });
+      // The loaded choices are a copy.
+      const loaded = await store.load('p1');
+      if (loaded) loaded.compile.draft = false;
+      expect((await store.load('p1'))?.compile.draft).toBe(true);
+    });
+
+    test(COMPILE_OLD, async () => {
+      const store = await factory();
+      // What a caller written before M4d passes: no compile field at all.
+      const old: Partial<StoredProject> = project('p1', 1);
+      delete old.compile;
+      await store.save(old as StoredProject);
+      expect((await store.load('p1'))?.compile).toEqual({ stopOnFirstError: false, draft: false });
+    });
 
     test(ROLE_KEEPS, async () => {
       const store = await factory();

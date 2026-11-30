@@ -403,3 +403,6 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
     },
   };
 }
+
+// M4g: one person's arrangement of the project list, in a database of its own.
+export { ORGANIZATION_DB, createIndexedDbOrganization } from './organization';

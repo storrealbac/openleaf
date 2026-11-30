@@ -116,7 +116,7 @@ const isBlank = (c: number): boolean => c === SPACE || c === TAB || c === CR || 
 
 /** Control characters and the characters that change the direction of text (they can disguise a key). */
 // eslint-disable-next-line no-control-regex
-const UNSAFE = /[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/g;
+const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 const WHITE = /\s+/g;
 
 /** White space as single spaces, unsafe characters dropped, trimmed. */

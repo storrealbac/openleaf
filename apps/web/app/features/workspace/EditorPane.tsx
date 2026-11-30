@@ -1,11 +1,11 @@
 import type { Diagnostic, TextRange } from '@core/domain';
 import type { DocEntry, ProjectSession } from '@core/application';
 import { editorBinding, remoteCursorSource, reviewMarksSource } from '@lib/collab-yjs';
-import { LatexEditor, showInPdfKey, type EditorApi, type EditorDiagnostic, type RemoteCursorSource, type ReviewMarksSource } from '@lib/editor';
+import { LatexEditor, showInPdfKey, type EditorApi, type EditorDiagnostic, type EditorMode, type FormatCommand, type RemoteCursorSource, type ReviewMarksSource } from '@lib/editor';
 import { useCodemirrorPhrases, useT } from '@lib/i18n';
 import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from '@lib/ui';
 import { ArrowRightToLine, FileQuestion, FileText, ImageIcon, Sigma, SlidersHorizontal, X } from 'lucide-react';
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 type Extension = ReturnType<typeof editorBinding>;
 import { useWorkspaceStore } from '../../state/workspace';
@@ -24,6 +24,13 @@ import { isLatexPath } from '../spelling/language';
 import { retrySpelling } from '../spelling/ProjectEditorSettings';
 import type { ProjectSpellingSource } from '../spelling/source';
 import { SpellingNote } from '../spelling/SpellingNote';
+import { canBeVisual } from '../visual/commands';
+import { FormatStates, useFormatState } from '../visual/format-state';
+import { FormatToolbar } from '../visual/FormatToolbar';
+import { ProjectImages } from '../visual/images';
+import { appMath, useMathLoader, type MathLoading } from '../visual/math';
+import { MathNote } from '../visual/MathNote';
+import { ModeSwitch } from '../visual/ModeSwitch';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 /** The "show in PDF" shortcut as the keyboard shows it, and for aria-keyshortcuts. */
@@ -147,6 +154,8 @@ export function EditorPane({
   onSymbolsOpenChange,
   onOpenSettings,
   spelling,
+  onEditorModeChange,
+  math = appMath,
 }: {
   session: ProjectSession;
   registry: EditorRegistry;
@@ -182,6 +191,10 @@ export function EditorPane({
   onOpenSettings?(): void;
   /** The project's spell check, for every editor of a LaTeX file that can be edited; absent while this device's switch is off. */
   spelling?: ProjectSpellingSource;
+  /** Code or visual editing (M4h; `editorSettings.mode` is the choice): without it there is no switch. */
+  onEditorModeChange?(mode: EditorMode): void;
+  /** The formula typesetter, for every editor in visual mode (features/visual/math.ts). */
+  math?: MathLoading;
 }) {
   const t = useT('editor');
   const openFiles = useWorkspaceStore((s) => s.openFiles);
@@ -208,6 +221,24 @@ export function EditorPane({
   // Drawn again when the spell check's key changes, so each editor reads the new key (the source stays the same object).
   useSyncExternalStore(spelling?.subscribe ?? noSubscription, spelling?.getKey ?? noKey);
   const checked = (path: string) => spelling !== undefined && !readOnly && isLatexPath(path) && !links.has(path);
+  // Visual mode (M4h): the device's mode for LaTeX files (others stay in code), the shared typesetter,
+  // the project's images, and the state at each editor's cursor for the formatting toolbar.
+  const modeOf = (path: string): EditorMode => (canBeVisual(path) ? editorSettings.mode : 'source');
+  const mathLoader = useMathLoader(math);
+  const [formatStates] = useState(() => new FormatStates());
+  const images = useMemo(() => new ProjectImages({ listFiles: () => session.document.listFiles(), readBinary: (path) => session.readBinary(path) }), [session]);
+  useEffect(() => images.update(files), [images, files]);
+  useEffect(() => () => images.dispose(), [images]);
+  const imagesLoader = useSyncExternalStore(images.subscribe, images.get, images.get);
+  const activeIsLatex = active !== null && activeEntry?.kind === 'text' && canBeVisual(active);
+  const formatState = useFormatState(formatStates, activeIsLatex ? active : null);
+  const formattable = activeIsLatex && !readOnly && !activeLink;
+  const format = (command: FormatCommand) => {
+    const api = active === null ? null : registry.api(active);
+    if (!api) return;
+    api.format(command);
+    api.focus();
+  };
   const closeSymbols = () => {
     onSymbolsOpenChange?.(false);
     if (active !== null) registry.api(active)?.focus();
@@ -257,6 +288,9 @@ export function EditorPane({
             );
           })}
           <span aria-hidden className="ms-auto" />
+          {onEditorModeChange && activeEntry?.kind === 'text' && active !== null ? (
+            <ModeSwitch mode={editorSettings.mode} onChange={onEditorModeChange} unavailable={!canBeVisual(active)} />
+          ) : null}
           {onSymbolsOpenChange && activeEntry?.kind === 'text' ? (
             <Tooltip>
               <TooltipTrigger
@@ -332,6 +366,14 @@ export function EditorPane({
       ) : null}
       {activeLink && active !== null ? <LinkedFileBar key={active} session={session} path={active} link={activeLink} readOnly={readOnly} now={now} /> : null}
       {tracking && activeEntry?.kind === 'text' ? <TrackingIndicator onTurnOff={readOnly ? null : (onTurnOffTracking ?? null)} /> : null}
+      {formattable ? (
+        <FormatToolbar
+          state={formatState}
+          onFormat={format}
+          onFocusText={() => (active === null ? undefined : registry.api(active)?.focus())}
+          keyBindings={editorSettings.keyBindings}
+        />
+      ) : null}
       <div className="relative min-h-0 flex-1">
         {textFiles.map((path) => {
           const entry = registry.entry(path);
@@ -356,6 +398,10 @@ export function EditorPane({
                 fontSize={editorSettings.fontSize}
                 lineWrapping={editorSettings.lineWrapping}
                 spelling={checked(path) ? spelling : undefined}
+                mode={modeOf(path)}
+                math={mathLoader}
+                images={imagesLoader}
+                onFormatState={(state) => formatStates.report(path, state)}
                 onReady={(api) => registry.setApi(path, api)}
               />
             </div>
@@ -369,6 +415,7 @@ export function EditorPane({
           </div>
         ) : null}
         <LocateNotice notice={notice?.where === 'editor' ? notice : null} />
+        <MathNote math={math} active={activeIsLatex && editorSettings.mode === 'visual'} />
         <SpellingNote spelling={session.spelling} active={active !== null && activeEntry?.kind === 'text' && checked(active)} onRetry={() => retrySpelling(session)} />
       </div>
       {symbolsOpen ? <SymbolPalette onInsert={insertSymbol} onClose={closeSymbols} blocked={symbolsBlocked} /> : null}

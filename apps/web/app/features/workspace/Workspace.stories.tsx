@@ -454,7 +454,7 @@ export const EditorSettingsEmacs: Story = {
     await clickSlot(canvasElement, 'editor-settings-open');
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog');
     await expect(dialog).toBeVisible();
-    await expect(dialog.querySelector('[data-slot="key-binding-collisions"]')).toHaveAttribute('data-count', '3');
+    await expect(dialog.querySelector('[data-slot="key-binding-collisions"]')).toHaveAttribute('data-count', '4');
   },
 };
 

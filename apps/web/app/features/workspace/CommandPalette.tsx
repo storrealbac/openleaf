@@ -2,9 +2,11 @@ import type { DocEntry } from '@core/application';
 import type { EngineKind } from '@core/domain';
 import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@lib/ui';
-import { ArrowLeft, ArrowRightToLine, BookA, Cpu, Download, FilePlus, FileText, Languages, ListTree, MessageSquare, MessagesSquare, Moon, Package, Play, Sigma, SlidersHorizontal, SpellCheck, Sun, Upload, WholeWord } from 'lucide-react';
+import type { EditorMode, FormatCommand } from '@lib/editor';
+import { ArrowLeft, ArrowRightToLine, BookA, Code, Cpu, Download, Eye, FilePlus, FileText, Heading, Languages, ListTree, MessageSquare, MessagesSquare, Moon, Package, Pilcrow, Play, Sigma, SlidersHorizontal, SpellCheck, Sun, Upload, WholeWord } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTheme, useThemeStore } from '../../state/theme';
+import { HEADING_LEVELS, TOOLBAR_GROUPS, commandOf } from '../visual/commands';
 
 const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
 
@@ -33,6 +35,10 @@ export interface PaletteActions {
   toggleSpellCheck(): void;
   /** Opens the editor settings at "My words". */
   myWords(): void;
+  /** Code or visual editing, on this device (M4h). */
+  setEditorMode(mode: EditorMode): void;
+  /** A formatting command on the shown editor's selection, which then has the focus. */
+  format(command: FormatCommand): void;
   setEngine(engine: EngineKind): void;
   openFile(path: string): void;
   back(): void;
@@ -51,6 +57,8 @@ export function CommandPalette({
   readOnly = false,
   symbolsOpen = false,
   spellCheck = true,
+  editorMode = 'source',
+  formatting = false,
   actions,
 }: {
   open: boolean;
@@ -69,6 +77,10 @@ export function CommandPalette({
   symbolsOpen?: boolean;
   /** This device's spell check is on: the command turns it off. */
   spellCheck?: boolean;
+  /** This device's editing mode: the command switches to the other one (viewers too). */
+  editorMode?: EditorMode;
+  /** The shown file is a LaTeX file this person can edit: the formatting commands are offered. */
+  formatting?: boolean;
   actions: PaletteActions;
 }) {
   const t = useT('editor');
@@ -137,6 +149,10 @@ export function CommandPalette({
               {symbolsOpen ? t('editorAids.palette.hideSymbols') : t('editorAids.palette.showSymbols')}
             </CommandItem>
           )}
+          <CommandItem onSelect={run(() => actions.setEditorMode(editorMode === 'visual' ? 'source' : 'visual'))} data-action="editor-mode">
+            {editorMode === 'visual' ? <Code aria-hidden /> : <Eye aria-hidden />}
+            {editorMode === 'visual' ? t('visualBar.palette.code') : t('visualBar.palette.visual')}
+          </CommandItem>
           <CommandItem onSelect={run(actions.spellLanguage)}>
             <SpellCheck aria-hidden />
             {t('spellcheck.palette.language')}
@@ -173,6 +189,22 @@ export function CommandPalette({
             {t('palette.commands.backToProjects')}
           </CommandItem>
         </CommandGroup>
+        {formatting && !readOnly ? (
+          <CommandGroup heading={t('visualBar.palette.group')}>
+            {TOOLBAR_GROUPS.flat().map((c) => (
+              <CommandItem key={c} onSelect={run(() => actions.format(commandOf(c)))} data-command={c}>
+                <Pilcrow aria-hidden />
+                {t('visualBar.palette.format', { command: t(`visualBar.commands.${c}`) })}
+              </CommandItem>
+            ))}
+            {HEADING_LEVELS.map((level) => (
+              <CommandItem key={level} onSelect={run(() => actions.format({ kind: 'heading', level }))} data-level={level}>
+                <Heading aria-hidden />
+                {t('visualBar.palette.heading', { level: t(`visualBar.heading.${level}`) })}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ) : null}
         {readOnly ? null : (
           <CommandGroup heading={t('palette.groups.engine')}>
             {ENGINES.filter((e) => e !== engine).map((e) => (

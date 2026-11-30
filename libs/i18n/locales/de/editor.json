@@ -1004,5 +1004,55 @@
       "show": "Chat anzeigen",
       "hide": "Chat ausblenden"
     }
+  },
+  "visualBar": {
+    "mode": {
+      "label": "Bearbeitungsmodus",
+      "code": "Code",
+      "visual": "Visuell",
+      "codeHint": "Den LaTeX-Quelltext so bearbeiten, wie er geschrieben ist",
+      "visualHint": "Mit dargestellten Überschriften, Auszeichnungen, Listen und Formeln bearbeiten; am Cursor erscheint der Quelltext",
+      "notLatex": "Nur LaTeX-Dateien (.tex) lassen sich visuell bearbeiten: Diese Datei bleibt im Code."
+    },
+    "toolbar": "Formatierung",
+    "more": "Weitere Formatierung",
+    "heading": {
+      "label": "Textstil",
+      "mixed": "Stil",
+      "text": "Normaler Text",
+      "section": "Abschnitt",
+      "subsection": "Unterabschnitt",
+      "subsubsection": "Unterunterabschnitt",
+      "paragraph": "Absatz"
+    },
+    "commands": {
+      "bold": "Fett",
+      "italic": "Kursiv",
+      "itemize": "Aufzählung",
+      "enumerate": "Nummerierte Liste",
+      "indent": "Listenpunkt einrücken",
+      "outdent": "Listenpunkt ausrücken",
+      "inlineMath": "Formel im Text",
+      "displayMath": "Abgesetzte Formel",
+      "link": "Link einfügen",
+      "cite": "Zitat",
+      "ref": "Querverweis"
+    },
+    "keyInInsertMode": "{{key}} im Einfügemodus",
+    "palette": {
+      "visual": "Zur visuellen Bearbeitung wechseln",
+      "code": "Zur Code-Bearbeitung wechseln",
+      "group": "Formatierung",
+      "format": "Formatieren: {{command}}",
+      "heading": "Textstil: {{level}}"
+    },
+    "math": {
+      "loading": "Formelsatz wird geladen…",
+      "failed": "Die Formeln konnten nicht gesetzt werden und werden als Quelltext gezeigt.",
+      "retry": "Erneut versuchen",
+      "dismiss": "Hinweis ausblenden"
+    },
+    "keysInMode": "Im Modus {{mode}} tun diese Formatierungstasten im Editor, was {{mode}} tut; die Formatierungsleiste und die Befehlspalette formatieren weiterhin:",
+    "insertOnly": "nur im Einfügemodus"
   }
 }

@@ -181,7 +181,7 @@ class Events implements StorageEvents {
 
 describe('editor settings', () => {
   it('starts from the defaults', () => {
-    expect(new EditorSettingsStore(new MemoryStorage()).get()).toEqual({ keyBindings: 'default', fontSize: 14, lineWrapping: true, completion: true, spellCheck: true });
+    expect(new EditorSettingsStore(new MemoryStorage()).get()).toEqual({ keyBindings: 'default', fontSize: 14, lineWrapping: true, completion: true, spellCheck: true, mode: 'source' });
     expect(new EditorSettingsStore(null).get()).toBe(DEFAULT_EDITOR_SETTINGS);
   });
 
@@ -192,9 +192,20 @@ describe('editor settings', () => {
       lineWrapping: true,
       completion: false,
       spellCheck: true,
+      mode: 'source',
     });
     expect(parseEditorSettings('{"keyBindings":"vim","fontSize":15.5}')).toMatchObject({ keyBindings: 'vim', fontSize: 14 });
     for (const raw of ['not json', '[]', 'null', '42', '"vim"', '{"fontSize":null}']) expect(parseEditorSettings(raw)).toEqual(DEFAULT_EDITOR_SETTINGS);
+  });
+
+  it('keeps the editing mode (M4h): visual or source, anything else is source', () => {
+    expect(parseEditorSettings('{"mode":"visual"}')).toEqual({ ...DEFAULT_EDITOR_SETTINGS, mode: 'visual' });
+    for (const mode of ['"rich"', '"Visual"', 'true', '1', 'null']) expect(parseEditorSettings(`{"mode":${mode},"fontSize":18}`)).toEqual({ ...DEFAULT_EDITOR_SETTINGS, fontSize: 18 });
+    const storage = new MemoryStorage();
+    const store = new EditorSettingsStore(storage);
+    store.set({ mode: 'visual' });
+    expect(new EditorSettingsStore(storage).get().mode).toBe('visual');
+    expect(storage.getItem(EDITOR_SETTINGS_KEY)).toContain('"mode":"visual"');
   });
 
   it('keeps a change in storage and tells its listeners once', () => {

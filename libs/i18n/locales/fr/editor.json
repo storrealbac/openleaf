@@ -1037,5 +1037,55 @@
       "show": "Afficher la discussion",
       "hide": "Masquer la discussion"
     }
+  },
+  "visualBar": {
+    "mode": {
+      "label": "Mode d’édition",
+      "code": "Code",
+      "visual": "Visuel",
+      "codeHint": "Modifier la source LaTeX telle qu’elle est écrite",
+      "visualHint": "Modifier avec les titres, le texte mis en forme, les listes et les formules dessinés ; la source apparaît là où est le curseur",
+      "notLatex": "Seuls les fichiers LaTeX (.tex) peuvent être modifiés en mode visuel : ce fichier reste en code."
+    },
+    "toolbar": "Mise en forme",
+    "more": "Plus de mise en forme",
+    "heading": {
+      "label": "Style du texte",
+      "mixed": "Style",
+      "text": "Texte normal",
+      "section": "Section",
+      "subsection": "Sous-section",
+      "subsubsection": "Sous-sous-section",
+      "paragraph": "Paragraphe"
+    },
+    "commands": {
+      "bold": "Gras",
+      "italic": "Italique",
+      "itemize": "Liste à puces",
+      "enumerate": "Liste numérotée",
+      "indent": "Augmenter le retrait de l’élément",
+      "outdent": "Diminuer le retrait de l’élément",
+      "inlineMath": "Formule dans le texte",
+      "displayMath": "Formule centrée",
+      "link": "Lien",
+      "cite": "Citation",
+      "ref": "Renvoi"
+    },
+    "keyInInsertMode": "{{key}} en mode insertion",
+    "palette": {
+      "visual": "Passer à l’édition visuelle",
+      "code": "Passer à l’édition du code",
+      "group": "Mise en forme",
+      "format": "Mettre en forme : {{command}}",
+      "heading": "Style du texte : {{level}}"
+    },
+    "math": {
+      "loading": "Chargement de la composition des formules…",
+      "failed": "Les formules n’ont pas pu être composées ; elles sont affichées en source.",
+      "retry": "Réessayer",
+      "dismiss": "Masquer cette note"
+    },
+    "keysInMode": "En mode {{mode}}, ces touches de mise en forme font ce que fait {{mode}} dans l’éditeur ; la barre de mise en forme et la palette de commandes mettent toujours en forme :",
+    "insertOnly": "seulement en mode insertion"
   }
 }

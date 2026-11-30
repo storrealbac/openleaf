@@ -1037,5 +1037,55 @@
       "show": "Mostrar el chat",
       "hide": "Ocultar el chat"
     }
+  },
+  "visualBar": {
+    "mode": {
+      "label": "Modo de edición",
+      "code": "Código",
+      "visual": "Visual",
+      "codeHint": "Editar el código LaTeX tal como está escrito",
+      "visualHint": "Editar con títulos, texto con formato, listas y fórmulas dibujados; el código se muestra donde está el cursor",
+      "notLatex": "Solo los archivos LaTeX (.tex) se pueden editar en modo visual: este archivo sigue en código."
+    },
+    "toolbar": "Formato",
+    "more": "Más opciones de formato",
+    "heading": {
+      "label": "Estilo del texto",
+      "mixed": "Estilo",
+      "text": "Texto normal",
+      "section": "Sección",
+      "subsection": "Subsección",
+      "subsubsection": "Subsubsección",
+      "paragraph": "Párrafo"
+    },
+    "commands": {
+      "bold": "Negrita",
+      "italic": "Cursiva",
+      "itemize": "Lista con viñetas",
+      "enumerate": "Lista numerada",
+      "indent": "Aumentar sangría del elemento",
+      "outdent": "Reducir sangría del elemento",
+      "inlineMath": "Fórmula en línea",
+      "displayMath": "Fórmula destacada",
+      "link": "Enlace",
+      "cite": "Cita",
+      "ref": "Referencia cruzada"
+    },
+    "keyInInsertMode": "{{key}} en el modo de inserción",
+    "palette": {
+      "visual": "Cambiar a edición visual",
+      "code": "Cambiar a edición de código",
+      "group": "Formato",
+      "format": "Formato: {{command}}",
+      "heading": "Estilo del texto: {{level}}"
+    },
+    "math": {
+      "loading": "Cargando el motor de fórmulas…",
+      "failed": "No se pudieron componer las fórmulas; se muestran como código.",
+      "retry": "Reintentar",
+      "dismiss": "Ocultar este aviso"
+    },
+    "keysInMode": "En el modo {{mode}} estas teclas de formato hacen lo que hace {{mode}} dentro del editor; la barra de formato y la paleta de comandos siguen dando formato:",
+    "insertOnly": "solo en el modo de inserción"
   }
 }

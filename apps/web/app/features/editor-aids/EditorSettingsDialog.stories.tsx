@@ -36,11 +36,11 @@ const shown = (mode: string, collisions: number | null) => async ({ canvasElemen
 /** The defaults: standard keys, 14 px, wrapping and completion on. */
 export const Standard: Story = { args: { settings: DEFAULT_EDITOR_SETTINGS }, play: shown('default', null) };
 
-/** Vim: it keeps none of the app's shortcuts, and says so. */
-export const Vim: Story = { args: { settings: { ...DEFAULT_EDITOR_SETTINGS, keyBindings: 'vim' } }, play: shown('vim', 0) };
+/** Vim: it keeps none of the app's shortcuts; Ctrl+B and Ctrl+I format only in insert mode (M4h), and it says so. */
+export const Vim: Story = { args: { settings: { ...DEFAULT_EDITOR_SETTINGS, keyBindings: 'vim' } }, play: shown('vim', 2) };
 
-/** Emacs: Ctrl+S, Ctrl+K and Ctrl+Shift+P do what Emacs does inside the editor; the palette still has their commands. */
-export const Emacs: Story = { args: { settings: { ...DEFAULT_EDITOR_SETTINGS, keyBindings: 'emacs' } }, play: shown('emacs', 3) };
+/** Emacs: Ctrl+S, Ctrl+K, Ctrl+Shift+P and the bold key Ctrl+B do what Emacs does inside the editor; the palette and the toolbar still have their commands. */
+export const Emacs: Story = { args: { settings: { ...DEFAULT_EDITOR_SETTINGS, keyBindings: 'emacs' } }, play: shown('emacs', 4) };
 
 /** A large font, no wrapping, no completion while typing. */
 export const EverythingChanged: Story = {

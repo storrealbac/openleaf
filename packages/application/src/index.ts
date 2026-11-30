@@ -1,12 +1,12 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { Diagnostic, FileChange, ProjectAccess } from '@core/domain';
+import type { Diagnostic, FileChange, ProjectAccess, TextRange } from '@core/domain';
 import type { ArchivePort } from './ports/archive';
 import type { AuthPort } from './ports/auth';
 import type { CollabTransportPort } from './ports/collab-transport';
 import type { CompilerPort } from './ports/compiler';
 import type { CryptoPort } from './ports/crypto';
-import type { ProjectDocument, ProjectDocumentPort, VersionContent, VersionInfo } from './ports/project-document';
+import type { CommentMessage, CommentThread, FileTrackedChange, ProjectDocument, ProjectDocumentPort, VersionContent, VersionInfo } from './ports/project-document';
 import type { ProjectMeta, ProjectStorePort } from './ports/project-store';
 import type { RemoteProjectMeta, RemoteProjectStorePort } from './ports/remote-store';
 import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
@@ -20,6 +20,8 @@ export { readUnencodable, unencodableMessage } from './use-cases/project-session
 export { NewerFormatError, NotAProjectFileError, decodeProjectFile, encodeProjectFile } from './use-cases/project-file';
 // ReadOnlyProjectError lives beside the history for the same reason.
 export { BEFORE_RESTORE_LABEL, ReadOnlyProjectError } from './use-cases/history';
+// NotOwnMessageError lives beside the review for the same reason.
+export { NotOwnMessageError, SIGNED_OUT_AUTHOR } from './use-cases/review';
 
 export interface Ports { compiler: CompilerPort; store: ProjectStorePort; documents: ProjectDocumentPort; archive: ArchivePort; crypto: CryptoPort; auth: AuthPort; remote: RemoteProjectStorePort; transport: CollabTransportPort; sharing: SharingPort; newId(): string; now(): number }
 export type SyncState =
@@ -75,10 +77,35 @@ export interface ProjectHistory {
   restore(id: string): { skipped: readonly string[] };              // editors only. skipped: binary files whose old content this device does not hold
   restoreFile(id: string, path: string): { restored: boolean };     // editors only. false when it is such a binary file
 }
+/**
+ * Comments and track changes (M4b), on the document's review section. Reading is
+ * open to everyone; every change is one change of the document, saved and
+ * uploaded like an edit, and compiled after only when the text changed (a
+ * rejection). See use-cases/review.ts.
+ */
+export interface ProjectReview {
+  threads(path?: string): readonly CommentThread[];
+  changes(path?: string): readonly FileTrackedChange[];
+  isTracking(): boolean;
+  onChange(listener: () => void): () => void;   // threads, suggestions or the switch changed (here, by a collaborator, by a merge from Drive), or the text changed (ranges move)
+  // Editors only; a viewer gets ReadOnlyProjectError and nothing changes. The author is the account's name (else its email, else SIGNED_OUT_AUTHOR).
+  startThread(path: string, range: TextRange, text: string): CommentThread;
+  reply(threadId: string, text: string): CommentMessage;
+  editMessage(threadId: string, messageId: string, text: string): void;      // one's own messages only, else NotOwnMessageError
+  deleteMessage(threadId: string, messageId: string): void;                  // one's own messages only, else NotOwnMessageError
+  setResolved(threadId: string, resolved: boolean): void;
+  deleteThread(threadId: string): void;
+  setTracking(on: boolean): void;
+  accept(changeId: string): void;
+  reject(changeId: string): void;
+  acceptAll(path?: string): number;      // how many; one change
+  rejectAll(path?: string): number;      // how many; one change
+}
 export interface ProjectSession {
   readonly id: string;
   readonly document: ProjectDocument;
   readonly history: ProjectHistory;
+  readonly review: ProjectReview;
   getCompileState(): CompileState;
   onCompileState(listener: (s: CompileState) => void): () => void;
   getSaveState(): SaveState;

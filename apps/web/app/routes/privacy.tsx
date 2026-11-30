@@ -10,7 +10,8 @@ export function meta({ matches }: MetaArgs) {
   return [{ title: t('meta.title') }, { name: 'description', content: t('meta.description') }];
 }
 
-const SECTIONS = ['documents', 'files', 'account', 'storage', 'hosting'] as const;
+// `personal`: the settings file in the app's hidden folder in the user's Google Drive (M4g, Task 6).
+const SECTIONS = ['documents', 'files', 'account', 'storage', 'personal', 'hosting'] as const;
 
 export default function Privacy() {
   const t = useT('privacy');

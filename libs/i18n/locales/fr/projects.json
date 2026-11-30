@@ -374,5 +374,25 @@
     "offlineFailed": "Google Drive est injoignable, {{name}} n’a donc pas été supprimé. Rien n’a été retiré.",
     "refused": "Google Drive a refusé de mettre {{name}} dans sa corbeille, rien n’a donc été retiré. Reconnectez-vous, ou vérifiez que le projet vous appartient.",
     "failed": "{{name}} n’a pas pu être retiré. Réessayez."
+  },
+  "personalSync": {
+    "title": "Garder mes étiquettes et mes mots dans mon Google Drive",
+    "what": "Un petit fichier de réglages caché dans votre propre Google Drive, pour que vos étiquettes, vos archives et vos mots personnels vous suivent sur un autre ordinateur. Google vous demandera une autorisation de plus.",
+    "offNote": "Le désactiver ne supprime rien, ni ici ni dans Google Drive : cet appareil cesse simplement de synchroniser.",
+    "tryAgain": "Réessayer",
+    "status": {
+      "needsSignIn": "Connectez-vous d’abord avec Google ; vous pourrez ensuite l’activer.",
+      "off": "Désactivé : vos étiquettes et vos mots restent uniquement sur cet appareil.",
+      "turnedOff": "Désactivé. Rien n’a été supprimé, ni ici ni dans Google Drive ; cet appareil ne synchronise plus.",
+      "asking": "Demande de l’autorisation à Google…",
+      "syncing": "Synchronisation…",
+      "synced": "Synchronisé. Dernière synchronisation : {{when}}.",
+      "syncedNoTime": "Synchronisé.",
+      "offline": "Déconnecté ou hors ligne. La synchronisation reprendra dès que possible ; rien n’est perdu.",
+      "declined": "L’autorisation n’a pas été donnée. Tout continue de fonctionner sur cet appareil ; seule la synchronisation est désactivée.",
+      "newerApp": "Vos données dans Google Drive ont été enregistrées par une version plus récente de l’application ; elles n’ont pas été modifiées. Rechargez la page pour obtenir la dernière version.",
+      "remoteFull": "Votre Google Drive est plein : rien n’a pu y être enregistré. Tout est conservé sur cet appareil.",
+      "other": "La synchronisation n’a pas fonctionné cette fois. Tout est conservé sur cet appareil ; elle sera retentée."
+    }
   }
 }

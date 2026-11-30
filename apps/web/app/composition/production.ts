@@ -4,20 +4,23 @@
 // Google Drive: see drive.ts for the three cases (simulator, client id, none).
 // Collaboration: see collab.ts (relays, Picker settings).
 // Zotero: see references.ts (api.zotero.org, or the simulator in a test build).
-import { createApp, type AuthPort, type CollabTransportPort, type CompilerPort, type RemoteProjectStorePort, type SharingPort } from '@core/application';
+// Personal data in Drive (M4g Task 6): createDrivePersonalRemote on the same Google sign-in;
+// against the simulator, personal-remote.ts stands in for Google's consent to drive.appdata.
+import { createApp, type AuthPort, type CollabTransportPort, type CompilerPort, type PersonalRemotePort, type RemoteProjectStorePort, type SharingPort } from '@core/application';
 import { FakeAuth, MemoryRemoteStore } from '@core/application/fakes';
 import { createZipArchive } from '@lib/archive-zip';
 import { createYjsChats, createYjsDocuments } from '@lib/collab-yjs';
 import { createBusytexCompiler } from '@lib/compiler-busytex';
 import { createWebCrypto } from '@lib/crypto-web';
-import { createDriveSharing, createDriveStore, createGoogleAuth } from '@lib/storage-gdrive';
+import { createDrivePersonalRemote, createDriveSharing, createDriveStore, createGoogleAuth } from '@lib/storage-gdrive';
 import { httpPickerStandIn } from '@lib/storage-gdrive/testing/picker';
-import { createIndexedDbOrganization, createIndexedDbStore } from '@lib/storage-local';
+import { createIndexedDbOrganization, createIndexedDbPersonalSyncStore, createIndexedDbStore } from '@lib/storage-local';
 import { inertSharing, inertTransport } from './collab-inert';
 import { restoreOnce, zoteroReferences } from './references';
 import { RELAY_URLS, collabServices, googleSharing, relayTransport } from './collab';
 import { driveServices, driveSimulatorOrigin, installDriveTestHooks, testAccount, testRelays } from './drive';
 import { monitorCompiler } from './instrumented';
+import { simulatorScopes } from './personal-remote';
 import type { Services } from './services';
 import { spellingPorts } from './spelling';
 
@@ -55,6 +58,8 @@ interface RemotePorts {
   remote: RemoteProjectStorePort;
   sharing: SharingPort;
   transport: CollabTransportPort;
+  /** M4g Task 6: the personal data's file in the app's hidden Drive folder; null without Drive (the sync then stays off). */
+  personalRemote: PersonalRemotePort | null;
   enabled: boolean;
 }
 
@@ -67,12 +72,15 @@ function remotePorts(): RemotePorts {
     const chosen = testAccount();
     const auth = new FakeAuth(chosen ? { account: chosen.account, tokenPrefix: chosen.tokenPrefix } : {});
     const picker = httpPickerStandIn(simulator);
-    installDriveTestHooks(auth, simulator, picker);
+    // drive.appdata granted or declined by the simulator's consent (personal-remote.ts).
+    const scopes = simulatorScopes(auth, simulator);
+    installDriveTestHooks(auth, simulator, picker, scopes);
     return {
       auth,
       remote: createDriveStore({ auth, baseUrl: simulator }),
       sharing: createDriveSharing({ auth, apiKey: 'e2e-api-key', appId: 'e2e-app-id', baseUrl: simulator, loadPicker: () => picker.load() }),
       transport: relayTransport(testRelays() ?? RELAY_URLS),
+      personalRemote: createDrivePersonalRemote({ auth: scopes.auth, baseUrl: simulator, fetch: scopes.fetch }),
       enabled: true,
     };
   }
@@ -82,18 +90,26 @@ function remotePorts(): RemotePorts {
     // Picker loads only when the user asks to approve a file, and a socket opens only
     // for a shared project.
     const auth = createGoogleAuth({ clientId: GOOGLE_CLIENT_ID });
-    return { auth, remote: createDriveStore({ auth }), sharing: googleSharing(auth), transport: relayTransport(RELAY_URLS), enabled: true };
+    // The personal data's adapter asks for drive.appdata through this same sign-in (grantScope, askAtSignIn).
+    return {
+      auth,
+      remote: createDriveStore({ auth }),
+      sharing: googleSharing(auth),
+      transport: relayTransport(RELAY_URLS),
+      personalRemote: createDrivePersonalRemote({ auth }),
+      enabled: true,
+    };
   }
   // No client id: an account that stays signed out and a remote that refuses every
   // call for lack of a token. No request leaves the page, and no relay is used.
-  return { ...inertRemote(), sharing: inertSharing, transport: inertTransport, enabled: false };
+  return { ...inertRemote(), sharing: inertSharing, transport: inertTransport, personalRemote: null, enabled: false };
 }
 
 export function productionServices(): Services {
   if (services) return services;
   const { compiler: monitored, monitor } = monitorCompiler(sharedCompiler());
   const store = createIndexedDbStore(PROJECTS_DB_NAME);
-  const { auth, remote, sharing, transport, enabled } = remotePorts();
+  const { auth, remote, sharing, transport, personalRemote, enabled } = remotePorts();
   const references = zoteroReferences();
   const app = createApp({
     compiler: monitored,
@@ -112,6 +128,9 @@ export function productionServices(): Services {
     ...spellingPorts(document.documentElement.lang),
     organization: createIndexedDbOrganization(),
     chats: createYjsChats(),
+    // M4g Task 6: tags, archive, trash, left projects and personal words in the user's Drive, when they turn it on.
+    ...(personalRemote ? { personalRemote } : {}),
+    personalSyncStore: createIndexedDbPersonalSyncStore(),
   });
   restoreOnce(references);
   services = { app, monitor, assetsBaseUrl: ASSETS_BASE_URL, drive: enabled ? driveServices(store) : null, collab: collabServices(enabled, transport) };

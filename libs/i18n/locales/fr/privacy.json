@@ -32,6 +32,10 @@
     "title": "Ce qui est stocké dans votre navigateur",
     "body": "Vos projets et leurs fichiers, la liste des fichiers TeX Live utilisés par chaque projet, le moteur et les fichiers de paquets téléchargés, ainsi que vos réglages, comme la langue de l’interface. Effacer les données de ce site dans votre navigateur supprime tout cela. Exportez un zip pour garder une copie d’un projet."
   },
+  "personal": {
+    "title": "Étiquettes et mots personnels dans votre Google Drive",
+    "body": "Seulement si vous activez « Garder mes étiquettes et mes mots dans mon Google Drive », l’application conserve un petit fichier de réglages dans son propre dossier caché de votre Google Drive, que seule cette application peut lire. Le fichier contient les noms et couleurs de vos étiquettes, les identifiants Google Drive de vos projets avec leurs étiquettes et le fait qu’ils soient archivés, dans la corbeille ou quittés, ainsi que vos mots personnels du correcteur orthographique. Il ne contient aucun nom de projet, aucun texte d’un projet et aucune adresse e-mail. Pour le supprimer, désactivez l’interrupteur, puis supprimez les données cachées de l’application dans les paramètres de Google Drive (Gérer les applications)."
+  },
   "licenses": {
     "meta": {
       "title": "Licences : $t(common:appName)",

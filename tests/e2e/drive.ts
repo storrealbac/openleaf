@@ -39,6 +39,8 @@ export interface SimRequest {
   contentRange: string | null;
   bodyBytes: number;
   authorized: boolean;
+  /** The `spaces` query parameter, or null (M4g: e2e 129b checks nothing asked for appDataFolder). */
+  spaces: string | null;
   status: number;
 }
 
@@ -49,6 +51,8 @@ interface DriveTestHooks {
   cancelNextSignIn(): void;
   authState(): string;
   windowsOpened(): number;
+  /** M4g Task 6: windows that asked for drive.appdata (tests/e2e/personal-sync.ts). */
+  scopeWindowsOpened(): number;
   simulatorDown(on: boolean): Promise<void>;
   nextPicker(outcome: 'grant' | 'cancel' | 'unavailable' | 'error' | 'silent'): void;
 }

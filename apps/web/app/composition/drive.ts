@@ -53,6 +53,8 @@ export interface DriveTestHooks {
   authState(): AuthState['status'];
   /** Sign-in windows opened so far: nothing but a press of a sign-in control may open one. */
   windowsOpened(): number;
+  /** M4g Task 6: windows that asked for one more scope (the personal sync's drive.appdata) so far. */
+  scopeWindowsOpened(): number;
   /** Takes the simulator down (every Drive connection drops) or brings it back. */
   simulatorDown(on: boolean): Promise<void>;
   /** What the next Google Picker does: grant (approve the file), cancel, or not load at all. */
@@ -96,7 +98,12 @@ export function testRelays(): string[] | null {
 }
 
 /** Puts the test hooks on `window.__driveTest`. */
-export function installDriveTestHooks(auth: FakeAuth, simulatorOrigin: string, picker: { next(outcome: PickerOutcome): void }): void {
+export function installDriveTestHooks(
+  auth: FakeAuth,
+  simulatorOrigin: string,
+  picker: { next(outcome: PickerOutcome): void },
+  scopes: { windowsOpened(): number } = { windowsOpened: () => 0 },
+): void {
   window.__driveTest = {
     grant: () => auth.grant(),
     expire: () => auth.expire(),
@@ -106,6 +113,7 @@ export function installDriveTestHooks(auth: FakeAuth, simulatorOrigin: string, p
     },
     authState: () => auth.getState().status,
     windowsOpened: () => auth.windowsOpened,
+    scopeWindowsOpened: () => scopes.windowsOpened(),
     async simulatorDown(on) {
       await fetch(`${simulatorOrigin}/__sim/down`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on }) });
     },

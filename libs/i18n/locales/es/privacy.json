@@ -32,6 +32,10 @@
     "title": "Qué se guarda en tu navegador",
     "body": "Tus proyectos y sus archivos, la lista de archivos de TeX Live que usó cada proyecto, el motor y los archivos de paquetes descargados, y tus ajustes, como el idioma de la interfaz. Si borras los datos de este sitio en tu navegador, se elimina todo. Exporta un zip para conservar una copia de un proyecto."
   },
+  "personal": {
+    "title": "Etiquetas y palabras personales en tu Google Drive",
+    "body": "Solo si activas «Guardar mis etiquetas y mis palabras en mi Google Drive», la aplicación guarda un pequeño archivo de ajustes en su propia carpeta oculta de tu Google Drive, que solo esta aplicación puede leer. El archivo contiene los nombres y colores de tus etiquetas, los identificadores de Google Drive de tus proyectos con sus etiquetas y si están archivados, en la papelera o abandonados, y tus palabras personales del corrector ortográfico. No contiene nombres de proyectos, ningún texto de ningún proyecto ni ninguna dirección de correo. Para quitarlo, desactiva el interruptor y después elimina los datos ocultos de la aplicación en la configuración de Google Drive (Administrar aplicaciones)."
+  },
   "licenses": {
     "meta": {
       "title": "Licencias: $t(common:appName)",

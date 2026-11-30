@@ -5,7 +5,9 @@
 // - fakeServices(): stories. A scripted compiler stands in for the engine, so each
 //   compile state can be shown in a few milliseconds without downloads. With
 //   `drive`, the story's FakeAuth and MemoryRemoteStore stand in for Google, and
-//   the Drive controls are shown.
+//   the Drive controls are shown. With `personal`, the story's personal sync ports (M4g
+//   Task 6: FakePersonalRemote and MemoryPersonalSyncStore), so each state of the switch
+//   "Keep my tags and my words in my Google Drive" can be shown; without, it stays off.
 // The end-to-end runs use production.ts itself, pointed at the Drive simulator
 // (see drive.ts), so that they test the real IndexedDB store and Drive adapter.
 import { createApp, type AuthPort, type Ports, type ReferenceSourcePort, type RemoteProjectStorePort } from '@core/application';
@@ -51,6 +53,7 @@ export interface StoryDrive {
 /**
  * With `references`, the story's reference source (a FakeReferenceSource it scripts); else a fresh one.
  * With `spelling`, the story's spell check ports; else an engine that finds every word right.
+ * With `personal`, the story's personal sync ports; else none (the sync is always off).
  */
 export function fakeServices(
   script: ScriptedCompilerOptions,
@@ -58,6 +61,7 @@ export function fakeServices(
   drive?: StoryDrive,
   references?: ReferenceSourcePort,
   spelling?: Pick<Ports, 'spellCheck' | 'personalWords' | 'spellLanguage'>,
+  personal?: Pick<Ports, 'personalRemote' | 'personalSyncStore'>,
 ): Services {
   const { compiler, monitor } = monitorCompiler(new ScriptedCompiler(script));
   const store = new MemoryStore();
@@ -73,6 +77,7 @@ export function fakeServices(
     newId,
     now,
     ...(spelling ?? { spellCheck: acceptingSpellCheck }),
+    ...personal,
   });
   return { app, monitor, assetsBaseUrl: 'http://assets.invalid/', drive: drive ? driveServices(store) : null, collab: null };
 }

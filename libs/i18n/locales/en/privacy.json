@@ -32,6 +32,10 @@
     "title": "What is stored in your browser",
     "body": "Your projects and their files, the list of TeX Live files each project used, the downloaded engine and package files, and your settings, such as the interface language. Clearing this site’s data in your browser deletes all of it. Export a zip to keep a copy of a project."
   },
+  "personal": {
+    "title": "Tags and personal words in your Google Drive",
+    "body": "Only if you turn on “Keep my tags and my words in my Google Drive”, the app keeps one small settings file in its own hidden folder in your Google Drive, which only this app can read. The file holds your tag names and colours, the Google Drive ids of your projects with their tags and whether they are archived, trashed or left, and your personal spell check words. It holds no project names, no text of any project and no email address. To remove it, turn the switch off, then remove the app’s hidden data in Google Drive’s settings (Manage apps)."
+  },
   "licenses": {
     "meta": {
       "title": "Licenses: $t(common:appName)",

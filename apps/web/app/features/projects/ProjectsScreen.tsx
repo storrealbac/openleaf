@@ -30,6 +30,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
+import { PersonalSyncSetting } from '../personal-sync/PersonalSyncSetting';
 import { prepareSignIn, signInFromClick } from '../drive/hooks';
 import { AppHeader } from '../settings/AppHeader';
 import { httpTemplateCatalog, type TemplateCatalog } from '../templates/catalog';
@@ -445,26 +446,30 @@ export function ProjectsScreen({ now = Date.now, templates }: ProjectsScreenProp
             <EmptyState onBlank={() => openNew('blank')} onTemplate={() => openNew('template')} onImport={() => fileInput.current?.click()} />
           ) : (
             <div className="grid min-w-0 gap-6 md:grid-cols-[13rem_minmax(0,1fr)]">
-              <SideList
-                filter={shownFilter}
-                counts={tally}
-                tags={organization.tags}
-                onFilter={(f) => {
-                  if (!sameFilter(f, shownFilter)) changeView({ filter: f });
-                }}
-                onNewTag={() => {
-                  returnTo.current = () => document.querySelector<HTMLElement>('[data-slot="side-list"] [data-new-tag]');
-                  setTagDialog({ kind: 'new', applyTo: [] });
-                }}
-                onEditTag={(g, focus) => {
-                  returnTo.current = () => document.querySelector<HTMLElement>(`[data-tag-options="${CSS.escape(g.id)}"]`);
-                  setTagDialog({ kind: 'edit', tag: g, focus });
-                }}
-                onDeleteTag={(g) => {
-                  returnTo.current = () => null;
-                  setDeletingTag(g);
-                }}
-              />
+              <div className="flex min-w-0 flex-col gap-5">
+                <SideList
+                  filter={shownFilter}
+                  counts={tally}
+                  tags={organization.tags}
+                  onFilter={(f) => {
+                    if (!sameFilter(f, shownFilter)) changeView({ filter: f });
+                  }}
+                  onNewTag={() => {
+                    returnTo.current = () => document.querySelector<HTMLElement>('[data-slot="side-list"] [data-new-tag]');
+                    setTagDialog({ kind: 'new', applyTo: [] });
+                  }}
+                  onEditTag={(g, focus) => {
+                    returnTo.current = () => document.querySelector<HTMLElement>(`[data-tag-options="${CSS.escape(g.id)}"]`);
+                    setTagDialog({ kind: 'edit', tag: g, focus });
+                  }}
+                  onDeleteTag={(g) => {
+                    returnTo.current = () => null;
+                    setDeletingTag(g);
+                  }}
+                />
+                {/* M4g Task 6: under the tags, the switch that keeps them (and the personal words) in the user's Drive. */}
+                <PersonalSyncSetting place="dashboard" />
+              </div>
               <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <h2 id={headingId} ref={listHeading} tabIndex={-1} className="min-w-0 max-w-full truncate text-base font-semibold outline-none" title={listName}>

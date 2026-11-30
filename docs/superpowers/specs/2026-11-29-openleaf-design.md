@@ -371,6 +371,7 @@ Your instructions: use multiple agents, Fable organizes, Opus implements, and su
 - Organizer: the main session on Fable 5.2. It writes each milestone's implementation plan, splits it into work packages that share no files, briefs the agents, reviews every result, integrates, and reports to you.
 - Implementers: Opus subagents (`model: "opus"`), one per work package, launched in parallel. Each works in its own git worktree, so parallel edits cannot collide.
 - Done means self-tested: an agent reports a package only after `pnpm selftest` passes, with the output attached and screenshots for UI work.
+- Changed on 2026-11-29, at your instruction: agents no longer run tests, because several agents running test suites at once overloaded your computer (14 GB of memory, load average 46). An agent writes its tests, traces them by hand, and runs only the type check and the linter. The organizer runs the suites, alone and one at a time, when no agent is working, and breaks rules on purpose to confirm that the new tests can fail. At most two agents work at once.
 - Review: the organizer reads each diff and reruns the self-test before merging. Larger packages also get a separate Opus reviewer that sees the code, not the implementer's summary.
 - Documents: this design and every per-milestone plan are committed directly on `main`, never in a feature branch.
 - Code: each milestone has one branch (`m0-spikes`, `m1-local-editor`, ...). Agent worktrees branch off it and the organizer merges them back. Nothing is pushed until you ask.

@@ -140,7 +140,10 @@ describe('createIndexedDbStore', () => {
     };
     let saved: Promise<void>;
     try {
-      saved = store.save(project('p', 2, { state: encoder.encode('at page hide'), blobs: new Map([[HASH_B, encoder.encode('b')], [HASH_C, encoder.encode('c')]]) }));
+      // M4i: the chat part goes with the same write; it needs no read either.
+      saved = store.save(
+        project('p', 2, { state: encoder.encode('at page hide'), blobs: new Map([[HASH_B, encoder.encode('b')], [HASH_C, encoder.encode('c')]]), chat: encoder.encode('chat at page hide') }),
+      );
       // Synchronously, before any task or microtask runs.
       expect(reads).toEqual([]);
       expect(commits).toHaveLength(1);
@@ -152,6 +155,7 @@ describe('createIndexedDbStore', () => {
     const loaded = await store.load('p');
     expect(loaded?.state).toEqual(encoder.encode('at page hide'));
     expect([...(loaded?.blobs.keys() ?? [])].sort()).toEqual([HASH_B, HASH_C]);
+    expect(loaded?.chat).toEqual(encoder.encode('chat at page hide'));
   });
 
   it('puts back a blob another store instance deleted, when this one still lists it', async () => {

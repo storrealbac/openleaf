@@ -1,4 +1,5 @@
-import { projectDocumentContract, type EditText } from '@core/application/testing';
+import { chatDocumentContract, projectDocumentContract, type EditText } from '@core/application/testing';
+import { YjsChatDocuments } from '../src/chat';
 import { YjsProjectDocument } from '../src/document';
 import { createYjsDocuments } from '../src/index';
 
@@ -13,3 +14,6 @@ const editText: EditText = (doc, path, from, removedLength, inserted) => {
 };
 
 projectDocumentContract(() => createYjsDocuments(), { editText });
+
+// M4i: the chat, a Y.Doc of its own.
+chatDocumentContract(() => new YjsChatDocuments());

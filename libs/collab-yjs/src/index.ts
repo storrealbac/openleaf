@@ -1,5 +1,6 @@
 import type * as Y from 'yjs';
-import type { ProjectDocument, ProjectDocumentPort } from '@core/application';
+import type { ChatDocumentFactory, ProjectDocument, ProjectDocumentPort } from '@core/application';
+import { YjsChatDocuments } from './chat';
 import { YjsDocuments, YjsProjectDocument } from './document';
 
 export { editorBinding, remoteCursorSource, reviewMarksSource } from './binding';
@@ -22,4 +23,9 @@ export function yDocOf(document: ProjectDocument): Y.Doc {
     throw new Error('yDocOf: this document was not created by @lib/collab-yjs createYjsDocuments()');
   }
   return document.ydoc;
+}
+
+/** ChatDocumentFactory on Yjs (M4i): each chat a Y.Doc of its own, beside the project's. */
+export function createYjsChats(): ChatDocumentFactory {
+  return new YjsChatDocuments();
 }

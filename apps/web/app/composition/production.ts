@@ -7,7 +7,7 @@
 import { createApp, type AuthPort, type CollabTransportPort, type CompilerPort, type RemoteProjectStorePort, type SharingPort } from '@core/application';
 import { FakeAuth, MemoryRemoteStore } from '@core/application/fakes';
 import { createZipArchive } from '@lib/archive-zip';
-import { createYjsDocuments } from '@lib/collab-yjs';
+import { createYjsChats, createYjsDocuments } from '@lib/collab-yjs';
 import { createBusytexCompiler } from '@lib/compiler-busytex';
 import { createWebCrypto } from '@lib/crypto-web';
 import { createDriveSharing, createDriveStore, createGoogleAuth } from '@lib/storage-gdrive';
@@ -110,6 +110,7 @@ export function productionServices(): Services {
     now: () => Date.now(),
     // The app's language: the i18n setup has put it on <html lang> before the app renders.
     ...spellingPorts(document.documentElement.lang),
+    chats: createYjsChats(),
   });
   restoreOnce(references);
   services = { app, monitor, assetsBaseUrl: ASSETS_BASE_URL, drive: enabled ? driveServices(store) : null, collab: collabServices(enabled, transport) };

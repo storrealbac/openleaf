@@ -12,6 +12,9 @@ machine in `apps/web/.env.local`. That file is ignored by git (`apps/web/.gitign
 |---|---|---|
 | `VITE_ASSETS_BASE_URL` | Where `manifest.json` and the TeX Live tree are served | `http://localhost:5190/` |
 | `VITE_GOOGLE_CLIENT_ID` | The OAuth client id (type "Web application") of the Google Cloud project, for saving projects to Google Drive | No Drive: every Drive control is hidden, Google's script is never loaded and no request goes to Google |
+| `VITE_RELAY_URLS` | The relays for live collaboration, `wss://` (or `ws://` on this machine) base URLs, comma separated, for example `wss://relay-a.example.com,wss://relay-b.example.com`. Each relay must list the site's origin in its `ALLOWED_ORIGINS` | No collaboration: the Share control, the people present and the live state are hidden, and no socket is ever opened. Collaboration also needs a client id |
+| `VITE_GOOGLE_API_KEY` | The browser API key of the Google Cloud project, for Google Picker only (approving a file that was shared with you) | Shared projects can still be shared and opened from Drive's "Open with"; the join page explains that path instead of offering the chooser |
+| `VITE_GOOGLE_APP_ID` | The Google Cloud project number, for Google Picker (`setAppId`, required with `drive.file`) | As for the API key: both are needed for the chooser |
 
 ```sh
 # apps/web/.env.local
@@ -23,8 +26,15 @@ stays out of the repository. The client must list the page's origin (for example
 `http://localhost:5200`) under "Authorized JavaScript origins". The app asks only for the
 `https://www.googleapis.com/auth/drive.file` scope.
 
-With a client id set, nothing contacts Google until the user presses "Sign in with Google": Google's
-sign-in script loads on that first press. The token stays in memory and is never stored.
+With a client id set, nothing contacts Google until the user points at or focuses a sign-in control:
+Google's sign-in script loads then, so the window can open inside the click. The token stays in memory
+and is never stored. Google Picker's script loads only when someone presses "Choose the file in Google
+Drive" on the join page.
+
+Live collaboration: a project is shared from its Share dialog; the link it copies is
+`<site>/join#<Drive file id>` (the id is in the fragment, so no server log sees it). Google Drive's
+"Open with" calls `<site>/open?state=…`: register that as the Open URL of the Drive UI integration.
+A socket opens only for a project whose sharing was turned on.
 
 ## Compositions (`app/composition/`)
 
@@ -36,4 +46,8 @@ sign-in script loads on that first press. The token stays in memory and is never
   then signs in with `FakeAuth` (no window) and talks to the Drive simulator
   (`libs/storage-gdrive/testing/server.mjs`) through the real Drive adapter, and puts test hooks on
   `window.__driveTest` (`grant`, `expire`, `revoke`, `cancelNextSignIn`, `authState`, `windowsOpened`,
-  `simulatorDown`). Only a loopback origin is accepted.
+  `simulatorDown`, `nextPicker`). Only a loopback origin is accepted. With the simulator on, two more
+  globals count: `window.__driveAccount` (`{ email, name, tokenPrefix }`, an `.test` address) picks the
+  context's fake account, and `window.__collabRelays` lists `ws://` loopback relays for its rooms
+  (`tests/e2e/collab.ts`). Sharing then uses the real Drive adapter with the Picker stand-in of
+  `@lib/storage-gdrive/testing/picker`. All of these work only in a build made with `VITE_E2E_HOOKS=1`.

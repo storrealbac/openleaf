@@ -35,7 +35,7 @@ export function selftestServices(): Services {
     newId,
     now: () => Date.now(),
   });
-  return { app, monitor, assetsBaseUrl: ASSETS_BASE_URL, drive: null };
+  return { app, monitor, assetsBaseUrl: ASSETS_BASE_URL, drive: null, collab: null };
 }
 
 /** A Google account and Drive for a story: usually FakeAuth and MemoryRemoteStore from @core/application/fakes. */
@@ -58,5 +58,5 @@ export function fakeServices(script: ScriptedCompilerOptions, now: () => number 
     newId,
     now,
   });
-  return { app, monitor, assetsBaseUrl: 'http://assets.invalid/', drive: drive ? driveServices(store) : null };
+  return { app, monitor, assetsBaseUrl: 'http://assets.invalid/', drive: drive ? driveServices(store) : null, collab: null };
 }

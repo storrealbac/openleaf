@@ -84,5 +84,30 @@
     "linkFailed": "{{name}} konnte nicht in Google Drive gespeichert werden.",
     "inDrive": "Gespeichert in Google Drive",
     "localOnly": "Nur in diesem Browser"
+  },
+  "join": {
+    "title": "Ein geteiltes Projekt öffnen",
+    "signedOut": {
+      "body": "Jemand hat über Google Drive ein Projekt mit dir geteilt. Melde dich mit dem Google-Konto an, mit dem es geteilt wurde, um es zu öffnen.",
+      "action": "Mit Google anmelden"
+    },
+    "opening": "Projekt wird geöffnet…",
+    "needsApproval": {
+      "body": "Dieses Projekt wurde mit dir geteilt. $t(common:appName) darf nur Drive-Dateien öffnen, die du dafür auswählst: Wähle diese eine Datei einmal im Fenster von Google aus, dann öffnet sie sich.",
+      "action": "Datei in Google Drive auswählen",
+      "cancelled": "Die Datei wurde nicht ausgewählt. Wähle sie aus, um das Projekt zu öffnen."
+    },
+    "chooserUnavailable": {
+      "body": "Die Dateiauswahl von Google lässt sich in diesem Browser nicht laden; ein Blocker oder eine Datenschutzeinstellung verhindert es vielleicht. Öffne das Projekt stattdessen aus Google Drive:",
+      "step1": "Suche die geteilte Datei in Google Drive unter „Für mich freigegeben“.",
+      "step2": "Klicke sie mit der rechten Maustaste an, wähle „Öffnen mit“ und dann $t(common:appName).",
+      "openDrive": "Google Drive öffnen"
+    },
+    "notFound": "Dieses Projekt lässt sich mit dem Google-Konto {{email}} nicht öffnen: Es existiert nicht mehr, oder es wurde nicht mit diesem Konto geteilt.",
+    "invalid": "Dieser Link ist unvollständig. Bitte die Person, die das Projekt geteilt hat, um den Link.",
+    "failed": "Das Projekt konnte nicht geöffnet werden. Prüfe die Verbindung und versuche es erneut.",
+    "opened": "Das Projekt ist geöffnet.",
+    "unavailable": "Google Drive ist in dieser Version nicht eingerichtet, daher lassen sich geteilte Projekte hier nicht öffnen.",
+    "back": "Zu deinen Projekten"
   }
 }

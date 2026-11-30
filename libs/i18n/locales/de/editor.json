@@ -110,6 +110,96 @@
     "saved": "In Google Drive gespeichert.",
     "saveFailed": "Das Projekt konnte nicht in Google Drive gespeichert werden."
   },
+  "readOnly": {
+    "badge": "Nur ansehen",
+    "detail": "Dieses Projekt wurde mit dir zum Ansehen geteilt. Du siehst jede Änderung sofort, kannst aber den Text nicht bearbeiten, keine Dateien hinzufügen, umbenennen oder löschen und die Einstellungen nicht ändern."
+  },
+  "share": {
+    "open": "Teilen",
+    "title": "„{{name}}“ teilen",
+    "description": "Personen, mit denen du dieses Projekt teilst, bearbeiten es live mit dir. Google Drive entscheidet, wer es öffnen darf, und Google schickt jeder Person eine E-Mail.",
+    "notInDrive": {
+      "body": "Nur ein in Google Drive gespeichertes Projekt kann geteilt werden, weil Drive entscheidet, wer es öffnen darf. Speichere dieses Projekt zuerst in deinem Google Drive.",
+      "action": "In Google Drive speichern"
+    },
+    "signedOut": {
+      "body": "Melde dich mit Google an, um zu sehen, mit wem dieses Projekt geteilt ist, und um Personen einzuladen.",
+      "action": "Mit Google anmelden"
+    },
+    "offline": "Dieser Browser ist offline. Zum Teilen wird Google Drive gebraucht: Versuche es erneut, sobald du wieder online bist.",
+    "loading": "Personen, mit denen das Projekt geteilt ist, werden geladen…",
+    "people": "Personen mit Zugriff",
+    "you": "(du)",
+    "noName": "Ohne Namen",
+    "roles": {
+      "owner": "Eigentümer",
+      "editor": "Darf bearbeiten",
+      "viewer": "Darf ansehen"
+    },
+    "roleOf": "Zugriff von {{name}}",
+    "remove": "{{name}} entfernen",
+    "removed": "{{name}} hat keinen Zugriff mehr.",
+    "invite": {
+      "label": "Per E-Mail einladen",
+      "placeholder": "name@example.com",
+      "role": "Zugriff der eingeladenen Person",
+      "submit": "Einladen",
+      "inviting": "Wird eingeladen…",
+      "done": "{{email}} wurde eingeladen. Google schickt eine E-Mail."
+    },
+    "viewerNote": "Du kannst dieses Projekt ansehen. Nur der Eigentümer und die Bearbeiter können ändern, mit wem es geteilt ist.",
+    "link": {
+      "label": "Link zu diesem Projekt",
+      "copy": "Link kopieren",
+      "copied": "Link kopiert.",
+      "hint": "Der Link öffnet das Projekt für die Personen, mit denen es geteilt ist. Alle anderen erfahren, dass sie keinen Zugriff haben."
+    },
+    "confirm": {
+      "title": "{{name}} entfernen?",
+      "body": "{{name}} kann dieses Projekt dann nicht mehr öffnen, und der Link funktioniert für diese Person nicht mehr. Die Live-Sitzung zieht in einen neuen Raum um, den sie nicht betreten kann. Eine Kopie, die schon in ihrem Browser liegt, bleibt dort.",
+      "action": "Entfernen"
+    },
+    "errors": {
+      "auth": "Die Google-Anmeldung ist abgelaufen. Melde dich erneut an und versuche es noch einmal.",
+      "network": "Google Drive ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
+      "notFound": "Die Datei des Projekts ist nicht mehr in Google Drive, oder du hast keinen Zugriff mehr darauf.",
+      "denied": "Dein Google-Konto darf nicht ändern, mit wem dieses Projekt geteilt ist.",
+      "quota": "Das Freigabelimit von Google Drive ist erreicht. Versuche es später erneut.",
+      "copy": "Der Link konnte nicht kopiert werden. Markiere ihn und kopiere ihn selbst.",
+      "invalidEmail": "Gib eine E-Mail-Adresse ein, etwa name@example.com.",
+      "other": "Das Teilen hat nicht geklappt. Versuche es gleich noch einmal."
+    }
+  },
+  "collab": {
+    "state": {
+      "connecting": "Verbindung wird hergestellt…",
+      "connectingDetail": "Die Live-Sitzung dieses Projekts wird betreten.",
+      "live_one": "Live, nur du",
+      "live_other": "Live, {{count, number}} Personen",
+      "liveDetail_one": "Live-Bearbeitung ist an. Gerade hat niemand sonst das Projekt geöffnet.",
+      "liveDetail_other": "Live mit {{count, number}} Personen: Alle sehen die Änderungen, während sie getippt werden.",
+      "noRelay": "Allein, neue Verbindung…",
+      "noRelayDetail": "Die Live-Sitzung ist nicht erreichbar. Du kannst weiterarbeiten: Deine Änderungen werden in diesem Browser und in Google Drive gespeichert und erreichen die anderen, sobald die Verbindung zurück ist.",
+      "roomFull": "Raum voll, allein",
+      "roomFullDetail": "Die Live-Sitzung dieses Projekts hat schon so viele Personen, wie sie aufnehmen kann. Du kannst allein weiterarbeiten; deine Änderungen erreichen die anderen über Google Drive.",
+      "accessLost": "Zugriff entzogen",
+      "accessLostDetail": "Dein Zugriff auf dieses Projekt wurde entzogen. Das Projekt bleibt in diesem Browser, aber deine Änderungen erreichen die anderen nicht mehr."
+    },
+    "bannerLabel": "Live-Sitzung",
+    "banner": {
+      "accessLost": "Dein Zugriff auf dieses Projekt wurde entzogen. Das Projekt bleibt in diesem Browser, wo du es behalten oder exportieren kannst, aber deine Änderungen erreichen die anderen nicht mehr."
+    },
+    "people": {
+      "label": "Hier mit dir: {{names}}",
+      "more": "+{{count, number}}",
+      "title": "Gerade hier",
+      "unnamed": "Jemand",
+      "inFile": "in {{path}}",
+      "noFile": "keine Datei offen",
+      "editor": "Bearbeiter",
+      "viewer": "Betrachter"
+    }
+  },
   "diff": {
     "toolbar": "Änderungen",
     "previous": "Vorherige Änderung",

@@ -18,6 +18,8 @@ export default [
     route('projects', 'routes/projects.tsx'),
     route('p/:id', 'routes/project.tsx'),
     route('selftest', 'routes/selftest.tsx'),
+    route('join', 'routes/join.tsx'),
+    route('open', 'routes/open-with.tsx'),
     route('*', 'routes/not-found.tsx'),
   ]),
 ] satisfies RouteConfig;

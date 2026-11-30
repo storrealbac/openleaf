@@ -31,7 +31,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
-import { signInFromClick } from '../drive/hooks';
+import { prepareSignIn, signInFromClick } from '../drive/hooks';
 import { AppHeader } from '../settings/AppHeader';
 import { DriveSection } from './DriveSection';
 
@@ -322,7 +322,7 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="min-w-40">
                       {drive && linked && !linked.has(p.id) ? (
-                        <DropdownMenuItem onClick={() => saveToDrive(p)} disabled={linking !== null}>
+                        <DropdownMenuItem onClick={() => saveToDrive(p)} {...prepareSignIn(app.auth)} disabled={linking !== null}>
                           <CloudUpload aria-hidden />
                           {t('drive.saveToDrive')}
                         </DropdownMenuItem>

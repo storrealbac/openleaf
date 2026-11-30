@@ -25,8 +25,9 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  buttonVariants,
 } from '@lib/ui';
-import { ArrowLeft, CloudUpload, Command, Download, Languages, MoreHorizontal, Package, Play, SunMoon } from 'lucide-react';
+import { ArrowLeft, CloudUpload, Command, Download, Eye, Languages, MoreHorizontal, Package, Play, Share2, SunMoon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePanelRef } from 'react-resizable-panels';
 import { useTranslation } from 'react-i18next';
@@ -35,15 +36,18 @@ import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
 import { useThemeStore, type ThemeChoice } from '../../state/theme';
 import { useWorkspaceStore } from '../../state/workspace';
+import { CollabBanner, CollabStatus } from '../collab/CollabStatus';
+import { ShareDialog } from '../collab/ShareDialog';
 import { CompileLog } from '../compile-log/CompileLog';
-import { signInFromClick, useSyncOnFocus, useSyncState } from '../drive/hooks';
+import { signInFromClick, useRole, useSyncOnFocus, useSyncState } from '../drive/hooks';
 import { FileTree, type TreeCommands } from '../file-tree/FileTree';
 import { CommandPalette } from './CommandPalette';
 import { CompileStatus } from './CompileStatus';
 import { EditorPane, EditorRegistry } from './EditorPane';
 import { useCompileState, useCompileStats, useFiles, useSettings } from './hooks';
 import { PdfPane, pdfOf } from './PdfPane';
-import { SaveIndicator } from './SaveIndicator';
+import { SaveIndicator, useSaveState } from './SaveIndicator';
+import { hasChangesNotInDrive } from './unsaved';
 import { SyncBanner } from './SyncBanner';
 
 const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
@@ -68,7 +72,7 @@ export function fileBaseName(name: string): string {
 /** `/p/:id`: file tree, editor and log, PDF. */
 export function Workspace({ session }: { session: ProjectSession }) {
   const t = useT('editor');
-  const { monitor, app, drive } = useServices();
+  const { monitor, app, drive, collab } = useServices();
   const navigate = useNavigate();
   const files = useFiles(session.document);
   const settings = useSettings(session.document);
@@ -79,7 +83,7 @@ export function Workspace({ session }: { session: ProjectSession }) {
   }, [settings.name, appName]);
   const state = useCompileState(session);
   const stats = useCompileStats(session, monitor);
-  const registry = useMemo(() => new EditorRegistry(session), [session]);
+  const registry = useMemo(() => new EditorRegistry(session, collab !== null), [session, collab]);
   const [autoCompile, setAutoCompileState] = useState(true);
   const openFiles = useWorkspaceStore((s) => s.openFiles);
   const active = useWorkspaceStore((s) => s.active);
@@ -209,6 +213,12 @@ export function Workspace({ session }: { session: ProjectSession }) {
   // Drive: check for other devices' changes when the tab comes back.
   useSyncOnFocus(session, drive !== null);
   const sync = useSyncState(session);
+  const save = useSaveState(session);
+  // A viewer (the Drive file was shared with this account to read) changes nothing.
+  const role = useRole(session);
+  const readOnly = role === 'viewer';
+  const [shareOpen, setShareOpen] = useState(false);
+  useWarnBeforeUnload(drive !== null && !readOnly && hasChangesNotInDrive(save, sync));
   const saveToDrive = useCallback(() => {
     // Straight from the click when a sign-in is needed: the window may open only inside the gesture.
     const signedIn = app.auth.token() !== null ? Promise.resolve(true) : signInFromClick(app.auth);
@@ -231,18 +241,22 @@ export function Workspace({ session }: { session: ProjectSession }) {
     <div className="flex h-svh flex-col overflow-hidden bg-background">
       <header aria-label={t('topBar.label')} className="flex h-11 shrink-0 items-center gap-1 border-b px-2">
         <Tooltip>
-          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" nativeButton={false} aria-label={t('backToProjects')} render={<Link to="/projects" />} />}>
+          {/* A link for everyone, assistive technology included: it goes to another page. */}
+          <TooltipTrigger render={<Link to="/projects" aria-label={t('backToProjects')} className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} />}>
             <ArrowLeft aria-hidden />
           </TooltipTrigger>
           <TooltipContent>{t('backToProjects')}</TooltipContent>
         </Tooltip>
-        <ProjectName session={session} name={settings.name} />
+        <ProjectName session={session} name={settings.name} readOnly={readOnly} />
+        {readOnly ? <ReadOnlyBadge /> : null}
         <SaveIndicator session={session} />
+        <CollabStatus session={session} onOpenFile={(path) => openFile(path, true)} />
         <div className="ms-auto flex min-w-0 items-center gap-1">
           <CompileStatus state={state} stats={stats} onClick={() => setLogOpen(true, 'diagnostics')} />
           <Select
             items={ENGINES.map((e) => ({ value: e, label: t(`common:engines.${e}`) }))}
             value={settings.engine}
+            disabled={readOnly}
             onValueChange={(value) => {
               if (value === 'pdflatex' || value === 'xelatex' || value === 'lualatex') session.document.setSettings({ engine: value });
             }}
@@ -261,6 +275,7 @@ export function Workspace({ session }: { session: ProjectSession }) {
           <Select
             items={texFiles.map((p) => ({ value: p, label: p }))}
             value={texFiles.includes(settings.mainFile) ? settings.mainFile : null}
+            disabled={readOnly}
             onValueChange={(value) => {
               if (typeof value === 'string') session.document.setSettings({ mainFile: value });
             }}
@@ -297,16 +312,33 @@ export function Workspace({ session }: { session: ProjectSession }) {
             </TooltipTrigger>
             <TooltipContent>{t('exportZip')}</TooltipContent>
           </Tooltip>
-          <MoreMenu onPalette={() => store().setPalette(true)} onSaveToDrive={drive && sync.status === 'local-only' ? saveToDrive : null} />
+          {collab ? (
+            <Tooltip>
+              <TooltipTrigger render={<Button variant="outline" size="sm" onClick={() => setShareOpen(true)} data-slot="share-open" />}>
+                <Share2 aria-hidden />
+                {/* Icon only below 1,536 px: the bar is full at 1,280 px with the live state and the people in it. */}
+                <span className="sr-only 2xl:not-sr-only">{t('share.open')}</span>
+              </TooltipTrigger>
+              <TooltipContent>{t('share.open')}</TooltipContent>
+            </Tooltip>
+          ) : null}
+          <MoreMenu
+            onPalette={() => store().setPalette(true)}
+            onSaveToDrive={drive && sync.status === 'local-only' ? saveToDrive : null}
+            onPrepareSignIn={() => app.auth.prepare()}
+          />
         </div>
       </header>
       <SyncBanner session={session} />
+      <CollabBanner session={session} />
+      {collab ? <ShareDialog session={session} name={settings.name} open={shareOpen} onOpenChange={setShareOpen} /> : null}
 
       <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
         <ResizablePanel id="files" defaultSize="17%" minSize="10%" maxSize="35%" collapsible collapsedSize="0%">
           <FileTree
             session={session}
             files={files}
+            readOnly={readOnly}
             mainFile={settings.mainFile}
             onOpen={openFile}
             onBeforeRename={(from, to) => registry.renamed(from, to)}
@@ -317,7 +349,7 @@ export function Workspace({ session }: { session: ProjectSession }) {
         <ResizablePanel id="source" defaultSize="41%" minSize="20%">
           <ResizablePanelGroup orientation="vertical">
             <ResizablePanel id="editor" minSize="20%">
-              <EditorPane session={session} registry={registry} files={files} diagnostics={lastDone?.diagnostics ?? []} />
+              <EditorPane session={session} registry={registry} files={files} diagnostics={lastDone?.diagnostics ?? []} readOnly={readOnly} />
             </ResizablePanel>
             <ResizableHandle aria-label={t('panes.resize')} />
             <ResizablePanel
@@ -357,6 +389,7 @@ export function Workspace({ session }: { session: ProjectSession }) {
         autoCompile={autoCompile}
         engine={settings.engine}
         hasPdf={pdf !== null}
+        readOnly={readOnly}
         actions={{
           recompile,
           setAutoCompile,
@@ -374,7 +407,47 @@ export function Workspace({ session }: { session: ProjectSession }) {
   );
 }
 
-function ProjectName({ session, name }: { session: ProjectSession; name: string }) {
+/**
+ * Asks before the tab closes while `on`: a linked project has changes that are not
+ * in Google Drive yet. Never for a project only on this device, never when all is saved.
+ */
+function useWarnBeforeUnload(on: boolean): void {
+  useEffect(() => {
+    if (!on) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      // Older browsers ask only when returnValue is set.
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [on]);
+}
+
+/** Said in words, not by greying alone: this account can only view the project. */
+function ReadOnlyBadge() {
+  const t = useT('editor');
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            data-slot="read-only"
+            tabIndex={0}
+            className="flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&>svg]:size-3.5"
+          />
+        }
+      >
+        <Eye aria-hidden />
+        {t('readOnly.badge')}
+        <span className="sr-only">{t('readOnly.detail')}</span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-72">{t('readOnly.detail')}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function ProjectName({ session, name, readOnly }: { session: ProjectSession; name: string; readOnly: boolean }) {
   const t = useT('editor');
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(name);
@@ -390,6 +463,13 @@ function ProjectName({ session, name }: { session: ProjectSession; name: string 
     setEditing(false);
     requestAnimationFrame(() => button.current?.focus());
   };
+  if (readOnly) {
+    return (
+      <h1 className="h-7 max-w-64 min-w-0 truncate px-2 text-sm leading-7 font-medium" title={name}>
+        {name}
+      </h1>
+    );
+  }
   if (editing) {
     return (
       <input
@@ -423,7 +503,7 @@ function ProjectName({ session, name }: { session: ProjectSession; name: string 
   );
 }
 
-function MoreMenu({ onPalette, onSaveToDrive }: { onPalette(): void; onSaveToDrive: (() => void) | null }) {
+function MoreMenu({ onPalette, onSaveToDrive, onPrepareSignIn }: { onPalette(): void; onSaveToDrive: (() => void) | null; onPrepareSignIn(): void }) {
   const t = useT('editor');
   const { i18n } = useTranslation();
   const choice = useThemeStore((s) => s.choice);
@@ -440,7 +520,7 @@ function MoreMenu({ onPalette, onSaveToDrive }: { onPalette(): void; onSaveToDri
           <kbd className="ms-auto text-xs text-muted-foreground">{PALETTE_SHORTCUT}</kbd>
         </DropdownMenuItem>
         {onSaveToDrive ? (
-          <DropdownMenuItem onClick={onSaveToDrive}>
+          <DropdownMenuItem onClick={onSaveToDrive} onPointerEnter={onPrepareSignIn} onFocus={onPrepareSignIn}>
             <CloudUpload aria-hidden />
             {t('drive.saveToDrive')}
           </DropdownMenuItem>

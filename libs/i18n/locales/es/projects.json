@@ -86,5 +86,30 @@
     "linkFailed": "No se pudo guardar {{name}} en Google Drive.",
     "inDrive": "En Google Drive",
     "localOnly": "Solo en este navegador"
+  },
+  "join": {
+    "title": "Abrir un proyecto compartido",
+    "signedOut": {
+      "body": "Alguien compartió contigo un proyecto a través de Google Drive. Inicia sesión con la cuenta de Google con la que se compartió para abrirlo.",
+      "action": "Iniciar sesión con Google"
+    },
+    "opening": "Abriendo el proyecto…",
+    "needsApproval": {
+      "body": "Este proyecto se compartió contigo. $t(common:appName) solo puede abrir los archivos de Drive que elijas para él: elige este archivo una vez en la ventana de Google y se abrirá.",
+      "action": "Elegir el archivo en Google Drive",
+      "cancelled": "No se eligió el archivo. Elígelo para abrir el proyecto."
+    },
+    "chooserUnavailable": {
+      "body": "El selector de archivos de Google no se puede cargar en este navegador: puede impedirlo un bloqueador o un ajuste de privacidad. Abre el proyecto desde Google Drive:",
+      "step1": "En Google Drive, busca el archivo compartido en «Compartido conmigo».",
+      "step2": "Haz clic con el botón derecho, elige «Abrir con» y después $t(common:appName).",
+      "openDrive": "Abrir Google Drive"
+    },
+    "notFound": "Este proyecto no se puede abrir con la cuenta de Google {{email}}: ya no existe, o no se compartió con esta cuenta.",
+    "invalid": "Este enlace está incompleto. Pide de nuevo el enlace a quien compartió el proyecto.",
+    "failed": "No se pudo abrir el proyecto. Comprueba la conexión y vuelve a intentarlo.",
+    "opened": "El proyecto está abierto.",
+    "unavailable": "Google Drive no está configurado en esta versión, así que aquí no se pueden abrir proyectos compartidos.",
+    "back": "Ir a tus proyectos"
   }
 }

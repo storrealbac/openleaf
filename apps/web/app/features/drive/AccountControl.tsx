@@ -13,7 +13,7 @@ import {
 import { CircleAlert, CircleUserRound, LoaderCircle, LogIn, LogOut } from 'lucide-react';
 import { toast } from 'sonner';
 import { useOptionalServices } from '../../composition/services';
-import { signInFromClick, useAuthState } from './hooks';
+import { prepareSignIn, signInFromClick, useAuthState } from './hooks';
 
 /** The Google account control of the header. Renders nothing when Drive is not configured. */
 export function AccountControl() {
@@ -33,7 +33,7 @@ export function AccountMenu({ auth }: { auth: AuthPort }) {
 
   if (state.status === 'signed-out') {
     return (
-      <Button variant="outline" size="sm" onClick={signIn} data-slot="account" data-status="signed-out" className="shrink-0">
+      <Button variant="outline" size="sm" onClick={signIn} {...prepareSignIn(auth)} data-slot="account" data-status="signed-out" className="shrink-0">
         <LogIn aria-hidden />
         {t('account.signIn')}
       </Button>
@@ -79,7 +79,7 @@ export function AccountMenu({ auth }: { auth: AuthPort }) {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         {expired ? (
-          <DropdownMenuItem onClick={signIn}>
+          <DropdownMenuItem onClick={signIn} {...prepareSignIn(auth)}>
             <LogIn aria-hidden />
             {t('account.signInAgain')}
           </DropdownMenuItem>

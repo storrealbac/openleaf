@@ -76,7 +76,7 @@ async function openWith(
  * A compiled project saved to a fake Google Drive, then brought to a Drive state:
  * synced; the token expired and an upload asked for one; the Drive file deleted.
  */
-async function openInDrive(state: 'synced' | 'needs-sign-in' | 'remote-gone'): Promise<{ services: Services; session: ProjectSession }> {
+async function openInDrive(state: 'synced' | 'needs-sign-in' | 'remote-gone' | 'viewer'): Promise<{ services: Services; session: ProjectSession }> {
   const pdf = await samplePdf();
   const drive = storyDrive();
   const services = fakeServices({ runs: [ok(pdf)] }, () => STORY_NOW, drive);
@@ -99,6 +99,11 @@ async function openInDrive(state: 'synced' | 'needs-sign-in' | 'remote-gone'): P
     drive.auth.expire();
     session.document.createText('chapters/habitat.tex', 'They are mostly nocturnal, and curious.\n');
     await session.flush();
+    await session.syncNow();
+  } else if (state === 'viewer') {
+    // The file is now shared with this account to read only: the next answer from Drive says so.
+    const file = drive.remote.files()[0];
+    if (file) drive.remote.setCanEdit(file.meta.remoteId, false);
     await session.syncNow();
   } else if (state === 'remote-gone') {
     const file = drive.remote.files()[0];
@@ -204,4 +209,13 @@ export const DriveNeedsSignIn: Story = {
 export const DriveFileGone: Story = {
   loaders: [() => openInDrive('remote-gone')],
   play: syncShows('error'),
+};
+
+/** Shared with this account as a viewer: the editor is read-only and says so; no file, engine or name can be changed. */
+export const Viewer: Story = {
+  loaders: [() => openInDrive('viewer')],
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[data-slot="read-only"]')).not.toBeNull(), { timeout: 5000 });
+    await pageDrawn(canvasElement);
+  },
 };

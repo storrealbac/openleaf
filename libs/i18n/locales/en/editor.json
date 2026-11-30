@@ -110,6 +110,96 @@
     "saved": "Saved to Google Drive.",
     "saveFailed": "The project could not be saved to Google Drive."
   },
+  "readOnly": {
+    "badge": "View only",
+    "detail": "This project was shared with you as a viewer. You see every change as it happens, but you cannot edit the text, add, rename or remove files, or change its settings."
+  },
+  "share": {
+    "open": "Share",
+    "title": "Share “{{name}}”",
+    "description": "People you share this project with edit it with you, live. Google Drive decides who may open it, and Google sends each person an email.",
+    "notInDrive": {
+      "body": "Only a project saved in Google Drive can be shared, because Drive decides who may open it. Save this project to your Google Drive first.",
+      "action": "Save to Google Drive"
+    },
+    "signedOut": {
+      "body": "Sign in with Google to see who this project is shared with and to invite people.",
+      "action": "Sign in with Google"
+    },
+    "offline": "This browser is offline. Sharing needs Google Drive: try again once you are back online.",
+    "loading": "Loading the people this project is shared with…",
+    "people": "People with access",
+    "you": "(you)",
+    "noName": "No name",
+    "roles": {
+      "owner": "Owner",
+      "editor": "Can edit",
+      "viewer": "Can view"
+    },
+    "roleOf": "Access of {{name}}",
+    "remove": "Remove {{name}}",
+    "removed": "{{name}} no longer has access.",
+    "invite": {
+      "label": "Invite by email",
+      "placeholder": "name@example.com",
+      "role": "Access of the invited person",
+      "submit": "Invite",
+      "inviting": "Inviting…",
+      "done": "{{email}} was invited. Google sends them an email."
+    },
+    "viewerNote": "You can view this project. Only its owner and its editors can change who it is shared with.",
+    "link": {
+      "label": "Link to this project",
+      "copy": "Copy link",
+      "copied": "Link copied.",
+      "hint": "The link opens the project for the people it is shared with. Anyone else is told they have no access."
+    },
+    "confirm": {
+      "title": "Remove {{name}}?",
+      "body": "{{name}} will no longer be able to open this project, and the link stops working for them. The live session moves to a new room they cannot join. A copy already in their browser stays there.",
+      "action": "Remove"
+    },
+    "errors": {
+      "auth": "The Google sign-in has ended. Sign in again, then try once more.",
+      "network": "Google Drive cannot be reached. Check the connection and try again.",
+      "notFound": "The project’s file is no longer in Google Drive, or you no longer have access to it.",
+      "denied": "Your Google account may not change who this project is shared with.",
+      "quota": "Google Drive’s sharing limit was reached. Try again later.",
+      "copy": "The link could not be copied. Select it and copy it yourself.",
+      "invalidEmail": "Enter an email address, such as name@example.com.",
+      "other": "Sharing did not work. Try again in a moment."
+    }
+  },
+  "collab": {
+    "state": {
+      "connecting": "Connecting…",
+      "connectingDetail": "Joining the live session of this project.",
+      "live_one": "Live, only you",
+      "live_other": "Live, {{count, number}} people",
+      "liveDetail_one": "Live editing is on. Nobody else has the project open right now.",
+      "liveDetail_other": "Live with {{count, number}} people: everyone sees the changes as they are typed.",
+      "noRelay": "Working alone, reconnecting…",
+      "noRelayDetail": "The live session cannot be reached. You can keep editing: your changes are saved in this browser and to Google Drive, and reach the others once the connection is back.",
+      "roomFull": "Room full, working alone",
+      "roomFullDetail": "The live session of this project already has as many people as it can take. You can keep editing alone; your changes reach the others through Google Drive.",
+      "accessLost": "Access removed",
+      "accessLostDetail": "Your access to this project was removed. The project stays in this browser, but your changes no longer reach the others."
+    },
+    "bannerLabel": "Live session",
+    "banner": {
+      "accessLost": "Your access to this project was removed. The project stays in this browser, where you can keep or export it, but your changes no longer reach the others."
+    },
+    "people": {
+      "label": "Here with you: {{names}}",
+      "more": "+{{count, number}}",
+      "title": "Here now",
+      "unnamed": "Someone",
+      "inFile": "in {{path}}",
+      "noFile": "no file open",
+      "editor": "Editor",
+      "viewer": "Viewer"
+    }
+  },
   "diff": {
     "toolbar": "Changes",
     "previous": "Previous change",

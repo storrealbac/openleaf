@@ -19,7 +19,8 @@
     "compile": "Test compile",
     "packageServer": "TeX Live file server",
     "relay": "Collaboration relay",
-    "google": "Google Drive"
+    "google": "Google Drive",
+    "collabCrypto": "Encryption for live editing"
   },
   "result": {
     "pending": "Waiting",
@@ -39,5 +40,9 @@
   },
   "copy": "Copy results",
   "copied": "Results copied",
-  "copyHint": "Paste the results into a bug report. They describe this browser and the checks, nothing from your projects."
+  "copyHint": "Paste the results into a bug report. They describe this browser and the checks, nothing from your projects.",
+  "notConfigured": {
+    "relay": "No relay is set up in this version: live editing is off.",
+    "google": "No Google client id is set up in this version: Google Drive is off."
+  }
 }

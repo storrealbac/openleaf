@@ -44,6 +44,7 @@ export function SyncBanner({ session }: { session: ProjectSession }) {
       sync={sync}
       busy={busy}
       onSignIn={signIn}
+      onPrepareSignIn={() => app.auth.prepare()}
       onSaveAsNew={() => void saveAsNew()}
       onKeepLocal={() => void keepLocal()}
       onRetry={() => void session.syncNow()}
@@ -55,12 +56,14 @@ export interface SyncBannerViewProps {
   sync: SyncState;
   busy?: boolean;
   onSignIn(): void;
+  /** Loads what signing in needs, ahead of the click (pointer over or focus on Sign in). */
+  onPrepareSignIn?(): void;
   onSaveAsNew(): void;
   onKeepLocal(): void;
   onRetry(): void;
 }
 
-export function SyncBannerView({ sync, busy = false, onSignIn, onSaveAsNew, onKeepLocal, onRetry }: SyncBannerViewProps) {
+export function SyncBannerView({ sync, busy = false, onSignIn, onPrepareSignIn, onSaveAsNew, onKeepLocal, onRetry }: SyncBannerViewProps) {
   const t = useT('editor');
   const kind =
     sync.status === 'needs-sign-in'
@@ -86,7 +89,7 @@ export function SyncBannerView({ sync, busy = false, onSignIn, onSaveAsNew, onKe
       <p className="min-w-0 flex-1 basis-64">{t(`drive.banner.${kind}`)}</p>
       <div className="flex flex-wrap items-center gap-2">
         {kind === 'needs-sign-in' ? (
-          <Button size="sm" onClick={onSignIn}>
+          <Button size="sm" onClick={onSignIn} onPointerEnter={onPrepareSignIn} onFocus={onPrepareSignIn}>
             {t('drive.signIn')}
           </Button>
         ) : kind === 'remote-gone' ? (

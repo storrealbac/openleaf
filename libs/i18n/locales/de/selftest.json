@@ -19,7 +19,8 @@
     "compile": "Testkompilierung",
     "packageServer": "TeX-Live-Dateiserver",
     "relay": "Relay für die Zusammenarbeit",
-    "google": "Google Drive"
+    "google": "Google Drive",
+    "collabCrypto": "Verschlüsselung für Live-Bearbeitung"
   },
   "result": {
     "pending": "Wartet",
@@ -39,5 +40,9 @@
   },
   "copy": "Ergebnisse kopieren",
   "copied": "Ergebnisse kopiert",
-  "copyHint": "Fügen Sie die Ergebnisse in einen Fehlerbericht ein. Sie beschreiben diesen Browser und die Tests, nichts aus Ihren Projekten."
+  "copyHint": "Fügen Sie die Ergebnisse in einen Fehlerbericht ein. Sie beschreiben diesen Browser und die Tests, nichts aus Ihren Projekten.",
+  "notConfigured": {
+    "relay": "In dieser Version ist kein Relay eingerichtet: Live-Bearbeitung ist aus.",
+    "google": "In dieser Version ist keine Google-Client-ID eingerichtet: Google Drive ist aus."
+  }
 }

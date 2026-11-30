@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { remoteDisplayName } from '../../composition/drive';
 import { useServices } from '../../composition/services';
-import { signInFromClick, useAuthState } from '../drive/hooks';
+import { prepareSignIn, signInFromClick, useAuthState } from '../drive/hooks';
 
 type Listing =
   | { status: 'loading' }
@@ -90,7 +90,7 @@ export function DriveSection({ now }: { now: () => number }) {
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed px-4 py-3 text-sm">
           <LogIn className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <p className="min-w-0 flex-1 basis-56">{shown.status === 'needs-sign-in' ? t('drive.signInAgainPrompt') : t('drive.signInPrompt')}</p>
-          <Button size="sm" variant="outline" onClick={signIn} disabled={shown.status === 'signing-in'}>
+          <Button size="sm" variant="outline" onClick={signIn} {...prepareSignIn(app.auth)} disabled={shown.status === 'signing-in'}>
             {shown.status === 'signing-in' ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
             {t('drive.signIn')}
           </Button>

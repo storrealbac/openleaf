@@ -27,7 +27,10 @@ function clone(p: StoredProject): StoredProject {
   };
 }
 
-/** ProjectStorePort in memory. Copies on the way in and out, like a real store. */
+/**
+ * ProjectStorePort in memory. Copies on the way in and out, like a real store,
+ * and like one derives `meta.remoteId` from `remote` on every save.
+ */
 export class MemoryStore implements ProjectStorePort {
   private readonly projects = new Map<string, StoredProject>();
 
@@ -41,7 +44,9 @@ export class MemoryStore implements ProjectStorePort {
   }
 
   async save(project: StoredProject): Promise<void> {
-    this.projects.set(project.meta.id, clone(project));
+    const copy = clone(project);
+    copy.meta.remoteId = project.remote?.remoteId ?? null;
+    this.projects.set(project.meta.id, copy);
   }
 
   async remove(id: string): Promise<void> {

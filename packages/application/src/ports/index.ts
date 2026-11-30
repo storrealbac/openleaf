@@ -6,7 +6,7 @@ export { CompilerNetworkError } from './compiler';
 export type { CompilerPort, ToolResult, ToolRun } from './compiler';
 export { CryptoUnavailableError, DecryptError } from './crypto';
 export type { CryptoPort } from './crypto';
-export { DifferentProjectError, MAX_AUTHOR_LENGTH, cutAuthor } from './project-document';
+export { DifferentProjectError, MAX_AUTHOR_LENGTH, MAX_LINK_TEXT_LENGTH, cutAuthor, readFileLink, sameFileLink } from './project-document';
 export type {
   CommentMessage,
   CommentThread,
@@ -15,6 +15,7 @@ export type {
   DocumentPresence,
   DocumentReview,
   EditBefore,
+  FileLink,
   FileTrackedChange,
   TextEdit,
   TextRange,

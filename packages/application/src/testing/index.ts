@@ -11,6 +11,7 @@ export { PROJECT_DOCUMENT_VERSION_CASES } from './contracts/project-document-ver
 export { PROJECT_DOCUMENT_LIVE_CASES } from './contracts/project-document-live';
 export { PROJECT_DOCUMENT_HISTORY_CASES } from './contracts/project-document-history';
 export { PROJECT_DOCUMENT_REVIEW_CASES, type EditText } from './contracts/project-document-review';
+export { PROJECT_DOCUMENT_LINK_CASES, sampleLink } from './contracts/project-document-links';
 export { ARCHIVE_GZIP_CASES, archiveContract, type ArchiveContractOptions } from './contracts/archive';
 export { cryptoContract, CRYPTO_COLLAB_CASES } from './contracts/crypto';
 export { authContract, type AuthHarness } from './contracts/auth';

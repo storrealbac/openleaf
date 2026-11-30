@@ -2,7 +2,10 @@ import * as Y from 'yjs';
 import {
   DifferentProjectError,
   cutAuthor,
+  readFileLink,
+  sameFileLink,
   type DocEntry,
+  type FileLink,
   type ProjectDocument,
   type ProjectDocumentPort,
   type ProjectSettings,
@@ -28,6 +31,17 @@ import { YjsReview } from './review/review';
  *                                       that is not UTF-8 (absent means UTF-8, as
  *                                       in every record written before encodings)
  *                       kind: 'binary' + hash: string, size: number
+ *                       link: { provider, libraryId, libraryName, collectionId,
+ *                               collectionName, format, version, refreshedAt,
+ *                               refreshedBy }, a text file's link (M4c): one plain
+ *                               value, so concurrent writes never mix fields (the
+ *                               later write wins whole; Y.Map's rule for writes
+ *                               neither copy had seen). In the record, so it
+ *                               follows a rename and goes with the record; absent
+ *                               in older records, which read as unlinked. Read
+ *                               back through readFileLink: written by another
+ *                               device. Not in versions (their entries are built
+ *                               from path, id, kind, encoding, hash and size)
  *   getMap('versions')  version id -> Y.Map record (M2)
  *     record            at: number, label: string | null (its own key, so a label
  *                       set on one copy and a version made on another both merge)
@@ -216,6 +230,49 @@ export class YjsProjectDocument implements ProjectDocument {
 
   readText(path: string): string {
     return this.textAt(path).text.toString();
+  }
+
+  fileLinks(): ReadonlyMap<string, FileLink> {
+    const out = new Map<string, FileLink>();
+    for (const path of this.byPath.keys()) {
+      const w = this.winner(path);
+      if (w?.record.kind !== 'text') continue;
+      const link = readFileLink(this.files.get(w.id)?.get('link'));
+      if (link) out.set(path, link);
+    }
+    return out;
+  }
+
+  /** One transaction: the text by its smallest replacement (editors bound to it keep their place), then the link. */
+  setFileLink(path: string, link: FileLink | null, text?: string): void {
+    const checked = link === null ? null : readFileLink(link);
+    if (link !== null && checked === null) throw new Error('not a file link');
+    const current = this.winner(path);
+    if (current?.record.kind === 'binary') throw new Error(`${path} is a binary file`);
+    if (!current && text === undefined) throw new Error(`no text file at ${path}`);
+    const record = current ? this.files.get(current.id) : undefined;
+    const before = record ? readFileLink(record.get('link')) : null;
+    const textChanged = text !== undefined && (current?.record.kind !== 'text' || current.record.encoding !== 'utf-8' || current.record.text.toString() !== text);
+    const linkChanged = !sameFileLink(before, checked);
+    if (!textChanged && !linkChanged) return;
+    this.transact(() => {
+      let target = record;
+      if (!current || current.record.kind !== 'text' || !target) {
+        target = new Y.Map<unknown>();
+        this.files.set(newId(), target);
+        const ytext = new Y.Text();
+        target.set('path', path);
+        target.set('kind', 'text');
+        target.set('text', ytext);
+        ytext.insert(0, text ?? '');
+      } else if (text !== undefined) {
+        this.dropAt(path, current.id);
+        if (current.record.encoding !== 'utf-8') setEncoding(target, 'utf-8');
+        replaceText(current.record.text, text);
+      }
+      if (checked) target.set('link', { ...checked });
+      else if (target.has('link')) target.delete('link');
+    });
   }
 
   createText(path: string, text: string, encoding: TextEncoding = 'utf-8'): void {

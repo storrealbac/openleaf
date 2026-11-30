@@ -181,3 +181,31 @@ describe('MemoryProjectDocument, tracked edits at random (seed 4242, 400 runs)',
     }
   });
 });
+
+describe('MemoryProjectDocument, file links (M4c)', () => {
+  const link = { provider: 'zotero', libraryId: 'user:1', libraryName: 'Ada', collectionId: null, collectionName: null, format: 'bibtex', version: '3', refreshedAt: 5, refreshedBy: 'Ada' } as const;
+
+  it('a state encoded before M4c (no links) reads as no links, and links work on it', () => {
+    const port = new MemoryProjectDocumentPort();
+    const doc = port.create(SETTINGS);
+    doc.createText('refs.bib', '@book{a,}');
+    const parsed = JSON.parse(new TextDecoder().decode(doc.encode())) as { links?: unknown };
+    delete parsed.links;
+    const old = port.decode(new TextEncoder().encode(JSON.stringify(parsed)));
+    expect(old.fileLinks().size).toBe(0);
+    old.setFileLink('refs.bib', link);
+    expect(old.fileLinks().get('refs.bib')).toEqual(link);
+  });
+
+  it('a link another device wrote that is not one reads as none, and malformed link lists are ignored', () => {
+    const port = new MemoryProjectDocumentPort();
+    const doc = port.create(SETTINGS);
+    doc.createText('refs.bib', '@book{a,}');
+    doc.setFileLink('refs.bib', link);
+    const parsed = JSON.parse(new TextDecoder().decode(doc.encode())) as { links: [string, { v: unknown }][] };
+    const first = parsed.links[0];
+    if (first) first[1].v = { ...link, provider: 'evil', libraryName: '<img>' };
+    expect(port.decode(new TextEncoder().encode(JSON.stringify(parsed))).fileLinks().size).toBe(0);
+    expect(port.decode(new TextEncoder().encode(JSON.stringify({ ...parsed, links: 'nonsense' }))).fileLinks().size).toBe(0);
+  });
+});

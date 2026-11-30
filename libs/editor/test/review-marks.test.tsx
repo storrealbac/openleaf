@@ -138,6 +138,12 @@ describe('review marks: drawing', () => {
     expect(deletions(view.dom).map((d) => d.textContent)).toEqual(['one', 'two', 'three']);
   });
 
+  it('shows a deletion of only spaces or a line break', async () => {
+    const { view } = await mount({ reviewMarks: source([{ ...DELETE, id: 'sp', text: ' ' }, { ...DELETE, id: 'nl', text: '\n' }]) });
+    await vi.waitFor(() => expect(deletions(view.dom)).toHaveLength(2));
+    expect(deletions(view.dom).map((d) => d.textContent)).toEqual(['␣', '↵']);
+  });
+
   it('cuts a long deletion, and draws line breaks in it on the same line', async () => {
     const long = `${'a'.repeat(30)}\n${'b'.repeat(100)}`;
     const { view } = await mount({ reviewMarks: source([{ ...DELETE, text: long }]) });

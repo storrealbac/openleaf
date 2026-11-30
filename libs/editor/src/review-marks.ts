@@ -133,7 +133,7 @@ export function cleanMarks(marks: readonly ReviewMark[], length: number): Mark[]
     const deletion = m.kind === 'delete';
     if (!deletion && m.from >= m.to) continue;
     const text = deletion ? cleanDeletedText(m.text) : '';
-    if (deletion && text.trim() === '') continue;
+    if (deletion && text === '') continue;
     out.push({
       kind: m.kind,
       id: cut(String(m.id), MAX_ID_LENGTH).text,
@@ -210,8 +210,8 @@ function label(m: Mark, texts: ReviewTexts): string {
   return texts.deletion(m.author);
 }
 
-/** A deletion's text on one line: each line break shown as ↵. */
-const oneLine = (text: string) => text.trim().replace(/\s*\n\s*/g, ' ↵ ');
+/** A deletion's text on one line: each line break shown as ↵, nothing but spaces as ␣. */
+const oneLine = (text: string) => text.replace(/[ ]*\n[ ]*/g, ' ↵ ').trim() || '␣';
 
 function cardTooltip(m: Mark, texts: ReviewTexts): Tooltip {
   return {

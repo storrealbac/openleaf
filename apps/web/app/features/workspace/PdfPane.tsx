@@ -1,10 +1,13 @@
-import type { CompileState } from '@core/application';
+import type { CompileChoices, CompileState, PdfBox } from '@core/application';
 import { usePdfViewerLabels, useT } from '@lib/i18n';
 import { PdfViewer } from './pdf-viewer.client';
 import { Button, Progress } from '@lib/ui';
-import type { ReactNode } from 'react';
-import { CloudDownload, FileWarning, History, RotateCw, WifiOff } from 'lucide-react';
+import { useMemo, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { CircleAlert, CloudDownload, FileWarning, History, ImageOff, OctagonPause, RotateCw, WifiOff } from 'lucide-react';
 import { useTheme } from '../../state/theme';
+import { DEFAULT_CHOICES } from '../compile-tools/CompileChoicesMenu';
+import { LocateNotice, type LocateNoticeState } from '../compile-tools/LocateNotice';
 
 /** The PDF shown for a compile state: the newest one, or the last good one. */
 export function pdfOf(state: CompileState): Uint8Array | null {
@@ -13,28 +16,77 @@ export function pdfOf(state: CompileState): Uint8Array | null {
 }
 
 /**
+ * What the PDF shown is: `fresh` written by the last compile, `errors` written
+ * by it with errors TeX went on past, `kept` an older one kept because the last
+ * compile made none, `none` no PDF; `pending` while a compile runs or before.
+ */
+export function pdfKind(state: CompileState, pdf: Uint8Array | null): 'none' | 'pending' | 'fresh' | 'errors' | 'kept' {
+  if (pdf === null) return 'none';
+  if (state.status !== 'done') return 'pending';
+  if (!state.pdfFresh) return 'kept';
+  return state.outcome === 'ok' ? 'fresh' : 'errors';
+}
+
+/**
  * The PDF preview, with what the PDF alone cannot say: the first engine
- * download, a stale PDF after an error, a missing main file, a network error.
+ * download, a kept PDF after a compile that made none (greyed, and said), a
+ * fresh PDF with errors (said, with how many, not greyed), a missing main file,
+ * a network error, the compile choices that are not the default (in words), and
+ * a quiet note when a jump found nothing. Source and PDF: `highlight` marks a
+ * located box; `onLocate` asks where a place comes from.
  */
 export function PdfPane({
   state,
   pdf,
   onRetry,
   onShowLog,
+  choices = DEFAULT_CHOICES,
+  onChoicesChange,
+  highlight = null,
+  onLocate,
+  locateReady = false,
+  notice = null,
+  testHighlightDurationMs,
 }: {
   state: CompileState;
   pdf: Uint8Array | null;
   onRetry(): void;
   onShowLog(): void;
+  choices?: CompileChoices;
+  onChoicesChange?(patch: Partial<CompileChoices>): void;
+  highlight?: { box: PdfBox; token: number } | null;
+  onLocate?(p: { page: number; x: number; y: number }): void;
+  /** The shown PDF's SyncTeX data is read (for the end-to-end tests: `data-locate`). */
+  locateReady?: boolean;
+  notice?: LocateNoticeState | null;
+  testHighlightDurationMs?: number;
 }) {
   const t = useT('compile');
-  const labels = usePdfViewerLabels();
+  const base = usePdfViewerLabels();
+  const { t: tPdf } = useTranslation('editor');
+  const labels = useMemo(
+    () => ({
+      ...base,
+      pages: tPdf('compileTools.pdf.pages'),
+      locate: tPdf('compileTools.pdf.locate'),
+      highlighted: (page: number) => tPdf('compileTools.pdf.highlighted', { page }),
+    }),
+    [base, tPdf],
+  );
   const theme = useTheme();
   const done = state.status === 'done' ? state : null;
-  const stale = done !== null && done.outcome !== 'ok' && pdf !== null;
+  const kind = pdfKind(state, pdf);
+  const stale = kind === 'kept' && done !== null && done.outcome !== 'ok';
+  const errors = done ? done.diagnostics.filter((d) => d.severity === 'error').length : 0;
 
   return (
-    <section aria-label={t('editor:panes.pdf')} className="relative flex h-full min-h-0 flex-col">
+    <section
+      aria-label={t('editor:panes.pdf')}
+      className="relative flex h-full min-h-0 flex-col"
+      data-slot="pdf-pane"
+      data-pdf={kind}
+      data-locate={locateReady ? 'ready' : 'none'}
+    >
       {done?.outcome === 'network-error' ? (
         <Banner tone="error" icon={<WifiOff aria-hidden />}>
           <span className="min-w-0 flex-1">{t('status.networkError')}</span>
@@ -44,9 +96,17 @@ export function PdfPane({
           </Button>
         </Banner>
       ) : null}
-      {done?.outcome === 'latex-error' && stale ? (
-        <Banner tone="warning" icon={<History aria-hidden />}>
+      {done?.outcome === 'latex-error' && kind === 'kept' ? (
+        <Banner tone="warning" kind="kept" icon={<History aria-hidden />}>
           <span className="min-w-0 flex-1">{t('status.stalePdf')}</span>
+          <Button size="sm" variant="ghost" onClick={onShowLog}>
+            {t('log.show')}
+          </Button>
+        </Banner>
+      ) : null}
+      {kind === 'errors' ? (
+        <Banner tone="warning" kind="errors" icon={<CircleAlert aria-hidden />}>
+          <span className="min-w-0 flex-1">{errors > 0 ? t('editor:compileTools.banner.errors', { count: errors }) : t('editor:compileTools.banner.errorsUnknown')}</span>
           <Button size="sm" variant="ghost" onClick={onShowLog}>
             {t('log.show')}
           </Button>
@@ -57,19 +117,67 @@ export function PdfPane({
           <span className="min-w-0 flex-1">{t('status.noMainFile')}</span>
         </Banner>
       ) : null}
+      <ChoicesNote choices={choices} onChange={onChoicesChange} />
       <div className={stale ? 'relative min-h-0 flex-1 [&_[data-slot=pdf-scroll]]:opacity-60 [&_[data-slot=pdf-scroll]]:saturate-50' : 'relative min-h-0 flex-1'} data-stale={stale || undefined}>
-        <PdfViewer pdf={pdf} theme={theme} labels={labels} />
+        <PdfViewer
+          pdf={pdf}
+          theme={theme}
+          labels={labels}
+          highlight={highlight}
+          {...(onLocate ? { onLocate } : {})}
+          {...(testHighlightDurationMs === undefined ? {} : { testHighlightDurationMs })}
+        />
         {state.status === 'loading-engine' && pdf === null ? <EngineDownload loaded={state.loadedBytes} total={state.totalBytes} /> : null}
+        <LocateNotice notice={notice?.where === 'pdf' ? notice : null} />
       </div>
     </section>
   );
 }
 
-function Banner({ tone, icon, children }: { tone: 'error' | 'warning'; icon: ReactNode; children: ReactNode }) {
+/** The compile choices that are not the default, in words, each with a way to turn it off. */
+function ChoicesNote({ choices, onChange }: { choices: CompileChoices; onChange: ((patch: Partial<CompileChoices>) => void) | undefined }) {
+  const t = useT('editor');
+  if (!choices.draft && !choices.stopOnFirstError) return null;
+  return (
+    <div data-slot="compile-choices-note" className="flex shrink-0 flex-col border-b bg-secondary text-sm text-secondary-foreground">
+      {choices.draft ? (
+        <ChoiceLine icon={<ImageOff aria-hidden />} text={t('compileTools.choices.noteDraft')} kind="draft">
+          {onChange ? (
+            <Button size="xs" variant="ghost" aria-label={t('compileTools.choices.turnOffDraft')} onClick={() => onChange({ draft: false })}>
+              {t('compileTools.choices.turnOff')}
+            </Button>
+          ) : null}
+        </ChoiceLine>
+      ) : null}
+      {choices.stopOnFirstError ? (
+        <ChoiceLine icon={<OctagonPause aria-hidden />} text={t('compileTools.choices.noteStop')} kind="stop">
+          {onChange ? (
+            <Button size="xs" variant="ghost" aria-label={t('compileTools.choices.turnOffStop')} onClick={() => onChange({ stopOnFirstError: false })}>
+              {t('compileTools.choices.turnOff')}
+            </Button>
+          ) : null}
+        </ChoiceLine>
+      ) : null}
+    </div>
+  );
+}
+
+function ChoiceLine({ icon, text, kind, children }: { icon: ReactNode; text: string; kind: string; children: ReactNode }) {
+  return (
+    <p data-choice={kind} className="flex items-center gap-2 px-3 py-1 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">
+      {icon}
+      <span className="min-w-0 flex-1 font-medium">{text}</span>
+      {children}
+    </p>
+  );
+}
+
+function Banner({ tone, kind, icon, children }: { tone: 'error' | 'warning'; kind?: string; icon: ReactNode; children: ReactNode }) {
   return (
     <div
       data-slot="pdf-banner"
       data-tone={tone}
+      data-kind={kind}
       className={
         tone === 'error'
           ? 'flex shrink-0 items-center gap-2 border-b border-destructive/30 bg-destructive/10 px-3 py-1.5 text-sm text-destructive [&>svg]:size-4 [&>svg]:shrink-0'

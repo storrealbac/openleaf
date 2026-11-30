@@ -1,10 +1,10 @@
 import type { Diagnostic, TextRange } from '@core/domain';
 import type { DocEntry, ProjectSession } from '@core/application';
 import { editorBinding, remoteCursorSource, reviewMarksSource } from '@lib/collab-yjs';
-import { LatexEditor, type EditorApi, type EditorDiagnostic, type RemoteCursorSource, type ReviewMarksSource } from '@lib/editor';
+import { LatexEditor, showInPdfKey, type EditorApi, type EditorDiagnostic, type RemoteCursorSource, type ReviewMarksSource } from '@lib/editor';
 import { useCodemirrorPhrases, useT } from '@lib/i18n';
-import { Button, cn } from '@lib/ui';
-import { FileQuestion, FileText, ImageIcon, X } from 'lucide-react';
+import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from '@lib/ui';
+import { ArrowRightToLine, FileQuestion, FileText, ImageIcon, X } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 
 type Extension = ReturnType<typeof editorBinding>;
@@ -15,6 +15,15 @@ import { LinkedFileBar } from '../references/LinkedFileBar';
 import { useFileLinks } from '../references/model';
 import type { ReviewSelection } from '../review/model';
 import { TrackingIndicator } from '../review/TrackingIndicator';
+import { LocateNotice, type LocateNoticeState } from '../compile-tools/LocateNotice';
+
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+/** The "show in PDF" shortcut as the keyboard shows it, and for aria-keyshortcuts. */
+export const SHOW_IN_PDF_SHORTCUT = {
+  label: isMac ? '⌘⌥↩' : 'Ctrl+Alt+Enter',
+  aria: isMac ? 'Meta+Alt+Enter' : 'Control+Alt+Enter',
+  key: showInPdfKey,
+};
 
 /** What the editors need for comments and track changes. */
 export interface EditorReview {
@@ -119,6 +128,9 @@ export function EditorPane({
   onSelectMark,
   onAddComment,
   now,
+  onShowInPdf,
+  notice = null,
+  testRevealDurationMs,
 }: {
   session: ProjectSession;
   registry: EditorRegistry;
@@ -136,6 +148,12 @@ export function EditorPane({
   onAddComment?(path: string, range: TextRange): void;
   /** The clock of the linked file bar's "refreshed … ago" (stories fix it). */
   now?: () => number;
+  /** "Show in PDF" from the file at `path` (its shortcut, or the control above the editor); for viewers and linked files too: it edits nothing. */
+  onShowInPdf?(path: string, place: { line: number; column: number }): void;
+  /** A quiet note on a jump that found nothing (shown when it is the editor's). */
+  notice?: LocateNoticeState | null;
+  /** Stories: how long a revealed line stays marked. */
+  testRevealDurationMs?: number;
 }) {
   const t = useT('editor');
   const openFiles = useWorkspaceStore((s) => s.openFiles);
@@ -205,6 +223,28 @@ export function EditorPane({
               {t(`encoding.${activeEntry.encoding}`)}
             </span>
           ) : null}
+          {onShowInPdf && activeEntry?.kind === 'text' && active ? (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    data-slot="show-in-pdf"
+                    aria-label={t('compileTools.showInPdf')}
+                    aria-keyshortcuts={SHOW_IN_PDF_SHORTCUT.aria}
+                    className={cn('mb-1.5 shrink-0 self-end', activeEntry.encoding === 'utf-8' && 'ms-auto')}
+                    // Keep the editor's focus and cursor: the jump goes from the cursor, and the focus stays in the source.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => registry.api(active)?.showInPdf()}
+                  />
+                }
+              >
+                <ArrowRightToLine aria-hidden />
+              </TooltipTrigger>
+              <TooltipContent>{t('compileTools.showInPdfHint', { shortcut: SHOW_IN_PDF_SHORTCUT.label })}</TooltipContent>
+            </Tooltip>
+          ) : null}
         </div>
       ) : null}
       {activeLink && active !== null ? <LinkedFileBar key={active} session={session} path={active} link={activeLink} readOnly={readOnly} now={now} /> : null}
@@ -220,6 +260,8 @@ export function EditorPane({
                 reviewMarks={entry.marks}
                 onSelectMark={onSelectMark}
                 onAddComment={onAddComment && !readOnly ? (range) => onAddComment(path, range) : undefined}
+                onShowInPdf={onShowInPdf ? (place) => onShowInPdf(path, place) : undefined}
+                testRevealDurationMs={testRevealDurationMs}
                 readOnly={readOnly || links.has(path)}
                 diagnostics={byFile.get(path) ?? NONE}
                 theme={theme}
@@ -237,6 +279,7 @@ export function EditorPane({
             {t('files:preview.noSelection')}
           </div>
         ) : null}
+        <LocateNotice notice={notice?.where === 'editor' ? notice : null} />
       </div>
     </section>
   );

@@ -437,6 +437,60 @@
       "other": "That did not work. Try again."
     }
   },
+  "compileTools": {
+    "showInPdf": "Show in PDF",
+    "showInPdfHint": "Show where the cursor’s line is in the PDF ({{shortcut}})",
+    "notice": {
+      "notReady": "The PDF is not ready to jump to yet. Wait for the compile to finish.",
+      "nothingInPdf": "Nothing in the PDF comes from this line.",
+      "nothingInSource": "This place in the PDF comes from no file of this project."
+    },
+    "pdf": {
+      "pages": "PDF pages",
+      "locate": "Show in the source",
+      "highlighted": "Marked on page {{page, number}}"
+    },
+    "banner": {
+      "errors_one": "Compiled with {{count, number}} error. Parts of the PDF may be missing or wrong.",
+      "errors_other": "Compiled with {{count, number}} errors. Parts of the PDF may be missing or wrong.",
+      "errorsUnknown": "Compiled with errors. Parts of the PDF may be missing or wrong."
+    },
+    "choices": {
+      "trigger": "Compile options",
+      "triggerChanged": "Compile options (changed)",
+      "thisDevice": "On this device, for this project",
+      "stopOnFirstError": "Stop at the first error",
+      "stopOnFirstErrorHint": "Otherwise TeX goes on past errors and shows the PDF it can make.",
+      "draft": "Draft mode",
+      "draftHint": "Leaves images out and keeps their space. Compiles faster.",
+      "noteDraft": "Draft: images are left out.",
+      "noteStop": "Stops at the first error.",
+      "turnOff": "Turn off",
+      "turnOffDraft": "Turn off draft mode",
+      "turnOffStop": "Turn off stopping at the first error"
+    },
+    "wordCount": {
+      "open": "Word count",
+      "title": "Word count",
+      "description": "Counted the way texcount counts: the text from \\begin{document} on, through \\input and \\include. The preamble, comments, math, commands and the bibliography are not counted.",
+      "totals": "Totals",
+      "words": "Words in the text",
+      "headers": "Words in headings",
+      "captions": "Words in captions and footnotes",
+      "inlineMath": "Inline formulas",
+      "displayMath": "Displayed formulas",
+      "perFile": "Words in the text, by file",
+      "file": "File",
+      "fileWords": "Words",
+      "missing_one": "{{count, number}} file named by \\input or \\include is not in the project:",
+      "missing_other": "{{count, number}} files named by \\input or \\include are not in the project:",
+      "noMainFile": "No main file: there is nothing to count."
+    },
+    "palette": {
+      "showInPdf": "Show the cursor’s line in the PDF",
+      "wordCount": "Count words"
+    }
+  },
   "references": {
     "key": {
       "what": "The app reads your Zotero library with a read-only API key that you create on zotero.org. It never writes to Zotero, and it sends the key only to Zotero.",

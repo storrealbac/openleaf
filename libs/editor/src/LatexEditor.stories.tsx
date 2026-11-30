@@ -239,3 +239,31 @@ export const ReviewWithEverything: Story = {
     await nextFrame();
   },
 };
+
+// ---------------------------------------------------------------------------------------
+// Compile tools: a line revealed from the PDF (EditorApi.reveal), held for the screenshot.
+
+/** A place in the PDF led here: the line is ringed and the cursor on it; the focus is not taken. */
+export const RevealedLine: Story = {
+  args: {
+    initialText: longDocument(),
+    testRevealDurationMs: Number.POSITIVE_INFINITY,
+    onReady: (api) => api.reveal(23, 10),
+  },
+  play: async () => {
+    await nextFrame();
+  },
+};
+
+/** The same in a viewer's editor, with "show in PDF" offered (it changes nothing). */
+export const RevealedLineReadOnly: Story = {
+  args: {
+    readOnly: true,
+    testRevealDurationMs: Number.POSITIVE_INFINITY,
+    onShowInPdf: () => undefined,
+    onReady: (api) => api.reveal(9),
+  },
+  play: async () => {
+    await nextFrame();
+  },
+};

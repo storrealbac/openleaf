@@ -451,6 +451,62 @@
       "other": "Cela n’a pas fonctionné. Réessayez."
     }
   },
+  "compileTools": {
+    "showInPdf": "Afficher dans le PDF",
+    "showInPdfHint": "Montrer où se trouve dans le PDF la ligne du curseur ({{shortcut}})",
+    "notice": {
+      "notReady": "Le PDF n’est pas encore prêt pour y aller. Attendez la fin de la compilation.",
+      "nothingInPdf": "Rien dans le PDF ne vient de cette ligne.",
+      "nothingInSource": "Cet endroit du PDF ne vient d’aucun fichier de ce projet."
+    },
+    "pdf": {
+      "pages": "Pages du PDF",
+      "locate": "Afficher dans le source",
+      "highlighted": "Marqué à la page {{page, number}}"
+    },
+    "banner": {
+      "errors_one": "Compilé avec {{count, number}} erreur. Des parties du PDF peuvent manquer ou être fausses.",
+      "errors_many": "Compilé avec {{count, number}} d’erreurs. Des parties du PDF peuvent manquer ou être fausses.",
+      "errors_other": "Compilé avec {{count, number}} erreurs. Des parties du PDF peuvent manquer ou être fausses.",
+      "errorsUnknown": "Compilé avec des erreurs. Des parties du PDF peuvent manquer ou être fausses."
+    },
+    "choices": {
+      "trigger": "Options de compilation",
+      "triggerChanged": "Options de compilation (modifiées)",
+      "thisDevice": "Sur cet appareil, pour ce projet",
+      "stopOnFirstError": "S’arrêter à la première erreur",
+      "stopOnFirstErrorHint": "Sinon, TeX continue après les erreurs et affiche le PDF qu’il peut produire.",
+      "draft": "Mode brouillon",
+      "draftHint": "Omet les images et garde leur place. Compile plus vite.",
+      "noteDraft": "Brouillon : les images sont omises.",
+      "noteStop": "S’arrête à la première erreur.",
+      "turnOff": "Désactiver",
+      "turnOffDraft": "Désactiver le mode brouillon",
+      "turnOffStop": "Désactiver l’arrêt à la première erreur"
+    },
+    "wordCount": {
+      "open": "Nombre de mots",
+      "title": "Nombre de mots",
+      "description": "Comptés comme les compte texcount : le texte à partir de \\begin{document}, en suivant \\input et \\include. Le préambule, les commentaires, les formules, les commandes et la bibliographie ne sont pas comptés.",
+      "totals": "Totaux",
+      "words": "Mots du texte",
+      "headers": "Mots des titres",
+      "captions": "Mots des légendes et des notes de bas de page",
+      "inlineMath": "Formules en ligne",
+      "displayMath": "Formules centrées",
+      "perFile": "Mots du texte, par fichier",
+      "file": "Fichier",
+      "fileWords": "Mots",
+      "missing_one": "{{count, number}} fichier nommé par \\input ou \\include n’est pas dans le projet :",
+      "missing_many": "{{count, number}} de fichiers nommés par \\input ou \\include ne sont pas dans le projet :",
+      "missing_other": "{{count, number}} fichiers nommés par \\input ou \\include ne sont pas dans le projet :",
+      "noMainFile": "Aucun fichier principal : il n’y a rien à compter."
+    },
+    "palette": {
+      "showInPdf": "Afficher dans le PDF la ligne du curseur",
+      "wordCount": "Compter les mots"
+    }
+  },
   "references": {
     "key": {
       "what": "L’application lit votre bibliothèque Zotero avec une clé d’API en lecture seule que vous créez sur zotero.org. Elle n’écrit jamais dans Zotero et n’envoie la clé qu’à Zotero.",

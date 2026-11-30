@@ -21,6 +21,7 @@ import {
 } from '@codemirror/view';
 import { latex } from 'codemirror-lang-latex';
 import { remoteCursorsExtension, type RemoteCursorSource } from './remote-cursors';
+import { revealExtension, showInPdfExtension } from './reveal';
 import { reviewExtension, type ReviewOptions } from './review-marks';
 import { editorThemeFor } from './theme';
 
@@ -32,6 +33,8 @@ export interface DynamicSettings {
   ariaLabel: string;
   phrases: Readonly<Record<string, string>>;
   review: ReviewOptions;
+  /** "Show in PDF" is offered (the callback reads the latest prop). */
+  showInPdf: ((place: { line: number; column: number }) => void) | null;
 }
 
 export const compartments = {
@@ -41,6 +44,7 @@ export const compartments = {
   ariaLabel: new Compartment(),
   phrases: new Compartment(),
   review: new Compartment(),
+  showInPdf: new Compartment(),
 };
 
 /**
@@ -151,6 +155,8 @@ export function editorExtensions(settings: DynamicSettings, binding: Extension |
     compartments.ariaLabel.of(ariaLabelExtension(settings.ariaLabel)),
     compartments.phrases.of(phrasesExtension(settings.phrases)),
     compartments.review.of(reviewExtension(settings.review)),
+    compartments.showInPdf.of(showInPdfExtension(settings.showInPdf)),
+    revealExtension,
     // A contenteditable element is already in the tab order; the explicit tabindex lets
     // tools that only count tabindex (axe's scrollable-region-focusable) see that the
     // scrolling area has keyboard access.

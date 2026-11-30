@@ -451,6 +451,62 @@
       "other": "No funcionó. Inténtalo de nuevo."
     }
   },
+  "compileTools": {
+    "showInPdf": "Mostrar en el PDF",
+    "showInPdfHint": "Mostrar dónde está en el PDF la línea del cursor ({{shortcut}})",
+    "notice": {
+      "notReady": "El PDF aún no está listo para saltar a él. Espera a que termine la compilación.",
+      "nothingInPdf": "Nada del PDF sale de esta línea.",
+      "nothingInSource": "Este lugar del PDF no sale de ningún archivo de este proyecto."
+    },
+    "pdf": {
+      "pages": "Páginas del PDF",
+      "locate": "Mostrar en el código",
+      "highlighted": "Marcado en la página {{page, number}}"
+    },
+    "banner": {
+      "errors_one": "Compilado con {{count, number}} error. Puede que falten partes del PDF o que estén mal.",
+      "errors_many": "Compilado con {{count, number}} de errores. Puede que falten partes del PDF o que estén mal.",
+      "errors_other": "Compilado con {{count, number}} errores. Puede que falten partes del PDF o que estén mal.",
+      "errorsUnknown": "Compilado con errores. Puede que falten partes del PDF o que estén mal."
+    },
+    "choices": {
+      "trigger": "Opciones de compilación",
+      "triggerChanged": "Opciones de compilación (cambiadas)",
+      "thisDevice": "En este dispositivo, para este proyecto",
+      "stopOnFirstError": "Detenerse en el primer error",
+      "stopOnFirstErrorHint": "Si no, TeX sigue tras los errores y muestra el PDF que puede generar.",
+      "draft": "Modo borrador",
+      "draftHint": "Omite las imágenes y conserva su espacio. Compila más rápido.",
+      "noteDraft": "Borrador: las imágenes se omiten.",
+      "noteStop": "Se detiene en el primer error.",
+      "turnOff": "Desactivar",
+      "turnOffDraft": "Desactivar el modo borrador",
+      "turnOffStop": "Desactivar la detención en el primer error"
+    },
+    "wordCount": {
+      "open": "Recuento de palabras",
+      "title": "Recuento de palabras",
+      "description": "Contadas como las cuenta texcount: el texto desde \\begin{document}, siguiendo \\input e \\include. No se cuentan el preámbulo, los comentarios, las fórmulas, los comandos ni la bibliografía.",
+      "totals": "Totales",
+      "words": "Palabras del texto",
+      "headers": "Palabras de los títulos",
+      "captions": "Palabras de los pies de figura y las notas al pie",
+      "inlineMath": "Fórmulas en línea",
+      "displayMath": "Fórmulas destacadas",
+      "perFile": "Palabras del texto, por archivo",
+      "file": "Archivo",
+      "fileWords": "Palabras",
+      "missing_one": "{{count, number}} archivo nombrado por \\input o \\include no está en el proyecto:",
+      "missing_many": "{{count, number}} de archivos nombrados por \\input o \\include no están en el proyecto:",
+      "missing_other": "{{count, number}} archivos nombrados por \\input o \\include no están en el proyecto:",
+      "noMainFile": "No hay archivo principal: no hay nada que contar."
+    },
+    "palette": {
+      "showInPdf": "Mostrar en el PDF la línea del cursor",
+      "wordCount": "Contar palabras"
+    }
+  },
   "references": {
     "key": {
       "what": "La aplicación lee tu biblioteca de Zotero con una clave de API de solo lectura que creas en zotero.org. Nunca escribe en Zotero y envía la clave solo a Zotero.",

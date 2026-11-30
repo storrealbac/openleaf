@@ -51,10 +51,11 @@ function StatusIcon({ state }: { state: CompileState }) {
 
 /**
  * The compile state in the top bar. Click it to open the log. Carries the state
- * in data attributes (`data-status`, `data-outcome`, `data-tree-fetches`) for
- * the end-to-end tests.
+ * in data attributes (`data-status`, `data-outcome`, `data-tree-fetches`,
+ * `data-pdf-fresh`, `data-ms`, and `data-compiles`, the compiles finished so far)
+ * for the end-to-end tests.
  */
-export function CompileStatus({ state, stats, onClick }: { state: CompileState; stats: CompileStats | null; onClick(): void }) {
+export function CompileStatus({ state, stats, compiles, onClick }: { state: CompileState; stats: CompileStats | null; compiles?: number; onClick(): void }) {
   const t = useT('compile');
   const { label, detail, tone } = useStatusLabel(state);
   const downloads =
@@ -72,6 +73,9 @@ export function CompileStatus({ state, stats, onClick }: { state: CompileState; 
       data-status={state.status}
       data-outcome={state.status === 'done' ? state.outcome : undefined}
       data-tree-fetches={state.status === 'done' && stats ? stats.treeFetches : undefined}
+      data-pdf-fresh={state.status === 'done' ? String(state.pdfFresh) : undefined}
+      data-ms={state.status === 'done' ? Math.round(state.ms) : undefined}
+      data-compiles={compiles}
       onClick={onClick}
       className={cn(
         'max-w-56 min-w-0 gap-1.5 px-2 font-normal',

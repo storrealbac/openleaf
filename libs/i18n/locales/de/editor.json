@@ -437,6 +437,60 @@
       "other": "Das hat nicht geklappt. Versuch es noch einmal."
     }
   },
+  "compileTools": {
+    "showInPdf": "Im PDF zeigen",
+    "showInPdfHint": "Zeigen, wo die Zeile des Cursors im PDF steht ({{shortcut}})",
+    "notice": {
+      "notReady": "Das PDF ist noch nicht bereit für den Sprung. Warten Sie, bis das Kompilieren fertig ist.",
+      "nothingInPdf": "Nichts im PDF stammt aus dieser Zeile.",
+      "nothingInSource": "Diese Stelle im PDF stammt aus keiner Datei dieses Projekts."
+    },
+    "pdf": {
+      "pages": "PDF-Seiten",
+      "locate": "Im Quelltext zeigen",
+      "highlighted": "Markiert auf Seite {{page, number}}"
+    },
+    "banner": {
+      "errors_one": "Mit {{count, number}} Fehler kompiliert. Teile des PDFs können fehlen oder falsch sein.",
+      "errors_other": "Mit {{count, number}} Fehlern kompiliert. Teile des PDFs können fehlen oder falsch sein.",
+      "errorsUnknown": "Mit Fehlern kompiliert. Teile des PDFs können fehlen oder falsch sein."
+    },
+    "choices": {
+      "trigger": "Kompilieroptionen",
+      "triggerChanged": "Kompilieroptionen (geändert)",
+      "thisDevice": "Auf diesem Gerät, für dieses Projekt",
+      "stopOnFirstError": "Beim ersten Fehler anhalten",
+      "stopOnFirstErrorHint": "Sonst macht TeX nach Fehlern weiter und zeigt das PDF, das es erstellen kann.",
+      "draft": "Entwurfsmodus",
+      "draftHint": "Lässt Bilder weg und hält ihren Platz frei. Kompiliert schneller.",
+      "noteDraft": "Entwurf: Bilder werden weggelassen.",
+      "noteStop": "Hält beim ersten Fehler an.",
+      "turnOff": "Ausschalten",
+      "turnOffDraft": "Entwurfsmodus ausschalten",
+      "turnOffStop": "Anhalten beim ersten Fehler ausschalten"
+    },
+    "wordCount": {
+      "open": "Wörter zählen",
+      "title": "Wortzahl",
+      "description": "So gezählt, wie texcount zählt: der Text ab \\begin{document}, über \\input und \\include. Präambel, Kommentare, Formeln, Befehle und Literaturverzeichnis werden nicht gezählt.",
+      "totals": "Summen",
+      "words": "Wörter im Text",
+      "headers": "Wörter in Überschriften",
+      "captions": "Wörter in Bildunterschriften und Fußnoten",
+      "inlineMath": "Formeln im Text",
+      "displayMath": "Abgesetzte Formeln",
+      "perFile": "Wörter im Text, nach Datei",
+      "file": "Datei",
+      "fileWords": "Wörter",
+      "missing_one": "{{count, number}} von \\input oder \\include genannte Datei ist nicht im Projekt:",
+      "missing_other": "{{count, number}} von \\input oder \\include genannte Dateien sind nicht im Projekt:",
+      "noMainFile": "Keine Hauptdatei: Es gibt nichts zu zählen."
+    },
+    "palette": {
+      "showInPdf": "Zeile des Cursors im PDF zeigen",
+      "wordCount": "Wörter zählen"
+    }
+  },
   "references": {
     "key": {
       "what": "Die App liest deine Zotero-Bibliothek mit einem schreibgeschützten API-Schlüssel, den du auf zotero.org erstellst. Sie schreibt nie in Zotero und sendet den Schlüssel nur an Zotero.",

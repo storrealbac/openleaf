@@ -1,4 +1,4 @@
-import type { ProjectSession } from '@core/application';
+import type { CompileChoices, PdfBox, ProjectSession, WordCount } from '@core/application';
 import type { Diagnostic, EngineKind } from '@core/domain';
 import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
 import {
@@ -28,7 +28,7 @@ import {
   buttonVariants,
 } from '@lib/ui';
 import type { TextRange } from '@core/domain';
-import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MessageSquare, MoreHorizontal, Package, Play, Share2, SunMoon } from 'lucide-react';
+import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MessageSquare, MoreHorizontal, Package, Play, Share2, SunMoon, WholeWord } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { usePanelRef } from 'react-resizable-panels';
 import { useTranslation } from 'react-i18next';
@@ -40,6 +40,10 @@ import { useWorkspaceStore } from '../../state/workspace';
 import { CollabBanner, CollabStatus } from '../collab/CollabStatus';
 import { ShareDialog } from '../collab/ShareDialog';
 import { CompileLog } from '../compile-log/CompileLog';
+import { CompileChoicesMenu } from '../compile-tools/CompileChoicesMenu';
+import { LocateModel } from '../compile-tools/locate';
+import { NOTICE_MS, useLocateNotice } from '../compile-tools/LocateNotice';
+import { WordCountDialog } from '../compile-tools/WordCountDialog';
 import { signInFromClick, useAuthState, useRole, useSyncOnFocus, useSyncState } from '../drive/hooks';
 import { FileTree, type TreeCommands } from '../file-tree/FileTree';
 import { HistoryView } from '../history/HistoryView';
@@ -50,7 +54,7 @@ import { ReviewPanel, useFollowDraft } from '../review/ReviewPanel';
 import { CommandPalette } from './CommandPalette';
 import { CompileStatus } from './CompileStatus';
 import { EditorPane, EditorRegistry } from './EditorPane';
-import { useCompileState, useCompileStats, useFiles, useSettings } from './hooks';
+import { useCompileState, useCompileStats, useFiles, useFinishedCompiles, useSettings } from './hooks';
 import { PdfPane, pdfOf } from './PdfPane';
 import { SaveIndicator, useSaveState } from './SaveIndicator';
 import { hasChangesNotInDrive } from './unsaved';
@@ -87,10 +91,14 @@ export interface WorkspaceProps {
   /** The clock and time zone of the history's days and times (stories fix them). */
   now?: () => number;
   timeZone?: string;
+  /** Stories: how long a located box (PDF) and a revealed line (editor) stay marked; Infinity holds them. */
+  testMarkDurationMs?: number;
+  /** Stories: how long a "nothing found" note stays; Infinity holds it. */
+  testNoticeMs?: number;
 }
 
 /** `/p/:id`: file tree, editor and log, PDF; or the history in place of the editor and PDF. */
-export function Workspace({ session, now, timeZone }: WorkspaceProps) {
+export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoticeMs }: WorkspaceProps) {
   const t = useT('editor');
   const { monitor, app, drive, collab } = useServices();
   const navigate = useNavigate();
@@ -103,6 +111,7 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
   }, [settings.name, appName]);
   const state = useCompileState(session);
   const stats = useCompileStats(session, monitor);
+  const compiles = useFinishedCompiles(session);
   // The clock of tracked edits (stories fix it): the first one given, so a new function on every render changes nothing.
   const [clock] = useState(() => now ?? Date.now);
   // Comments and track changes, per session: the selection shared by the panel and the editors, the comment being written, the snapshots.
@@ -159,6 +168,27 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
 
   const pdf = pdfOf(state);
 
+  // Compile tools (M4d). The choices: this device's, read again after each change (the session has no listener).
+  const [read, setRead] = useState(() => ({ session, choices: session.getCompileChoices() }));
+  const choices: CompileChoices = read.session === session ? read.choices : session.getCompileChoices();
+  const setChoices = useCallback(
+    (patch: Partial<CompileChoices>) => {
+      session.setCompileChoices(patch);
+      setRead({ session, choices: session.getCompileChoices() });
+    },
+    [session],
+  );
+  const [wordCount, setWordCount] = useState<WordCount | null>(null);
+  const openWordCount = useCallback(() => setWordCount(session.wordCount()), [session]);
+  // Jumps between the source and the PDF; see compile-tools/locate.ts for what they do after an edit.
+  const locator = useMemo(() => new LocateModel(session), [session]);
+  useEffect(() => locator.start(), [locator]);
+  const subscribeLocate = useCallback((onChange: () => void) => session.locate.onChange(onChange), [session]);
+  const locateReady = useSyncExternalStore(subscribeLocate, () => session.locate.available());
+  const [highlight, setHighlight] = useState<{ box: PdfBox; token: number } | null>(null);
+  const highlightToken = useRef(0);
+  const { notice, show: showNotice, clear: clearNotice } = useLocateNotice(testNoticeMs ?? NOTICE_MS);
+
   const setLogOpen = (open: boolean, tab?: 'diagnostics' | 'raw') => {
     store().setLog(open, tab);
     const panel = logPanel.current;
@@ -201,6 +231,44 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
     [openFile, registry],
   );
 
+  const showInPdf = useCallback(
+    (path: string, place: { line: number; column: number }) => {
+      const found = locator.toPdf(path, place.line, place.column);
+      if (found.kind !== 'found') {
+        showNotice('editor', found.kind === 'not-ready' ? 'not-ready' : 'nothing-in-pdf');
+        return;
+      }
+      clearNotice();
+      highlightToken.current += 1;
+      setHighlight({ box: found.box, token: highlightToken.current });
+    },
+    [locator, showNotice, clearNotice],
+  );
+
+  const showInSource = useCallback(
+    (p: { page: number; x: number; y: number }) => {
+      const found = locator.toSource(p.page, p.x, p.y);
+      if (found.kind !== 'found') {
+        showNotice('pdf', found.kind === 'not-ready' ? 'not-ready' : 'nothing-in-source');
+        return;
+      }
+      clearNotice();
+      openFile(found.path, false);
+      // The editor mounts on a later frame when the file was not open yet.
+      const reveal = (tries: number) => {
+        const api = registry.api(found.path);
+        if (api) api.reveal(found.line, found.column ?? undefined, { focus: true });
+        else if (tries > 0) requestAnimationFrame(() => reveal(tries - 1));
+      };
+      requestAnimationFrame(() => reveal(10));
+    },
+    [locator, showNotice, clearNotice, openFile, registry],
+  );
+  const showActiveInPdf = useCallback(() => {
+    const current = store().active;
+    if (current !== null) registry.api(current)?.showInPdf();
+  }, [registry, store]);
+
   const setAutoCompile = useCallback(
     (on: boolean) => {
       session.setAutoCompile(on);
@@ -231,7 +299,8 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
       const key = e.key.toLowerCase();
-      if (key === 's' || key === 'enter') {
+      // Mod+Alt+Enter is the editor's "show in PDF".
+      if (key === 's' || (key === 'enter' && !e.altKey)) {
         e.preventDefault();
         session.compileNow();
       } else if (key === 'k' || (key === 'p' && e.shiftKey)) {
@@ -347,7 +416,7 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
         <SaveIndicator session={session} />
         <CollabStatus session={session} onOpenFile={(path) => openFile(path, true)} />
         <div className="ms-auto flex min-w-0 items-center gap-1">
-          <CompileStatus state={state} stats={stats} onClick={() => setLogOpen(true, 'diagnostics')} />
+          <CompileStatus state={state} stats={stats} compiles={compiles} onClick={() => setLogOpen(true, 'diagnostics')} />
           <Select
             items={ENGINES.map((e) => ({ value: e, label: t(`common:engines.${e}`) }))}
             value={settings.engine}
@@ -395,6 +464,7 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
             {/* Icon only below 1,280 px, where the German labels would push the bar's end out of view. */}
             <span className="sr-only xl:not-sr-only">{t('recompile')}</span>
           </Button>
+          <CompileChoicesMenu choices={choices} onChange={setChoices} />
           <Tooltip>
             <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t('downloadPdf')} disabled={!pdf} onClick={downloadPdf} />}>
               <Download aria-hidden />
@@ -446,12 +516,14 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
             onPalette={() => store().setPalette(true)}
             onSaveToDrive={drive && sync.status === 'local-only' ? saveToDrive : null}
             onPrepareSignIn={() => app.auth.prepare()}
+            onWordCount={openWordCount}
           />
         </div>
       </header>
       <SyncBanner session={session} />
       <CollabBanner session={session} />
       {collab ? <ShareDialog session={session} name={settings.name} open={shareOpen} onOpenChange={setShareOpen} /> : null}
+      <WordCountDialog count={wordCount} onOpenChange={(open) => (open ? null : setWordCount(null))} />
       {readOnly ? null : <NewFromZoteroDialog session={session} files={files} open={zoteroOpen} onOpenChange={setZoteroOpen} onOpenFile={(path) => openFile(path, true)} />}
 
       {historyOpen ? (
@@ -489,6 +561,9 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
                   onSelectMark={onSelectMark}
                   onAddComment={onAddComment}
                   now={now}
+                  onShowInPdf={showInPdf}
+                  notice={notice}
+                  {...(testMarkDurationMs === undefined ? {} : { testRevealDurationMs: testMarkDurationMs })}
                 />
               </ResizablePanel>
               <ResizableHandle aria-label={t('panes.resize')} />
@@ -537,7 +612,19 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
           ) : null}
           <ResizableHandle aria-label={t('panes.resize')} />
           <ResizablePanel id="pdf" defaultSize="42%" minSize="20%">
-            <PdfPane state={state} pdf={pdf} onRetry={recompile} onShowLog={() => setLogOpen(true, 'diagnostics')} />
+            <PdfPane
+              state={state}
+              pdf={pdf}
+              onRetry={recompile}
+              onShowLog={() => setLogOpen(true, 'diagnostics')}
+              choices={choices}
+              onChoicesChange={setChoices}
+              highlight={highlight}
+              onLocate={showInSource}
+              locateReady={locateReady}
+              notice={notice}
+              {...(testMarkDurationMs === undefined ? {} : { testHighlightDurationMs: testMarkDurationMs })}
+            />
           </ResizablePanel>
         </ResizablePanelGroup>
       </div>
@@ -560,6 +647,12 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
           uploadFiles: () => treeCommands.current?.upload(),
           showLog: () => setLogOpen(true),
           toggleReview: () => (reviewOpen ? closeReview() : setReviewOpen({ focus: true })),
+          // The history hides the PDF: back to the PDF first, then the jump, once it is drawn again.
+          showInPdf: () => {
+            if (historyOpen) setHistoryOpen(false);
+            requestAnimationFrame(() => showActiveInPdf());
+          },
+          wordCount: openWordCount,
           setEngine: (engine) => session.document.setSettings({ engine }),
           openFile: (path) => openFile(path, true),
           back: () => void navigate('/projects'),
@@ -665,14 +758,24 @@ function ProjectName({ session, name, readOnly }: { session: ProjectSession; nam
   );
 }
 
-function MoreMenu({ onPalette, onSaveToDrive, onPrepareSignIn }: { onPalette(): void; onSaveToDrive: (() => void) | null; onPrepareSignIn(): void }) {
+function MoreMenu({
+  onPalette,
+  onSaveToDrive,
+  onPrepareSignIn,
+  onWordCount,
+}: {
+  onPalette(): void;
+  onSaveToDrive: (() => void) | null;
+  onPrepareSignIn(): void;
+  onWordCount(): void;
+}) {
   const t = useT('editor');
   const { i18n } = useTranslation();
   const choice = useThemeStore((s) => s.choice);
   const setChoice = useThemeStore((s) => s.setChoice);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t('common:actions.more')} title={t('common:actions.more')} />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" data-slot="more-menu" aria-label={t('common:actions.more')} title={t('common:actions.more')} />}>
         <MoreHorizontal aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
@@ -680,6 +783,10 @@ function MoreMenu({ onPalette, onSaveToDrive, onPrepareSignIn }: { onPalette(): 
           <Command aria-hidden />
           {t('palette.open')}
           <kbd className="ms-auto text-xs text-muted-foreground">{PALETTE_SHORTCUT}</kbd>
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onWordCount} data-action="word-count">
+          <WholeWord aria-hidden />
+          {t('compileTools.wordCount.open')}
         </DropdownMenuItem>
         {onSaveToDrive ? (
           <DropdownMenuItem onClick={onSaveToDrive} onPointerEnter={onPrepareSignIn} onFocus={onPrepareSignIn}>

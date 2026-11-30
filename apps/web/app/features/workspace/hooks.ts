@@ -70,3 +70,16 @@ export function useCompileStats(session: ProjectSession, monitor: CompilerMonito
   }, [session, monitor]);
   return stats;
 }
+
+/** How many compiles finished since the session opened here (for the end-to-end tests: `data-compiles`). */
+export function useFinishedCompiles(session: ProjectSession): number {
+  const [count, setCount] = useState(() => (session.getCompileState().status === 'done' ? 1 : 0));
+  useEffect(
+    () =>
+      session.onCompileState((s) => {
+        if (s.status === 'done') setCount((n) => n + 1);
+      }),
+    [session],
+  );
+  return count;
+}

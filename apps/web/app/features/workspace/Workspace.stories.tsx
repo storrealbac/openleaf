@@ -1,4 +1,4 @@
-import type { CompileState, ProjectSession } from '@core/application';
+import type { CompileState, PdfBox, ProjectLocate, ProjectSession } from '@core/application';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import type { ScriptedCompilerOptions, ScriptedRun } from '../../composition/fakes';
@@ -126,7 +126,8 @@ const meta = {
   decorators: [withApp({ path: '/p/story' })],
   render: (_args, context) => {
     const { session } = context.loaded as { session: ProjectSession };
-    return <Workspace session={session} now={() => STORY_NOW} timeZone="UTC" />;
+    // Located marks and "nothing found" notes are held, so a screenshot never catches one going.
+    return <Workspace session={session} now={() => STORY_NOW} timeZone="UTC" testMarkDurationMs={Number.POSITIVE_INFINITY} testNoticeMs={Number.POSITIVE_INFINITY} />;
   },
 } satisfies Meta;
 export default meta;
@@ -238,5 +239,134 @@ export const Viewer: Story = {
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[data-slot="read-only"]')).not.toBeNull(), { timeout: 5000 });
     await pageDrawn(canvasElement);
+  },
+};
+
+// ---------------------------------------------------------------------------------------
+// Compile tools (M4d). The scripted compiler writes no SyncTeX data, so the stories that
+// find a place give the session a stand-in locate (the rest of the session is the real one).
+
+/** A paragraph near the top of the sample's first page, in PDF points from the bottom left. */
+const BOX: PdfBox = { page: 1, x: 72, y: 560, width: 468, height: 64 };
+
+type Answers = { toPdf: PdfBox | null; toSource: { path: string; line: number; column: number | null } | null };
+
+function withLocate(session: ProjectSession, answers: Answers): ProjectSession {
+  const locate: ProjectLocate = { available: () => true, onChange: () => () => undefined, toPdf: () => answers.toPdf, toSource: () => answers.toSource };
+  return new Proxy(session, {
+    get(target, key) {
+      if (key === 'locate') return locate;
+      const value: unknown = Reflect.get(target, key, target);
+      return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+}
+
+async function located(answers: Answers): Promise<{ services: Services; session: ProjectSession }> {
+  const { services, session } = await openWith((pdf) => ({ runs: [ok(pdf)] }), done('ok'));
+  return { services, session: withLocate(session, answers) };
+}
+
+/** Puts the cursor in the visible editor's line holding `text` and presses "show in PDF" (Ctrl+Alt+Enter). */
+async function showInPdfFrom(canvasElement: HTMLElement, text: string) {
+  const doc = canvasElement.ownerDocument;
+  let line: HTMLElement | undefined;
+  await waitFor(() => {
+    line = [...doc.querySelectorAll<HTMLElement>('[data-editor-path]:not([hidden]) .cm-line')].find((l) => l.textContent?.includes(text));
+    expect(line).toBeDefined();
+  });
+  if (!line) return;
+  await userEvent.click(line);
+  await userEvent.keyboard('{Control>}{Alt>}{Enter}{/Alt}{/Control}');
+}
+
+/** TeX went on past an error and wrote a new PDF: it is shown, not greyed, and says it has errors. */
+export const PdfWithErrors: Story = {
+  loaders: [
+    () =>
+      openWith(
+        (pdf) => ({ runs: [ok(pdf), ok(pdf), { kind: 'latex-error', line: 9, message: 'Undefined control sequence.', pdf }] }),
+        done('ok'),
+        (session) => session.document.createText('main.tex', MAIN.replace('Quokkas live', '\\foo Quokkas live')),
+      ),
+  ],
+  play: async ({ canvasElement }) => {
+    const doc = canvasElement.ownerDocument;
+    await waitFor(() => expect(doc.querySelector('[data-slot="pdf-banner"][data-kind="errors"]')).not.toBeNull(), { timeout: 5000 });
+    await expect(doc.querySelector('[data-stale]')).toBeNull();
+    await pageDrawn(canvasElement);
+  },
+};
+
+/** Draft mode on (this device): said above the PDF, and the compile options control shows it is changed. */
+export const DraftMode: Story = {
+  loaders: [() => openWith((pdf) => ({ runs: [ok(pdf)] }), done('ok'), (session) => session.setCompileChoices({ draft: true }))],
+  play: async ({ canvasElement }) => {
+    const doc = canvasElement.ownerDocument;
+    await waitFor(() => expect(doc.querySelector('[data-slot="compile-choices-note"] [data-choice="draft"]')).not.toBeNull(), { timeout: 5000 });
+    await expect(doc.querySelector('[data-slot="compile-choices"]')).toHaveAttribute('data-draft', 'true');
+    await pageDrawn(canvasElement);
+  },
+};
+
+/** "Show in PDF" from a line of main.tex: the PDF shows the box ringed; the focus stays in the editor. */
+export const ShownInPdf: Story = {
+  loaders: [() => located({ toPdf: BOX, toSource: null })],
+  play: async ({ canvasElement }) => {
+    await pageDrawn(canvasElement);
+    await showInPdfFrom(canvasElement, 'Quokkas live');
+    const doc = canvasElement.ownerDocument;
+    await waitFor(() => expect(doc.querySelector('[data-slot="pdf-highlight"]')).not.toBeNull());
+    await expect(doc.activeElement?.closest('[data-editor-path]')).not.toBeNull();
+  },
+};
+
+/** A double click in the PDF on text from chapters/habitat.tex: that file opens with the line ringed and the cursor on it. */
+export const ShownInSource: Story = {
+  loaders: [() => located({ toPdf: null, toSource: { path: 'chapters/habitat.tex', line: 1, column: 5 } })],
+  play: async ({ canvasElement }) => {
+    await pageDrawn(canvasElement);
+    const doc = canvasElement.ownerDocument;
+    const page = doc.querySelector<HTMLElement>('[data-slot="pdf-page"][data-page="1"]');
+    if (!page) throw new Error('no page');
+    await userEvent.dblClick(page);
+    await waitFor(() => expect(doc.querySelector('[data-editor-path="chapters/habitat.tex"]:not([hidden]) .cm-revealedLine')).not.toBeNull(), { timeout: 5000 });
+  },
+};
+
+/** "Show in PDF" on a line that set nothing (the preamble): a quiet note at the foot of the editor. */
+export const NothingInPdfForThisLine: Story = {
+  loaders: [() => located({ toPdf: null, toSource: null })],
+  play: async ({ canvasElement }) => {
+    await pageDrawn(canvasElement);
+    await showInPdfFrom(canvasElement, 'usepackage');
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[data-slot="locate-notice"][data-kind="nothing-in-pdf"]')).not.toBeNull());
+  },
+};
+
+/** A jump before any location data exists (here the engine wrote none): the note says to wait for the compile. */
+export const JumpBeforeDataIsRead: Story = {
+  loaders: [() => openWith((pdf) => ({ runs: [ok(pdf)] }), done('ok'))],
+  play: async ({ canvasElement }) => {
+    await pageDrawn(canvasElement);
+    await showInPdfFrom(canvasElement, 'Quokkas live');
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[data-slot="locate-notice"][data-kind="not-ready"]')).not.toBeNull());
+  },
+};
+
+/** The word count, opened from the More menu. */
+export const WordCountOpen: Story = {
+  loaders: [() => openWith((pdf) => ({ runs: [ok(pdf)] }), done('ok'))],
+  play: async ({ canvasElement }) => {
+    await pageDrawn(canvasElement);
+    const doc = canvasElement.ownerDocument;
+    const more = doc.querySelector<HTMLElement>('[data-slot="more-menu"]');
+    if (!more) throw new Error('no More menu');
+    await userEvent.click(more);
+    await waitFor(() => expect(doc.querySelector('[data-action="word-count"]')).not.toBeNull());
+    const item = doc.querySelector<HTMLElement>('[data-action="word-count"]');
+    if (item) await userEvent.click(item);
+    await waitFor(() => expect(doc.querySelector('[data-slot="word-count"]')).not.toBeNull());
+    await expect(await within(doc.body).findByRole('dialog')).toBeVisible();
   },
 };

@@ -148,7 +148,8 @@ describe('spellWords: commands', () => {
   });
 
   it('\\texttt holds code: skipped (decision)', () => {
-    expect(words('call \\texttt{fooo_bar} now')).toEqual(['call', 'now']);
+    // A plain word, so that only this rule can skip it (a word with an underscore is skipped anyway).
+    expect(words('call \\texttt{printff} now and \\texttt{fooo_bar} too')).toEqual(['call', 'now', 'and', 'too']);
   });
 
   it('an unknown command: its options are skipped, its braces are checked as text (as texcount and Overleaf do)', () => {

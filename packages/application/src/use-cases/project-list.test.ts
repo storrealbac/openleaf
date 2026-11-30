@@ -79,7 +79,7 @@ async function projectFile(name: string, files: Record<string, string>): Promise
   const doc = ports.documents.create({ name, mainFile: 'main.tex', engine: 'pdflatex' });
   for (const [path, text] of Object.entries(files)) doc.createText(path, text);
   try {
-    return await encodeProjectFile(ports, { state: doc.encode(), blobs: new Map(), access: null }, 1);
+    return await encodeProjectFile(ports, { state: doc.encode(), blobs: new Map(), access: null, chat: null }, 1);
   } finally {
     doc.destroy();
   }
@@ -363,6 +363,7 @@ describe('Review Focus 2: make a copy', () => {
     const fox = doc.readText('main.tex').indexOf('fox');
     record(fox, 0, 'red ');                             // a pending insertion of "red "
     s.setCompileChoices({ draft: true, stopOnFirstError: true });
+    s.chat.post('A chat message XYZZY that no copy or export holds.');
     await s.linkToRemote();
     s.createVersion('second');
     await s.close();
@@ -404,6 +405,9 @@ describe('Review Focus 2: make a copy', () => {
     expect(copy.remote).toBeNull();
     expect(copy.access).toBeNull();
     expect(copy.compile).toEqual({ stopOnFirstError: false, draft: false });
+    // M4i: the original has a chat (stored and in its Drive file); the copy has none.
+    expect(before?.chat).toBeTruthy();
+    expect(copy.chat ?? null).toBeNull();
     const doc = d.ports.documents.decode(copy.state);
     try {
       expect(doc.getSettings()).toEqual({ name: 'Copy of Original', mainFile: 'main.tex', engine: 'xelatex', spellLanguage: 'de' });
@@ -429,6 +433,13 @@ describe('Review Focus 2: make a copy', () => {
     const zipOf = async (k: string) => (await d.app.projects.exportZip(k)).bytes;
     const entries = async (k: string) => new Map((await d.ports.archive.unzip(await zipOf(k))).map((e) => [e.path, e.bytes]));
     expect(await entries(`local:${copyId}`)).toEqual(await entries(key));
+    // Neither export holds the chat.
+    for (const k of [key, `local:${copyId}`]) {
+      for (const [path, bytes] of await entries(k)) {
+        expect(path.startsWith('.project/')).toBe(false);
+        expect(new TextDecoder().decode(bytes)).not.toContain('XYZZY');
+      }
+    }
   });
 
   it('a project in Drive only is downloaded, not stored; a viewer may copy', async () => {

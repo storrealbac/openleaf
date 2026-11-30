@@ -110,6 +110,18 @@ describe('exportZip', () => {
     expect(byPath(again)).toEqual(byPath(original));
   });
 
+  it('holds no chat (M4i): the export is the project files only', async () => {
+    const { app, archive } = setup();
+    const { id } = await app.importZip('Chatty', await archive.zip([{ path: 'main.tex', bytes: utf8(MAIN) }]));
+    const session = await app.openProject(id);
+    session.chat.post('a chat message XYZZY');
+    expect(session.chat.messages()).toHaveLength(1);
+    const entries = await archive.unzip(await session.exportZip());
+    expect(entries.map((e) => e.path)).toEqual(['main.tex']);
+    for (const e of entries) expect(text(e.bytes)).not.toContain('XYZZY');
+    await session.close();
+  });
+
   it('adds a latexmkrc when the engine is not pdfLaTeX and the project has none', async () => {
     const { app, archive } = setup();
     const main = '\\documentclass{article}\n\\usepackage{fontspec}\n\\begin{document}x\\end{document}\n';

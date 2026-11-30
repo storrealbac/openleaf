@@ -5,6 +5,7 @@ import type { StoredProject } from '../ports/project-store';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../ports/remote-store';
 import { referencedBlobs, storedProject } from './import-export';
 import { decodeProjectFile, encodeProjectFile, projectFileName } from './project-file';
+import { ChatPart, chatFactoryOf, chatFingerprint, mergeChatBytes } from './chat';
 
 /** The plan's timing constants. */
 export const UPLOAD_DEBOUNCE_MS = 5_000;
@@ -55,8 +56,13 @@ export function contentFingerprint(doc: ProjectDocument): string {
  * the access list (so a change to the list alone counts as unsynced). With no
  * access list it equals contentFingerprint, so links stored before M3b stay valid.
  */
-export function syncFingerprint(doc: ProjectDocument, access: ProjectAccess | null): string {
+export function syncFingerprint(doc: ProjectDocument, access: ProjectAccess | null, chat: string | null = null): string {
   const content = contentFingerprint(doc);
+  if (chat !== null) {
+    // M4i: the chat's own fingerprint (ChatPart.fingerprint, chatFingerprint), only when it shows something, so
+    // links stored before M4i stay valid. A chat-only change is a change to save; the content fingerprint does not move.
+    return fingerprint(encoder.encode(JSON.stringify([content, access ? mergeAccess(access, access) : null, chat])));
+  }
   if (!access) return content;
   // mergeAccess of a list with itself gives its canonical form (sorted lists).
   return fingerprint(encoder.encode(JSON.stringify([content, mergeAccess(access, access)])));
@@ -85,6 +91,8 @@ export interface SyncHost {
   uploaded?(revision: string, fingerprint: string): void;
   /** The remote file was merged into the document (versions and labels may have come with it). */
   merged?(): void;
+  /** M4i: the project's chat, written with every upload as `.project/chat.bin` and merged at every download. */
+  readonly chat?: ChatPart;
 }
 
 export interface RemoteSyncOptions {
@@ -200,7 +208,7 @@ export class RemoteSync {
     this.canEdit = options.canEdit ?? this.link?.canEdit ?? null;
     this.timers = options.timers ?? true;
     // Changes made after the last sync on this device (for example closed before the upload ran).
-    this.mustUpload = this.link !== null && syncFingerprint(host.document, this.access) !== this.link.syncedFingerprint;
+    this.mustUpload = this.link !== null && this.fingerprint() !== this.link.syncedFingerprint;
     this.state = !this.link ? { status: 'local-only' } : this.mustUpload ? { status: 'pending' } : { status: 'synced', at: this.link.syncedAt };
   }
 
@@ -224,6 +232,11 @@ export class RemoteSync {
 
   getAccess(): ProjectAccess | null {
     return this.access;
+  }
+
+  /** What this side holds, as syncFingerprint counts it: content, access list and chat. */
+  fingerprint(): string {
+    return syncFingerprint(this.host.document, this.access, this.host.chat?.fingerprint() ?? null);
   }
 
   /** Whether this account may change the remote file: null while no remote answer told. */
@@ -285,7 +298,7 @@ export class RemoteSync {
    */
   recordSaved(revision: string, fp: string): boolean {
     if (!this.canSync() || this.linking || !this.link) return false;
-    if (fp !== syncFingerprint(this.host.document, this.access)) return false;
+    if (fp !== this.fingerprint()) return false;
     const link = this.link;
     this.uploadedSeq = this.changeSeq;
     this.mustUpload = false;
@@ -462,10 +475,11 @@ export class RemoteSync {
     const state = doc.encode();
     const blobs = referencedBlobs(doc, this.host.blobs);
     const access = this.access;
-    const fp = syncFingerprint(doc, access);
+    const chat = this.host.chat?.bytes() ?? null;
+    const fp = this.fingerprint();
     this.mustUpload = false;
     try {
-      const bytes = await encodeProjectFile(this.ports, { state, blobs, access }, this.ports.now());
+      const bytes = await encodeProjectFile(this.ports, { state, blobs, access, chat }, this.ports.now());
       this.live(gen);
       const link = this.current();
       const result = await this.ports.remote.update(link.remoteId, bytes, link.revision);
@@ -499,7 +513,7 @@ export class RemoteSync {
     const theirs = this.ports.documents.decode(content.state);
     let remoteFp: string;
     try {
-      remoteFp = syncFingerprint(theirs, content.access);
+      remoteFp = syncFingerprint(theirs, content.access, chatFingerprint(chatFactoryOf(this.ports), content.chat));
     } finally {
       theirs.destroy();
     }
@@ -509,6 +523,8 @@ export class RemoteSync {
     this.merging = true;
     try {
       this.host.document.merge(content.state);
+      // M4i: the two chats merged (a part this version cannot read is kept as it is).
+      this.host.chat?.mergeSaved(content.chat);
     } finally {
       this.merging = false;
     }
@@ -520,7 +536,7 @@ export class RemoteSync {
       this.access = merged;
       this.host.accessChanged?.(merged);
     }
-    if (syncFingerprint(this.host.document, this.access) === remoteFp) {
+    if (this.fingerprint() === remoteFp) {
       // The remote now holds everything this side has.
       this.uploadedSeq = this.changeSeq;
       this.mustUpload = false;
@@ -588,10 +604,12 @@ export class RemoteSync {
     const blobs = referencedBlobs(doc, this.host.blobs);
     // A new file starts unshared: an access list belongs to the file it was made for.
     const hadAccess = this.access !== null;
-    const fp = syncFingerprint(doc, null);
+    // The chat goes with it: a project used alone keeps its chat in its file too.
+    const chat = this.host.chat?.bytes() ?? null;
+    const fp = syncFingerprint(doc, null, this.host.chat?.fingerprint() ?? null);
     const name = doc.getSettings().name;
     try {
-      const bytes = await encodeProjectFile(this.ports, { state, blobs, access: null }, this.ports.now());
+      const bytes = await encodeProjectFile(this.ports, { state, blobs, access: null, chat }, this.ports.now());
       this.live(gen);
       const meta = await this.ports.remote.create(projectFileName(name), bytes);
       this.live(gen);
@@ -750,6 +768,8 @@ export interface FinalSync {
   link: RemoteLink;
   access: ProjectAccess | null;
   canEdit: boolean | null;
+  /** M4i: the chat part as the session last held it (absent: none). */
+  chat?: Uint8Array | null;
 }
 
 /**
@@ -763,10 +783,12 @@ export async function runFinalSync(ports: Ports, last: FinalSync): Promise<void>
   const doc = ports.documents.decode(last.state);
   const blobs = new Map(last.blobs);
   let access = last.access;
+  const chat = new ChatPart(chatFactoryOf(ports), last.chat);
   const sync = new RemoteSync(
     ports,
     {
       document: doc,
+      chat,
       blobs,
       addBlobs: (more) => {
         for (const [hash, bytes] of more) if (!blobs.has(hash)) blobs.set(hash, bytes.slice());
@@ -774,7 +796,7 @@ export async function runFinalSync(ports: Ports, last: FinalSync): Promise<void>
       accessChanged: (a) => {
         access = a;
       },
-      storeLink: (link) => storeMerged(ports, last.id, doc, blobs, link, access),
+      storeLink: (link) => storeMerged(ports, last.id, doc, blobs, link, access, chat),
     },
     last.link,
     { access: last.access, canEdit: last.canEdit, timers: false },
@@ -786,6 +808,7 @@ export async function runFinalSync(ports: Ports, last: FinalSync): Promise<void>
   } finally {
     sync.close();
     doc.destroy();
+    chat.destroy();
   }
 }
 
@@ -797,6 +820,7 @@ async function storeMerged(
   blobs: ReadonlyMap<string, Uint8Array>,
   link: RemoteLink | null,
   access: ProjectAccess | null,
+  chat: ChatPart,
 ): Promise<void> {
   try {
     const stored = await ports.store.load(id);
@@ -807,7 +831,9 @@ async function storeMerged(
       const allBlobs = new Map([...stored.blobs, ...blobs]);
       const storedAccess = stored.access && access ? mergeAccess(stored.access, access) : (stored.access ?? access);
       // The compile choices are this device's: kept as stored.
-      await ports.store.save(storedProject(ports, id, merged, allBlobs, stored.aux, stored.prefetch, link, storedAccess, stored.compile));
+      // The chat as stored, with what this run holds merged in.
+      const storedChat = mergeChatBytes(chatFactoryOf(ports), stored.chat, chat.bytes());
+      await ports.store.save(storedProject(ports, id, merged, allBlobs, stored.aux, stored.prefetch, link, storedAccess, stored.compile, storedChat));
     } finally {
       merged.destroy();
     }
@@ -865,12 +891,12 @@ async function openRemote(ports: Ports, remoteId: string): Promise<string> {
       remoteId: meta.remoteId,
       revision: meta.revision,
       syncedAt: ports.now(),
-      syncedFingerprint: syncFingerprint(doc, content.access),
+      syncedFingerprint: syncFingerprint(doc, content.access, chatFingerprint(chatFactoryOf(ports), content.chat)),
       // Known before any session exists: a viewer's session is a viewer's from its first moment.
       canEdit: meta.canEdit,
       owner: ownerOf(meta),
     };
-    await ports.store.save(storedProject(ports, id, doc, content.blobs, new Map(), [], link, content.access));
+    await ports.store.save(storedProject(ports, id, doc, content.blobs, new Map(), [], link, content.access, undefined, content.chat));
     return id;
   } finally {
     doc.destroy();

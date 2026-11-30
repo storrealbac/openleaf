@@ -90,12 +90,14 @@ export function storedProject(
   remote: StoredProject['remote'] = null,
   access: StoredProject['access'] = null,
   compile: StoredProject['compile'] = { stopOnFirstError: false, draft: false },
+  chat: Uint8Array | null = null,
 ): StoredProject {
   const state = doc.encode();
   const kept = referencedBlobs(doc, blobs);
   let sizeBytes = state.length;
   for (const b of kept.values()) sizeBytes += b.length;
   for (const b of aux.values()) sizeBytes += b.length;
+  if (chat) sizeBytes += chat.length;
   return {
     meta: { id, name: doc.getSettings().name, updatedAt: ports.now(), sizeBytes, remoteId: remote?.remoteId ?? null },
     state,
@@ -105,5 +107,7 @@ export function storedProject(
     remote: remote ? { ...remote } : null,
     access: access ? { ...access, editors: access.editors.map((e) => ({ ...e })), removed: access.removed.map((r) => ({ ...r })) } : null,
     compile: { stopOnFirstError: compile.stopOnFirstError, draft: compile.draft },
+    // M4i: the chat part (counted in sizeBytes: the device holds it).
+    chat: chat ? chat.slice() : null,
   };
 }

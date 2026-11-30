@@ -399,3 +399,75 @@ export function projectStoreContract(
     });
   });
 }
+
+const CHAT_KEEPS = 'chat: the chat part is saved and loaded back byte for byte, a later save replaces it, and null clears it';
+const CHAT_ABSENT = 'chat: a project saved with no chat field loads with chat null, and the rest of it unchanged';
+const MARK_KEEPS = 'read mark: a mark is kept per project and given back; none gives null; a later mark replaces it';
+const MARK_APART = 'read mark: a mark is not part of the project: a save neither needs nor changes it';
+
+/** The names of the M4i cases (registered by projectStoreChatContract). */
+export const PROJECT_STORE_CHAT_CASES: readonly string[] = [CHAT_KEEPS, CHAT_ABSENT, MARK_KEEPS, MARK_APART];
+
+/**
+ * The M4i cases of the ProjectStorePort contract: the `chat` part of a stored
+ * project and this device's read marks. Registered on their own, so an adapter
+ * opts in once it has them; every adapter must then pass them.
+ */
+export function projectStoreChatContract(factory: () => ProjectStorePort | Promise<ProjectStorePort>, options?: ContractOptions): void {
+  describe('ProjectStorePort contract: chat (M4i)', () => {
+    const test = registrar(it, options, PROJECT_STORE_CHAT_CASES);
+    const marks = (store: ProjectStorePort) => {
+      const read = store.readMark?.bind(store);
+      const set = store.setReadMark?.bind(store);
+      if (!read || !set) throw new Error('this store keeps no read marks');
+      return { read, set };
+    };
+
+    test(CHAT_KEEPS, async () => {
+      const store = await factory();
+      const chat = pseudoRandomBytes(2_000, 9);
+      await store.save(project('p1', 1, { chat }));
+      await store.save(project('p2', 2));
+      expect((await store.load('p1'))?.chat).toEqual(chat);
+      expect((await store.load('p2'))?.chat ?? null).toBeNull();
+      const next = utf8('a newer chat');
+      await store.save(project('p1', 3, { chat: next }));
+      expect((await store.load('p1'))?.chat).toEqual(next);
+      await store.save(project('p1', 4, { chat: null }));
+      expect((await store.load('p1'))?.chat).toBeNull();
+    });
+
+    test(CHAT_ABSENT, async () => {
+      const store = await factory();
+      const old: Partial<StoredProject> = project('p1', 1);
+      delete old.chat;
+      await store.save(old as StoredProject);
+      const loaded = await store.load('p1');
+      expect(loaded?.chat).toBeNull();
+      expectSameProject(loaded, old as StoredProject);
+    });
+
+    test(MARK_KEEPS, async () => {
+      const store = await factory();
+      const { read, set } = marks(store);
+      expect(await read('p1')).toBeNull();
+      await set('p1', { id: 'm-7', at: 1_700_000_000_123 });
+      await set('p2', { id: 'm-1', at: 5 });
+      expect(await read('p1')).toEqual({ id: 'm-7', at: 1_700_000_000_123 });
+      await set('p1', { id: 'm-9', at: 1_700_000_000_999 });
+      expect(await read('p1')).toEqual({ id: 'm-9', at: 1_700_000_000_999 });
+      expect(await read('p2')).toEqual({ id: 'm-1', at: 5 });
+    });
+
+    test(MARK_APART, async () => {
+      const store = await factory();
+      const { read, set } = marks(store);
+      // A mark for a project the store does not hold yet (opened from Drive, not saved yet) is kept.
+      await set('p1', { id: 'm-3', at: 3 });
+      await store.save(project('p1', 1, { chat: utf8('chat') }));
+      expect(await read('p1')).toEqual({ id: 'm-3', at: 3 });
+      expect(await listed(store)).toEqual([plain(project('p1', 1).meta)]);
+      expectSameProject(await store.load('p1'), project('p1', 1));
+    });
+  });
+}

@@ -35,6 +35,14 @@ export interface StoredProject {
    * loads with both false.
    */
   compile: { stopOnFirstError: boolean; draft: boolean };
+  /**
+   * M4i: the chat, as written into the project file's `.project/chat.bin`
+   * (ChatDocument.encode(), or a part this version could not read, kept byte
+   * for byte). Null when the project has no chat. Optional only so that an
+   * adapter written before M4i still type-checks: a record without it loads as
+   * null, and readers treat an absent field as null.
+   */
+  chat?: Uint8Array | null;
 }
 export interface ProjectStorePort {
   list(): Promise<ProjectMeta[]>;                 // newest first
@@ -45,4 +53,12 @@ export interface ProjectStorePort {
    */
   save(project: StoredProject): Promise<void>;
   remove(id: string): Promise<void>;
+  /**
+   * M4i: how far this device has read a project's chat (the last message read,
+   * by id and time); null when never. Kept on this device only: never in the
+   * project, never sent. Optional until the adapters have it: without them a
+   * mark lasts as long as the app.
+   */
+  readMark?(id: string): Promise<{ id: string; at: number } | null>;
+  setReadMark?(id: string, mark: { id: string; at: number }): Promise<void>;
 }

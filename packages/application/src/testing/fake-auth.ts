@@ -15,6 +15,11 @@ export interface FakeAuthOptions {
   signedIn?: boolean;
   /** Clock. Default Date.now, so Vitest fake timers control it. */
   now?: () => number;
+  /**
+   * What tokens start with; a counter follows. Default 'fake-token-'. Two accounts
+   * that talk to one remote stand-in need different prefixes, or it cannot tell them apart.
+   */
+  tokenPrefix?: string;
 }
 
 /** What the next sign-in window does. */
@@ -57,11 +62,13 @@ export class FakeAuth implements AuthPort {
   private readonly account: Account;
   private readonly lifetimeMs: number;
   private readonly now: () => number;
+  private readonly tokenPrefix: string;
 
   constructor(options: FakeAuthOptions = {}) {
     this.account = options.account ?? DEFAULT_ACCOUNT;
     this.lifetimeMs = options.lifetimeMs ?? DEFAULT_TOKEN_LIFETIME_MS;
     this.now = options.now ?? (() => Date.now());
+    this.tokenPrefix = options.tokenPrefix ?? 'fake-token-';
     if (options.signedIn) this.issue(this.account, this.lifetimeMs, false);
   }
 
@@ -190,7 +197,7 @@ export class FakeAuth implements AuthPort {
   private issue(account: Account, lifetimeMs: number, notify: boolean): void {
     this.clearToken();
     this.tokensIssued++;
-    this.currentToken = `fake-token-${this.tokensIssued}`;
+    this.currentToken = `${this.tokenPrefix}${this.tokensIssued}`;
     const expiresAt = this.now() + lifetimeMs;
     const state: AuthState = { status: 'signed-in', account: { ...account }, expiresAt };
     if (notify) this.set(state);

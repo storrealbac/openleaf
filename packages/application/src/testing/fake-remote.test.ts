@@ -25,6 +25,15 @@ describe('FakeAuth scripting', () => {
     expect(auth.windowsOpened).toBe(1);
   });
 
+  it('numbers its tokens after the given prefix, so two accounts never share a token', () => {
+    const ada = new FakeAuth({ signedIn: true });
+    const bob = new FakeAuth({ signedIn: true, tokenPrefix: 'bob-token-' });
+    expect(ada.token()).toBe('fake-token-1');
+    expect(bob.token()).toBe('bob-token-1');
+    bob.grant();
+    expect(bob.token()).toBe('bob-token-2');
+  });
+
   it('starts signed in when asked, without counting a window', () => {
     const auth = new FakeAuth({ signedIn: true, lifetimeMs: 1000 });
     expect(auth.getState().status).toBe('signed-in');

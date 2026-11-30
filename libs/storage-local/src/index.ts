@@ -292,6 +292,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         prefetch: c.prefetch,
         remote,
         access: c.access === undefined || c.access === null ? null : parseAccess(c.access),
+        compile: { stopOnFirstError: false, draft: false }, // not stored yet: M4d Task 2
       };
     },
 

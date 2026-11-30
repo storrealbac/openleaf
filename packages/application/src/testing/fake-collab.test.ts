@@ -114,7 +114,7 @@ describe('MemoryProjectStore link and access', () => {
   it('derives meta.remoteId from remote on save', async () => {
     const store = new MemoryProjectStore();
     const remote = { remoteId: 'drive-1', revision: 'r', syncedAt: 1, syncedFingerprint: 'f', canEdit: true };
-    await store.save({ meta: { id: 'p', name: 'P', updatedAt: 1, sizeBytes: 1, remoteId: null }, state: utf8('s'), blobs: new Map(), aux: new Map(), prefetch: [], remote, access: null });
+    await store.save({ meta: { id: 'p', name: 'P', updatedAt: 1, sizeBytes: 1, remoteId: null }, state: utf8('s'), blobs: new Map(), aux: new Map(), prefetch: [], remote, access: null, compile: { stopOnFirstError: false, draft: false } });
     expect((await store.list())[0]?.remoteId).toBe('drive-1');
   });
 });

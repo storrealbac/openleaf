@@ -1,9 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import type { ArchiveEntry, ArchivePort } from '../../ports/archive';
+import { gzipStored, zlibStored } from '../gzip-format';
 import { writeStoredZip } from '../zip-format';
-import { bytesOf, pseudoRandomBytes, text, utf8 } from './helpers';
+import { bytesOf, pseudoRandomBytes, registrar, text, utf8, type ContractOptions } from './helpers';
 
-export interface ArchiveContractOptions {
+const GUNZIP_STORED = 'gunzip: undoes gzip of stored blocks, of any size';
+const GUNZIP_DEFLATED = 'gunzip: undoes gzip written by another tool';
+const GUNZIP_REFUSES = 'gunzip: throws on bytes that are not gzip, and on a bad checksum';
+const INFLATE_STORED = 'inflate: undoes zlib data of stored blocks';
+const INFLATE_DEFLATED = 'inflate: undoes zlib data written by another tool, as in a PDF';
+const INFLATE_REFUSES = 'inflate: throws on bytes that are not zlib, and on a bad checksum';
+
+/** The names of the M4d cases, for `expectedFailures`. */
+export const ARCHIVE_GZIP_CASES: readonly string[] = [GUNZIP_STORED, GUNZIP_DEFLATED, GUNZIP_REFUSES, INFLATE_STORED, INFLATE_DEFLATED, INFLATE_REFUSES];
+
+/** 265 bytes of SyncTeX preamble (four Input lines, then Content:), the text the vectors below hold. */
+const SYNCTEX_TEXT = `${'SyncTeX Version:1\nInput:1:/home/web_user/project_dir/./main.tex\n'.repeat(4)}Content:\n`;
+/** SYNCTEX_TEXT by Node's zlib.gzipSync, level 9. */
+const GZIP_HEX =
+  '1f8b08000000000002030baecc4b0e498d50084b2d2acecccfb332e4f2cc2b282db132b4d2cfc8cf4dd52f4f4d8a2f2d4e2dd22f28cacf4a4d2e894fc92cd2d7d3cf4dccccd32b49ade00a1ee2fa9df3f34a52f34aacb800373122ab09010000';
+/** SYNCTEX_TEXT by Node's zlib.deflateSync, level 9, as pdfTeX writes a FlateDecode stream. */
+const ZLIB_HEX =
+  '78da0baecc4b0e498d50084b2d2acecccfb332e4f2cc2b282db132b4d2cfc8cf4dd52f4f4d8a2f2d4e2dd22f28cacf4a4d2e894fc92cd2d7d3cf4dccccd32b49ade00a1ee2fa9df3f34a52f34aacb800f7c95e1c';
+
+export interface ArchiveContractOptions extends ContractOptions {
   /**
    * Also check reading a ZIP made by a common tool (Python's zipfile) with
    * deflated entries. Default true; only the core's stored-only fake turns it off.
@@ -40,7 +60,9 @@ function asMap(entries: readonly ArchiveEntry[]): Map<string, Uint8Array> {
 
 /**
  * Registers the ArchivePort contract. Every ArchivePort adapter must pass it.
- * `factory` is called once per test.
+ * `factory` is called once per test. The M4d cases (gunzip, inflate) are named
+ * in ARCHIVE_GZIP_CASES; `options.expectedFailures` marks those an adapter
+ * cannot pass yet.
  */
 export function archiveContract(
   factory: () => ArchivePort | Promise<ArchivePort>,
@@ -49,6 +71,53 @@ export function archiveContract(
   const deflate = options.deflate ?? true;
 
   describe('ArchivePort contract', () => {
+    const test = registrar(it, options, ARCHIVE_GZIP_CASES);
+
+    test(GUNZIP_STORED, async () => {
+      const archive = await factory();
+      for (const bytes of [new Uint8Array(0), utf8(SYNCTEX_TEXT), pseudoRandomBytes(200_000, 11)]) {
+        expect(archive.gunzip(gzipStored(bytes))).toEqual(bytes);
+      }
+    });
+
+    test(GUNZIP_DEFLATED, async () => {
+      const archive = await factory();
+      // An adapter that reads stored blocks only (the core's fake) has no case here.
+      if (!deflate) return;
+      expect(text(archive.gunzip(hexToBytes(GZIP_HEX)))).toBe(SYNCTEX_TEXT);
+    });
+
+    test(GUNZIP_REFUSES, async () => {
+      const archive = await factory();
+      expect(() => archive.gunzip(utf8('SyncTeX Version:1\n'))).toThrow();
+      expect(() => archive.gunzip(zlibStored(utf8('zlib, not gzip')))).toThrow();
+      const bad = gzipStored(utf8('checked'));
+      bad[bad.length - 8] = (bad[bad.length - 8] ?? 0) ^ 0xff;
+      expect(() => archive.gunzip(bad)).toThrow();
+    });
+
+    test(INFLATE_STORED, async () => {
+      const archive = await factory();
+      for (const bytes of [new Uint8Array(0), utf8('<< /Type /Page >>'), pseudoRandomBytes(150_000, 5)]) {
+        expect(archive.inflate(zlibStored(bytes))).toEqual(bytes);
+      }
+    });
+
+    test(INFLATE_DEFLATED, async () => {
+      const archive = await factory();
+      if (!deflate) return;
+      expect(text(archive.inflate(hexToBytes(ZLIB_HEX)))).toBe(SYNCTEX_TEXT);
+    });
+
+    test(INFLATE_REFUSES, async () => {
+      const archive = await factory();
+      expect(() => archive.inflate(utf8('<< /Type /Page >>'))).toThrow();
+      expect(() => archive.inflate(gzipStored(utf8('gzip, not zlib')))).toThrow();
+      const bad = zlibStored(utf8('checked'));
+      bad[bad.length - 1] = (bad[bad.length - 1] ?? 0) ^ 0xff;
+      expect(() => archive.inflate(bad)).toThrow();
+    });
+
     it('round-trips paths and bytes exactly', async () => {
       const archive = await factory();
       const entries: ArchiveEntry[] = [

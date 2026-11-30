@@ -148,5 +148,5 @@ async function unzipEntries(bytes: Uint8Array): Promise<ArchiveEntry[]> {
  * every returned array is the caller's own.
  */
 export function createZipArchive(): ArchivePort {
-  return { unzip: unzipEntries, zip: zipEntries };
+  return { unzip: unzipEntries, zip: zipEntries, gunzip: () => { throw new Error('not implemented (M4d Task 2)'); }, inflate: () => { throw new Error('not implemented (M4d Task 2)'); } };
 }

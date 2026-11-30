@@ -22,8 +22,18 @@ describe('@core/domain public API', () => {
       'trackEdit',
       'beforeEdit',
       'cutText',
+      'parseSynctex',
+      'startSynctexParse',
+      'sourceToPdf',
+      'pdfToSource',
+      'pdfPageHeights',
+      'countWords',
     ] as const;
     for (const name of names) expect(typeof domain[name], name).toBe('function');
+  });
+
+  it('exports SynctexFormatError as an Error subclass', () => {
+    expect(new domain.SynctexFormatError('x')).toBeInstanceOf(Error);
   });
 
   it('exports InvalidPathError as an Error subclass', () => {

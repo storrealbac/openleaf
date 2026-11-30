@@ -21,6 +21,8 @@ function clone(p: StoredProject): StoredProject {
     remote: p.remote ? { ...p.remote, canEdit: p.remote.canEdit ?? true } : null,
     // A record saved before M3b has no access field: it loads as null.
     access: p.access ? copyAccess(p.access) : null,
+    // A record saved before M4d has no compile field: both choices false.
+    compile: { stopOnFirstError: p.compile?.stopOnFirstError === true, draft: p.compile?.draft === true },
   };
 }
 

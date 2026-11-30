@@ -24,6 +24,7 @@ function clone(p: StoredProject): StoredProject {
     prefetch: [...p.prefetch],
     remote: p.remote ? { ...p.remote } : null,
     access: p.access ?? null,
+    compile: { stopOnFirstError: p.compile?.stopOnFirstError === true, draft: p.compile?.draft === true },
   };
 }
 

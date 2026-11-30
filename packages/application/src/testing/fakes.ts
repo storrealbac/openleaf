@@ -54,3 +54,4 @@ export {
 } from './fake-sharing';
 export { onePagePdf } from './pdf';
 export { readStoredZip, writeStoredZip, crc32 } from './zip-format';
+export { adler32, gunzipStored, gzipStored, unzlibStored, zlibStored } from './gzip-format';

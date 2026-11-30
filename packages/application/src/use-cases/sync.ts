@@ -771,7 +771,8 @@ async function storeMerged(
       merged.merge(doc.encode());
       const allBlobs = new Map([...stored.blobs, ...blobs]);
       const storedAccess = stored.access && access ? mergeAccess(stored.access, access) : (stored.access ?? access);
-      await ports.store.save(storedProject(ports, id, merged, allBlobs, stored.aux, stored.prefetch, link, storedAccess));
+      // The compile choices are this device's: kept as stored.
+      await ports.store.save(storedProject(ports, id, merged, allBlobs, stored.aux, stored.prefetch, link, storedAccess, stored.compile));
     } finally {
       merged.destroy();
     }

@@ -89,6 +89,7 @@ export function storedProject(
   prefetch: readonly string[],
   remote: StoredProject['remote'] = null,
   access: StoredProject['access'] = null,
+  compile: StoredProject['compile'] = { stopOnFirstError: false, draft: false },
 ): StoredProject {
   const state = doc.encode();
   const kept = referencedBlobs(doc, blobs);
@@ -103,5 +104,6 @@ export function storedProject(
     prefetch: [...prefetch],
     remote: remote ? { ...remote } : null,
     access: access ? { ...access, editors: access.editors.map((e) => ({ ...e })), removed: access.removed.map((r) => ({ ...r })) } : null,
+    compile: { stopOnFirstError: compile.stopOnFirstError, draft: compile.draft },
   };
 }

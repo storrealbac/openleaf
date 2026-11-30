@@ -18,6 +18,7 @@ function input(compiler: FakeCompiler, over: Partial<CompileInput> = {}): Compil
     plan: undefined,
     previousPdf: null,
     previousSynctex: null,
+    options: { haltOnError: false, draft: false },
     onPass: () => {},
     isCancelled: () => false,
     ...over,
@@ -53,6 +54,21 @@ describe('runCompile', () => {
     expect(passes[0]).toEqual({ pass: 1, pdf: 'old' });
     expect(passes[1]?.pass).toBe(2);
     expect(passes[1]?.pdf).toContain('(Hello) Tj');
+  });
+
+  it('passes the compile options to every engine run and to no helper', async () => {
+    const compiler = new FakeCompiler();
+    const main = '\\documentclass{article}\\begin{document}\\cite{k}\\bibliographystyle{plain}\\bibliography{refs}\\end{document}';
+    const bib = '@book{k, title={T}}';
+    const options = { haltOnError: true, draft: true };
+    await runCompile(input(compiler, { sources: new Map([['main.tex', utf8(main)], ['refs.bib', utf8(bib)]]), options }));
+    expect(compiler.runs.map((r) => r.tool)).toContain('bibtex');
+    for (const run of compiler.runs) {
+      if (run.tool === 'bibtex') expect(run.options).toBeUndefined();
+      else expect(run.options).toEqual(options);
+    }
+    // Each run has its own copy.
+    expect(compiler.runs[0]?.options).not.toBe(options);
   });
 
   it('runs bibtex for a bibliography and feeds the .bbl to the engine', async () => {

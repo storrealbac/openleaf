@@ -6,6 +6,12 @@ export interface ToolRun {
   files: ReadonlyMap<string, Uint8Array>;
   /** TeX Live files this project fetched before; the adapter fetches them in parallel first. */
   prefetch?: readonly string[];
+  /**
+   * Engine runs only (the compile loop sends none to bibtex, biber or makeindex).
+   * haltOnError, default false: stop at the first error instead of going on and writing the PDF it can.
+   * draft, default false: images are not read, their boxes stay.
+   */
+  options?: { haltOnError?: boolean; draft?: boolean };
 }
 export interface ToolResult {
   exitCode: number;

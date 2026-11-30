@@ -18,6 +18,8 @@ export interface CompileInput {
   /** The last good PDF and SyncTeX, shown until this compile has a better one. */
   previousPdf: Uint8Array | null;
   previousSynctex: Uint8Array | null;
+  /** Given to every engine run (not to bibtex, biber or makeindex). */
+  options: { haltOnError: boolean; draft: boolean };
   /** Called before each engine pass, with the newest PDF available at that point. */
   onPass(pass: number, pdf: Uint8Array | null): void;
   /** Checked after every await; when true the loop stops and returns null. */
@@ -94,7 +96,13 @@ export async function runCompile(input: CompileInput): Promise<CompileOutput | n
 
     let result: ToolResult;
     try {
-      result = await input.compiler.run({ tool: ran, mainFile: input.mainFile, files, prefetch: [...prefetch] });
+      result = await input.compiler.run({
+        tool: ran,
+        mainFile: input.mainFile,
+        files,
+        prefetch: [...prefetch],
+        ...(isEngine ? { options: { ...input.options } } : {}),
+      });
     } catch (error) {
       if (input.isCancelled()) return null;
       const message = error instanceof Error ? error.message : String(error);

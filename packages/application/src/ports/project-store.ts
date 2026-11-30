@@ -20,6 +20,12 @@ export interface StoredProject {
   remote: { remoteId: string; revision: string; syncedAt: number; syncedFingerprint: string; canEdit: boolean } | null;
   /** The project's access list (room, room key, editors' keys), as last read from or written to its file. Null when sharing is off; a record saved before M3b has none, which loads as null. */
   access: ProjectAccess | null;
+  /**
+   * The compile choices of this device for this project (M4d): never in the
+   * shared document, never uploaded. A record saved before this field existed
+   * loads with both false.
+   */
+  compile: { stopOnFirstError: boolean; draft: boolean };
 }
 export interface ProjectStorePort {
   list(): Promise<ProjectMeta[]>;                 // newest first

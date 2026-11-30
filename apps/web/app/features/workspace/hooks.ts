@@ -27,7 +27,8 @@ export function useFiles(document: ProjectDocument): ReadonlyMap<string, DocEntr
 
 function sameEntry(a: DocEntry | undefined, b: DocEntry): boolean {
   if (!a || a.kind !== b.kind) return false;
-  return a.kind === 'text' || (b.kind === 'binary' && a.hash === b.hash && a.size === b.size);
+  if (a.kind === 'text') return b.kind === 'text' && a.encoding === b.encoding;
+  return b.kind === 'binary' && a.hash === b.hash && a.size === b.size;
 }
 
 export function useSettings(document: ProjectDocument): ProjectSettings {

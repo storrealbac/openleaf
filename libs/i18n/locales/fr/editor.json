@@ -89,5 +89,9 @@
     "unfoldLine": "Déplier la ligne",
     "controlCharacter": "Caractère de contrôle",
     "selectionDeleted": "Sélection supprimée"
+  },
+  "encoding": {
+    "windows-1252": "Latin-1",
+    "hint": "Ce fichier est enregistré en Windows-1252 (Latin-1), comme à l’import, et non en UTF-8. Un caractère que Windows-1252 ne contient pas est écrit « ? », et le journal de compilation le signale."
   }
 }

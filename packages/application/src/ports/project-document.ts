@@ -1,10 +1,12 @@
-import type { EngineKind } from '@core/domain';
-export type DocEntry = { kind: 'text' } | { kind: 'binary'; hash: string; size: number };
+import type { EngineKind, TextEncoding } from '@core/domain';
+/** A text file's `encoding` is how it is written out (compile, export); documents saved before encodings existed hold UTF-8. */
+export type DocEntry = { kind: 'text'; encoding: TextEncoding } | { kind: 'binary'; hash: string; size: number };
 export interface ProjectSettings { name: string; mainFile: string; engine: EngineKind }
 export interface ProjectDocument {
   listFiles(): ReadonlyMap<string, DocEntry>;
   readText(path: string): string;
-  createText(path: string, text: string): void;
+  /** Creates the file, or replaces its text and encoding. `encoding` defaults to 'utf-8'. */
+  createText(path: string, text: string, encoding?: TextEncoding): void;
   setBinary(path: string, hash: string, size: number): void;
   rename(from: string, to: string): void;    // a file, or a folder prefix
   remove(path: string): void;                // a file, or a folder prefix

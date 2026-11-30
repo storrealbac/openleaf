@@ -37,11 +37,19 @@ export default function ProjectRoute() {
         setOpening({ id, status: notFound ? 'not-found' : 'failed' });
       },
     );
-    const flush = () => void session?.flush();
+    // The page may be gone after this event: flush() hands the store its write
+    // before returning, so nothing waits for a later task. A hidden tab (switched
+    // away from, or about to be discarded on mobile) is saved too.
+    const flush = () => void session?.flush().catch(() => {});
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
     window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onHidden);
     return () => {
       cancelled = true;
       window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onHidden);
       void session?.close();
     };
   }, [app, id]);

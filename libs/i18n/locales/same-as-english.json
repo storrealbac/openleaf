@@ -13,7 +13,8 @@
     "selftest:checks.webassembly",
     "selftest:checks.crypto",
     "selftest:checks.google",
-    "selftest:duration"
+    "selftest:duration",
+    "editor:encoding.windows-1252"
   ],
   "es": [
     "compile:log.summary.errors_one",

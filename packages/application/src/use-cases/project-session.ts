@@ -1,4 +1,4 @@
-import { detectMainFile, normalizePath, type CompilePlan } from '@core/domain';
+import { detectMainFile, encodeText, normalizePath, type CompilePlan, type Diagnostic, type TextEncoding } from '@core/domain';
 import type { CompileState, Ports, ProjectSession, SaveState } from '../index';
 import { CompilerNetworkError } from '../ports/compiler';
 import type { ProjectDocument } from '../ports/project-document';
@@ -10,8 +10,31 @@ import { exportEntries, storedProject } from './import-export';
 export const COMPILE_DEBOUNCE_MS = 500;
 export const AUTOSAVE_DEBOUNCE_MS = 1000;
 
-const encoder = new TextEncoder();
 type Timer = ReturnType<typeof setTimeout>;
+
+/**
+ * The message of the warning a compile gives for a text file holding characters
+ * its encoding cannot represent (written as "?"). English, like LaTeX's own
+ * messages; the UI recognises it with readUnencodable() and shows it translated.
+ */
+export function unencodableMessage(count: number, encoding: TextEncoding): string {
+  return `${count} character${count === 1 ? '' : 's'} cannot be written in ${encoding}, the encoding of this file, and ${count === 1 ? 'was' : 'were'} replaced with "?"`;
+}
+
+const UNENCODABLE = /^(\d+) characters? cannot be written in (utf-8|windows-1252), the encoding of this file, and (?:was|were) replaced with "\?"$/;
+
+/** The count and encoding of an unencodableMessage(), or null for any other message. */
+export function readUnencodable(message: string): { count: number; encoding: TextEncoding } | null {
+  const m = UNENCODABLE.exec(message);
+  return m ? { count: Number(m[1]), encoding: m[2] as TextEncoding } : null;
+}
+
+/** A warning for a file whose encoding cannot hold some of its characters, at the first such line. */
+function unencodableWarning(path: string, text: string, encoding: TextEncoding, count: number): Diagnostic {
+  const lines = text.split('\n');
+  const index = lines.findIndex((line) => encodeText(line, encoding).unencodable > 0);
+  return { severity: 'warning', file: path, line: index >= 0 ? index + 1 : null, message: unencodableMessage(count, encoding) };
+}
 
 export async function openSession(ports: Ports, id: string): Promise<ProjectSession> {
   const stored = await ports.store.load(id);
@@ -42,7 +65,9 @@ class Session implements ProjectSession {
 
   private saveTimer: Timer | null = null;
   private dirty = false;
+  /** Settles when every save started so far has settled; never rejects. */
   private saving: Promise<void> = Promise.resolve();
+  private saveSeq = 0;
   private saveState: SaveState = { status: 'saved' };
   private readonly saveListeners = new Set<(s: SaveState) => void>();
 
@@ -133,8 +158,9 @@ class Session implements ProjectSession {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
+    // save() reaches the store before the first await below: see save().
     if (this.dirty) await this.save();
-    else await this.saving;
+    await this.saving;
   }
 
   close(): Promise<void> {
@@ -194,11 +220,15 @@ class Session implements ProjectSession {
     const files = this.document.listFiles();
     const texts = new Map<string, string>();
     const sources = new Map<string, Uint8Array>();
+    // Each text file goes to the engine in its own encoding; characters it cannot hold become "?".
+    const warnings: Diagnostic[] = [];
     for (const [path, entry] of files) {
       if (entry.kind === 'text') {
         const text = this.document.readText(path);
         texts.set(path, text);
-        sources.set(path, encoder.encode(text));
+        const { bytes, unencodable } = encodeText(text, entry.encoding);
+        sources.set(path, bytes);
+        if (unencodable > 0) warnings.push(unencodableWarning(path, text, entry.encoding, unencodable));
       } else {
         const bytes = this.blobs.get(entry.hash);
         if (bytes) sources.set(path, bytes);
@@ -256,7 +286,11 @@ class Session implements ProjectSession {
     this.prefetch = out.prefetch;
     this.pdf = out.state.pdf;
     this.synctex = out.state.synctex;
-    this.emit(out.state);
+    this.emit(
+      warnings.length > 0 && out.state.status === 'done'
+        ? { ...out.state, diagnostics: [...out.state.diagnostics, ...warnings] }
+        : out.state,
+    );
     if (auxChanged || prefetchChanged) this.markDirty();
   }
 
@@ -289,24 +323,38 @@ class Session implements ProjectSession {
     }, AUTOSAVE_DEBOUNCE_MS);
   }
 
+  /**
+   * Hands the store a snapshot of the project before returning, even while an
+   * earlier save is still running: at page hide no later task may run, so the
+   * save must not wait for anything. The store applies overlapping saves in call
+   * order, and each snapshot holds every change so far, so only the latest save
+   * decides the save state.
+   */
   private save(): Promise<void> {
-    const run = async () => {
-      if (!this.dirty) return;
-      this.dirty = false;
-      this.emitSave({ status: 'saving' });
-      const project = storedProject(this.ports, this.id, this.document, this.blobs, this.aux, this.prefetch);
-      try {
-        await this.ports.store.save(project);
-      } catch (error) {
-        this.dirty = true;
-        this.emitSave(saveError(error));
+    if (!this.dirty) return this.saving;
+    this.dirty = false;
+    const seq = ++this.saveSeq;
+    this.emitSave({ status: 'saving' });
+    let stored: Promise<void>;
+    try {
+      stored = this.ports.store.save(storedProject(this.ports, this.id, this.document, this.blobs, this.aux, this.prefetch));
+    } catch (error) {
+      stored = Promise.reject(error);
+    }
+    const done = stored.then(
+      () => {
+        if (seq === this.saveSeq) this.emitSave(this.dirty ? { status: 'unsaved' } : { status: 'saved' });
+      },
+      (error: unknown) => {
+        if (seq === this.saveSeq) {
+          this.dirty = true;
+          this.emitSave(saveError(error));
+        }
         throw error;
-      }
-      this.emitSave(this.dirty ? { status: 'unsaved' } : { status: 'saved' });
-    };
-    const next = this.saving.then(run, run);
-    this.saving = next.catch(() => {});
-    return next;
+      },
+    );
+    this.saving = Promise.all([this.saving, done.catch(() => {})]).then(() => {});
+    return done;
   }
 
   private emitSave(state: SaveState): void {

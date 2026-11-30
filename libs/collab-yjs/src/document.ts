@@ -5,7 +5,7 @@ import type {
   ProjectDocumentPort,
   ProjectSettings,
 } from '@core/application';
-import type { EngineKind } from '@core/domain';
+import type { EngineKind, TextEncoding } from '@core/domain';
 
 /*
  * Layout of the Y.Doc (format 1):
@@ -15,6 +15,9 @@ import type { EngineKind } from '@core/domain';
  *   getMap('files')     file id -> Y.Map record
  *     record            path: string
  *                       kind: 'text'  + text: Y.Text
+ *                                     + encoding: 'windows-1252', only for a file
+ *                                       that is not UTF-8 (absent means UTF-8, as
+ *                                       in every record written before encodings)
  *                       kind: 'binary' + hash: string, size: number
  *
  * Files are keyed by a stable random id, not by path. A rename only rewrites the
@@ -30,7 +33,7 @@ type Listener = (e: { paths: ReadonlySet<string>; settings: boolean }) => void;
 export const API_ORIGIN = Symbol('collab-yjs api');
 
 type FileRecord =
-  | { kind: 'text'; path: string; text: Y.Text }
+  | { kind: 'text'; path: string; text: Y.Text; encoding: TextEncoding }
   | { kind: 'binary'; path: string; hash: string; size: number };
 
 const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
@@ -51,7 +54,8 @@ function readRecord(value: unknown): FileRecord | null {
   if (typeof path !== 'string') return null;
   if (kind === 'text') {
     const text: unknown = value.get('text');
-    return text instanceof Y.Text ? { kind, path, text } : null;
+    const encoding: TextEncoding = value.get('encoding') === 'windows-1252' ? 'windows-1252' : 'utf-8';
+    return text instanceof Y.Text ? { kind, path, text, encoding } : null;
   }
   if (kind === 'binary') {
     const hash: unknown = value.get('hash');
@@ -88,7 +92,7 @@ export class YjsProjectDocument implements ProjectDocument {
     for (const path of this.byPath.keys()) {
       const r = this.winner(path);
       if (!r) continue;
-      out.set(path, r.record.kind === 'text' ? { kind: 'text' } : { kind: 'binary', hash: r.record.hash, size: r.record.size });
+      out.set(path, r.record.kind === 'text' ? { kind: 'text', encoding: r.record.encoding } : { kind: 'binary', hash: r.record.hash, size: r.record.size });
     }
     return out;
   }
@@ -97,11 +101,12 @@ export class YjsProjectDocument implements ProjectDocument {
     return this.textAt(path).text.toString();
   }
 
-  createText(path: string, text: string): void {
+  createText(path: string, text: string, encoding: TextEncoding = 'utf-8'): void {
     this.transact(() => {
       const current = this.winner(path);
       if (current?.record.kind === 'text') {
         this.dropAt(path, current.id);
+        if (current.record.encoding !== encoding) setEncoding(this.files.get(current.id), encoding);
         const ytext = current.record.text;
         if (ytext.toString() !== text) {
           ytext.delete(0, ytext.length);
@@ -115,6 +120,7 @@ export class YjsProjectDocument implements ProjectDocument {
       const ytext = new Y.Text();
       record.set('path', path);
       record.set('kind', 'text');
+      setEncoding(record, encoding);
       record.set('text', ytext);
       ytext.insert(0, text);
     });
@@ -289,6 +295,11 @@ export class YjsProjectDocument implements ProjectDocument {
     const event = { paths: paths as ReadonlySet<string>, settings };
     for (const listener of [...this.listeners]) listener(event);
   };
+}
+
+function setEncoding(record: Y.Map<unknown> | undefined, encoding: TextEncoding): void {
+  if (encoding === 'utf-8') record?.delete('encoding');
+  else record?.set('encoding', encoding);
 }
 
 function readSettings(map: Y.Map<unknown>): ProjectSettings {

@@ -10,6 +10,7 @@ import { useEffect, useMemo } from 'react';
 type Extension = ReturnType<typeof editorBinding>;
 import { useWorkspaceStore } from '../../state/workspace';
 import { useTheme } from '../../state/theme';
+import { useDiagnosticMessage } from '../compile-log/messages';
 
 /**
  * One binding and one editor per open text file. A binding follows the file's
@@ -60,12 +61,15 @@ const IMAGE = /\.(png|jpe?g|gif|svg|webp|bmp)$/i;
 const NONE: readonly EditorDiagnostic[] = [];
 
 /** Diagnostics with a line, grouped by file, for the editors' gutters. */
-export function diagnosticsByFile(diagnostics: readonly Diagnostic[]): ReadonlyMap<string, readonly EditorDiagnostic[]> {
+export function diagnosticsByFile(
+  diagnostics: readonly Diagnostic[],
+  message: (d: Diagnostic) => string = (d) => d.message,
+): ReadonlyMap<string, readonly EditorDiagnostic[]> {
   const out = new Map<string, EditorDiagnostic[]>();
   for (const d of diagnostics) {
     if (d.file === null || d.line === null) continue;
     const list = out.get(d.file) ?? [];
-    list.push({ line: d.line, severity: d.severity, message: d.message });
+    list.push({ line: d.line, severity: d.severity, message: message(d) });
     out.set(d.file, list);
   }
   return out;
@@ -91,7 +95,8 @@ export function EditorPane({
   const phrases = useCodemirrorPhrases();
   const activeEntry = active === null ? undefined : files.get(active);
   const textFiles = openFiles.filter((p) => files.get(p)?.kind === 'text');
-  const byFile = useMemo(() => diagnosticsByFile(diagnostics), [diagnostics]);
+  const message = useDiagnosticMessage();
+  const byFile = useMemo(() => diagnosticsByFile(diagnostics, message), [diagnostics, message]);
 
   return (
     <section aria-label={t('panes.source')} className="flex h-full min-h-0 flex-col bg-background">
@@ -136,6 +141,16 @@ export function EditorPane({
               </div>
             );
           })}
+          {activeEntry?.kind === 'text' && activeEntry.encoding !== 'utf-8' ? (
+            <span
+              data-slot="file-encoding"
+              data-encoding={activeEntry.encoding}
+              title={t('encoding.hint')}
+              className="mb-1.5 ml-auto shrink-0 self-end rounded-sm border px-1.5 py-0.5 text-[11px] leading-none text-muted-foreground"
+            >
+              {t(`encoding.${activeEntry.encoding}`)}
+            </span>
+          ) : null}
         </div>
       ) : null}
       <div className="relative min-h-0 flex-1">

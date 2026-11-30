@@ -9,6 +9,7 @@ import type { ProjectMeta, ProjectStorePort } from './ports/project-store';
 
 export * from './ports/index';
 export { createApp } from './use-cases/create-app';
+export { readUnencodable, unencodableMessage } from './use-cases/project-session';
 
 export interface Ports { compiler: CompilerPort; store: ProjectStorePort; documents: ProjectDocumentPort; archive: ArchivePort; crypto: CryptoPort; newId(): string; now(): number }
 export interface App {

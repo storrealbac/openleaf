@@ -56,12 +56,13 @@ describe('importZip', () => {
     expect(doc.getSettings()).toEqual({ name: 'Imported', mainFile: 'main.tex', engine: 'xelatex' });
     const files = doc.listFiles();
     expect([...files.keys()].sort()).toEqual(['fig.png', 'main.tex', 'old.tex', 'sec/a.tex']);
-    expect(files.get('sec/a.tex')).toEqual({ kind: 'text' });
+    expect(files.get('sec/a.tex')).toEqual({ kind: 'text', encoding: 'utf-8' });
     expect(files.get('fig.png')).toEqual({ kind: 'binary', hash: sha256Hex(PNG), size: PNG.length });
-    expect(files.get('old.tex')).toEqual({ kind: 'binary', hash: sha256Hex(LATIN1), size: LATIN1.length });
-    expect(stored?.blobs.get(sha256Hex(LATIN1))).toEqual(LATIN1);
+    expect(files.get('old.tex')).toEqual({ kind: 'text', encoding: 'windows-1252' });
+    expect(doc.readText('old.tex')).toBe('café\n');
+    expect([...(stored?.blobs.keys() ?? [])]).toEqual([sha256Hex(PNG)]);
     expect(stored?.blobs.get(sha256Hex(PNG))).toEqual(PNG);
-    expect(stored?.meta.sizeBytes).toBeGreaterThanOrEqual(PNG.length + LATIN1.length);
+    expect(stored?.meta.sizeBytes).toBeGreaterThanOrEqual(PNG.length);
   });
 
   it('imports a project with no main file, which then compiles to no-main-file', async () => {
@@ -139,6 +140,16 @@ describe('exportZip', () => {
     const pdf = await app.createProject('Pdf');
     const plain = byPath(await archive.unzip(await (await app.openProject(pdf)).exportZip()));
     expect([...plain.keys()]).toEqual(['main.tex']);
+  });
+
+  it('writes an edited windows-1252 file back in windows-1252', async () => {
+    const { app, archive } = setup();
+    const { id } = await app.importZip('Latin', await archive.zip([{ path: 'main.tex', bytes: utf8(MAIN) }, { path: 'old.tex', bytes: LATIN1 }]));
+    const session = await app.openProject(id);
+    session.document.createText('old.tex', 'café crème\n', 'windows-1252');
+    const entries = byPath(await archive.unzip(await session.exportZip()));
+    expect([...(entries.get('old.tex') ?? [])]).toEqual([0x63, 0x61, 0x66, 0xe9, 0x20, 0x63, 0x72, 0xe8, 0x6d, 0x65, 0x0a]);
+    await session.close();
   });
 
   it('exports a binary added in the session byte for byte', async () => {

@@ -1,4 +1,4 @@
-import { latexmkrcFor, planImport } from '@core/domain';
+import { encodeText, latexmkrcFor, planImport } from '@core/domain';
 import type { Ports } from '../index';
 import type { ArchiveEntry } from '../ports/archive';
 import type { ProjectDocument } from '../ports/project-document';
@@ -24,7 +24,7 @@ export async function importZip(
   const doc = ports.documents.create({ name, mainFile: plan.mainFile ?? '', engine: plan.engine });
   try {
     const blobs = new Map<string, Uint8Array>();
-    for (const path of [...plan.texts.keys()].sort()) doc.createText(path, plan.texts.get(path) ?? '');
+    for (const path of [...plan.texts.keys()].sort()) doc.createText(path, plan.texts.get(path) ?? '', plan.encodings.get(path) ?? 'utf-8');
     for (const path of [...plan.binaries.keys()].sort()) {
       const bytes = plan.binaries.get(path) ?? new Uint8Array();
       const hash = await ports.crypto.sha256Hex(bytes);
@@ -40,7 +40,9 @@ export async function importZip(
 }
 
 /**
- * The project's files as zip entries: texts as UTF-8, binaries byte for byte,
+ * The project's files as zip entries: texts in their own encoding (a
+ * character the encoding cannot hold becomes "?", which the compile reports),
+ * binaries byte for byte,
  * plus a `latexmkrc` naming the engine when it is not pdfLaTeX and the project
  * has none, so Overleaf compiles it the same way.
  */
@@ -51,7 +53,7 @@ export function exportEntries(doc: ProjectDocument, blobs: ReadonlyMap<string, U
     const entry = files.get(path);
     if (!entry) continue;
     if (entry.kind === 'text') {
-      entries.push({ path, bytes: encoder.encode(doc.readText(path)) });
+      entries.push({ path, bytes: encodeText(doc.readText(path), entry.encoding).bytes });
     } else {
       const bytes = blobs.get(entry.hash);
       if (!bytes) throw new Error(`missing content for ${path} (${entry.hash})`);

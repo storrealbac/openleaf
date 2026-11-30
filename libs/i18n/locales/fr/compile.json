@@ -49,7 +49,10 @@
     "location": "{{file}}, ligne {{line}}",
     "locationNoLine": "{{file}}",
     "locationUnknown": "Emplacement inconnu",
-    "goTo": "Aller à {{file}}, ligne {{line}}"
+    "goTo": "Aller à {{file}}, ligne {{line}}",
+    "unencodable_one": "{{count, number}} caractère ne peut pas être écrit en {{encoding}}, l’encodage de ce fichier, et a été remplacé par « ? ».",
+    "unencodable_many": "{{count, number}} de caractères ne peuvent pas être écrits en {{encoding}}, l’encodage de ce fichier, et ont été remplacés par « ? ».",
+    "unencodable_other": "{{count, number}} caractères ne peuvent pas être écrits en {{encoding}}, l’encodage de ce fichier, et ont été remplacés par « ? »."
   },
   "severity": {
     "error": "Erreur",

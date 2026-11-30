@@ -7,7 +7,8 @@ import type { ProjectMeta, ProjectStorePort, StoredProject } from '@core/applica
  * - `blobs`: one record per binary file content, key `[projectId, sha256Hex]`, value the bytes.
  *   Scoped per project, so removing a project is one key-range delete, and a
  *   content-addressed blob a project already has is never written again.
- * Every save and remove is a single transaction over all three stores.
+ * Every save and remove is a single transaction over all three stores; a save is
+ * followed by a second, blobs-only transaction that only repairs (see below).
  */
 export const DEFAULT_DB_NAME = 'latex-projects';
 const DB_VERSION = 1;
@@ -75,9 +76,34 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-/** ProjectStorePort on IndexedDB. Callers must not modify a project's bytes while its save is pending. */
+/**
+ * ProjectStorePort on IndexedDB. Callers must not modify a project's bytes while its save is pending.
+ *
+ * A save may start while the page is being hidden (pagehide), when no later task
+ * is sure to run. So once the database is open, `save` issues its whole write
+ * before it returns: one readwrite transaction holding only puts and deletes,
+ * committed explicitly, with no request whose result it waits for. Which blobs
+ * to write comes from what this store last loaded or saved for the project. A
+ * second transaction then reconciles the blobs with what is really stored
+ * (another tab may have changed them): it puts referenced blobs that are missing
+ * and deletes unreferenced ones. If the page goes before that second step, the
+ * next save does it. IndexedDB runs readwrite transactions over the same stores
+ * in creation order, so overlapping saves of one project take effect in call order.
+ */
 export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectStorePort {
   let connection: Promise<IDBDatabase> | null = null;
+  /** The open database, for writes that must be issued before `save` returns. */
+  let ready: IDBDatabase | null = null;
+  /** Blob hashes this store believes are stored, per project (from its last load or save). */
+  const knownBlobs = new Map<string, Set<string>>();
+  /** The blobs of each project's latest save, for the reconciling step. */
+  const latestBlobs = new Map<string, ReadonlyMap<string, Uint8Array>>();
+
+  function forget(): void {
+    connection = null;
+    ready = null;
+    knownBlobs.clear();
+  }
 
   function open(): Promise<IDBDatabase> {
     connection ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -94,11 +120,10 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         // and reopen on the next call.
         db.onversionchange = () => {
           db.close();
-          connection = null;
+          forget();
         };
-        db.onclose = () => {
-          connection = null;
-        };
+        db.onclose = forget;
+        ready = db;
         resolve(db);
       };
       req.onerror = () => {
@@ -107,6 +132,67 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       };
     });
     return connection;
+  }
+
+  /** The write of one save, all issued before this returns. Settles when the transaction does. */
+  function write(db: IDBDatabase, project: StoredProject): Promise<void> {
+    const { id } = project.meta;
+    const tx = db.transaction([PROJECTS, CONTENTS, BLOBS], 'readwrite');
+    let thrown: unknown = null;
+    const done = completion(tx, () => thrown);
+    const known = knownBlobs.get(id) ?? new Set<string>();
+    try {
+      const { name, updatedAt, sizeBytes } = project.meta;
+      tx.objectStore(PROJECTS).put({ id, name, updatedAt, sizeBytes } satisfies ProjectMeta);
+      const contents: ContentsRecord = {
+        state: ownBytes(project.state),
+        aux: [...project.aux].map(([path, bytes]) => [path, ownBytes(bytes)]),
+        prefetch: [...project.prefetch],
+      };
+      tx.objectStore(CONTENTS).put(contents, id);
+      const blobs = tx.objectStore(BLOBS);
+      for (const [hash, bytes] of project.blobs) if (!known.has(hash)) blobs.put(ownBytes(bytes), [id, hash]);
+      for (const hash of known) if (!project.blobs.has(hash)) blobs.delete([id, hash]);
+      // Ask for the commit now, rather than when the page next returns to the event loop.
+      tx.commit();
+    } catch (error) {
+      thrown = error;
+      try {
+        tx.abort();
+      } catch {
+        // Already finished or aborting; `done` reports the outcome.
+      }
+    }
+    knownBlobs.set(id, new Set(project.blobs.keys()));
+    latestBlobs.set(id, project.blobs);
+    return done.catch((error: unknown) => {
+      // What is stored is unknown now: the next save writes every blob, and its reconcile step cleans up.
+      knownBlobs.delete(id);
+      throw error;
+    });
+  }
+
+  /** Makes the stored blobs of `id` match its latest save. */
+  async function reconcile(db: IDBDatabase, id: string): Promise<void> {
+    const tx = db.transaction(BLOBS, 'readwrite');
+    let thrown: unknown = null;
+    const done = completion(tx, () => thrown);
+    const blobs = tx.objectStore(BLOBS);
+    const keys = blobs.getAllKeys(projectBlobs(id));
+    keys.onsuccess = () => {
+      try {
+        const latest = latestBlobs.get(id);
+        if (!latest) return;
+        const stored = new Set(keys.result.map(hashOf));
+        for (const [hash, bytes] of latest) if (!stored.has(hash)) blobs.put(ownBytes(bytes), [id, hash]);
+        for (const hash of stored) if (!latest.has(hash)) blobs.delete([id, hash]);
+        knownBlobs.set(id, new Set(latest.keys()));
+      } catch (error) {
+        thrown = error;
+        tx.abort();
+      }
+    };
+    await done;
   }
 
   return {
@@ -127,58 +213,22 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       const blobKeys = request(tx.objectStore(BLOBS).getAllKeys(projectBlobs(id)));
       const blobValues = request<Uint8Array[]>(tx.objectStore(BLOBS).getAll(projectBlobs(id)));
       const [m, c, keys, values] = await Promise.all([meta, contents, blobKeys, blobValues, done]);
+      const blobs = new Map(keys.map((key, i) => [hashOf(key), values[i] ?? new Uint8Array(0)]));
+      knownBlobs.set(id, new Set(blobs.keys()));
       if (!m || !c) return null;
       return {
         meta: { id: m.id, name: m.name, updatedAt: m.updatedAt, sizeBytes: m.sizeBytes },
         state: c.state,
-        blobs: new Map(keys.map((key, i) => [hashOf(key), values[i] ?? new Uint8Array(0)])),
+        blobs,
         aux: new Map(c.aux),
         prefetch: c.prefetch,
       };
     },
 
-    async save(project: StoredProject): Promise<void> {
-      const db = await open();
-      const { id } = project.meta;
-      const tx = db.transaction([PROJECTS, CONTENTS, BLOBS], 'readwrite');
-      let thrown: unknown = null;
-      const done = completion(tx, () => thrown);
-      const fail = (error: unknown) => {
-        thrown = error;
-        try {
-          tx.abort();
-        } catch {
-          // Already finished or aborting; `done` reports the outcome.
-        }
-      };
-      try {
-        const { name, updatedAt, sizeBytes } = project.meta;
-        tx.objectStore(PROJECTS).put({ id, name, updatedAt, sizeBytes } satisfies ProjectMeta);
-        const contents: ContentsRecord = {
-          state: ownBytes(project.state),
-          aux: [...project.aux].map(([path, bytes]) => [path, ownBytes(bytes)]),
-          prefetch: [...project.prefetch],
-        };
-        tx.objectStore(CONTENTS).put(contents, id);
-        const blobs = tx.objectStore(BLOBS);
-        const existingKeys = blobs.getAllKeys(projectBlobs(id));
-        existingKeys.onsuccess = () => {
-          try {
-            const existing = new Set(existingKeys.result.map(hashOf));
-            for (const [hash, bytes] of project.blobs) {
-              if (!existing.has(hash)) blobs.put(ownBytes(bytes), [id, hash]);
-            }
-            for (const hash of existing) {
-              if (!project.blobs.has(hash)) blobs.delete([id, hash]);
-            }
-          } catch (error) {
-            fail(error);
-          }
-        };
-      } catch (error) {
-        fail(error);
-      }
-      await done;
+    save(project: StoredProject): Promise<void> {
+      // Not async: with the database open, the write is issued before this returns.
+      const written = ready ? write(ready, project) : open().then((db) => write(db, project));
+      return written.then(async () => reconcile(ready ?? (await open()), project.meta.id));
     },
 
     async remove(id: string): Promise<void> {
@@ -188,6 +238,8 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       tx.objectStore(PROJECTS).delete(id);
       tx.objectStore(CONTENTS).delete(id);
       tx.objectStore(BLOBS).delete(projectBlobs(id));
+      knownBlobs.set(id, new Set());
+      latestBlobs.delete(id);
       await done;
     },
   };

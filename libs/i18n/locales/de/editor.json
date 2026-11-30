@@ -89,5 +89,9 @@
     "unfoldLine": "Zeile ausklappen",
     "controlCharacter": "Steuerzeichen",
     "selectionDeleted": "Auswahl gelöscht"
+  },
+  "encoding": {
+    "windows-1252": "Latin-1",
+    "hint": "Diese Datei wird wie beim Import in Windows-1252 (Latin-1) gespeichert, nicht in UTF-8. Ein Zeichen, das Windows-1252 nicht kennt, wird als „?“ geschrieben, und das Kompilierprotokoll meldet es."
   }
 }

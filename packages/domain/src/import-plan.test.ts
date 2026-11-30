@@ -18,16 +18,33 @@ describe('planImport', () => {
       { path: 'proj/.DS_Store', bytes: Uint8Array.from([0, 0, 0, 1]) },
       { path: 'proj/.project/manifest.json', bytes: utf8('{}') },
     ]);
-    expect([...plan.texts.keys()].sort()).toEqual(['main.tex', 'sec/a.tex']);
+    expect([...plan.texts.keys()].sort()).toEqual(['main.tex', 'old.tex', 'sec/a.tex']);
     expect(plan.texts.get('main.tex')).toBe(MAIN);
-    expect([...plan.binaries.keys()].sort()).toEqual(['fig.png', 'old.tex']);
-    expect(plan.binaries.get('old.tex')).toEqual(LATIN1);
+    expect(plan.texts.get('old.tex')).toBe('café\n');
+    expect(plan.encodings).toEqual(new Map([['old.tex', 'windows-1252']]));
+    expect([...plan.binaries.keys()].sort()).toEqual(['fig.png']);
     expect(plan.binaries.get('fig.png')).toEqual(PNG);
     expect([...plan.skipped].sort()).toEqual(
       ['__MACOSX/proj/._main.tex', 'proj/.DS_Store', 'proj/.project/manifest.json'].sort(),
     );
     expect(plan.mainFile).toBe('main.tex');
     expect(plan.engine).toBe('xelatex');
+  });
+
+  it('finds the main file in a Latin-1 .tex file', () => {
+    const latin1Main = Uint8Array.from([...utf8('\\documentclass{article}\n\\usepackage[latin1]{inputenc}\n% Universit'), 0xe4, 0x74, 0x0a]);
+    const plan = planImport([{ path: 'talk.tex', bytes: latin1Main }]);
+    expect(plan.mainFile).toBe('talk.tex');
+    expect(plan.encodings.get('talk.tex')).toBe('windows-1252');
+    expect(plan.texts.get('talk.tex')).toContain('% Universität');
+  });
+
+  it('keeps a .tex file that is neither UTF-8 nor printable windows-1252 as a binary', () => {
+    const bytes = Uint8Array.from([0x41, 0xe9, 0x00, 0x42]);
+    const plan = planImport([{ path: 'odd.tex', bytes }]);
+    expect(plan.binaries.get('odd.tex')).toEqual(bytes);
+    expect(plan.texts.size).toBe(0);
+    expect(plan.encodings.size).toBe(0);
   });
 
   it('copies binary bytes, so later changes to the input do not leak in', () => {

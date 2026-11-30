@@ -1,3 +1,4 @@
+import type { TextEncoding } from '@core/domain';
 import type {
   DocEntry,
   ProjectDocument,
@@ -5,7 +6,8 @@ import type {
   ProjectSettings,
 } from '../ports/project-document';
 
-type Stored = { kind: 'text'; text: string } | { kind: 'binary'; hash: string; size: number };
+/** `encoding` is absent in states encoded before encodings existed: UTF-8. */
+type Stored = { kind: 'text'; text: string; encoding?: TextEncoding } | { kind: 'binary'; hash: string; size: number };
 type Listener = (e: { paths: ReadonlySet<string>; settings: boolean }) => void;
 
 const encoder = new TextEncoder();
@@ -29,7 +31,7 @@ class MemoryProjectDocument implements ProjectDocument {
     return new Map(
       [...this.files].map(([path, f]): [string, DocEntry] => [
         path,
-        f.kind === 'text' ? { kind: 'text' } : { kind: 'binary', hash: f.hash, size: f.size },
+        f.kind === 'text' ? { kind: 'text', encoding: f.encoding ?? 'utf-8' } : { kind: 'binary', hash: f.hash, size: f.size },
       ]),
     );
   }
@@ -40,15 +42,16 @@ class MemoryProjectDocument implements ProjectDocument {
     return f.text;
   }
 
-  createText(path: string, text: string): void {
-    this.files.set(path, { kind: 'text', text });
+  createText(path: string, text: string, encoding: TextEncoding = 'utf-8'): void {
+    this.files.set(path, { kind: 'text', text, encoding });
     this.emit([path], false);
   }
 
   /** Test helper standing in for an editor: replace a text file's content. */
   setText(path: string, text: string): void {
-    this.readText(path);
-    this.files.set(path, { kind: 'text', text });
+    const f = this.files.get(path);
+    if (!f || f.kind !== 'text') throw new Error(`no text file at ${path}`);
+    this.files.set(path, { ...f, text });
     this.emit([path], false);
   }
 

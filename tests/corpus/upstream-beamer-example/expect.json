@@ -3,9 +3,8 @@
   "mainFile": "beamerexample-conference-talk.tex",
   "minPages": 31,
   "mustContain": [
-    "On the Complexity of SNP Block Partitioning",
+    "Partitioning Under the Perfect Phylogeny",
     "Universität Tübingen",
     "Universität zu Lübeck"
-  ],
-  "expectedFailure": "App bug: the file is ISO-8859-1 (\\usepackage[latin1]{inputenc}). packages/domain/src/import-plan.ts decodes .tex files as strict UTF-8 and stores any file that fails as a binary, so detectMainFile never sees it: the project opens with 'No main file: no .tex file contains \\documentclass.' and the Main file list is empty. A Latin-1 main file cannot be compiled at all."
+  ]
 }

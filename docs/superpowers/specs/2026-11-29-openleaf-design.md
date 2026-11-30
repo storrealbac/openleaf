@@ -255,7 +255,7 @@ Estimates are rough and assume serial work. Parallel agents shorten the build ti
 |---|---|---|---|
 | M0 | Risk spikes (throwaway code in `spikes/`) | Numbers for risks 1 to 4, go/no-go on each. Done 2026-11-29 except the Drive two-account run | 3 to 4 days |
 | M1 | Local editor | No sign-in: edit, auto-compile on all three engines with BibTeX and Biber, PDF, error annotations, file tree, zip import/export, UI in English, Spanish, German and French, projects saved in the browser. Small core bundle with the rest of TeX Live fetched from the static tree, per-project prefetch. `pnpm selftest` green including the template corpus, `/selftest` page live. Deployed publicly | 1 to 2 weeks |
-| M2 | Google Drive | Sign in, project list, open/save project file, autosave, conflict merge, history recorded in the file | 1 to 2 weeks, plus Google's review time |
+| M2 | Google Drive | Sign in, project list, open/save project file, autosave, conflict merge, history recorded in the file. Built 2026-11-30 and run against real Google Drive | 1 to 2 weeks, plus Google's review time |
 | M3 | Live collaboration | Share, join, live cursors and typing, encrypted relay, signed updates, single-writer saves, offline merge, relay failover | about 2 weeks |
 | M4 | Overleaf parity | Everything in the parity table below, in that order | ongoing, one feature at a time |
 | M5 | Speed | Preamble caching, prefetch, smaller bundles, own engine build | open-ended |
@@ -301,6 +301,51 @@ Open after M1:
 - The engine's JavaScript is fetched from the asset origin and evaluated, so a Content Security Policy would need `unsafe-eval`. Decide before deploying whether to serve that JavaScript from the app's own origin instead.
 - The default prefetch lists and the captured engine logs must be regenerated whenever the TeX assets are rebuilt. Only the prefetch list has a test that fails when stale.
 - Two people creating the same file path at the same time: one text is hidden. Harmless with one user; must be handled in M3.
+
+### M2 results
+
+Built on 2026-11-29 and 2026-11-30 on branch `m2-google-drive`, not yet deployed. `pnpm selftest --full` passes all six layers against a Drive simulator, and the run against real Google Drive with your account passed on 2026-11-30 (table below).
+
+| What | Measured |
+|---|---|
+| Self-test | Static pass (394 translation keys in each of 4 languages). Core 236 tests. Adapters: Drive 94, Yjs document 88, local store 30. Stories 456 of 456 (200 new reference screenshots: 25 Drive states in 4 languages, light and dark). End-to-end 38 of 38. Corpus 24, with the same 5 expected failures as M1 |
+| Can the new tests fail | Six rules broken on purpose, one at a time (the core ignoring a stale answer from Drive, a rejected token treated as "offline", the adapter never comparing revisions, a trashed file opening normally, garbage collection left on, merging another project). Each time the matching tests failed |
+| History size | An 8 KB text after 2,000 edits and 50 versions encodes to 75.9 KB; 28.7 KB of that is the edits, the rest the versions |
+| Requests to Google before sign-in | None. Checked in the real browser on the dev server: the page with the sign-in button made 0 requests to any Google host |
+
+The run against real Google Drive, on 2026-11-30, in Brave, signed in with your Workspace account, the app on `http://localhost:5173`:
+
+| Step | Result |
+|---|---|
+| Sign in from the button | The Google window opened both times; it was not blocked as a popup. Your own click, as always |
+| Save a new project to Drive | One file `prueba-ñandú-tildes.texproj` appeared in "My Drive", accents intact. Created with one multipart request |
+| Edit, then wait | The status went "Not in Drive yet", then "Saved to Google Drive". One read of the revision, then one media upload |
+| Add a 6 MB file | Uploaded through the resumable method: the session request, then the upload, both 200. The browser can read the session address that Google returns |
+| Move the file to the trash in Google Drive | The app said "No longer in Google Drive", kept the project, and offered "Save as a new file" and "Keep in this browser only" |
+| Every request to Google in the session | Status 200. Three metadata reads in all, so the file name was never rewritten in a loop |
+
+Not covered by that run: a second device opening the project from Drive, two devices merging, token expiry after an hour, Firefox and Safari.
+
+How it works, where the plan left a choice:
+
+- One status line. A local save that is not done comes first, then the Drive state. "Saved in this browser" and "Saved to Google Drive" are different texts and only one is shown.
+- The project name decides the Drive file's name (`<name>.texproj`). A file renamed in Google Drive is renamed back at the next sync.
+- A trashed or unshared Drive file leaves the project on the device, editable, with "save as a new file".
+- The token lives in memory only. After a page reload the user signs in again; Google documents no silent renewal.
+- Drive has no conditional write. The adapter reads the revision and then writes, so another device can slip a write into that window (one round trip plus the upload). The later writer overwrites it; the earlier device finds its revision stale at its next save, merges and uploads again. Nothing is lost while that device still syncs once more.
+- The Drive simulator switch used by the end-to-end tests exists only in a build made with `VITE_E2E_HOOKS=1`, which `pnpm selftest` sets. A deployed build has no such switch.
+
+Open after M2:
+
+- Against real Google Drive, still to run: opening a project on a second device, a merge between two devices, a token that expires, and other browsers. Safari may block the first sign-in window, because Google's script is loaded inside the click; M3 adds a preload when the pointer reaches the button.
+- An edit made less than 5 s before leaving the workspace reaches Drive only the next time the project is opened. Fixed in M3's core task, which finishes the upload after `close()`.
+- A project renamed from the project list is renamed in Drive only when it is next opened. Same task.
+- The project list reads every stored project, binary files included, to learn which are in Drive. M3 adds the link to the list entry.
+- A create that fails with a server error after Drive stored the file can leave a duplicate. Pre-generated file ids would prevent it.
+- One French story once failed to give a stable screenshot within 5 s while four agents loaded the machine; it passed on the next two runs.
+- The control "Back to projects" is a link exposed with the button role. It works, but a screen reader announces a button.
+- German and French strings added here are first drafts awaiting native review, as in M1.
+- Google's review of the app for the public (brand verification) has not been started; until then only the test users added in the Google Cloud console can sign in.
 
 ### Overleaf parity (M4 order)
 

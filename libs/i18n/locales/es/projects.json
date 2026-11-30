@@ -8,8 +8,7 @@
     "defaultName": "Proyecto sin título",
     "submit": "Crear proyecto",
     "nameRequired": "Escribe un nombre para el proyecto.",
-    "blank": "Proyecto en blanco",
-    "fromTemplate": "Desde una plantilla…",
+    "fromTemplate": "Empezar desde una plantilla",
     "failed": "No se pudo crear el proyecto."
   },
   "import": {
@@ -175,7 +174,7 @@
     "uses": "Usa",
     "free": "Libre para cualquier uso: dedicada al dominio público (CC0).",
     "use": "Usar esta plantilla",
-    "useNamed": "Usar la plantilla {{name}}",
+    "useNamed": "Usar esta plantilla: {{name}}",
     "nameTitle": "Proyecto nuevo desde {{name}}",
     "back": "Volver a las plantillas",
     "createFailed": "No se pudo crear el proyecto desde esta plantilla."

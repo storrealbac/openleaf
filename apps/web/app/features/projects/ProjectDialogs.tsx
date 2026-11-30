@@ -21,7 +21,7 @@ import {
   Label,
   cn,
 } from '@lib/ui';
-import { LoaderCircle } from 'lucide-react';
+import { LayoutTemplate, LoaderCircle } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { removalKinds, removalVerb } from './model';
 
@@ -99,7 +99,20 @@ function NameForm({
   );
 }
 
-export function NewProjectDialog({ open, onClose, onCreate, finalFocus }: { open: boolean; onClose(): void; onCreate(name: string): Promise<string | null>; finalFocus: FinalFocus }) {
+/** "New project": a blank project by name, or the templates gallery instead. */
+export function NewProjectDialog({
+  open,
+  onClose,
+  onCreate,
+  onTemplate,
+  finalFocus,
+}: {
+  open: boolean;
+  onClose(): void;
+  onCreate(name: string): Promise<string | null>;
+  onTemplate(): void;
+  finalFocus: FinalFocus;
+}) {
   const t = useT('projects');
   return (
     <Dialog open={open} onOpenChange={(o) => (o ? null : onClose())}>
@@ -108,6 +121,10 @@ export function NewProjectDialog({ open, onClose, onCreate, finalFocus }: { open
           <DialogTitle>{t('new.title')}</DialogTitle>
           <DialogDescription>{t('storageNote')}</DialogDescription>
         </DialogHeader>
+        <Button variant="outline" className="justify-start" onClick={onTemplate} data-slot="from-template">
+          <LayoutTemplate aria-hidden />
+          {t('new.fromTemplate')}
+        </Button>
         {open ? <NameForm label={t('new.nameLabel')} initial={t('new.defaultName')} submit={t('new.submit')} onSubmit={onCreate} onCancel={onClose} /> : null}
       </DialogContent>
     </Dialog>

@@ -8,8 +8,7 @@
     "defaultName": "Projet sans titre",
     "submit": "Créer le projet",
     "nameRequired": "Saisissez un nom pour le projet.",
-    "blank": "Projet vide",
-    "fromTemplate": "À partir d’un modèle…",
+    "fromTemplate": "Partir plutôt d’un modèle",
     "failed": "Le projet n’a pas pu être créé."
   },
   "import": {
@@ -175,7 +174,7 @@
     "uses": "Utilise",
     "free": "Libre pour tout usage : versé dans le domaine public (CC0).",
     "use": "Utiliser ce modèle",
-    "useNamed": "Utiliser le modèle {{name}}",
+    "useNamed": "Utiliser ce modèle : {{name}}",
     "nameTitle": "Nouveau projet à partir de {{name}}",
     "back": "Retour aux modèles",
     "createFailed": "Le projet n’a pas pu être créé à partir de ce modèle."

@@ -23,9 +23,9 @@ import {
   type Tag,
 } from '@core/domain';
 import { useT } from '@lib/i18n';
-import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Skeleton } from '@lib/ui';
-import { ChevronDown, FileArchive, FilePlus2, FileText, FolderOpen, LayoutTemplate, Search, Upload, X } from 'lucide-react';
-import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode, type Ref } from 'react';
+import { Button, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Skeleton } from '@lib/ui';
+import { FileArchive, FilePlus2, FolderOpen, LayoutTemplate, Search, Upload, X } from 'lucide-react';
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
@@ -112,7 +112,6 @@ export function ProjectsScreen({ now = Date.now, templates }: ProjectsScreenProp
 
   const fileInput = useRef<HTMLInputElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
-  const newButton = useRef<HTMLButtonElement>(null);
   const tableBox = useRef<HTMLDivElement>(null);
   /** Where focus goes when the open dialog closes: the control it came from, if it is still there. */
   const returnTo = useRef<() => HTMLElement | null>(() => null);
@@ -371,7 +370,7 @@ export function ProjectsScreen({ now = Date.now, templates }: ProjectsScreenProp
   };
 
   const openNew = (kind: 'blank' | 'template') => {
-    returnTo.current = () => newButton.current;
+    returnTo.current = () => document.querySelector<HTMLElement>('[data-new-project]');
     setCreating(kind);
   };
 
@@ -408,7 +407,10 @@ export function ProjectsScreen({ now = Date.now, templates }: ProjectsScreenProp
               <Upload aria-hidden />
               {t('import.button')}
             </Button>
-            <NewProjectMenu buttonRef={newButton} onBlank={() => openNew('blank')} onTemplate={() => openNew('template')} />
+            <Button data-new-project="" onClick={() => openNew('blank')}>
+              <FilePlus2 aria-hidden />
+              {t('new.button')}
+            </Button>
             <input
               ref={fileInput}
               type="file"
@@ -592,6 +594,7 @@ export function ProjectsScreen({ now = Date.now, templates }: ProjectsScreenProp
       <NewProjectDialog
         open={creating === 'blank'}
         finalFocus={finalFocus}
+        onTemplate={() => setCreating('template')}
         onClose={() => setCreating(null)}
         onCreate={async (name) => {
           try {
@@ -674,29 +677,6 @@ function SearchBox({ value, onChange }: { value: string; onChange(value: string)
   );
 }
 
-function NewProjectMenu({ buttonRef, onBlank, onTemplate }: { buttonRef?: Ref<HTMLButtonElement>; onBlank(): void; onTemplate(): void }) {
-  const t = useT('projects');
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button ref={buttonRef} />}>
-        <FilePlus2 aria-hidden />
-        {t('new.button')}
-        <ChevronDown aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-52">
-        <DropdownMenuItem onClick={onBlank}>
-          <FileText aria-hidden />
-          {t('new.blank')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={onTemplate}>
-          <LayoutTemplate aria-hidden />
-          {t('new.fromTemplate')}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 function EmptyState({ onBlank, onTemplate, onImport }: { onBlank(): void; onTemplate(): void; onImport(): void }) {
   const t = useT('projects');
   return (
@@ -715,11 +695,11 @@ function EmptyState({ onBlank, onTemplate, onImport }: { onBlank(): void; onTemp
         </Button>
         <Button variant="outline" onClick={onTemplate}>
           <LayoutTemplate aria-hidden />
-          {t('new.fromTemplate')}
+          {t('templates.title')}
         </Button>
         <Button onClick={onBlank}>
           <FilePlus2 aria-hidden />
-          {t('new.blank')}
+          {t('new.button')}
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">{t('import.dropTarget')}</p>

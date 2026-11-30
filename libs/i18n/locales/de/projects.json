@@ -8,8 +8,7 @@
     "defaultName": "Unbenanntes Projekt",
     "submit": "Projekt erstellen",
     "nameRequired": "Geben Sie einen Namen für das Projekt ein.",
-    "blank": "Leeres Projekt",
-    "fromTemplate": "Aus einer Vorlage…",
+    "fromTemplate": "Stattdessen mit einer Vorlage beginnen",
     "failed": "Das Projekt konnte nicht erstellt werden."
   },
   "import": {
@@ -173,7 +172,7 @@
     "uses": "Verwendet",
     "free": "Frei für jeden Zweck: gemeinfrei gewidmet (CC0).",
     "use": "Diese Vorlage verwenden",
-    "useNamed": "Vorlage {{name}} verwenden",
+    "useNamed": "Diese Vorlage verwenden: {{name}}",
     "nameTitle": "Neues Projekt aus {{name}}",
     "back": "Zurück zu den Vorlagen",
     "createFailed": "Das Projekt konnte nicht aus dieser Vorlage erstellt werden."

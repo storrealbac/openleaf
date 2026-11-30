@@ -8,8 +8,7 @@
     "defaultName": "Untitled project",
     "submit": "Create project",
     "nameRequired": "Enter a name for the project.",
-    "blank": "Blank project",
-    "fromTemplate": "From a template…",
+    "fromTemplate": "Start from a template instead",
     "failed": "The project could not be created."
   },
   "import": {
@@ -173,7 +172,7 @@
     "uses": "Uses",
     "free": "Free to use for anything: dedicated to the public domain (CC0).",
     "use": "Use this template",
-    "useNamed": "Use the {{name}} template",
+    "useNamed": "Use this template: {{name}}",
     "nameTitle": "New project from {{name}}",
     "back": "Back to templates",
     "createFailed": "The project could not be created from this template."

@@ -167,7 +167,7 @@ function Entry({
       )}
     >
       {children}
-      {count !== null ? <span className="ms-auto shrink-0 text-xs text-muted-foreground tabular-nums">{count}</span> : null}
+      {count !== null ? <span className={cn('ms-auto shrink-0 text-xs tabular-nums', current ? 'text-foreground' : 'text-muted-foreground')}>{count}</span> : null}
     </button>
   );
 }

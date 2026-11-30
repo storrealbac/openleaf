@@ -402,7 +402,7 @@ Your target is everything Overleaf has. Your first three picks lead; the rest is
 | Order | Feature | How it works without our servers |
 |---|---|---|
 | 1 | Full project history: browse, diff, restore, named versions. **Built 2026-11-30**, see "M4 results" | UI over the snapshots already recorded in the project file since M2 |
-| 2 | Comments and track changes | Stored in the Yjs document as anchored ranges, so they sync and save like text |
+| 2 | Comments and track changes. **Built 2026-11-30**, see "M4 results" | Stored in the Yjs document as anchored ranges, so they sync and save like text |
 | 3 | Zotero and Mendeley | Zotero: user's API key, called from the browser. Mendeley: browser-only sign-in is unverified, needs a check first |
 | 4 | SyncTeX, stop-on-error, draft mode, word count | Engine already emits SyncTeX. Word count needs a JS reimplementation of `texcount` |
 | 5 | `\ref`/`\cite` autocomplete, spell check, symbol palette, Vim/Emacs keys | Client-side, CodeMirror extensions |
@@ -424,6 +424,17 @@ Built on branch `m4-parity`, one feature at a time, each with its own plan under
 - An image replaced since an unnamed version cannot be brought back (M2 keeps old binary contents only for named versions): the restore leaves it as it is and lists it as skipped.
 - The diff view's colours: every syntax colour reaches 4.5:1 on every diff background (worst 4.56 in light, 4.82 in dark), changed characters carry a bar underneath instead of a darker fill, and a test computes the contrast from the same constants.
 - Open: a single collapsed stretch in the diff opens only with the mouse (the keyboard has "show all"); nothing marks which words changed inside a line beyond the bar; the name "Before restore" is stored in English and translated only when shown; history does not version comments.
+
+**Row 2, comments and track changes** (plan `2026-11-30-m4b-review.md`), built 2026-11-30. `pnpm selftest --full` passes all six layers with it: end-to-end 69 of 69, stories 1,118 of 1,118, corpus 24.
+
+- What it does: an editor comments on a selection, replies, edits and deletes their own messages, resolves and reopens a thread. With track changes on, a switch shared by the whole project, every edit is a suggestion that any editor accepts or rejects, one at a time or all in a file. A review panel beside the editor lists the open file's threads and suggestions in text order; the file tree counts them per file; a viewer sees everything and changes nothing.
+- The file's text is always the real text. A pending insertion is in it and in the PDF; a pending deletion is out of it, shown struck through in the editor, with its removed text kept in the record. So compiling, exporting and history did not change, and the exported zip holds no review data.
+- Rejecting a deletion brings back the very characters that were removed, not a copy, so a comment that was on them covers them again, on every collaborator's copy too.
+- A word typed letter by letter is one suggestion; a sentence removed with Backspace is one deletion with the sentence in order. Text typed inside another person's pending insertion is that person's own suggestion.
+- Undo of a tracked edit removes its suggestion and redo brings it back. An undo step never mixes edits made with tracking on and off. Accepting and rejecting are not undoable.
+- The rules of tracked edits are pure functions with a randomized test: random edits by two authors, then every suggestion rejected in a random order must give back the original text. It found three faults in the first version of the rules.
+- Found on the way and fixed for every user of the editor: a selection on the cursor's line was hidden by the line's own highlight; a file's marks were not drawn until the first edit after opening.
+- Open: if two people reject the same deletion at the same moment and their copies hold it split differently, its text could appear twice (the ordinary case, the same record on both, is tested). Bringing removed characters back relies on Yjs internals that its public interface does not offer. Only editors comment: Drive's "commenter" role is a viewer here, because a comment changes the project file. History does not version comments or suggestions. A thread whose text was deleted stays, detached, with the quote of what it was on. The editor's selection colour gives 3.5:1 against some syntax colours in the light theme; it was so before and raising it would make the selection hard to see.
 
 Three Overleaf behaviors that cannot be copied one to one:
 

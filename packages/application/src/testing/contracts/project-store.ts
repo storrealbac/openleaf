@@ -23,6 +23,12 @@ const LINK_OLD = 'link: a record saved before remoteId existed lists remoteId nu
 /** The names of the M3b link cases, for `expectedFailures`. */
 export const PROJECT_STORE_LINK_CASES: readonly string[] = [LINK_SHOWN, LINK_CLEARED, LINK_OLD];
 
+const ROLE_KEEPS = 'role: the remote link keeps canEdit, false as well as true';
+const ROLE_OLD = 'role: a link saved before canEdit existed loads with canEdit true';
+
+/** The names of the M3b role cases, for `expectedFailures`. */
+export const PROJECT_STORE_ROLE_CASES: readonly string[] = [ROLE_KEEPS, ROLE_OLD];
+
 /** The meta without remoteId: the cases before M3b do not look at it. */
 const plain = (m: ProjectMeta) => ({ id: m.id, name: m.name, updatedAt: m.updatedAt, sizeBytes: m.sizeBytes });
 const listed = async (store: ProjectStorePort) => (await store.list()).map(plain);
@@ -44,7 +50,7 @@ const ROTATED: ProjectAccess = {
 };
 
 type Remote = StoredProject['remote'];
-const LINK: Remote = { remoteId: 'drive-file-1', revision: 'rev-7', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64) };
+const LINK: Remote = { remoteId: 'drive-file-1', revision: 'rev-7', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64), canEdit: true };
 
 function project(id: string, updatedAt: number, overrides: Partial<StoredProject> = {}): StoredProject {
   return {
@@ -85,7 +91,27 @@ export function projectStoreContract(
   options?: ContractOptions,
 ): void {
   describe('ProjectStorePort contract', () => {
-    const test = registrar(it, options, [...PROJECT_STORE_REMOTE_CASES, ...PROJECT_STORE_ACCESS_CASES, ...PROJECT_STORE_LINK_CASES]);
+    const test = registrar(it, options, [...PROJECT_STORE_REMOTE_CASES, ...PROJECT_STORE_ACCESS_CASES, ...PROJECT_STORE_LINK_CASES, ...PROJECT_STORE_ROLE_CASES]);
+
+    test(ROLE_KEEPS, async () => {
+      const store = await factory();
+      const viewer: Remote = { remoteId: 'drive-file-2', revision: 'rev-3', syncedAt: 1_700_000_000_000, syncedFingerprint: 'd'.repeat(64), canEdit: false };
+      await store.save(project('p1', 1, { remote: viewer }));
+      await store.save(project('p2', 2, { remote: LINK }));
+      expect((await store.load('p1'))?.remote).toEqual(viewer);
+      expect((await store.load('p2'))?.remote?.canEdit).toBe(true);
+      // An editor again: a later save replaces it.
+      await store.save(project('p1', 3, { remote: { ...viewer, canEdit: true } }));
+      expect((await store.load('p1'))?.remote?.canEdit).toBe(true);
+    });
+
+    test(ROLE_OLD, async () => {
+      const store = await factory();
+      // What a caller written before canEdit existed passes: a link of four fields.
+      const { remoteId, revision, syncedAt, syncedFingerprint } = LINK as NonNullable<Remote>;
+      await store.save(project('p1', 1, { remote: { remoteId, revision, syncedAt, syncedFingerprint } as NonNullable<Remote> }));
+      expect((await store.load('p1'))?.remote).toEqual(LINK);
+    });
 
     test(LINK_SHOWN, async () => {
       const store = await factory();
@@ -171,7 +197,7 @@ export function projectStoreContract(
     test(REMOTE_CHANGES, async () => {
       const store = await factory();
       await store.save(project('p1', 1, { remote: LINK }));
-      const moved: Remote = { remoteId: 'drive-file-1', revision: 'rev-9', syncedAt: 1_700_000_100_000, syncedFingerprint: 'e'.repeat(64) };
+      const moved: Remote = { remoteId: 'drive-file-1', revision: 'rev-9', syncedAt: 1_700_000_100_000, syncedFingerprint: 'e'.repeat(64), canEdit: true };
       await store.save(project('p1', 2, { remote: moved }));
       expect((await store.load('p1'))?.remote).toEqual(moved);
       await store.save(project('p1', 3, { remote: null }));

@@ -5,7 +5,9 @@ import { createIndexedDbStore } from '../src/index';
 import { freshDbName } from './databases';
 
 const encoder = new TextEncoder();
-const LINK = { remoteId: 'drive-file-1', revision: 'rev-3', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64) };
+const LINK = { remoteId: 'drive-file-1', revision: 'rev-3', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64), canEdit: true };
+/** The link as M2 stored it: no canEdit. */
+const M2_LINK = { remoteId: LINK.remoteId, revision: LINK.revision, syncedAt: LINK.syncedAt, syncedFingerprint: LINK.syncedFingerprint };
 const key = (c: string): string => `${c.repeat(42)}A`;
 const ACCESS: ProjectAccess = {
   roomId: 'r'.repeat(32),
@@ -66,7 +68,7 @@ async function m2Database(): Promise<string> {
   const db = await rawOpen(dbName, 1);
   await run(db, (tx) => {
     tx.objectStore('projects').put({ id: 'linked', name: 'Linked', updatedAt: 2, sizeBytes: 7 });
-    tx.objectStore('contents').put({ state: encoder.encode('m2 state'), aux: [], prefetch: [], remote: LINK }, 'linked');
+    tx.objectStore('contents').put({ state: encoder.encode('m2 state'), aux: [], prefetch: [], remote: M2_LINK }, 'linked');
     tx.objectStore('projects').put({ id: 'local', name: 'Local', updatedAt: 1, sizeBytes: 7 });
     tx.objectStore('contents').put({ state: encoder.encode('m1 state'), aux: [], prefetch: [] }, 'local');
   });
@@ -83,6 +85,7 @@ describe('createIndexedDbStore: the access list and the listed remoteId (M3b)', 
     ]);
     const linked = await store.load('linked');
     expect(linked?.meta.remoteId).toBe('drive-file-1');
+    // A link saved before canEdit existed loads with canEdit true.
     expect(linked?.remote).toEqual(LINK);
     expect(linked?.access).toBeNull();
     expect(linked?.state).toEqual(encoder.encode('m2 state'));

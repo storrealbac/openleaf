@@ -141,6 +141,8 @@ export class RemoteSync {
   private forceNext = false;
   private takeoverTimer: Timer | null = null;
   private lastAccessRead = -Infinity;
+  /** A remote answer in this session said what the role is. */
+  private roleChecked = false;
   private readonly timers: boolean;
 
   private running: Promise<void> | null = null;
@@ -163,7 +165,8 @@ export class RemoteSync {
   ) {
     this.link = link ? { ...link } : null;
     this.access = options.access ?? null;
-    this.canEdit = options.canEdit ?? null;
+    // The role as the remote last said it, stored with the link: known from the first moment, offline too.
+    this.canEdit = options.canEdit ?? this.link?.canEdit ?? null;
     this.timers = options.timers ?? true;
     // Changes made after the last sync on this device (for example closed before the upload ran).
     this.mustUpload = this.link !== null && syncFingerprint(host.document, this.access) !== this.link.syncedFingerprint;
@@ -258,7 +261,7 @@ export class RemoteSync {
     this.clearTakeover();
     this.clearTimer('upload');
     if (link.revision !== revision) {
-      this.link = { remoteId: link.remoteId, revision, syncedAt: this.ports.now(), syncedFingerprint: fp };
+      this.link = { remoteId: link.remoteId, revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: link.canEdit };
       void this.host.storeLink({ ...this.link });
     }
     if (!this.running) this.emit({ status: 'synced', at: this.ports.now() });
@@ -382,7 +385,8 @@ export class RemoteSync {
     try {
       // Before a first upload, a remote answer must tell whether this account may write: a viewer must not try.
       let checked: RemoteProjectMeta | null | undefined;
-      if (this.canEdit === null && this.uploads(force)) checked = await this.remoteMeta(gen);
+      // The stored role may be stale (the owner changed it while this device was away): checked once per session first.
+      if (!this.roleChecked && this.uploads(force)) checked = await this.remoteMeta(gen);
       let merges = 0;
       for (;;) {
         if (this.uploads(force)) {
@@ -445,7 +449,7 @@ export class RemoteSync {
       // The access list changed while uploading: still to be written.
       if (this.access !== access) this.mustUpload = true;
       this.clearTakeover();
-      await this.setLink(gen, { remoteId: link.remoteId, revision: result.meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp });
+      await this.setLink(gen, { remoteId: link.remoteId, revision: result.meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: result.meta.canEdit });
       this.host.uploaded?.(result.meta.revision, fp);
       return true;
     } catch (error) {
@@ -492,7 +496,7 @@ export class RemoteSync {
       this.mustUpload = true;
     }
     // The fingerprint is always that of the content at `revision`.
-    await this.setLink(gen, { remoteId: link.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: remoteFp });
+    await this.setLink(gen, { remoteId: link.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: remoteFp, canEdit: meta.canEdit });
   }
 
   private async remoteMeta(gen: number): Promise<RemoteProjectMeta | null> {
@@ -505,8 +509,14 @@ export class RemoteSync {
   }
 
   private learnRole(canEdit: boolean): void {
+    this.roleChecked = true;
     if (this.canEdit === canEdit) return;
     this.canEdit = canEdit;
+    // Stored at once, so the next open (offline too) starts with the role the remote last said.
+    if (this.link && this.link.canEdit !== canEdit) {
+      this.link = { ...this.link, canEdit };
+      void this.host.storeLink({ ...this.link });
+    }
     if (!canEdit) {
       this.clearTimer('upload');
       this.clearTakeover();
@@ -551,7 +561,7 @@ export class RemoteSync {
         this.host.accessChanged?.(null);
       }
       this.learnRole(meta.canEdit);
-      await this.setLink(gen, { remoteId: meta.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp });
+      await this.setLink(gen, { remoteId: meta.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: meta.canEdit });
       this.subscribeAuth();
       this.finish(this.unsynced() ? { status: 'pending' } : { status: 'synced', at: this.ports.now() });
     } catch (error) {
@@ -805,7 +815,14 @@ async function openRemote(ports: Ports, remoteId: string): Promise<string> {
   const doc = ports.documents.decode(content.state);
   try {
     const id = ports.newId();
-    const link: RemoteLink = { remoteId: meta.remoteId, revision: meta.revision, syncedAt: ports.now(), syncedFingerprint: syncFingerprint(doc, content.access) };
+    const link: RemoteLink = {
+      remoteId: meta.remoteId,
+      revision: meta.revision,
+      syncedAt: ports.now(),
+      syncedFingerprint: syncFingerprint(doc, content.access),
+      // Known before any session exists: a viewer's session is a viewer's from its first moment.
+      canEdit: meta.canEdit,
+    };
     await ports.store.save(storedProject(ports, id, doc, content.blobs, new Map(), [], link, content.access));
     return id;
   } finally {

@@ -5,7 +5,7 @@
 export * from './fakes';
 
 export { compilerContract, type CompilerContractOptions } from './contracts/compiler';
-export { projectStoreContract, PROJECT_STORE_ACCESS_CASES, PROJECT_STORE_LINK_CASES, PROJECT_STORE_REMOTE_CASES } from './contracts/project-store';
+export { projectStoreContract, PROJECT_STORE_ACCESS_CASES, PROJECT_STORE_LINK_CASES, PROJECT_STORE_ROLE_CASES, PROJECT_STORE_REMOTE_CASES } from './contracts/project-store';
 export { projectDocumentContract } from './contracts/project-document';
 export { PROJECT_DOCUMENT_VERSION_CASES } from './contracts/project-document-versions';
 export { PROJECT_DOCUMENT_LIVE_CASES } from './contracts/project-document-live';

@@ -28,3 +28,5 @@ export { SYNCTEX_LOOKAHEAD, SYNCTEX_NEAR_PT, SynctexFormatError, parseSynctex, p
 export { pdfPageHeights } from './pdf-pages';
 export type { WordCount } from './word-count';
 export { countWords } from './word-count';
+export type { BibEntry, BibKeyReport } from './bibtex';
+export { MAX_VALUE_LENGTH as MAX_BIB_VALUE_LENGTH, checkBibKeys, isGeneratedLookingKey, parseBibEntries, plainBibText } from './bibtex';

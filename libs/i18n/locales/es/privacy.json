@@ -7,34 +7,69 @@
   "scope": "Esta página describe la versión actual de $t(common:appName). Si una versión posterior trata los datos de otra forma, esta página cambiará antes de que esa versión se publique.",
   "summary": {
     "title": "En resumen",
-    "documents": "Tus documentos nunca salen de tu navegador.",
-    "account": "No hay cuentas ni inicio de sesión.",
-    "files": "Para compilar, el navegador descarga archivos de paquetes de LaTeX desde nuestro servidor de archivos, así que ese servidor ve qué archivos pide tu navegador."
+    "local": "Tus proyectos se guardan en este navegador y se compilan en tu dispositivo. Un proyecto va a Google Drive solo si lo guardas allí, en tu propio Drive.",
+    "google": "Iniciar sesión con Google es opcional: solo hace falta para Google Drive, para compartir y para editar en directo. La aplicación solo puede ver los archivos de Drive que creó o que abriste con ella.",
+    "relay": "Las ediciones en directo, los cursores y el chat pasan por un servidor de retransmisión, cifrados con una clave que ese servidor no tiene, así que no puede leerlos. Ve tu dirección IP, un código de sala aleatorio, y cuándo y cuánto se envía.",
+    "tracking": "No hay código de analítica, publicidad ni seguimiento. Aparte de los servidores de este sitio, la aplicación solo contacta con Google, cuando lo usas, y con Zotero, si lo conectas."
   },
   "documents": {
     "title": "Tus documentos",
-    "body": "Los proyectos, sus archivos y sus PDF se guardan en este navegador, en tu dispositivo (en el almacenamiento IndexedDB del navegador). La compilación también ocurre en tu dispositivo: el motor de LaTeX funciona dentro del navegador. Nunca recibimos tus documentos ni tus PDF."
+    "p1": "Los proyectos y sus archivos se guardan en este navegador, en tu dispositivo (en el almacenamiento IndexedDB del navegador). La compilación también ocurre en tu dispositivo: el motor de LaTeX funciona dentro del navegador y genera allí el PDF. Ningún documento se envía a un servidor para compilarlo.",
+    "p2": "Un proyecto sale de este navegador solo cuando lo guardas en tu Google Drive, cuando lo editas en directo con otras personas (cifrado, ver más abajo) o cuando lo exportas o descargas por tu cuenta."
   },
-  "files": {
-    "title": "Motor de LaTeX y archivos de paquetes",
-    "body": "Para compilar, el navegador descarga el motor de LaTeX y los archivos de TeX Live que necesita tu documento, como paquetes, clases y fuentes, desde el servidor de archivos de $t(common:appName). Ese servidor ve qué archivos pide tu navegador y, como cualquier sitio web, tu dirección IP y los datos de tu navegador. No recibe tus documentos.",
-    "cache": "Los archivos descargados se guardan en la caché del navegador, y cada proyecto recuerda qué archivos usó, así que las compilaciones siguientes piden menos archivos al servidor."
+  "google": {
+    "title": "Inicio de sesión con Google y Google Drive",
+    "p1": "Iniciar sesión con Google es opcional. Solo lo necesitas para guardar proyectos en tu Google Drive, compartirlos, editarlos en directo con otras personas y guardar tus etiquetas y palabras en tu Drive. El script de inicio de sesión de Google solo se carga cuando llegas a un botón de inicio de sesión con el puntero o el teclado, o cuando lo pulsas.",
+    "p2": "Al iniciar sesión, la aplicación pide a Google un solo permiso: usar únicamente los archivos de Google Drive que esta aplicación creó o que abriste con ella. No puede ver tus demás archivos. También lee de Google Drive el nombre y la dirección de correo de tu cuenta, para mostrar quién ha iniciado sesión y para identificarte ante las personas con las que compartes. Si activas «Guardar mis etiquetas y mis palabras en mi Google Drive», pide un permiso más, para su propia carpeta oculta de tu Drive (ver más abajo).",
+    "p3": "Google le da a la aplicación un token que dura alrededor de una hora. La aplicación lo conserva solo en la memoria de la página abierta: nunca se guarda en el navegador y solo se envía a Google. Cuando caduca, o después de recargar la página, vuelves a iniciar sesión. Cerrar sesión olvida el token, pero no retira el permiso; puedes quitarlo en la configuración de tu cuenta de Google. Lo que guardas en Google Drive está sujeto a las condiciones de privacidad de Google."
   },
-  "account": {
-    "title": "Sin cuenta",
-    "body": "No hay inicio de sesión ni cuentas de usuario. El sitio no contiene código de analítica, publicidad ni seguimiento."
+  "sharing": {
+    "title": "Compartir y editar en directo",
+    "p1": "Para compartir un proyecto, lo guardas en tu Google Drive y añades personas por su dirección de correo. Google Drive decide quién puede abrirlo, y Google envía a cada persona un correo para avisarle. Los editores pueden cambiar el proyecto; los lectores solo pueden leerlo.",
+    "p2": "Las personas de un proyecto compartido ven el nombre de tu cuenta de Google, o tu dirección de correo si la cuenta no tiene nombre, junto con un color, el archivo que tienes abierto y tu cursor, mientras están en el proyecto al mismo tiempo que tú. Tu nombre o tu dirección de correo también aparece en tus comentarios, versiones y mensajes del chat. Tu navegador crea una clave de firma que nunca sale de él; su mitad pública se escribe en el archivo del proyecto junto con tu dirección de correo, para que los demás puedan comprobar qué cambios son tuyos.",
+    "p3": "La edición en directo pasa por un servidor de retransmisión. Todo lo que se envía por él, ya sea texto, imágenes, cursores, nombres o chat, se cifra en tu navegador con la clave de sala del proyecto, que se guarda en el archivo del proyecto y nunca se entrega a ese servidor, así que no puede leerlo. El servidor ve tu dirección IP, un código de sala aleatorio que no es el nombre del proyecto, cuándo te conectas, y cuántos mensajes cifrados envías y de qué tamaño. No guarda ningún mensaje ni lleva un registro propio; conserva tu dirección IP solo mientras dura tu conexión, para limitar cuántas conexiones puede abrir una misma dirección. Cuando quitas a una persona, el proyecto recibe una sala y una clave nuevas."
   },
-  "hosting": {
-    "title": "Alojamiento",
-    "body": "El sitio y el servidor de archivos funcionan en un proveedor de alojamiento, que procesa cada solicitud (dirección IP, hora y dirección solicitada) para poder entregarla."
+  "review": {
+    "title": "Comentarios, control de cambios, chat e historial",
+    "p1": "Los comentarios, los cambios registrados, el chat y el historial del proyecto se guardan dentro del proyecto: en este navegador y, cuando el proyecto está en Google Drive, en su archivo de allí. Van a donde vaya el proyecto, y cualquier persona que pueda abrir el proyecto puede leerlos.",
+    "p2": "El historial conserva versiones anteriores del texto, así que el texto que se borró después todavía puede leerse en él. Una exportación en zip deja fuera los comentarios, el chat y el historial. Hasta dónde has leído el chat se guarda solo en este dispositivo."
   },
-  "storage": {
-    "title": "Qué se guarda en tu navegador",
-    "body": "Tus proyectos y sus archivos, la lista de archivos de TeX Live que usó cada proyecto, el motor y los archivos de paquetes descargados, y tus ajustes, como el idioma de la interfaz. Si borras los datos de este sitio en tu navegador, se elimina todo. Exporta un zip para conservar una copia de un proyecto."
+  "references": {
+    "title": "Referencias de Zotero",
+    "p1": "Para vincular referencias de Zotero, pegas una clave de la API de Zotero. La aplicación solo la envía a Zotero (api.zotero.org) y nunca la escribe en un proyecto ni en Google Drive. La clave se conserva después de salir de la página solo si marcas «Recordar en este dispositivo», y entonces solo en este navegador; «Olvidar la clave» la elimina.",
+    "p2": "Solo se contacta con Zotero después de que conectas una clave y, mientras la clave está recordada, una vez cada vez que se inicia la aplicación. Un archivo vinculado registra los nombres de la biblioteca y la colección de las que viene y quién lo actualizó por última vez, y los colaboradores pueden verlo."
+  },
+  "spelling": {
+    "title": "Corrector ortográfico",
+    "p1": "La revisión ortográfica se hace en tu dispositivo. El corrector y sus diccionarios se descargan de este sitio, y las palabras de tus documentos no se envían a ninguna parte.",
+    "p2": "Las palabras que añades con «Añadir a mis palabras» se guardan en este navegador para todos tus proyectos, no dentro de los proyectos, y también en tu Google Drive si lo activaste (ver la sección siguiente)."
   },
   "personal": {
     "title": "Etiquetas y palabras personales en tu Google Drive",
-    "body": "Solo si activas «Guardar mis etiquetas y mis palabras en mi Google Drive», la aplicación guarda un pequeño archivo de ajustes en su propia carpeta oculta de tu Google Drive, que solo esta aplicación puede leer. El archivo contiene los nombres y colores de tus etiquetas, los identificadores de Google Drive de tus proyectos con sus etiquetas y si están archivados, en la papelera o abandonados, y tus palabras personales del corrector ortográfico. No contiene nombres de proyectos, ningún texto de ningún proyecto ni ninguna dirección de correo. Para quitarlo, desactiva el interruptor y después elimina los datos ocultos de la aplicación en la configuración de Google Drive (Administrar aplicaciones)."
+    "p1": "Solo si activas «Guardar mis etiquetas y mis palabras en mi Google Drive», la aplicación guarda un pequeño archivo de ajustes en su propia carpeta oculta de tu Google Drive, que solo esta aplicación puede leer. El archivo contiene los nombres y colores de tus etiquetas, los identificadores de Google Drive de tus proyectos con sus etiquetas y si están archivados, en la papelera o abandonados, y tus palabras personales del corrector ortográfico. No contiene nombres de proyectos, ningún texto de ningún proyecto ni ninguna dirección de correo. Para quitarlo, desactiva el interruptor y después elimina los datos ocultos de la aplicación en la configuración de Google Drive (Administrar aplicaciones)."
+  },
+  "files": {
+    "title": "Motor de LaTeX y archivos de paquetes",
+    "p1": "Para compilar, el navegador descarga el motor de LaTeX y los archivos de TeX Live que necesita tu documento, como paquetes, clases y fuentes, desde el servidor de archivos de $t(common:appName). Ese servidor ve qué archivos pide tu navegador y, como cualquier sitio web, tu dirección IP y los datos de tu navegador. No recibe tus documentos.",
+    "p2": "Los archivos descargados se guardan en la caché del navegador, y cada proyecto recuerda qué archivos usó, así que las compilaciones siguientes piden menos archivos al servidor."
+  },
+  "storage": {
+    "title": "Qué se guarda en tu navegador",
+    "p1": "Tus proyectos con sus archivos, comentarios, chat e historial; para los proyectos en Google Drive, el vínculo al archivo y el nombre de su propietario, y para los proyectos compartidos, la clave de sala; el motor de TeX y los archivos de TeX Live descargados para compilar, y la lista de archivos que usó cada proyecto; tus etiquetas, tus proyectos archivados y en la papelera, y tus palabras personales; hasta dónde has leído cada chat; la clave de firma de este navegador; tu clave de Zotero, solo si pediste recordarla; si guardas tus etiquetas y palabras en Google Drive, a qué cuenta pertenecen; y tus ajustes, como el idioma, el tema y las opciones del editor.",
+    "p2": "El token de inicio de sesión de Google nunca se guarda. Si borras los datos de este sitio en tu navegador, se elimina todo lo anterior, pero no los archivos de proyecto de tu Google Drive. Exporta un zip para conservar una copia de un proyecto que solo está en este navegador."
+  },
+  "hosting": {
+    "title": "Alojamiento",
+    "p1": "El sitio, su servidor de archivos y el servidor de retransmisión funcionan en un proveedor de alojamiento, que procesa cada solicitud (dirección IP, hora, dirección solicitada y datos del navegador) para poder entregarla."
+  },
+  "services": {
+    "title": "Otros servicios",
+    "p1": "Aparte de este sitio y sus propios servidores, la aplicación solo contacta con estos servicios:",
+    "list": {
+      "google": "Google: cuando llegas a un botón de inicio de sesión o lo pulsas, y mientras tienes la sesión iniciada, para Google Drive y, cuando abres un proyecto compartido contigo, para el selector de archivos de Google.",
+      "zotero": "Zotero: solo después de que conectas una clave de Zotero."
+    },
+    "p2": "Todo lo demás que carga la aplicación, como el motor de TeX y sus archivos, los diccionarios del corrector, las fuentes de las fórmulas y las plantillas de proyecto, viene de este sitio y de su servidor de archivos. El sitio no contiene código de analítica, publicidad ni seguimiento."
   },
   "licenses": {
     "meta": {

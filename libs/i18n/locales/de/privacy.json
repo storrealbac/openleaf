@@ -7,34 +7,69 @@
   "scope": "Diese Seite beschreibt die aktuelle Version von $t(common:appName). Wenn eine spätere Version anders mit Daten umgeht, wird diese Seite geändert, bevor die Version erscheint.",
   "summary": {
     "title": "Kurz gesagt",
-    "documents": "Ihre Dokumente verlassen nie Ihren Browser.",
-    "account": "Es gibt kein Konto und keine Anmeldung.",
-    "files": "Zum Kompilieren lädt der Browser LaTeX-Paketdateien von unserem Dateiserver herunter. Dieser Server sieht daher, welche Dateien Ihr Browser anfordert."
+    "local": "Ihre Projekte bleiben in diesem Browser und werden auf Ihrem Gerät kompiliert. Ein Projekt kommt nur dann in Google Drive, wenn Sie es dort speichern, in Ihrem eigenen Drive.",
+    "google": "Die Anmeldung mit Google ist freiwillig: Sie wird nur für Google Drive, zum Teilen und für die Live-Bearbeitung gebraucht. Die App sieht nur die Drive-Dateien, die sie erstellt hat oder die Sie mit ihr geöffnet haben.",
+    "relay": "Live-Änderungen, Cursor und Chat laufen verschlüsselt über einen Relay-Server, der den Schlüssel nicht hat und sie daher nicht lesen kann. Er sieht Ihre IP-Adresse, einen zufälligen Raumcode sowie wann und wie viel gesendet wird.",
+    "tracking": "Es gibt keinen Code für Analyse, Werbung oder Tracking. Außer den eigenen Servern dieser Website kontaktiert die App nur Google, wenn Sie es nutzen, und Zotero, wenn Sie es verbinden."
   },
   "documents": {
     "title": "Ihre Dokumente",
-    "body": "Projekte, ihre Dateien und ihre PDFs werden in diesem Browser auf Ihrem Gerät gespeichert (im IndexedDB-Speicher des Browsers). Auch das Kompilieren findet auf Ihrem Gerät statt: Die LaTeX-Engine läuft im Browser. Wir erhalten weder Ihre Dokumente noch Ihre PDFs."
+    "p1": "Projekte und ihre Dateien werden in diesem Browser auf Ihrem Gerät gespeichert (im IndexedDB-Speicher des Browsers). Auch das Kompilieren findet auf Ihrem Gerät statt: Die LaTeX-Engine läuft im Browser und erzeugt dort das PDF. Kein Dokument wird zum Kompilieren an einen Server geschickt.",
+    "p2": "Ein Projekt verlässt diesen Browser nur, wenn Sie es in Ihrem Google Drive speichern, wenn Sie es live mit anderen bearbeiten (verschlüsselt, siehe unten) oder wenn Sie es selbst exportieren oder herunterladen."
   },
-  "files": {
-    "title": "LaTeX-Engine und Paketdateien",
-    "body": "Zum Kompilieren lädt der Browser die LaTeX-Engine und die TeX-Live-Dateien, die Ihr Dokument braucht, etwa Pakete, Klassen und Schriften, vom Dateiserver von $t(common:appName) herunter. Dieser Server sieht, welche Dateien Ihr Browser anfordert, und wie jede Website Ihre IP-Adresse und Angaben zu Ihrem Browser. Ihre Dokumente erhält er nicht.",
-    "cache": "Heruntergeladene Dateien bleiben im Browser-Cache, und jedes Projekt merkt sich, welche Dateien es verwendet hat. So fragen spätere Kompiliervorgänge weniger Dateien beim Server an."
+  "google": {
+    "title": "Google-Anmeldung und Google Drive",
+    "p1": "Die Anmeldung mit Google ist freiwillig. Sie brauchen sie nur, um Projekte in Ihrem Google Drive zu speichern, sie zu teilen, sie live mit anderen zu bearbeiten und Ihre Tags und Wörter in Ihrem Drive aufzubewahren. Das Anmeldeskript von Google wird erst geladen, wenn Sie eine Anmeldeschaltfläche mit dem Zeiger oder der Tastatur erreichen oder sie drücken.",
+    "p2": "Bei der Anmeldung bittet die App Google um eine einzige Berechtigung: nur die Google-Drive-Dateien zu verwenden, die diese App erstellt hat oder die Sie mit ihr geöffnet haben. Ihre anderen Dateien sieht sie nicht. Außerdem liest sie aus Google Drive den Namen und die E-Mail-Adresse Ihres Kontos, um anzuzeigen, wer angemeldet ist, und um Sie den Personen zu nennen, mit denen Sie teilen. Wenn Sie „Meine Tags und meine Wörter in meinem Google Drive aufbewahren“ einschalten, bittet sie um eine weitere Berechtigung für ihren eigenen versteckten Ordner in Ihrem Drive (siehe unten).",
+    "p3": "Google gibt der App ein Token, das etwa eine Stunde gilt. Die App hält es nur im Arbeitsspeicher der geöffneten Seite: Es wird nie im Browser gespeichert und nur an Google gesendet. Wenn es abläuft oder Sie die Seite neu laden, melden Sie sich erneut an. Beim Abmelden wird das Token vergessen, die Berechtigung aber nicht zurückgenommen; Sie können sie in den Einstellungen Ihres Google-Kontos entfernen. Für das, was Sie in Google Drive aufbewahren, gelten die Datenschutzbestimmungen von Google."
   },
-  "account": {
-    "title": "Kein Konto",
-    "body": "Es gibt keine Anmeldung und kein Benutzerkonto. Die Website enthält keinen Code für Analyse, Werbung oder Tracking."
+  "sharing": {
+    "title": "Teilen und Live-Bearbeitung",
+    "p1": "Um ein Projekt zu teilen, speichern Sie es in Ihrem Google Drive und fügen Personen über ihre E-Mail-Adresse hinzu. Google Drive entscheidet, wer es öffnen darf, und Google schickt jeder Person eine E-Mail dazu. Bearbeiter können das Projekt ändern, Betrachter können es nur lesen.",
+    "p2": "Personen in einem geteilten Projekt sehen den Namen Ihres Google-Kontos, oder Ihre E-Mail-Adresse, wenn das Konto keinen Namen hat, dazu eine Farbe, die Datei, die Sie geöffnet haben, und Ihren Cursor, solange sie gleichzeitig mit Ihnen im Projekt sind. Ihr Name oder Ihre E-Mail-Adresse steht auch an Ihren Kommentaren, Versionen und Chatnachrichten. Ihr Browser erzeugt einen Signaturschlüssel, der ihn nie verlässt; dessen öffentlicher Teil wird mit Ihrer E-Mail-Adresse in die Projektdatei geschrieben, damit die anderen prüfen können, welche Änderungen von Ihnen stammen.",
+    "p3": "Die Live-Bearbeitung läuft über einen Relay-Server. Alles, was darüber gesendet wird, ob Text, Bilder, Cursor, Namen oder Chat, wird in Ihrem Browser mit dem Raumschlüssel des Projekts verschlüsselt. Dieser steht in der Projektdatei und wird dem Relay-Server nie gegeben, daher kann er nichts davon lesen. Der Relay-Server sieht Ihre IP-Adresse, einen zufälligen Raumcode, der nicht der Projektname ist, wann Sie sich verbinden und wie viele verschlüsselte Nachrichten welcher Größe Sie senden. Er speichert keine Nachricht und führt kein eigenes Protokoll; Ihre IP-Adresse hält er nur, solange Sie verbunden sind, um zu begrenzen, wie viele Verbindungen eine Adresse öffnen kann. Wenn Sie eine Person entfernen, bekommt das Projekt einen neuen Raum und einen neuen Schlüssel."
   },
-  "hosting": {
-    "title": "Hosting",
-    "body": "Die Website und der Dateiserver laufen bei einem Hosting-Anbieter, der jede Anfrage (IP-Adresse, Uhrzeit und angeforderte Adresse) verarbeitet, um sie auszuliefern."
+  "review": {
+    "title": "Kommentare, nachverfolgte Änderungen, Chat und Verlauf",
+    "p1": "Kommentare, nachverfolgte Änderungen, der Chat und der Verlauf des Projekts werden im Projekt selbst gespeichert: in diesem Browser und, wenn das Projekt in Google Drive liegt, in seiner Datei dort. Sie gehen überallhin mit, wohin das Projekt geht, und alle, die das Projekt öffnen können, können sie lesen.",
+    "p2": "Der Verlauf bewahrt frühere Versionen des Textes auf, daher bleibt auch später gelöschter Text darin lesbar. Ein ZIP-Export enthält keine Kommentare, keinen Chat und keinen Verlauf. Wie weit Sie den Chat gelesen haben, wird nur auf diesem Gerät gespeichert."
   },
-  "storage": {
-    "title": "Was in Ihrem Browser gespeichert wird",
-    "body": "Ihre Projekte und deren Dateien, die Liste der TeX-Live-Dateien, die jedes Projekt verwendet hat, die heruntergeladene Engine und die Paketdateien sowie Ihre Einstellungen, etwa die Sprache der Oberfläche. Wenn Sie die Daten dieser Website in Ihrem Browser löschen, wird all das gelöscht. Exportieren Sie eine ZIP-Datei, um eine Kopie eines Projekts zu behalten."
+  "references": {
+    "title": "Literaturangaben aus Zotero",
+    "p1": "Um Literaturangaben aus Zotero zu verknüpfen, fügen Sie einen Zotero-API-Schlüssel ein. Die App sendet ihn nur an Zotero (api.zotero.org) und schreibt ihn nie in ein Projekt oder in Google Drive. Über das Verlassen der Seite hinaus wird der Schlüssel nur aufbewahrt, wenn Sie „Auf diesem Gerät merken“ ankreuzen, und dann nur in diesem Browser; „Schlüssel vergessen“ entfernt ihn.",
+    "p2": "Zotero wird erst kontaktiert, nachdem Sie einen Schlüssel verbunden haben, und, solange der Schlüssel gemerkt ist, einmal bei jedem Start der App. Eine verknüpfte Datei hält die Namen der Bibliothek und der Sammlung fest, aus denen sie stammt, und wer sie zuletzt aktualisiert hat; Mitarbeitende können das sehen."
+  },
+  "spelling": {
+    "title": "Rechtschreibprüfung",
+    "p1": "Die Rechtschreibprüfung läuft auf Ihrem Gerät. Die Prüfung und ihre Wörterbücher werden von dieser Website heruntergeladen, und die Wörter Ihrer Dokumente werden nirgendwohin gesendet.",
+    "p2": "Wörter, die Sie mit „Zu meinen Wörtern hinzufügen“ aufnehmen, werden in diesem Browser für alle Ihre Projekte gespeichert, nicht in den Projekten selbst, und zusätzlich in Ihrem Google Drive, wenn Sie das eingeschaltet haben (siehe nächster Abschnitt)."
   },
   "personal": {
     "title": "Tags und eigene Wörter in Ihrem Google Drive",
-    "body": "Nur wenn Sie „Meine Tags und meine Wörter in meinem Google Drive aufbewahren“ einschalten, legt die App eine kleine Einstellungsdatei in ihrem eigenen versteckten Ordner in Ihrem Google Drive ab, den nur diese App lesen kann. Die Datei enthält die Namen und Farben Ihrer Tags, die Google-Drive-IDs Ihrer Projekte mit ihren Tags und ob sie archiviert, im Papierkorb oder verlassen sind, sowie Ihre eigenen Wörter der Rechtschreibprüfung. Sie enthält keine Projektnamen, keinen Text eines Projekts und keine E-Mail-Adresse. Zum Entfernen schalten Sie den Schalter aus und löschen dann die versteckten Daten der App in den Einstellungen von Google Drive (Apps verwalten)."
+    "p1": "Nur wenn Sie „Meine Tags und meine Wörter in meinem Google Drive aufbewahren“ einschalten, legt die App eine kleine Einstellungsdatei in ihrem eigenen versteckten Ordner in Ihrem Google Drive ab, den nur diese App lesen kann. Die Datei enthält die Namen und Farben Ihrer Tags, die Google-Drive-IDs Ihrer Projekte mit ihren Tags und ob sie archiviert, im Papierkorb oder verlassen sind, sowie Ihre eigenen Wörter der Rechtschreibprüfung. Sie enthält keine Projektnamen, keinen Text eines Projekts und keine E-Mail-Adresse. Zum Entfernen schalten Sie den Schalter aus und löschen dann die versteckten Daten der App in den Einstellungen von Google Drive (Apps verwalten)."
+  },
+  "files": {
+    "title": "LaTeX-Engine und Paketdateien",
+    "p1": "Zum Kompilieren lädt der Browser die LaTeX-Engine und die TeX-Live-Dateien, die Ihr Dokument braucht, etwa Pakete, Klassen und Schriften, vom Dateiserver von $t(common:appName) herunter. Dieser Server sieht, welche Dateien Ihr Browser anfordert, und wie jede Website Ihre IP-Adresse und Angaben zu Ihrem Browser. Ihre Dokumente erhält er nicht.",
+    "p2": "Heruntergeladene Dateien bleiben im Browser-Cache, und jedes Projekt merkt sich, welche Dateien es verwendet hat. So fragen spätere Kompiliervorgänge weniger Dateien beim Server an."
+  },
+  "storage": {
+    "title": "Was in Ihrem Browser gespeichert wird",
+    "p1": "Ihre Projekte mit ihren Dateien, Kommentaren, Chats und Verläufen; bei Projekten in Google Drive die Verknüpfung zur Datei und der Name ihres Eigentümers, bei geteilten Projekten der Raumschlüssel; die TeX-Engine und die zum Kompilieren heruntergeladenen TeX-Live-Dateien sowie die Liste der Dateien, die jedes Projekt verwendet hat; Ihre Tags, Ihre archivierten Projekte und die im Papierkorb sowie Ihre eigenen Wörter; wie weit Sie jeden Chat gelesen haben; der Signaturschlüssel dieses Browsers; Ihr Zotero-Schlüssel, nur wenn Sie ihn merken lassen; wenn Sie Ihre Tags und Wörter in Google Drive aufbewahren, zu welchem Konto sie gehören; und Ihre Einstellungen, etwa die Sprache, das Farbschema und die Optionen des Editors.",
+    "p2": "Das Anmeldetoken von Google wird nie gespeichert. Wenn Sie die Daten dieser Website in Ihrem Browser löschen, wird all das gelöscht, nicht aber die Projektdateien in Ihrem Google Drive. Exportieren Sie eine ZIP-Datei, um eine Kopie eines Projekts zu behalten, das nur in diesem Browser liegt."
+  },
+  "hosting": {
+    "title": "Hosting",
+    "p1": "Die Website, ihr Dateiserver und der Relay-Server laufen bei einem Hosting-Anbieter, der jede Anfrage (IP-Adresse, Uhrzeit, angeforderte Adresse und Angaben zum Browser) verarbeitet, um sie auszuliefern."
+  },
+  "services": {
+    "title": "Andere Dienste",
+    "p1": "Außer dieser Website und ihren eigenen Servern kontaktiert die App nur diese Dienste:",
+    "list": {
+      "google": "Google: wenn Sie eine Anmeldeschaltfläche erreichen oder drücken, und solange Sie angemeldet sind, für Google Drive und, wenn Sie ein mit Ihnen geteiltes Projekt öffnen, für die Dateiauswahl von Google.",
+      "zotero": "Zotero: nur, nachdem Sie einen Zotero-Schlüssel verbunden haben."
+    },
+    "p2": "Alles andere, was die App lädt, etwa die TeX-Engine und ihre Dateien, die Wörterbücher der Rechtschreibprüfung, die Schriften für Formeln und die Projektvorlagen, kommt von dieser Website und ihrem Dateiserver. Die Website enthält keinen Code für Analyse, Werbung oder Tracking."
   },
   "licenses": {
     "meta": {

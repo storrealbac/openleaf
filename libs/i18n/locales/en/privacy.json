@@ -7,34 +7,69 @@
   "scope": "This page describes the current version of $t(common:appName). If a later version handles data differently, this page will change before that version is released.",
   "summary": {
     "title": "In short",
-    "documents": "Your documents never leave your browser.",
-    "account": "There is no account and no sign-in.",
-    "files": "To compile, the browser downloads LaTeX package files from our file server, so that server sees which files your browser asks for."
+    "local": "Your projects are kept in this browser and compiled on your device. A project goes to Google Drive only if you save it there, in your own Drive.",
+    "google": "Signing in with Google is optional: it is needed only for Google Drive, sharing and live editing. The app can see only the Drive files it created or that you opened with it.",
+    "relay": "Live edits, cursors and chat pass through a relay, encrypted with a key the relay does not have, so it cannot read them. It sees your IP address, a random room code, and when and how much is sent.",
+    "tracking": "There is no analytics, advertising or tracking code. Besides this site’s own servers, the app contacts only Google, when you use it, and Zotero, if you connect it."
   },
   "documents": {
     "title": "Your documents",
-    "body": "Projects, their files and their PDFs are stored in this browser, on your device (in the browser’s IndexedDB storage). Compiling happens on your device too: the LaTeX engine runs inside the browser. We never receive your documents or your PDFs."
+    "p1": "Projects and their files are stored in this browser, on your device (in the browser’s IndexedDB storage). Compiling happens on your device too: the LaTeX engine runs inside the browser and makes the PDF there. No document is sent to a server to be compiled.",
+    "p2": "A project leaves this browser only when you save it to your Google Drive, when you edit it live with others (encrypted, see below), or when you export or download it yourself."
   },
-  "files": {
-    "title": "LaTeX engine and package files",
-    "body": "To compile, the browser downloads the LaTeX engine and the TeX Live files your document needs, such as packages, classes and fonts, from the $t(common:appName) file server. That server sees which files your browser requests, and, as with any website, your IP address and browser details. It does not receive your documents.",
-    "cache": "Downloaded files are kept in the browser’s cache, and each project remembers which files it used, so later compiles ask the server for fewer files."
+  "google": {
+    "title": "Google sign-in and Google Drive",
+    "p1": "Signing in with Google is optional. You need it only to save projects to your Google Drive, to share them, to edit them live with others, and to keep your tags and words in your Drive. Google’s sign-in script is loaded only when you reach a sign-in button with the pointer or the keyboard, or press it.",
+    "p2": "At sign-in, the app asks Google for one permission: to use only the Google Drive files that this app created or that you opened with it. It cannot see your other files. It also reads your account’s name and email address from Google Drive, to show who is signed in and to name you to the people you share with. If you turn on “Keep my tags and my words in my Google Drive”, it asks for one more permission, for its own hidden folder in your Drive (see below).",
+    "p3": "Google gives the app a token that lasts about an hour. The app keeps it only in the memory of the open page: it is never saved in the browser, and it is sent only to Google. When it runs out, or after you reload the page, you sign in again. Signing out forgets the token but does not take back the permission, which you can remove in your Google Account’s settings. What you keep in Google Drive is subject to Google’s own privacy terms."
   },
-  "account": {
-    "title": "No account",
-    "body": "There is no sign-in and no user account. The site contains no analytics, advertising or tracking code."
+  "sharing": {
+    "title": "Sharing and live editing",
+    "p1": "To share a project, you save it to your Google Drive and add people by their email address. Google Drive decides who can open it, and Google sends each person an email about it. Editors can change the project; viewers can only read it.",
+    "p2": "People in a shared project see your Google account’s name, or your email address if the account has no name, together with a colour, the file you have open and your cursor, while they are in the project at the same time as you. Your name or email address is also on your comments, versions and chat messages. Your browser makes a signing key that never leaves it; the key’s public half is written into the project’s file with your email address, so that the others can check which changes are yours.",
+    "p3": "Live editing passes through a relay. Everything sent through it, text, images, cursors, names and chat alike, is encrypted in your browser with the project’s room key, which is kept in the project’s file and never given to the relay, so the relay cannot read it. The relay sees your IP address, a random room code that is not the project’s name, when you connect, and how many encrypted messages you send and how large they are. It stores no message and keeps no log of its own; it holds your IP address only while you are connected, to limit how many connections one address can open. When you remove a person, the project gets a new room and a new key."
   },
-  "hosting": {
-    "title": "Hosting",
-    "body": "The site and the file server run on a hosting provider, which processes each request (IP address, time and requested address) in order to deliver it."
+  "review": {
+    "title": "Comments, tracked changes, chat and history",
+    "p1": "Comments, tracked changes, the chat and the project’s history are stored inside the project: in this browser and, when the project is in Google Drive, in its file there. They go wherever the project goes, and everyone who can open the project can read them.",
+    "p2": "The history keeps earlier versions of the text, so text that was later deleted can still be read in it. A zip export leaves out comments, chat and history. How far you have read the chat is kept on this device only."
   },
-  "storage": {
-    "title": "What is stored in your browser",
-    "body": "Your projects and their files, the list of TeX Live files each project used, the downloaded engine and package files, and your settings, such as the interface language. Clearing this site’s data in your browser deletes all of it. Export a zip to keep a copy of a project."
+  "references": {
+    "title": "References from Zotero",
+    "p1": "To link references from Zotero, you paste a Zotero API key. The app sends it only to Zotero (api.zotero.org) and never writes it into a project or into Google Drive. The key is kept after you leave the page only if you tick “Remember on this device”, and then only in this browser; “Forget key” removes it.",
+    "p2": "Zotero is contacted only after you connect a key and, while the key is remembered, once each time the app starts. A linked file records the names of the library and collection it comes from and who last refreshed it, and collaborators can see this."
+  },
+  "spelling": {
+    "title": "Spell check",
+    "p1": "Spell checking runs on your device. The checker and its dictionaries are downloaded from this site, and the words of your documents are not sent anywhere.",
+    "p2": "Words you add with “Add to my words” are kept in this browser for all your projects, not in the projects themselves, and also in your Google Drive if you turned that on (see the next section)."
   },
   "personal": {
     "title": "Tags and personal words in your Google Drive",
-    "body": "Only if you turn on “Keep my tags and my words in my Google Drive”, the app keeps one small settings file in its own hidden folder in your Google Drive, which only this app can read. The file holds your tag names and colours, the Google Drive ids of your projects with their tags and whether they are archived, trashed or left, and your personal spell check words. It holds no project names, no text of any project and no email address. To remove it, turn the switch off, then remove the app’s hidden data in Google Drive’s settings (Manage apps)."
+    "p1": "Only if you turn on “Keep my tags and my words in my Google Drive”, the app keeps one small settings file in its own hidden folder in your Google Drive, which only this app can read. The file holds your tag names and colours, the Google Drive ids of your projects with their tags and whether they are archived, trashed or left, and your personal spell check words. It holds no project names, no text of any project and no email address. To remove it, turn the switch off, then remove the app’s hidden data in Google Drive’s settings (Manage apps)."
+  },
+  "files": {
+    "title": "LaTeX engine and package files",
+    "p1": "To compile, the browser downloads the LaTeX engine and the TeX Live files your document needs, such as packages, classes and fonts, from the $t(common:appName) file server. That server sees which files your browser requests, and, as with any website, your IP address and browser details. It does not receive your documents.",
+    "p2": "Downloaded files are kept in the browser’s cache, and each project remembers which files it used, so later compiles ask the server for fewer files."
+  },
+  "storage": {
+    "title": "What is stored in your browser",
+    "p1": "Your projects with their files, comments, chat and history; for projects in Google Drive, the link to the file and its owner’s name, and for shared projects the room key; the TeX engine and the TeX Live files downloaded for compiling, and the list of files each project used; your tags, your archived and trashed projects, and your personal words; how far you have read each chat; this browser’s signing key; your Zotero key, only if you asked to remember it; if you keep your tags and words in Google Drive, which account they belong to; and your settings, such as the language, the theme and the editor’s options.",
+    "p2": "The Google sign-in token is never stored. Clearing this site’s data in your browser deletes everything listed above, but not the project files in your Google Drive. Export a zip to keep a copy of a project that is only in this browser."
+  },
+  "hosting": {
+    "title": "Hosting",
+    "p1": "The site, its file server and the relay run on a hosting provider, which processes each request (IP address, time, requested address and browser details) in order to deliver it."
+  },
+  "services": {
+    "title": "Other services",
+    "p1": "Besides this site and its own servers, the app contacts only these services:",
+    "list": {
+      "google": "Google: when you reach or press a sign-in button, and while you are signed in, for Google Drive and, when you open a project shared with you, for Google’s file picker.",
+      "zotero": "Zotero: only after you connect a Zotero key."
+    },
+    "p2": "Everything else the app loads, such as the TeX engine and its files, the spell check dictionaries, the fonts for formulas and the project templates, comes from this site and its file server. The site contains no analytics, advertising or tracking code."
   },
   "licenses": {
     "meta": {

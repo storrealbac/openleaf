@@ -35,8 +35,8 @@ test('another device signs in, opens the project from Drive, and gets the same P
     await expectSync(b.page, 'synced');
 
     // Back on the projects page, it is now a project of this device, saved in Drive.
-    // The control is a link to /projects that the UI kit exposes with the button role.
-    await b.page.getByRole('button', { name: 'Back to projects' }).click();
+    // The control is a link to /projects, for assistive technology too.
+    await b.page.getByRole('link', { name: 'Back to projects' }).click();
     const row = b.page.getByRole('region', { name: 'Your projects' }).getByRole('listitem');
     await expect(row).toHaveCount(1);
     await expect(row).toHaveAttribute('data-remote', 'linked');

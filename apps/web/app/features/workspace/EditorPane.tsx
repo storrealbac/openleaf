@@ -1,7 +1,7 @@
 import type { Diagnostic } from '@core/domain';
 import type { DocEntry, ProjectSession } from '@core/application';
-import { editorBinding } from '@lib/collab-yjs';
-import { LatexEditor, type EditorApi, type EditorDiagnostic } from '@lib/editor';
+import { editorBinding, remoteCursorSource } from '@lib/collab-yjs';
+import { LatexEditor, type EditorApi, type EditorDiagnostic, type RemoteCursorSource } from '@lib/editor';
 import { useCodemirrorPhrases, useT } from '@lib/i18n';
 import { Button, cn } from '@lib/ui';
 import { FileQuestion, FileText, ImageIcon, X } from 'lucide-react';
@@ -16,18 +16,23 @@ import { useDiagnosticMessage } from '../compile-log/messages';
  * One binding and one editor per open text file. A binding follows the file's
  * text, not its path, so a rename keeps the editor (and its undo history); the
  * cache entry moves with the path. A removed file's binding is dropped: its
- * editor stops accepting input and is closed.
+ * editor stops accepting input and is closed. With `live`, each editor also shows
+ * other people's cursors in its file (the binding publishes this user's).
  */
 export class EditorRegistry {
   private next = 1;
-  private readonly entries = new Map<string, { key: number; binding: Extension; api: EditorApi | null }>();
+  private readonly entries = new Map<string, { key: number; binding: Extension; cursors: RemoteCursorSource | undefined; api: EditorApi | null }>();
 
-  constructor(private readonly session: ProjectSession) {}
+  constructor(
+    private readonly session: ProjectSession,
+    private readonly live = false,
+  ) {}
 
   entry(path: string) {
     let entry = this.entries.get(path);
     if (!entry) {
-      entry = { key: this.next++, binding: editorBinding(this.session.document, path), api: null };
+      const document = this.session.document;
+      entry = { key: this.next++, binding: editorBinding(document, path), cursors: this.live ? remoteCursorSource(document, path) : undefined, api: null };
       this.entries.set(path, entry);
     }
     return entry;
@@ -80,11 +85,14 @@ export function EditorPane({
   registry,
   files,
   diagnostics,
+  readOnly = false,
 }: {
   session: ProjectSession;
   registry: EditorRegistry;
   files: ReadonlyMap<string, DocEntry>;
   diagnostics: readonly Diagnostic[];
+  /** A viewer's editors: live changes and cursors still show, nothing can be typed. */
+  readOnly?: boolean;
 }) {
   const t = useT('editor');
   const openFiles = useWorkspaceStore((s) => s.openFiles);
@@ -160,6 +168,8 @@ export function EditorPane({
             <div key={entry.key} className="absolute inset-0" hidden={path !== active} data-editor-path={path}>
               <LatexEditor
                 binding={entry.binding}
+                remoteCursors={entry.cursors}
+                readOnly={readOnly}
                 diagnostics={byFile.get(path) ?? NONE}
                 theme={theme}
                 ariaLabel={t('source.labelWithFile', { path })}

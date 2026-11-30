@@ -16,14 +16,16 @@ export interface Step {
 
 /**
  * The app build that the end-to-end layers test. VITE_E2E_HOOKS turns on the page's
- * test switches (the Drive simulator); a deployed build never has it. The empty client
- * id keeps a developer's own Google client id, from a local env file, out of the test build.
+ * test switches (the Drive simulator, a context's fake account, its relays, the Picker
+ * stand-in); a deployed build never has it. The empty Google settings and relay list keep
+ * a developer's own, from a local env file, out of the test build: e2e 10 expects Google
+ * and the relay "not configured", and e2e 40 to 52 give each page its relays at run time.
  */
 const TEST_BUILD: Step = {
   label: 'build web (test build)',
   command: 'pnpm',
   args: ['--filter', '@app/web', 'build'],
-  env: { VITE_E2E_HOOKS: '1', VITE_GOOGLE_CLIENT_ID: '' },
+  env: { VITE_E2E_HOOKS: '1', VITE_GOOGLE_CLIENT_ID: '', VITE_GOOGLE_API_KEY: '', VITE_GOOGLE_APP_ID: '', VITE_RELAY_URLS: '' },
 };
 
 export interface Layer {

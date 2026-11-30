@@ -86,5 +86,30 @@
     "linkFailed": "{{name}} n’a pas pu être enregistré dans Google Drive.",
     "inDrive": "Dans Google Drive",
     "localOnly": "Uniquement dans ce navigateur"
+  },
+  "join": {
+    "title": "Ouvrir un projet partagé",
+    "signedOut": {
+      "body": "Quelqu’un a partagé un projet avec vous par Google Drive. Connectez-vous avec le compte Google avec lequel il a été partagé pour l’ouvrir.",
+      "action": "Se connecter avec Google"
+    },
+    "opening": "Ouverture du projet…",
+    "needsApproval": {
+      "body": "Ce projet a été partagé avec vous. $t(common:appName) ne peut ouvrir que les fichiers Drive que vous choisissez pour lui : choisissez ce fichier une fois dans la fenêtre de Google, et il s’ouvre.",
+      "action": "Choisir le fichier dans Google Drive",
+      "cancelled": "Le fichier n’a pas été choisi. Choisissez-le pour ouvrir le projet."
+    },
+    "chooserUnavailable": {
+      "body": "Le sélecteur de fichiers de Google ne peut pas se charger dans ce navigateur : un bloqueur ou un réglage de confidentialité l’en empêche peut-être. Ouvrez plutôt le projet depuis Google Drive :",
+      "step1": "Dans Google Drive, trouvez le fichier partagé sous « Partagés avec moi ».",
+      "step2": "Faites un clic droit dessus, choisissez « Ouvrir avec », puis $t(common:appName).",
+      "openDrive": "Ouvrir Google Drive"
+    },
+    "notFound": "Ce projet ne peut pas être ouvert avec le compte Google {{email}} : il n’existe plus, ou il n’a pas été partagé avec ce compte.",
+    "invalid": "Ce lien est incomplet. Redemandez le lien à la personne qui a partagé le projet.",
+    "failed": "Le projet n’a pas pu être ouvert. Vérifiez la connexion, puis réessayez.",
+    "opened": "Le projet est ouvert.",
+    "unavailable": "Google Drive n’est pas configuré dans cette version : les projets partagés ne peuvent pas être ouverts ici.",
+    "back": "Aller à vos projets"
   }
 }

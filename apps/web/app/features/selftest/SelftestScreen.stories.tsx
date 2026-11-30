@@ -10,6 +10,7 @@ const CHECKS: Check[] = [
   { id: 'packageServer', run: async () => ({ ok: true }) },
   { id: 'engineDownload', run: async () => ({ ok: true }) },
   { id: 'compile', run: async () => ({ ok: true }) },
+  { id: 'collabCrypto', run: async () => ({ ok: true }) },
   { id: 'relay', notConfigured: true },
   { id: 'google', notConfigured: true },
 ];
@@ -21,6 +22,7 @@ const PASSED: CheckRow[] = [
   { id: 'packageServer', status: 'pass', ms: 18, details: 'http://localhost:5190 tl2026.1.0-b63c4427d457 (18 ms)' },
   { id: 'engineDownload', status: 'pass', ms: 4120, details: '75.3 MB' },
   { id: 'compile', status: 'pass', ms: 1630, details: '1 pass(es), 412 ms, 14210 bytes' },
+  { id: 'collabCrypto', status: 'pass', ms: 9, details: 'AES-256-GCM, Ed25519' },
   { id: 'relay', status: 'notConfigured', ms: null, details: null },
   { id: 'google', status: 'notConfigured', ms: null, details: null },
 ];
@@ -47,3 +49,20 @@ type Story = StoryObj<typeof meta>;
 export const NotRun: Story = {};
 export const AllPassed: Story = { args: { initial: PASSED } };
 export const OneFailed: Story = { args: { initial: FAILED } };
+
+/** A build with two relays and Google configured: both relays pass one frame; the Picker settings are missing. */
+const CONFIGURED: CheckRow[] = PASSED.map((r) =>
+  r.id === 'relay'
+    ? { ...r, status: 'pass', ms: 84, details: 'wss://relay-a.example.test: 41 ms; wss://relay-b.example.test: 84 ms' }
+    : r.id === 'google'
+      ? { ...r, status: 'pass', ms: 0, details: 'client id set; Picker (approving files shared with you): missing API key and app id' }
+      : r,
+);
+
+/** One of two relays does not answer. */
+const RELAY_DOWN: CheckRow[] = CONFIGURED.map((r) =>
+  r.id === 'relay' ? { ...r, status: 'fail', ms: 10_000, details: 'wss://relay-a.example.test: 41 ms; wss://relay-b.example.test: no frame within 10 s' } : r,
+);
+
+export const CollaborationConfigured: Story = { args: { initial: CONFIGURED } };
+export const RelayDown: Story = { args: { initial: RELAY_DOWN } };

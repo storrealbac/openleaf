@@ -14,11 +14,14 @@
     "selftest:checks.crypto",
     "selftest:checks.google",
     "selftest:duration",
-    "editor:encoding.windows-1252"
+    "editor:encoding.windows-1252",
+    "editor:share.invite.placeholder",
+    "editor:collab.people.more"
   ],
   "es": [
     "compile:log.summary.errors_one",
-    "compile:severity.error"
+    "compile:severity.error",
+    "editor:collab.people.editor"
   ],
   "de": [
     "editor:engine.label",
@@ -26,7 +29,8 @@
     "privacy:hosting.title",
     "projects:list.name",
     "selftest:table.details",
-    "common:sync.offline"
+    "common:sync.offline",
+    "editor:collab.people.inFile"
   ],
   "fr": [
     "compile:log.summary.infos_one",

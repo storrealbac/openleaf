@@ -92,7 +92,14 @@ export function SelftestScreen({ checks, initial }: { checks: readonly Check[]; 
             <tbody>
               {rows.map((r) => {
                 const Icon = ICONS[r.status];
-                const hint = r.status === 'notConfigured' ? t('notConfiguredHint') : r.status === 'skipped' ? t('skippedHint') : null;
+                const hint =
+                  r.status === 'notConfigured'
+                    ? r.id === 'relay' || r.id === 'google'
+                      ? t(`notConfigured.${r.id}`)
+                      : t('notConfiguredHint')
+                    : r.status === 'skipped'
+                      ? t('skippedHint')
+                      : null;
                 return (
                   <tr key={r.id} className="border-t align-top" data-check={r.id} data-status={r.status}>
                     <th scope="row" className="px-3 py-2.5 text-start font-medium">

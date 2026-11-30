@@ -1,6 +1,6 @@
 import type { ProjectSession } from '@core/application';
 import { useT } from '@lib/i18n';
-import { Button } from '@lib/ui';
+import { buttonVariants } from '@lib/ui';
 import { LoaderCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -68,7 +68,9 @@ export default function ProjectRoute() {
       <p role="alert" className="text-sm">
         {opening.status === 'not-found' ? t('open.notFound') : t('open.failed')}
       </p>
-      <Button nativeButton={false} render={<Link to="/projects" />}>{t('editor:backToProjects')}</Button>
+      <Link to="/projects" className={buttonVariants()}>
+        {t('editor:backToProjects')}
+      </Link>
     </main>
   );
 }

@@ -109,5 +109,97 @@
     "saving": "Guardando en Google Drive…",
     "saved": "Guardado en Google Drive.",
     "saveFailed": "No se pudo guardar el proyecto en Google Drive."
+  },
+  "readOnly": {
+    "badge": "Solo lectura",
+    "detail": "Este proyecto se compartió contigo como lector. Ves cada cambio en cuanto ocurre, pero no puedes editar el texto, añadir, renombrar ni eliminar archivos, ni cambiar su configuración."
+  },
+  "share": {
+    "open": "Compartir",
+    "title": "Compartir «{{name}}»",
+    "description": "Las personas con quienes compartes este proyecto lo editan contigo, en directo. Google Drive decide quién puede abrirlo, y Google envía un correo a cada persona.",
+    "notInDrive": {
+      "body": "Solo se puede compartir un proyecto guardado en Google Drive, porque Drive decide quién puede abrirlo. Guarda primero este proyecto en tu Google Drive.",
+      "action": "Guardar en Google Drive"
+    },
+    "signedOut": {
+      "body": "Inicia sesión con Google para ver con quién se comparte este proyecto e invitar a otras personas.",
+      "action": "Iniciar sesión con Google"
+    },
+    "offline": "Este navegador no tiene conexión. Compartir necesita Google Drive: vuelve a intentarlo cuando tengas conexión.",
+    "loading": "Cargando las personas con quienes se comparte el proyecto…",
+    "people": "Personas con acceso",
+    "you": "(tú)",
+    "noName": "Sin nombre",
+    "roles": {
+      "owner": "Propietario",
+      "editor": "Puede editar",
+      "viewer": "Puede ver"
+    },
+    "roleOf": "Acceso de {{name}}",
+    "remove": "Quitar a {{name}}",
+    "removed": "{{name}} ya no tiene acceso.",
+    "invite": {
+      "label": "Invitar por correo",
+      "placeholder": "name@example.com",
+      "role": "Acceso de la persona invitada",
+      "submit": "Invitar",
+      "inviting": "Invitando…",
+      "done": "Se invitó a {{email}}. Google le envía un correo."
+    },
+    "viewerNote": "Puedes ver este proyecto. Solo su propietario y sus editores pueden cambiar con quién se comparte.",
+    "link": {
+      "label": "Enlace a este proyecto",
+      "copy": "Copiar enlace",
+      "copied": "Enlace copiado.",
+      "hint": "El enlace abre el proyecto para las personas con quienes se comparte. A cualquier otra persona se le indica que no tiene acceso."
+    },
+    "confirm": {
+      "title": "¿Quitar a {{name}}?",
+      "body": "{{name}} ya no podrá abrir este proyecto y el enlace dejará de funcionarle. La sesión en directo pasa a una sala nueva a la que no puede entrar. La copia que ya tenga en su navegador se queda allí.",
+      "action": "Quitar"
+    },
+    "errors": {
+      "auth": "La sesión de Google ha terminado. Vuelve a iniciar sesión e inténtalo otra vez.",
+      "network": "No se puede conectar con Google Drive. Comprueba la conexión y vuelve a intentarlo.",
+      "notFound": "El archivo del proyecto ya no está en Google Drive, o ya no tienes acceso a él.",
+      "denied": "Tu cuenta de Google no puede cambiar con quién se comparte este proyecto.",
+      "quota": "Se alcanzó el límite de uso compartido de Google Drive. Inténtalo más tarde.",
+      "copy": "No se pudo copiar el enlace. Selecciónalo y cópialo tú.",
+      "invalidEmail": "Escribe una dirección de correo, como name@example.com.",
+      "other": "No se pudo compartir. Inténtalo de nuevo en un momento."
+    }
+  },
+  "collab": {
+    "state": {
+      "connecting": "Conectando…",
+      "connectingDetail": "Entrando en la sesión en directo de este proyecto.",
+      "live_one": "En directo, solo tú",
+      "live_many": "En directo, {{count, number}} de personas",
+      "live_other": "En directo, {{count, number}} personas",
+      "liveDetail_one": "La edición en directo está activada. Ahora mismo nadie más tiene abierto el proyecto.",
+      "liveDetail_many": "En directo con {{count, number}} de personas: todos ven los cambios mientras se escriben.",
+      "liveDetail_other": "En directo con {{count, number}} personas: todos ven los cambios mientras se escriben.",
+      "noRelay": "Trabajando solo, reconectando…",
+      "noRelayDetail": "No se puede llegar a la sesión en directo. Puedes seguir editando: tus cambios se guardan en este navegador y en Google Drive, y llegan a los demás cuando vuelva la conexión.",
+      "roomFull": "Sala llena, trabajando solo",
+      "roomFullDetail": "La sesión en directo de este proyecto ya tiene todas las personas que admite. Puedes seguir editando solo; tus cambios llegan a los demás a través de Google Drive.",
+      "accessLost": "Acceso retirado",
+      "accessLostDetail": "Se retiró tu acceso a este proyecto. El proyecto se queda en este navegador, pero tus cambios ya no llegan a los demás."
+    },
+    "bannerLabel": "Sesión en directo",
+    "banner": {
+      "accessLost": "Se retiró tu acceso a este proyecto. El proyecto se queda en este navegador, donde puedes conservarlo o exportarlo, pero tus cambios ya no llegan a los demás."
+    },
+    "people": {
+      "label": "Aquí contigo: {{names}}",
+      "more": "+{{count, number}}",
+      "title": "Aquí ahora",
+      "unnamed": "Alguien",
+      "inFile": "en {{path}}",
+      "noFile": "ningún archivo abierto",
+      "editor": "Editor",
+      "viewer": "Lector"
+    }
   }
 }

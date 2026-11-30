@@ -84,5 +84,30 @@
     "linkFailed": "{{name}} could not be saved to Google Drive.",
     "inDrive": "In Google Drive",
     "localOnly": "In this browser only"
+  },
+  "join": {
+    "title": "Open a shared project",
+    "signedOut": {
+      "body": "Someone shared a project with you through Google Drive. Sign in with the Google account it was shared with to open it.",
+      "action": "Sign in with Google"
+    },
+    "opening": "Opening the project…",
+    "needsApproval": {
+      "body": "This project was shared with you. $t(common:appName) may only open the Drive files you choose for it, so choose this one file in Google’s window, once, and it opens.",
+      "action": "Choose the file in Google Drive",
+      "cancelled": "The file was not chosen. Choose it to open the project."
+    },
+    "chooserUnavailable": {
+      "body": "Google’s file chooser cannot load in this browser: a blocker or a privacy setting may stop it. Open the project from Google Drive instead:",
+      "step1": "In Google Drive, find the shared file under “Shared with me”.",
+      "step2": "Right-click it, choose “Open with”, then $t(common:appName).",
+      "openDrive": "Open Google Drive"
+    },
+    "notFound": "This project cannot be opened with the Google account {{email}}: it no longer exists, or it was not shared with this account.",
+    "invalid": "This link is incomplete. Ask the person who shared the project for the link again.",
+    "failed": "The project could not be opened. Check the connection, then try again.",
+    "opened": "The project is open.",
+    "unavailable": "Google Drive is not set up in this version, so shared projects cannot be opened here.",
+    "back": "Go to your projects"
   }
 }

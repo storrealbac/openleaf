@@ -13,12 +13,26 @@ export interface DriveServices {
   linkedProjects(): Promise<ReadonlySet<string>>;
 }
 
+/**
+ * Live collaboration, beyond the core's App. Present only when a project can be
+ * shared at all: Google Drive is usable and at least one relay is configured.
+ * Null otherwise: no Share control, no people, no collaboration state, and the
+ * core opens no socket (its transport has no relay).
+ */
+export interface CollabServices {
+  /** How many relays the page's rooms use. */
+  relayCount: number;
+  /** The link that opens a project shared through Google Drive: `<origin>/join#<file id>`. */
+  shareLink(remoteId: string): string;
+}
+
 /** What the screens use: the core's App plus what only the composition knows. */
 export interface Services {
   app: App;
   monitor: CompilerMonitor;
   assetsBaseUrl: string;
   drive: DriveServices | null;
+  collab: CollabServices | null;
 }
 
 export const ServicesContext = createContext<Services | null>(null);

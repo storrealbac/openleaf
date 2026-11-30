@@ -1,8 +1,9 @@
 import type { App, CompileState, CompilerPort } from '@core/application';
-import { createWebCrypto } from '@lib/crypto-web';
+import { toBase64url } from '@core/domain';
+import { createWebCrypto, isCollabCryptoAvailable } from '@lib/crypto-web';
 import { createIndexedDbStore } from '@lib/storage-local';
 
-export type CheckId = 'webassembly' | 'storage' | 'crypto' | 'packageServer' | 'engineDownload' | 'compile' | 'relay' | 'google';
+export type CheckId = 'webassembly' | 'storage' | 'crypto' | 'packageServer' | 'engineDownload' | 'compile' | 'collabCrypto' | 'relay' | 'google';
 
 export interface CheckOutcome {
   ok: boolean;
@@ -47,12 +48,99 @@ function waitForDone(subscribe: (l: (s: CompileState) => void) => () => void, ti
   });
 }
 
+/** What this build is set up with, for the collaboration and Google rows. */
+export interface SelftestConfig {
+  /** The relays of the build (VITE_RELAY_URLS). */
+  relays: readonly string[];
+  /** Which Google settings are set; their values are never shown. */
+  google: { clientId: boolean; apiKey: boolean; appId: boolean };
+}
+
+const RELAY_TIMEOUT_MS = 10_000;
+const RESEND_MS = 500;
+
+/**
+ * Opens two sockets to a new random room on one relay and passes one frame from
+ * the first to the second. Resolves with the time it took; rejects with what went
+ * wrong. Both sockets are closed in every case. Nothing readable is sent: the
+ * frame is random bytes, and the room is used once.
+ */
+export function relayRoundTrip(base: string, timeoutMs = RELAY_TIMEOUT_MS): Promise<number> {
+  const room = toBase64url(crypto.getRandomValues(new Uint8Array(24)));
+  const url = `${base.replace(/\/+$/, '')}/r/${room}`;
+  const payload = crypto.getRandomValues(new Uint8Array(32));
+  const started = performance.now();
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let opened = 0;
+    let resend: ReturnType<typeof setInterval> | null = null;
+    const sockets: WebSocket[] = [];
+    const finish = (error: Error | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (resend !== null) clearInterval(resend);
+      for (const s of sockets) {
+        try {
+          s.close();
+        } catch {
+          // Already closed.
+        }
+      }
+      if (error) reject(error);
+      else resolve(performance.now() - started);
+    };
+    const timer = setTimeout(() => finish(new Error(`no frame within ${timeoutMs / 1000} s`)), timeoutMs);
+    try {
+      for (let i = 0; i < 2; i++) {
+        const socket = new WebSocket(url);
+        socket.binaryType = 'arraybuffer';
+        sockets.push(socket);
+      }
+    } catch (error) {
+      finish(error instanceof Error ? error : new Error(String(error)));
+      return;
+    }
+    const [sender, receiver] = sockets as [WebSocket, WebSocket];
+    const send = () => {
+      if (sender.readyState === WebSocket.OPEN) sender.send(payload);
+    };
+    for (const socket of sockets) {
+      socket.onopen = () => {
+        opened++;
+        if (opened < 2) return;
+        // Sent again until it arrives: the relay may still be adding the second socket to the room.
+        send();
+        resend = setInterval(send, RESEND_MS);
+      };
+      socket.onerror = () => finish(new Error('could not connect'));
+      socket.onclose = (event) => finish(new Error(`closed by the relay (code ${event.code})`));
+    }
+    receiver.onmessage = (event) => {
+      const data: unknown = event.data;
+      if (!(data instanceof ArrayBuffer)) return;
+      const got = new Uint8Array(data);
+      if (got.length === payload.length && got.every((b, i) => b === payload[i])) finish(null);
+    };
+  });
+}
+
 /**
  * The checks `/selftest` runs in the visitor's browser. `app` stores projects in
  * memory (composition/selftest.ts), so the visitor's projects are never touched;
  * the storage check uses its own throwaway database.
  */
-export function browserChecks({ app, compiler, assetsBaseUrl }: { app: App; compiler: CompilerPort; assetsBaseUrl: string }): Check[] {
+export function browserChecks({
+  app,
+  compiler,
+  assetsBaseUrl,
+  config = { relays: [], google: { clientId: false, apiKey: false, appId: false } },
+}: {
+  app: App;
+  compiler: CompilerPort;
+  assetsBaseUrl: string;
+  config?: SelftestConfig;
+}): Check[] {
   return [
     {
       id: 'webassembly',
@@ -135,8 +223,39 @@ export function browserChecks({ app, compiler, assetsBaseUrl }: { app: App; comp
         }
       },
     },
-    { id: 'relay', notConfigured: true },
-    { id: 'google', notConfigured: true },
+    {
+      id: 'collabCrypto',
+      async run() {
+        const ok = await isCollabCryptoAvailable();
+        return { ok, details: ok ? 'AES-256-GCM, Ed25519' : 'AES-GCM or Ed25519 is missing: live editing is off in this browser' };
+      },
+    },
+    config.relays.length === 0
+      ? { id: 'relay', notConfigured: true }
+      : {
+          id: 'relay',
+          async run() {
+            const results = await Promise.all(
+              config.relays.map((relay) =>
+                relayRoundTrip(relay).then(
+                  (ms) => ({ ok: true, text: `${relay}: ${Math.round(ms)} ms` }),
+                  (error: unknown) => ({ ok: false, text: `${relay}: ${message(error)}` }),
+                ),
+              ),
+            );
+            return { ok: results.every((r) => r.ok), details: results.map((r) => r.text).join('; ') };
+          },
+        },
+    config.google.clientId
+      ? {
+          id: 'google',
+          async run() {
+            // Nothing is asked of Google here: the page only says what this build is set up with.
+            const picker = config.google.apiKey && config.google.appId ? 'set' : `missing ${[config.google.apiKey ? null : 'API key', config.google.appId ? null : 'app id'].filter(Boolean).join(' and ')}`;
+            return { ok: true, details: `client id set; Picker (approving files shared with you): ${picker}` };
+          },
+        }
+      : { id: 'google', notConfigured: true },
   ];
 }
 

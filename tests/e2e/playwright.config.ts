@@ -9,9 +9,15 @@
 // run by `pnpm selftest --full`) and `firefox` (the e2e tests in Desktop Firefox).
 //
 // A second server is the Drive simulator (libs/storage-gdrive/testing/server.mjs) on
-// port 5206 (DRIVE_SIM_PORT to move it), shared by every test: e2e 30 to 38 point the
+// port 5206 (DRIVE_SIM_PORT to move it), shared by every test: e2e 30 to 52 point the
 // app at it (tests/e2e/drive.ts) and reset it before each test. It accepts the tokens
-// FakeAuth issues (fake-token-N) as one account, so two browser contexts are one Drive.
+// FakeAuth issues by default (fake-token-N) as one account, so two browser contexts of
+// e2e 30 to 38 are one Drive; e2e 40 to 52 give each context its own account through
+// its token prefix (ada-token-N, bob-token-N, cy-token-N; tests/e2e/collab.ts).
+//
+// e2e 40 to 52 also need two Node relays (apps/relay-node) on 8788 and 8789. They are
+// not web servers here: e2e 47 kills and restarts them, so each spec starts and stops
+// them itself (tests/e2e/relays.ts).
 import { defineConfig, devices } from '@playwright/test';
 
 // E2E_PORT lets two checkouts run the end-to-end tests at the same time (and DRIVE_SIM_PORT).
@@ -48,7 +54,13 @@ export default defineConfig({
       timeout: 30_000,
     },
     {
-      command: `node ../../libs/storage-gdrive/testing/server.mjs ${drivePort} --token-pattern '^fake-token-\\d+$'`,
+      command: [
+        `node ../../libs/storage-gdrive/testing/server.mjs ${drivePort}`,
+        `--token-pattern '^fake-token-\\d+$'`,
+        `--token-prefix 'ada-token-=ada@example.test=Ada Lovelace'`,
+        `--token-prefix 'bob-token-=bob@example.test=Bob Babbage'`,
+        `--token-prefix 'cy-token-=cy@example.test=Cy Young'`,
+      ].join(' '),
       url: `http://localhost:${drivePort}/__sim/health`,
       reuseExistingServer: false,
       timeout: 30_000,

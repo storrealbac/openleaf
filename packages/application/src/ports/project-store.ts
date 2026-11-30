@@ -4,7 +4,7 @@ import type { ProjectAccess } from '@core/domain';
  * is not linked, so a listing tells which projects are in Drive without loading
  * them. The store derives it from `remote` on every save: a caller's
  * `meta.remoteId` that differs is ignored, `remote` wins. A record saved before
- * this field existed lists null.
+ * this field existed lists the id of its stored link, or null when it has none.
  */
 export interface ProjectMeta { id: string; name: string; updatedAt: number; sizeBytes: number; remoteId: string | null }
 export interface StoredProject {

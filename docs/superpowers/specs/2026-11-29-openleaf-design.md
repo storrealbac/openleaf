@@ -190,6 +190,17 @@ Ports live in `packages/application/ports`. Each has one adapter at first, excep
 - Relay redundancy: the client keeps one socket per relay (Cloudflare and the home server) and sends local changes to all of them. Plain failover splits the room when the Worker refuses new connections but keeps old ones, which is what running out of the free request quota looks like. If no relay answers, the app drops to solo editing with Drive saves and says so.
 - Heartbeat: a client that has heard nothing for a while pings the relay, which answers without waking the Durable Object. A frozen relay is otherwise never detected. Measured: 0.11 s to recover from a dead relay, 5 s from a frozen one.
 
+Refined while building M3 (plan `docs/superpowers/plans/2026-11-30-m3b-collaboration.md`):
+
+- The access list is not live. The room id, the room key and the editors' public keys are in `.project/access.json` inside the project file, not in the live document. A change reaches other people only when they read the file from Drive, so after someone is removed the new room key never travels through the old room.
+- Saving is an optimisation, not a lock. One elected editor uploads and announces each save; the others record it without downloading. If two believe they are the saver, both upload and M2's revision check and merge resolve it.
+- The room heals itself. Editors announce what they hold every 10 s; anyone who lacks part of it asks that editor. A late joiner asks once and one editor answers. A peer that fell silent (a throttled background tab) is greeted and resynced when it is heard again.
+- A session joins the room only after it has read Drive in that session, so it starts from the last save and knows its role. The role is stored with the project, so a viewer cannot type even in the first second and an editor offline is still an editor.
+- Binary files travel through the room unsigned: their name is their SHA-256 hash and the receiver checks it.
+- An editor's announcement is refused when it is a copy of an old one (a counter that must rise, a time within 60 s), so a departed editor cannot be brought back by replaying its frames.
+- Wire layout: one version byte, a random 12-byte nonce, then AES-256-GCM ciphertext with the room id and epoch as associated data. Signed messages carry the signer's key and an Ed25519 signature over the room, the epoch, the type, the sender, the chunk position and the chunk.
+- Not built in M3: Cloudflare Turnstile at the relay, and anonymous read-only links.
+
 ### Import and export
 
 - Import: drop an Overleaf zip. Detect the main file (`\documentclass`) and the engine (`latexmkrc`, `% !TEX program`, `fontspec` use), then let the user confirm.
@@ -256,7 +267,7 @@ Estimates are rough and assume serial work. Parallel agents shorten the build ti
 | M0 | Risk spikes (throwaway code in `spikes/`) | Numbers for risks 1 to 4, go/no-go on each. Done 2026-11-29 except the Drive two-account run | 3 to 4 days |
 | M1 | Local editor | No sign-in: edit, auto-compile on all three engines with BibTeX and Biber, PDF, error annotations, file tree, zip import/export, UI in English, Spanish, German and French, projects saved in the browser. Small core bundle with the rest of TeX Live fetched from the static tree, per-project prefetch. `pnpm selftest` green including the template corpus, `/selftest` page live. Deployed publicly | 1 to 2 weeks |
 | M2 | Google Drive | Sign in, project list, open/save project file, autosave, conflict merge, history recorded in the file. Built 2026-11-30 and run against real Google Drive | 1 to 2 weeks, plus Google's review time |
-| M3 | Live collaboration | Share, join, live cursors and typing, encrypted relay, signed updates, single-writer saves, offline merge, relay failover | about 2 weeks |
+| M3 | Live collaboration | Share, join, live cursors and typing, encrypted relay, signed updates, single-writer saves, offline merge, relay failover. Built 2026-11-30 against local relays and simulated accounts; not yet run with real accounts | about 2 weeks |
 | M4 | Overleaf parity | Everything in the parity table below, in that order | ongoing, one feature at a time |
 | M5 | Speed | Preamble caching, prefetch, smaller bundles, own engine build | open-ended |
 
@@ -346,6 +357,43 @@ Open after M2:
 - The control "Back to projects" is a link exposed with the button role. It works, but a screen reader announces a button.
 - German and French strings added here are first drafts awaiting native review, as in M1.
 - Google's review of the app for the public (brand verification) has not been started; until then only the test users added in the Google Cloud console can sign in.
+
+### M3 results
+
+Built on 2026-11-30 on branch `m3-collaboration`, not deployed. Every test ran against local relays and the Drive simulator with three simulated accounts. Nothing has run yet with two real Google accounts or a deployed relay.
+
+| What | Measured |
+|---|---|
+| Core (collaboration session, sync, project file) | 384 tests |
+| Relay rules, Node relay, Cloudflare relay | 56, 20 and 21 tests. Both relays pass the same behaviour suite |
+| Relay client and crypto adapters | 46 and 38 tests, with the published AES-GCM (NIST) and Ed25519 (RFC 8032) vectors |
+| Document, editor, local store, Drive adapters | 136, 27, 44 and 165 tests |
+| Stories | 740 of 740, with 308 new or regenerated reference screenshots |
+| End-to-end | 51 of 51 in Chromium: 13 new ones with two Node relays and three accounts (share, join through the chooser, live typing both ways, an image through the room, cursors with names, a viewer who cannot type, one saver, saver takeover, a relay killed and both killed, offline merge, removing a person, a late joiner on a 1 MB document, "Open with", and a raw socket in the room that sees no readable text) |
+| Can the tests fail | More than 30 rules broken on purpose across the tasks, each caught: any signer trusted, signature not verified, unsigned content accepted, no replay check, the new key sent into the old room, a viewer signing, a lone session sending, a readable frame, decryption without associated data, every signature accepted, no heartbeat, a peer overwriting another's presence, the read-only editor accepting input, the simulator opening an unapproved file |
+
+Found and fixed on the way:
+
+- Cloudflare delivers binary WebSocket frames as `Blob` from compatibility date 2026-03-17; the relay's test client dropped every frame until it asked for `ArrayBuffer`.
+- Yjs half-applies an update whose bytes are cut short. The document adapter now checks the whole update before applying any of it.
+- Two rules against replayed editor announcements had no test; removing them broke nothing. They now have tests that seal a captured announcement again with a fresh nonce.
+- When every peer fell silent without leaving, a room never recovered. Sessions now keep announcing for two minutes after losing their peers by timeout and greet a session they hear again.
+- The removal confirmation was hidden behind the Share dialog; the people button's accessible name did not contain its visible text; one note failed colour contrast. All three were caught by the story tests, not by review.
+
+Open after M3:
+
+- **A run with real accounts and a deployed relay.** It needs: the relay deployed (Cloudflare account) or run on your home server, its address in `VITE_RELAY_URLS`, `VITE_GOOGLE_API_KEY` and `VITE_GOOGLE_APP_ID` for the file chooser, and a second Google account as collaborator.
+- The file chooser's API key must also allow `https://docs.google.com/*` (Google's documentation); without it the chooser reports an invalid developer key, which is probably what was seen in Brave. Not changed in the console yet.
+- "Open with" from Google Drive needs a real https address, the `drive.install` scope added to the consent screen, and the Drive UI integration settings. Whether it appears without a Marketplace listing while the app is in testing is unconfirmed.
+- Presence is not signed. Someone who holds the room key, which every viewer does, could show up under an editor's presence id and be listed as an editor. They still cannot change the document.
+- A project opened offline does not join its room until Drive answers.
+- If each of two people can reach only a different relay, they do not see each other until one relay is reachable by both; Drive merging still applies.
+- The saver cannot upload while it lacks the bytes of a binary file that another person just added; it uploads once they arrive.
+- The relay reports "room full" and "too many connections from this address" as the same state.
+- Healing after a throttled background tab is covered by core tests with simulated silence, not by a browser test.
+- The "Open with" page does not check that the Google account Drive names is the one signed in; with another account it answers "not found" and names the account it tried.
+- Real cost on Cloudflare's free plan is still the estimate from M0.
+- German, French and Spanish strings added here are first drafts.
 
 ### Overleaf parity (M4 order)
 

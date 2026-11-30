@@ -549,6 +549,8 @@ Fan-out per milestone (final split is set in each milestone's plan):
 | M3 | 3: `packages/relay-core` + `apps/relay` + `apps/relay-node`, `libs/transport-relay` + `libs/crypto-web`, share/join UI in `apps/web` |
 | M4 | 1 to 3 per feature, features in table order |
 
+- Amended 2026-11-30, after the owner's computer ran out of memory and froze while a story test run and three agents' own tests ran together: on this machine at most one thing runs tests at any moment. Agents write code and tests without running them (their own package's type check and lint only), in as many parallel agents as the work allows, and the organizer runs every test alone, one suite at a time, when no agent is working, sending failures back to the agent that wrote the code. The story layer is run with a limited number of browsers.
+
 ## After approval
 
 1. Commit this design to `docs/superpowers/specs/2026-11-29-openleaf-design.md` directly on `main`.

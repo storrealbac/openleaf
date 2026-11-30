@@ -16,7 +16,14 @@ import {
 const copyMap = (m: ReadonlyMap<string, Uint8Array>) => new Map([...m].map(([k, v]) => [k, v.slice()]));
 
 function clone(p: StoredProject): StoredProject {
-  return { meta: { ...p.meta }, state: p.state.slice(), blobs: copyMap(p.blobs), aux: copyMap(p.aux), prefetch: [...p.prefetch] };
+  return {
+    meta: { ...p.meta },
+    state: p.state.slice(),
+    blobs: copyMap(p.blobs),
+    aux: copyMap(p.aux),
+    prefetch: [...p.prefetch],
+    remote: p.remote ? { ...p.remote } : null,
+  };
 }
 
 /** ProjectStorePort in memory. Copies on the way in and out, like a real store. */

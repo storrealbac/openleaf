@@ -2,6 +2,7 @@
 // browser only (prerendering never calls it): the engine worker is large (about
 // 1.2 GB once loaded), so every project opened on the page shares one compiler.
 import { createApp, type CompilerPort } from '@core/application';
+import { FakeAuth, MemoryRemoteStore } from '@core/application/fakes';
 import { createZipArchive } from '@lib/archive-zip';
 import { createYjsDocuments } from '@lib/collab-yjs';
 import { createBusytexCompiler } from '@lib/compiler-busytex';
@@ -26,6 +27,12 @@ export function sharedCompiler(): CompilerPort {
 
 let services: Services | null = null;
 
+/** Drive stand-ins that do nothing: signed out, and every remote call rejected. */
+export function inertRemote(): { auth: FakeAuth; remote: MemoryRemoteStore } {
+  const auth = new FakeAuth();
+  return { auth, remote: new MemoryRemoteStore({ auth }) };
+}
+
 export function productionServices(): Services {
   if (services) return services;
   const { compiler: monitored, monitor } = monitorCompiler(sharedCompiler());
@@ -35,6 +42,9 @@ export function productionServices(): Services {
     documents: createYjsDocuments(),
     archive: createZipArchive(),
     crypto: createWebCrypto(),
+    // Until M2 Task 5 plugs in Google Drive: an account that stays signed out and
+    // a remote that refuses every call for lack of a token. No request leaves the page.
+    ...inertRemote(),
     newId: () => crypto.randomUUID(),
     now: () => Date.now(),
   });

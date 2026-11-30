@@ -222,6 +222,8 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         blobs,
         aux: new Map(c.aux),
         prefetch: c.prefetch,
+        // M2 Task 1 stub: the Drive link is not stored yet (M2 Task 4).
+        remote: null,
       };
     },
 

@@ -68,7 +68,7 @@ export function browserChecks({ app, compiler, assetsBaseUrl }: { app: App; comp
         const store = createIndexedDbStore('browser-check');
         const id = `check-${Date.now()}`;
         const state = new Uint8Array([1, 2, 3]);
-        await store.save({ meta: { id, name: 'check', updatedAt: Date.now(), sizeBytes: 3 }, state, blobs: new Map(), aux: new Map(), prefetch: [] });
+        await store.save({ meta: { id, name: 'check', updatedAt: Date.now(), sizeBytes: 3 }, state, blobs: new Map(), aux: new Map(), prefetch: [], remote: null });
         const back = await store.load(id);
         await store.remove(id);
         const ok = back !== null && back.state.length === 3 && back.state[2] === 3;

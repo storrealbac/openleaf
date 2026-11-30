@@ -45,7 +45,7 @@ describe('licences', () => {
   it('every notice listed is a file here, and each copy equals what its package ships', () => {
     const listed = new Set(SPELL_LICENSES.flatMap((l) => l.notices ?? []));
     const copies = new Set(shipped.map(([path]) => path));
-    const found = new Set(['licenses/GPL-3.0.txt', 'licenses/emscripten/LICENSE', 'licenses/llvm/LICENSE.TXT']);
+    const found = new Set(['licenses/GPL-3.0.txt', 'licenses/emscripten/LICENSE', 'licenses/llvm/LICENSE.TXT', 'licenses/musl/COPYRIGHT']);
     for (const path of listed) expect(copies.has(path) || found.has(path), path).toBe(true);
     expect([...copies].every((p) => listed.has(p))).toBe(true);
     for (const [path, copy, original] of shipped) {

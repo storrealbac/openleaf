@@ -15,6 +15,7 @@
 // synchronous GET of the file's place in the static tree.
 import type { FailureKind, FromWorker, RunReply, RunRequest, ToWorker, WorkerConfig } from './protocol';
 import { patchBusytexSource } from './engine-patch';
+import { BIBER_PERL_ARGS, BIBER_PERL_DIR, BIBER_PERL_MODULE, BIBER_UTF8_MODULE } from './biber-utf8';
 import { REMOTE_DIR, TreeClient, TreeFetchError, extensionAlias, type TexEngine } from './tree-client';
 
 interface EmFS {
@@ -429,7 +430,10 @@ async function runTool(req: RunRequest): Promise<RunReply> {
     let cmd: string[];
     switch (req.tool) {
       case 'pdflatex':
-        cmd = ['pdflatex', ...tex, '--output-format=pdf', '--fmt', p.fmt.pdftex, texName];
+        // cp227.tcx, as TeX Live's fmtutil.cnf gives pdflatex: bytes 128-255 are written as
+        // themselves. This build's format lacks it, so UTF-8 reached the .aux, .bcf and log as
+        // ^^c3^^bc, and Biber took a .bcf value like a source map's "Grüße" literally.
+        cmd = ['pdflatex', ...tex, '-translate-file=cp227.tcx','--output-format=pdf', '--fmt', p.fmt.pdftex, texName];
         logFile = `${stem}.log`;
         break;
       case 'lualatex':
@@ -488,14 +492,18 @@ async function runBiber(
     throw new RunFailure(network ? 'network' : 'internal', `biber failed to start: ${String(e)}`, false);
   }
   const { FS } = module;
+  // Biber's text from XML must come out as characters (see biber-utf8.ts).
+  mkdirP(FS, BIBER_PERL_DIR);
+  FS.writeFile(`${BIBER_PERL_DIR}/${BIBER_PERL_MODULE}.pm`, BIBER_UTF8_MODULE);
   const root = `${biber.work_dir}/project`;
   mkdirP(FS, root);
   writeTree(FS, root, req.files);
   const cwd = mainDir ? `${root}/${mainDir}` : root;
   mkdirP(FS, cwd);
   FS.chdir(cwd);
-  const argv = [biber.bin_biber, '--output-format=bbl', `--outfile=${stem}.bbl`, '--nolog', `${stem}.bcf`];
-  biber.last_output += `$ biber ${argv.slice(1).join(' ')}\n`;
+  const biberArgs = ['--output-format=bbl', `--outfile=${stem}.bbl`, '--nolog', `${stem}.bcf`];
+  const argv = [...BIBER_PERL_ARGS, biber.bin_biber, ...biberArgs];
+  biber.last_output += `$ biber ${biberArgs.join(' ')}\n`;
   let exitCode: number;
   try {
     exitCode = module.callMain(argv);

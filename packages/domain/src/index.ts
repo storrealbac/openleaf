@@ -32,3 +32,5 @@ export type { BibEntry, BibKeyReport } from './bibtex';
 export { MAX_VALUE_LENGTH as MAX_BIB_VALUE_LENGTH, checkBibKeys, isGeneratedLookingKey, parseBibEntries, plainBibText } from './bibtex';
 export type { FileScan, LabelEntry } from './latex-index';
 export { MAX_CONTEXT_LENGTH as MAX_LABEL_CONTEXT_LENGTH, MAX_KEY_LENGTH as MAX_LABEL_KEY_LENGTH, MAX_LABELS_PER_FILE, scanLatex } from './latex-index';
+export type { SpellWord } from './spell-text';
+export { MAX_SPELL_WORD_LENGTH, spellWords } from './spell-text';

@@ -209,3 +209,36 @@ describe('MemoryProjectDocument, file links (M4c)', () => {
     expect(port.decode(new TextEncoder().encode(JSON.stringify({ ...parsed, links: 'nonsense' }))).fileLinks().size).toBe(0);
   });
 });
+
+describe('MemoryProjectDocument, the spell check language (M4f)', () => {
+  it('a state from before M4f (no spellLanguage, no stamp for it) reads as none, and the language works on it', () => {
+    const port = new MemoryProjectDocumentPort();
+    const doc = port.create(SETTINGS);
+    doc.createText('main.tex', 'x');
+    const parsed = JSON.parse(new TextDecoder().decode(doc.encode())) as { settingsStamps: Record<string, unknown> };
+    delete parsed.settingsStamps.spellLanguage;
+    const old = port.decode(new TextEncoder().encode(JSON.stringify(parsed)));
+    expect(old.getSettings().spellLanguage ?? null).toBeNull();
+    const peer = port.decode(old.encode());
+    const updates: Uint8Array[] = [];
+    old.onLocalUpdate((u) => updates.push(u));
+    old.setSettings({ spellLanguage: 'de' });
+    for (const u of updates) peer.applyUpdate(u);
+    expect(peer.getSettings().spellLanguage).toBe('de');
+    peer.merge(doc.encode());
+    expect(peer.getSettings().spellLanguage).toBe('de');
+  });
+
+  it('a spellLanguage from another copy that is no language reads as null', () => {
+    const port = new MemoryProjectDocumentPort();
+    const a = port.create(SETTINGS);
+    const b = port.decode(a.encode());
+    const updates: Uint8Array[] = [];
+    a.onLocalUpdate((u) => updates.push(u));
+    a.setSettings({ spellLanguage: 'fr' });
+    const forged = JSON.parse(new TextDecoder().decode(updates[0])) as { settings: [string, unknown, unknown][] };
+    for (const s of forged.settings) if (s[0] === 'spellLanguage') s[1] = '<script>';
+    b.applyUpdate(new TextEncoder().encode(JSON.stringify(forged)));
+    expect(b.getSettings().spellLanguage).toBeNull();
+  });
+});

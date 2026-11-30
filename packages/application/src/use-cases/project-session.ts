@@ -24,6 +24,7 @@ import { SessionReview } from './review';
 import { SessionReferences } from './references';
 import { SessionLocate } from './locate';
 import { SessionIndex } from './project-index';
+import { SessionSpelling, spellingPorts } from './spelling';
 import { runCompile } from './compile-loop';
 import { exportEntries, referencedBlobs, storedProject } from './import-export';
 import { RemoteSync, runFinalSync, syncFingerprint, type FinalSync, type RemoteLink } from './sync';
@@ -89,6 +90,12 @@ function unencodableWarning(path: string, text: string, encoding: TextEncoding, 
   const lines = text.split('\n');
   const index = lines.findIndex((line) => encodeText(line, encoding).unencodable > 0);
   return { severity: 'warning', file: path, line: index >= 0 ? index + 1 : null, message: unencodableMessage(count, encoding) };
+}
+
+/** The settings a compile depends on (all but the spell check language). */
+function compileSettingsKey(document: ProjectDocument): string {
+  const { name, mainFile, engine } = document.getSettings();
+  return JSON.stringify([name, mainFile, engine]);
 }
 
 export async function openSession(ports: Ports, id: string): Promise<ProjectSession> {
@@ -166,6 +173,9 @@ class Session implements ProjectSession {
   readonly locate: SessionLocate;
   readonly references: SessionReferences;
   readonly index: SessionIndex;
+  readonly spelling: SessionSpelling;
+  /** The settings a compile reads, as last seen: a change of the others (the spell check language) compiles nothing. */
+  private compiledSettings: string;
 
   constructor(
     private readonly ports: Ports,
@@ -263,12 +273,23 @@ class Session implements ProjectSession {
         setTimeout(task, 0);
       },
     });
+    // The spell check (M4f): nothing is loaded until the editor switches it on (spelling.ts).
+    this.spelling = new SessionSpelling({
+      document,
+      ...spellingPorts(ports),
+      role: () => this.getRole(),
+      assertOpen: () => this.assertOpen(),
+    });
+    this.compiledSettings = compileSettingsKey(document);
     this.unsubscribe = document.onChange((e) => {
       if (e.paths.size === 0 && !e.settings) return;
       this.markDirty();
       this.sync.noteChange();
       this.noteVersionChange();
-      if (this.autoCompile) this.scheduleCompile();
+      const settings = compileSettingsKey(document);
+      const compiles = e.paths.size > 0 || settings !== this.compiledSettings;
+      this.compiledSettings = settings;
+      if (this.autoCompile && compiles) this.scheduleCompile();
     });
     // Review data (M4b) is saved and uploaded like any change, here, from a collaborator or from Drive; it compiles nothing.
     this.unsubscribeReview = document.review.onChange(() => {
@@ -659,6 +680,7 @@ class Session implements ProjectSession {
     this.review.close();
     this.references.close();
     this.index.close();
+    this.spelling.close();
     this.locate.close();
     this.unsubscribeReview();
     // The remote never delays close: the sync stops its timers and listeners and drops a run in flight.

@@ -12,6 +12,7 @@ export { PROJECT_DOCUMENT_LIVE_CASES } from './contracts/project-document-live';
 export { PROJECT_DOCUMENT_HISTORY_CASES } from './contracts/project-document-history';
 export { PROJECT_DOCUMENT_REVIEW_CASES, type EditText } from './contracts/project-document-review';
 export { PROJECT_DOCUMENT_LINK_CASES, sampleLink } from './contracts/project-document-links';
+export { PROJECT_DOCUMENT_SPELL_CASES } from './contracts/project-document-spell';
 export { ARCHIVE_GZIP_CASES, archiveContract, type ArchiveContractOptions } from './contracts/archive';
 export { cryptoContract, CRYPTO_COLLAB_CASES } from './contracts/crypto';
 export { authContract, type AuthHarness } from './contracts/auth';
@@ -20,4 +21,6 @@ export { collabTransportContract, COLLAB_TRANSPORT_CASES, type CollabTransportHa
 export { sharingContract, SHARING_CASES, type SharingHarness } from './contracts/sharing';
 export { referenceSourceContract, REFERENCE_SOURCE_CASES, type ReferenceSourceHarness } from './contracts/reference-source';
 export { fakeReferenceHarness } from './fake-reference-harness';
+export { spellCheckContract, SPELL_CHECK_CASES, SPELL_SAMPLES, type SpellCheckHarness, type SpellSample } from './contracts/spell-check';
+export { personalWordsContract, PERSONAL_WORDS_CASES, type PersonalWordsHarness } from './contracts/personal-words';
 export type { ContractOptions } from './contracts/helpers';

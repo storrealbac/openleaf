@@ -10,7 +10,21 @@ export interface Step {
   label: string;
   command: string;
   args: readonly string[];
+  /** Extra environment for this command only. */
+  env?: Readonly<Record<string, string>>;
 }
+
+/**
+ * The app build that the end-to-end layers test. VITE_E2E_HOOKS turns on the page's
+ * test switches (the Drive simulator); a deployed build never has it. The empty client
+ * id keeps a developer's own Google client id, from a local env file, out of the test build.
+ */
+const TEST_BUILD: Step = {
+  label: 'build web (test build)',
+  command: 'pnpm',
+  args: ['--filter', '@app/web', 'build'],
+  env: { VITE_E2E_HOOKS: '1', VITE_GOOGLE_CLIENT_ID: '' },
+};
 
 export interface Layer {
   name: LayerName;
@@ -56,7 +70,7 @@ export const LAYERS: readonly Layer[] = [
     name: 'e2e',
     what: 'the built app in headless Chromium (Playwright)',
     steps: [
-      { label: 'build web', command: 'pnpm', args: ['--filter', '@app/web', 'build'] },
+      TEST_BUILD,
       {
         label: 'playwright e2e',
         command: 'pnpm',
@@ -69,7 +83,7 @@ export const LAYERS: readonly Layer[] = [
     what: 'real templates compile to the expected PDF (Playwright)',
     fullOnly: true,
     steps: [
-      { label: 'build web', command: 'pnpm', args: ['--filter', '@app/web', 'build'] },
+      TEST_BUILD,
       {
         label: 'playwright corpus',
         command: 'pnpm',

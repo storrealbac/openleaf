@@ -24,7 +24,7 @@ const env = {
 function run(step) {
   return new Promise((resolveRun) => {
     console.log(`\n$ ${step.label}`);
-    const child = spawn(step.command, step.args, { cwd: root, env, stdio: 'inherit' });
+    const child = spawn(step.command, step.args, { cwd: root, env: { ...env, ...step.env }, stdio: 'inherit' });
     child.on('error', (error) => {
       console.error(error);
       resolveRun(1);

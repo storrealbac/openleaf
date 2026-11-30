@@ -11,9 +11,11 @@
 //   script loads on the first press of Sign in, not before.
 // - Neither: inert stand-ins, and `drive: null` hides every Drive control.
 //
-// The simulator switch is read from a global that only a script already running
-// in the page can set, and only a loopback origin is accepted, so it opens
-// nothing a visitor's page could not already do.
+// The simulator switch works only in a build made with VITE_E2E_HOOKS=1, which is
+// how `pnpm selftest` builds the app for its end-to-end layers. A deployed build
+// does not have it, so no page script can swap the account or the Drive address
+// there. Within a test build it is read from a global and accepts only a loopback
+// origin.
 import type { AuthState, ProjectStorePort } from '@core/application';
 import type { FakeAuth } from '@core/application/fakes';
 import type { DriveServices } from './services';
@@ -49,6 +51,7 @@ const LOOPBACK_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):\d{1,5}$/;
 
 /** The Drive simulator's origin when an end-to-end run asked for it, else null. */
 export function driveSimulatorOrigin(): string | null {
+  if (import.meta.env['VITE_E2E_HOOKS'] !== '1') return null;
   if (typeof window === 'undefined') return null;
   const origin = window.__driveSimulator;
   return typeof origin === 'string' && LOOPBACK_ORIGIN.test(origin) ? origin : null;

@@ -85,7 +85,11 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
   // the phase is idle and signed in, the page shows "opening"; the answer moves it on.
   useEffect(() => {
     if (!signedIn) {
+      // An answer was for the account that left: the next sign-in (maybe the account the file was shared with) opens again.
       started.current = false;
+      approved.current = false;
+      setCancelled(false);
+      if (phase !== 'idle' && phase !== 'opened') setPhase('idle');
       return;
     }
     if (phase !== 'idle' || remoteId === null || !drive || started.current) return;

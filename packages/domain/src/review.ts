@@ -79,8 +79,10 @@
  * WHAT THE ADAPTER DOES WITH EACH OP (and what accept and reject do):
  *   add-insert      a new insertion by the edit's author, at the edit's time
  *   extend-insert   the insertion now covers `range` (its old range and the new text);
- *                   only the anchor on the side that grew moves (the other may sit on a
- *                   tombstone whose text a deletion cut from it holds)
+ *                   best moving only the anchor on the side that grew: the other may sit
+ *                   on a tombstone whose text a deletion cut from it holds, which then
+ *                   comes back inside it (moving both is also correct: the reject rule
+ *                   below records that text again)
  *   split-insert    the insertion keeps the part before `range` (the new text), its end
  *                   anchored to the last character before `range`; a new
  *                   insertion, same author and time, takes the part after; a part that

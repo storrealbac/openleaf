@@ -215,6 +215,13 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     doc.createText('c.tex', 'File B.');
     expect(doc.review.threads('c.tex')).toEqual([]);
     expect(doc.review.changes('c.tex')).toEqual([]);
+    // Nor does the file brought back from a version: they went with it.
+    const v = doc.createVersion(1000, 'with a');
+    doc.remove('chapters');
+    doc.restoreVersionFile(v.id, 'chapters/a.tex');
+    expect(doc.readText('chapters/a.tex')).toBe('Section A. More.');
+    expect(doc.review.threads()).toEqual([]);
+    expect(doc.review.changes('chapters/a.tex')).toEqual([]);
   });
 
   test(R.messages, async () => {
@@ -524,9 +531,14 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     const keep = a.review.startThread('main.tex', { from: 0, to: 3 }, 'Ada', 1000, 'Kept.');
     const b = port.decode(a.encode());
     a.review.deleteThread(t.id);
+    // B writes more, later, to the same records: a deletion still wins.
     b.review.reply(t.id, 'Bob', 2000, 'Reply to a deleted thread.');
+    b.review.setResolved(t.id, true);
+    b.review.setResolved(t.id, false);
     b.review.editMessage(keep.id, keep.messages[0]?.id ?? '', 'Kept, edited.');
     a.review.deleteMessage(keep.id, keep.messages[0]?.id ?? '');
+    b.review.editMessage(keep.id, keep.messages[0]?.id ?? '', 'Kept, edited again.');
+    b.review.setResolved(keep.id, true);
     a.merge(b.encode());
     b.merge(a.encode());
     expect(a.review.threads()).toEqual([]);

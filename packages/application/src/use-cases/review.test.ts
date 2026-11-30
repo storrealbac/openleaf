@@ -141,7 +141,10 @@ describe('review: reading, the author, the own-message rule (step 4)', () => {
     expect(s.review.threads()[0]?.range).toEqual({ from: Q + 2, to: Q + 7 });
     s.review.setResolved(t.id, true);
     expect(calls).toBe(4);
-    await s.close();
+    // close() drops the listeners at once, before its last save; a change made meanwhile reaches none.
+    const closing = s.close();
+    editor(s).editText('main.tex', 0, 0, '%');
+    await closing;
     expect(() => s.review.reply(t.id, 'after close')).toThrow();
     expect(calls).toBe(4);
   });
@@ -157,14 +160,17 @@ describe('review: changes, saves, uploads and compiles (step 4)', () => {
     expect(s.document.readText('main.tex')).toBe(tex('The very quick fox.'));
     editor(s).editText('b.tex', 3, 0, '!');
     s.document.review.record('b.tex', { from: 3, removed: '', inserted: '!' }, 'Bob', 1);
+    editor(s).editText('b.tex', 0, 0, '> ');
+    s.document.review.record('b.tex', { from: 0, removed: '', inserted: '> ' }, 'Bob', 2);
     const updates: Uint8Array[] = [];
     s.document.onLocalUpdate((u) => updates.push(u));
     expect(s.review.rejectAll('main.tex')).toBe(2);
     expect(updates).toHaveLength(1);
     expect(s.document.readText('main.tex')).toBe(BODY);
-    expect(s.review.changes().map((c) => c.path)).toEqual(['b.tex']);
-    expect(s.review.acceptAll()).toBe(1);
+    expect(s.review.changes().map((c) => c.path)).toEqual(['b.tex', 'b.tex']);
+    expect(s.review.acceptAll()).toBe(2);
     expect(updates).toHaveLength(2);
+    expect(s.document.readText('b.tex')).toBe('> Bee!.');
     expect(s.review.acceptAll()).toBe(0);
     expect(s.review.rejectAll()).toBe(0);
     expect(updates).toHaveLength(2);

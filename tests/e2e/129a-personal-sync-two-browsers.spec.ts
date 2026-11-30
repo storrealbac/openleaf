@@ -7,7 +7,7 @@ import { createTag, importProject, listEntry, projectAction, selectRows, selecti
 import { openFromDrive, openProject, projectList, projectRow, saveToDrive, secondDevice, signIn, simReset, useDrive, waitForOneFile } from './drive';
 import { closeEditorSettings, openEditorSettings } from './editor-aids';
 import { expectOutcome } from './helpers';
-import { dashboardSync, editorSync, expectSyncStatus, scopeWindows, signInAgainAndSync, tagNames, turnOnInDashboard, waitForDoc } from './personal-sync';
+import { dashboardSync, editorSync, expectSyncStatus, personalDoc, scopeWindows, signInAgainAndSync, tagNames, turnOnInDashboard, waitForDoc } from './personal-sync';
 import { expectMarked, misspelling, openSpellingMenu } from './spelling';
 
 /** The account of FakeAuth's default tokens (fake-token-N), which the simulator maps to Ada. */
@@ -40,7 +40,8 @@ test('two browsers of one account end with the same tags, archive and words', as
   await turnOnInDashboard(page);
   // Google was asked once, from the click.
   expect(await scopeWindows(page)).toBe(1);
-  await waitForDoc(request, ADA, () => true);
+  // Nothing to keep yet (no tag, nothing archived, no word): no file is made in the user's Drive.
+  expect(await personalDoc(request, ADA)).toBeNull();
 
   const b = await secondDevice(browser, testInfo);
   try {

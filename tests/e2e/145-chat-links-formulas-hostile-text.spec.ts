@@ -1,7 +1,7 @@
 // e2e 145 (Review Focus 5): in a project that is not shared (the chat works alone
 // and is kept with it), a link in a message opens in a new tab with no opener and no
-// referrer; a formula is drawn as a formula (as its source in monospace until the
-// visual editor's renderer is plugged in: see ChatText.tsx); markup, a javascript:
+// referrer; a formula is typeset by the visual editor's renderer, fetched on first need
+// (its source in monospace until then, and for good when the renderer refuses it); markup, a javascript:
 // link, \href in a formula and a 9,000-character word come out as plain text and
 // break nothing. The exported zip holds no chat, and a copy made from it (imported
 // as a new project) starts with an empty chat.
@@ -48,13 +48,16 @@ test('links open safely, formulas are drawn, hostile text stays text, and no cha
   expect(await popup.evaluate(() => document.referrer)).toBe('');
   await popup.close();
 
-  // A formula: drawn as a formula, its source in monospace (no renderer is plugged in yet).
-  const formulaMessage = await postMessage(page, WITH_FORMULA);
-  const formula = formulaMessage.locator('[data-slot="chat-math"]');
+  // A formula: typeset once the renderer has arrived. The message is found by the words before
+  // the formula: its text no longer holds the formula's source once it is drawn.
+  await postMessage(page, WITH_FORMULA);
+  const formula = chatMessage(pane, 'Their mass is about').locator('[data-slot="chat-math"]');
   await expect(formula).toHaveCount(1);
   await expect(formula).toHaveAttribute('data-display', 'false');
-  await expect(formula).toHaveAttribute('data-typeset', 'false');
-  await expect(formula.locator('code')).toHaveText('$m \\approx 28\\,\\mathrm{g}$');
+  await expect(formula).toHaveAttribute('data-typeset', 'true', { timeout: 30_000 });
+  await expect(formula.locator('mjx-math')).toHaveCount(1);
+  await expect(formula.locator('code')).toHaveCount(0);
+  await expect(formula.locator('a, script, img')).toHaveCount(0);
 
   // Hostile text: shown as it was written; no element, script or link comes of it.
   for (const text of [MARKUP, JS_LINK, HREF_IN_MATH]) await postMessage(page, text);

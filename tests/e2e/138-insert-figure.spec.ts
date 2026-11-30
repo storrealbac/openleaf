@@ -68,7 +68,8 @@ test('insert a figure with an uploaded image: the PDF has the image and the capt
   // One undo step takes the whole figure away, and redo brings it back.
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => documentText(page)).not.toContain('\\begin{figure}');
-  await page.keyboard.press('ControlOrMeta+Shift+z');
+  // An upper-case Z: with a lower-case one the key event says "z" with Shift held, which the editor reads as undo.
+  await page.keyboard.press('ControlOrMeta+Shift+Z');
   await expect.poll(() => documentText(page)).toContain('\\label{fig:quokka}');
 
   await expectCompiledAfter(page, before);

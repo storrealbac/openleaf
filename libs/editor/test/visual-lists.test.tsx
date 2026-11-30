@@ -165,6 +165,13 @@ describe('Tab and Shift-Tab', () => {
     expect(view.state.doc.toString()).toBe(text);
   });
 
+  it('Tab in a new, empty item nests it and keeps the cursor in it: what is typed next is the item’s text', async () => {
+    const { view } = await list('\\begin{itemize}\n  \\item a\n\\end{itemize}\nz');
+    await cursor(view, at(view, 'item a') + 6);
+    await userEvent.keyboard('{Enter}{Tab}b');
+    expect(view.state.doc.toString()).toBe('\\begin{itemize}\n  \\item a\n  \\begin{itemize}\n    \\item b\n  \\end{itemize}\n\\end{itemize}\nz');
+  });
+
   it('Tab after a nested list of the same kind moves the item into it', async () => {
     const { view } = await list('\\begin{itemize}\n  \\item a\n  \\begin{itemize}\n    \\item b\n  \\end{itemize}\n  \\item c\n\\end{itemize}\nz');
     await cursor(view, at(view, 'c'));

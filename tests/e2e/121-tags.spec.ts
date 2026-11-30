@@ -55,6 +55,9 @@ test('a tag on two projects: filter, rename, recolour, reload, delete; another a
   // "No tag" holds the third.
   await sideList(page).getByRole('button', { name: /^No tag\s*\d+$/ }).click();
   await expect.poll(async () => rowNames(page)).toEqual(['Untagged notes']);
+  // Back to every project: the rows of the tagged ones are looked at below.
+  await sideList(page).getByRole('button', { name: /^All projects\s*\d+$/ }).click();
+  await expect.poll(async () => sorted(await rowNames(page))).toEqual(['Heron chapter', 'Tern chapter', 'Untagged notes']);
 
   // A second tag of the same name, in another case, is refused with the reason.
   await sideList(page).getByRole('button', { name: 'New tag', exact: true }).click();

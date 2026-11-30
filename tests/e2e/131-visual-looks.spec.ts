@@ -22,7 +22,12 @@ const px = (value: string) => Number.parseFloat(value);
 
 test('headings, bold and lists are drawn; the cursor shows the source; the PDF is the same', async ({ page }, testInfo) => {
   await createProject(page, 'Looks');
+  // The new project's own first compile is over before the text is replaced: the PDF read
+  // below is then the one made from this text, not the first one.
+  await expectOutcome(page, 'ok');
+  const first = await finishedCompiles(page);
   await replaceText(page, MAIN);
+  await expectCompiledAfter(page, first);
   await expectOutcome(page, 'ok');
   const inCode = pdfText(await downloadPdf(page));
   expect(inCode).toContain('Results');

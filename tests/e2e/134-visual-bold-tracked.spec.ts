@@ -31,8 +31,9 @@ test('bold from the toolbar with track changes on is two tracked insertions, sho
   await expect(changes(panel)).toHaveCount(2);
   for (const item of await inserted.all()) await expect(item.getByRole('button', { name: 'Accept insertion by Anonymous', exact: true })).toBeVisible();
   await expect(panel).toContainText('\\textbf{');
-  // A suggestion inside the markup: the construct is shown as source, not drawn bold.
-  await expect(drawn(page, 'cm-ol-visual-bold')).toHaveCount(0);
+  // A suggestion inside the markup: the construct is shown as its source, markup and all (the
+  // word keeps its bold look: styles are drawn whatever is shown).
+  await expect(editor(page)).toContainText('\\textbf{quokkas}');
   await expect.poll(() => sourceText(page)).toContain('We like \\textbf{quokkas} very much.');
   await page.screenshot({ path: testInfo.outputPath('tracked.png') });
 
@@ -42,4 +43,5 @@ test('bold from the toolbar with track changes on is two tracked insertions, sho
   await editor(page).focus();
   await page.keyboard.press('ControlOrMeta+End');
   await expect(drawn(page, 'cm-ol-visual-bold')).toHaveText('quokkas');
+  await expect(editor(page)).not.toContainText('\\textbf{');
 });

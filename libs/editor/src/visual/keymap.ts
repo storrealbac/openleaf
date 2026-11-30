@@ -106,7 +106,9 @@ export const nestItem: Command = (view) => {
     if (l.text.trim() !== '') changes.push({ from: l.from, insert: '  ' });
   }
   changes.push({ from: lines.last.to, insert: joins && before ? `\n${before.text}` : `\n${indent}\\end{${ctx.kind}}` });
-  apply(view, changes, (map) => map(pos, 1));
+  // The cursor stays in the item: in an empty item it is also the end of the item's last line,
+  // where the list's \end line is inserted, and it must stay before that line.
+  apply(view, changes, (map) => map(pos, -1));
   return true;
 };
 

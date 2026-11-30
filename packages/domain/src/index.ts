@@ -18,3 +18,4 @@ export { planImport } from './import-plan';
 export { nextStep, startPlan } from './compile-plan';
 export type { EditorKey, ProjectAccess, RemovedKey } from './access';
 export { PRESENCE_COLORS, mergeAccess, parseAccess, presenceColor } from './access';
+export { fromBase64url, toBase64url } from './base64url';

@@ -1,0 +1,911 @@
+// Project sessions in a room: several simulated browsers, each with its own
+// ports (store, documents, device key, account), sharing one Drive stand-in and
+// one MemoryRelayHub.
+import type { ProjectAccess } from '@core/domain';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { App, CollabState, Ports, ProjectSession } from '../index';
+import type { Account } from '../ports/auth';
+import { RemoteAuthError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../ports/remote-store';
+import {
+  FakeArchive,
+  FakeAuth,
+  FakeCompiler,
+  FakeCrypto,
+  FakeSharing,
+  MemoryProjectDocumentPort,
+  MemoryProjectStore,
+  MemoryRelayHub,
+  MemoryRemoteStore,
+  type MemoryCollabTransport,
+  type MemoryProjectDocument,
+  type MemoryRelayHubOptions,
+} from '../testing/index';
+import {
+  ANNOUNCE_MS,
+  ANSWER_WAIT_MS,
+  GAP_MS,
+  PRESENT_MS,
+  SEND_WINDOW_MS,
+  decodeBody,
+  openFrame,
+  parseInner,
+  roomKeys,
+  sealMessage,
+  type Message,
+} from './collab';
+import { createApp } from './create-app';
+import { decodeProjectFile } from './project-file';
+import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
+import { TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from './sync';
+
+const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const utf8 = (s: string) => new TextEncoder().encode(s);
+const doc = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
+
+/**
+ * One account's view of the shared Drive stand-in. MemoryRemoteStore keeps
+ * canEdit per file, not per account, so a room with an editor and a viewer of
+ * the same file needs this: `canEdit` and `revoked` are this account's own.
+ */
+class AccountRemote implements RemoteProjectStorePort {
+  canEdit = true;
+  revoked = false;
+  /** Uploads never answer. */
+  stall = false;
+  /** Uploads answer after this long (fake timers). */
+  updateDelayMs = 0;
+  readonly ops: string[] = [];
+
+  constructor(private readonly drive: MemoryRemoteStore) {}
+
+  private view(meta: RemoteProjectMeta): RemoteProjectMeta {
+    return { ...meta, canEdit: meta.canEdit && this.canEdit };
+  }
+
+  private check(op: string, write: boolean): void {
+    if (this.revoked) {
+      this.ops.push(`${op}:not-found`);
+      throw new RemoteNotFoundError(`${op}: access removed`);
+    }
+    if (write && !this.canEdit) {
+      this.ops.push(`${op}:read-only`);
+      throw new RemoteAuthError(`${op}: this account may only read the file`);
+    }
+  }
+
+  async list() {
+    if (this.revoked) {
+      this.ops.push('list:ok');
+      return [];
+    }
+    const metas = await this.drive.list();
+    this.ops.push('list:ok');
+    return metas.map((m) => this.view(m));
+  }
+
+  async download(remoteId: string) {
+    this.check('download', false);
+    const r = await this.drive.download(remoteId);
+    this.ops.push('download:ok');
+    return { meta: this.view(r.meta), bytes: r.bytes };
+  }
+
+  async create(name: string, bytes: Uint8Array) {
+    this.check('create', false);
+    const meta = await this.drive.create(name, bytes);
+    this.ops.push('create:ok');
+    return this.view(meta);
+  }
+
+  async update(remoteId: string, bytes: Uint8Array, expectedRevision: string) {
+    this.check('update', true);
+    if (this.stall) await new Promise<never>(() => {});
+    if (this.updateDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.updateDelayMs));
+    const r = await this.drive.update(remoteId, bytes, expectedRevision);
+    this.ops.push(r.saved ? 'update:ok' : 'update:stale');
+    return { saved: r.saved, meta: this.view(r.meta) };
+  }
+
+  async rename(remoteId: string, name: string) {
+    this.check('rename', true);
+    const meta = await this.drive.rename(remoteId, name);
+    this.ops.push('rename:ok');
+    return this.view(meta);
+  }
+
+  async trash(remoteId: string) {
+    this.check('trash', true);
+    await this.drive.trash(remoteId);
+  }
+
+  uploads(): number {
+    return this.ops.filter((o) => o === 'update:ok' || o === 'create:ok').length;
+  }
+
+  downloads(): number {
+    return this.ops.filter((o) => o === 'download:ok').length;
+  }
+}
+
+interface Browser {
+  name: string;
+  account: Account;
+  auth: FakeAuth;
+  crypto: FakeCrypto;
+  remote: AccountRemote;
+  sharing: FakeSharing;
+  transport: MemoryCollabTransport;
+  store: MemoryProjectStore;
+  compiler: FakeCompiler;
+  ports: Ports;
+  app: App;
+  session: ProjectSession;
+  states: CollabState[];
+}
+
+interface World {
+  hub: MemoryRelayHub;
+  drive: MemoryRemoteStore;
+  remoteId: string;
+  browsers: Browser[];
+}
+
+function makeWorld(options: MemoryRelayHubOptions = {}): World {
+  return { hub: new MemoryRelayHub(options), drive: new MemoryRemoteStore(), remoteId: '', browsers: [] };
+}
+
+function makeBrowser(w: World, name: string): Browser {
+  const account: Account = { email: `${name}@example.test`, name: `Person ${name.toUpperCase()}` };
+  const auth = new FakeAuth({ signedIn: true, account, tokenPrefix: `${name}-token-` });
+  const remote = new AccountRemote(w.drive);
+  const crypto = new FakeCrypto();
+  const transport = w.hub.transport(name);
+  const store = new MemoryProjectStore();
+  const compiler = new FakeCompiler({ delayMs: 10 });
+  const sharing = new FakeSharing({ account });
+  let n = 0;
+  const ports: Ports = {
+    compiler,
+    store,
+    documents: new MemoryProjectDocumentPort(),
+    archive: new FakeArchive(),
+    crypto,
+    auth,
+    remote,
+    transport,
+    sharing,
+    newId: () => `${name}-${++n}`,
+    now: () => Date.now(),
+  };
+  const b = { name, account, auth, crypto, remote, sharing, transport, store, compiler, ports, app: createApp(ports), states: [] } as unknown as Browser;
+  w.browsers.push(b);
+  return b;
+}
+
+function watch(b: Browser): void {
+  b.session.setAutoCompile(false);
+  b.session.onCollabState((s) => b.states.push(s));
+}
+
+/** The owner: a project in Drive with sharing on. */
+async function owner(w: World, name = 'a'): Promise<Browser> {
+  const a = makeBrowser(w, name);
+  a.session = await a.app.openProject(await a.app.createProject('Paper'));
+  watch(a);
+  editor(a).setText('main.tex', doc('Start.'));
+  await a.session.linkToRemote();
+  await a.session.enableSharing();
+  w.remoteId = w.drive.files()[0]?.meta.remoteId ?? '';
+  return a;
+}
+
+/** Someone the file is shared with opens it from Drive. */
+async function joiner(w: World, name: string, options: { canEdit?: boolean } = {}): Promise<Browser> {
+  const b = makeBrowser(w, name);
+  b.remote.canEdit = options.canEdit ?? true;
+  b.session = await b.app.openProject(await b.app.openRemoteProject(w.remoteId));
+  watch(b);
+  return b;
+}
+
+/** Lets registrations land and everyone re-read the list, then the announcements go round. */
+async function settle(w: World): Promise<void> {
+  await tick(ANSWER_WAIT_MS + 1_000);
+  for (const b of w.browsers) await b.session.syncNow();
+  await tick(ANNOUNCE_MS + 1_000);
+}
+
+/** A room of editors (and viewers), settled, logs cleared. */
+async function room(names: readonly string[], options: { viewers?: readonly string[]; hub?: MemoryRelayHubOptions } = {}) {
+  const w = makeWorld(options.hub);
+  const [first, ...rest] = names;
+  await owner(w, first);
+  for (const n of rest) await joiner(w, n);
+  for (const n of options.viewers ?? []) await joiner(w, n, { canEdit: false });
+  await settle(w);
+  w.hub.clearLog();
+  for (const b of w.browsers) b.remote.ops.length = 0;
+  return w;
+}
+
+const editor = (b: Browser) => b.session.document as MemoryProjectDocument;
+const by = (w: World, name: string): Browser => {
+  const b = w.browsers.find((x) => x.name === name);
+  if (!b) throw new Error(`no browser ${name}`);
+  return b;
+};
+const fp = (b: Browser) => contentFingerprint(b.session.document);
+const live = (b: Browser) => {
+  const s = b.session.getCollabState();
+  return s.status === 'live' ? s : null;
+};
+const saverOf = (w: World): Browser[] => w.browsers.filter((b) => live(b)?.saver === 'me');
+
+async function accessOf(b: Browser): Promise<ProjectAccess> {
+  const a = (await b.store.load(b.session.id))?.access;
+  if (!a) throw new Error(`${b.name} has no access list`);
+  return a;
+}
+
+/** True when `needle` appears in `hay` as consecutive bytes. */
+function contains(hay: Uint8Array, needle: Uint8Array): boolean {
+  outer: for (let i = 0; i + needle.length <= hay.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (hay[i + j] !== needle[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+
+/** An update that would set main.tex to `text` on `target` (newer than what it holds), made from a copy of `from`. */
+function forgedUpdate(from: Browser, target: Browser, text: string): Message {
+  const copy = from.ports.documents.decode(from.session.document.encode()) as MemoryProjectDocument;
+  copy.setText('main.tex', text);
+  const update = copy.updateSince(target.session.document.stateVector());
+  copy.destroy();
+  return { type: 'update', seq: 99, replyTo: null, updates: [update] };
+}
+
+/** A session's id in the room (internal: tests use it to find the answerer and to read targets). */
+const sid = (b: Browser): string => (b.session as unknown as { collab: { sessionId: string } }).collab.sessionId;
+
+/** The messages of logged frames, opened with a room's keys (frames of another room are left out); one per send. */
+async function opened(keys: ReturnType<typeof roomKeys>, frames: readonly { seq: number; bytes: Uint8Array; from: string }[]) {
+  const crypto = new FakeCrypto();
+  const out: { from: string; type: string; sender: string; plain: Uint8Array; message: Message | null }[] = [];
+  const seen = new Set<number>();
+  for (const f of frames) {
+    if (seen.has(f.seq)) continue;
+    seen.add(f.seq);
+    const plain = await openFrame(crypto, keys, f.bytes).catch(() => null);
+    const inner = plain ? parseInner(plain) : null;
+    if (plain && inner) out.push({ from: f.from, type: inner.type, sender: inner.sender, plain, message: inner.count === 1 ? decodeBody(inner.type, inner.chunk) : null });
+  }
+  return out;
+}
+
+async function closeAll(w: World): Promise<void> {
+  for (const b of w.browsers) await b.session.close();
+  await tick(0);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('roles and sharing (step 2)', () => {
+  it('turning sharing on joins the room; a lone session is live and knows no peer', async () => {
+    const w = makeWorld();
+    const a = await owner(w);
+    await tick(0);
+    expect(a.session.isShared()).toBe(true);
+    expect(a.session.getRole()).toBe('editor');
+    expect(live(a)).toMatchObject({ relaysOpen: 2, relayCount: 2, peers: [], saver: 'me' });
+    expect(a.transport.rooms()).toEqual([(await accessOf(a)).roomId]);
+    await closeAll(w);
+  });
+
+  it('invite turns sharing on first, and people() lists who the file is shared with', async () => {
+    const w = makeWorld();
+    const a = makeBrowser(w, 'a');
+    a.session = await a.app.openProject(await a.app.createProject('Paper'));
+    watch(a);
+    await a.session.linkToRemote();
+    const bob = await a.session.invite('bob@example.test', 'editor');
+    expect(bob).toMatchObject({ email: 'bob@example.test', role: 'editor' });
+    expect(a.session.isShared()).toBe(true);
+    expect((await a.session.people()).map((p) => [p.email, p.role])).toEqual([
+      ['a@example.test', 'owner'],
+      ['bob@example.test', 'editor'],
+    ]);
+    await closeAll(w);
+  });
+
+  it('a viewer is a viewer, joins the room, never signs and never uploads', async () => {
+    const w = await room(['a'], { viewers: ['v'] });
+    const [a, v] = [by(w, 'a'), by(w, 'v')];
+    expect(v.session.getRole()).toBe('viewer');
+    expect(live(v)).not.toBeNull();
+    editor(a).setText('main.tex', doc('Seen by the viewer.'));
+    await tick(60_000);
+    expect(v.session.document.readText('main.tex')).toBe(doc('Seen by the viewer.'));
+    // A change made on the viewer's copy (the app keeps its editor read-only) goes nowhere and is never signed.
+    editor(v).setText('main.tex', doc('Typed by the viewer.'));
+    v.session.document.createText('viewer.tex', 'no\n');
+    await tick(60_000);
+    expect(a.session.document.readText('main.tex')).toBe(doc('Seen by the viewer.'));
+    expect(a.session.document.listFiles().has('viewer.tex')).toBe(false);
+    expect(v.crypto.signatures).toBe(0);
+    expect(v.remote.ops.filter((o) => o.startsWith('update') || o.startsWith('rename'))).toEqual([]);
+    expect((await accessOf(v)).editors.map((e) => e.email)).toEqual(['a@example.test']);
+    await closeAll(w);
+  });
+});
+
+describe('envelope, signatures, chunks, pacing (step 3)', () => {
+  it('text typed in one session reaches the two others', async () => {
+    const w = await room(['a', 'b', 'c']);
+    editor(by(w, 'b')).setText('main.tex', doc('Typed in b.'));
+    await tick(SEND_WINDOW_MS + 50);
+    for (const n of ['a', 'c']) expect(by(w, n).session.document.readText('main.tex')).toBe(doc('Typed in b.'));
+    await closeAll(w);
+  });
+
+  it('nothing readable is in any frame: no text, no path, no name, no email', async () => {
+    const w = await room(['a', 'b', 'c']);
+    const a = by(w, 'a');
+    a.session.document.createText('chapters/secret-chapter.tex', 'MARKER-7f3a in the body');
+    editor(by(w, 'b')).setText('main.tex', doc('MARKER-7f3a in main'));
+    await a.session.addBinary('figures/plot.png', utf8('png bytes MARKER-7f3a'));
+    await tick(60_000);
+    expect(by(w, 'c').session.document.readText('chapters/secret-chapter.tex')).toBe('MARKER-7f3a in the body');
+    const needles = ['MARKER-7f3a', 'secret-chapter', 'chapters/', 'Person A', 'Person B', 'a@example.test', 'b@example.test', 'example.test', 'main.tex'].map(utf8);
+    expect(w.hub.log.length).toBeGreaterThan(5);
+    for (const frame of w.hub.log) for (const n of needles) expect(contains(frame.bytes, n)).toBe(false);
+    await closeAll(w);
+  });
+
+  it('frames with a wrong key, with no signature, signed by an unlisted key, or replayed change nothing', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    const access = await accessOf(a);
+    const keys = roomKeys(access);
+    const before = fp(b);
+    // A real update from a, captured, to replay later.
+    editor(a).setText('main.tex', doc('From a.'));
+    await tick(SEND_WINDOW_MS + 50);
+    const captured = w.hub.log.filter((f) => f.from === 'a').map((f) => f.bytes);
+    editor(a).setText('main.tex', doc('From a, later.'));
+    await tick(SEND_WINDOW_MS + 50);
+    const good = fp(b);
+    expect(good).not.toBe(before);
+
+    // An update that would change main.tex, as a viewer or an attacker holding the room key could make it.
+    const attacker = new FakeCrypto();
+    const forgedMessage = forgedUpdate(a, b, 'FORGED');
+    const sender = 'f'.repeat(32);
+    const wrongKey = await sealMessage(attacker, { ...keys, key: attacker.randomBytes(32) }, sender, 1, forgedMessage, { signerKey: await attacker.deviceKey() });
+    const unsigned = await sealMessage(attacker, keys, sender, 2, forgedMessage);
+    const unlisted = await sealMessage(attacker, keys, sender, 3, forgedMessage, { signerKey: await attacker.deviceKey() });
+    // A listed key, but a signature made by another device.
+    const stolenKey = await sealMessage(attacker, keys, sender, 4, forgedMessage, { signerKey: await a.crypto.deviceKey() });
+    const failuresBefore = b.crypto.decryptFailures;
+    for (const f of [...wrongKey, ...unsigned, ...unlisted, ...stolenKey]) w.hub.inject(access.roomId, f, { relay: 0 });
+    await tick(1_000);
+    expect(b.crypto.decryptFailures).toBe(failuresBefore + 1);
+    expect(fp(b)).toBe(good);
+    expect(b.session.document.readText('main.tex')).toBe(doc('From a, later.'));
+
+    // Replayed: dropped before any decryption or verification.
+    const decryptions = b.crypto.decryptions;
+    const verifications = b.crypto.verifications;
+    for (const f of captured) w.hub.inject(access.roomId, f);
+    await tick(1_000);
+    expect(b.crypto.decryptions).toBe(decryptions);
+    expect(b.crypto.verifications).toBe(verifications);
+    expect(b.session.document.readText('main.tex')).toBe(doc('From a, later.'));
+    await closeAll(w);
+  });
+
+  it('a 3 MB update arrives through chunks, each frame within the relay limit', async () => {
+    const w = await room(['a', 'b', 'c']);
+    const big = doc('x'.repeat(3_000_000));
+    editor(by(w, 'a')).setText('main.tex', big);
+    await tick(5_000);
+    for (const n of ['b', 'c']) expect(by(w, n).session.document.readText('main.tex')).toBe(big);
+    const fromA = w.hub.log.filter((f) => f.from === 'a');
+    expect(new Set(fromA.map((f) => f.seq)).size).toBeGreaterThanOrEqual(15);
+    expect(fromA.every((f) => f.outcome === 'delivered')).toBe(true);
+    await closeAll(w);
+  });
+
+  it('a session stays under half the relay rate: a 3 MB update at 4 frames per second is never rate-limited', async () => {
+    const w = await room(['a', 'b'], { hub: { maxFramesPerSecond: 4 } });
+    const big = doc('y'.repeat(3_000_000));
+    editor(by(w, 'a')).setText('main.tex', big);
+    await tick(20_000);
+    expect(by(w, 'b').session.document.readText('main.tex')).toBe(big);
+    expect(w.hub.log.filter((f) => f.outcome === 'rate-limited')).toEqual([]);
+    const times = [...new Map(w.hub.log.filter((f) => f.from === 'a').map((f) => [f.seq, f.at])).values()];
+    for (const t of times) expect(times.filter((x) => x >= t && x < t + 1000).length).toBeLessThanOrEqual(2);
+    await closeAll(w);
+  });
+});
+
+/**
+ * A third editor that read Drive before the others typed, and was offline
+ * since: it joins the room lacking what was typed. `cutFrom` names editors it
+ * cannot hear (and that cannot hear it).
+ */
+async function lateJoiner(w: World, name: string): Promise<Browser> {
+  const c = await joiner(w, name);
+  w.hub.disconnect(c.transport);
+  await tick(1_000);
+  return c;
+}
+
+describe('sync rules 1 to 5 (step 4)', () => {
+  it('a late joiner on a 1 MB document is answered by one editor and receives at most 1.5 times its size', async () => {
+    const w = await room(['a', 'b']);
+    const c = await lateJoiner(w, 'c');
+    w.drive.pause();
+    editor(by(w, 'a')).setText('main.tex', doc('z'.repeat(1_000_000)));
+    await tick(2_000);
+    expect(by(w, 'b').session.document.readText('main.tex')).toHaveLength(doc('z'.repeat(1_000_000)).length);
+    const size = by(w, 'a').session.document.encode().length;
+    w.hub.clearLog();
+    w.hub.reconnect(c.transport);
+    await tick(ANSWER_WAIT_MS + 2_000);
+    expect(fp(c)).toBe(fp(by(w, 'a')));
+    expect(w.hub.bytesReceived(c.transport, { unique: true })).toBeLessThanOrEqual(1.5 * size);
+    w.drive.resume();
+    await closeAll(w);
+  });
+
+  it('when the answerer is cut off, the joiner asks everyone after the wait and the other editor answers', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    const c = await lateJoiner(w, 'c');
+    w.drive.pause();
+    editor(a).setText('main.tex', doc('Typed while c was away.'));
+    await tick(2_000);
+    const answerer = sid(a) < sid(b) ? a : b;
+    w.hub.cut(c.transport, answerer.transport);
+    w.hub.clearLog();
+    w.hub.reconnect(c.transport);
+    await tick(ANSWER_WAIT_MS - 100);
+    expect(c.session.document.readText('main.tex')).not.toBe(doc('Typed while c was away.'));
+    await tick(1_500);
+    expect(c.session.document.readText('main.tex')).toBe(doc('Typed while c was away.'));
+    const requests = (await opened(roomKeys(await accessOf(a)), w.hub.sent(c.transport))).filter((m) => m.type === 'sync-request');
+    expect(requests.map((m) => (m.message?.type === 'sync-request' ? m.message.everyone : null))).toEqual([false, true]);
+    w.drive.resume();
+    await closeAll(w);
+  });
+
+  it('a lost frame that only deletes text is noticed through the sequence gap and repaired', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    a.session.document.createText('extra.tex', 'to be deleted\n');
+    await tick(1_000);
+    expect(b.session.document.listFiles().has('extra.tex')).toBe(true);
+    a.session.document.remove('extra.tex');
+    w.hub.dropNext(1, { from: a.transport });
+    await tick(SEND_WINDOW_MS + 10);
+    expect(w.hub.log.filter((f) => f.outcome === 'dropped')).toHaveLength(2);
+    expect(b.session.document.listFiles().has('extra.tex')).toBe(true);
+    editor(a).setText('main.tex', doc('Next edit.'));
+    await tick(SEND_WINDOW_MS + 10);
+    expect(b.session.document.readText('main.tex')).toBe(doc('Next edit.'));
+    expect(b.session.document.listFiles().has('extra.tex')).toBe(true);
+    await tick(GAP_MS + 500);
+    expect(b.session.document.listFiles().has('extra.tex')).toBe(false);
+    const targeted = (await opened(roomKeys(await accessOf(a)), w.hub.sent(b.transport))).filter(
+      (m) => m.message?.type === 'sync-request' && m.message.target === sid(a),
+    );
+    expect(targeted.length).toBeGreaterThanOrEqual(1);
+    await closeAll(w);
+  });
+
+  it('a frame delivered twice (and once per relay) is decrypted and applied once', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    const decryptions = b.crypto.decryptions;
+    w.hub.duplicateNext(5, { to: b.transport });
+    for (let i = 0; i < 5; i++) {
+      editor(a).setText('main.tex', doc(`Edit ${i}.`));
+      await tick(SEND_WINDOW_MS + 10);
+    }
+    const got = w.hub.received(b.transport);
+    const unique = new Set(got.map((d) => d.seq)).size;
+    expect(got.length).toBeGreaterThan(unique * 2);
+    expect(b.crypto.decryptions - decryptions).toBe(unique);
+    expect(b.session.document.readText('main.tex')).toBe(doc('Edit 4.'));
+    await closeAll(w);
+  });
+
+  it('two sessions cut apart both edit; joined again, they end equal with both edits', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    w.drive.pause();
+    w.hub.cut(a.transport, b.transport);
+    editor(a).setText('main.tex', doc('Edited by a while apart.'));
+    b.session.document.createText('b.tex', 'written by b while apart\n');
+    await tick(5_000);
+    expect(a.session.document.listFiles().has('b.tex')).toBe(false);
+    w.hub.mend(a.transport, b.transport);
+    await tick(ANNOUNCE_MS + GAP_MS + 1_000);
+    expect(fp(a)).toBe(fp(b));
+    expect(a.session.document.readText('b.tex')).toBe('written by b while apart\n');
+    expect(b.session.document.readText('main.tex')).toBe(doc('Edited by a while apart.'));
+    w.drive.resume();
+    await closeAll(w);
+  });
+
+  it('a session that knows of no other peer sends nothing (but its join request)', async () => {
+    const w = makeWorld();
+    const a = await owner(w);
+    await tick(ANSWER_WAIT_MS + 1_000);
+    const joinRequests = new Set(w.hub.sent(a.transport).map((f) => f.seq)).size;
+    expect(joinRequests).toBe(1);
+    w.hub.clearLog();
+    for (let i = 0; i < 12; i++) {
+      editor(a).setText('main.tex', doc(`Alone ${i}.`));
+      (a.session.document.presence as unknown as { setPath(p: string | null): void }).setPath(i % 2 ? 'main.tex' : null);
+      await tick(10_000);
+    }
+    expect(w.hub.log).toEqual([]);
+    await closeAll(w);
+  });
+});
+
+describe('saving, rules 7 to 9 (step 5)', () => {
+  it('in a room of three one editor uploads; the others become synced from `saved`, with no download', async () => {
+    const w = await room(['a', 'b', 'c']);
+    const savers = saverOf(w);
+    expect(savers).toHaveLength(1);
+    for (const [i, b] of w.browsers.entries()) b.session.document.createText(`part-${i}.tex`, `part ${i}\n`);
+    await tick(SEND_WINDOW_MS + AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 2_000);
+    const uploaders = w.browsers.filter((b) => b.remote.uploads() > 0);
+    expect(uploaders.map((b) => b.name)).toEqual(savers.map((b) => b.name));
+    for (const b of w.browsers) {
+      expect(b.session.getSyncState().status).toBe('synced');
+      expect(fp(b)).toBe(fp(by(w, 'a')));
+    }
+    for (const b of w.browsers.filter((x) => !savers.includes(x))) expect(b.remote.downloads()).toBe(0);
+    // A long while later, still only that one, and the periodic checks download nothing.
+    await tick(5 * 60_000);
+    expect(w.browsers.filter((b) => b.remote.uploads() > 0).map((b) => b.name)).toEqual(savers.map((b) => b.name));
+    for (const b of w.browsers) expect(b.remote.downloads()).toBe(0);
+    await closeAll(w);
+  });
+
+  it('`saved` only shortcuts a download: a standby records it only when the fingerprint is its own content now', async () => {
+    const w = await room(['a', 'b']);
+    const [saver] = saverOf(w);
+    const standby = w.browsers.find((b) => b !== saver);
+    if (!saver || !standby) throw new Error('no saver');
+    const keys = roomKeys(await accessOf(saver));
+    const revision = w.drive.file(w.remoteId)?.meta.revision ?? '';
+    standby.session.document.createText('mine.tex', 'not saved anywhere\n');
+    await tick(AUTOSAVE_DEBOUNCE_MS + 10);
+    expect(standby.session.getSyncState().status).toBe('pending');
+    // A `saved` signed by the saver's device, naming other content.
+    const frames = await sealMessage(saver.crypto, keys, sid(saver), 9_999, { type: 'saved', revision, fingerprint: 'not-this-content' }, { signerKey: await saver.crypto.deviceKey() });
+    for (const f of frames) w.hub.inject(keys.roomId, f);
+    await tick(10);
+    expect(standby.session.getSyncState().status).toBe('pending');
+    // The real one, after the saver uploaded what both hold.
+    await tick(SEND_WINDOW_MS + UPLOAD_DEBOUNCE_MS + 2_000);
+    expect(standby.session.getSyncState().status).toBe('synced');
+    expect(standby.remote.uploads()).toBe(0);
+    expect(standby.remote.downloads()).toBe(0);
+    await closeAll(w);
+  });
+
+  it('the saver leaves and the next editor takes over', async () => {
+    const w = await room(['a', 'b', 'c']);
+    const [saver] = saverOf(w);
+    if (!saver) throw new Error('no saver');
+    await saver.session.close();
+    await tick(1_000);
+    const rest = w.browsers.filter((b) => b !== saver);
+    expect(rest.map((b) => live(b)?.saver).sort()).toEqual(['me', 'peer']);
+    const [other] = rest;
+    if (!other) throw new Error('no one left');
+    editor(other).setText('main.tex', doc('After the saver left.'));
+    await tick(SEND_WINDOW_MS + AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 2_000);
+    const next = rest.find((b) => live(b)?.saver === 'me');
+    expect(next?.remote.uploads()).toBeGreaterThan(0);
+    const f = w.drive.file(w.remoteId);
+    expect(f).not.toBeNull();
+    for (const b of rest) await b.session.close();
+  });
+
+  it("the saver's token expires and another editor takes over", async () => {
+    const w = await room(['a', 'b', 'c']);
+    const [saver] = saverOf(w);
+    if (!saver) throw new Error('no saver');
+    saver.auth.expire();
+    await tick(1_000);
+    expect(live(saver)?.saver).toBe('peer');
+    const rest = w.browsers.filter((b) => b !== saver);
+    expect(rest.filter((b) => live(b)?.saver === 'me')).toHaveLength(1);
+    editor(saver).setText('main.tex', doc('Typed by the old saver.'));
+    await tick(SEND_WINDOW_MS + AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 2_000);
+    const next = rest.find((b) => live(b)?.saver === 'me');
+    expect(next?.remote.uploads()).toBeGreaterThan(0);
+    expect(saver.remote.uploads()).toBe(0);
+    await closeAll(w);
+  });
+
+  it('a standby editor with content unsaved for the takeover time runs one sync of its own', async () => {
+    const w = await room(['a', 'b']);
+    const [saver] = saverOf(w);
+    const standby = w.browsers.find((b) => b !== saver);
+    if (!saver || !standby) throw new Error('no saver');
+    // The saver's uploads never answer (but it still says it can save): the standby must not wait forever.
+    saver.remote.stall = true;
+    editor(standby).setText('main.tex', doc('Must reach Drive.'));
+    await tick(AUTOSAVE_DEBOUNCE_MS + TAKEOVER_MS - 2_000);
+    expect(standby.remote.uploads()).toBe(0);
+    await tick(4_000);
+    expect(standby.remote.uploads()).toBe(1);
+    await closeAll(w);
+  });
+
+  it('two sessions that each think they are the saver both upload, and end equal with nothing lost', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    // b goes offline from the relays (Drive still answers): after PRESENT_MS each counts itself the saver.
+    w.hub.disconnect(b.transport);
+    await tick(PRESENT_MS + 1_000);
+    expect([live(a)?.saver, b.session.getCollabState()]).toEqual(['me', { status: 'unreachable', reason: 'no-relay' }]);
+    editor(a).setText('main.tex', doc('From a.'));
+    b.session.document.createText('b.tex', 'from b\n');
+    await tick(AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 2_000);
+    expect(a.remote.uploads()).toBeGreaterThan(0);
+    expect(b.remote.uploads()).toBeGreaterThan(0);
+    w.hub.reconnect(b.transport);
+    await tick(ANNOUNCE_MS + GAP_MS + AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 2_000);
+    expect(fp(a)).toBe(fp(b));
+    await a.session.syncNow();
+    await b.session.syncNow();
+    const f = w.drive.file(w.remoteId);
+    if (!f) throw new Error('no file');
+    const inDrive = a.ports.documents.decode((await decodeProjectFile(a.ports, f.bytes)).state);
+    expect(inDrive.readText('b.tex')).toBe('from b\n');
+    expect(inDrive.readText('main.tex')).toBe(doc('From a.'));
+    expect(a.session.document.readText('b.tex')).toBe('from b\n');
+    expect(b.session.document.readText('main.tex')).toBe(doc('From a.'));
+    await closeAll(w);
+  });
+});
+
+describe('registering and rotating, rules 10 and 11 (step 6)', () => {
+  it("a new editor's first edits are dropped by the others, and arrive once they re-read the access list", async () => {
+    const w = await room(['a']);
+    const a = by(w, 'a');
+    const c = makeBrowser(w, 'c');
+    // Its registration takes a second to reach Drive.
+    c.remote.updateDelayMs = 1_000;
+    c.session = await c.app.openProject(await c.app.openRemoteProject(w.remoteId));
+    watch(c);
+    for (let i = 0; i < 100 && live(c) === null; i++) await tick(100);
+    expect(live(c)).not.toBeNull();
+    // c is not in a's list yet: it registers (an upload that takes a second) while it types.
+    expect((await accessOf(a)).editors.map((e) => e.email)).toEqual(['a@example.test']);
+    editor(c).setText('main.tex', doc('Typed by the newcomer.'));
+    await tick(SEND_WINDOW_MS + 100);
+    expect(a.session.document.readText('main.tex')).toBe(doc('Start.'));
+    await tick(30_000);
+    expect((await accessOf(a)).editors.map((e) => e.email).sort()).toEqual(['a@example.test', 'c@example.test']);
+    expect(a.session.document.readText('main.tex')).toBe(doc('Typed by the newcomer.'));
+    await closeAll(w);
+  });
+
+  it('a removed person ends in access-lost, the others move to a new room, and nothing it sends is applied', async () => {
+    const w = await room(['a', 'b', 'c']);
+    const [a, b, c] = [by(w, 'a'), by(w, 'b'), by(w, 'c')];
+    await a.session.invite('b@example.test', 'editor');
+    const carol = await a.session.invite('c@example.test', 'editor');
+    const old = await accessOf(a);
+    w.hub.clearLog();
+    // Drive removes c's access as the provider call succeeds.
+    a.sharing.remove = ((remove) => async (remoteId: string, personId: string) => {
+      await remove(remoteId, personId);
+      c.remote.revoked = true;
+    })(a.sharing.remove.bind(a.sharing));
+    await a.session.removePerson(carol.id);
+    await tick(5_000);
+    const next = await accessOf(a);
+    expect(next.epoch).toBe(2);
+    expect(next.roomId).not.toBe(old.roomId);
+    expect(next.editors.map((e) => e.email).sort()).toEqual(['a@example.test', 'b@example.test']);
+    expect(a.sharing.peopleOf(w.remoteId)?.map((p) => p.email)).toEqual(['a@example.test', 'b@example.test']);
+    expect((await accessOf(b)).roomId).toBe(next.roomId);
+    expect(a.transport.rooms()).toEqual([next.roomId]);
+    expect(b.transport.rooms()).toEqual([next.roomId]);
+    expect(c.session.getCollabState()).toEqual({ status: 'access-lost' });
+    expect(c.transport.rooms()).toEqual([]);
+
+    // What c sends now changes nothing for a and b, wherever it goes.
+    const before = [fp(a), fp(b)];
+    editor(c).setText('main.tex', doc('From the removed person.'));
+    const forged = await sealMessage(c.crypto, roomKeys(old), 'c'.repeat(32), 1, forgedUpdate(c, a, 'FORGED BY C'), { signerKey: await c.crypto.deviceKey() });
+    for (const f of forged) w.hub.inject(old.roomId, f);
+    await tick(30_000);
+    expect([fp(a), fp(b)]).toEqual(before);
+    // The two who stay still work together in the new room.
+    editor(a).setText('main.tex', doc('In the new room.'));
+    await tick(SEND_WINDOW_MS + 100);
+    expect(b.session.document.readText('main.tex')).toBe(doc('In the new room.'));
+
+    // The old room never held the new room's id or key: only `moved`, with the epoch, from the rotator.
+    const oldFrames = w.hub.log.filter((f) => f.roomId === old.roomId);
+    const messages = await opened(roomKeys(old), oldFrames);
+    expect(messages.filter((m) => m.from === 'a').map((m) => m.message)).toEqual([{ type: 'moved', epoch: 2 }]);
+    expect(messages.filter((m) => m.from === 'b')).toEqual([]);
+    const secrets = [utf8(next.roomKey), utf8(next.roomId), roomKeys(next).key];
+    for (const m of messages) for (const s of secrets) expect(contains(m.plain, s)).toBe(false);
+    for (const f of oldFrames) for (const s of secrets) expect(contains(f.bytes, s)).toBe(false);
+    await closeAll(w);
+  });
+
+  it('making an editor a viewer removes their keys and rotates the room', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    const bob = await a.session.invite('b@example.test', 'editor');
+    a.sharing.setRole = ((setRole) => async (remoteId: string, personId: string, role: 'editor' | 'viewer') => {
+      const p = await setRole(remoteId, personId, role);
+      b.remote.canEdit = role === 'editor';
+      return p;
+    })(a.sharing.setRole.bind(a.sharing));
+    await a.session.setPersonRole(bob.id, 'viewer');
+    await tick(5_000);
+    const next = await accessOf(a);
+    expect(next.epoch).toBe(2);
+    expect(next.editors.map((e) => e.email)).toEqual(['a@example.test']);
+    expect(b.session.getRole()).toBe('viewer');
+    expect(b.transport.rooms()).toEqual([next.roomId]);
+    // b now watches: what a types reaches it, what b types reaches no one.
+    editor(a).setText('main.tex', doc('Watched.'));
+    await tick(SEND_WINDOW_MS + 100);
+    expect(b.session.document.readText('main.tex')).toBe(doc('Watched.'));
+    editor(b).setText('main.tex', doc('Ignored.'));
+    await tick(SEND_WINDOW_MS + 100);
+    expect(a.session.document.readText('main.tex')).toBe(doc('Watched.'));
+    await closeAll(w);
+  });
+});
+
+describe('binary files, presence and close (step 7)', () => {
+  it('an image added in one session reaches the other through the room, with no Drive download, and compiles there', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    w.drive.pause();
+    const image = Uint8Array.from({ length: 300_000 }, (_, i) => (i * 7) & 0xff);
+    await a.session.addBinary('figures/plot.png', image);
+    await tick(3_000);
+    expect(b.session.readBinary('figures/plot.png')).toEqual(image);
+    expect(b.remote.downloads()).toBe(0);
+    b.session.compileNow();
+    await tick(1_000);
+    expect(b.compiler.runs.at(-1)?.files.get('figures/plot.png')).toEqual(image);
+    w.drive.resume();
+    await closeAll(w);
+  });
+
+  it('a session that lacks a binary its files use asks for it, and keeps only bytes that hash to it', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    const image = utf8('image bytes');
+    // b learns of the file but misses the binary itself.
+    w.hub.dropNext(1, { from: a.transport });
+    w.hub.dropNext(1, { from: a.transport });
+    await a.session.addBinary('img.png', image);
+    a.session.document.createText('later.tex', 'later\n');
+    await tick(SEND_WINDOW_MS + 100);
+    expect(() => b.session.readBinary('img.png')).toThrow();
+    await tick(ANNOUNCE_MS + GAP_MS + ANSWER_WAIT_MS);
+    expect(b.session.document.listFiles().get('img.png')).toMatchObject({ kind: 'binary' });
+    expect(b.session.readBinary('img.png')).toEqual(image);
+    // A blob whose bytes do not hash to its name is not kept.
+    const entry = b.session.document.listFiles().get('img.png');
+    const keys = roomKeys(await accessOf(a));
+    const fake = utf8('not the image');
+    b.session.document.setBinary('other.png', 'ab'.repeat(32), fake.length);
+    for (const f of await sealMessage(a.crypto, keys, 'e'.repeat(32), 1, { type: 'blob', hash: 'ab'.repeat(32), bytes: fake })) w.hub.inject(keys.roomId, f);
+    await tick(1_000);
+    expect(() => b.session.readBinary('other.png')).toThrow();
+    expect(entry).toBeDefined();
+    await closeAll(w);
+  });
+
+  it('presence goes through, with the role taken from signed announcements', async () => {
+    const w = await room(['a'], { viewers: ['v'] });
+    const [a, v] = [by(w, 'a'), by(w, 'v')];
+    (a.session.document.presence as unknown as { setPath(p: string | null): void }).setPath('main.tex');
+    await tick(20_000);
+    expect(live(a)?.peers.map((p) => [p.name, p.role])).toEqual([['Person V', 'viewer']]);
+    expect(live(v)?.peers.map((p) => [p.name, p.role, p.path])).toEqual([['Person A', 'editor', 'main.tex']]);
+    expect(live(v)?.peers[0]?.color).toMatch(/^#[0-9a-f]{6}$/);
+    await closeAll(w);
+  });
+
+  it('close() sends what waits in the window and `leaving`, and leaves no timer and no listener', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    editor(a).setText('main.tex', doc('Just before leaving.'));
+    await a.session.close();
+    await tick(10);
+    expect(b.session.document.readText('main.tex')).toBe(doc('Just before leaving.'));
+    // b knows at once that a left: it saves now, without waiting PRESENT_MS.
+    expect(live(b)?.saver).toBe('me');
+    expect(a.transport.rooms()).toEqual([]);
+    expect(a.auth.listenerCount).toBe(0);
+    await b.session.close();
+    await tick(0);
+    expect(b.transport.rooms()).toEqual([]);
+    expect(b.auth.listenerCount).toBe(0);
+    // Only the two accounts' token-expiry timers (FakeAuth's own) are left.
+    expect(vi.getTimerCount()).toBe(2);
+    await tick(10 * 60_000);
+    expect(w.hub.log.filter((f) => f.at > Date.now() - 9 * 60_000)).toEqual([]);
+  });
+});
+
+describe('relays', () => {
+  it('both relays down means working alone; back up, the two end equal', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    w.hub.relayDown(0);
+    await tick(10);
+    expect(live(a)).toMatchObject({ relaysOpen: 1, relayCount: 2 });
+    w.hub.relayDown(1);
+    await tick(10);
+    expect(a.session.getCollabState()).toEqual({ status: 'unreachable', reason: 'no-relay' });
+    editor(a).setText('main.tex', doc('Alone in a.'));
+    b.session.document.createText('b.tex', 'alone in b\n');
+    await tick(5_000);
+    expect(a.session.getSaveState().status).toBe('saved');
+    w.hub.relayUp(0);
+    w.hub.relayUp(1);
+    await tick(ANSWER_WAIT_MS + ANNOUNCE_MS + GAP_MS);
+    expect(fp(a)).toBe(fp(b));
+    expect(live(a)?.relaysOpen).toBe(2);
+    await closeAll(w);
+  });
+
+  it('a full room is reported as room-full, and editing goes on', async () => {
+    const w = makeWorld();
+    const a = makeBrowser(w, 'a');
+    a.session = await a.app.openProject(await a.app.createProject('Paper'));
+    watch(a);
+    await a.session.linkToRemote();
+    const realJoin = a.transport.join.bind(a.transport);
+    a.transport.join = (roomId, handlers) => {
+      w.hub.roomFull(roomId);
+      return realJoin(roomId, handlers);
+    };
+    await a.session.enableSharing();
+    await tick(10);
+    expect(a.session.getCollabState()).toEqual({ status: 'unreachable', reason: 'room-full' });
+    editor(a).setText('main.tex', doc('Still editing.'));
+    await tick(AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 100);
+    expect(a.session.getSyncState().status).toBe('synced');
+    await closeAll(w);
+  });
+
+  it('with no relay configured, sharing still works in Drive and no socket is opened', async () => {
+    const w = makeWorld({ relays: 0 });
+    const a = await owner(w);
+    await tick(10);
+    expect(a.session.isShared()).toBe(true);
+    expect(a.session.getCollabState()).toEqual({ status: 'off' });
+    expect(a.transport.joins).toEqual([]);
+    await closeAll(w);
+  });
+});

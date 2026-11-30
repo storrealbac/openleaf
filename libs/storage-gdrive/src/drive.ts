@@ -21,8 +21,12 @@ export const PROJECT_APP_PROPERTIES: Readonly<Record<string, string>> = { kind: 
  */
 export const SIMPLE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
 
-/** The File fields every call asks for. https://developers.google.com/workspace/drive/api/guides/fields-parameter */
-const FILE_FIELDS = 'id,name,modifiedTime,headRevisionId,size,trashed';
+/**
+ * The File fields every call asks for. https://developers.google.com/workspace/drive/api/guides/fields-parameter
+ * capabilities.canEdit: "Whether the current user can edit this file" (false for a reader or a commenter).
+ * https://developers.google.com/workspace/drive/api/reference/rest/v3/files
+ */
+const FILE_FIELDS = 'id,name,modifiedTime,headRevisionId,size,trashed,capabilities(canEdit)';
 /** How often download re-reads when the file changes between its metadata and its content. */
 const DOWNLOAD_ATTEMPTS = 3;
 /** Resumable PUT rounds (each a send, or a status query after a failure) before giving up. */
@@ -327,8 +331,11 @@ function toMeta(op: string, json: Record<string, unknown>): RemoteProjectMeta {
   const modifiedAt = Date.parse(modifiedTime);
   const sizeBytes = Number(size);
   if (!Number.isFinite(modifiedAt) || !Number.isSafeInteger(sizeBytes)) throw new Error(`${op}: Google Drive's answer has an unreadable time or size`);
-  // M3b Task 5 reads capabilities.canEdit; until then every file counts as editable.
-  return { remoteId: id, name, modifiedAt, revision: headRevisionId, sizeBytes, canEdit: true };
+  const capabilities = json['capabilities'];
+  const canEdit = typeof capabilities === 'object' && capabilities !== null ? (capabilities as Record<string, unknown>)['canEdit'] : undefined;
+  // Never guessed: a file taken as editable that is not would have its saves refused.
+  if (typeof canEdit !== 'boolean') throw new Error(`${op}: Google Drive's answer lacks capabilities.canEdit`);
+  return { remoteId: id, name, modifiedAt, revision: headRevisionId, sizeBytes, canEdit };
 }
 
 /** The byte after the `Range: bytes=0-n` of a 308, or 0 when Drive has stored nothing. */

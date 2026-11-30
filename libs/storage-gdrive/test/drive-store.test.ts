@@ -6,7 +6,7 @@ import {
   RemoteQuotaError,
   type Account,
 } from '@core/application';
-import { FakeAuth, REMOTE_STORE_CAN_EDIT_CASES, remoteProjectStoreContract } from '@core/application/testing';
+import { FakeAuth, remoteProjectStoreContract } from '@core/application/testing';
 import { DriveSimulator } from '../testing/simulator';
 import { createDriveStore, PROJECT_MIME_TYPE, SIMPLE_UPLOAD_MAX_BYTES, type DriveStoreOptions, type FetchLike } from '../src/index';
 
@@ -49,7 +49,6 @@ function setup(opts: Partial<DriveStoreOptions> & { wrap?: (inner: FetchLike) =>
 
 const contentWrites = (sim: DriveSimulator) => sim.requests.filter((r) => r.path.startsWith('/upload/'));
 
-// M3b Task 5 reads canEdit from Drive, gives the simulator viewer accounts, and removes this mark.
 remoteProjectStoreContract(() => {
   const { sim, store } = setup();
   return {
@@ -65,11 +64,13 @@ remoteProjectStoreContract(() => {
     removeBehind(remoteId) {
       sim.deleteBehind(remoteId);
     },
-    makeReadOnly() {
-      throw new Error('not implemented (M3b Task 5)');
+    makeReadOnly(remoteId) {
+      // Ownership moves to Grace, who makes Ada a reader. Ada's grant for the file stays.
+      sim.setOwner(remoteId, 'grace@example.test');
+      sim.setRole(remoteId, ADA.email, 'reader');
     },
   };
-}, { expectedFailures: REMOTE_STORE_CAN_EDIT_CASES });
+});
 
 describe('createDriveStore on the Drive simulator', () => {
   it('stores the project file as <name>.texproj, application/vnd.texproj+zip, appProperties kind and format', async () => {
@@ -326,12 +327,44 @@ describe('createDriveStore on the Drive simulator', () => {
     expect(got.meta.revision).toBe(s.sim.file(meta.remoteId)?.headRevisionId);
   });
 
+  it('reads canEdit from capabilities.canEdit: a writer\'s file is editable, a commenter\'s is not', async () => {
+    const { sim, store } = setup();
+    const meta = { mimeType: PROJECT_MIME_TYPE, appProperties: PROJECT_PROPS };
+    const asWriter = sim.seedFile({ name: 'W.texproj', bytes: utf8('w'), owner: 'bob@example.test', ...meta });
+    const asCommenter = sim.seedFile({ name: 'C.texproj', bytes: utf8('c'), owner: 'bob@example.test', ...meta });
+    sim.setRole(asWriter.id, ADA.email, 'writer');
+    sim.setRole(asCommenter.id, ADA.email, 'commenter');
+    sim.approve(asWriter.id, ADA.email);
+    sim.approve(asCommenter.id, ADA.email);
+    expect((await store.download(asWriter.id)).meta.canEdit).toBe(true);
+    expect((await store.download(asCommenter.id)).meta.canEdit).toBe(false);
+    const byId = new Map((await store.list()).map((m) => [m.remoteId, m.canEdit]));
+    expect(byId).toEqual(new Map([[asWriter.id, true], [asCommenter.id, false]]));
+  });
+
+  it('treats an answer without capabilities as unreadable rather than guessing editable', async () => {
+    const { store } = setup({
+      wrap: (inner) => async (input, init) => {
+        const res = await inner(input, init);
+        if (!input.includes('/drive/v3/files/') || input.includes('alt=media') || res.status !== 200) return res;
+        const body = JSON.parse(await res.text()) as Record<string, unknown>;
+        delete body['capabilities'];
+        return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+      },
+    });
+    const meta = await store.create('P.texproj', utf8('p'));
+    await expect(store.download(meta.remoteId)).rejects.toThrow(/capabilities/);
+  });
+
   it('answers RemoteNotFoundError for a file the app has no grant for, and for a reader writing', async () => {
     const { sim, store } = setup();
     const foreign = sim.seedFile({ name: 'X.texproj', bytes: utf8('x'), mimeType: PROJECT_MIME_TYPE, appProperties: PROJECT_PROPS, appGranted: false });
     await expect(store.download(foreign.id)).rejects.toBeInstanceOf(RemoteNotFoundError);
     const shared = sim.seedFile({ name: 'Shared.texproj', bytes: utf8('s'), mimeType: PROJECT_MIME_TYPE, appProperties: PROJECT_PROPS, owner: 'bob@example.test' });
     sim.setRole(shared.id, ADA.email, 'reader');
+    // Under drive.file the shared file stays 404 to Ada's app until she approves it (Picker).
+    await expect(store.download(shared.id)).rejects.toBeInstanceOf(RemoteNotFoundError);
+    sim.approve(shared.id, ADA.email);
     const got = await store.download(shared.id);
     expect(got.bytes).toEqual(utf8('s'));
     await expect(store.update(shared.id, utf8('mine'), got.meta.revision)).rejects.toBeInstanceOf(RemoteNotFoundError);

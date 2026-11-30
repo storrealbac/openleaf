@@ -42,6 +42,41 @@
  *   found: {id}.", 429 rateLimitExceeded): https://developers.google.com/workspace/drive/api/guides/handle-errors
  * - Measured against real Drive on 2026-11-29 (spikes/drive-share/RESULT.md): a file the app has no grant
  *   for answers 404; a reader writing answers 403; each content write changes headRevisionId and raises version.
+ *
+ * Sharing (M3b), read 2026-11-30:
+ * - drive.file is granted per account and per file: "Create new Drive files, or modify existing files, that
+ *   you open with an app or that the user shares with an app while using the Google Picker API or the
+ *   app's file picker". https://developers.google.com/workspace/drive/api/guides/api-specific-auth
+ *   So a file created through the app is granted to its creator; a file shared with another account
+ *   answers 404 to that account's app until the account approves it (Picker, or Drive's "Open with"),
+ *   then 200, as measured on 2026-11-29. The grant is the account's: it outlives a removed permission.
+ * - permissions.list GET /drive/v3/files/{id}/permissions, pageSize at most 100 (larger values coerced),
+ *   pageToken / nextPageToken. https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/list
+ * - permissions.create POST, body a Permission (`type`, `role`, `emailAddress`); `sendNotificationEmail`
+ *   "defaults to true for users and groups"; `transferOwnership` must be true to make an owner.
+ *   https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/create
+ * - permissions.update PATCH .../permissions/{permissionId}, patch semantics, answers the Permission.
+ *   https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/update
+ * - permissions.delete DELETE .../permissions/{permissionId}, empty body, empty answer (204 here, as Drive
+ *   answers in practice; the page says "an empty JSON object").
+ *   https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/delete
+ * - Permission resource: id (also the User's permissionId), type user|group|domain|anyone, emailAddress,
+ *   displayName, role owner|organizer|fileOrganizer|writer|commenter|reader.
+ *   https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions
+ *   https://developers.google.com/workspace/drive/api/reference/rest/v3/User
+ * - Who may do what: owners and writers share items in My Drive; commenters and readers cannot, and
+ *   "Can access detailed file permissions" is No for them (so permissions.list answers them 403 here).
+ *   https://developers.google.com/workspace/drive/api/guides/ref-roles
+ *   A writer may change permissions unless `writersCanShare` is false ("Requires owner if
+ *   writersCanShare=false"), https://developers.google.com/workspace/drive/api/guides/manage-sharing ;
+ *   it is on by default: "Editors can also change permissions and share items with others by default",
+ *   https://support.google.com/drive/answer/2494893
+ * - File fields capabilities (canEdit, canShare, canModifyContent, canComment, canReadRevisions), owners,
+ *   ownedByMe, shared, writersCanShare. https://developers.google.com/workspace/drive/api/reference/rest/v3/files
+ * - Error reasons: 400 invalidSharingRequest, 403 insufficientFilePermissions, 403 emailMessage.
+ *   https://developers.google.com/workspace/drive/api/guides/handle-errors
+ *   Not documented, chosen here: changing or removing the owner's permission is 403
+ *   insufficientFilePermissions; permissions.list for a reader is 403 insufficientFilePermissions.
  */
 
 export interface SimAccount {
@@ -49,7 +84,29 @@ export interface SimAccount {
   name: string | null;
 }
 
-export type SimRole = 'owner' | 'writer' | 'reader';
+export type SimRole = 'owner' | 'writer' | 'commenter' | 'reader';
+
+/** One permission of a file, as `permissionsOf` copies it out. */
+export interface SimPermission {
+  id: string;
+  email: string;
+  role: SimRole;
+}
+
+/** An email Google would have sent for a new permission (sendNotificationEmail not false). */
+export interface SimNotification {
+  fileId: string;
+  from: string;
+  to: string;
+  role: SimRole;
+}
+
+/** Tokens that belong to one account: those starting with `prefix`, or matching `pattern`. */
+export interface SimTokenAccount {
+  prefix?: string;
+  pattern?: RegExp;
+  account: SimAccount;
+}
 
 /** One request as the simulator answered it. */
 export interface SimRequestRecord {
@@ -83,7 +140,11 @@ export interface SimFileSnapshot {
   version: number;
   size: number;
   owner: string;
+  /** Whether the app holds a grant for this file for its owner. */
   appGranted: boolean;
+  /** The accounts (lower case) for which the app holds a grant for this file. */
+  grantedTo: string[];
+  writersCanShare: boolean;
   bytes: Uint8Array;
 }
 
@@ -121,6 +182,11 @@ export interface DriveSimulatorOptions {
   defaultAccount?: SimAccount;
   /** Tokens matching this pattern are accepted as `defaultAccount`, never expiring. Others must be issued or added. */
   acceptTokenPattern?: RegExp;
+  /**
+   * Tokens that belong to other accounts, by prefix or pattern: e.g. `{ prefix: 'bob-token-', account: BOB }`
+   * for a browser context whose fake sign-in issues bob-token-1, bob-token-2, … Survives `reset()`.
+   */
+  tokenAccounts?: readonly SimTokenAccount[];
   /** Storage of each account in bytes. Default unlimited. */
   storageLimitBytes?: number;
   /** Largest media part of a multipart or media upload. Default 5 MiB, Google's documented limit. */
@@ -146,9 +212,13 @@ interface FileRecord {
   headRevisionId: string;
   version: number;
   bytes: Uint8Array;
+  /** As given; `access` and `grants` are keyed by the lower-case address. */
   owner: string;
+  /** Lower-case address to role, in the order the permissions were made. */
   access: Map<string, SimRole>;
-  appGranted: boolean;
+  /** Lower-case addresses of the accounts for which the app may see this file (drive.file). */
+  grants: Set<string>;
+  writersCanShare: boolean;
   /** Creation order, the last tiebreak when sorting. */
   seq: number;
 }
@@ -200,6 +270,11 @@ const decoder = new TextDecoder();
 
 type Schema = { kind: 'leaf' } | { kind: 'object'; keys: Record<string, Schema> } | { kind: 'list'; item: Schema };
 const LEAF: Schema = { kind: 'leaf' };
+const USER_SCHEMA: Schema = { kind: 'object', keys: { kind: LEAF, displayName: LEAF, emailAddress: LEAF, me: LEAF, permissionId: LEAF, photoLink: LEAF } };
+const CAPABILITIES_SCHEMA: Schema = {
+  kind: 'object',
+  keys: { canEdit: LEAF, canShare: LEAF, canModifyContent: LEAF, canComment: LEAF, canReadRevisions: LEAF },
+};
 const FILE_SCHEMA: Schema = {
   kind: 'object',
   keys: {
@@ -215,6 +290,11 @@ const FILE_SCHEMA: Schema = {
     size: LEAF,
     headRevisionId: LEAF,
     version: LEAF,
+    capabilities: CAPABILITIES_SCHEMA,
+    owners: { kind: 'list', item: USER_SCHEMA },
+    ownedByMe: LEAF,
+    shared: LEAF,
+    writersCanShare: LEAF,
   },
 };
 const LIST_SCHEMA: Schema = {
@@ -223,13 +303,50 @@ const LIST_SCHEMA: Schema = {
 };
 const ABOUT_SCHEMA: Schema = {
   kind: 'object',
-  keys: {
-    kind: LEAF,
-    user: { kind: 'object', keys: { kind: LEAF, displayName: LEAF, emailAddress: LEAF, me: LEAF, permissionId: LEAF } },
-  },
+  keys: { kind: LEAF, user: USER_SCHEMA },
+};
+const PERMISSION_SCHEMA: Schema = {
+  kind: 'object',
+  keys: { kind: LEAF, id: LEAF, type: LEAF, emailAddress: LEAF, displayName: LEAF, role: LEAF, deleted: LEAF, pendingOwner: LEAF, domain: LEAF, photoLink: LEAF },
+};
+const PERMISSION_LIST_SCHEMA: Schema = {
+  kind: 'object',
+  keys: { kind: LEAF, nextPageToken: LEAF, permissions: { kind: 'list', item: PERMISSION_SCHEMA } },
 };
 const DEFAULT_FILE_FIELDS = 'kind,id,name,mimeType';
 const DEFAULT_LIST_FIELDS = 'kind,incompleteSearch,nextPageToken,files(kind,id,name,mimeType)';
+const DEFAULT_PERMISSION_FIELDS = 'kind,id,type,role';
+const DEFAULT_PERMISSION_LIST_FIELDS = 'kind,nextPageToken,permissions(kind,id,type,role)';
+const PERMISSION_PAGE_MAX = 100;
+const ROLES: readonly string[] = ['owner', 'writer', 'commenter', 'reader'];
+/** Query parameters each permission call takes (Google's system parameters included). */
+const SYSTEM_PARAMS = ['alt', 'prettyPrint', 'quotaUser', 'key'];
+const ALL_DRIVES_PARAMS = ['supportsAllDrives', 'supportsTeamDrives', 'useDomainAdminAccess', 'enforceExpansiveAccess'];
+const PERMISSION_PARAMS = {
+  list: ['fields', 'pageSize', 'pageToken', 'includePermissionsForView', ...ALL_DRIVES_PARAMS, ...SYSTEM_PARAMS],
+  create: ['fields', 'sendNotificationEmail', 'emailMessage', 'transferOwnership', 'moveToNewOwnersRoot', 'enforceSingleParent', ...ALL_DRIVES_PARAMS, ...SYSTEM_PARAMS],
+  update: ['fields', 'removeExpiration', 'transferOwnership', ...ALL_DRIVES_PARAMS, ...SYSTEM_PARAMS],
+  delete: [...ALL_DRIVES_PARAMS, ...SYSTEM_PARAMS],
+} as const;
+/** Permission fields Drive computes; a body that sets one is 403 fieldNotWritable. */
+const PERMISSION_READ_ONLY = new Set(['kind', 'id', 'displayName', 'photoLink', 'permissionDetails', 'teamDrivePermissionDetails', 'deleted', 'pendingOwner']);
+/** What an address must look like. Drive's own check is not documented; this refuses what plainly is not one. */
+const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
+
+const lower = (email: string): string => email.toLowerCase();
+
+/** A stable, opaque, numeric permission id per account (FNV-1a over the lower-case address, twice). */
+export function simPermissionId(email: string): string {
+  const s = lower(email);
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 16777619) >>> 0;
+    b = Math.imul(b ^ c, 2246822507) >>> 0;
+  }
+  return `${a.toString().padStart(10, '0')}${b.toString().padStart(10, '0')}`;
+}
 
 /** null: the whole value. */
 type Selection = Map<string, Selection | null>;
@@ -571,10 +688,14 @@ export class DriveSimulator {
   readonly origin: string;
   /** Every request answered (not those dropped while down), oldest first. */
   readonly requests: SimRequestRecord[] = [];
+  /** Every email Google would have sent for a new permission, oldest first. */
+  readonly notifications: SimNotification[] = [];
 
   private readonly now: () => number;
   private readonly defaultAccount: SimAccount;
   private readonly acceptTokenPattern: RegExp | null;
+  private readonly baseTokenAccounts: readonly SimTokenAccount[];
+  private tokenAccounts: SimTokenAccount[] = [];
   private readonly storageLimitBytes: number;
   private readonly simpleUploadLimit: number;
   private readonly files = new Map<string, FileRecord>();
@@ -595,7 +716,15 @@ export class DriveSimulator {
     this.acceptTokenPattern = options.acceptTokenPattern ?? null;
     this.storageLimitBytes = options.storageLimitBytes ?? Number.POSITIVE_INFINITY;
     this.simpleUploadLimit = options.simpleUploadLimitBytes ?? SIMPLE_UPLOAD_LIMIT;
-    this.accounts.set(this.defaultAccount.email, this.defaultAccount);
+    this.baseTokenAccounts = (options.tokenAccounts ?? []).map(checkTokenAccount);
+    this.resetAccounts();
+  }
+
+  private resetAccounts(): void {
+    this.accounts.clear();
+    this.accounts.set(lower(this.defaultAccount.email), this.defaultAccount);
+    for (const t of this.baseTokenAccounts) this.accounts.set(lower(t.account.email), { ...t.account });
+    this.tokenAccounts = [...this.baseTokenAccounts];
   }
 
   // ---------------------------------------------------------------- transports
@@ -658,8 +787,46 @@ export class DriveSimulator {
 
   /** Accepts `token` for `account` from now on; `lifetimeMs` null means it never expires. */
   addToken(token: string, account: SimAccount = this.defaultAccount, lifetimeMs: number | null = null): void {
-    this.accounts.set(account.email, { ...account });
+    this.addAccount(account);
     this.tokens.set(token, { email: account.email, expiresAt: lifetimeMs === null ? null : this.now() + lifetimeMs });
+  }
+
+  /** Makes an account known (its display name shows in permissions and owners). */
+  addAccount(account: SimAccount): void {
+    this.accounts.set(lower(account.email), { ...account });
+  }
+
+  /** Every token starting with `prefix` belongs to `account`, never expiring, until `reset()`. */
+  addTokenPrefix(prefix: string, account: SimAccount): void {
+    this.addTokenAccount({ prefix, account });
+  }
+
+  /** Every token matching `pattern` belongs to `account`, never expiring, until `reset()`. */
+  addTokenPattern(pattern: RegExp, account: SimAccount): void {
+    this.addTokenAccount({ pattern, account });
+  }
+
+  private addTokenAccount(t: SimTokenAccount): void {
+    const checked = checkTokenAccount(t);
+    this.addAccount(checked.account);
+    this.tokenAccounts.push(checked);
+  }
+
+  /** The account a token belongs to, or null (unknown, expired, revoked, or every token rejected). */
+  accountOfToken(token: string): string | null {
+    if (this.tokensRejected) return null;
+    const record = this.tokens.get(token);
+    if (record) return record.expiresAt !== null && this.now() >= record.expiresAt ? null : record.email;
+    for (const t of this.tokenAccounts) {
+      if (t.prefix !== undefined ? token.startsWith(t.prefix) && token.length > t.prefix.length : t.pattern?.test(token) === true) return t.account.email;
+    }
+    if (this.acceptTokenPattern && this.acceptTokenPattern.test(token)) return this.defaultAccount.email;
+    return null;
+  }
+
+  /** The permission id Drive shows for this account, in every file and in about.get. */
+  permissionIdFor(email: string): string {
+    return simPermissionId(email);
   }
 
   revokeToken(token: string): void {
@@ -709,8 +876,8 @@ export class DriveSimulator {
     this.files.clear();
     this.sessions.clear();
     this.tokens.clear();
-    this.accounts.clear();
-    this.accounts.set(this.defaultAccount.email, this.defaultAccount);
+    this.resetAccounts();
+    this.notifications.length = 0;
     this.failures = [];
     this.down = false;
     this.tokensRejected = false;
@@ -728,14 +895,18 @@ export class DriveSimulator {
     mimeType?: string;
     appProperties?: Record<string, string>;
     owner?: string;
+    /** Whether the app holds a grant for the owner. Default true. */
     appGranted?: boolean;
+    /** Further accounts the app holds a grant for (they still need a permission to see the file). */
+    grantedTo?: readonly string[];
   }): SimFileSnapshot {
     const f = this.newFile(spec.owner ?? this.defaultAccount.email, {
       name: spec.name,
       mimeType: spec.mimeType ?? 'application/octet-stream',
       appProperties: { ...(spec.appProperties ?? {}) },
     }, spec.bytes.slice());
-    f.appGranted = spec.appGranted ?? true;
+    if (spec.appGranted === false) f.grants.clear();
+    for (const email of spec.grantedTo ?? []) f.grants.add(lower(email));
     return snapshot(f);
   }
 
@@ -768,16 +939,69 @@ export class DriveSimulator {
     this.files.delete(id);
   }
 
-  /** The user removed the app's access to the file: it answers 404 to the app. */
-  revokeAppGrant(id: string): void {
-    this.mustExist(id).appGranted = false;
+  /**
+   * The user removed the app's access to the file (for `email`, or for every account): it answers 404
+   * to the app.
+   */
+  revokeAppGrant(id: string, email?: string): void {
+    const f = this.mustExist(id);
+    if (email === undefined) f.grants.clear();
+    else f.grants.delete(lower(email));
   }
 
-  /** Shares the file with `email` as `role`, or removes access with null. */
-  setRole(id: string, email: string, role: SimRole | null): void {
+  /**
+   * Shares the file with `email` as `role` in Drive, outside the app, or removes access with null.
+   * Grants the app nothing: the account must still approve the file (`approve`). Use `setOwner` for owners.
+   */
+  setRole(id: string, email: string, role: Exclude<SimRole, 'owner'> | null): void {
     const f = this.mustExist(id);
-    if (role === null) f.access.delete(email);
-    else f.access.set(email, role);
+    const key = lower(email);
+    if (f.access.get(key) === 'owner') throw new Error('DriveSimulator: the owner\'s permission cannot be changed; use setOwner');
+    if (role === null) f.access.delete(key);
+    else f.access.set(key, role);
+  }
+
+  /** Ownership moves to `email` as in Drive: the old owner keeps the file as a writer. */
+  setOwner(id: string, email: string): void {
+    const f = this.mustExist(id);
+    f.access.set(lower(f.owner), 'writer');
+    f.access.set(lower(email), 'owner');
+    f.owner = email;
+  }
+
+  /** The file's "Allow editors to change permissions and share" setting. Drive's default: on. */
+  setWritersCanShare(id: string, on: boolean): void {
+    this.mustExist(id).writersCanShare = on;
+  }
+
+  /**
+   * The account approves the app for the file, as a pick in Google Picker does. Like Picker, it works
+   * only for a file the account can access (Picker leaves others out of its view): false otherwise.
+   */
+  approve(id: string, email: string): boolean {
+    const f = this.files.get(id);
+    const key = lower(email);
+    if (!f || !f.access.has(key)) return false;
+    f.grants.add(key);
+    return true;
+  }
+
+  /** The account opens the file with the app from Drive's "Open with" menu: grants it as `approve` does. */
+  openWith(id: string, email: string): boolean {
+    return this.approve(id, email);
+  }
+
+  /** `approve` for the account a token belongs to: what a Picker stand-in holding the page's token does. */
+  approveWithToken(token: string, id: string): 'granted' | 'no-access' | 'bad-token' {
+    const email = this.accountOfToken(token);
+    if (email === null) return 'bad-token';
+    return this.approve(id, email) ? 'granted' : 'no-access';
+  }
+
+  /** The permissions of a file, owner first, in the order they were made. */
+  permissionsOf(id: string): SimPermission[] {
+    const f = this.mustExist(id);
+    return this.orderedAccess(f).map(([email, role]) => ({ id: simPermissionId(email), email, role }));
   }
 
   /** One stored file (trashed included), or null. */
@@ -809,6 +1033,20 @@ export class DriveSimulator {
     if (path === '/drive/v3/files') {
       if (req.method === 'GET') return this.list(email, q);
       if (req.method === 'POST') throw notSimulated('metadata-only files.create');
+      throw methodNotAllowed();
+    }
+    const perms = /^\/drive\/v3\/files\/([^/]+)\/permissions(?:\/([^/]+))?$/.exec(path);
+    if (perms) {
+      const id = decodeURIComponent(perms[1] as string);
+      const pid = perms[2] === undefined ? null : decodeURIComponent(perms[2]);
+      if (pid === null) {
+        if (req.method === 'GET') return this.permissionsList(email, id, q);
+        if (req.method === 'POST') return this.permissionsCreate(email, id, req, q);
+        throw methodNotAllowed();
+      }
+      if (req.method === 'PATCH') return this.permissionsUpdate(email, id, pid, req, q);
+      if (req.method === 'DELETE') return this.permissionsDelete(email, id, pid, req, q);
+      if (req.method === 'GET') throw notSimulated('permissions.get');
       throw methodNotAllowed();
     }
     const one = /^\/drive\/v3\/files\/([^/]+)$/.exec(path);
@@ -845,15 +1083,9 @@ export class DriveSimulator {
     const invalid = (): HttpError => new HttpError(401, 'authError', 'Invalid Credentials', { location: 'Authorization', locationType: 'header' });
     const m = header ? /^Bearer (\S+)$/.exec(header) : null;
     if (!m) throw invalid();
-    const token = m[1] as string;
-    if (this.tokensRejected) throw invalid();
-    const record = this.tokens.get(token);
-    if (record) {
-      if (record.expiresAt !== null && this.now() >= record.expiresAt) throw invalid();
-      return record.email;
-    }
-    if (this.acceptTokenPattern && this.acceptTokenPattern.test(token)) return this.defaultAccount.email;
-    throw invalid();
+    const email = this.accountOfToken(m[1] as string);
+    if (email === null) throw invalid();
+    return email;
   }
 
   // ---------------------------------------------------------------- reads
@@ -861,8 +1093,8 @@ export class DriveSimulator {
   private about(email: string, q: URLSearchParams): SimHttpResponse {
     const fields = q.get('fields');
     if (!fields) throw new HttpError(400, 'required', "The 'fields' parameter is required for this method.", { location: 'fields', locationType: 'parameter' });
-    const account = this.accounts.get(email) ?? { email, name: null };
-    const user: Record<string, unknown> = { kind: 'drive#user', emailAddress: account.email, me: true, permissionId: `perm-${account.email}` };
+    const account = this.accounts.get(lower(email)) ?? { email, name: null };
+    const user: Record<string, unknown> = { kind: 'drive#user', emailAddress: account.email, me: true, permissionId: simPermissionId(account.email) };
     if (account.name !== null) user['displayName'] = account.name;
     return json(200, select({ kind: 'drive#about', user }, fields, fields, ABOUT_SCHEMA));
   }
@@ -889,7 +1121,7 @@ export class DriveSimulator {
     if (spaces !== null && spaces !== 'drive') throw badRequest('Invalid Value', 'spaces');
     const matching = [...this.files.values()].filter((f) => this.visible(f, email) && predicate(f)).sort(compare);
     const page = matching.slice(offset, offset + pageSize);
-    const body: Record<string, unknown> = { kind: 'drive#fileList', incompleteSearch: false, files: page.map(resource) };
+    const body: Record<string, unknown> = { kind: 'drive#fileList', incompleteSearch: false, files: page.map((f) => this.resource(f, email)) };
     if (offset + pageSize < matching.length) body['nextPageToken'] = `o${offset + pageSize}`;
     return json(200, select(body, fields, DEFAULT_LIST_FIELDS, LIST_SCHEMA));
   }
@@ -901,7 +1133,108 @@ export class DriveSimulator {
       return { status: 200, headers: { 'content-type': f.mimeType, 'content-length': String(f.bytes.length) }, body: copyOut(f.bytes) };
     }
     if (alt !== null && alt !== 'json') throw badRequest('Invalid Value', 'alt');
-    return json(200, select(resource(f), q.get('fields'), DEFAULT_FILE_FIELDS, FILE_SCHEMA));
+    return json(200, select(this.resource(f, email), q.get('fields'), DEFAULT_FILE_FIELDS, FILE_SCHEMA));
+  }
+
+  // ---------------------------------------------------------------- permissions
+
+  private permissionsList(email: string, id: string, q: URLSearchParams): SimHttpResponse {
+    checkParams(q, PERMISSION_PARAMS.list);
+    const fields = q.get('fields');
+    validateSelection(parseFields(fields ?? DEFAULT_PERMISSION_LIST_FIELDS), PERMISSION_LIST_SCHEMA);
+    const f = this.visibleFile(email, id);
+    const role = f.access.get(lower(email));
+    // "Can access detailed file permissions": owners and writers only.
+    if (role !== 'owner' && role !== 'writer') throw insufficientPermissions(id);
+    const sizeText = q.get('pageSize');
+    const size = sizeText === null ? PERMISSION_PAGE_MAX : Number(sizeText);
+    if (!Number.isInteger(size) || size < 1) throw badRequest('Invalid Value', 'pageSize');
+    const pageSize = Math.min(size, PERMISSION_PAGE_MAX);
+    let offset = 0;
+    const token = q.get('pageToken');
+    if (token !== null) {
+      const m = /^p(\d+)$/.exec(token);
+      if (!m) throw badRequest('Invalid Value', 'pageToken');
+      offset = Number(m[1]);
+    }
+    const all = this.orderedAccess(f);
+    const page = all.slice(offset, offset + pageSize).map(([e, r]) => this.permissionResource(e, r));
+    const body: Record<string, unknown> = { kind: 'drive#permissionList', permissions: page };
+    if (offset + pageSize < all.length) body['nextPageToken'] = `p${offset + pageSize}`;
+    return json(200, select(body, fields, DEFAULT_PERMISSION_LIST_FIELDS, PERMISSION_LIST_SCHEMA));
+  }
+
+  private permissionsCreate(email: string, id: string, req: SimHttpRequest, q: URLSearchParams): SimHttpResponse {
+    checkParams(q, PERMISSION_PARAMS.create);
+    const fields = q.get('fields');
+    validateSelection(parseFields(fields ?? DEFAULT_PERMISSION_FIELDS), PERMISSION_SCHEMA);
+    const notifyText = q.get('sendNotificationEmail');
+    if (notifyText !== null && notifyText !== 'true' && notifyText !== 'false') throw badRequest('Invalid Value', 'sendNotificationEmail');
+    const notify = notifyText !== 'false';
+    if (!notify && q.has('emailMessage')) {
+      throw new HttpError(403, 'emailMessage', 'A custom message cannot be sent when email notifications are disabled.');
+    }
+    const body = parseJsonBody(req);
+    const f = this.visibleFile(email, id);
+    let type: unknown;
+    let role: SimRole | null = null;
+    let target: string | null = null;
+    for (const [key, value] of Object.entries(body)) {
+      if (PERMISSION_READ_ONLY.has(key)) throw fieldNotWritable(key);
+      if (key === 'type') type = value;
+      else if (key === 'role') role = checkRole(value, q);
+      else if (key === 'emailAddress') {
+        if (typeof value !== 'string' || !EMAIL.test(value)) throw new HttpError(400, 'invalidSharingRequest', 'Bad Request. User message: "The email address is not valid."');
+        target = value;
+      } else throw badRequest(`The simulator does not accept the permission field ${key}.`);
+    }
+    if (type === 'group' || type === 'domain' || type === 'anyone') throw notSimulated(`permissions of type ${type}`);
+    if (type !== 'user') throw badRequest(type === undefined ? 'The permission type field is required.' : 'Invalid permission type.');
+    if (role === null) throw badRequest('The permission role field is required.');
+    if (target === null) throw new HttpError(400, 'invalidSharingRequest', 'Bad Request. User message: "An email address is required for a user permission."');
+    if (!this.canShare(f, email)) throw insufficientPermissions(id);
+    const key = lower(target);
+    const existing = f.access.get(key);
+    if (existing === 'owner') throw insufficientPermissions(id, "The owner's permission cannot be changed.");
+    f.access.set(key, role);
+    if (existing === undefined && notify) this.notifications.push({ fileId: id, from: lower(email), to: key, role });
+    return json(200, select(this.permissionResource(key, role), fields, DEFAULT_PERMISSION_FIELDS, PERMISSION_SCHEMA));
+  }
+
+  private permissionsUpdate(email: string, id: string, pid: string, req: SimHttpRequest, q: URLSearchParams): SimHttpResponse {
+    checkParams(q, PERMISSION_PARAMS.update);
+    const fields = q.get('fields');
+    validateSelection(parseFields(fields ?? DEFAULT_PERMISSION_FIELDS), PERMISSION_SCHEMA);
+    const body = parseJsonBody(req);
+    const f = this.visibleFile(email, id);
+    let role: SimRole | null = null;
+    for (const [key, value] of Object.entries(body)) {
+      if (PERMISSION_READ_ONLY.has(key) || key === 'type' || key === 'emailAddress') throw fieldNotWritable(key);
+      if (key === 'role') role = checkRole(value, q);
+      else throw badRequest(`The simulator does not accept the permission field ${key}.`);
+    }
+    const target = this.permissionTarget(f, pid);
+    if (!this.canShare(f, email)) throw insufficientPermissions(id);
+    if (f.access.get(target) === 'owner' && role !== null) throw insufficientPermissions(id, "The owner's permission cannot be changed.");
+    if (role !== null) f.access.set(target, role);
+    return json(200, select(this.permissionResource(target, f.access.get(target) as SimRole), fields, DEFAULT_PERMISSION_FIELDS, PERMISSION_SCHEMA));
+  }
+
+  private permissionsDelete(email: string, id: string, pid: string, req: SimHttpRequest, q: URLSearchParams): SimHttpResponse {
+    checkParams(q, PERMISSION_PARAMS.delete);
+    if (req.body.length > 0) throw badRequest('The request body must be empty.');
+    const f = this.visibleFile(email, id);
+    const target = this.permissionTarget(f, pid);
+    if (!this.canShare(f, email)) throw insufficientPermissions(id);
+    if (f.access.get(target) === 'owner') throw insufficientPermissions(id, 'The owner of a file cannot be removed.');
+    f.access.delete(target);
+    return { status: 204, headers: {}, body: new Uint8Array(0) };
+  }
+
+  /** The lower-case address whose permission id is `pid` on this file, or 404. */
+  private permissionTarget(f: FileRecord, pid: string): string {
+    for (const email of f.access.keys()) if (simPermissionId(email) === pid) return email;
+    throw new HttpError(404, 'notFound', `Permission not found: ${pid}.`, { location: 'permissionId', locationType: 'parameter' });
   }
 
   // ---------------------------------------------------------------- writes
@@ -915,11 +1248,11 @@ export class DriveSimulator {
     const fields = q.get('fields');
     validateSelection(parseFields(fields ?? DEFAULT_FILE_FIELDS), FILE_SCHEMA);
     const changes = checkWritable(patch);
-    const role = f.access.get(email);
-    if (role === 'reader') throw insufficientPermissions(id);
+    const role = f.access.get(lower(email));
+    if (role !== 'owner' && role !== 'writer') throw insufficientPermissions(id);
     if (changes.trashed !== undefined && role !== 'owner') throw insufficientPermissions(id);
     this.applyMetadata(f, changes);
-    return json(200, select(resource(f), fields, DEFAULT_FILE_FIELDS, FILE_SCHEMA));
+    return json(200, select(this.resource(f, email), fields, DEFAULT_FILE_FIELDS, FILE_SCHEMA));
   }
 
   private uploadCreate(email: string, req: SimHttpRequest, url: URL): SimHttpResponse {
@@ -938,13 +1271,13 @@ export class DriveSimulator {
         appProperties: mergeProperties({}, changes.appProperties),
       }, media.slice());
       if (changes.trashed) f.trashed = true;
-      return json(200, select(resource(f), fields, DEFAULT_FILE_FIELDS, FILE_SCHEMA));
+      return json(200, select(this.resource(f, email), fields, DEFAULT_FILE_FIELDS, FILE_SCHEMA));
     }
     if (uploadType === 'media') {
       this.checkSimpleSize(req.body.length);
       this.checkQuota(email, req.body.length, 0);
       const f = this.newFile(email, { name: 'Untitled', mimeType: req.headers['content-type'] ?? 'application/octet-stream', appProperties: {} }, req.body.slice());
-      return json(200, select(resource(f), fields, DEFAULT_FILE_FIELDS, FILE_SCHEMA));
+      return json(200, select(this.resource(f, email), fields, DEFAULT_FILE_FIELDS, FILE_SCHEMA));
     }
     if (uploadType === 'resumable') return this.startSession(email, null, req, url);
     throw badRequest(uploadType === null ? 'uploadType is required for upload requests.' : 'Invalid Value', 'uploadType');
@@ -973,7 +1306,7 @@ export class DriveSimulator {
     this.checkQuota(email, media.length, f.bytes.length);
     this.applyMetadata(f, changes, false);
     this.writeContent(f, media.slice());
-    return json(200, select(resource(f), fields, DEFAULT_FILE_FIELDS, FILE_SCHEMA));
+    return json(200, select(this.resource(f, email), fields, DEFAULT_FILE_FIELDS, FILE_SCHEMA));
   }
 
   private startSession(email: string, f: FileRecord | null, req: SimHttpRequest, url: URL): SimHttpResponse {
@@ -1084,13 +1417,14 @@ export class DriveSimulator {
 
   private sessionResult(s: UploadSession): SimHttpResponse {
     const f = s.done as FileRecord;
-    return json(200, select(resource(f), s.fields, DEFAULT_FILE_FIELDS, FILE_SCHEMA));
+    return json(200, select(this.resource(f, s.email), s.fields, DEFAULT_FILE_FIELDS, FILE_SCHEMA));
   }
 
   // ---------------------------------------------------------------- file rules
 
   private visible(f: FileRecord, email: string): boolean {
-    return f.appGranted && f.access.has(email);
+    const key = lower(email);
+    return f.grants.has(key) && f.access.has(key);
   }
 
   private visibleFile(email: string, id: string): FileRecord {
@@ -1101,8 +1435,51 @@ export class DriveSimulator {
 
   private writableFile(email: string, id: string): FileRecord {
     const f = this.visibleFile(email, id);
-    if (f.access.get(email) === 'reader') throw insufficientPermissions(id);
+    const role = f.access.get(lower(email));
+    if (role !== 'owner' && role !== 'writer') throw insufficientPermissions(id);
     return f;
+  }
+
+  /** Whether this account may change who the file is shared with: its owner, or a writer while writersCanShare. */
+  private canShare(f: FileRecord, email: string): boolean {
+    const role = f.access.get(lower(email));
+    return role === 'owner' || (role === 'writer' && f.writersCanShare);
+  }
+
+  /** The file's permissions, owner first, then in the order they were made. */
+  private orderedAccess(f: FileRecord): [string, SimRole][] {
+    const all = [...f.access.entries()];
+    return [...all.filter(([, r]) => r === 'owner'), ...all.filter(([, r]) => r !== 'owner')];
+  }
+
+  /** The File resource as `email` sees it: capabilities and owners depend on who asks. */
+  private resource(f: FileRecord, email: string): Record<string, unknown> {
+    const role = f.access.get(lower(email));
+    const edit = role === 'owner' || role === 'writer';
+    const out = baseResource(f);
+    out['capabilities'] = {
+      canEdit: edit,
+      canModifyContent: edit,
+      canShare: this.canShare(f, email),
+      canComment: edit || role === 'commenter',
+      canReadRevisions: edit,
+    };
+    const ownerAccount = this.accounts.get(lower(f.owner));
+    const ownerUser: Record<string, unknown> = { kind: 'drive#user', emailAddress: f.owner, permissionId: simPermissionId(f.owner), me: lower(f.owner) === lower(email) };
+    if (ownerAccount?.name) ownerUser['displayName'] = ownerAccount.name;
+    out['owners'] = [ownerUser];
+    out['ownedByMe'] = role === 'owner';
+    out['shared'] = f.access.size > 1;
+    out['writersCanShare'] = f.writersCanShare;
+    return out;
+  }
+
+  /** One permission as the Permission resource. */
+  private permissionResource(email: string, role: SimRole): Record<string, unknown> {
+    const account = this.accounts.get(email);
+    const out: Record<string, unknown> = { kind: 'drive#permission', id: simPermissionId(email), type: 'user', emailAddress: email, role, deleted: false };
+    if (account?.name) out['displayName'] = account.name;
+    return out;
   }
 
   private mustExist(id: string): FileRecord {
@@ -1139,8 +1516,9 @@ export class DriveSimulator {
       version: 1,
       bytes,
       owner,
-      access: new Map([[owner, 'owner']]),
-      appGranted: true,
+      access: new Map([[lower(owner), 'owner']]),
+      grants: new Set([lower(owner)]),
+      writersCanShare: true,
       seq,
     };
     this.files.set(f.id, f);
@@ -1220,7 +1598,7 @@ function mergeProperties(base: Record<string, string>, changes: Record<string, s
   return out;
 }
 
-function resource(f: FileRecord): Record<string, unknown> {
+function baseResource(f: FileRecord): Record<string, unknown> {
   const out: Record<string, unknown> = {
     kind: 'drive#file',
     id: f.id,
@@ -1251,7 +1629,9 @@ function snapshot(f: FileRecord): SimFileSnapshot {
     version: f.version,
     size: f.bytes.length,
     owner: f.owner,
-    appGranted: f.appGranted,
+    appGranted: f.grants.has(lower(f.owner)),
+    grantedTo: [...f.grants],
+    writersCanShare: f.writersCanShare,
     bytes: f.bytes.slice(),
   };
 }
@@ -1280,8 +1660,40 @@ function errorResponse(e: HttpError): SimHttpResponse {
   return json(e.status, { error: { code: e.status, message: e.message, errors: [item] } });
 }
 
-function insufficientPermissions(id: string): HttpError {
-  return new HttpError(403, 'insufficientFilePermissions', `The user does not have sufficient permissions for file ${id}.`);
+function insufficientPermissions(id: string, message = `The user does not have sufficient permissions for file ${id}.`): HttpError {
+  return new HttpError(403, 'insufficientFilePermissions', message);
+}
+
+function checkParams(q: URLSearchParams, allowed: readonly string[]): void {
+  for (const key of q.keys()) if (!allowed.includes(key)) throw badRequest(`Unknown parameter ${key}.`, key);
+}
+
+function parseJsonBody(req: SimHttpRequest): Record<string, unknown> {
+  if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '')) throw badRequest('The request needs a JSON body with Content-Type application/json.');
+  return parseJsonObject(req.body);
+}
+
+/** A role a permission may be given here: reader, commenter, writer; owner only with transferOwnership. */
+function checkRole(value: unknown, q: URLSearchParams): SimRole {
+  if (value === 'owner') {
+    if (q.get('transferOwnership') !== 'true') {
+      throw new HttpError(403, 'forbidden', 'The transferOwnership parameter must be enabled when the permission role is owner.');
+    }
+    throw notSimulated('ownership transfer');
+  }
+  if (value === 'organizer' || value === 'fileOrganizer') throw new HttpError(400, 'invalidSharingRequest', `The role ${value} exists only in shared drives.`);
+  if (typeof value !== 'string' || !ROLES.includes(value)) throw badRequest('Invalid permission role.');
+  return value as SimRole;
+}
+
+function fieldNotWritable(key: string): HttpError {
+  return new HttpError(403, 'fieldNotWritable', `The resource body includes fields which are not directly writable: ${key}.`);
+}
+
+function checkTokenAccount(t: SimTokenAccount): SimTokenAccount {
+  if ((t.prefix === undefined) === (t.pattern === undefined)) throw new Error('DriveSimulator: a token account needs exactly one of prefix and pattern');
+  if (t.prefix === '') throw new Error('DriveSimulator: an empty token prefix would accept every token');
+  return { ...t, account: { ...t.account } };
 }
 
 function methodNotAllowed(): HttpError {

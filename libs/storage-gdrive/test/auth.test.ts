@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthCancelledError, type Account } from '@core/application';
+import { AuthCancelledError, RemoteAuthError, type Account } from '@core/application';
 import { authContract } from '@core/application/testing';
 import { DriveSimulator } from '../testing/simulator';
-import { createGoogleAuth, DRIVE_FILE_SCOPE, type GoogleIdentity } from '../src/index';
+import { createGoogleAuth, DRIVE_FILE_SCOPE, DRIVE_INSTALL_SCOPE, type GoogleIdentity } from '../src/index';
 import { googleStandIn } from './google-stand-in';
 
 const CLIENT_ID = 'test-client.apps.googleusercontent.com';
@@ -79,6 +79,88 @@ describe('createGoogleAuth', () => {
     await auth.signIn();
     expect(auth.getState().status).toBe('signed-in');
     expect(calls).toBe(2);
+  });
+
+  it('prepare loads Google\'s script once, opens nothing, sends nothing, and the next signIn reuses it', async () => {
+    const { auth, google, sim } = setup();
+    auth.prepare();
+    auth.prepare();
+    await vi.advanceTimersByTimeAsync(0);
+    auth.prepare();
+    expect(google.scriptLoads()).toBe(1);
+    expect(google.windowsOpened()).toBe(0);
+    expect(google.configs).toHaveLength(0);
+    expect(sim.requests).toHaveLength(0);
+    expect(auth.getState()).toEqual({ status: 'signed-out' });
+    await auth.signIn();
+    expect(google.scriptLoads()).toBe(1);
+    expect(google.windowsOpened()).toBe(1);
+  });
+
+  it('prepare swallows a script that fails to load, and signIn tries again', async () => {
+    const sim = new DriveSimulator();
+    const stand = googleStandIn(sim);
+    let calls = 0;
+    const loadScript = async (): Promise<GoogleIdentity> => {
+      calls++;
+      if (calls === 1) throw new Error('signIn: could not load Google\'s sign-in script');
+      return stand.google;
+    };
+    const auth = createGoogleAuth({ clientId: CLIENT_ID, loadScript, baseUrl: sim.origin, fetch: sim.fetch });
+    const unhandled: unknown[] = [];
+    const onUnhandled = (e: PromiseRejectionEvent) => unhandled.push(e.reason);
+    window.addEventListener('unhandledrejection', onUnhandled);
+    expect(() => auth.prepare()).not.toThrow();
+    await vi.advanceTimersByTimeAsync(10);
+    window.removeEventListener('unhandledrejection', onUnhandled);
+    expect(unhandled).toEqual([]);
+    expect(auth.getState()).toEqual({ status: 'signed-out' });
+    await auth.signIn();
+    expect(calls).toBe(2);
+    expect(auth.getState().status).toBe('signed-in');
+  });
+
+  it('prepare never throws even when loadScript itself throws synchronously', () => {
+    const sim = new DriveSimulator();
+    const auth = createGoogleAuth({
+      clientId: CLIENT_ID,
+      loadScript: () => {
+        throw new Error('no document here');
+      },
+      baseUrl: sim.origin,
+      fetch: sim.fetch,
+    });
+    expect(() => auth.prepare()).not.toThrow();
+  });
+
+  it('grantScope asks once more for drive.file plus the extra scope, for the known account, and keeps the session', async () => {
+    const { auth, google } = setup();
+    await auth.signIn();
+    const before = auth.token();
+    google.next({ kind: 'grant', account: ADA, lifetimeMs: HOUR, scope: `${DRIVE_FILE_SCOPE} ${DRIVE_INSTALL_SCOPE}` });
+    await auth.grantScope(DRIVE_INSTALL_SCOPE);
+    expect(google.requests[1]).toEqual({ scope: `${DRIVE_FILE_SCOPE} ${DRIVE_INSTALL_SCOPE}`, include_granted_scopes: false, prompt: '', login_hint: ADA.email });
+    expect(auth.getState()).toMatchObject({ status: 'signed-in', account: ADA });
+    expect(auth.token()).toBe(google.issuedTokens[1]);
+    expect(auth.token()).not.toBe(before);
+  });
+
+  it('grantScope rejects as cancelled when the extra scope is not granted, and the session stays as it was', async () => {
+    const { auth, google } = setup();
+    await auth.signIn();
+    const before = auth.token();
+    google.next({ kind: 'grant', account: ADA, lifetimeMs: HOUR, scope: DRIVE_FILE_SCOPE });
+    await expect(auth.grantScope(DRIVE_INSTALL_SCOPE)).rejects.toBeInstanceOf(AuthCancelledError);
+    google.cancelNext();
+    await expect(auth.grantScope(DRIVE_INSTALL_SCOPE)).rejects.toBeInstanceOf(AuthCancelledError);
+    expect(auth.token()).toBe(before);
+    expect(auth.getState().status).toBe('signed-in');
+  });
+
+  it('grantScope needs a signed-in account and opens no window without one', async () => {
+    const { auth, google } = setup();
+    await expect(auth.grantScope(DRIVE_INSTALL_SCOPE)).rejects.toBeInstanceOf(RemoteAuthError);
+    expect(google.windowsOpened()).toBe(0);
   });
 
   it('rejects with AuthCancelledError when the window is closed or access is denied', async () => {

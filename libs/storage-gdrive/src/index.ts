@@ -1,11 +1,14 @@
 /*
- * AuthPort on Google Identity Services (token model, scope drive.file only) and
- * RemoteProjectStorePort on the Drive v3 REST API over fetch. The Drive simulator
- * every test runs against is `@lib/storage-gdrive/testing`.
+ * AuthPort on Google Identity Services (token model, scope drive.file only),
+ * RemoteProjectStorePort on the Drive v3 REST API over fetch, and SharingPort on
+ * Drive permissions and Google Picker. The Drive simulator every test runs against
+ * is `@lib/storage-gdrive/testing`; the Picker stand-in is `@lib/storage-gdrive/testing/picker`.
  */
 export {
   createGoogleAuth,
   DRIVE_FILE_SCOPE,
+  DRIVE_INSTALL_SCOPE,
+  type GoogleAuth,
   type GoogleAuthOptions,
   type GoogleIdentity,
   type GoogleTokenClientConfig,
@@ -23,3 +26,19 @@ export {
   type DriveStoreOptions,
 } from './drive';
 export type { FetchLike } from './http';
+export { parseOpenWithState, type OpenWithState } from './open-with';
+export {
+  loadGooglePicker,
+  type GooglePickerApi,
+  type PickerBuilder,
+  type PickerDocsView,
+  type PickerInstance,
+  type PickerResponse,
+} from './picker';
+export {
+  createDriveSharing,
+  PICKER_LOAD_TIMEOUT_MS,
+  PICKER_TIMEOUT_MS,
+  type DriveSharing,
+  type DriveSharingOptions,
+} from './sharing';

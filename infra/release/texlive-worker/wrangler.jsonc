@@ -1,0 +1,20 @@
+// DRAFT, not deployed. The Worker that serves the TeX files from R2 (infra/release/README.md,
+// step 7). Deploy from the repository root with
+//   pnpm --filter @app/relay exec wrangler deploy --config ../../infra/release/texlive-worker/wrangler.jsonc
+// (Wrangler is installed in apps/relay; this folder is not a workspace package.)
+{
+  "name": "openleaf-texlive",
+  "main": "index.js",
+  "compatibility_date": "2026-11-20",
+  // Served at https://openleaf-texlive.<account-subdomain>.workers.dev: no zone needed.
+  "workers_dev": true,
+  // No preview URLs: nothing should reach the bucket by another address.
+  "preview_urls": false,
+  "send_metrics": false,
+  // No Workers Logs: request paths say which TeX packages a user's document loads.
+  "observability": { "enabled": false },
+  "vars": {
+    "ALLOWED_ORIGINS": "https://openleaf.seba.zip"
+  },
+  "r2_buckets": [{ "binding": "TEXLIVE", "bucket_name": "openleaf-texlive" }]
+}

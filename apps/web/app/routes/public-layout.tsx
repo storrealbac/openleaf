@@ -6,6 +6,7 @@ import { Link, Outlet, useLoaderData, useLocation, useNavigate, type LoaderFunct
 import { PUBLIC_NAMESPACES, publicI18n, type PublicCatalogs } from '../features/public/i18n';
 import { Brand } from '../features/settings/AppHeader';
 import { ThemeMenu } from '../features/settings/ThemeMenu';
+import { SOURCE_REPOSITORY_URL } from '../features/spelling/source-repository';
 import { languageOfPath, pathInLanguage } from '../state/language';
 
 /**
@@ -84,6 +85,16 @@ export function PublicShell() {
           <Link to={licenses} className="hover:text-foreground">
             {t('nav.licenses')}
           </Link>
+          {/* The AGPL's offer of source. Unset in this build: the Licenses page says where it will be. */}
+          {SOURCE_REPOSITORY_URL ? (
+            <a href={SOURCE_REPOSITORY_URL} rel="noopener noreferrer" className="hover:text-foreground" data-slot="footer-source">
+              {t('privacy:licenses.source.footer')}
+            </a>
+          ) : (
+            <Link to={`${licenses}#source`} className="hover:text-foreground" data-slot="footer-source">
+              {t('privacy:licenses.source.footer')}
+            </Link>
+          )}
           <Link to="/selftest" className="hover:text-foreground">
             {t('nav.selftest')}
           </Link>

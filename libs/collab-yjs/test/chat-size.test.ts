@@ -14,7 +14,7 @@ const AUTHORS = [
   { id: 'dan.knuth@example.test', name: 'Dan Knuth' },
 ];
 /** 100 characters. */
-const TEXT = 'The proof of lemma 3 needs the bound from section 2; can you check equation (7) before Friday? Thx!';
+const TEXT = 'The proof of lemma 3 needs the bound from section 2; can you check equation (17) before Friday? Thx!';
 
 describe('Yjs chat size', () => {
   it('records the bytes of 5,000 messages of 100 characters, of an edit and of a removal', () => {

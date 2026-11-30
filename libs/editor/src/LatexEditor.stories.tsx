@@ -1,7 +1,16 @@
+import { startCompletion } from '@codemirror/autocomplete';
 import { openSearchPanel, SearchQuery, setSearchQuery } from '@codemirror/search';
 import { EditorView } from '@codemirror/view';
+import { getCM, Vim } from '@replit/codemirror-vim';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { LatexEditor, type RemoteCursor, type RemoteCursorSource, type ReviewMark, type ReviewMarksSource } from './LatexEditor';
+import {
+  LatexEditor,
+  type CompletionSource,
+  type RemoteCursor,
+  type RemoteCursorSource,
+  type ReviewMark,
+  type ReviewMarksSource,
+} from './LatexEditor';
 import { openMarkAtCursor } from './review-marks';
 
 const SAMPLE = String.raw`\documentclass{article}
@@ -264,6 +273,171 @@ export const RevealedLineReadOnly: Story = {
     onReady: (api) => api.reveal(9),
   },
   play: async () => {
+    await nextFrame();
+  },
+};
+
+// ---------------------------------------------------------------------------------------
+// Editor aids (M4e): completion of labels, keys and files, Vim and Emacs, size and wrapping.
+
+/** A project as the app's index would report it. */
+const PROJECT: CompletionSource = {
+  labels: () => [
+    { label: 'sec:intro', detail: 'Introduction' },
+    { label: 'sec:result', detail: 'Result' },
+    { label: 'eq:euler', detail: 'e^{i\\pi} + 1 = 0' },
+    { label: 'fig:setup', detail: 'The experimental setup, seen from above' },
+  ],
+  citations: () => [
+    { label: 'knuth84', detail: 'Knuth, 1984. The TeXbook', info: 'Addison-Wesley, Reading, Massachusetts.' },
+    { label: 'lamport94', detail: 'Lamport, 1994. LaTeX: A Document Preparation System' },
+    { label: 'goossens04', detail: 'Mittelbach, Goossens, 2004. The LaTeX Companion' },
+    { label: 'oetiker21', detail: 'Oetiker et al., 2021. The Not So Short Introduction to LaTeX' },
+  ],
+  files: (kind) =>
+    kind === 'graphics'
+      ? [{ label: 'figures/setup.pdf' }, { label: 'figures/plot.png' }, { label: 'logo.jpg' }]
+      : kind === 'tex'
+        ? [{ label: 'chapters/intro.tex' }, { label: 'chapters/method.tex' }, { label: 'appendix.tex' }]
+        : [{ label: 'refs.bib' }],
+};
+
+/** Waits until the completion list is drawn (the sources are asked after a short delay). */
+async function listDrawn(canvasElement: HTMLElement): Promise<void> {
+  for (let i = 0; i < 100 && !canvasElement.querySelector('.cm-tooltip-autocomplete [role=option]'); i++) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  await nextFrame();
+}
+
+/** Puts the cursor at the end of `needle` in the text, focuses the editor and opens the list there. */
+function completeAfter(needle: string): Story['play'] {
+  return async ({ canvasElement }) => {
+    const view = storyView(canvasElement);
+    const pos = view.state.doc.toString().indexOf(needle) + needle.length;
+    view.dispatch({ selection: { anchor: pos } });
+    view.focus();
+    startCompletion(view);
+    await listDrawn(canvasElement);
+  };
+}
+
+const COMPLETION_SAMPLE = String.raw`\documentclass{article}
+\usepackage{graphicx}
+\addbibresource{refs.bib}
+\begin{document}
+\section{Introduction}\label{sec:intro}
+As shown in Section~\ref{}, the result follows.
+Earlier work \cite[see][p.~3]{knuth84,} covers the basics.
+\begin{figure}
+  \includegraphics[width=0.5\textwidth]{}
+\end{figure}
+\input{}
+\end{document}
+`;
+
+/** After `\ref{`: each label with the heading or caption it belongs to. */
+export const CompletionLabels: Story = {
+  args: { initialText: COMPLETION_SAMPLE, completion: PROJECT },
+  play: completeAfter('Section~\\ref{'),
+};
+
+/** After a comma in `\cite[see][p.~3]{knuth84,`: each key with its author, year and title. */
+export const CompletionCitations: Story = {
+  args: { initialText: COMPLETION_SAMPLE, completion: PROJECT },
+  play: completeAfter('{knuth84,'),
+};
+
+/** After `\includegraphics[...]{`: the project's images, with their extension. */
+export const CompletionFiles: Story = {
+  args: { initialText: COMPLETION_SAMPLE, completion: PROJECT },
+  play: completeAfter('\\textwidth]{'),
+};
+
+/** After `\input{`: the project's .tex files, without the extension LaTeX adds itself. */
+export const CompletionTexFiles: Story = {
+  args: { initialText: COMPLETION_SAMPLE, completion: PROJECT },
+  play: completeAfter('\\input{'),
+};
+
+/** Focuses the editor with the cursor at the start of `needle`. */
+async function focusAt(canvasElement: HTMLElement, needle: string): Promise<EditorView> {
+  const view = storyView(canvasElement);
+  view.dispatch({ selection: { anchor: Math.max(0, view.state.doc.toString().indexOf(needle)) } });
+  view.focus();
+  await nextFrame();
+  return view;
+}
+
+/** Vim in normal mode: the block cursor, and the mode line below the text. */
+export const VimNormalMode: Story = {
+  args: { keyBindings: 'vim' },
+  play: async ({ canvasElement }) => {
+    await focusAt(canvasElement, 'emphasised');
+  },
+};
+
+/** Vim in insert mode, after `i`: the mode line says so. */
+export const VimInsertMode: Story = {
+  args: { keyBindings: 'vim' },
+  play: async ({ canvasElement }) => {
+    const view = await focusAt(canvasElement, 'emphasised');
+    const cm = getCM(view);
+    if (cm) Vim.handleKey(cm, 'i', 'user');
+    await nextFrame();
+  },
+};
+
+/** Vim's command line, after `:` and a command typed. */
+export const VimCommandLine: Story = {
+  args: { keyBindings: 'vim' },
+  play: async ({ canvasElement }) => {
+    const view = await focusAt(canvasElement, 'emphasised');
+    const cm = getCM(view);
+    if (cm) Vim.handleKey(cm, ':', 'user');
+    await nextFrame();
+    const input = canvasElement.querySelector<HTMLInputElement>('.cm-vim-panel input');
+    if (input) input.value = '%s/point/item/g';
+    await nextFrame();
+  },
+};
+
+/** Emacs with a region selected, as C-Space and two M-f leave it. */
+export const Emacs: Story = {
+  args: { keyBindings: 'emacs' },
+  play: async ({ canvasElement }) => {
+    const view = await focusAt(canvasElement, 'emphasised');
+    view.dispatch({ selection: { anchor: start('emphasised'), head: end('emphasised} and') } });
+    await nextFrame();
+  },
+};
+
+/** A large font with wrapping off: long lines run past the right edge and scroll sideways. */
+export const LargeFontNoWrap: Story = {
+  args: { initialText: longDocument(), fontSize: 22, lineWrapping: false },
+};
+
+/**
+ * Everything at a large size: comments and suggestions, an active mark, other people's
+ * cursors, diagnostics, a revealed line and the add-comment control beside a selection.
+ */
+export const LargeFontWithEverything: Story = {
+  args: {
+    fontSize: 24,
+    remoteCursors: TWO_PEOPLE,
+    diagnostics: [
+      { line: 11, severity: 'error', message: 'Undefined control sequence.' },
+      { line: 12, severity: 'warning', message: 'Citation `knuth84` undefined.' },
+    ],
+    reviewMarks: staticMarks([...COMMENTS.map((m) => (m.id === 'c-emph' ? { ...m, active: true } : m)), ...SUGGESTIONS]),
+    onAddComment: () => undefined,
+    testRevealDurationMs: Number.POSITIVE_INFINITY,
+    onReady: (api) => api.reveal(9),
+  },
+  play: async ({ canvasElement }) => {
+    await marksDrawn(canvasElement);
+    const view = storyView(canvasElement);
+    view.dispatch({ selection: { anchor: start('This is'), head: end('This is \\textbf{bold}') } });
     await nextFrame();
   },
 };

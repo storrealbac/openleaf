@@ -1,0 +1,87 @@
+Openleaf engine build, patch 0003: JavaScript pipeline without the LuaTeX drivers
+Upstream:  TeXlyre/texlyre-busytex-build at 46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86, file web/busytex_pipeline.js
+Applied:   by infra/engine-build/build.sh (step 2) with `patch -p1` in the recipe root.
+
+What it changes: BusytexPipeline no longer names the luahbtex/luatex formats (this.fmt), their verbose
+  flags, the drivers luahbtex_bibtex8 and luatex_bibtex8 (supported_drivers, driver_cmds) or a separate
+  `luahbtex` module factory. A caller asking for a LuaTeX driver now gets the pipeline's own
+  "Driver [...] is not supported" error at once, instead of the engine answering exit code 1 for an
+  applet it no longer has. This file is shipped to the app (served as engine/busytex_pipeline.js).
+Why: an applet removed in C but still named in JavaScript fails only at run time.
+
+--- a/web/busytex_pipeline.js
++++ b/web/busytex_pipeline.js
+@@ -208,8 +208,6 @@
+         this.fmt = {
+             pdftex: '/texlive/texmf-dist/texmf-var/web2c/pdftex/pdflatex.fmt',
+             xetex: '/texlive/texmf-dist/texmf-var/web2c/xetex/xelatex.fmt',
+-            luahbtex: '/texlive/texmf-dist/texmf-var/web2c/luahbtex/luahblatex.fmt',
+-            luatex: '/texlive/texmf-dist/texmf-var/web2c/luahbtex/lualatex.fmt',
+         };
+         this.dir_texmfdist = [...BusytexPipeline.texmf_system, ...texmf_local].map(texmf => texmf + '/texmf-dist').join(':');
+         this.dir_texmfvar = '/texlive/texmf-dist/texmf-var';
+@@ -223,8 +221,6 @@
+             [BusytexPipeline.VerboseSilent]: {
+                 pdftex: [],
+                 xetex: [],
+-                luatex: [],
+-                luahbtex: [],
+                 bibtex8: [],
+                 biber: [],
+                 xdvipdfmx: [],
+@@ -232,8 +228,6 @@
+             [BusytexPipeline.VerboseInfo]: {
+                 pdftex: ['-kpathsea-debug', '32'],
+                 xetex: ['-kpathsea-debug', '32'],
+-                luatex: ['-kpathsea-debug', '32'],
+-                luahbtex: ['-kpathsea-debug', '32'],
+                 xdvipdfmx: ['--kpathsea-debug', '32', '-v'],
+                 bibtex8: ['--debug', 'search'],
+                 biber: [],
+@@ -241,14 +235,13 @@
+             [BusytexPipeline.VerboseDebug]: {
+                 pdftex: ['-kpathsea-debug', '63', '-recorder'],
+                 xetex: ['-kpathsea-debug', '63', '-recorder'],
+-                luatex: ['-kpathsea-debug', '63', '-recorder', '--debug-format'],
+-                luahbtex: ['-kpathsea-debug', '63', '-recorder', '--debug-format'],
+                 xdvipdfmx: ['--kpathsea-debug', '63', '-vv'],
+                 bibtex8: ['--debug', 'all'],
+                 biber: ['--debug'],
+             },
+         };
+-        this.supported_drivers = ['xetex_bibtex8_dvipdfmx', 'pdftex_bibtex8', 'luahbtex_bibtex8', 'luatex_bibtex8'];
++        // Openleaf: this engine has no LuaTeX; a luahbtex/luatex driver is refused here, not at run time.
++        this.supported_drivers = ['xetex_bibtex8_dvipdfmx', 'pdftex_bibtex8'];
+         this.biber = biber_js && biber_wasm && biber_data && typeof BusytexBiber != 'undefined' ? new BusytexBiber(biber_js, biber_wasm, biber_data, this.print, this.script_loader) : null;
+ 
+         this.error_messages_fatal = ['Fatal error occurred', 'That was a fatal error', ':fatal:', '! Undefined control sequence.', 'undefined old font command'];
+@@ -418,8 +411,7 @@
+         const moduleFactory = typeof busytex !== 'undefined' ? busytex
+             : typeof pdftex !== 'undefined' ? pdftex
+                 : typeof xetex !== 'undefined' ? xetex
+-                    : typeof luahbtex !== 'undefined' ? luahbtex
+-                        : null;
++                    : null;
+         if (!moduleFactory) throw new Error('No BusyTeX module factory found. Ensure busytex.js or a per-engine .js file is loaded.');
+         const initialized_module = await moduleFactory(Module);
+ 
+@@ -600,10 +592,6 @@
+         const xetex_cmd = ['xelatex', '-synctex=1', ...shell_escape_args, '--interaction=batchmode', '--halt-on-error', '--no-pdf', '--fmt', this.fmt.xetex, tex_path].concat(verbose_args_for('xetex'));
+         const pdftex_final = ['pdflatex', '-synctex=1', ...shell_escape_args, '--interaction=nonstopmode', '--halt-on-error', '--output-format=pdf', '--fmt', this.fmt.pdftex, tex_path].concat(verbose_args_for('pdftex'));
+         const pdftex_nonfinal = ['pdflatex', '-synctex=1', ...shell_escape_args, '--interaction=batchmode', '--halt-on-error', '--fmt', this.fmt.pdftex, tex_path].concat(verbose_args_for('pdftex'));
+-        const luahbtex_final = ['luahblatex', '-synctex=1', ...shell_escape_args, '--interaction=nonstopmode', '--halt-on-error', '--output-format=pdf', '--fmt', this.fmt.luahbtex, '--nosocket', tex_path].concat(verbose_args_for('luahbtex'));
+-        const luahbtex_nonfinal = ['luahblatex', '-synctex=1', ...shell_escape_args, '--interaction=nonstopmode', '--halt-on-error', '--fmt', this.fmt.luahbtex, '--nosocket', tex_path].concat(verbose_args_for('luahbtex'));
+-        const luatex_final = ['lualatex', '-synctex=1', ...shell_escape_args, '--interaction=nonstopmode', '--halt-on-error', '--output-format=pdf', '--fmt', this.fmt.luatex, '--nosocket', tex_path].concat(verbose_args_for('luahbtex'));
+-        const luatex_nonfinal = ['lualatex', '-synctex=1', ...shell_escape_args, '--interaction=nonstopmode', '--halt-on-error', '--fmt', this.fmt.luatex, '--nosocket', tex_path].concat(verbose_args_for('luahbtex'));
+         const bibtex8_cmd = ['bibtex8', '--8bit'].concat(verbose_args_for('bibtex8')).concat([aux_path]);
+         const makeindex_cmd = ['makeindex', idx_path];
+         const xdvipdfmx_cmd = ['xdvipdfmx'].concat(verbose_args_for('xdvipdfmx')).concat(['-o', pdf_path, xdv_path]);
+@@ -611,8 +599,6 @@
+         const driver_cmds = {
+             xetex_bibtex8_dvipdfmx: { initial: xetex_cmd, nonfinal: xetex_cmd, final: xetex_cmd, dvi: xdvipdfmx_cmd },
+             pdftex_bibtex8: { initial: pdftex_nonfinal, nonfinal: pdftex_nonfinal, final: pdftex_final, dvi: null },
+-            luahbtex_bibtex8: { initial: luahbtex_nonfinal, nonfinal: luahbtex_nonfinal, final: luahbtex_final, dvi: null },
+-            luatex_bibtex8: { initial: luatex_final, nonfinal: luatex_nonfinal, final: luatex_final, dvi: null },
+         };
+ 
+         const { initial, nonfinal, final: final_cmd, dvi } = driver_cmds[driver];

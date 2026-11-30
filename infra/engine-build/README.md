@@ -6,6 +6,12 @@
 > build machine. Figures carry their source: **[read: …]** means read in that file
 > or page, **[estimate]** means inferred by the writer and not measured.
 
+> **2026-11-30, the owner's decision: no LuaTeX.** `build.sh` now builds the engine **without
+> LuaHBTeX** (pdfTeX, XeTeX, xdvipdfmx, bibtex8, makeindex; formats `pdflatex.fmt`, `xelatex.fmt`),
+> applying `patches/` to upstream's scripts. Run it on this computer with `RUN-LOCAL.md`. What comes
+> out, where it goes and what the rest of the repository must change: section 3 below.
+> **pplib stays**: XeTeX links it for PDF images (`licences.md`, first section).
+
 What is here:
 
 | File | What |
@@ -16,7 +22,11 @@ What is here:
 | `workflow.yml` | the same on a hosted build machine (GitHub Actions); kept here, **not** under `.github/`, so it never runs by accident |
 | `options.md` | what a build of our own would allow, each with its gain, cost and risk |
 | `decision.md` | for the owner: build our own or keep the stock engine |
-| `licences.md` | licences of the engine's parts and the notices our own build would ship |
+| `licences.md` | licences of the engine without LuaTeX, and what left with LuaHBTeX |
+| `patches/` | `0001`–`0004` and `series`: the changes to upstream's Makefile, `rebuild_fmt_wasm.js`, `web/busytex_pipeline.js`, `scripts/test_wasm.sh` (each with a header: what, why, evidence) |
+| `RUN-LOCAL.md` | the exact Podman commands for this computer, with memory and CPU limits |
+| `check-output.mjs` | checks the output without a browser (wasm validity, strings, pipeline, formats, sizes) |
+| `install-output.sh` | copies the output where `infra/texlive` reads the engine |
 
 ---
 
@@ -146,17 +156,17 @@ Times are from upstream's CI run `31802832436` on `ubuntu-24.04` at `-j4`
 | # | Step | Command (inside the container; `build.sh` runs them in order) | Produces | Time | Disk |
 |---|---|---|---|---|---|
 | 1 | Build the container | `docker build -t openleaf-engine-build infra/engine-build` | image with Emscripten 5.0.4 and the host tools (`gperf p7zip-full icu-devtools libarchive-tools libnsl-dev dos2unix bubblewrap texlive-binaries fonts-dejavu-core`, `fonttools`) | 2–5 min [estimate; CI's apt step took 24 s, emsdk setup 40 s] | 0.9 GB image [read: Docker Hub size] |
-| 2 | Fetch the recipe | download the pinned archive into `/work/src`, check, unpack | upstream's Makefile and scripts | < 1 min | 10 MB |
+| 2 | Fetch the recipe | download the pinned archive into `/work/src`, check, unpack, apply `patches/` (in `series` order, `patch -p1`, once: a stamp holds the series' SHA-256, pristine copies allow re-applying) | upstream's Makefile and scripts, without LuaHBTeX | < 1 min | 10 MB |
 | 3 | Native tools | download the 13 files of the native release into `build/native/…`, check each SHA-256, then `make URLRELEASE=… download-native` (it skips files already there) | host `tangle`, `web2c` and friends that turn TeX's WEB sources into C | 5 s (CI) | 55 MB |
 | 4 | TeX Live sources | `make source/texlive.txt build/versions.txt` (with `URL_texlive` overridden to the pinned commit), which also runs `scripts/patch_xetex_font_index.py` | `source/texlive` (patched), `source/expat`, `source/fontconfig`, `build/versions.txt` | 17 s | 1 GB [estimate] |
 | 5 | ISO | download `texlive2026.iso` into `source/`, check SHA-512, `make source/texmfrepo.txt` | the TeX Live package repository extracted | 1 min 54 s (CI, download and extract) | 12–14 GB [estimate] |
-| 6 | Install TeX Live trees | `make build/texlive-basic.txt build/texlive-recommended.txt build/texlive-extra.txt` | three `install-tl` trees with native formats, hyphenation, `language.dat`; Lua formats removed | 4 min 1 s | 6–8 GB [estimate] |
+| 6 | Install TeX Live trees | `make build/texlive-$t.txt` for each tree of `TREES` (default `basic recommended`; upstream also `extra`) | three `install-tl` trees with native formats, hyphenation, `language.dat`; Lua formats removed | 4 min 1 s | 6–8 GB [estimate] |
 | 7 | Font assets | put the two pinned files in `build/fontassets/`, `make install-font-assets`; then delete `source/texmfrepo` and the ISO, as upstream's CI does here. Note: `wasm-postbuild-hyphenation-fmt` (step 9) looks for `ruhyphen` and `ukrhyph` archives in `source/texmfrepo` and silently skips them when absent (`ls … 2>/dev/null`), so in the CI build that made our engine they were most likely skipped; deleting here reproduces that, keeping the folder would change the formats | `pdftex.map`, luaotfload name database and `luaotfload.conf` in each tree; 12–14 GB freed | 1 s + 2 s | — |
-| 8 | Engine | `MAKEFLAGS=-j4 make wasm` | `build/wasm/busytex.js`, `build/wasm/busytex.wasm`; also the wasm-built formats for the basic tree (`rebuild_fmt_wasm.js`) | **40 min 38 s** | 15–20 GB [estimate] |
-| 9 | Data packages | `make build/wasm/texlive-basic.js build/wasm/texlive-recommended.js build/wasm/texlive-extra.js`, then `make wasm-postbuild-hyphenation-fmt` | `texlive-*.{js,data}` with formats rebuilt by the wasm engine (extra hyphenation added) | 9 s + 1 min 51 s | 1 GB |
+| 8 | Engine | `MAKEFLAGS=-j4 make wasm` | `build/wasm/busytex.js`, `build/wasm/busytex.wasm` (no LuaHBTeX, Lua, MPlib, zziplib); also the wasm-built formats `pdflatex.fmt`, `xelatex.fmt` for the basic tree (`rebuild_fmt_wasm.js`) | **40 min 38 s** with LuaTeX; less without [estimate] | 15–20 GB [estimate] |
+| 9 | Data packages | `make build/wasm/texlive-$t.js` for each tree, `make dist-wasm`, then `make TREES=… wasm-postbuild-hyphenation-fmt` | `texlive-*.{js,data}` with formats rebuilt by the wasm engine (extra hyphenation added) | 9 s + 1 min 51 s | 1 GB |
 | 10 | Biber | reuse the pinned release (default), or in a second container: `ubuntu-24.04` + `apt-get install build-essential curl xz-utils autoconf automake libtool pkg-config biber`, Emscripten 5.0.4, `AR=emar make wasm-biber` [read: `build-biber-wasm.yml`] | `biber.{js,wasm,data}` | 9 min 18 s for the build step, 14 min the job [read: run `31801675700`] | 3 GB [estimate] |
-| 11 | Upstream's smoke test | `make dist-wasm && make smoke-wasm` | `dist-wasm/`; pdfLaTeX, XeLaTeX, LuaLaTeX and remote-font checks pass | 31 s | — |
-| 12 | Checksums and manifest | `sha256sum dist-wasm/* > dist-wasm/SHA256SUMS`, plus `versions.txt`, the wasm section sizes and the applet list | what is published | < 1 min | — |
+| 11 | Upstream's smoke test | `make smoke-wasm` (patch 0004: no LuaLaTeX cases) | pdfLaTeX, XeLaTeX, XeLaTeX+fontspec and XeLaTeX remote-font checks pass | 31 s | — |
+| 12 | Collect and check | copy to `/work/out` (with `formats/`), record which LuaTeX archives exist (none expected) and where `ppdoc_load` is defined and used, the wasm section sizes, the applet list, `SHA256SUMS`, then `check-output.mjs` | `/work/out` | 2–3 min | — |
 
 Total: about **55 minutes** wall time for the engine job on the CI runner
 (13:01:21 to 13:56:33) [read], plus 14 minutes for Biber if rebuilt [read].
@@ -168,12 +178,212 @@ single process, 3–6 GB [estimate].
 
 On the build machine (none of it on the development computer):
 
-1. **Same program.** `busytex.js` with no arguments prints the applet list; it must be the list above. `pdftex --version`, `xetex --version`, `luahbtex --version` must print the same versions as today's engine (the pipeline records them as `applet_versions` at start-up).
+1. **Same program.** `busytex.js` with no arguments prints the applet list; it must be the list above. `pdftex --version`, `xetex --version` must print the same versions as today's engine, and `luahbtex` must be gone (`check-output.mjs` checks the list compiled into the binary) (the pipeline records them as `applet_versions` at start-up).
 2. **Same entry points.** `busytex.js` must contain, once each, the two strings `libs/compiler-busytex/src/engine-patch.ts` replaces (`KPSE_REMOTE.pathFor`, and `getHeapMax` returning 603979776), and `busytex.wasm` one non-shared memory with a 576 MiB maximum. If they are missing the adapter refuses the engine (that is its purpose). A build that changes them on purpose (`options.md`, options 7 and 8) must come with the matching change to `engine-patch.ts`.
-3. **Same bytes, if lucky.** Compare SHA-256 with the table above. A different hash is expected (paths, timestamps, the ISO and tree date) and is not a failure; compare the section sizes instead (code 7,573,470 B, data 24,894,339 B), which should agree within a few percent [estimate].
-4. **Our assets.** Put the new files in the cache folder under a new tag (`~/.cache/texwasm-spikes/<new tag>/`), point `ENGINE_TAG` in `infra/texlive/scripts/lib.mjs` at it on a branch, run `pnpm --filter @infra/texlive prepare-assets` then `pnpm --filter @infra/texlive check`: the five cases (pdfLaTeX, XeLaTeX, LuaLaTeX hello world; XeLaTeX and LuaLaTeX with Libertinus by family name) must pass, and first-visit bytes must not grow.
+3. **Same bytes, if lucky.** Compare SHA-256 with the table above. A different hash is expected (paths, timestamps, the ISO and tree date) and is not a failure; compare the section sizes instead (code 7,573,470 B, data 24,894,339 B): without LuaTeX both shrink, the code by roughly a quarter [estimate]; `check-output.mjs` prints both.
+4. **Our assets.** Put the new files in the cache folder under a new tag (`~/.cache/texwasm-spikes/<new tag>/`), point `ENGINE_TAG` in `infra/texlive/scripts/lib.mjs` at it on a branch, run `pnpm --filter @infra/texlive prepare-assets` then `pnpm --filter @infra/texlive check`: the three cases left once the LuaLaTeX ones are removed (pdfLaTeX, XeLaTeX hello world; XeLaTeX with Libertinus by family name) must pass, and first-visit bytes must not grow.
 5. **The corpus.** `pnpm --filter @lib/compiler-busytex test`, then `pnpm selftest --full`, alone on an idle machine (plan, "Global Constraints"): every corpus document and template compiles to the same page count and text as with the stock engine; the five expected upstream failures stay the five expected failures; the captured logs and default prefetch lists are regenerated (`libs/compiler-busytex` scripts `capture-logs`, `default-prefetch`).
 6. **Speed.** Task 1's performance layer, before and after; keep the new engine only if no figure is worse by more than the spread of its runs.
 
 Steps 4 to 6 run the engine and the test suites, so they belong on a machine
 where that is safe, one at a time.
+
+---
+
+## 3. The build without LuaTeX (owner's decision, 2026-11-30)
+
+### What the patches remove, and the evidence
+
+All upstream references are to `TeXlyre/texlyre-busytex-build` at `46ebb62` (`Makefile` line
+numbers before patching) and `TeX-Live/texlive-source` at `f26cc5e`.
+
+| Patch | Removes |
+|---|---|
+| `0001-makefile-drop-luahbtex.patch` | `-DBUSYTEX_LUATEX` (so `busytex.c` has no `luahbtex`/`luahblatex` applet: its code is already behind `#ifdef BUSYTEX_LUATEX`, lines 33–35, 104–107, 139–146, so `busytex.c` needs no patch); `$(OBJ_LUAHBTEX)` from the link (line 376); `zziplib` and `lua53` from `OBJ_DEPS` (line 86) and from `texlivedependencies` (lines 583, 591); `busytex_libluahbtex.a` from `busytexapplets` (line 612). Adds `TREES` for `install-font-assets` and `wasm-postbuild-hyphenation-fmt` |
+| `0002-rebuild-fmt-drop-luahblatex.patch` | the `luahbtex/luahblatex.fmt` entry of `rebuild_fmt_wasm.js` (lines 80, 85–88), which would otherwise call a missing applet and stop the build |
+| `0003-pipeline-drop-lua-drivers.patch` | from `web/busytex_pipeline.js`: `fmt.luahbtex`/`fmt.luatex` (211–212), their verbose flags, the drivers `luahbtex_bibtex8`/`luatex_bibtex8` (251, 603–606, 614–615), the `luahbtex` module factory (421) |
+| `0004-smoke-test-drop-lua-cases.patch` | the four LuaLaTeX cases of `scripts/test_wasm.sh` (89, 91, 94–99, 105–110) |
+
+Which library goes and which stays, checked against TeX Live's own link lines:
+
+| Library | Linked into | Evidence | Here |
+|---|---|---|---|
+| Lua 5.3 (`libtexlua53`) | LuaTeX only | `texk/web2c/luatexdir/am/libluatex.am:10` `LUA_LIBS = $(LUA53_LIBS)`, used only by `luatex_LDADD`/`luahbtex_LDADD` (`luatexdir/am/luatex.am:106,109`); `web2c.ac:39–42` lists `lua53` for the Lua engines only | **gone** |
+| zziplib | LuaTeX only | `luatexdir/am/luatex.am:98,102` (`$(ZZIPLIB_LIBS)` in `luatex_postldadd`/`luahbtex_postldadd`); `web2c.ac:39–42`; not in `pdftex.am:12`, `xetex.am:35–44`, `dvipdfm-x/Makefile.am:168` | **gone** |
+| MPlib (`libmplibcore`, `libmputil`), libff, `libunilib`, `libluamisc`, `libluasocket`, `libluaffi`, `libluaharfbuzz(subset)`, `libluahbtexspecific`, `luatexdir/*.o` | LuaTeX only | `luatexdir/am/luatex.am:97–110`; upstream `OBJ_LUAHBTEX` (Makefile:77) | **gone** |
+| GMP, MPFR | standalone `mpost` only, never LuaTeX | `mplibdir/am/mplib.am:24`; not in upstream's link line | were never in the engine |
+| **pplib** | **XeTeX** and LuaTeX | `xetexdir/am/xetex.am:33,42,54`; `xetexdir/pdfimage.cpp:44,60,151`; `web2c.ac:47`; `xetexdir/ChangeLog` 2020-04-26 | **stays** (`licences.md`) |
+| HarfBuzz, graphite2, TECkit, ICU, FreeType, fontconfig, expat | XeTeX | `xetex.am:24–43,63–64`; `web2c/configure.ac:288` "XeTeX, but not LuaTeX, needs icu and graphite" | stay |
+| libpng, zlib | pdfTeX, XeTeX, xdvipdfmx | `pdftex.am:12`, `xetex.am:40,43`, `dvipdfm-x/Makefile.am:168` | stay |
+| xpdf | pdfTeX | `pdftex.am:12` | stays |
+| libpaper | xdvipdfmx | `dvipdfm-x/Makefile.am:168`, `dvipdfm-x/configure.ac:57` | stays |
+| libmd5, web2c `lib/lib.a`, kpathsea | all engines | `OBJ_PDFTEX`, `OBJ_XETEX` (Makefile:79–80) | stay |
+
+Configure flags: none changed. Upstream passes `--disable-all-pkgs`, which already makes every
+web2c engine `enable_<prog>=no` (`m4/kpse-setup.m4:29,166`); every library directory is still
+*configured* (`_KPSE_RECURSE`, `m4/kpse-setup.m4:300–307`: "assume all directories present will be
+configured, but only make if the package is enabled") and the Makefile *makes* each library by
+name. Removing the names (patch 0001) is what stops lua53 and zziplib from being compiled;
+`--disable-luatex …` would add nothing.
+
+Kept on purpose (one change at a time): `-Oz`, `ASSERTIONS=1`, the 576 MiB memory cap, the ICU
+data in the module, the four kpse tools, the install profiles with `collection-luatex` (the
+*native* busytex builds the trees and their Lua formats are deleted, `Makefile:540–544`),
+`install-font-assets` still copying the luaotfload database. Nothing from `options.md` was free
+and riskless enough to add: dropping the kpse tools (option 1) stays a separate change.
+
+### After the build: what comes out and where it goes
+
+`infra/texlive` reads the engine only from the cache folder named by `ENGINE_TAG`
+(`infra/texlive/scripts/lib.mjs:16,30`; `fetch.mjs` downloads into it, `build-manifest.mjs` links
+`vendor/site/engine/` and `vendor/site/biber/` to it, `build-core.mjs` cuts `vendor/site/core/` out of
+`texlive-basic.*`). Nothing is loaded from the npm package `texlyre-busytex`.
+`install-output.sh <out> [--tag T] [--force]` fills `~/.cache/texwasm-spikes/<T>/` (default
+`T = openleaf-noluatex-<sha12 of busytex.wasm>`), refuses to overwrite without `--force`, prints size
+and SHA-256 of each file, and refuses a `busytex.wasm` that still holds LuaTeX strings.
+
+| Output (`/work/out`) | Replaces (in the cache folder of the tag) | Served as |
+|---|---|---|
+| `busytex.wasm` | `busytex.wasm` of `build_wasm_46ebb62…_1` | `vendor/site/engine/busytex.wasm` |
+| `busytex.js` | `busytex.js` | `vendor/site/engine/busytex.js` (patched at load by `engine-patch.ts`; both anchors kept) |
+| `busytex_pipeline.js` (patch 0003) | `busytex_pipeline.js` | `vendor/site/engine/busytex_pipeline.js` |
+| `busytex_worker.js`, `busytex_biber.js` | same names (unchanged upstream files) | `vendor/site/engine/` |
+| `biber.{js,wasm,data}` | same (the same release, same SHA-256) | `vendor/site/biber/` |
+| `texlive-basic.{js,data}` (formats `pdflatex.fmt`, `xelatex.fmt`; no `luahblatex.fmt`) | same | not served: `build-core.mjs` cuts `vendor/site/core/core.{js,data}` from it |
+| `formats/pdflatex.fmt`, `formats/xelatex.fmt` | — (copies for inspection; the same bytes are in `texlive-basic.data`) | inside `core.data` |
+| `versions.txt`, `build-info.txt`, `SHA256SUMS` | `versions.txt` | not served (the record) |
+
+### What the rest of the repository must change (for the agent that switches the app)
+
+Not done here. Line numbers as of `m4-parity` (2026-11-30). Product decision to take first, and
+recorded here as a recommendation: **existing projects whose settings say `lualatex`** (Yjs
+documents, imported zips with `% !TEX program = lualatex`, `$pdf_mode = 4`, `\directlua`,
+`luacode`) cannot compile any more. Recommended: read a stored `lualatex` as `xelatex` (closest:
+Unicode and OpenType through fontspec) and tell the user once; documents that call Lua
+(`\directlua`, `luacode`) then fail with TeX's own "Undefined control sequence", which the log
+panel already shows.
+
+**Switch the engine (`infra/texlive`)**
+- `scripts/lib.mjs:16` `ENGINE_TAG` → the tag `install-output.sh` printed. `:14–15` comment.
+- `scripts/build-core.mjs:35` remove the `luahblatex.fmt` entry (else "not in texlive-basic").
+  `:50–53` remove the luaotfload font-name database (LuaTeX-only). `:39` `/texlive/texmfcnf.lua`
+  is read only by Lua-based lookup: remove after checking pdfTeX/XeTeX never open it. `:54–55`
+  keep the `tex/generic/config/` prefix (language.dat, language.def), fix the comment
+  ("LuaLaTeX loads patterns…"); `language.dat.lua` inside it is LuaTeX-only and tiny.
+- `scripts/check.mjs:9–10,37,39` drop the two LuaLaTeX cases. `check/page.html:10` drop
+  `lualatex: 'luahbtex_bibtex8'` (patch 0003 refuses that driver). `check/worker.js:37` drop the
+  `lualatex` search order (`:29–30,43` format 50/51 suffixes may stay: kpathsea formats, harmless).
+- `README.md:52` "three formats" → two; `:59` drop "the luaotfload font-name database"; `:76–84`
+  check cases: three left. `SIZES.md:16,18` LuaLaTeX rows, `:46` `luahblatex.fmt` row, `:49`
+  luaotfload row: remove, then re-measure everything with `check` (engine and core shrink).
+- `scripts/prune.mjs:34` reason text names LuaTeX (cosmetic). Optional, separate change: prune
+  `tex/luatex/`, `tex/lualatex/` from the served tree after checking the corpus never fetches them.
+
+**Adapter (`libs/compiler-busytex`)**
+- `src/worker.ts:61` `fmt: { pdftex; xetex }` (no `luahbtex`); `:297` `ENGINES` without
+  `lualatex`; `:475–478` remove the `lualatex` case (or make it a clear `RunFailure` if the type
+  still allows it).
+- `src/protocol.ts:19` `'pdflatex' | 'xelatex'`. `src/tree-client.ts:20` `TexEngine` without
+  `lualatex`, `:26` its search order; `:15–16,32` format 50/51 entries can stay.
+- `src/engine-patch.ts:1–16` comments: patch 1 was for LuaTeX's font naming but stays (worker's
+  extension aliases and `tree-client.ts:84` depend on the `<format>/<name>` layout); patch 2's
+  reason was LuaLaTeX/acmart: keep the 2 GiB ceiling (harmless) or drop it with its test, owner's
+  call. The anchors are unchanged in the new `busytex.js` (`check-output.mjs` checks).
+- `src/default-prefetch.json:23–85` the `lualatex` list goes; regenerate with `default-prefetch`
+  (`scripts/default-prefetch.gen.ts:15,19`), `version` (`:2`) changes with the manifest.
+- `scripts/capture-logs.gen.ts:13`, `scripts/capture-synctex.gen.ts:15`: `ENGINES` without lualatex.
+- Tests: `test/memory.test.ts` (whole file: LuaLaTeX 640 MiB; delete, or rewrite on XeLaTeX if
+  the 2 GiB ceiling stays); `test/fonts.test.ts:3,33–35,49`; `test/default-prefetch.test.ts:4,24,29`;
+  `test/draft.test.ts:13,108`; `test/errors.test.ts:14`; `test/synctex-real.test.ts:13`;
+  `test/support.ts:53` (comment). `package.json:20` `texlyre-busytex` stays only for its LICENSE
+  shown on the Licenses page (`components.ts:83`); nothing imports it.
+
+**Domain and application (`packages/`)**
+- `domain/src/types.ts:1` `EngineKind = 'pdflatex' | 'xelatex'` (this drives most of the rest).
+- `domain/src/detect.ts:8–9,76` (luacode/`\directlua` → see the recommendation above), `:83–88`
+  `latexmkrcFor('lualatex')`, `:101` `$pdf_mode = 4` → xelatex or "unsupported";
+  `domain/src/compile-plan.ts:72`.
+- `application/src/use-cases/compile-loop.ts:39`; `application/src/testing/fake-compiler.ts:7`;
+  `application/src/testing/contracts/compiler.ts:64`; contracts using `engine: 'lualatex'` as a
+  sample value: `project-document.ts:228`, `project-document-history.ts:337`,
+  `project-document-versions.ts:182,264,274` (use `xelatex`).
+- `application/src/use-cases/spelling.ts:53` keeps the words (spell-check vocabulary, not engines).
+- Domain tests and data: `detect.test.ts:48–49,60,64,81–85,111–113`; `import-plan.test.ts:85`;
+  `compile-plan.test.ts:179`; `log-parser.real.test.ts:9` and `log-fixtures.real.test-data.ts:39–54`
+  (the `lualatex/*` logs); `synctex.test.ts:6`, `synctex.real.test-data.ts:14`,
+  `synctex.positions.test-data.ts:33,68`, `synctex-inputs.test.ts:10`,
+  `synctex-inputs.real.test-data.ts:15`, `synctex-inputs.positions.test-data.ts:21`;
+  `application/.../import-export.test.ts:143–145`; `compile-tools.test.ts:26`.
+  `log-fixtures.test-data.ts:188` (a hand-written LuaHBTeX log) may stay: the parser should still
+  read such logs. Comments naming LuaTeX in `synctex.ts:24,33,167`, `pdf-pages.test.ts:27` are
+  history, no change needed.
+- `libs/collab-yjs/src/document.ts:131` `ENGINES` (decides how a stored `lualatex` is read: the
+  migration above); `libs/collab-yjs/test/document.test.ts:29,42`.
+
+**App and UI (`apps/web`, `libs/ui`, `libs/i18n`)**
+- `apps/web/app/features/workspace/Workspace.tsx:86,500`; `CommandPalette.tsx:12`;
+  `templates/catalog.ts:33`; `apps/web/scripts/templates.ts:26` (all 11 templates are pdflatex, none
+  to move); `visual/insert-latex.ts:18` comment.
+- `libs/ui/src/components/select.stories.tsx:11`.
+- `libs/i18n/locales/{en,es,de,fr}/common.json:50` `engines.lualatex` and
+  `same-as-english.json:6`; `{en,es,de,fr}/landing.json:49` "pdfLaTeX, XeLaTeX and LuaLaTeX";
+  `{en,es,de,fr}/editor.json:20` engine hint naming LuaLaTeX.
+- `apps/web/app/features/spelling/third-party.generated.json:2101` is texlyre-busytex's npm
+  description: generated, leave it.
+
+**Licences (`apps/web/app/features/spelling/components.ts`, `infra/release`)** — `licences.md` has the evidence
+- Leave the page: `lua` (`:242–253`), `zziplib` (`:266–280`), `gmp-mpfr` (`:281–295`, never in the
+  engine). Delete `infra/release/licenses/lua/mit.txt`, `infra/release/licenses/zziplib/*`,
+  `infra/release/licenses/lgpl-3.0/COPYING.LESSERv3` (used only by `gmp-mpfr`); `apps/web/test/spelling.test.ts:265–266`;
+  `infra/release/notices.md:35–36,45–46`.
+- **Stays, text changes**: `pplib` (`:254–265`): `what` → "PDF reading library used by XeTeX for
+  PDF images"; still `notices: null`, still missing (`spelling.test.ts:351–352` stays true;
+  `notices.md:54` "pplib (in LuaHBTeX)" → "in XeTeX").
+- Stay unchanged in substance: `xetex`, `teckit`, `freetype`, `harfbuzz`, `icu`, `graphite2`,
+  `libpng`, `zlib`, `expat`, `fontconfig`, `emscripten-engine`, `musl-engine`, `libcxx-engine`,
+  `biber`, `perl`, `texlive`.
+- Edit: header comment `:24–29` (the list is now confirmed against the Makefile; LuaHBTeX gone);
+  `:52` `IN_ENGINE` ("not confirmed against the engine build's Makefile" → confirmed);
+  `:53` `BUILD` and `busytex-texlyre` `:73–86` (now "built by Openleaf from texlyre-busytex-build
+  46ebb62 with infra/engine-build/patches"; `what` without LuaHBTeX); `texlive-programs` `:105`
+  "pdfTeX, LuaHBTeX, dvipdfmx and xdvipdfmx" → "pdfTeX, xdvipdfmx, bibtex8 (GPL-2.0-or-later)" plus
+  kpathsea.
+- Add (linked today and tomorrow, missing from the page): **xpdf** (pdfTeX; GPL-2.0-only OR
+  GPL-3.0-only; texts `libs/xpdf/xpdf-src/COPYING`, `COPYING3`), **libpaper** (xdvipdfmx; GPL-2.0;
+  `libs/libpaper/libpaper-src/COPYING`); optionally SyncTeX (MIT), makeindex's notice, libmd5.
+  Settles `infra/release/notices.md:66–67` ("add or remove entries (libpaper, xpdf, cairo or
+  pixman)": cairo and pixman are not linked).
+- `infra/release/README.md:408` (pplib example stays valid), `:475` checklist "a LuaLaTeX
+  document" → remove; `infra/release/limits.md:51` "5 / 10 / 61" → pdfLaTeX / XeLaTeX only.
+
+**Tests and corpus (`tests/`)**
+- Corpus entries on LuaLaTeX: `tests/corpus/lualatex-fontspec`, `upstream-fontspec-lualatex`,
+  `upstream-luaotfload-shaper`, `upstream-acmart-sigconf`, `upstream-acmart-sigconf-cls` (their
+  `expect.json` say `lualatex`): move to `xelatex` where the document allows (fontspec,
+  acmart) and re-baseline, delete where it cannot (`luaotfload-shaper` is a LuaTeX/HarfBuzz demo);
+  `tests/corpus/README.md:45–46,57–58,74`.
+- `tests/corpus/corpus.spec.ts:15,41`; `tests/tools/compile-folder.mjs:24`;
+  `tests/tools/template-previews.mjs:30`.
+- Corpus sources that merely mention LuaTeX (`xeCJK.dtx`, `acmart.dtx`, `moderncv*.sty`, …) are
+  third-party text: no change.
+
+### What is most likely to fail first, and how it shows
+
+1. **Step 2, a patch does not apply** — "patch … does not apply to the recipe at 46ebb62": the
+   archive is not the commit the patches were written against (they were checked against the
+   files at that commit by a script that applies the hunks; GNU patch itself was not run).
+2. **Step 8, out of memory** — `oom_kill` > 0 in `build-info.txt`, "Killed"/`Error 137` in
+   `logs/08-wasm.log`. Use RUN-LOCAL.md setting B and `FROM_STEP=8`.
+3. **Step 8, a symbol the LuaTeX objects used to provide** — the link itself cannot fail on it
+   (`--unresolved-symbols=ignore-all`), so it shows in step 8's format dump or step 11 as
+   `Aborted(missing function: <name>)` / `RuntimeError: unreachable`, or in `check-output.mjs` as
+   "NEW imports". Fix: add the archive that defines it (probably `lib/lib.a` or `libmd5.a` order) to
+   `OBJ_PDFTEX`/`OBJ_XETEX`, not LuaTeX back.
+4. **Step 8, `make wasm` asks for a LuaTeX target anyway** — `No rule to make target …/lua53/…`
+   or `…libzzip.a`: some prerequisite still names them (e.g. a rule not covered by patch 0001);
+   the error names the rule.
+5. **Step 9, format dump** — `Format file … was not created` with the format's log (patch 0002
+   prints it): a pdfTeX/XeTeX run that crashed, usually item 3.
+6. **Step 11, fontspec case** — only when `TREES` lacks `recommended`.
+7. **Upstream drift** — the ISO leaving `mirror.ctan.org` (README.md, pins); the emsdk image tag is
+   pinned by digest, the apt packages are not.

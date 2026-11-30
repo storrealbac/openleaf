@@ -2,7 +2,7 @@
 # Kept in infra/engine-build/ on purpose, NOT in the repository's workflows
 # folder, so it never starts by itself. To use it, the owner copies it there.
 #
-# It builds the TeX engine in the container of ./Dockerfile with ./build.sh and
+# It builds the TeX engine WITHOUT LuaTeX (patches/) in the container of ./Dockerfile with ./build.sh and
 # uploads the result as a workflow artifact (never as a release, never to R2).
 #
 # Runner: ubuntu-24.04. For a public repository GitHub's standard runner has
@@ -27,6 +27,10 @@ on:
         description: make parallelism
         required: false
         default: -j4
+      trees:
+        description: TeX Live trees to install and package (the app uses basic; smoke-wasm needs recommended)
+        required: false
+        default: basic recommended
 
 permissions:
   contents: read
@@ -56,6 +60,7 @@ jobs:
             -e RECIPE_SHA256='${{ inputs.recipe_sha256 }}' \
             -e ISO_URL='${{ inputs.iso_url }}' \
             -e MAKEFLAGS='${{ inputs.makeflags }}' \
+            -e TREES='${{ inputs.trees }}' \
             -v "$RUNNER_TEMP/engine-work:/work" \
             openleaf-engine-build
 

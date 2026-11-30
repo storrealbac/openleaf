@@ -1,0 +1,130 @@
+Openleaf engine build, patch 0001: Makefile without LuaHBTeX
+Upstream:  TeXlyre/texlyre-busytex-build at 46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86, file Makefile
+Applied:   by infra/engine-build/build.sh (step 2) with `patch -p1` in the recipe root.
+
+What it changes (wasm build only; the native busytex is downloaded, never built here):
+  1. OBJ_DEPS: drops texlive/libs/zziplib/libzzip.a and texlive/libs/lua53/.libs/libtexlua53.a.
+     They are linked only into LuaTeX: texlive-source f26cc5e, texk/web2c/luatexdir/am/luatex.am:98-110;
+     web2c's own table texk/web2c/ac/web2c.ac:39-42 names zziplib and lua53 for the Lua engines only,
+     while pdftex needs "xpdf libpng zlib" (web2c.ac:38) and xetex "pplib libpng freetype2 teckit
+     harfbuzz" (web2c.ac:47).
+     pplib STAYS: XeTeX links it (texk/web2c/xetexdir/am/xetex.am:33,42,54) and calls it in
+     xetexdir/pdfimage.cpp:44,60,151 (ppdoc_load) to read PDF images; xetexdir/ChangeLog,
+     2020-04-26: "use pplib instead of poppler".
+  2. OPTS_BUSYTEX_COMPILE_wasm: drops -DBUSYTEX_LUATEX. busytex.c guards the luahbtex/luahblatex
+     applet and the "luatex"/"luahbtex" lines of its applet list with #ifdef BUSYTEX_LUATEX
+     (busytex.c:33-35, 104-107, 139-146), so busytex.c itself needs no patch.
+  3. The link of build/%/busytex.js: drops $(OBJ_LUAHBTEX) (the luatex and mplib objects,
+     libluahbtexspecific, libluaharfbuzz, libluaharfbuzzsubset, busytex_libluahbtex, libff,
+     libluamisc, libluasocket, libluaffi, libmplibcore, libmputil, libunilib). libmd5.a and lib/lib.a
+     stay: OBJ_PDFTEX and OBJ_XETEX list them too.
+  4. build/wasm/texlivedependencies no longer makes zziplib and lua53;
+     build/wasm/busytexapplets no longer makes busytex_libluahbtex.a.
+  5. New variable TREES (default "basic recommended extra", upstream's behaviour): the TeX Live trees
+     that install-font-assets and wasm-postbuild-hyphenation-fmt work on. build.sh passes
+     TREES="basic recommended" by default: the app uses only texlive-basic, and smoke-wasm needs
+     recommended.
+Not changed: the configure flags. --disable-all-pkgs already leaves every web2c engine disabled
+  (m4/kpse-setup.m4:29 and 166: enable_<prog> defaults to $enable_all_pkgs). Every library directory
+  is still configured but made only when asked (m4/kpse-setup.m4:300-307, _KPSE_RECURSE), and this
+  Makefile asks for each library by name. So lua53, luajit and zziplib are configured (seconds) and
+  never compiled; adding --disable-luatex and friends would change nothing.
+Side effect: the native-only target build/native/busytexextra (never built by this recipe) would now
+  miss lua53 and zziplib for its $(OBJ_LUAHBTEX); do not build it from this patched Makefile.
+Why: the owner's decision of 2026-11-30: no LuaTeX in the engine Openleaf ships.
+
+--- a/Makefile
++++ b/Makefile
+@@ -15,6 +15,8 @@
+ BUSYTEX_BIN          = busytex busytexextra
+ BUSYTEX_TEXBIN       = ctangle otangle tangle tangleboot ctangleboot tie
+ BUSYTEX_WEB2CBIN     = fixwrites makecpool splitup web2c
++# Openleaf: the TeX Live trees whose formats wasm-postbuild-hyphenation-fmt rebuilds (upstream: all three).
++TREES               ?= basic recommended extra
+ 
+ 
+ # Dynamic memory: start small, grow as needed
+@@ -83,7 +85,9 @@
+ OBJ_BIBTEX    = texlive/texk/bibtex-x/busytex_bibtex8.a
+ OBJ_KPATHSEA  = busytex_kpsewhich.o busytex_kpsestat.o busytex_kpseaccess.o busytex_kpsereadlink.o .libs/libkpathsea.a
+  
+-OBJ_DEPS      = $(addprefix texlive/libs/, harfbuzz/libharfbuzz.a graphite2/libgraphite2.a teckit/libTECkit.a libpng/libpng.a) fontconfig/src/.libs/libfontconfig.a $(addprefix texlive/libs/, freetype2/libfreetype.a pplib/libpplib.a zlib/libz.a zziplib/libzzip.a libpaper/libpaper.a icu/icu-build/lib/libicuuc.a icu/icu-build/lib/libicudata.a lua53/.libs/libtexlua53.a xpdf/libxpdf.a) texlive/texk/kpathsea/.libs/libkpathsea.a expat/libexpat.a
++# Openleaf: no LuaTeX. zziplib and lua53 are linked only into LuaTeX (texk/web2c/luatexdir/am/luatex.am:98-109).
++# pplib stays: XeTeX links it for PDF images (texk/web2c/xetexdir/am/xetex.am:33,42,54; xetexdir/pdfimage.cpp).
++OBJ_DEPS      = $(addprefix texlive/libs/, harfbuzz/libharfbuzz.a graphite2/libgraphite2.a teckit/libTECkit.a libpng/libpng.a) fontconfig/src/.libs/libfontconfig.a $(addprefix texlive/libs/, freetype2/libfreetype.a pplib/libpplib.a zlib/libz.a libpaper/libpaper.a icu/icu-build/lib/libicuuc.a icu/icu-build/lib/libicudata.a xpdf/libxpdf.a) texlive/texk/kpathsea/.libs/libkpathsea.a expat/libexpat.a
+ 
+ OBJ_DEPS_XETEX= fontconfig/src/.libs/libfontconfig.a $(addprefix texlive/libs/, icu/icu-build/lib/libicuuc.a icu/icu-build/lib/libicudata.a) 
+ 
+@@ -206,7 +210,8 @@
+ OPTS_LIBS_native         = AR=$(AR_native)
+ 
+ OPTS_BUSYTEX_COMPILE_native = -DBUSYTEX_MAKEINDEX -DBUSYTEX_KPSE -DBUSYTEX_BIBTEX8 -DBUSYTEX_XDVIPDFMX -DBUSYTEX_XETEX -DBUSYTEX_PDFTEX -DBUSYTEX_LUATEX
+-OPTS_BUSYTEX_COMPILE_wasm   = -DBUSYTEX_MAKEINDEX -DBUSYTEX_KPSE -DBUSYTEX_BIBTEX8 -DBUSYTEX_XDVIPDFMX -DBUSYTEX_XETEX -DBUSYTEX_PDFTEX -DBUSYTEX_LUATEX
++# Openleaf: no -DBUSYTEX_LUATEX, so busytex.c has no luahbtex/luahblatex applet and does not list luatex/luahbtex.
++OPTS_BUSYTEX_COMPILE_wasm   = -DBUSYTEX_MAKEINDEX -DBUSYTEX_KPSE -DBUSYTEX_BIBTEX8 -DBUSYTEX_XDVIPDFMX -DBUSYTEX_XETEX -DBUSYTEX_PDFTEX
+ 
+ #####COMMENT NEXT LINE TO TEST SHARED LIBRARY LOG FILE ACCESSES ON NATIVE
+ OPTS_BUSYTEX_LINK = --static -static    -static-libstdc++ -static-libgcc
+@@ -373,7 +378,7 @@
+ 	$(CC_$*)  -o    build/$*/kpse_remote.o -c kpse_remote.c $(CFLAGS_OPT_$*)
+ 	$(CXX_$*) -o    build/$*/font_index.o -c font_index.cpp $(CFLAGS_OPT_$*)
+ # 	$(CXX_$*) -o $@ $(basename $@).o $(addprefix build/$*/texlive/texk/web2c/, $(OBJ_XETEX) $(OBJ_PDFTEX) $(OBJ_LUAHBTEX)) $(addprefix build/$*/, $(OBJ_BIBTEX) $(OBJ_DVIPDF) $(OBJ_DEPS) $(OBJ_MAKEINDEX))  $(addprefix build/$*/texlive/texk/kpathsea/, $(OBJ_KPATHSEA))   $(OPTS_BUSYTEX_LINK_$*)
+-	$(CXX_$*) -o $@ $(basename $@).o build/$*/kpse_remote.o build/$*/font_index.o $(addprefix build/$*/texlive/texk/web2c/, $(OBJ_XETEX) $(OBJ_PDFTEX) $(OBJ_LUAHBTEX)) $(addprefix build/$*/, $(OBJ_BIBTEX) $(OBJ_DVIPDF) $(OBJ_DEPS) $(OBJ_MAKEINDEX))  $(addprefix build/$*/texlive/texk/kpathsea/, $(OBJ_KPATHSEA))   $(OPTS_BUSYTEX_LINK_$*)
++	$(CXX_$*) -o $@ $(basename $@).o build/$*/kpse_remote.o build/$*/font_index.o $(addprefix build/$*/texlive/texk/web2c/, $(OBJ_XETEX) $(OBJ_PDFTEX)) $(addprefix build/$*/, $(OBJ_BIBTEX) $(OBJ_DVIPDF) $(OBJ_DEPS) $(OBJ_MAKEINDEX))  $(addprefix build/$*/texlive/texk/kpathsea/, $(OBJ_KPATHSEA))   $(OPTS_BUSYTEX_LINK_$*)
+ 	tar -cf $(basename $@).tar build/$*/texlive/texk/web2c/*.c
+ 
+ # Minimal pdfTeX-only build
+@@ -580,7 +585,6 @@
+ .PHONY: build/native/texlivedependencies build/wasm/texlivedependencies
+ build/native/texlivedependencies build/wasm/texlivedependencies:
+ 	$(MAKE) $(dir $@)expat/libexpat.a
+-	$(MAKE) $(dir $@)texlive/libs/zziplib/libzzip.a
+ 	$(MAKE) $(dir $@)texlive/libs/libpng/libpng.a 
+ 	$(MAKE) $(dir $@)texlive/libs/libpaper/libpaper.a 
+ 	$(MAKE) $(dir $@)texlive/libs/zlib/libz.a 
+@@ -588,7 +592,6 @@
+ 	$(MAKE) $(dir $@)texlive/libs/harfbuzz/libharfbuzz.a 
+ 	$(MAKE) $(dir $@)texlive/libs/graphite2/libgraphite2.a 
+ 	$(MAKE) $(dir $@)texlive/libs/pplib/libpplib.a 
+-	$(MAKE) $(dir $@)texlive/libs/lua53/.libs/libtexlua53.a
+ 	$(MAKE) $(dir $@)texlive/libs/freetype2/libfreetype.a 
+ 	$(MAKE) $(dir $@)texlive/libs/xpdf/libxpdf.a
+ 	$(MAKE) $(dir $@)texlive/libs/icu/icu-build/lib/libicuuc.a 
+@@ -609,7 +612,6 @@
+ 	$(MAKE) $(dir $@)texlive/texk/bibtex-x/busytex_bibtex8.a
+ 	$(MAKE) $(dir $@)texlive/texk/web2c/busytex_libxetex.a
+ 	$(MAKE) $(dir $@)texlive/texk/web2c/busytex_libpdftex.a
+-	$(MAKE) $(dir $@)texlive/texk/web2c/busytex_libluahbtex.a
+ 
+ .PHONY: native
+ native:
+@@ -666,15 +668,13 @@
+ 
+ .PHONY: wasm-postbuild-hyphenation-fmt
+ wasm-postbuild-hyphenation-fmt:
+-	cp build/wasm/texlive/libs/icu/icu-build/data/out/tmp/icudt78l.dat build/texlive-basic/icudt78l.dat
+-	cp build/wasm/texlive/libs/icu/icu-build/data/out/tmp/icudt78l.dat build/texlive-recommended/icudt78l.dat
+-	cp build/wasm/texlive/libs/icu/icu-build/data/out/tmp/icudt78l.dat build/texlive-extra/icudt78l.dat
++	$(foreach profile,$(TREES),cp build/wasm/texlive/libs/icu/icu-build/data/out/tmp/icudt78l.dat build/texlive-$(profile)/icudt78l.dat; )
+ 	$(MAKE) -B build/wasm/busytex.js
+-	$(foreach profile,basic recommended extra,$(foreach pkg,ruhyphen ukrhyph,archive=$$(ls source/texmfrepo/archive/$(pkg).r*.tar.xz 2>/dev/null | grep -v '\.source\.' | grep -v '\.doc\.' | head -1); if [ -n "$$archive" ]; then echo "Extracting $$archive -> build/texlive-$(profile)/texmf-dist"; tar -xJf "$$archive" -C build/texlive-$(profile)/texmf-dist --exclude='tlpkg'; else echo "WARNING: no archive found for $(pkg)"; fi; ))
+-	$(foreach profile,basic recommended extra,mktexlsr build/texlive-$(profile)/texmf-dist; )
++	$(foreach profile,$(TREES),$(foreach pkg,ruhyphen ukrhyph,archive=$$(ls source/texmfrepo/archive/$(pkg).r*.tar.xz 2>/dev/null | grep -v '\.source\.' | grep -v '\.doc\.' | head -1); if [ -n "$$archive" ]; then echo "Extracting $$archive -> build/texlive-$(profile)/texmf-dist"; tar -xJf "$$archive" -C build/texlive-$(profile)/texmf-dist --exclude='tlpkg'; else echo "WARNING: no archive found for $(pkg)"; fi; ))
++	$(foreach profile,$(TREES),mktexlsr build/texlive-$(profile)/texmf-dist; )
+ 	find build/texlive-basic -name "ruhyphen.tex"
+-	rm -f build/wasm/texlive-basic.fmt-rebuilt build/wasm/texlive-recommended.fmt-rebuilt build/wasm/texlive-extra.fmt-rebuilt
+-	$(MAKE) build/wasm/texlive-basic.fmt-rebuilt build/wasm/texlive-recommended.fmt-rebuilt build/wasm/texlive-extra.fmt-rebuilt
++	rm -f $(foreach profile,$(TREES),build/wasm/texlive-$(profile).fmt-rebuilt)
++	$(MAKE) $(foreach profile,$(TREES),build/wasm/texlive-$(profile).fmt-rebuilt)
+ 
+ ################################################################################################################
+ 
+@@ -698,7 +698,7 @@
+ install-font-assets:
+ 	test -s build/fontassets/pdftex.map
+ 	test -s build/fontassets/luaotfload-names.lua.gz
+-	$(foreach name,basic recommended extra,\
++	$(foreach name,$(TREES),\
+ 	  mkdir -p build/texlive-$(name)/texmf-dist/texmf-var/fonts/map/pdftex/updmap \
+ 	           build/texlive-$(name)/texmf-dist/texmf-var/luatex-cache/generic/names \
+ 	           build/texlive-$(name)/texmf-dist/tex/luatex/luaotfload; \

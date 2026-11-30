@@ -1,0 +1,44 @@
+Openleaf engine build, patch 0002: wasm-built formats without luahblatex.fmt
+Upstream:  TeXlyre/texlyre-busytex-build at 46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86, file rebuild_fmt_wasm.js
+Applied:   by infra/engine-build/build.sh (step 2) with `patch -p1` in the recipe root.
+
+What it changes: the formats this script dumps with the wasm engine in Node (Makefile target
+  build/wasm/texlive-%.fmt-rebuilt) are now pdftex/pdflatex.fmt and xetex/xelatex.fmt only. The
+  luahbtex/luahblatex.fmt entry is removed: without the luahbtex applet busytex.c returns 1, no format
+  is written, and the script would stop the build with process.exit(1). The log printed when a format
+  is not created is now the <jobname>.log of that format (upstream always printed luahblatex.log).
+Why: no LuaTeX in the engine Openleaf ships (owner's decision, 2026-11-30).
+
+--- a/rebuild_fmt_wasm.js
++++ b/rebuild_fmt_wasm.js
+@@ -77,15 +77,11 @@
+         const candidates = findFile(FS, '/texlive', name, 8);
+         return candidates.find(p => p.includes('texmf-dist')) || candidates[0] || null;
+     }
+-    console.log('lualatex.ini:', findIniFile(Module.FS, 'lualatex.ini'));
+     console.log('pdflatex.ini:', findIniFile(Module.FS, 'pdflatex.ini'));
+     console.log('xelatex.ini:', findIniFile(Module.FS, 'xelatex.ini'));
+ 
++    // Openleaf: no LuaTeX in this engine, so no luahblatex.fmt.
+     const formats = {
+-        'luahbtex/luahblatex.fmt': {
+-            args: ['luahbtex', '-ini', '-jobname=luahblatex', '-progname=luahblatex'],
+-            iniFile: findIniFile(Module.FS, 'lualatex.ini')
+-        },
+         'pdftex/pdflatex.fmt': {
+             args: ['pdftex', '-ini', '-etex', '-jobname=pdflatex', '-progname=pdflatex'],
+             iniFile: findIniFile(Module.FS, 'pdflatex.ini')
+@@ -123,10 +119,11 @@
+             const fmtExists = Module.FS.analyzePath(workDir + '/' + fmtFileName).exists;
+ 
+             if (!fmtExists) {
+-                const logPath = `${workDir}/luahblatex.log`;
++                const logName = fmtFileName.replace(/\.fmt$/, '.log');
++                const logPath = `${workDir}/${logName}`;
+                 if (Module.FS.analyzePath(logPath).exists) {
+                     const logContent = Module.FS.readFile(logPath, { encoding: 'utf8' });
+-                    console.log('\n--- luahblatex.log (last 100 lines) ---');
++                    console.log(`\n--- ${logName} (last 100 lines) ---`);
+                     const lines = logContent.split('\n');
+                     console.log(lines.slice(-100).join('\n'));
+                     console.log('--- end of log ---\n');

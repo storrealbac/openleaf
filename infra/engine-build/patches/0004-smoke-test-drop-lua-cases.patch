@@ -1,0 +1,42 @@
+Openleaf engine build, patch 0004: upstream smoke test without the LuaLaTeX cases
+Upstream:  TeXlyre/texlyre-busytex-build at 46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86, file scripts/test_wasm.sh
+Applied:   by infra/engine-build/build.sh (step 2) with `patch -p1` in the recipe root.
+
+What it changes: `make smoke-wasm` runs pdflatex, xelatex, xelatex with fontspec and, with the
+  remote-font fixture, the xelatex remote-font case. The luahblatex, luahblatex with fontspec,
+  luaotfload diagnosis and luahblatex remote-font cases are removed (patch 0003 refuses their driver).
+Why: no LuaTeX in the engine Openleaf ships.
+
+--- a/scripts/test_wasm.sh
++++ b/scripts/test_wasm.sh
+@@ -86,29 +86,14 @@
+     const drivers = [
+         { name: 'pdflatex',   driver: 'pdftex_bibtex8',           files: texFiles,  main: 'example.tex' },
+         { name: 'xelatex',    driver: 'xetex_bibtex8_dvipdfmx',   files: texFiles,  main: 'example.tex' },
+-        { name: 'luahblatex', driver: 'luahbtex_bibtex8',         files: texFiles,  main: 'example.tex' },
+         { name: 'xelatex fontspec',    driver: 'xetex_bibtex8_dvipdfmx', files: fontFiles, main: 'example-fontspec.tex' },
+-        { name: 'luahblatex fontspec', driver: 'luahbtex_bibtex8',       files: fontFiles, main: 'example-fontspec.tex' },
+     ];
+-
+-    const diagFiles = [
+-        { path: 'example-luaotfload-diag.tex', contents: fs.readFileSync(path.join(SCRIPT_DIR, 'example/example-luaotfload-diag.tex'), 'utf8') },
+-    ];
+-
+-    drivers.push({ name: 'luahblatex diagnose', driver: 'luahbtex_bibtex8',
+-                   files: diagFiles, main: 'example-luaotfload-diag.tex', diagnose: true });
++    // Openleaf: no LuaTeX in this engine; the luahblatex cases and the luaotfload diagnosis are gone.
+ 
+     if (REMOTE_DIR)
+         drivers.push({ name: 'xelatex remote font', driver: 'xetex_bibtex8_dvipdfmx',
+                        files: remoteFiles, main: 'example-remotefont.tex', remote: 'http://busytex.invalid/remote' });
+ 
+-    const luaRemoteTex = REMOTE_DIR ? path.join(REMOTE_DIR, 'example-luaotfload-remote.tex') : '';
+-    if (luaRemoteTex && fs.existsSync(luaRemoteTex))
+-        drivers.push({ name: 'luahblatex remote font', driver: 'luahbtex_bibtex8',
+-                       files: [{ path: 'example-luaotfload-remote.tex', contents: fs.readFileSync(luaRemoteTex, 'utf8') }],
+-                       main: 'example-luaotfload-remote.tex', remote: 'http://busytex.invalid/remote',
+-                       optional: true });
+-
+     let allOk = true;
+ 
+     for (const { name, driver, files, main, remote, diagnose, optional } of drivers) {

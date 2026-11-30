@@ -4,6 +4,11 @@
 > [read] come from the files named in `README.md` and `options.md`; [estimate]
 > is the writer's.
 
+> **Update 2026-11-30.** The owner decided: no LuaTeX, so the engine is now built here
+> (`build.sh` with `patches/`, run per `RUN-LOCAL.md`). Finding while preparing it: **pplib is also
+> linked into XeTeX** (PDF images), so dropping LuaTeX does not remove pplib; the options are in
+> `licences.md`, first section.
+
 ## The question
 
 Today the app runs TeXlyre's prebuilt BusyTeX engine (release

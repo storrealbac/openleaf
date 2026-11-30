@@ -3,6 +3,7 @@ import type { ProjectDocument, ProjectDocumentPort, ProjectSettings } from '../.
 import { registrar, type ContractOptions } from './helpers';
 import { PROJECT_DOCUMENT_HISTORY_CASES, historyCases } from './project-document-history';
 import { PROJECT_DOCUMENT_LIVE_CASES, liveCases } from './project-document-live';
+import { PROJECT_DOCUMENT_REVIEW_CASES, reviewCases, type EditText } from './project-document-review';
 import { PROJECT_DOCUMENT_VERSION_CASES, versionAndMergeCases } from './project-document-versions';
 
 const SETTINGS: ProjectSettings = { name: 'Thesis', mainFile: 'main.tex', engine: 'pdflatex' };
@@ -33,19 +34,29 @@ function snapshot(doc: ProjectDocument) {
   };
 }
 
+export interface ProjectDocumentContractOptions extends ContractOptions {
+  /**
+   * Edits part of a text file the way an editor does (a local change of part of
+   * the text, so review anchors move as while people type). The review cases
+   * (M4b) need it; without it they fail.
+   */
+  editText?: EditText;
+}
+
 /**
  * Registers the ProjectDocumentPort contract. Every ProjectDocumentPort adapter
  * must pass it. `factory` is called at least once per test; documents encoded by
  * one port instance must decode in another. The M2 cases (versions and merge)
  * are named in PROJECT_DOCUMENT_VERSION_CASES, the M3b cases (updates and
  * presence) in PROJECT_DOCUMENT_LIVE_CASES, the M4a cases (history) in
- * PROJECT_DOCUMENT_HISTORY_CASES; `options.expectedFailures` marks
+ * PROJECT_DOCUMENT_HISTORY_CASES, the M4b cases (comments and track changes) in
+ * PROJECT_DOCUMENT_REVIEW_CASES; `options.expectedFailures` marks
  * those an adapter cannot pass yet. The presence timeout cases install Vitest
  * fake timers (Date included) for their own duration.
  */
 export function projectDocumentContract(
   factory: () => ProjectDocumentPort | Promise<ProjectDocumentPort>,
-  options?: ContractOptions,
+  options?: ProjectDocumentContractOptions,
 ): void {
   describe('ProjectDocumentPort contract', () => {
     it('creates an empty document with the given settings', async () => {
@@ -283,7 +294,12 @@ export function projectDocumentContract(
       expect(() => doc.destroy()).not.toThrow();
     });
 
-    const test = registrar(it, options, [...PROJECT_DOCUMENT_VERSION_CASES, ...PROJECT_DOCUMENT_LIVE_CASES, ...PROJECT_DOCUMENT_HISTORY_CASES]);
+    const test = registrar(it, options, [
+      ...PROJECT_DOCUMENT_VERSION_CASES,
+      ...PROJECT_DOCUMENT_LIVE_CASES,
+      ...PROJECT_DOCUMENT_HISTORY_CASES,
+      ...PROJECT_DOCUMENT_REVIEW_CASES,
+    ]);
     describe('versions and merge', () => {
       versionAndMergeCases(test, factory);
     });
@@ -292,6 +308,9 @@ export function projectDocumentContract(
     });
     describe('history', () => {
       historyCases(test, factory);
+    });
+    describe('review', () => {
+      reviewCases(test, factory, options?.editText);
     });
   });
 }

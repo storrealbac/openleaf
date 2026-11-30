@@ -18,6 +18,7 @@ import type { ProjectDocument, VersionInfo } from '../ports/project-document';
 import type { StoredProject } from '../ports/project-store';
 import { CollabSession } from './collab';
 import { SessionHistory } from './history';
+import { SessionReview } from './review';
 import { runCompile } from './compile-loop';
 import { exportEntries, referencedBlobs, storedProject } from './import-export';
 import { RemoteSync, runFinalSync, syncFingerprint, type FinalSync, type RemoteLink } from './sync';
@@ -146,7 +147,9 @@ class Session implements ProjectSession {
   private closed = false;
   private closing: Promise<void> | null = null;
   private readonly unsubscribe: () => void;
+  private readonly unsubscribeReview: () => void;
   readonly history: SessionHistory;
+  readonly review: SessionReview;
 
   constructor(
     private readonly ports: Ports,
@@ -212,12 +215,25 @@ class Session implements ProjectSession {
       },
       assertOpen: () => this.assertOpen(),
     });
+    this.review = new SessionReview({
+      document,
+      role: () => this.getRole(),
+      account: () => this.author() ?? null,
+      now: () => ports.now(),
+      assertOpen: () => this.assertOpen(),
+    });
     this.unsubscribe = document.onChange((e) => {
       if (e.paths.size === 0 && !e.settings) return;
       this.markDirty();
       this.sync.noteChange();
       this.noteVersionChange();
       if (this.autoCompile) this.scheduleCompile();
+    });
+    // Review data (M4b) is saved and uploaded like any change, here, from a collaborator or from Drive; it compiles nothing.
+    this.unsubscribeReview = document.review.onChange(() => {
+      if (this.closed) return;
+      this.markDirty();
+      this.sync.noteChange();
     });
   }
 
@@ -571,6 +587,8 @@ class Session implements ProjectSession {
     const saverOrAlone = !this.collab || !this.collab.isJoined() || !this.collab.knowsPeer() || this.collab.saver() === 'me';
     this.closed = true;
     this.history.close();
+    this.review.close();
+    this.unsubscribeReview();
     // The remote never delays close: the sync stops its timers and listeners and drops a run in flight.
     this.sync.close();
     this.authOff?.();

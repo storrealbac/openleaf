@@ -8,8 +8,18 @@ export { CryptoUnavailableError, DecryptError } from './crypto';
 export type { CryptoPort } from './crypto';
 export { DifferentProjectError, MAX_AUTHOR_LENGTH, cutAuthor } from './project-document';
 export type {
+  CommentMessage,
+  CommentThread,
+  CutFrom,
   DocEntry,
   DocumentPresence,
+  DocumentReview,
+  EditBefore,
+  FileTrackedChange,
+  TextEdit,
+  TextRange,
+  TrackOp,
+  TrackedChange,
   PresencePeer,
   PresenceUser,
   ProjectDocument,

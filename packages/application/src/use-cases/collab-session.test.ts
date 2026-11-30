@@ -1,7 +1,7 @@
 // Project sessions in a room: several simulated browsers, each with its own
 // ports (store, documents, device key, account), sharing one Drive stand-in and
 // one MemoryRelayHub.
-import type { ProjectAccess } from '@core/domain';
+import { beforeEdit, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadOnlyProjectError, type App, type CollabState, type Ports, type ProjectSession } from '../index';
 import type { Account } from '../ports/auth';
@@ -1145,6 +1145,101 @@ describe('history in a room (M4a)', () => {
     expect(v.crypto.signatures).toBe(0);
     expect(v.session.history.list()).toEqual(before);
     expect(v.session.document.readText('main.tex')).toBe(doc('Later.'));
+    await closeAll(w);
+  });
+});
+
+describe('review in a room (M4b)', () => {
+  /** A tracked edit on `b`, made and recorded as its editor binding would. */
+  const typed = (b: Browser, from: number, removedLength: number, inserted: string): void => {
+    const d = editor(b);
+    const before = beforeEdit(d.review.changes('main.tex'), from, removedLength);
+    const removed = d.readText('main.tex').slice(from, from + removedLength);
+    d.editText('main.tex', from, removedLength, inserted);
+    d.review.record('main.tex', { from, removed, inserted, before }, b.account.name ?? b.account.email, Date.now());
+  };
+  const at = doc('Start.').indexOf('Start');
+
+  it('a thread, a reply and an accepted suggestion reach the other sessions, as signed updates, with their authors', async () => {
+    const w = await room(['a', 'b', 'c']);
+    const [a, b, c] = [by(w, 'a'), by(w, 'b'), by(w, 'c')];
+    let heard = 0;
+    b.session.review.onChange(() => heard++);
+    const t = a.session.review.startThread('main.tex', { from: at, to: at + 5 }, 'Start here?');
+    await tick(SEND_WINDOW_MS + 500);
+    expect(heard).toBeGreaterThan(0);
+    expect(b.session.review.threads()).toEqual([t]);
+    const r = b.session.review.reply(t.id, 'Yes.');
+    expect(r.author).toBe('Person B');
+    a.session.review.setTracking(true);
+    await tick(SEND_WINDOW_MS + 500);
+    expect(c.session.review.isTracking()).toBe(true);
+    typed(c, at, 0, 'A good ');
+    await tick(SEND_WINDOW_MS + 500);
+    expect(a.session.review.changes()).toEqual([expect.objectContaining({ kind: 'insert', author: 'Person C', range: { from: at, to: at + 7 } })]);
+    expect(a.session.review.acceptAll()).toBe(1);
+    await tick(SEND_WINDOW_MS + 500);
+    for (const s of [a, b, c]) {
+      expect(s.session.document.readText('main.tex')).toBe(doc('A good Start.'));
+      expect(s.session.review.changes()).toEqual([]);
+      expect(s.session.review.threads()[0]?.messages.map((m) => [m.author, m.text])).toEqual([
+        ['Person A', 'Start here?'],
+        ['Person B', 'Yes.'],
+      ]);
+    }
+    expect(fp(a)).toBe(fp(b));
+    expect(fp(b)).toBe(fp(c));
+    const fromA = (await opened(roomKeys(await accessOf(a)), w.hub.sent(a.transport))).map((m) => m.type);
+    expect(fromA).toContain('update');
+    await closeAll(w);
+  });
+
+  it("a rejection on one session changes the others' text; the saver uploads the review data", async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    a.session.review.setTracking(true);
+    typed(a, at, 5, '');
+    await tick(SEND_WINDOW_MS + 500);
+    expect(b.session.document.readText('main.tex')).toBe(doc('.'));
+    expect(b.session.review.rejectAll()).toBe(1);
+    await tick(SEND_WINDOW_MS + 500);
+    expect(a.session.document.readText('main.tex')).toBe(doc('Start.'));
+    await tick(UPLOAD_DEBOUNCE_MS + AUTOSAVE_DEBOUNCE_MS + TAKEOVER_MS);
+    // A comment alone, from either session, is uploaded too.
+    const t = b.session.review.startThread('main.tex', { from: at, to: at + 5 }, 'Comment only.');
+    await tick(SEND_WINDOW_MS + UPLOAD_DEBOUNCE_MS + AUTOSAVE_DEBOUNCE_MS + TAKEOVER_MS);
+    const remote = await decodeProjectFile(a.ports, (await w.drive.download(w.remoteId)).bytes);
+    const saved = a.ports.documents.decode(remote.state);
+    expect(saved.review.isTracking()).toBe(true);
+    expect(saved.readText('main.tex')).toBe(doc('Start.'));
+    expect(saved.review.threads()).toEqual([t]);
+    expect(fp(a)).toBe(fp(b));
+    await closeAll(w);
+  });
+
+  it("a viewer in the room sees threads and suggestions, cannot change them, and sends no update", async () => {
+    const w = await room(['a'], { viewers: ['v'] });
+    const [a, v] = [by(w, 'a'), by(w, 'v')];
+    a.session.review.setTracking(true);
+    const t = a.session.review.startThread('main.tex', { from: at, to: at + 5 }, 'Owner.');
+    typed(a, at, 0, 'A ');
+    await tick(SEND_WINDOW_MS + 500);
+    expect(v.session.review.threads()).toEqual(a.session.review.threads());
+    expect(v.session.review.changes()).toEqual(a.session.review.changes());
+    w.hub.clearLog();
+    const id = v.session.review.changes()[0]?.id ?? '';
+    expect(() => v.session.review.reply(t.id, 'nope')).toThrow(ReadOnlyProjectError);
+    expect(() => v.session.review.startThread('main.tex', { from: 0, to: 1 }, 'nope')).toThrow(ReadOnlyProjectError);
+    expect(() => v.session.review.setResolved(t.id, true)).toThrow(ReadOnlyProjectError);
+    expect(() => v.session.review.setTracking(false)).toThrow(ReadOnlyProjectError);
+    expect(() => v.session.review.accept(id)).toThrow(ReadOnlyProjectError);
+    expect(() => v.session.review.rejectAll()).toThrow(ReadOnlyProjectError);
+    await tick(SEND_WINDOW_MS + 500);
+    const fromV = (await opened(roomKeys(await accessOf(a)), w.hub.sent(v.transport))).map((m) => m.type);
+    expect(fromV).not.toContain('update');
+    expect(v.crypto.signatures).toBe(0);
+    expect(a.session.review.threads()[0]?.messages).toHaveLength(1);
+    expect(a.session.review.changes()).toHaveLength(1);
     await closeAll(w);
   });
 });

@@ -405,11 +405,11 @@ Your target is everything Overleaf has. Your first three picks lead; the rest is
 | 2 | Comments and track changes. **Built 2026-11-30**, see "M4 results" | Stored in the Yjs document as anchored ranges, so they sync and save like text |
 | 3 | Zotero and Mendeley. **Zotero built 2026-11-30; Mendeley not built**, see "M4 results" | Zotero: user's API key, called from the browser. Mendeley: checked, see the research note |
 | 4 | SyncTeX, stop-on-error, draft mode, word count. **Built 2026-11-30**, see "M4 results" | Engine already emits SyncTeX. Word count is a port of `texcount`'s rules |
-| 5 | `\ref`/`\cite` autocomplete, spell check, symbol palette, Vim/Emacs keys | Client-side, CodeMirror extensions |
+| 5 | `\ref`/`\cite` autocomplete, spell check, symbol palette, Vim/Emacs keys. **Built 2026-11-30 except spell check**, see "M4 results"; spell check has its own plan (`2026-11-30-m4f-spell-check.md`) | Client-side, CodeMirror extensions. Spell check: Hunspell in WebAssembly with dictionaries as static files |
 | 6 | Project dashboard: search, tags, archive, copy, templates gallery | Drive file metadata (`appProperties`); templates as static zips |
 | 7 | Visual (rich text) editor | CodeMirror decorations over the same source, as Overleaf does |
 | 8 | Chat | Messages in the Yjs document |
-| 9 | GitHub sync | GitHub REST API from the browser. Sign-in needs either a pasted token or a tiny stateless token-exchange function |
+| 9 | GitHub sync. **Not built: dropped by your decision on 2026-11-30** | It would have needed a token pasted by each user, because GitHub's sign-in cannot finish in a page without a server. What was found is in `docs/superpowers/research/2026-11-30-github-sync.md` |
 
 ### M4 results
 
@@ -457,6 +457,15 @@ Built on branch `m4-parity`, one feature at a time, each with its own plan under
 - The word count is a port of texcount 3.1.1's parser and rule tables, each rule with a test. Unlike texcount's default it follows `\input` and `\include`, each file once.
 - Found on the way and fixed: an error for a missing package had no line, and now has the line TeX had reached, with the jump to it; in German at 1024 px the top bar clipped the main file's name by two pixels.
 - Open: the word count could not be compared with the real `texcount`, because none is installed here, so "within 2%" is unmeasured. From the keyboard, "where does this come from" asks about the centre of the view only, not a chosen word. After edits made since the last compile, a jump maps lines against a copy of the text taken when that compile started: right for lines that were not touched, approximate inside text that was rewritten. SyncTeX data has no page height, so it is read from the PDF.
+
+**Row 5, editor aids, without spell check** (plan `2026-11-30-m4e-editor-aids.md`), built 2026-11-30. `pnpm selftest --full` passes all six layers with it: end-to-end 88 of 88, stories 1,858 of 1,858, corpus 24.
+
+- What it does: after `\ref{`, `\cite{`, `\includegraphics{`, `\input{` and their families the editor offers the project's labels, bibliography entries and files. A label comes with the heading, caption or equation it points at; a citation with its author, year and title; a file with the path the command wants. In a list such as `\cite{a,b}` each key is completed alone. A symbol palette below the editor holds 138 symbols in seven groups, found by name in the user's language or by command, inserted at the cursor, with the package a symbol needs said beside it. The editor has Vim and Emacs keys, a font size, line wrapping and "suggest while typing", in a settings dialog.
+- The lists come from an index of the whole project that reads only the file that changed, after a pause of 300 ms, so a label a collaborator typed is offered without a compile. Measured: 200 files with 2,000 labels are scanned in 10 ms; with 5,000 bibliography entries the list opens 23 ms after the brace and filtering costs 0.2 ms a keystroke.
+- The settings belong to the device. They are kept in the browser, apply to every open file at once, follow in another tab at once, and never reach the project, Drive or a collaborator.
+- In Vim and Emacs modes, undo goes through the editor's own history, so it works with collaboration; a collaborator's typing does not disturb a command in progress or get into what Vim's `.` repeats; a read-only editor cannot be changed by any command. In Emacs mode on Linux and Windows three of the app's shortcuts mean what Emacs means inside the editor (`Ctrl+S`, `Ctrl+K`, `Ctrl+Shift+P`); the settings list them, and the commands stay in the palette.
+- Found on the way and fixed, each with a test: `Ctrl+Enter` compiled but also put a blank line into the document (so since M1); a jump to a line made while a file opens was undone by the editor's own start-up; an editor in a hidden tab lost its place when the font size changed; `Ctrl+Shift+K` opened the command palette as well as deleting a line; inserting a symbol opened the completion list over it. The Emacs package loses all its keys when built with this project's bundler: they are bound again in our code, with the package's MIT notice.
+- Open: Vim's own messages are in English, and its `:w` saves nothing (saving is automatic). Emacs `M-y` does nothing while collaborating. Vim's block cursor keeps the package's red. German search does not match "ss" to "ß". Some German and French strings are first drafts. The palette's row of groups is cut off at narrow widths.
 
 Three Overleaf behaviors that cannot be copied one to one:
 

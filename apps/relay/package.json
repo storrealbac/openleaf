@@ -1,0 +1,23 @@
+{
+  "name": "@app/relay",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "WRANGLER_SEND_METRICS=false wrangler dev --port 8787",
+    "types": "WRANGLER_SEND_METRICS=false wrangler types src/worker-configuration.d.ts",
+    "test": "WRANGLER_SEND_METRICS=false vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@core/relay-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.1",
+    "@lib/config": "workspace:*",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2",
+    "wrangler": "4.169.1"
+  }
+}

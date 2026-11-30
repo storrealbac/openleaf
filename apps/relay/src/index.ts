@@ -1,0 +1,153 @@
+// The OpenLeaf relay on Cloudflare Workers. The Worker checks the route and the origin,
+// then hands the upgrade to the room's Durable Object. The object forwards opaque binary
+// frames between the sockets of one room and stores nothing: no storage call, no log.
+//
+// Cost model: an object is billed for duration only while it is awake. A room being typed
+// in stays awake; an idle room must be free to hibernate. So nothing lives in memory:
+//  - per-socket state (id, address, recent message times) is in the socket's attachment;
+//  - the peer list is rebuilt from ctx.getWebSockets() on every event;
+//  - the heartbeat is answered by the runtime's automatic response, which does not wake
+//    the object.
+// Docs read on 2026-11-29:
+//  https://developers.cloudflare.com/durable-objects/best-practices/websockets/
+//  https://developers.cloudflare.com/durable-objects/api/state/
+//  https://developers.cloudflare.com/durable-objects/platform/pricing/
+import { DurableObject } from 'cloudflare:workers';
+import { HEARTBEAT, isAllowedOrigin, onBinary, onJoin, onText, parseRoomPath, type Action, type Peer } from '@core/relay-core';
+
+/** Set by the Worker for the object; a client cannot reach the object directly. */
+const ADDRESS_HEADER = 'X-Relay-Address';
+const DEFAULT_ORIGINS = 'http://localhost:5200,http://localhost:5201,http://localhost:5203';
+
+function allowedOrigins(env: Env): string[] {
+  const raw: string = env.ALLOWED_ORIGINS || DEFAULT_ORIGINS;
+  return raw.split(',').map((origin) => origin.trim()).filter((origin) => origin !== '');
+}
+
+function text(status: number, body = ''): Response {
+  return new Response(body, { status, headers: { 'content-type': 'text/plain' } });
+}
+
+export default {
+  async fetch(request, env): Promise<Response> {
+    const path = new URL(request.url).pathname;
+    if (path === '/health') return text(200, 'ok');
+    if (!path.startsWith('/r/')) return text(404);
+    const room = parseRoomPath(path);
+    if (!room) return text(400);
+    if (!isAllowedOrigin(request.headers.get('Origin'), allowedOrigins(env))) return text(403);
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return text(426);
+    // Cloudflare sets CF-Connecting-IP to the client's address at the edge.
+    // https://developers.cloudflare.com/fundamentals/reference/http-headers/
+    const headers = new Headers(request.headers);
+    headers.set(ADDRESS_HEADER, request.headers.get('CF-Connecting-IP') ?? 'unknown');
+    return env.ROOM.getByName(room.roomId).fetch(new Request(request, { headers }));
+  },
+} satisfies ExportedHandler<Env>;
+
+/** What a socket carries through hibernation. At most 16,384 bytes serialized. */
+interface Attachment { id: string; address: string; recent: readonly number[] }
+
+function attachmentOf(ws: WebSocket): Attachment | null {
+  const value: unknown = ws.deserializeAttachment();
+  if (typeof value !== 'object' || value === null) return null;
+  const { id, address, recent } = value as Partial<Attachment>;
+  if (typeof id !== 'string' || typeof address !== 'string' || !Array.isArray(recent)) return null;
+  return { id, address, recent };
+}
+
+export class Room extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // Answered by the runtime "without waking WebSockets in hibernation and incurring
+    // billable duration charges" (api/state). Set in the constructor, which runs on every wake.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT.request, HEARTBEAT.response));
+  }
+
+  /** The room's open sockets, rebuilt from the runtime on every event. */
+  private peers(): { ws: WebSocket; peer: Peer }[] {
+    return this.ctx.getWebSockets().flatMap((ws) => {
+      // getWebSockets() can still return a socket after close() was called on it.
+      if (ws.readyState !== WebSocket.OPEN) return [];
+      const peer = attachmentOf(ws);
+      return peer ? [{ ws, peer }] : [];
+    });
+  }
+
+  override async fetch(request: Request): Promise<Response> {
+    const address = request.headers.get(ADDRESS_HEADER) ?? 'unknown';
+    const id = crypto.randomUUID();
+    const verdict = onJoin(this.peers().map((p) => p.peer), { id, address });
+    const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
+    this.ctx.acceptWebSocket(server);
+    if (verdict.type === 'reject') {
+      // A browser cannot read the status of a refused upgrade, so the refusal is a close
+      // code. The socket has no attachment and never counts as a peer.
+      server.close(verdict.code, 'refused');
+    } else {
+      server.serializeAttachment({ id, address, recent: [] } satisfies Attachment);
+    }
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  override async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string): Promise<void> {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    const me = attachmentOf(ws);
+    if (!me) return;
+    if (typeof message === 'string') {
+      // Only reached by text other than the exact heartbeat, which the auto-response answers.
+      this.apply(ws, onText(message), message, []);
+      return;
+    }
+    const peers = this.peers();
+    const result = onBinary(peers.map((p) => p.peer), me.id, message.byteLength, Date.now());
+    if (result.action.type === 'forward') ws.serializeAttachment({ ...me, recent: result.recent } satisfies Attachment);
+    this.apply(ws, result.action, message, peers);
+  }
+
+  private apply(ws: WebSocket, action: Action, message: ArrayBuffer | string, peers: { ws: WebSocket; peer: Peer }[]): void {
+    switch (action.type) {
+      case 'forward':
+        for (const { ws: peer, peer: state } of peers) {
+          if (!action.to.includes(state.id)) continue;
+          try {
+            peer.send(message);
+          } catch {
+            // A peer that just went away; the runtime reports it with webSocketClose or webSocketError.
+          }
+        }
+        return;
+      case 'reply':
+        ws.send(action.text);
+        return;
+      case 'close':
+        ws.close(action.code, 'closed by relay');
+        return;
+      case 'accept':
+      case 'reject':
+      case 'nothing':
+        return;
+    }
+  }
+
+  override async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    // Nothing to clean up: the room is the set of open sockets. Complete the closing
+    // handshake as the websockets best-practices page shows; 1005, 1006 and 1015 cannot
+    // be sent in a close frame.
+    try {
+      if (code >= 1000 && code < 5000 && code !== 1004 && code !== 1005 && code !== 1006 && code !== 1015) ws.close(code, 'closing');
+      else ws.close();
+    } catch {
+      // Already closed.
+    }
+  }
+
+  override async webSocketError(ws: WebSocket, _error: unknown): Promise<void> {
+    // Drop the socket: once closed it is no longer OPEN and leaves the peer list.
+    try {
+      ws.close(1011, 'error');
+    } catch {
+      // Already closed.
+    }
+  }
+}

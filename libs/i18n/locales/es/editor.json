@@ -337,5 +337,116 @@
     "lineBreaks_many": "{{count}} de saltos de línea",
     "lineBreaks_other": "{{count}} saltos de línea",
     "spacesAndLineBreaks": "{{spaces}} y {{lineBreaks}}"
+  },
+  "review": {
+    "open": "Revisión",
+    "title": "Revisión",
+    "close": "Cerrar el panel de revisión",
+    "listLabel": "Comentarios y sugerencias en {{path}}",
+    "noFile": "Abre un archivo de texto para ver sus comentarios y sugerencias.",
+    "empty": "No hay comentarios ni sugerencias en este archivo.",
+    "emptyHint": "Para comentar, selecciona texto en el editor y pulsa {{shortcut}}, o usa el botón junto a la selección.",
+    "emptyHintViewer": "Los comentarios y sugerencias de este archivo aparecerán aquí.",
+    "readOnly": "Puedes leer los comentarios y las sugerencias. Solo el propietario y los editores de este proyecto pueden comentar, responder, aceptar o rechazar.",
+    "anonymous": "Anónimo",
+    "more": "Mostrar {{count, number}} más",
+    "count_one": "{{count, number}} comentario o sugerencia abierto",
+    "count_many": "{{count, number}} de comentarios y sugerencias abiertos",
+    "count_other": "{{count, number}} comentarios y sugerencias abiertos",
+    "yesterday": "Ayer, {{time}}",
+    "showAll": "Mostrar todo",
+    "showLess": "Mostrar menos",
+    "whitespace": "Solo espacios o saltos de línea",
+    "tracking": {
+      "label": "Control de cambios",
+      "hint": "Mientras está activado, cada edición de cualquier persona en este proyecto se guarda como sugerencia.",
+      "stateOn": "El control de cambios está activado en este proyecto.",
+      "stateOff": "El control de cambios está desactivado.",
+      "indicator": "El control de cambios está activado: cada edición se guarda como sugerencia.",
+      "turnOff": "Desactivar"
+    },
+    "all": {
+      "accept": "Aceptar todo",
+      "reject": "Rechazar todo",
+      "acceptTitle_one": "¿Aceptar la sugerencia en {{path}}?",
+      "acceptTitle_many": "¿Aceptar los {{count, number}} de sugerencias en {{path}}?",
+      "acceptTitle_other": "¿Aceptar las {{count, number}} sugerencias en {{path}}?",
+      "acceptBody": "El texto queda como está ahora y las sugerencias se eliminan para todos. No se puede deshacer.",
+      "rejectTitle_one": "¿Rechazar la sugerencia en {{path}}?",
+      "rejectTitle_many": "¿Rechazar los {{count, number}} de sugerencias en {{path}}?",
+      "rejectTitle_other": "¿Rechazar las {{count, number}} sugerencias en {{path}}?",
+      "rejectBody": "El texto insertado se elimina y el texto borrado se restaura, para todos. No se puede deshacer.",
+      "accepted_one": "Sugerencia aceptada",
+      "accepted_many": "{{count, number}} de sugerencias aceptadas",
+      "accepted_other": "{{count, number}} sugerencias aceptadas",
+      "rejected_one": "Sugerencia rechazada",
+      "rejected_many": "{{count, number}} de sugerencias rechazadas",
+      "rejected_other": "{{count, number}} sugerencias rechazadas"
+    },
+    "detached": {
+      "heading": "Sobre texto borrado",
+      "badge": "Texto borrado",
+      "hint": "Se borró el texto sobre el que estaba este comentario."
+    },
+    "resolved": {
+      "heading": "Resueltos",
+      "show": "Mostrar comentarios resueltos ({{count, number}})",
+      "hide": "Ocultar comentarios resueltos ({{count, number}})"
+    },
+    "thread": {
+      "title": "Comentario de {{author}}",
+      "quote": "Sobre «{{quote}}»",
+      "edited": "editado",
+      "reply": "Responder",
+      "replyTo": "Responder al comentario de {{author}}",
+      "replyLabel": "Tu respuesta",
+      "send": "Enviar respuesta",
+      "resolve": "Resolver",
+      "resolveLabel": "Resolver el comentario de {{author}}",
+      "reopen": "Reabrir",
+      "reopenLabel": "Reabrir el comentario de {{author}}",
+      "delete": "Eliminar hilo",
+      "deleteLabel": "Eliminar el hilo de comentarios de {{author}}",
+      "deleteTitle": "¿Eliminar este hilo de comentarios?",
+      "deleteBody_one": "El comentario de {{author}} se eliminará para todos. No se puede deshacer.",
+      "deleteBody_many": "El comentario de {{author}} y sus respuestas, {{count, number}} de mensajes en total, se eliminarán para todos. No se puede deshacer.",
+      "deleteBody_other": "El comentario de {{author}} y sus respuestas, {{count, number}} mensajes en total, se eliminarán para todos. No se puede deshacer."
+    },
+    "message": {
+      "edit": "Editar",
+      "editLabel": "Editar tu mensaje",
+      "editBox": "Tu mensaje",
+      "delete": "Eliminar",
+      "deleteLabel": "Eliminar tu mensaje"
+    },
+    "change": {
+      "insertion": "Inserción de {{author}}",
+      "deletion": "Eliminación de {{author}}",
+      "accept": "Aceptar",
+      "reject": "Rechazar",
+      "acceptInsertion": "Aceptar la inserción de {{author}}",
+      "rejectInsertion": "Rechazar la inserción de {{author}}",
+      "acceptDeletion": "Aceptar la eliminación de {{author}}",
+      "rejectDeletion": "Rechazar la eliminación de {{author}}",
+      "cutFrom": "Quitado de una sugerencia de {{author}}",
+      "inserted": "Texto insertado:",
+      "deleted": "Texto eliminado:"
+    },
+    "newComment": {
+      "label": "Nuevo comentario",
+      "post": "Publicar comentario",
+      "gone": "El texto que seleccionaste ya no está: se borró. Tus palabras se conservan. Selecciona otro texto y usa «$t(editor:reviewMarks.addComment)» para añadirlas ahí, o cancela.",
+      "limit": "Hasta {{count, number}} caracteres."
+    },
+    "announce": {
+      "comment": "{{author}} comentó: {{text}}",
+      "reply": "{{author}} respondió: {{text}}"
+    },
+    "errors": {
+      "readOnly": "Solo el propietario y los editores de este proyecto pueden cambiar comentarios y sugerencias.",
+      "notOwn": "Solo quien escribió un mensaje puede cambiarlo.",
+      "gone": "Este comentario o sugerencia ya no existe.",
+      "other": "No funcionó. Inténtalo de nuevo."
+    }
   }
 }

@@ -1,7 +1,7 @@
-import type { Diagnostic } from '@core/domain';
+import type { Diagnostic, TextRange } from '@core/domain';
 import type { DocEntry, ProjectSession } from '@core/application';
-import { editorBinding, remoteCursorSource } from '@lib/collab-yjs';
-import { LatexEditor, type EditorApi, type EditorDiagnostic, type RemoteCursorSource } from '@lib/editor';
+import { editorBinding, remoteCursorSource, reviewMarksSource } from '@lib/collab-yjs';
+import { LatexEditor, type EditorApi, type EditorDiagnostic, type RemoteCursorSource, type ReviewMarksSource } from '@lib/editor';
 import { useCodemirrorPhrases, useT } from '@lib/i18n';
 import { Button, cn } from '@lib/ui';
 import { FileQuestion, FileText, ImageIcon, X } from 'lucide-react';
@@ -11,28 +11,54 @@ type Extension = ReturnType<typeof editorBinding>;
 import { useWorkspaceStore } from '../../state/workspace';
 import { useTheme } from '../../state/theme';
 import { useDiagnosticMessage } from '../compile-log/messages';
+import type { ReviewSelection } from '../review/model';
+import { TrackingIndicator } from '../review/TrackingIndicator';
+
+/** What the editors need for comments and track changes. */
+export interface EditorReview {
+  /** The panel's selection: the marks each editor draws come through it (the selected one active). */
+  selection: ReviewSelection;
+  /** The name tracked edits are recorded under: the one the session writes under. */
+  author(): string;
+  /** The time a tracked edit gets. */
+  now(): number;
+}
 
 /**
  * One binding and one editor per open text file. A binding follows the file's
  * text, not its path, so a rename keeps the editor (and its undo history); the
  * cache entry moves with the path. A removed file's binding is dropped: its
  * editor stops accepting input and is closed. With `live`, each editor also shows
- * other people's cursors in its file (the binding publishes this user's).
+ * other people's cursors in its file (the binding publishes this user's). With
+ * `review`, the binding records tracked edits under the session's author while
+ * the project's switch is on, and the editor draws the file's comments and
+ * suggestions.
  */
 export class EditorRegistry {
   private next = 1;
-  private readonly entries = new Map<string, { key: number; binding: Extension; cursors: RemoteCursorSource | undefined; api: EditorApi | null }>();
+  private readonly entries = new Map<
+    string,
+    { key: number; binding: Extension; cursors: RemoteCursorSource | undefined; marks: ReviewMarksSource | undefined; api: EditorApi | null }
+  >();
 
   constructor(
     private readonly session: ProjectSession,
     private readonly live = false,
+    private readonly review: EditorReview | null = null,
   ) {}
 
   entry(path: string) {
     let entry = this.entries.get(path);
     if (!entry) {
       const document = this.session.document;
-      entry = { key: this.next++, binding: editorBinding(document, path), cursors: this.live ? remoteCursorSource(document, path) : undefined, api: null };
+      const review = this.review;
+      entry = {
+        key: this.next++,
+        binding: review ? editorBinding(document, path, { author: () => review.author(), now: () => review.now() }) : editorBinding(document, path),
+        cursors: this.live ? remoteCursorSource(document, path) : undefined,
+        marks: review ? review.selection.marks(reviewMarksSource(document, path)) : undefined,
+        api: null,
+      };
       this.entries.set(path, entry);
     }
     return entry;
@@ -41,6 +67,10 @@ export class EditorRegistry {
   setApi(path: string, api: EditorApi): void {
     const entry = this.entries.get(path);
     if (entry) entry.api = api;
+    // The editor read its marks before the binding filled its text, and dropped them as out of range;
+    // read again once that has happened (both were microtasks queued when the view was created).
+    const review = this.review;
+    if (review) requestAnimationFrame(() => review.selection.reread());
   }
 
   api(path: string): EditorApi | null {
@@ -86,6 +116,10 @@ export function EditorPane({
   files,
   diagnostics,
   readOnly = false,
+  tracking = false,
+  onTurnOffTracking,
+  onSelectMark,
+  onAddComment,
 }: {
   session: ProjectSession;
   registry: EditorRegistry;
@@ -93,6 +127,14 @@ export function EditorPane({
   diagnostics: readonly Diagnostic[];
   /** A viewer's editors: live changes and cursors still show, nothing can be typed. */
   readOnly?: boolean;
+  /** The project's track changes switch is on: said above the editor. */
+  tracking?: boolean;
+  /** Turns the switch off (editors); absent for a viewer. */
+  onTurnOffTracking?: () => void;
+  /** A comment or suggestion was clicked or reached by keyboard in an editor. */
+  onSelectMark?(id: string): void;
+  /** Comment on the selection of the file at `path` (editors). */
+  onAddComment?(path: string, range: TextRange): void;
 }) {
   const t = useT('editor');
   const openFiles = useWorkspaceStore((s) => s.openFiles);
@@ -161,6 +203,7 @@ export function EditorPane({
           ) : null}
         </div>
       ) : null}
+      {tracking && activeEntry?.kind === 'text' ? <TrackingIndicator onTurnOff={readOnly ? null : (onTurnOffTracking ?? null)} /> : null}
       <div className="relative min-h-0 flex-1">
         {textFiles.map((path) => {
           const entry = registry.entry(path);
@@ -169,6 +212,9 @@ export function EditorPane({
               <LatexEditor
                 binding={entry.binding}
                 remoteCursors={entry.cursors}
+                reviewMarks={entry.marks}
+                onSelectMark={onSelectMark}
+                onAddComment={onAddComment && !readOnly ? (range) => onAddComment(path, range) : undefined}
                 readOnly={readOnly}
                 diagnostics={byFile.get(path) ?? NONE}
                 theme={theme}

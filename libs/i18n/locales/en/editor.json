@@ -329,5 +329,110 @@
     "lineBreaks_one": "a line break",
     "lineBreaks_other": "{{count}} line breaks",
     "spacesAndLineBreaks": "{{spaces}} and {{lineBreaks}}"
+  },
+  "review": {
+    "open": "Review",
+    "title": "Review",
+    "close": "Close the review panel",
+    "listLabel": "Comments and suggestions in {{path}}",
+    "noFile": "Open a text file to see its comments and suggestions.",
+    "empty": "No comments or suggestions in this file.",
+    "emptyHint": "To comment, select text in the editor and press {{shortcut}}, or use the button beside the selection.",
+    "emptyHintViewer": "Comments and suggestions on this file will appear here.",
+    "readOnly": "You can read comments and suggestions. Only the owner and the editors of this project can comment, reply, accept or reject.",
+    "anonymous": "Anonymous",
+    "more": "Show {{count, number}} more",
+    "count_one": "{{count, number}} open comment or suggestion",
+    "count_other": "{{count, number}} open comments and suggestions",
+    "yesterday": "Yesterday, {{time}}",
+    "showAll": "Show all",
+    "showLess": "Show less",
+    "whitespace": "Spaces or line breaks only",
+    "tracking": {
+      "label": "Track changes",
+      "hint": "While on, every edit by anyone in this project is recorded as a suggestion.",
+      "stateOn": "Track changes is on for this project.",
+      "stateOff": "Track changes is off.",
+      "indicator": "Track changes is on: every edit is recorded as a suggestion.",
+      "turnOff": "Turn off"
+    },
+    "all": {
+      "accept": "Accept all",
+      "reject": "Reject all",
+      "acceptTitle_one": "Accept the suggestion in {{path}}?",
+      "acceptTitle_other": "Accept all {{count, number}} suggestions in {{path}}?",
+      "acceptBody": "The text stays as it is now, and the suggestions are removed for everyone. This cannot be undone.",
+      "rejectTitle_one": "Reject the suggestion in {{path}}?",
+      "rejectTitle_other": "Reject all {{count, number}} suggestions in {{path}}?",
+      "rejectBody": "Inserted text is removed and deleted text is put back, for everyone. This cannot be undone.",
+      "accepted_one": "Suggestion accepted",
+      "accepted_other": "{{count, number}} suggestions accepted",
+      "rejected_one": "Suggestion rejected",
+      "rejected_other": "{{count, number}} suggestions rejected"
+    },
+    "detached": {
+      "heading": "On deleted text",
+      "badge": "Text deleted",
+      "hint": "The text this comment was on was deleted."
+    },
+    "resolved": {
+      "heading": "Resolved",
+      "show": "Show resolved comments ({{count, number}})",
+      "hide": "Hide resolved comments ({{count, number}})"
+    },
+    "thread": {
+      "title": "Comment by {{author}}",
+      "quote": "On “{{quote}}”",
+      "edited": "edited",
+      "reply": "Reply",
+      "replyTo": "Reply to the comment by {{author}}",
+      "replyLabel": "Your reply",
+      "send": "Send reply",
+      "resolve": "Resolve",
+      "resolveLabel": "Resolve the comment by {{author}}",
+      "reopen": "Reopen",
+      "reopenLabel": "Reopen the comment by {{author}}",
+      "delete": "Delete thread",
+      "deleteLabel": "Delete the comment thread by {{author}}",
+      "deleteTitle": "Delete this comment thread?",
+      "deleteBody_one": "The comment by {{author}} will be deleted for everyone. This cannot be undone.",
+      "deleteBody_other": "The comment by {{author}} and its replies, {{count, number}} messages in all, will be deleted for everyone. This cannot be undone."
+    },
+    "message": {
+      "edit": "Edit",
+      "editLabel": "Edit your message",
+      "editBox": "Your message",
+      "delete": "Delete",
+      "deleteLabel": "Delete your message"
+    },
+    "change": {
+      "insertion": "Insertion by {{author}}",
+      "deletion": "Deletion by {{author}}",
+      "accept": "Accept",
+      "reject": "Reject",
+      "acceptInsertion": "Accept insertion by {{author}}",
+      "rejectInsertion": "Reject insertion by {{author}}",
+      "acceptDeletion": "Accept deletion by {{author}}",
+      "rejectDeletion": "Reject deletion by {{author}}",
+      "cutFrom": "Removed from a suggestion by {{author}}",
+      "inserted": "Inserted text:",
+      "deleted": "Deleted text:"
+    },
+    "newComment": {
+      "label": "New comment",
+      "post": "Post comment",
+      "gone": "The text you selected is gone: it was deleted. Your words are kept. Select other text and use “$t(editor:reviewMarks.addComment)” to attach them there, or cancel.",
+      "limit": "Up to {{count, number}} characters."
+    },
+    "announce": {
+      "comment": "{{author}} commented: {{text}}",
+      "reply": "{{author}} replied: {{text}}"
+    },
+    "errors": {
+      "readOnly": "Only the owner and the editors of this project can change comments and suggestions.",
+      "notOwn": "Only the author of a message can change it.",
+      "gone": "This comment or suggestion no longer exists.",
+      "other": "That did not work. Try again."
+    }
   }
 }

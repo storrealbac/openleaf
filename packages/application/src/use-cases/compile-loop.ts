@@ -116,6 +116,7 @@ async function attempt(
       status: 'done',
       outcome,
       pdf: show ? pdf ?? input.previousPdf : input.previousPdf,
+      pdfFresh: show && pdf !== null,
       synctex: show ? synctex ?? (pdf ? null : input.previousSynctex) : input.previousSynctex,
       diagnostics,
       log,

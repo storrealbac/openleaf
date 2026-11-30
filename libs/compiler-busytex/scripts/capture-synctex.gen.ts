@@ -105,3 +105,63 @@ it('captures the SyncTeX data and the PDF of the fixture project on each engine'
   ].join('\n');
   await commands.writeFile('../../packages/domain/src/synctex.real.test-data.ts', out);
 }, 900_000);
+
+/**
+ * \input files that begin or end inside a paragraph of the file that inputs
+ * them: TeX breaks the paragraph into lines, and tags the line boxes, back in
+ * the outer file. Line numbers are what the domain's tests ask about.
+ */
+export const SYNCTEX_INPUTS_PROJECT: Record<string, string> = {
+  'main.tex': [
+    '\\documentclass{article}', // 1
+    '\\begin{document}', // 2
+    'Alphamain opening words.', // 3
+    '', // 4
+    '\\input{chapters/one}', // 5: one -> deep/two, whose paragraph ends back here
+    '', // 6
+    'Betamain before \\input{chapters/inline} Zetamain after on the same line.', // 7: an \input in the middle of a line
+    '', // 8
+    'Etamain words then', // 9
+    '\\input{chapters/inline2}', // 10
+    'Thetamain words right after the input in the same paragraph.', // 11
+    '', // 12
+    '\\end{document}', // 13
+    '',
+  ].join('\n'),
+  'chapters/one.tex': ['Deltaone text of chapter one.', '', '\\input{chapters/deep/two}', ''].join('\n'),
+  // No blank line at its end: its paragraph is broken into lines in the files that input it.
+  'chapters/deep/two.tex': ['% a comment', 'Epsilondeep text two levels down.', ''].join('\n'),
+  'chapters/inline.tex': 'Iotainline words',
+  'chapters/inline2.tex': ['Kappainline second words.', ''].join('\n'),
+};
+
+it('captures the SyncTeX data and the PDF of the \\input-in-a-paragraph project on each engine', async () => {
+  const manifest = (await (await fetch(`${ASSETS}manifest.json`)).json()) as TexAssetManifest;
+  const data: Record<string, string> = {};
+  const compiler = createBusytexCompiler({ assetsBaseUrl: ASSETS });
+  try {
+    for (const engine of ENGINES) {
+      const r = await compiler.run({ tool: engine, mainFile: 'main.tex', files: files(SYNCTEX_INPUTS_PROJECT) });
+      if (r.exitCode !== 0) throw new Error(`${engine} failed:\n${r.log}`);
+      const gz = r.outputs.get('main.synctex.gz');
+      const pdf = r.outputs.get('main.pdf');
+      if (!gz || !pdf) throw new Error(`${engine} wrote no SyncTeX data or no PDF`);
+      data[engine] = await gunzip(gz);
+      await commands.writeFile(`build/synctex-capture/inputs-${engine}.pdf`, base64(pdf), 'base64');
+    }
+  } finally {
+    compiler.dispose();
+  }
+  const out = [
+    '// Real SyncTeX data, captured through libs/compiler-busytex by its scripts/capture-synctex.gen.ts',
+    `// (TeX assets ${manifest.version}). Generated: do not edit; rerun the generator. One engine pass`,
+    '// per engine, no aux files, uncompressed.',
+    `export const SYNCTEX_INPUTS_PROJECT: Readonly<Record<string, string>> = ${JSON.stringify(SYNCTEX_INPUTS_PROJECT, null, 2)};`,
+    '',
+    'export const REAL_INPUTS_SYNCTEX: Readonly<Record<string, string>> = {',
+    ...Object.entries(data).map(([engine, text]) => `  ${engine}: ${JSON.stringify(text)},`),
+    '};',
+    '',
+  ].join('\n');
+  await commands.writeFile('../../packages/domain/src/synctex-inputs.real.test-data.ts', out);
+}, 900_000);

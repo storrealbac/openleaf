@@ -30,14 +30,28 @@ describe.each(ENGINES)('parseLatexLog on real %s logs', (engine) => {
     ]);
   });
 
-  it('a missing package is one error naming the file, in main.tex, with no line (the log gives none)', () => {
+  // A missing file stops TeX (an emergency stop in nonstop mode): its `l.<n>` comes after "! Emergency
+  // stop.", not after the error line, and it is the error's line.
+  it('a missing package is one error naming the file, in main.tex, at the line TeX was reading (l.3: it looked past \\usepackage for an option)', () => {
     const d = parsed(engine, 'missing-package');
     expect(of(d, 'error')).toEqual([
       {
         severity: 'error',
         file: 'main.tex',
-        line: null,
+        line: 3,
         message: "LaTeX Error: File `nosuchpackage.sty' not found.",
+      },
+    ]);
+  });
+
+  it('a missing \\input file is one error naming the file, in main.tex, on the line of the \\input', () => {
+    const d = parsed(engine, 'missing-input');
+    expect(of(d, 'error')).toEqual([
+      {
+        severity: 'error',
+        file: 'main.tex',
+        line: 5,
+        message: "LaTeX Error: File `chapters/missing.tex' not found.",
       },
     ]);
   });

@@ -99,13 +99,11 @@ describe('SyncTeX data from the real engine', () => {
     );
   }
 
-  // Known gap in the domain's pdfToSource (reported, not fixed here: packages/domain is not this
-  // task's): when an \input file ends inside a paragraph, TeX breaks that paragraph into lines
-  // back in the file that did the \input, and tags the line's box there. The box's inner records
-  // still say the \input file, which is where synctex(1) answers; pdfToSource answers with the
-  // outer file (here chapters/one.tex, line 3, the line after the \input). Expected to fail until
-  // the domain prefers the inner records.
-  it.fails(
+  // An \input file that ends inside a paragraph: TeX breaks that paragraph into lines back in the
+  // file that did the \input and tags the line's box there; the records inside still say the \input
+  // file, and pdfToSource answers with them (packages/domain/src/synctex-inputs.test.ts has the
+  // same case, and its mirrors, on all three engines).
+  it(
     'pdflatex: a click on text at the end of an \\input file whose paragraph ends in the parent maps to the \\input file',
     async () => {
       compiler ??= createBusytexCompiler({ assetsBaseUrl: ASSETS });

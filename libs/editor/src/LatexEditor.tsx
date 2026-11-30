@@ -1,6 +1,8 @@
+import type { TextRange } from '@core/domain';
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { useEffect, useLayoutEffect, useRef, type JSX } from 'react';
+import { useT } from '@lib/i18n';
+import { useEffect, useLayoutEffect, useMemo, useRef, type JSX } from 'react';
 import { placeDiagnostics, type EditorDiagnostic } from './diagnostics';
 import {
   ariaLabelExtension,
@@ -11,10 +13,12 @@ import {
   remoteCursorsCompartment,
 } from './extensions';
 import type { RemoteCursorSource } from './remote-cursors';
+import { reviewExtension, type ReviewMarksSource, type ReviewOptions, type ReviewTexts } from './review-marks';
 import { editorThemeFor } from './theme';
 
 export type { EditorDiagnostic } from './diagnostics';
 export type { RemoteCursor, RemoteCursorSource } from './remote-cursors';
+export type { ReviewMark, ReviewMarksSource } from './review-marks';
 export interface EditorApi { revealLine(line: number): void; focus(): void }
 export interface LatexEditorProps {
   binding?: Extension;          // supplies the document content, for example a Yjs binding
@@ -29,10 +33,62 @@ export interface LatexEditorProps {
   theme: 'light' | 'dark';
   ariaLabel: string;            // accessible name of the editing area
   phrases?: Readonly<Record<string, string>>;   // translations for CodeMirror's own panels (EditorState.phrases)
+  /**
+   * Comments and tracked changes in this file, for example from @lib/collab-yjs reviewMarksSource.
+   * Drawn in a read-only editor too. See review-marks.ts for how each kind is drawn and reached.
+   */
+  reviewMarks?: ReviewMarksSource;
+  /** A mark was clicked or reached by keyboard (next, previous, open at the cursor). */
+  onSelectMark?(id: string): void;
+  /**
+   * The user asked to comment on the selection (the control beside it, or Mod-Alt-m).
+   * Neither is offered without this prop or in a read-only editor.
+   */
+  onAddComment?(range: TextRange): void;
   onReady?(api: EditorApi): void;
 }
 
 const HOST_STYLE = { height: '100%', width: '100%', overflow: 'hidden' } as const;
+
+// Placeholders for the values a review text takes, filled in when it is used. Control
+// characters, so a name or a text (cleaned of them) can never contain one.
+const AUTHOR = '\u0001a';
+const TEXT = '\u0001t';
+const INDEX = '\u0001i';
+const TOTAL = '\u0001n';
+
+type EditorT = ReturnType<typeof useT<'editor'>>;
+
+/** The review texts in the current language, with placeholders: plain strings, cheap to compare. */
+function reviewTemplates(t: EditorT) {
+  return {
+    comment: t('reviewMarks.comment', { author: AUTHOR }),
+    insertion: t('reviewMarks.insertion', { author: AUTHOR }),
+    deletion: t('reviewMarks.deletion', { author: AUTHOR }),
+    removedText: t('reviewMarks.removedText', { text: TEXT }),
+    announce: t('reviewMarks.announce', { mark: TEXT, index: INDEX, total: TOTAL }),
+    none: t('reviewMarks.none'),
+    noneHere: t('reviewMarks.noneHere'),
+    addComment: t('reviewMarks.addComment'),
+    shortened: t('reviewMarks.shortened'),
+  };
+}
+
+function reviewTexts(templates: ReturnType<typeof reviewTemplates>): ReviewTexts {
+  const fill = (template: string, values: Record<string, string>) =>
+    Object.entries(values).reduce((text, [placeholder, value]) => text.split(placeholder).join(value), template);
+  return {
+    comment: (author) => fill(templates.comment, { [AUTHOR]: author }),
+    insertion: (author) => fill(templates.insertion, { [AUTHOR]: author }),
+    deletion: (author) => fill(templates.deletion, { [AUTHOR]: author }),
+    removedText: (text) => fill(templates.removedText, { [TEXT]: text }),
+    announce: (mark, index, total) => fill(templates.announce, { [TEXT]: mark, [INDEX]: String(index), [TOTAL]: String(total) }),
+    none: templates.none,
+    noneHere: templates.noneHere,
+    addComment: templates.addComment,
+    shortened: templates.shortened,
+  };
+}
 const NO_PHRASES: Readonly<Record<string, string>> = {};
 
 function apiFor(view: EditorView): EditorApi {
@@ -52,25 +108,38 @@ function apiFor(view: EditorView): EditorApi {
 /**
  * CodeMirror 6 editor for one LaTeX file. Mount one per open file: `initialText` and
  * `binding` are read when the view is created (a new `binding` recreates the view);
- * `diagnostics`, `readOnly`, `remoteCursors`, `theme`, `ariaLabel` and `phrases` update in place.
+ * `diagnostics`, `readOnly`, `remoteCursors`, `theme`, `ariaLabel`, `phrases`, `reviewMarks` and the
+ * review callbacks update in place. Review texts come from the `editor` catalog of @lib/i18n.
  */
 export function LatexEditor(props: LatexEditorProps): JSX.Element {
-  const { binding, diagnostics, readOnly = false, remoteCursors, theme, ariaLabel, phrases = NO_PHRASES } = props;
+  const { binding, diagnostics, readOnly = false, remoteCursors, theme, ariaLabel, phrases = NO_PHRASES, reviewMarks } = props;
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const t = useT('editor');
+  const templatesKey = JSON.stringify(reviewTemplates(t));
+  const texts = useMemo(() => reviewTexts(JSON.parse(templatesKey) as ReturnType<typeof reviewTemplates>), [templatesKey]);
+  const commentable = props.onAddComment !== undefined && !readOnly;
   // Latest props, read when the view is (re)created, without making the view depend on them.
   // Declared before the effect that creates the view, so it runs first.
-  const latest = useRef({ props, readOnly, remoteCursors, phrases, diagnostics });
+  const latest = useRef({ props, readOnly, remoteCursors, phrases, diagnostics, texts, commentable });
   const clamped = useRef(false);
   useLayoutEffect(() => {
-    latest.current = { props, readOnly, remoteCursors, phrases, diagnostics };
+    latest.current = { props, readOnly, remoteCursors, phrases, diagnostics, texts, commentable };
+  });
+  /** The review settings now. The callbacks read the props when called, so a new function on every render reconfigures nothing. */
+  const reviewOptions = (): ReviewOptions => ({
+    texts: latest.current.texts,
+    source: latest.current.props.reviewMarks,
+    commentable: latest.current.commentable,
+    selectMark: (id) => latest.current.props.onSelectMark?.(id),
+    addComment: (range) => latest.current.props.onAddComment?.(range),
   });
 
   useLayoutEffect(() => {
     const parent = host.current;
     if (!parent) return;
     const { props: p, readOnly: ro, remoteCursors: rc, phrases: ph } = latest.current;
-    const settings = { readOnly: ro, remoteCursors: rc, theme: p.theme, ariaLabel: p.ariaLabel, phrases: ph };
+    const settings = { readOnly: ro, remoteCursors: rc, theme: p.theme, ariaLabel: p.ariaLabel, phrases: ph, review: reviewOptions() };
     const reapplyWhenTextArrives = EditorView.updateListener.of((update) => {
       // Diagnostics that arrived before the document (a binding fills it after mount)
       // were clamped to the lines that existed then; place them again once it grows.
@@ -116,6 +185,11 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
   useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.remoteCursors.reconfigure(remoteCursorsCompartment(remoteCursors)) });
   }, [remoteCursors, binding]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: compartments.review.reconfigure(reviewExtension(reviewOptions())) });
+    // reviewOptions reads the values listed here through `latest`.
+  }, [texts, reviewMarks, commentable, binding]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.theme.reconfigure(editorThemeFor(theme)) });

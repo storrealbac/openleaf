@@ -313,5 +313,16 @@
       "readOnly": "Only the owner and the editors of this project can name or restore versions.",
       "other": "That did not work. Try again."
     }
+  },
+  "reviewMarks": {
+    "comment": "Comment by {{author}}",
+    "insertion": "Suggested insertion by {{author}}",
+    "deletion": "Suggested deletion by {{author}}",
+    "removedText": "Removed text: {{text}}",
+    "announce": "{{mark}}, {{index}} of {{total}}",
+    "none": "No comments or suggestions in this file.",
+    "noneHere": "No comment or suggestion at the cursor.",
+    "addComment": "Comment on the selection",
+    "shortened": "Shortened. The review panel shows all of it."
   }
 }

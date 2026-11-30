@@ -319,5 +319,16 @@
       "readOnly": "Solo el propietario y los editores de este proyecto pueden nombrar o restaurar versiones.",
       "other": "No funcionó. Inténtalo de nuevo."
     }
+  },
+  "reviewMarks": {
+    "comment": "Comentario de {{author}}",
+    "insertion": "Inserción sugerida por {{author}}",
+    "deletion": "Eliminación sugerida por {{author}}",
+    "removedText": "Texto eliminado: {{text}}",
+    "announce": "{{mark}}, {{index}} de {{total}}",
+    "none": "No hay comentarios ni sugerencias en este archivo.",
+    "noneHere": "No hay ningún comentario ni sugerencia en el cursor.",
+    "addComment": "Comentar la selección",
+    "shortened": "Recortado. El panel de revisión lo muestra completo."
   }
 }

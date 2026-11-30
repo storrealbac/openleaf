@@ -18,6 +18,7 @@ import {
 } from '@codemirror/view';
 import { latex } from 'codemirror-lang-latex';
 import { remoteCursorsExtension, type RemoteCursorSource } from './remote-cursors';
+import { reviewExtension, type ReviewOptions } from './review-marks';
 import { editorThemeFor } from './theme';
 
 /** Settings that can change while the editor is open, each in its own compartment. */
@@ -27,6 +28,7 @@ export interface DynamicSettings {
   theme: 'light' | 'dark';
   ariaLabel: string;
   phrases: Readonly<Record<string, string>>;
+  review: ReviewOptions;
 }
 
 export const compartments = {
@@ -35,6 +37,7 @@ export const compartments = {
   theme: new Compartment(),
   ariaLabel: new Compartment(),
   phrases: new Compartment(),
+  review: new Compartment(),
 };
 
 /**
@@ -109,6 +112,7 @@ export function editorExtensions(settings: DynamicSettings, binding: Extension |
     compartments.theme.of(editorThemeFor(settings.theme)),
     compartments.ariaLabel.of(ariaLabelExtension(settings.ariaLabel)),
     compartments.phrases.of(phrasesExtension(settings.phrases)),
+    compartments.review.of(reviewExtension(settings.review)),
     // A contenteditable element is already in the tab order; the explicit tabindex lets
     // tools that only count tabindex (axe's scrollable-region-focusable) see that the
     // scrolling area has keyboard access.

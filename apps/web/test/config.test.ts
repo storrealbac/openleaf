@@ -6,7 +6,7 @@ describe('web app build config', () => {
   it('builds static files only, prerendering the public pages in every language', () => {
     expect(config.ssr).toBe(false);
     expect(config.prerender).toEqual(PUBLIC_PATHS);
-    expect(PUBLIC_PATHS).toEqual(['/', '/privacy', '/es', '/es/privacy', '/de', '/de/privacy', '/fr', '/fr/privacy']);
+    expect(PUBLIC_PATHS).toEqual(['/', '/privacy', '/licenses', '/es', '/es/privacy', '/es/licenses', '/de', '/de/privacy', '/de/licenses', '/fr', '/fr/privacy', '/fr/licenses']);
   });
 });
 
@@ -27,6 +27,7 @@ describe('public page languages', () => {
   it('knows which paths are public', () => {
     expect(isPublicPath('/es')).toBe(true);
     expect(isPublicPath('/privacy')).toBe(true);
+    expect(isPublicPath('/de/licenses')).toBe(true);
     expect(isPublicPath('/projects')).toBe(false);
     expect(isPublicPath('/p/abc')).toBe(false);
   });

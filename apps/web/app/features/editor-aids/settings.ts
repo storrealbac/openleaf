@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 
 /*
- * Editor settings (M4e): key bindings, font size, line wrapping, completion.
+ * Editor settings (M4e): key bindings, font size, line wrapping, completion; and (M4f) whether
+ * this device checks spelling (on by default; the language is the project's, see features/spelling).
  *
  * They belong to the device: kept in this browser's localStorage under one key, the
  * same for every project, never written into a project, its document or Google Drive,
@@ -23,11 +24,13 @@ export interface EditorSettings {
   lineWrapping: boolean;
   /** The completion list (LaTeX commands, and labels, citation keys and files from the project) opens as the user types; when false, only on request (Ctrl+Space). */
   completion: boolean;
+  /** Spell check in this browser (M4f). On by default; nothing of it is downloaded until a LaTeX file is open. */
+  spellCheck: boolean;
 }
 
 export const KEY_BINDINGS: readonly KeyBindingsChoice[] = ['default', 'vim', 'emacs'];
 export const FONT_SIZES: readonly number[] = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24];
-export const DEFAULT_EDITOR_SETTINGS: EditorSettings = Object.freeze({ keyBindings: 'default', fontSize: 14, lineWrapping: true, completion: true });
+export const DEFAULT_EDITOR_SETTINGS: EditorSettings = Object.freeze({ keyBindings: 'default', fontSize: 14, lineWrapping: true, completion: true, spellCheck: true });
 
 /** The localStorage key. */
 export const EDITOR_SETTINGS_KEY = 'editor-settings';
@@ -51,6 +54,7 @@ export function parseEditorSettings(raw: string | null): EditorSettings {
     fontSize: typeof v['fontSize'] === 'number' && FONT_SIZES.includes(v['fontSize']) ? v['fontSize'] : d.fontSize,
     lineWrapping: typeof v['lineWrapping'] === 'boolean' ? v['lineWrapping'] : d.lineWrapping,
     completion: typeof v['completion'] === 'boolean' ? v['completion'] : d.completion,
+    spellCheck: typeof v['spellCheck'] === 'boolean' ? v['spellCheck'] : d.spellCheck,
   });
 }
 
@@ -67,7 +71,7 @@ export interface StorageEvents {
 }
 
 const same = (a: EditorSettings, b: EditorSettings) =>
-  a.keyBindings === b.keyBindings && a.fontSize === b.fontSize && a.lineWrapping === b.lineWrapping && a.completion === b.completion;
+  a.keyBindings === b.keyBindings && a.fontSize === b.fontSize && a.lineWrapping === b.lineWrapping && a.completion === b.completion && a.spellCheck === b.spellCheck;
 
 /**
  * The settings of this device. get() returns the same object while nothing changed

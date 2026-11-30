@@ -881,5 +881,54 @@
     "noneHere": "Aucune faute d’orthographe au curseur.",
     "replaced": "Remplacé par « {{word}} ».",
     "learned": "« {{word}} » a été ajouté à vos mots."
+  },
+  "spellcheck": {
+    "title": "Correcteur orthographique",
+    "enabled": "Vérifier l’orthographe",
+    "enabledHint": "Dans ce navigateur, pour tous les projets. Les mots sont vérifiés sur votre appareil et ne sont jamais envoyés.",
+    "language": "Langue",
+    "languageHint": "La langue du projet : la changer la change pour toutes les personnes du projet.",
+    "languageViewer": "La langue du projet. Seules les personnes qui peuvent le modifier peuvent la changer.",
+    "languages": {
+      "en-US": "Anglais (États-Unis)",
+      "en-GB": "Anglais (Royaume-Uni)",
+      "es": "Espagnol",
+      "de": "Allemand",
+      "fr": "Français"
+    },
+    "status": {
+      "off": "Le correcteur orthographique est désactivé dans ce navigateur.",
+      "loading": "Chargement du dictionnaire ({{language}})…",
+      "loadingProgress": "Chargement du dictionnaire ({{language}})… {{percent, number}} %",
+      "ready": "Langue de la vérification : {{language}}.",
+      "unavailable": "Le correcteur orthographique n’a pas pu être chargé dans ce navigateur. Vous pouvez continuer à modifier le texte comme avant."
+    },
+    "retry": "Réessayer",
+    "dismiss": "Masquer cette note",
+    "myWords": "Mes mots",
+    "myWordsHint": "Les mots ajoutés avec « Ajouter à mes mots ». Conservés dans ce navigateur, pour tous les projets et toutes les langues.",
+    "myWordsEmpty": "Aucun mot pour l’instant. Sur un mot souligné, choisissez « Ajouter à mes mots ».",
+    "myWordsCount_one": "{{count, number}} mot",
+    "myWordsCount_many": "{{count, number}} de mots",
+    "myWordsCount_other": "{{count, number}} mots",
+    "remove": "Retirer « {{word}} » de mes mots",
+    "removeFailed": "« {{word}} » n’a pas pu être retiré de vos mots.",
+    "licenses": "Licences du correcteur orthographique et de ses dictionnaires",
+    "refused": {
+      "full": "« {{word}} » n’a pas été ajouté : votre liste de mots est pleine.",
+      "tooLong": "« {{word}} » n’a pas été ajouté : il est trop long.",
+      "characters": "« {{word}} » n’a pas été ajouté : un mot ne peut contenir ni espace ni caractère de contrôle.",
+      "failed": "« {{word}} » n’a pas pu être ajouté à vos mots."
+    },
+    "languageFailed": "La langue du correcteur orthographique n’a pas pu être changée.",
+    "palette": {
+      "language": "Langue du correcteur orthographique…",
+      "turnOn": "Activer le correcteur orthographique",
+      "turnOff": "Désactiver le correcteur orthographique",
+      "myWords": "Mes mots…"
+    },
+    "menu": {
+      "language": "Langue du correcteur orthographique…"
+    }
   }
 }

@@ -181,7 +181,7 @@ class Events implements StorageEvents {
 
 describe('editor settings', () => {
   it('starts from the defaults', () => {
-    expect(new EditorSettingsStore(new MemoryStorage()).get()).toEqual({ keyBindings: 'default', fontSize: 14, lineWrapping: true, completion: true });
+    expect(new EditorSettingsStore(new MemoryStorage()).get()).toEqual({ keyBindings: 'default', fontSize: 14, lineWrapping: true, completion: true, spellCheck: true });
     expect(new EditorSettingsStore(null).get()).toBe(DEFAULT_EDITOR_SETTINGS);
   });
 
@@ -191,6 +191,7 @@ describe('editor settings', () => {
       fontSize: 14,
       lineWrapping: true,
       completion: false,
+      spellCheck: true,
     });
     expect(parseEditorSettings('{"keyBindings":"vim","fontSize":15.5}')).toMatchObject({ keyBindings: 'vim', fontSize: 14 });
     for (const raw of ['not json', '[]', 'null', '42', '"vim"', '{"fontSize":null}']) expect(parseEditorSettings(raw)).toEqual(DEFAULT_EDITOR_SETTINGS);

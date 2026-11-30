@@ -29,7 +29,8 @@
     "compile:severity.error",
     "editor:collab.people.editor",
     "editor:editorAids.symbols.names.breve",
-    "editor:editorAids.symbols.names.int"
+    "editor:editorAids.symbols.names.int",
+    "privacy:licenses.groups.editor"
   ],
   "de": [
     "editor:engine.label",
@@ -42,7 +43,9 @@
     "editor:history.binary.text",
     "editor:history.nameDialog.label",
     "editor:references.newFile.format",
-    "editor:editorAids.settings.modes.default"
+    "editor:editorAids.settings.modes.default",
+    "privacy:licenses.groups.editor",
+    "privacy:licenses.fields.version"
   ],
   "fr": [
     "compile:log.summary.infos_one",
@@ -62,6 +65,7 @@
     "projects:templates.categories.article",
     "projects:templates.categories.bibliography",
     "projects:templates.items.article.name",
-    "projects:templates.items.cv.name"
+    "projects:templates.items.cv.name",
+    "privacy:licenses.fields.version"
   ]
 }

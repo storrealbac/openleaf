@@ -31,5 +31,34 @@
   "storage": {
     "title": "What is stored in your browser",
     "body": "Your projects and their files, the list of TeX Live files each project used, the downloaded engine and package files, and your settings, such as the interface language. Clearing this site’s data in your browser deletes all of it. Export a zip to keep a copy of a project."
+  },
+  "licenses": {
+    "meta": {
+      "title": "Licenses: $t(common:appName)",
+      "description": "The licenses and notices of the code and word lists by others that $t(common:appName) ships."
+    },
+    "title": "Licenses",
+    "intro": "$t(common:appName) ships code and word lists written by others. Their licenses ask that their notices go with them: here is each one, with where its source is. The notices are shown as their authors wrote them.",
+    "groups": {
+      "spelling": "Spell check engine and dictionaries",
+      "builtIn": "Compiled into the spell check engine",
+      "editor": "Editor"
+    },
+    "fields": {
+      "version": "Version",
+      "license": "License",
+      "declared": "As the package declares it",
+      "copyright": "Copyright",
+      "source": "Source",
+      "note": "Note"
+    },
+    "showText": "Show the full text",
+    "showTextOf": "of {{name}}",
+    "missing": "Notice text to be added before release.",
+    "missingSummary": "The notice text of these is still missing and will be added before release: {{names}}.",
+    "emacs": {
+      "what": "Emacs key bindings for the editor: its commands, adapted",
+      "note": "The commands are adapted from the package’s source; the notice is the one kept with them."
+    }
   }
 }

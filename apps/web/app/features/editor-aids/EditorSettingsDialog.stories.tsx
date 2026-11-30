@@ -44,7 +44,7 @@ export const Emacs: Story = { args: { settings: { ...DEFAULT_EDITOR_SETTINGS, ke
 
 /** A large font, no wrapping, no completion while typing. */
 export const EverythingChanged: Story = {
-  args: { settings: { keyBindings: 'default', fontSize: 20, lineWrapping: false, completion: false } },
+  args: { settings: { ...DEFAULT_EDITOR_SETTINGS, fontSize: 20, lineWrapping: false, completion: false } },
   play: async (context) => {
     await shown('default', null)(context);
     const dialog = await within(context.canvasElement.ownerDocument.body).findByRole('dialog');

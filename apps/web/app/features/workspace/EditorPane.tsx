@@ -5,7 +5,7 @@ import { LatexEditor, showInPdfKey, type EditorApi, type EditorDiagnostic, type 
 import { useCodemirrorPhrases, useT } from '@lib/i18n';
 import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from '@lib/ui';
 import { ArrowRightToLine, FileQuestion, FileText, ImageIcon, Sigma, SlidersHorizontal, X } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
 type Extension = ReturnType<typeof editorBinding>;
 import { useWorkspaceStore } from '../../state/workspace';
@@ -20,6 +20,10 @@ import type { ProjectCompletion } from '../editor-aids/completion';
 import { DEFAULT_EDITOR_SETTINGS, type EditorSettings } from '../editor-aids/settings';
 import { SymbolPalette, type SymbolPaletteBlock } from '../editor-aids/SymbolPalette';
 import type { SymbolEntry } from '../editor-aids/symbols';
+import { isLatexPath } from '../spelling/language';
+import { retrySpelling } from '../spelling/ProjectEditorSettings';
+import type { ProjectSpellingSource } from '../spelling/source';
+import { SpellingNote } from '../spelling/SpellingNote';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 /** The "show in PDF" shortcut as the keyboard shows it, and for aria-keyshortcuts. */
@@ -105,6 +109,8 @@ export class EditorRegistry {
 const IMAGE = /\.(png|jpe?g|gif|svg|webp|bmp)$/i;
 
 const NONE: readonly EditorDiagnostic[] = [];
+const noSubscription = () => () => undefined;
+const noKey = () => '';
 
 /** Diagnostics with a line, grouped by file, for the editors' gutters. */
 export function diagnosticsByFile(
@@ -140,6 +146,7 @@ export function EditorPane({
   symbolsOpen = false,
   onSymbolsOpenChange,
   onOpenSettings,
+  spelling,
 }: {
   session: ProjectSession;
   registry: EditorRegistry;
@@ -173,6 +180,8 @@ export function EditorPane({
   onSymbolsOpenChange?(open: boolean): void;
   /** Opens the editor settings. */
   onOpenSettings?(): void;
+  /** The project's spell check, for every editor of a LaTeX file that can be edited; absent while this device's switch is off. */
+  spelling?: ProjectSpellingSource;
 }) {
   const t = useT('editor');
   const openFiles = useWorkspaceStore((s) => s.openFiles);
@@ -196,6 +205,9 @@ export function EditorPane({
     api.insert(symbol.insert, symbol.cursorOffset === undefined ? undefined : { cursorOffset: symbol.cursorOffset });
     api.focus();
   };
+  // Drawn again when the spell check's key changes, so each editor reads the new key (the source stays the same object).
+  useSyncExternalStore(spelling?.subscribe ?? noSubscription, spelling?.getKey ?? noKey);
+  const checked = (path: string) => spelling !== undefined && !readOnly && isLatexPath(path) && !links.has(path);
   const closeSymbols = () => {
     onSymbolsOpenChange?.(false);
     if (active !== null) registry.api(active)?.focus();
@@ -343,6 +355,7 @@ export function EditorPane({
                 keyBindings={editorSettings.keyBindings}
                 fontSize={editorSettings.fontSize}
                 lineWrapping={editorSettings.lineWrapping}
+                spelling={checked(path) ? spelling : undefined}
                 onReady={(api) => registry.setApi(path, api)}
               />
             </div>
@@ -356,6 +369,7 @@ export function EditorPane({
           </div>
         ) : null}
         <LocateNotice notice={notice?.where === 'editor' ? notice : null} />
+        <SpellingNote spelling={session.spelling} active={active !== null && activeEntry?.kind === 'text' && checked(active)} onRetry={() => retrySpelling(session)} />
       </div>
       {symbolsOpen ? <SymbolPalette onInsert={insertSymbol} onClose={closeSymbols} blocked={symbolsBlocked} /> : null}
     </section>

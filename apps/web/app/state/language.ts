@@ -19,7 +19,7 @@ export function pathInLanguage(pathname: string, language: Language): string {
 export function isPublicPath(pathname: string): boolean {
   const lang = languageOfPath(pathname);
   const rest = lang === 'en' ? pathname : pathname.slice(lang.length + 1) || '/';
-  return rest === '/' || rest === '' || rest === '/privacy' || rest === '/privacy/';
+  return rest === '/' || rest === '' || rest === '/privacy' || rest === '/privacy/' || rest === '/licenses' || rest === '/licenses/';
 }
 
 /** The app's current UI language, mirrored here so the root can set <html lang>. */

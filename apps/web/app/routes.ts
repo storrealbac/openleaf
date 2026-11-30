@@ -8,9 +8,11 @@ export default [
   layout('routes/public-layout.tsx', [
     index('routes/landing.tsx', { id: 'landing-en' }),
     route('privacy', 'routes/privacy.tsx', { id: 'privacy-en' }),
+    route('licenses', 'routes/licenses.tsx', { id: 'licenses-en' }),
     ...prefixed.flatMap((lang) => [
       route(lang, 'routes/landing.tsx', { id: `landing-${lang}` }),
       route(`${lang}/privacy`, 'routes/privacy.tsx', { id: `privacy-${lang}` }),
+      route(`${lang}/licenses`, 'routes/licenses.tsx', { id: `licenses-${lang}` }),
     ]),
   ]),
   // The editor: rendered in the browser only.

@@ -10,6 +10,7 @@ import {
   MemoryProjectDocumentPort,
   MemoryProjectStore,
   MemoryRemoteStore,
+  FakeReferenceSource,
 } from '../testing/index';
 import { blankMainTex, createApp } from './create-app';
 import { encodeProjectFile } from './project-file';
@@ -31,6 +32,7 @@ function setup() {
     newId: () => `id${++n}`,
     transport: new MemoryRelayHub({ relays: 0 }).transport(),
     sharing: new FakeSharing(),
+    references: new FakeReferenceSource(),
     now: () => (clock += 10),
   };
   return { ports, compiler, remote, app: createApp(ports) };

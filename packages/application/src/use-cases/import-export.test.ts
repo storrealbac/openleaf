@@ -12,6 +12,7 @@ import {
   FakeSharing,
   MemoryRelayHub,
   MemoryRemoteStore,
+  FakeReferenceSource,
 } from '../testing/index';
 import { createApp } from './create-app';
 
@@ -36,6 +37,7 @@ function setup() {
     newId: () => `id${++n}`,
     transport: new MemoryRelayHub({ relays: 0 }).transport(),
     sharing: new FakeSharing(),
+    references: new FakeReferenceSource(),
     now: () => 1_000 + n,
   };
   return { ports, store, archive, app: createApp(ports) };

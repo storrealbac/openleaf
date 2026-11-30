@@ -11,10 +11,13 @@ export { PROJECT_DOCUMENT_VERSION_CASES } from './contracts/project-document-ver
 export { PROJECT_DOCUMENT_LIVE_CASES } from './contracts/project-document-live';
 export { PROJECT_DOCUMENT_HISTORY_CASES } from './contracts/project-document-history';
 export { PROJECT_DOCUMENT_REVIEW_CASES, type EditText } from './contracts/project-document-review';
+export { PROJECT_DOCUMENT_LINK_CASES, sampleLink } from './contracts/project-document-links';
 export { ARCHIVE_GZIP_CASES, archiveContract, type ArchiveContractOptions } from './contracts/archive';
 export { cryptoContract, CRYPTO_COLLAB_CASES } from './contracts/crypto';
 export { authContract, type AuthHarness } from './contracts/auth';
 export { remoteProjectStoreContract, REMOTE_STORE_CAN_EDIT_CASES, type RemoteStoreHarness } from './contracts/remote-store';
 export { collabTransportContract, COLLAB_TRANSPORT_CASES, type CollabTransportHarness } from './contracts/collab-transport';
 export { sharingContract, SHARING_CASES, type SharingHarness } from './contracts/sharing';
+export { referenceSourceContract, REFERENCE_SOURCE_CASES, type ReferenceSourceHarness } from './contracts/reference-source';
+export { fakeReferenceHarness } from './fake-reference-harness';
 export type { ContractOptions } from './contracts/helpers';

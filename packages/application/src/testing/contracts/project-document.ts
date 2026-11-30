@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProjectDocument, ProjectDocumentPort, ProjectSettings } from '../../ports/project-document';
 import { registrar, type ContractOptions } from './helpers';
 import { PROJECT_DOCUMENT_HISTORY_CASES, historyCases } from './project-document-history';
+import { PROJECT_DOCUMENT_LINK_CASES, linkCases } from './project-document-links';
 import { PROJECT_DOCUMENT_LIVE_CASES, liveCases } from './project-document-live';
 import { PROJECT_DOCUMENT_REVIEW_CASES, reviewCases, type EditText } from './project-document-review';
 import { PROJECT_DOCUMENT_VERSION_CASES, versionAndMergeCases } from './project-document-versions';
@@ -50,7 +51,8 @@ export interface ProjectDocumentContractOptions extends ContractOptions {
  * are named in PROJECT_DOCUMENT_VERSION_CASES, the M3b cases (updates and
  * presence) in PROJECT_DOCUMENT_LIVE_CASES, the M4a cases (history) in
  * PROJECT_DOCUMENT_HISTORY_CASES, the M4b cases (comments and track changes) in
- * PROJECT_DOCUMENT_REVIEW_CASES; `options.expectedFailures` marks
+ * PROJECT_DOCUMENT_REVIEW_CASES, the M4c cases (file links) in
+ * PROJECT_DOCUMENT_LINK_CASES; `options.expectedFailures` marks
  * those an adapter cannot pass yet. The presence timeout cases install Vitest
  * fake timers (Date included) for their own duration.
  */
@@ -299,6 +301,7 @@ export function projectDocumentContract(
       ...PROJECT_DOCUMENT_LIVE_CASES,
       ...PROJECT_DOCUMENT_HISTORY_CASES,
       ...PROJECT_DOCUMENT_REVIEW_CASES,
+      ...PROJECT_DOCUMENT_LINK_CASES,
     ]);
     describe('versions and merge', () => {
       versionAndMergeCases(test, factory);
@@ -311,6 +314,9 @@ export function projectDocumentContract(
     });
     describe('review', () => {
       reviewCases(test, factory, options?.editText);
+    });
+    describe('file links', () => {
+      linkCases(test, factory);
     });
   });
 }

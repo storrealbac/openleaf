@@ -3,7 +3,7 @@
 // one MemoryRelayHub.
 import { beforeEdit, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ReadOnlyProjectError, type App, type CollabState, type Ports, type ProjectSession } from '../index';
+import { ReadOnlyProjectError, ReferenceAuthError, type App, type CollabState, type Ports, type ProjectSession } from '../index';
 import type { Account } from '../ports/auth';
 import { RemoteAuthError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../ports/remote-store';
 import {
@@ -16,6 +16,11 @@ import {
   MemoryProjectStore,
   MemoryRelayHub,
   MemoryRemoteStore,
+  FAKE_REFERENCE_COLLECTIONS,
+  FAKE_REFERENCE_KEYS,
+  FAKE_REFERENCE_LIBRARIES,
+  FakeReferenceService,
+  FakeReferenceSource,
   type MemoryCollabTransport,
   type MemoryProjectDocument,
   type MemoryRelayHubOptions,
@@ -139,6 +144,8 @@ interface Browser {
   crypto: FakeCrypto;
   remote: AccountRemote;
   sharing: FakeSharing;
+  /** This browser's reference manager port, on the world's one service. */
+  refs: FakeReferenceSource;
   transport: MemoryCollabTransport;
   store: MemoryProjectStore;
   compiler: FakeCompiler;
@@ -151,12 +158,14 @@ interface Browser {
 interface World {
   hub: MemoryRelayHub;
   drive: MemoryRemoteStore;
+  /** The one reference manager every browser reaches, each with its own key or none. */
+  references: FakeReferenceService;
   remoteId: string;
   browsers: Browser[];
 }
 
 function makeWorld(options: MemoryRelayHubOptions = {}): World {
-  return { hub: new MemoryRelayHub(options), drive: new MemoryRemoteStore(), remoteId: '', browsers: [] };
+  return { hub: new MemoryRelayHub(options), drive: new MemoryRemoteStore(), references: new FakeReferenceService(), remoteId: '', browsers: [] };
 }
 
 function makeBrowser(w: World, name: string): Browser {
@@ -168,6 +177,7 @@ function makeBrowser(w: World, name: string): Browser {
   const store = new MemoryProjectStore();
   const compiler = new FakeCompiler({ delayMs: 10 });
   const sharing = new FakeSharing({ account });
+  const refs = new FakeReferenceSource({ service: w.references });
   let n = 0;
   const ports: Ports = {
     compiler,
@@ -179,10 +189,11 @@ function makeBrowser(w: World, name: string): Browser {
     remote,
     transport,
     sharing,
+    references: refs,
     newId: () => `${name}-${++n}`,
     now: () => Date.now(),
   };
-  const b = { name, muted: false, account, auth, crypto, remote, sharing, transport, store, compiler, ports, app: createApp(ports), states: [] } as unknown as Browser;
+  const b = { name, muted: false, account, auth, crypto, remote, sharing, refs, transport, store, compiler, ports, app: createApp(ports), states: [] } as unknown as Browser;
   const join = transport.join.bind(transport);
   transport.join = (roomId, handlers) => {
     const room = join(roomId, handlers);
@@ -1266,6 +1277,65 @@ describe('compile choices in a room (M4d)', () => {
     const fromA = (await opened(roomKeys(await accessOf(a)), w.hub.sent(a.transport))).map((m) => m.type);
     expect(fromA).not.toContain('update');
     expect((await a.store.load(a.session.id))?.compile).toEqual({ stopOnFirstError: true, draft: true });
+    await closeAll(w);
+  });
+});
+
+describe('references in a room (M4c)', () => {
+  const thesis = { libraryId: FAKE_REFERENCE_LIBRARIES.user, collectionId: FAKE_REFERENCE_COLLECTIONS.thesis, format: 'bibtex' } as const;
+
+  it('a link and a refresh reach the others as one update each; a collaborator without a key gets ReferenceAuthError and sends nothing', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    await a.refs.connect(FAKE_REFERENCE_KEYS.good, { remember: false });
+    let heard = 0;
+    b.session.references.onChange(() => heard++);
+    w.hub.clearLog();
+    await a.session.references.link('refs.bib', thesis, { library: 'Ada', collection: 'Thesis' });
+    await tick(SEND_WINDOW_MS + 500);
+    expect(heard).toBeGreaterThan(0);
+    expect(b.session.references.links()).toEqual(a.session.references.links());
+    expect(b.session.document.readText('refs.bib')).toBe(a.session.document.readText('refs.bib'));
+    const updatesFromA = (await opened(roomKeys(await accessOf(a)), w.hub.sent(a.transport))).filter((m) => m.type === 'update');
+    expect(updatesFromA).toHaveLength(1);
+    expect(b.session.references.entries()).toHaveLength(4);
+
+    // B has no key of its own: the port's error, as it is, and nothing goes out.
+    w.references.changeLibrary();
+    w.hub.clearLog();
+    const before = w.references.requests;
+    await expect(b.session.references.refresh('refs.bib')).rejects.toBeInstanceOf(ReferenceAuthError);
+    expect(w.references.requests).toBe(before);
+    await tick(SEND_WINDOW_MS + 500);
+    expect((await opened(roomKeys(await accessOf(a)), w.hub.sent(b.transport))).map((m) => m.type)).not.toContain('update');
+
+    // A refreshes: B sees the new text, as one update, while B goes on typing in another file.
+    editor(b).createText('notes.tex', 'B types here.');
+    await tick(SEND_WINDOW_MS + 500);
+    w.hub.clearLog();
+    expect((await a.session.references.refresh('refs.bib')).status).toBe('updated');
+    await tick(SEND_WINDOW_MS + 500);
+    expect(b.session.document.readText('refs.bib')).toContain('Added on another device');
+    expect(b.session.document.readText('notes.tex')).toBe('B types here.');
+    expect((await opened(roomKeys(await accessOf(a)), w.hub.sent(a.transport))).filter((m) => m.type === 'update')).toHaveLength(1);
+    expect(b.session.references.entries()).toHaveLength(5);
+    expect(fp(a)).toBe(fp(b));
+    await closeAll(w);
+  });
+
+  it('a viewer in the room sees the link and the entries, and cannot link, refresh or unlink', async () => {
+    const w = await room(['a'], { viewers: ['v'] });
+    const [a, v] = [by(w, 'a'), by(w, 'v')];
+    await a.refs.connect(FAKE_REFERENCE_KEYS.good, { remember: false });
+    await v.refs.connect(FAKE_REFERENCE_KEYS.good, { remember: false });
+    await a.session.references.link('refs.bib', thesis, { library: 'Ada', collection: 'Thesis' });
+    await tick(SEND_WINDOW_MS + 500);
+    expect(v.session.references.links().size).toBe(1);
+    const before = w.references.requests;
+    await expect(v.session.references.refresh('refs.bib')).rejects.toBeInstanceOf(ReadOnlyProjectError);
+    await expect(v.session.references.link('x.bib', thesis, { library: 'Ada', collection: null })).rejects.toBeInstanceOf(ReadOnlyProjectError);
+    expect(() => v.session.references.unlink('refs.bib')).toThrow(ReadOnlyProjectError);
+    expect(w.references.requests).toBe(before);
     await closeAll(w);
   });
 });

@@ -19,7 +19,11 @@ import {
   projectStoreContract,
   remoteProjectStoreContract,
   sharingContract,
+  fakeReferenceHarness,
+  referenceSourceContract,
 } from './index';
+
+referenceSourceContract(() => fakeReferenceHarness());
 
 authContract(() => {
   const auth = new FakeAuth();

@@ -1,19 +1,20 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { Diagnostic, FileChange, PdfBox, ProjectAccess, TextRange, WordCount } from '@core/domain';
+import type { BibEntry, BibKeyReport, Diagnostic, FileChange, PdfBox, ProjectAccess, TextRange, WordCount } from '@core/domain';
 import type { ArchivePort } from './ports/archive';
 import type { AuthPort } from './ports/auth';
 import type { CollabTransportPort } from './ports/collab-transport';
 import type { CompilerPort } from './ports/compiler';
 import type { CryptoPort } from './ports/crypto';
-import type { CommentMessage, CommentThread, FileTrackedChange, ProjectDocument, ProjectDocumentPort, VersionContent, VersionInfo } from './ports/project-document';
+import type { CommentMessage, CommentThread, FileLink, FileTrackedChange, ProjectDocument, ProjectDocumentPort, VersionContent, VersionInfo } from './ports/project-document';
+import type { ReferenceSourcePort, ReferenceSourceRef } from './ports/reference-source';
 import type { ProjectMeta, ProjectStorePort } from './ports/project-store';
 import type { RemoteProjectMeta, RemoteProjectStorePort } from './ports/remote-store';
 import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
 
 export * from './ports/index';
 // The domain's types that the session's interfaces use, for the UI.
-export type { PdfBox, WordCount } from '@core/domain';
+export type { BibEntry, BibKeyReport, PdfBox, WordCount } from '@core/domain';
 export { createApp } from './use-cases/create-app';
 export { readUnencodable, unencodableMessage } from './use-cases/project-session';
 // The project file (format 1). The error classes live beside the functions, to
@@ -23,9 +24,11 @@ export { NewerFormatError, NotAProjectFileError, decodeProjectFile, encodeProjec
 // ReadOnlyProjectError lives beside the history for the same reason.
 export { BEFORE_RESTORE_LABEL, ReadOnlyProjectError } from './use-cases/history';
 // NotOwnMessageError lives beside the review for the same reason.
-export { NotOwnMessageError, SIGNED_OUT_AUTHOR } from './use-cases/review';
+export { NotOwnMessageError, ReviewItemGoneError, SIGNED_OUT_AUTHOR } from './use-cases/review';
+// NotLinkedError lives beside the references for the same reason.
+export { NotLinkedError } from './use-cases/references';
 
-export interface Ports { compiler: CompilerPort; store: ProjectStorePort; documents: ProjectDocumentPort; archive: ArchivePort; crypto: CryptoPort; auth: AuthPort; remote: RemoteProjectStorePort; transport: CollabTransportPort; sharing: SharingPort; newId(): string; now(): number }
+export interface Ports { compiler: CompilerPort; store: ProjectStorePort; documents: ProjectDocumentPort; archive: ArchivePort; crypto: CryptoPort; auth: AuthPort; remote: RemoteProjectStorePort; transport: CollabTransportPort; sharing: SharingPort; references: ReferenceSourcePort; newId(): string; now(): number }
 export type SyncState =
   | { status: 'local-only' }
   | { status: 'synced'; at: number }
@@ -50,6 +53,8 @@ export type CollabState =
   | { status: 'access-lost' };                                     // the room moved and this account can no longer read the file
 export interface App {
   readonly auth: AuthPort;
+  /** The reference manager account (M4c): connecting and forgetting belong to the device, not to one project. */
+  readonly references: ReferenceSourcePort;
   listRemoteProjects(): Promise<RemoteListing[]>;
   openRemoteProject(remoteId: string): Promise<string>;   // downloads it, stores it linked, returns the local id
   listProjects(): Promise<ProjectMeta[]>;
@@ -90,6 +95,9 @@ export interface ProjectReview {
   changes(path?: string): readonly FileTrackedChange[];
   isTracking(): boolean;
   onChange(listener: () => void): () => void;   // threads, suggestions or the switch changed (here, by a collaborator, by a merge from Drive), or the text changed (ranges move)
+  /** The author this session writes under: the account's name, else its email, else SIGNED_OUT_AUTHOR; cut as the document stores it. */
+  author(): string;
+  // Every member below that takes an id throws ReviewItemGoneError when that thread, message or suggestion is not there (a collaborator may just have removed it), changing nothing.
   // Editors only; a viewer gets ReadOnlyProjectError and nothing changes. The author is the account's name (else its email, else SIGNED_OUT_AUTHOR).
   startThread(path: string, range: TextRange, text: string): CommentThread;
   reply(threadId: string, text: string): CommentMessage;
@@ -102,6 +110,39 @@ export interface ProjectReview {
   reject(changeId: string): void;
   acceptAll(path?: string): number;      // how many; one change
   rejectAll(path?: string): number;      // how many; one change
+}
+/**
+ * Linked reference files (M4c): a `.bib` file fetched from the user's
+ * reference manager, with its link (FileLink) in the document. See
+ * use-cases/references.ts.
+ *
+ * A fetch writes once: the file's text and its link change together, in one
+ * change of the document, only once the whole export has arrived. A cancelled
+ * or failed fetch changes nothing. The errors of the port (ReferenceAuthError,
+ * ReferenceNetworkError, ReferenceNotFoundError, ReferenceBusyError, the
+ * signal's reason) are passed on unchanged. The key is this device's
+ * (App.references): it never enters the session, the document or an error.
+ */
+export interface ProjectReferences {
+  links(): ReadonlyMap<string, FileLink>;
+  /** A link changed (here, by a collaborator, by a merge from Drive), or a `.bib` file did (entries() reads anew). */
+  onChange(listener: () => void): () => void;
+  /**
+   * Editors only (else ReadOnlyProjectError, and nothing is fetched). Fetches the source and writes it to `path`, a
+   * `.bib` path: a new file, or replacing the text of the text file there after the caller confirmed (a binary file
+   * there is refused before fetching). `entries`: what the BibTeX reader finds in the text.
+   */
+  link(path: string, source: ReferenceSourceRef, names: { library: string; collection: string | null }, opts?: { signal?: AbortSignal; onProgress?(done: number, total: number | null): void }): Promise<{ entries: number; keys: BibKeyReport }>;
+  /**
+   * Editors only, with this device's own key (none: the port's ReferenceAuthError). 'unchanged' when the service says
+   * nothing changed since the link's version, or the text it sends is the file's text: then nothing is touched. A file
+   * not linked, or unlinked, removed or linked elsewhere during the fetch: NotLinkedError, nothing written.
+   */
+  refresh(path: string, opts?: { signal?: AbortSignal; onProgress?(done: number, total: number | null): void }): Promise<{ status: 'unchanged' } | { status: 'updated'; entries: number; keys: BibKeyReport }>;
+  /** Editors only. The file stays, as an ordinary file; a file with no link is left alone. */
+  unlink(path: string): void;
+  /** Every entry of every `.bib` file of the project (linked or not), by path then line: read once and kept until one of those files changes. */
+  entries(): readonly (BibEntry & { path: string })[];
 }
 /**
  * Source to PDF and back (M4d), from the SyncTeX data of the compile whose PDF
@@ -123,6 +164,7 @@ export interface ProjectSession {
   readonly history: ProjectHistory;
   readonly review: ProjectReview;
   readonly locate: ProjectLocate;
+  readonly references: ProjectReferences;
   /** The project's words, from its main file through \input and \include, with texcount's rules (@core/domain countWords). */
   wordCount(): WordCount;
   getCompileChoices(): CompileChoices;

@@ -28,6 +28,10 @@ describe('@core/domain public API', () => {
       'pdfToSource',
       'pdfPageHeights',
       'countWords',
+      'parseBibEntries',
+      'checkBibKeys',
+      'isGeneratedLookingKey',
+      'plainBibText',
     ] as const;
     for (const name of names) expect(typeof domain[name], name).toBe('function');
   });

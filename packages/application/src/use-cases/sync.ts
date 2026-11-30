@@ -25,9 +25,10 @@ const encoder = new TextEncoder();
 /**
  * A fingerprint of what a project file carries: settings, every file with its
  * text or hash, the versions with their labels, and (M4b) the review data when
- * there is any. Equal fingerprints mean equal content, whatever the encoded
- * states look like. A project with no thread, no suggestion and tracking off
- * has the fingerprint it had before M4b, so links stored before stay valid.
+ * there is any, and (M4c) the file links when there are any. Equal
+ * fingerprints mean equal content, whatever the encoded states look like. A
+ * project with no thread, no suggestion, tracking off and no file link has the
+ * fingerprint it had before M4b, so links stored before stay valid.
  */
 export function contentFingerprint(doc: ProjectDocument): string {
   const { name, mainFile, engine } = doc.getSettings();
@@ -40,6 +41,12 @@ export function contentFingerprint(doc: ProjectDocument): string {
   const tracking = doc.review.isTracking();
   const content: unknown[] = [[name, mainFile, engine], files, versions];
   if (threads.length > 0 || changes.length > 0 || tracking) content.push([tracking, threads, changes]);
+  const links = [...doc.fileLinks()].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0));
+  if (links.length > 0) {
+    // Kept apart from the review part, so a link alone never collides with review data.
+    if (content.length === 3) content.push(null);
+    content.push(links);
+  }
   return fingerprint(encoder.encode(JSON.stringify(content)));
 }
 

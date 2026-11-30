@@ -1,0 +1,207 @@
+/*
+ * Linked reference files (M4c): ProjectSession.references, on top of the
+ * document's file links and the device's ReferenceSourcePort.
+ *
+ * Reading (links, entries) is open to everyone. link, refresh and unlink are
+ * for editors: a viewer gets ReadOnlyProjectError before anything is fetched.
+ *
+ * A fetch writes once. link and refresh first wait for the whole export, then
+ * put the text into the file and set or update its link with one
+ * setFileLink(path, link, text): one change of the document, so one update
+ * for collaborators, one save, one upload. Before writing they check again
+ * that the session is open, the caller did not cancel, the role is still
+ * editor, and (refresh) the file still has the link it had (found by file id,
+ * so a rename during the fetch is followed); else nothing is written. A
+ * cancelled or failed fetch changes nothing, and the port's errors are passed
+ * on as they are. A refresh the service answers "nothing changed", or whose
+ * text is the file's text, touches nothing, not even refreshedAt.
+ *
+ * The key. The session never sees it: it calls the device's port, which holds
+ * this person's key (or none: ReferenceAuthError from the port). So a
+ * collaborator refreshes with their own key and their own access.
+ *
+ * entries() parses every `.bib` file once and keeps each file's entries until
+ * the document's onChange names that file; typing in another file reads
+ * nothing again and returns the same array. onChange fires for a link that
+ * changed and for a `.bib` file that changed, here, from a collaborator or a
+ * merge. close() aborts a fetch in flight and drops every listener.
+ */
+import { checkBibKeys, normalizePath, parseBibEntries, type BibEntry, type BibKeyReport } from '@core/domain';
+import type { ProjectReferences, ProjectRole } from '../index';
+import type { FileLink, ProjectDocument } from '../ports/project-document';
+import type { ReferenceSourcePort, ReferenceSourceRef } from '../ports/reference-source';
+import { ReadOnlyProjectError } from './history';
+
+/** refresh() of a file that has no link, or lost it (unlinked, removed, linked elsewhere) while the export was on its way. */
+export class NotLinkedError extends Error {}
+
+/** What the references need from the session that owns them. */
+export interface ReferencesHost {
+  readonly document: ProjectDocument;
+  readonly source: ReferenceSourcePort;
+  role(): ProjectRole;
+  /** The author this session writes under (ProjectReview.author). */
+  author(): string;
+  now(): number;
+  /** Throws when the session is closed. */
+  assertOpen(): void;
+}
+
+type Progress = (done: number, total: number | null) => void;
+type Entry = BibEntry & { path: string };
+
+const isBib = (path: string): boolean => /\.bib$/i.test(path);
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const linksKey = (links: ReadonlyMap<string, FileLink>): string => JSON.stringify([...links].sort(([a], [b]) => byCodeUnit(a, b)));
+
+function report(text: string): { entries: number; keys: BibKeyReport } {
+  const entries = parseBibEntries(text);
+  return { entries: entries.length, keys: checkBibKeys(entries) };
+}
+
+export class SessionReferences implements ProjectReferences {
+  private readonly listeners = new Set<() => void>();
+  /** Each `.bib` file's entries, by path, until it changes. */
+  private readonly parsed = new Map<string, readonly Entry[]>();
+  private all: readonly Entry[] | null = null;
+  private lastLinks: string;
+  private closed = false;
+  /** Aborted by close(): every fetch in flight stops. */
+  private readonly lifetime = new AbortController();
+  private readonly unsubscribe: () => void;
+
+  constructor(private readonly host: ReferencesHost) {
+    this.lastLinks = linksKey(host.document.fileLinks());
+    this.unsubscribe = host.document.onChange((e) => {
+      let bib = false;
+      for (const path of e.paths) {
+        if (isBib(path) || this.parsed.has(path)) {
+          this.parsed.delete(path);
+          bib = true;
+        }
+      }
+      if (bib) this.all = null;
+      const links = linksKey(host.document.fileLinks());
+      const linksChanged = links !== this.lastLinks;
+      this.lastLinks = links;
+      if (bib || linksChanged) this.notify();
+    });
+  }
+
+  links(): ReadonlyMap<string, FileLink> {
+    return this.host.document.fileLinks();
+  }
+
+  onChange(listener: () => void): () => void {
+    if (!this.closed) this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  entries(): readonly Entry[] {
+    if (this.all) return this.all;
+    if (this.closed) return [];
+    const doc = this.host.document;
+    const out: Entry[] = [];
+    const paths = [...doc.listFiles()].filter(([path, e]) => e.kind === 'text' && isBib(path)).map(([path]) => path).sort(byCodeUnit);
+    for (const path of paths) {
+      let list = this.parsed.get(path);
+      if (!list) {
+        list = Object.freeze(parseBibEntries(doc.readText(path)).map((e) => ({ ...e, path })));
+        this.parsed.set(path, list);
+      }
+      out.push(...list);
+    }
+    this.all = Object.freeze(out);
+    return this.all;
+  }
+
+  async link(path: string, source: ReferenceSourceRef, names: { library: string; collection: string | null }, opts: { signal?: AbortSignal; onProgress?: Progress } = {}): Promise<{ entries: number; keys: BibKeyReport }> {
+    this.editorsOnly();
+    const target = normalizePath(path);
+    if (!isBib(target)) throw new Error(`a linked file must be a .bib file: ${target}`);
+    this.notBinary(target);
+    const result = await this.host.source.export(source, this.fetchOptions(opts));
+    this.stillWanted(opts.signal);
+    if (!result) throw new Error('the reference manager sent no export');
+    this.notBinary(target);
+    const link: FileLink = {
+      provider: 'zotero',
+      libraryId: source.libraryId,
+      libraryName: names.library,
+      collectionId: source.collectionId,
+      collectionName: source.collectionId === null ? null : (names.collection ?? ''),
+      format: source.format,
+      version: result.version,
+      refreshedAt: this.host.now(),
+      refreshedBy: this.host.author(),
+    };
+    this.host.document.setFileLink(target, link, result.text);
+    return report(result.text);
+  }
+
+  async refresh(path: string, opts: { signal?: AbortSignal; onProgress?: Progress } = {}): Promise<{ status: 'unchanged' } | { status: 'updated'; entries: number; keys: BibKeyReport }> {
+    this.editorsOnly();
+    const doc = this.host.document;
+    const link = doc.fileLinks().get(path);
+    const fileId = doc.fileIds().get(path);
+    if (!link || fileId === undefined) throw new NotLinkedError(`${path} is not linked to a reference manager`);
+    const source: ReferenceSourceRef = { libraryId: link.libraryId, collectionId: link.collectionId, format: link.format };
+    const result = await this.host.source.export(source, { ...this.fetchOptions(opts), ifNewerThan: link.version });
+    this.stillWanted(opts.signal);
+    if (!result) return { status: 'unchanged' };
+    // The file, wherever it is now, with the link it had.
+    const now = [...doc.fileIds()].find(([, id]) => id === fileId)?.[0];
+    const current = now === undefined ? undefined : doc.fileLinks().get(now);
+    if (now === undefined || !current || current.libraryId !== link.libraryId || current.collectionId !== link.collectionId || current.format !== link.format) {
+      throw new NotLinkedError(`${path} was unlinked, removed or linked elsewhere while it was refreshed`);
+    }
+    if (doc.readText(now) === result.text) return { status: 'unchanged' };
+    doc.setFileLink(now, { ...current, version: result.version, refreshedAt: this.host.now(), refreshedBy: this.host.author() }, result.text);
+    return { status: 'updated', ...report(result.text) };
+  }
+
+  unlink(path: string): void {
+    this.editorsOnly();
+    if (this.host.document.fileLinks().has(path)) this.host.document.setFileLink(path, null);
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.listeners.clear();
+    this.unsubscribe();
+    this.lifetime.abort(new Error('project session is closed'));
+  }
+
+  private fetchOptions(opts: { signal?: AbortSignal; onProgress?: Progress }): { signal: AbortSignal; onProgress: Progress } {
+    const signal = opts.signal ? AbortSignal.any([opts.signal, this.lifetime.signal]) : this.lifetime.signal;
+    return {
+      signal,
+      onProgress: (done, total) => {
+        if (!this.closed && !signal.aborted) opts.onProgress?.(done, total);
+      },
+    };
+  }
+
+  /** After a fetch: the caller did not cancel, the session is open, and this person may still edit. */
+  private stillWanted(signal: AbortSignal | undefined): void {
+    if (signal?.aborted) throw signal.reason;
+    this.editorsOnly();
+  }
+
+  private notBinary(path: string): void {
+    if (this.host.document.listFiles().get(path)?.kind === 'binary') throw new Error(`${path} is a binary file: it cannot hold a linked .bib file`);
+  }
+
+  private editorsOnly(): void {
+    this.host.assertOpen();
+    if (this.host.role() === 'viewer') throw new ReadOnlyProjectError('a viewer cannot link, refresh or unlink a reference file');
+  }
+
+  private notify(): void {
+    if (this.closed) return;
+    for (const listener of [...this.listeners]) listener();
+  }
+}

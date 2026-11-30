@@ -2,7 +2,10 @@ import type { TextEncoding } from '@core/domain';
 import {
   DifferentProjectError,
   cutAuthor,
+  readFileLink,
+  sameFileLink,
   type DocEntry,
+  type FileLink,
   type DocumentPresence,
   type PresencePeer,
   type PresenceUser,
@@ -70,7 +73,10 @@ function beats(a: { v: unknown; stamp: Stamp }, b: { v: unknown; stamp: Stamp })
   return newer(a.stamp, b.stamp);
 }
 
-/** State format 2 (format 1, from M1, had only settings and files). `review` (M4b) is absent in states encoded before. */
+/** A file's link (M4c), by file id; `v` null: unlinked. The greater stamp wins, whole. */
+interface LinkSlot { v: FileLink | null; stamp: Stamp }
+
+/** State format 2 (format 1, from M1, had only settings and files). `review` (M4b) and `links` (M4c) are absent in states encoded before. */
 interface EncodedV2 {
   v: 2;
   project: string;
@@ -81,6 +87,7 @@ interface EncodedV2 {
   tombstones: [string, Stamp][];
   versions: StoredVersion[];
   review?: [string, ReviewSlot][];
+  links?: [string, LinkSlot][];
 }
 
 /**
@@ -97,6 +104,7 @@ interface EncodedUpdate {
   settings: [SettingsKey, string, Stamp][];
   versions: StoredVersion[];
   review?: [string, ReviewSlot][];
+  links?: [string, LinkSlot][];
 }
 
 /** A state vector: the stamp of every slot this copy holds. `review`: key, stamp, 1 for a removal. */
@@ -106,10 +114,11 @@ interface EncodedVector {
   settings: [SettingsKey, Stamp][];
   versions: [string, Stamp][];
   review?: [string, Stamp, 0 | 1][];
+  links?: [string, Stamp][];
 }
 
 /** Keys of the slots one local change touched. */
-interface Dirty { paths: Set<string>; settings: Set<SettingsKey>; versions: Set<string>; review: Set<string> }
+interface Dirty { paths: Set<string>; settings: Set<SettingsKey>; versions: Set<string>; review: Set<string>; links: Set<string> }
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -167,6 +176,7 @@ function parseUpdate(bytes: Uint8Array): EncodedUpdate {
   }
   if (!u.tombstones.every(([, s]) => isStamp(s))) throw new Error('not a MemoryProjectDocument update');
   if ('review' in u && u.review !== undefined && !isReviewSlots(u.review)) throw new Error('not a MemoryProjectDocument update');
+  if ('links' in u && u.links !== undefined && !isLinkSlots(u.links)) throw new Error('not a MemoryProjectDocument update');
   return u as EncodedUpdate;
 }
 
@@ -183,6 +193,7 @@ function parseVector(bytes: Uint8Array): EncodedVector {
   if ('review' in v && v.review !== undefined && !(Array.isArray(v.review) && v.review.every((x) => Array.isArray(x) && typeof x[0] === 'string' && isStamp(x[1])))) {
     throw new Error('not a MemoryProjectDocument state vector');
   }
+  if ('links' in v && v.links !== undefined && !(isPairs(v.links) && v.links.every(([, s]) => isStamp(s)))) throw new Error('not a MemoryProjectDocument state vector');
   return v as EncodedVector;
 }
 
@@ -198,6 +209,15 @@ function readReviewSlots(list: readonly [string, ReviewSlot][] | undefined): [st
     out.push([key, { v, stamp: slot.stamp }]);
   }
   return out;
+}
+
+const isLinkSlots = (v: unknown): v is [string, LinkSlot][] =>
+  isPairs(v) && v.every(([, slot]) => typeof slot === 'object' && slot !== null && 'stamp' in slot && isStamp(slot.stamp) && 'v' in slot);
+
+/** Link slots as read from a state or an update: a value that is no link reads as unlinked. */
+function readLinkSlots(list: unknown): [string, LinkSlot][] {
+  if (!isLinkSlots(list)) return [];
+  return list.map(([id, slot]) => [id, { v: slot.v === null ? null : readFileLink(slot.v), stamp: slot.stamp }]);
 }
 
 // --- presence ---
@@ -400,6 +420,7 @@ class MemoryProjectDocument implements ProjectDocument {
     private readonly versions: Map<string, StoredVersion>,
     now: () => number,
     private readonly reviewSlots: Map<string, ReviewSlot> = new Map(),
+    private readonly links: Map<string, LinkSlot> = new Map(),
   ) {
     this.presence = new MemoryPresence(now);
     this.review = new MemoryReview({
@@ -444,6 +465,34 @@ class MemoryProjectDocument implements ProjectDocument {
     const f = this.files.get(path)?.file;
     if (!f || f.kind !== 'text') throw new Error(`no text file at ${path}`);
     return f.text;
+  }
+
+  fileLinks(): ReadonlyMap<string, FileLink> {
+    const out = new Map<string, FileLink>();
+    for (const [path, slot] of this.files) {
+      const link = slot.file.kind === 'text' ? this.links.get(slotId(path, slot))?.v : null;
+      if (link) out.set(path, { ...link });
+    }
+    return out;
+  }
+
+  setFileLink(path: string, link: FileLink | null, text?: string): void {
+    const checked = link === null ? null : readFileLink(link);
+    if (link !== null && checked === null) throw new Error('not a file link');
+    const slot = this.files.get(path);
+    if (slot?.file.kind === 'binary') throw new Error(`${path} is a binary file`);
+    if (!slot && text === undefined) throw new Error(`no text file at ${path}`);
+    const current = slot ? (this.links.get(slotId(path, slot))?.v ?? null) : null;
+    const textChanged = text !== undefined && (!slot || slot.file.kind !== 'text' || slot.file.text !== text || (slot.file.encoding ?? 'utf-8') !== 'utf-8');
+    const linkChanged = !sameFileLink(current, checked);
+    if (!textChanged && !linkChanged) return;
+    if (textChanged) {
+      this.write(path, slot ? this.textAfter(path, text, 'utf-8', 'smallest') : { kind: 'text', text, encoding: 'utf-8' }, slot ? slotId(path, slot) : undefined);
+    }
+    const now = this.files.get(path);
+    if (linkChanged && now) this.putLink(slotId(path, now), checked);
+    this.emit([path], false);
+    this.flushLocal();
   }
 
   /** Replacing the text of a text file deletes all of it and inserts the new text, as the Yjs adapter does: anchors collapse. */
@@ -539,6 +588,7 @@ class MemoryProjectDocument implements ProjectDocument {
       tombstones: [...this.tombstones],
       versions: [...this.versions.values()],
       review: [...this.reviewSlots],
+      links: [...this.links],
     };
     return encoder.encode(JSON.stringify(state));
   }
@@ -662,6 +712,7 @@ class MemoryProjectDocument implements ProjectDocument {
       settings: SETTINGS_KEYS.map((key) => [key, other.settings[key], other.settingsStamps[key]]),
       versions: other.versions,
       review: other.review ?? [],
+      links: other.links ?? [],
     });
   }
 
@@ -685,6 +736,7 @@ class MemoryProjectDocument implements ProjectDocument {
       settings: SETTINGS_KEYS.map((key): [SettingsKey, Stamp] => [key, this.settingsStamps[key]]),
       versions: [...this.versions.values()].map((v): [string, Stamp] => [v.id, v.labelStamp]),
       review: [...this.reviewSlots].map(([key, slot]): [string, Stamp, 0 | 1] => [key, slot.stamp, slot.v === null ? 1 : 0]),
+      links: [...this.links].map(([id, slot]): [string, Stamp] => [id, slot.stamp]),
     };
     return encoder.encode(JSON.stringify(vector));
   }
@@ -695,7 +747,9 @@ class MemoryProjectDocument implements ProjectDocument {
     const settings = new Map(theirs.settings);
     const versions = new Map(theirs.versions);
     const missing = (mine: Stamp, known: Stamp | undefined): boolean => known === undefined || newer(mine, known);
-    const dirty: Dirty = { paths: new Set(), settings: new Set(), versions: new Set(), review: new Set() };
+    const dirty: Dirty = { paths: new Set(), settings: new Set(), versions: new Set(), review: new Set(), links: new Set() };
+    const linkStamps = new Map(theirs.links ?? []);
+    for (const [id, slot] of this.links) if (missing(slot.stamp, linkStamps.get(id))) dirty.links.add(id);
     const review = new Map((theirs.review ?? []).map(([key, stamp, gone]) => [key, { v: gone === 1 ? null : true, stamp }]));
     for (const [key, slot] of this.reviewSlots) {
       const known = review.get(key);
@@ -725,6 +779,10 @@ class MemoryProjectDocument implements ProjectDocument {
     for (const [key, stamp, gone] of theirs.review ?? []) {
       const mine = this.reviewSlots.get(key);
       if (!mine || beats({ v: gone === 1 ? null : true, stamp }, mine)) return true;
+    }
+    for (const [id, stamp] of theirs.links ?? []) {
+      const mine = this.links.get(id)?.stamp;
+      if (!mine || newer(stamp, mine)) return true;
     }
     return false;
   }
@@ -804,6 +862,16 @@ class MemoryProjectDocument implements ProjectDocument {
       }
     }
 
+    // Links: per file id, the greater stamp; the path of a live file whose link changed is reported.
+    for (const [id, theirs] of readLinkSlots(other.links)) {
+      const mine = this.links.get(id);
+      if (mine && !newer(theirs.stamp, mine.stamp)) continue;
+      this.links.set(id, theirs);
+      if (sameFileLink(mine?.v ?? null, theirs.v)) continue;
+      const path = pathOf(id);
+      if (path !== null && !touched.includes(path)) touched.push(path);
+    }
+
     if (touched.length > 0 || settingsChanged) this.emit(touched, settingsChanged);
     if (reviewChanged && !this.destroyed) this.review.absorbed(reviewPaths);
   }
@@ -818,7 +886,12 @@ class MemoryProjectDocument implements ProjectDocument {
       settings: [],
       versions: [],
       review: [],
+      links: [],
     };
+    for (const id of dirty.links) {
+      const slot = this.links.get(id);
+      if (slot) update.links?.push([id, slot]);
+    }
     for (const key of dirty.review) {
       const slot = this.reviewSlots.get(key);
       if (slot) update.review?.push([key, slot]);
@@ -838,7 +911,7 @@ class MemoryProjectDocument implements ProjectDocument {
   }
 
   private touch(): Dirty {
-    this.dirty ??= { paths: new Set(), settings: new Set(), versions: new Set(), review: new Set() };
+    this.dirty ??= { paths: new Set(), settings: new Set(), versions: new Set(), review: new Set(), links: new Set() };
     return this.dirty;
   }
 
@@ -848,7 +921,7 @@ class MemoryProjectDocument implements ProjectDocument {
     const dirty = this.dirty;
     this.dirty = null;
     if (!dirty || this.destroyed || this.localListeners.size === 0) return;
-    if (dirty.paths.size === 0 && dirty.settings.size === 0 && dirty.versions.size === 0 && dirty.review.size === 0) return;
+    if (dirty.paths.size === 0 && dirty.settings.size === 0 && dirty.versions.size === 0 && dirty.review.size === 0 && dirty.links.size === 0) return;
     const update = this.encodeUpdate(dirty);
     for (const listener of [...this.localListeners]) listener(update);
   }
@@ -883,6 +956,11 @@ class MemoryProjectDocument implements ProjectDocument {
   private putReview(key: string, value: ReviewValue | null): void {
     this.reviewSlots.set(key, { v: value, stamp: this.next() });
     this.touch().review.add(key);
+  }
+
+  private putLink(fileId: string, link: FileLink | null): void {
+    this.links.set(fileId, { v: link, stamp: this.next() });
+    this.touch().links.add(fileId);
   }
 
   /** Whether a review record names this file (then its anchored text must be kept). */
@@ -933,6 +1011,8 @@ class MemoryProjectDocument implements ProjectDocument {
     const gone = [...this.erased].filter((id) => !live.has(id));
     this.erased.clear();
     if (gone.length === 0) return;
+    // A link goes with its file (M4c), so the file brought back from a version has none.
+    for (const id of gone) if (this.links.get(id)?.v) this.putLink(id, null);
     for (const [key, slot] of [...this.reviewSlots]) {
       const v = slot.v;
       if (v && (v.t === 'thread' || v.t === 'insert' || v.t === 'delete') && gone.includes(v.file)) this.putReview(key, null);
@@ -1040,6 +1120,7 @@ export class MemoryProjectDocumentPort implements ProjectDocumentPort {
       new Map(s.versions.map((v) => [v.id, copyVersion(v)])),
       this.now,
       new Map(readReviewSlots(s.review)),
+      new Map(readLinkSlots(s.links)),
     );
   }
 }

@@ -1,9 +1,9 @@
 // ProjectSession.review (M4b) on one device, and on two devices that meet only
 // through Drive. The room cases are in collab-session.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { beforeEdit } from '@core/domain';
+import { MAX_NAME_LENGTH, beforeEdit } from '@core/domain';
 import type { Ports, ProjectSession } from '../index';
-import { NotOwnMessageError, ReadOnlyProjectError } from '../index';
+import { NotOwnMessageError, ReadOnlyProjectError, ReviewItemGoneError } from '../index';
 import type { Account } from '../ports/auth';
 import {
   FakeArchive,
@@ -15,6 +15,7 @@ import {
   MemoryProjectStore,
   MemoryRelayHub,
   MemoryRemoteStore,
+  FakeReferenceSource,
   type MemoryProjectDocument,
 } from '../testing/index';
 import { createApp } from './create-app';
@@ -51,6 +52,7 @@ function device(remote: MemoryRemoteStore, account: Account | null = { email: 'a
     remote,
     transport: new MemoryRelayHub({ relays: 0 }).transport(),
     sharing: new FakeSharing(),
+    references: new FakeReferenceSource(),
     newId: () => `p${++n}`,
     now: () => Date.now(),
   };
@@ -147,6 +149,55 @@ describe('review: reading, the author, the own-message rule (step 4)', () => {
     await closing;
     expect(() => s.review.reply(t.id, 'after close')).toThrow();
     expect(calls).toBe(4);
+  });
+});
+
+describe('review: the two additions of M4c', () => {
+  it('author() is the author the session writes under: the name, else the email, else the neutral word, cut', async () => {
+    const remote = new MemoryRemoteStore();
+    const a = await open(device(remote));
+    expect(a.review.author()).toBe('Ada Lovelace');
+    expect(a.review.startThread('main.tex', { from: Q, to: Q + 5 }, 'x').messages[0]?.author).toBe(a.review.author());
+    await a.close();
+    const b = await open(device(remote, { email: 'bob@example.test', name: null }));
+    expect(b.review.author()).toBe('bob@example.test');
+    await b.close();
+    const c = await open(device(remote, null));
+    expect(c.review.author()).toBe(SIGNED_OUT_AUTHOR);
+    await c.close();
+    const long = await open(device(remote, { email: 'l@example.test', name: 'n'.repeat(500) }));
+    expect(long.review.author()).toHaveLength(MAX_NAME_LENGTH);
+    await long.close();
+  });
+
+  it('an id that is not there (a collaborator removed it) throws ReviewItemGoneError from every member, changing nothing', async () => {
+    const s = await open(device(new MemoryRemoteStore()));
+    s.review.setTracking(true);
+    const t = s.review.startThread('main.tex', { from: Q, to: Q + 5 }, 'Mine.');
+    typed(s, 'Ada Lovelace', Q, 0, 'very ');
+    const own = t.messages[0]?.id ?? '';
+    const gone = s.review.startThread('main.tex', { from: 0, to: 3 }, 'Soon gone.');
+    // Removed as a collaborator's update would remove it: straight in the document.
+    s.document.review.deleteThread(gone.id);
+    const before = { threads: s.review.threads(), changes: s.review.changes() };
+    const sent: Uint8Array[] = [];
+    s.document.onLocalUpdate((u) => sent.push(u));
+    const attempts: (() => unknown)[] = [
+      () => s.review.reply(gone.id, 'x'),
+      () => s.review.editMessage(gone.id, own, 'x'),
+      () => s.review.editMessage(t.id, 'no-such-message', 'x'),
+      () => s.review.deleteMessage(t.id, 'no-such-message'),
+      () => s.review.deleteMessage('no-such-thread', own),
+      () => s.review.setResolved(gone.id, true),
+      () => s.review.deleteThread(gone.id),
+      () => s.review.accept('no-such-change'),
+      () => s.review.reject('no-such-change'),
+    ];
+    for (const attempt of attempts) expect(attempt).toThrow(ReviewItemGoneError);
+    expect(new ReviewItemGoneError('x')).toBeInstanceOf(Error);
+    expect({ threads: s.review.threads(), changes: s.review.changes() }).toEqual(before);
+    expect(sent).toEqual([]);
+    await s.close();
   });
 });
 

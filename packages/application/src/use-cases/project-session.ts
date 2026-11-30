@@ -21,6 +21,7 @@ import type { StoredProject } from '../ports/project-store';
 import { CollabSession } from './collab';
 import { SessionHistory } from './history';
 import { SessionReview } from './review';
+import { SessionReferences } from './references';
 import { SessionLocate } from './locate';
 import { runCompile } from './compile-loop';
 import { exportEntries, referencedBlobs, storedProject } from './import-export';
@@ -162,6 +163,7 @@ class Session implements ProjectSession {
   readonly history: SessionHistory;
   readonly review: SessionReview;
   readonly locate: SessionLocate;
+  readonly references: SessionReferences;
 
   constructor(
     private readonly ports: Ports,
@@ -240,6 +242,14 @@ class Session implements ProjectSession {
       document,
       role: () => this.getRole(),
       account: () => this.author() ?? null,
+      now: () => ports.now(),
+      assertOpen: () => this.assertOpen(),
+    });
+    this.references = new SessionReferences({
+      document,
+      source: ports.references,
+      role: () => this.getRole(),
+      author: () => this.review.author(),
       now: () => ports.now(),
       assertOpen: () => this.assertOpen(),
     });
@@ -637,6 +647,7 @@ class Session implements ProjectSession {
     this.closed = true;
     this.history.close();
     this.review.close();
+    this.references.close();
     this.locate.close();
     this.unsubscribeReview();
     // The remote never delays close: the sync stops its timers and listeners and drops a run in flight.

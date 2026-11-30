@@ -838,5 +838,20 @@
       "showSymbols": "Symbolpalette anzeigen",
       "hideSymbols": "Symbolpalette ausblenden"
     }
+  },
+  "spelling": {
+    "menuLabel": "Rechtschreibung von „{{word}}“",
+    "loading": "Vorschläge werden geladen …",
+    "none": "Keine Vorschläge",
+    "learn": "Zu meinen Wörtern hinzufügen",
+    "announceLoading": "„{{word}}“ ist vielleicht falsch geschrieben. Vorschläge werden geladen.",
+    "announce_one": "„{{word}}“ ist vielleicht falsch geschrieben. {{count}} Vorschlag.",
+    "announce_other": "„{{word}}“ ist vielleicht falsch geschrieben. {{count}} Vorschläge.",
+    "announceNone": "„{{word}}“ ist vielleicht falsch geschrieben. Keine Vorschläge.",
+    "reached": "Rechtschreibfehler „{{word}}“, {{index}} von {{total}}",
+    "noneFound": "Keine Rechtschreibfehler im bisher geprüften Text.",
+    "noneHere": "Kein Rechtschreibfehler an der Cursorposition.",
+    "replaced": "Ersetzt durch „{{word}}“.",
+    "learned": "„{{word}}“ wurde zu deinen Wörtern hinzugefügt."
   }
 }

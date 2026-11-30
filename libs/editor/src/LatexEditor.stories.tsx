@@ -10,8 +10,10 @@ import {
   type RemoteCursorSource,
   type ReviewMark,
   type ReviewMarksSource,
+  type SpellingSource,
 } from './LatexEditor';
 import { openMarkAtCursor } from './review-marks';
+import { openMenuAtCursor } from './spelling';
 
 const SAMPLE = String.raw`\documentclass{article}
 \usepackage{amsmath}
@@ -439,5 +441,151 @@ export const LargeFontWithEverything: Story = {
     const view = storyView(canvasElement);
     view.dispatch({ selection: { anchor: start('This is'), head: end('This is \\textbf{bold}') } });
     await nextFrame();
+  },
+};
+
+// ---------------------------------------------------------------------------------------
+// Spell check (M4f): misspellings marked from a SpellingSource, and the menu on one.
+
+const SPELL_SAMPLE = String.raw`\documentclass{article}
+\begin{document}
+\section{Introdution}
+This is teh first paragraph, with a mistkae in it and
+a reference to Section~\ref{sec:resultz} that is not checked.
+
+\section{Results}
+We recieve the data and \emph{analyse} it in one langauge.
+% teh comments are not checked either.
+\end{document}
+`;
+
+const SPELL_WRONG = new Set(['Introdution', 'teh', 'mistkae', 'recieve', 'langauge']);
+const SPELL_SUGGESTIONS: Record<string, readonly string[]> = {
+  Introdution: ['Introduction', 'Introductions'],
+  teh: ['the', 'ten', 'tech', 'eh', 'Te'],
+  mistkae: ['mistake', 'mistakes'],
+  recieve: ['receive', 'relieve', 'reprieve'],
+  langauge: ['language', 'languages'],
+};
+
+/** A stand-in for the session's spelling (the app wires the Hunspell worker). */
+function storySpelling(suggest: 'list' | 'none' | 'loading'): SpellingSource {
+  return {
+    key: 'en-US',
+    check: (words) => Promise.resolve(words.map((w) => !SPELL_WRONG.has(w))),
+    suggest: (word) =>
+      suggest === 'loading' ? new Promise<readonly string[]>(() => undefined) : Promise.resolve(suggest === 'none' ? [] : (SPELL_SUGGESTIONS[word] ?? [])),
+    learn: () => undefined,
+  };
+}
+const SPELLING = storySpelling('list');
+const SPELLING_NONE = storySpelling('none');
+const SPELLING_LOADING = storySpelling('loading');
+
+/** Where `needle` starts in the spell-check sample. */
+function spellStart(needle: string): number {
+  const i = SPELL_SAMPLE.indexOf(needle);
+  if (i < 0) throw new Error(`no ${needle} in the spell-check sample`);
+  return i;
+}
+
+/** Waits until every misspelling of the sample is marked (opening a file checks at once). */
+async function misspellingsDrawn(canvasElement: HTMLElement): Promise<void> {
+  for (let i = 0; i < 100 && canvasElement.querySelectorAll('.cm-spellingError').length < SPELL_WRONG.size; i++) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  await nextFrame();
+}
+
+/** Opens the menu on `word` from the keyboard (as Mod-. does) and waits for its items. */
+function menuOn(word: string, itemsExpected: boolean): Story['play'] {
+  return async ({ canvasElement }) => {
+    await misspellingsDrawn(canvasElement);
+    const view = storyView(canvasElement);
+    view.dispatch({ selection: { anchor: spellStart(word) + 1 } });
+    view.focus();
+    openMenuAtCursor(view);
+    const ready = itemsExpected ? '[role="menu"] [role="menuitem"]:not([aria-disabled="true"])' : '[role="menu"]';
+    for (let i = 0; i < 100 && !document.querySelector(ready); i++) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    await nextFrame();
+  };
+}
+
+/**
+ * The menu is not modal, so the editor's live region (which says the word and the number of
+ * suggestions) stays readable. A menu of the UI kit that is not modal and is in a portal gets
+ * Base UI's focus guards: empty spans with tabindex 0 and aria-hidden that hand the focus on at
+ * once (the floating-ui pattern), which axe's aria-hidden-focus rule reports. Only those spans
+ * are left out of the check; the menu itself is checked.
+ */
+const MENU_A11Y = { a11y: { context: { exclude: ['[data-base-ui-focus-guard]'] } } };
+
+/** Misspellings in the running text; the label, the comment and the command are not marked. */
+export const SpellingMarks: Story = {
+  args: { initialText: SPELL_SAMPLE, spelling: SPELLING },
+  play: async ({ canvasElement }) => {
+    await misspellingsDrawn(canvasElement);
+  },
+};
+
+/** The menu on a misspelling: its suggestions, then "Add to my words". */
+export const SpellingMenuSuggestions: Story = {
+  parameters: MENU_A11Y,
+  args: { initialText: SPELL_SAMPLE, spelling: SPELLING },
+  play: menuOn('teh', true),
+};
+
+/** A word the dictionary has nothing for. */
+export const SpellingMenuNoSuggestions: Story = {
+  parameters: MENU_A11Y,
+  args: { initialText: SPELL_SAMPLE, spelling: SPELLING_NONE },
+  play: menuOn('mistkae', false),
+};
+
+/** While the suggestions are being fetched. */
+export const SpellingMenuLoading: Story = {
+  parameters: MENU_A11Y,
+  args: { initialText: SPELL_SAMPLE, spelling: SPELLING_LOADING },
+  play: menuOn('recieve', false),
+};
+
+/** A large font with wrapping off, the menu open on a misspelling. */
+export const SpellingLargeFontNoWrap: Story = {
+  parameters: MENU_A11Y,
+  args: { initialText: SPELL_SAMPLE, spelling: SPELLING, fontSize: 24, lineWrapping: false },
+  play: menuOn('langauge', true),
+};
+
+/** A misspelling inside a tracked insertion, one across a comment, and a deletion beside one: every mark stays visible. */
+export const SpellingWithReviewMarks: Story = {
+  args: {
+    initialText: SPELL_SAMPLE,
+    spelling: SPELLING,
+    reviewMarks: staticMarks([
+      { kind: 'insert', id: 'i-teh', from: spellStart('is teh'), to: spellStart('first'), ...ADA },
+      { kind: 'comment', id: 'c-mistkae', from: spellStart('a mistkae'), to: spellStart('in it and'), ...BOB },
+      { kind: 'delete', id: 'd-recieve', from: spellStart('recieve'), to: spellStart('recieve'), text: 'always ', ...ADA },
+    ]),
+  },
+  play: async ({ canvasElement }) => {
+    await marksDrawn(canvasElement);
+    await misspellingsDrawn(canvasElement);
+  },
+};
+
+/** A collaborator's caret at the end of a misspelling, and another's selection over one. */
+export const SpellingNextToCollaborators: Story = {
+  args: {
+    initialText: SPELL_SAMPLE,
+    spelling: SPELLING,
+    remoteCursors: staticCursors([
+      { id: 'ada', name: 'Ada Lovelace', color: '#d9480f', anchor: spellStart('teh') + 3, head: spellStart('teh') + 3 },
+      { id: 'bob', name: 'Bob', color: '#1c7ed6', anchor: spellStart('recieve'), head: spellStart('the data') },
+    ]),
+  },
+  play: async ({ canvasElement }) => {
+    await misspellingsDrawn(canvasElement);
   },
 };

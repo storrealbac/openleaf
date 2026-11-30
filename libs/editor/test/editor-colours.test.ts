@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { reviewColours } from '../src/review-colours';
+import { spellingColours } from '../src/spelling';
 import { editorPalettes } from '../src/theme';
 import { contrast } from './contrast';
 
@@ -29,6 +31,28 @@ describe('editor colours', () => {
         `editor colours, ${theme}: worst on page ${worst['page']?.toFixed(2)}:1, on band ${worst['band']?.toFixed(2)}:1, on a selection ${selection.toFixed(2)}:1`,
       );
       expect(failures).toEqual([]);
+    });
+  }
+
+  // The misspelling's wavy line is not text (WCAG 1.4.11): 3:1 on every background it can sit
+  // on, the page, the cursor's line band, a selection, a remote selection's tint (lighter than
+  // a selection), a comment's fills and the active mark's fill. Its shape tells it apart, not
+  // its colour.
+  for (const theme of ['light', 'dark'] as const) {
+    it(`gives the misspelling's line 3:1 on every background it can sit on (${theme})`, () => {
+      const p = editorPalettes[theme];
+      const r = reviewColours[theme];
+      const backgrounds = {
+        page: p.background,
+        band: p.activeLine,
+        selection: p.selection,
+        comment: r.comment,
+        commentOverlap: r.commentOverlap,
+        active: r.active,
+      };
+      const ratios = Object.entries(backgrounds).map(([name, bg]) => [name, contrast(spellingColours[theme], bg)] as const);
+      console.info(`misspelling line, ${theme}: ${ratios.map(([n, x]) => `${n} ${x.toFixed(2)}`).join(', ')}`);
+      expect(ratios.filter(([, x]) => x < 3)).toEqual([]);
     });
   }
 });

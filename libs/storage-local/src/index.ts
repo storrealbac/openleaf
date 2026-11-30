@@ -1,5 +1,6 @@
 import { ownerOf, type ProjectMeta, type ProjectStorePort, type RemoteOwner, type StoredProject } from '@core/application';
 import { parseAccess } from '@core/domain';
+import { readMarksDbName, readMarksStore } from './read-marks';
 
 /**
  * Database layout (version 2):
@@ -9,7 +10,7 @@ import { parseAccess } from '@core/domain';
  *   from each record's stored `remote` (one pass over `contents`, once), so
  *   `list()` still reads nothing but this store. A record with no `remoteId`
  *   anyway lists null.
- * - `contents`: `{ state, aux, prefetch, remote, access, compile }` per project, out-of-line key = project id.
+ * - `contents`: `{ state, aux, prefetch, remote, access, compile, chat }` per project, out-of-line key = project id.
  *   `remote` (M2) is the Drive link, or null. A record saved before M2 has no
  *   `remote` key and loads as null: no schema change, no migration step.
  *   `access` (M3b) is the project's access list, or null; a record saved before
@@ -19,6 +20,11 @@ import { parseAccess } from '@core/domain';
  *   each choice that is not a boolean loads as false. No version step: code
  *   from before M4d reads such a record and ignores the key (a save from it
  *   drops the choices, which then load as false; nothing else is lost).
+ *   `chat` (M4i) is the project's chat part as the session gives it (bytes, kept
+ *   byte for byte, whatever their format), or null. A record saved before M4i
+ *   has no `chat` key and loads with null; so does one whose value is not bytes.
+ *   No version step: code from before M4i ignores the key (a save from it drops
+ *   the chat this device held; the copy in Drive is merged back on the next sync).
  * - `blobs`: one record per binary file content, key `[projectId, sha256Hex]`, value the bytes.
  *   Scoped per project, so removing a project is one key-range delete, and a
  *   content-addressed blob a project already has is never written again.
@@ -53,6 +59,8 @@ interface ContentsRecord {
   access?: unknown;
   /** Absent in records saved before M4d. */
   compile?: unknown;
+  /** Absent in records saved before M4i. */
+  chat?: unknown;
 }
 
 type CompileChoices = StoredProject['compile'];
@@ -225,6 +233,8 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
   const knownBlobs = new Map<string, Set<string>>();
   /** The blobs of each project's latest save, for the reconciling step. */
   const latestBlobs = new Map<string, ReadonlyMap<string, Uint8Array>>();
+  /** The read marks of the projects in this database (M4i). */
+  const marks = readMarksStore(readMarksDbName(dbName));
 
   function forget(): void {
     connection = null;
@@ -294,6 +304,8 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         access: project.access ?? null,
         // Only the two booleans; a caller from before M4d passes none, which stores both false.
         compile: readCompile((project as Partial<StoredProject>).compile),
+        // The chat part, byte for byte; a caller from before M4i passes none, which stores null.
+        chat: project.chat ? ownBytes(project.chat) : null,
       };
       tx.objectStore(CONTENTS).put(contents, id);
       const blobs = tx.objectStore(BLOBS);
@@ -381,6 +393,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         remote,
         access: c.access === undefined || c.access === null ? null : parseAccess(c.access),
         compile: readCompile(c.compile),
+        chat: c.chat instanceof Uint8Array ? c.chat : null,
       };
     },
 
@@ -401,9 +414,15 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       latestBlobs.delete(id);
       await done;
     },
+
+    // M4i: this device's read marks, in a database of their own (see read-marks.ts).
+    readMark: (id: string) => marks.read(id),
+    setReadMark: (id: string, mark: { id: string; at: number }) => marks.set(id, mark),
   };
 }
 
 export { createIndexedDbPersonalWords, PERSONAL_WORDS_DB } from './personal-words';
 // M4g: one person's arrangement of the project list, in a database of its own.
 export { ORGANIZATION_DB, createIndexedDbOrganization } from './organization';
+// M4i: this device's chat read marks, in a database of their own beside the projects'.
+export { readMarksDbName } from './read-marks';

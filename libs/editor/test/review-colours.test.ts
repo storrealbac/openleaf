@@ -29,12 +29,13 @@ describe('review mark colours', () => {
       expect(failures).toEqual([]);
     });
 
-    it(`knows the editor background it is drawn on (${theme})`, () => {
+    it(`knows the editor background and the cursor's line band it is drawn on (${theme})`, () => {
       expect(luminance(c.page)).toBeCloseTo(luminance(p.background), 2);
+      expect(luminance(c.band)).toBeCloseTo(luminance(p.activeLine), 2);
     });
 
     it(`draws the active mark's ring at 3:1 on the page and every review background (${theme})`, () => {
-      for (const background of [c.page, ...reviewBackgrounds(c)]) {
+      for (const background of [c.page, c.band, ...reviewBackgrounds(c)]) {
         expect(contrast(c.activeRing, background), background).toBeGreaterThanOrEqual(3);
       }
     });
@@ -43,7 +44,8 @@ describe('review mark colours', () => {
       for (const colour of [...PRESENCE_COLORS, '#ffffff', '#000000', '#ffd43b', '#868e96', '#0a0a0a']) {
         const line = markLineColour(colour, theme);
         expect(line).toMatch(/^#[0-9a-f]{6}$/);
-        for (const background of [c.page, ...reviewBackgrounds(c)]) {
+        // An insertion has no fill: on the cursor's line its underline sits on the band.
+        for (const background of [c.page, c.band, ...reviewBackgrounds(c)]) {
           expect(contrast(line, background), `${colour} -> ${line} on ${background}`).toBeGreaterThanOrEqual(3);
         }
       }

@@ -323,6 +323,11 @@
     "none": "No comments or suggestions in this file.",
     "noneHere": "No comment or suggestion at the cursor.",
     "addComment": "Comment on the selection",
-    "shortened": "Shortened. The review panel shows all of it."
+    "shortened": "Shortened. The review panel shows all of it.",
+    "spaces_one": "a space",
+    "spaces_other": "{{count}} spaces",
+    "lineBreaks_one": "a line break",
+    "lineBreaks_other": "{{count}} line breaks",
+    "spacesAndLineBreaks": "{{spaces}} and {{lineBreaks}}"
   }
 }

@@ -24,6 +24,8 @@ export interface ReviewColours {
   activeRing: string;
   /** The editor's background as hex (the kit's fallback value), for markLineColour. */
   page: string;
+  /** The band behind the cursor's line (theme.ts activeLine) as hex: an insertion's line can sit on it. */
+  band: string;
 }
 
 export const reviewColours: Readonly<Record<'light' | 'dark', ReviewColours>> = {
@@ -34,6 +36,7 @@ export const reviewColours: Readonly<Record<'light' | 'dark', ReviewColours>> = 
     deletion: '#fef2f2',
     activeRing: '#1d4ed8',
     page: '#ffffff',
+    band: '#f7f7f7',
   },
   dark: {
     comment: '#2a2410',
@@ -42,6 +45,7 @@ export const reviewColours: Readonly<Record<'light' | 'dark', ReviewColours>> = 
     deletion: '#2e1614',
     activeRing: '#93c5fd',
     page: '#0a0a0a',
+    band: '#262626',
   },
 };
 
@@ -58,13 +62,13 @@ function hex(channels: readonly number[]): string {
 
 /**
  * The author's colour as a line under (or beside) a mark: unchanged when it already reaches
- * 3:1 on the page and every review background of `theme`, else mixed towards black (light) or
+ * 3:1 on the page, the cursor's line band and every review background of `theme`, else mixed towards black (light) or
  * white (dark) in small steps until it does. So a pale or a dark author colour never makes the
  * line, which is what tells the kinds apart, disappear.
  */
 export function markLineColour(color: string, theme: 'light' | 'dark'): string {
   const c = reviewColours[theme];
-  const backgrounds = [c.page, ...reviewBackgrounds(c)].map(luminance);
+  const backgrounds = [c.page, c.band, ...reviewBackgrounds(c)].map(luminance);
   const base = cleanColor(color);
   const channels = [1, 3, 5].map((i) => parseInt(base.slice(i, i + 2), 16));
   const target = theme === 'light' ? 0 : 255;

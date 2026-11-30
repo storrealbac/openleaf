@@ -2,7 +2,7 @@ import type { TextRange } from '@core/domain';
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { useT } from '@lib/i18n';
-import { useEffect, useLayoutEffect, useMemo, useRef, type JSX } from 'react';
+import { useEffect, useLayoutEffect, useRef, type JSX } from 'react';
 import { placeDiagnostics, type EditorDiagnostic } from './diagnostics';
 import {
   ariaLabelExtension,
@@ -74,7 +74,11 @@ function reviewTemplates(t: EditorT) {
   };
 }
 
-function reviewTexts(templates: ReturnType<typeof reviewTemplates>): ReviewTexts {
+/**
+ * The review texts. `t` is read when a text is used (the counted ones need i18next's plural
+ * forms); `templates` changes with the language, which is what rebuilds the texts.
+ */
+function reviewTexts(templates: ReturnType<typeof reviewTemplates>, t: EditorT): ReviewTexts {
   const fill = (template: string, values: Record<string, string>) =>
     Object.entries(values).reduce((text, [placeholder, value]) => text.split(placeholder).join(value), template);
   return {
@@ -82,6 +86,12 @@ function reviewTexts(templates: ReturnType<typeof reviewTemplates>): ReviewTexts
     insertion: (author) => fill(templates.insertion, { [AUTHOR]: author }),
     deletion: (author) => fill(templates.deletion, { [AUTHOR]: author }),
     removedText: (text) => fill(templates.removedText, { [TEXT]: text }),
+    blank: (spaces, lineBreaks) => {
+      const s = t('reviewMarks.spaces', { count: spaces });
+      const l = t('reviewMarks.lineBreaks', { count: lineBreaks });
+      if (spaces > 0 && lineBreaks > 0) return t('reviewMarks.spacesAndLineBreaks', { spaces: s, lineBreaks: l });
+      return lineBreaks > 0 ? l : s;
+    },
     announce: (mark, index, total) => fill(templates.announce, { [TEXT]: mark, [INDEX]: String(index), [TOTAL]: String(total) }),
     none: templates.none,
     noneHere: templates.noneHere,
@@ -116,19 +126,19 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const t = useT('editor');
+  // The texts in the current language as one string: the review is reconfigured when it changes.
   const templatesKey = JSON.stringify(reviewTemplates(t));
-  const texts = useMemo(() => reviewTexts(JSON.parse(templatesKey) as ReturnType<typeof reviewTemplates>), [templatesKey]);
   const commentable = props.onAddComment !== undefined && !readOnly;
   // Latest props, read when the view is (re)created, without making the view depend on them.
   // Declared before the effect that creates the view, so it runs first.
-  const latest = useRef({ props, readOnly, remoteCursors, phrases, diagnostics, texts, commentable });
+  const latest = useRef({ props, readOnly, remoteCursors, phrases, diagnostics, t, commentable });
   const clamped = useRef(false);
   useLayoutEffect(() => {
-    latest.current = { props, readOnly, remoteCursors, phrases, diagnostics, texts, commentable };
+    latest.current = { props, readOnly, remoteCursors, phrases, diagnostics, t, commentable };
   });
   /** The review settings now. The callbacks read the props when called, so a new function on every render reconfigures nothing. */
   const reviewOptions = (): ReviewOptions => ({
-    texts: latest.current.texts,
+    texts: reviewTexts(reviewTemplates(latest.current.t), latest.current.t),
     source: latest.current.props.reviewMarks,
     commentable: latest.current.commentable,
     selectMark: (id) => latest.current.props.onSelectMark?.(id),
@@ -189,7 +199,7 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
   useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.review.reconfigure(reviewExtension(reviewOptions())) });
     // reviewOptions reads the values listed here through `latest`.
-  }, [texts, reviewMarks, commentable, binding]);
+  }, [templatesKey, reviewMarks, commentable, binding]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.theme.reconfigure(editorThemeFor(theme)) });

@@ -329,6 +329,13 @@
     "none": "Aucun commentaire ni suggestion dans ce fichier.",
     "noneHere": "Aucun commentaire ni suggestion au curseur.",
     "addComment": "Commenter la sélection",
-    "shortened": "Texte abrégé. Le panneau de révision l’affiche en entier."
+    "shortened": "Texte abrégé. Le panneau de révision l’affiche en entier.",
+    "spaces_one": "une espace",
+    "spaces_many": "{{count}} d’espaces",
+    "spaces_other": "{{count}} espaces",
+    "lineBreaks_one": "un saut de ligne",
+    "lineBreaks_many": "{{count}} de sauts de ligne",
+    "lineBreaks_other": "{{count}} sauts de ligne",
+    "spacesAndLineBreaks": "{{spaces}} et {{lineBreaks}}"
   }
 }

@@ -36,17 +36,26 @@ export interface Layer {
   fullOnly?: boolean;
 }
 
+const ASKED: string | null = /^[1-9]\d*$/.test(process.env['SELFTEST_CONCURRENCY'] ?? '') ? (process.env['SELFTEST_CONCURRENCY'] as string) : null;
+
 /**
- * How many tasks Turborepo runs at once. Two unless SELFTEST_CONCURRENCY says otherwise: a type
- * check or a library's browser tests take about a gigabyte each, and Turborepo's default of ten
- * at once has run a 15 GB machine out of memory.
+ * How many type checks Turborepo runs at once. Two unless SELFTEST_CONCURRENCY says otherwise:
+ * a type check takes about a gigabyte, and Turborepo's default of ten at once has run a 15 GB
+ * machine out of memory.
  */
-export const TURBO_CONCURRENCY: string = /^[1-9]\d*$/.test(process.env['SELFTEST_CONCURRENCY'] ?? '') ? (process.env['SELFTEST_CONCURRENCY'] as string) : '2';
+export const TURBO_CONCURRENCY: string = ASKED ?? '2';
+
+/**
+ * How many packages' tests Turborepo runs at once. One unless SELFTEST_CONCURRENCY says
+ * otherwise: a library's tests run in a real browser, and the TeX engine's take about 3 GB;
+ * two libraries at once left 1.4 GB free on a 15 GB machine with a browser open.
+ */
+export const TEST_CONCURRENCY: string = ASKED ?? '1';
 
 const turbo = (task: string, filters: readonly string[]): Step => ({
   label: `turbo run ${task} ${filters.join(' ')}`,
   command: 'pnpm',
-  args: ['exec', 'turbo', 'run', task, ...filters.map((f) => `--filter=${f}`), `--concurrency=${TURBO_CONCURRENCY}`, '--output-logs=errors-only'],
+  args: ['exec', 'turbo', 'run', task, ...filters.map((f) => `--filter=${f}`), `--concurrency=${task === 'test' ? TEST_CONCURRENCY : TURBO_CONCURRENCY}`, '--output-logs=errors-only'],
 });
 
 /**

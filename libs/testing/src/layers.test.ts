@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { formatTable, LAYERS, selectLayers, STORY_PROJECTS, TURBO_CONCURRENCY } from './layers';
+import { formatTable, LAYERS, selectLayers, STORY_PROJECTS, TEST_CONCURRENCY, TURBO_CONCURRENCY } from './layers';
 
 describe('selectLayers', () => {
   it('runs every layer but the corpus by default, in order', () => {
@@ -62,10 +62,16 @@ describe('what a layer may run at once', () => {
     expect(STORY_PROJECTS.slice(2)).toEqual(['en', 'es', 'de', 'fr'].flatMap((l) => [`feature-${l}-light`, `feature-${l}-dark`]));
   });
 
-  it('gives Turborepo a limit on every run', () => {
+  it('gives Turborepo a limit on every run: two type checks, one package of tests', () => {
     expect(TURBO_CONCURRENCY).toMatch(/^[1-9]\d*$/);
+    expect(TEST_CONCURRENCY).toMatch(/^[1-9]\d*$/);
     const turboSteps = LAYERS.flatMap((l) => l.steps).filter((s) => s.args.includes('turbo'));
     expect(turboSteps.length).toBeGreaterThan(0);
-    for (const step of turboSteps) expect(step.args).toContain(`--concurrency=${TURBO_CONCURRENCY}`);
+    for (const step of turboSteps) {
+      const limit = step.args.includes('test') ? TEST_CONCURRENCY : TURBO_CONCURRENCY;
+      expect(step.args, step.label).toContain(`--concurrency=${limit}`);
+    }
+    // Unless the environment asks otherwise, tests of two packages never run together.
+    if (!process.env['SELFTEST_CONCURRENCY']) expect([TURBO_CONCURRENCY, TEST_CONCURRENCY]).toEqual(['2', '1']);
   });
 });

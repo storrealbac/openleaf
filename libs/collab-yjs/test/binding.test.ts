@@ -119,6 +119,49 @@ describe('editorBinding', () => {
     expect(doc.readText('main.tex')).toBe('api');
   });
 
+  it('shows a restoreVersion, keeps working after it, and undo reverts the restore of its file', async () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.createText('main.tex', 'one');
+    const v1 = doc.createVersion(1000);
+    doc.createText('main.tex', 'two');
+    const view = open(doc, 'main.tex');
+    doc.restoreVersion(v1.id);
+    expect(view.state.doc.toString()).toBe('one');
+
+    await undoIn(view);
+    expect(doc.readText('main.tex')).toBe('two');
+    expect(view.state.doc.toString()).toBe('two');
+
+    type(view, 3, '!');
+    expect(doc.readText('main.tex')).toBe('two!');
+  });
+
+  it('keeps editing a file that restoreVersion moves back to its old path', () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.createText('a.tex', 'A');
+    const v1 = doc.createVersion(1000);
+    doc.rename('a.tex', 'b.tex');
+    const view = open(doc, 'b.tex');
+    doc.restoreVersion(v1.id);
+    type(view, 1, '!');
+    expect([...doc.listFiles().keys()]).toEqual(['a.tex']);
+    expect(doc.readText('a.tex')).toBe('A!');
+  });
+
+  it('undo does not revert a merge', async () => {
+    const port = createYjsDocuments();
+    const doc = port.create(SETTINGS);
+    doc.createText('main.tex', 'base');
+    const other = port.decode(doc.encode());
+    other.createText('main.tex', 'from the other copy');
+    const view = open(doc, 'main.tex');
+    doc.merge(other.encode());
+    const merged = doc.readText('main.tex');
+    expect(view.state.doc.toString()).toBe(merged);
+    await undoIn(view);
+    expect(doc.readText('main.tex')).toBe(merged);
+  });
+
   it('keeps editing the same text after its file is renamed, now under the new path', () => {
     const doc = createYjsDocuments().create(SETTINGS);
     doc.createText('sec/a.tex', 'A');

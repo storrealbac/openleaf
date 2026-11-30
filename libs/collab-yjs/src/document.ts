@@ -1,11 +1,13 @@
 import * as Y from 'yjs';
-import type {
-  DocEntry,
-  ProjectDocument,
-  ProjectDocumentPort,
-  ProjectSettings,
-  VersionContent,
-  VersionInfo,
+import {
+  DifferentProjectError,
+  type DocEntry,
+  type ProjectDocument,
+  type ProjectDocumentPort,
+  type ProjectSettings,
+  type VersionContent,
+  type VersionFile,
+  type VersionInfo,
 } from '@core/application';
 import type { EngineKind, TextEncoding } from '@core/domain';
 
@@ -13,6 +15,8 @@ import type { EngineKind, TextEncoding } from '@core/domain';
  * Layout of the Y.Doc (format 1):
  *
  *   getMap('meta')      format: 1
+ *                       project: random id, the project key (absent in documents
+ *                                created before M2; see projectKey)
  *   getMap('settings')  name, mainFile, engine (one key each, so concurrent patches merge)
  *   getMap('files')     file id -> Y.Map record
  *     record            path: string
@@ -21,11 +25,27 @@ import type { EngineKind, TextEncoding } from '@core/domain';
  *                                       that is not UTF-8 (absent means UTF-8, as
  *                                       in every record written before encodings)
  *                       kind: 'binary' + hash: string, size: number
+ *   getMap('versions')  version id -> Y.Map record (M2)
+ *     record            at: number, label: string | null (its own key, so a label
+ *                       set on one copy and a version made on another both merge)
+ *                       snapshot: Uint8Array, Y.encodeSnapshot of the document
+ *                                 just before the version was recorded
+ *                       settings: { name, mainFile, engine } at that moment
+ *                       files: [{ path, id, kind, encoding | hash, size }], the
+ *                              file list at that moment, with each file's record id
  *
  * Files are keyed by a stable random id, not by path. A rename only rewrites the
  * record's `path`, so the Y.Text, its history and every editor bound to it stay
  * the same object. Two records can claim one path after concurrent edits by two
  * peers; the record with the greatest id wins, the same on every peer.
+ *
+ * Garbage collection is off on every Y.Doc this module makes (`gc: false`): a
+ * version's texts are read back from its snapshot, which needs the content
+ * deleted since then to still exist. Documents saved before M2 were written with
+ * collection on; what was deleted before they were first opened here is gone, so
+ * their history starts at that first opening (they hold no versions before it).
+ * Versions recorded from then on are complete: anything deleted before the first
+ * version is deleted in every version too, and nothing is collected afterwards.
  */
 export const FORMAT = 1;
 
@@ -33,10 +53,31 @@ type Listener = (e: { paths: ReadonlySet<string>; settings: boolean }) => void;
 
 /** Origin of every transaction made through the ProjectDocument API. */
 export const API_ORIGIN = Symbol('collab-yjs api');
+/**
+ * Origin of the transaction a restoreVersion makes. Editor bindings track it, so
+ * undo in an editor bound to a restored text reverts the restore of that text.
+ */
+export const RESTORE_ORIGIN = Symbol('collab-yjs restore');
+/** Origin of the transaction a merge makes. No editor's undo tracks it. */
+export const MERGE_ORIGIN = Symbol('collab-yjs merge');
 
 type FileRecord =
   | { kind: 'text'; path: string; text: Y.Text; encoding: TextEncoding }
   | { kind: 'binary'; path: string; hash: string; size: number };
+
+/** One file of a version, as stored in its record. */
+type VersionEntry =
+  | { path: string; id: string; kind: 'text'; encoding: TextEncoding }
+  | { path: string; id: string; kind: 'binary'; hash: string; size: number };
+
+interface StoredVersion {
+  id: string;
+  at: number;
+  label: string | null;
+  snapshot: Uint8Array;
+  settings: ProjectSettings;
+  files: VersionEntry[];
+}
 
 const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
 
@@ -71,6 +112,7 @@ export class YjsProjectDocument implements ProjectDocument {
   readonly ydoc: Y.Doc;
   private readonly files: Y.Map<Y.Map<unknown>>;
   private readonly settings: Y.Map<unknown>;
+  private readonly versions: Y.Map<unknown>;
   private readonly listeners = new Set<Listener>();
   /** Mirror of every valid record, so a deleted record's old path is still known. */
   private readonly records = new Map<string, FileRecord>();
@@ -83,6 +125,7 @@ export class YjsProjectDocument implements ProjectDocument {
     this.ydoc = ydoc;
     this.files = ydoc.getMap('files');
     this.settings = ydoc.getMap('settings');
+    this.versions = ydoc.getMap('versions');
     for (const [id, value] of this.files) this.index(id, readRecord(value));
     this.files.observeDeep(this.onFilesChanged);
     this.settings.observe(this.onSettingsChanged);
@@ -203,34 +246,134 @@ export class YjsProjectDocument implements ProjectDocument {
     this.ydoc.destroy();
   }
 
-  // --- versions and merge: M2 Task 1 stubs, implemented by M2 Task 4 ---
+  // --- versions ---
 
   listVersions(): readonly VersionInfo[] {
-    throw notImplemented('listVersions');
+    return this.storedVersions().map(info);
   }
 
-  createVersion(_at: number, _label?: string): VersionInfo {
-    throw notImplemented('createVersion');
+  createVersion(at: number, label?: string): VersionInfo {
+    if (this.destroyed) throw new Error('document was destroyed');
+    if (label === undefined) {
+      const last = this.storedVersions().at(-1);
+      if (last && this.unchangedSince(last)) return info(last);
+    }
+    // The snapshot is taken before the version record is written, so it holds
+    // exactly the files and settings listed beside it.
+    const snapshot = Y.encodeSnapshot(Y.snapshot(this.ydoc));
+    const settings = this.getSettings();
+    const files = this.currentEntries();
+    const id = newId();
+    this.transact(() => {
+      const record = new Y.Map<unknown>();
+      this.versions.set(id, record);
+      record.set('at', at);
+      record.set('label', label ?? null);
+      record.set('snapshot', snapshot);
+      record.set('settings', { name: settings.name, mainFile: settings.mainFile, engine: settings.engine });
+      record.set('files', files.map(entryToPlain));
+    });
+    return { id, at, label: label ?? null };
   }
 
-  labelVersion(_id: string, _label: string | null): void {
-    throw notImplemented('labelVersion');
+  labelVersion(id: string, label: string | null): void {
+    this.version(id);
+    this.transact(() => {
+      const record = this.versions.get(id);
+      if (record instanceof Y.Map) record.set('label', label);
+    });
   }
 
-  readVersion(_id: string): VersionContent {
-    throw notImplemented('readVersion');
+  readVersion(id: string): VersionContent {
+    const v = this.version(id);
+    const texts = this.versionTexts(v);
+    const files = new Map<string, VersionFile>();
+    for (const e of v.files) {
+      files.set(
+        e.path,
+        e.kind === 'text' ? { kind: 'text', text: texts.get(e.id) ?? '', encoding: e.encoding } : { kind: 'binary', hash: e.hash, size: e.size },
+      );
+    }
+    return { settings: { ...v.settings }, files };
   }
 
-  restoreVersion(_id: string): void {
-    throw notImplemented('restoreVersion');
-  }
-
-  merge(_state: Uint8Array): void {
-    throw notImplemented('merge');
+  /**
+   * One transaction, as new changes, that makes files and settings equal to the
+   * version. A file whose record still exists keeps it (moved back to its old
+   * path when it was renamed since), so editors bound to it keep working; its
+   * text is changed in place by the smallest replacement. A file removed since
+   * gets a new record. Only what differs is written, so onChange lists exactly
+   * the paths that change.
+   */
+  restoreVersion(id: string): void {
+    const v = this.version(id);
+    if (this.destroyed) throw new Error('document was destroyed');
+    const texts = this.versionTexts(v);
+    const live = new Map(this.records);
+    const keep = new Set(v.files.filter((e) => live.get(e.id)?.kind === e.kind).map((e) => e.id));
+    const current = this.getSettings();
+    this.transact(() => {
+      for (const recordId of live.keys()) if (!keep.has(recordId)) this.files.delete(recordId);
+      for (const e of v.files) {
+        const was = keep.has(e.id) ? live.get(e.id) : undefined;
+        const record = was ? this.files.get(e.id) : undefined;
+        if (!was || !record) {
+          const created = new Y.Map<unknown>();
+          this.files.set(newId(), created);
+          created.set('path', e.path);
+          created.set('kind', e.kind);
+          if (e.kind === 'text') {
+            setEncoding(created, e.encoding);
+            const ytext = new Y.Text();
+            created.set('text', ytext);
+            ytext.insert(0, texts.get(e.id) ?? '');
+          } else {
+            created.set('hash', e.hash);
+            created.set('size', e.size);
+          }
+          continue;
+        }
+        if (was.path !== e.path) record.set('path', e.path);
+        if (was.kind === 'text' && e.kind === 'text') {
+          if (was.encoding !== e.encoding) setEncoding(record, e.encoding);
+          replaceText(was.text, texts.get(e.id) ?? '');
+        } else if (was.kind === 'binary' && e.kind === 'binary') {
+          if (was.hash !== e.hash) record.set('hash', e.hash);
+          if (was.size !== e.size) record.set('size', e.size);
+        }
+      }
+      if (current.name !== v.settings.name) this.settings.set('name', v.settings.name);
+      if (current.mainFile !== v.settings.mainFile) this.settings.set('mainFile', v.settings.mainFile);
+      if (current.engine !== v.settings.engine) this.settings.set('engine', v.settings.engine);
+    }, RESTORE_ORIGIN);
   }
 
   referencedHashes(): ReadonlySet<string> {
-    throw notImplemented('referencedHashes');
+    const hashes = new Set<string>();
+    for (const entry of this.listFiles().values()) if (entry.kind === 'binary') hashes.add(entry.hash);
+    for (const v of this.storedVersions()) {
+      if (v.label === null) continue;
+      for (const e of v.files) if (e.kind === 'binary') hashes.add(e.hash);
+    }
+    return hashes;
+  }
+
+  // --- merge ---
+
+  /**
+   * Applies another encoded state of the same project. The state is first
+   * decoded on its own and checked (format, settings, project key), so a state
+   * that is refused changes nothing. The merge is one Yjs transaction: onChange
+   * fires once, before this returns, with exactly the paths it touched.
+   */
+  merge(state: Uint8Array): void {
+    if (this.destroyed) throw new Error('document was destroyed');
+    const incoming = decodeChecked(state);
+    const theirs = projectKey(incoming);
+    incoming.destroy();
+    const mine = projectKey(this.ydoc);
+    if (theirs !== mine) throw new DifferentProjectError('the state belongs to another project');
+    Y.applyUpdate(this.ydoc, state, MERGE_ORIGIN);
   }
 
   /** The id and Y.Text of the text file at `path`; throws when there is none. */
@@ -251,9 +394,92 @@ export class YjsProjectDocument implements ProjectDocument {
     return this.destroyed;
   }
 
-  private transact(fn: () => void): void {
+  private transact(fn: () => void, origin: symbol = API_ORIGIN): void {
     if (this.destroyed) throw new Error('document was destroyed');
-    this.ydoc.transact(fn, API_ORIGIN);
+    this.ydoc.transact(fn, origin);
+  }
+
+  /** Every well-formed version record, oldest first (by `at`, then id, the same on every copy). */
+  private storedVersions(): StoredVersion[] {
+    const out: StoredVersion[] = [];
+    for (const [id, value] of this.versions) {
+      const v = parseVersion(id, value);
+      if (v) out.push(v);
+    }
+    return out.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }
+
+  private version(id: string): StoredVersion {
+    const v = parseVersion(id, this.versions.get(id));
+    if (!v) throw new Error(`no version ${id}`);
+    return v;
+  }
+
+  /** The current file list, by path, with each winning record's id. */
+  private currentEntries(): VersionEntry[] {
+    const out: VersionEntry[] = [];
+    for (const path of [...this.byPath.keys()].sort()) {
+      const w = this.winner(path);
+      if (!w) continue;
+      const r = w.record;
+      out.push(r.kind === 'text' ? { path, id: w.id, kind: 'text', encoding: r.encoding } : { path, id: w.id, kind: 'binary', hash: r.hash, size: r.size });
+    }
+    return out;
+  }
+
+  /** Whether settings, the file list (record ids included) and every text are as they were at `v`. */
+  private unchangedSince(v: StoredVersion): boolean {
+    const s = this.getSettings();
+    if (s.name !== v.settings.name || s.mainFile !== v.settings.mainFile || s.engine !== v.settings.engine) return false;
+    const now = this.currentEntries();
+    const then = [...v.files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    if (now.length !== then.length) return false;
+    for (let i = 0; i < now.length; i++) if (!sameEntry(now[i], then[i])) return false;
+    const snapshot = Y.decodeSnapshot(v.snapshot);
+    for (const e of now) {
+      if (e.kind !== 'text') continue;
+      const r = this.records.get(e.id);
+      if (r?.kind !== 'text') return false;
+      if (textAtSnapshot(r.text, snapshot) !== r.text.toString()) return false;
+    }
+    return true;
+  }
+
+  /**
+   * The text of every text file of `v`, by record id. A record still in the
+   * document is read in place with Y.Text#toDelta(snapshot); the texts of records
+   * removed since are read from a copy of the document as it was, made with
+   * Y.createDocFromSnapshot. Both need the deleted content, hence `gc: false`.
+   */
+  private versionTexts(v: StoredVersion): Map<string, string> {
+    const out = new Map<string, string>();
+    const textEntries = v.files.filter((e) => e.kind === 'text');
+    if (textEntries.length === 0) return out;
+    const snapshot = Y.decodeSnapshot(v.snapshot);
+    const gone: VersionEntry[] = [];
+    for (const e of textEntries) {
+      const r = this.records.get(e.id);
+      if (r?.kind === 'text') out.set(e.id, textAtSnapshot(r.text, snapshot));
+      else gone.push(e);
+    }
+    if (gone.length === 0) return out;
+    let past: Y.Doc;
+    try {
+      past = Y.createDocFromSnapshot(this.ydoc, snapshot, new Y.Doc({ gc: false }));
+    } catch (cause) {
+      throw new Error(`version ${v.id} cannot be read: this copy lacks part of its history`, { cause });
+    }
+    try {
+      const files = past.getMap('files');
+      for (const e of gone) {
+        const r = readRecord(files.get(e.id));
+        if (r?.kind !== 'text') throw new Error(`version ${v.id} cannot be read: ${e.path} is missing from its snapshot`);
+        out.set(e.id, r.text.toString());
+      }
+    } finally {
+      past.destroy();
+    }
+    return out;
   }
 
   /** Deletes every record at `path` except `keep`. */
@@ -329,8 +555,124 @@ export class YjsProjectDocument implements ProjectDocument {
   };
 }
 
-function notImplemented(member: string): Error {
-  return new Error(`${member}: not implemented (M2 Task 4)`);
+function info(v: StoredVersion): VersionInfo {
+  return { id: v.id, at: v.at, label: v.label };
+}
+
+function entryToPlain(e: VersionEntry): Record<string, string | number> {
+  return e.kind === 'text'
+    ? { path: e.path, id: e.id, kind: 'text', encoding: e.encoding }
+    : { path: e.path, id: e.id, kind: 'binary', hash: e.hash, size: e.size };
+}
+
+function sameEntry(a: VersionEntry | undefined, b: VersionEntry | undefined): boolean {
+  if (!a || !b) return false;
+  if (a.path !== b.path || a.id !== b.id) return false;
+  if (a.kind === 'text' && b.kind === 'text') return a.encoding === b.encoding;
+  if (a.kind === 'binary' && b.kind === 'binary') return a.hash === b.hash && a.size === b.size;
+  return false;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseEntry(value: unknown): VersionEntry | null {
+  if (!isObject(value)) return null;
+  const { path, id, kind } = value;
+  if (typeof path !== 'string' || typeof id !== 'string') return null;
+  if (kind === 'text') return { path, id, kind, encoding: value.encoding === 'windows-1252' ? 'windows-1252' : 'utf-8' };
+  if (kind === 'binary' && typeof value.hash === 'string' && typeof value.size === 'number') {
+    return { path, id, kind, hash: value.hash, size: value.size };
+  }
+  return null;
+}
+
+/** A version record, or null when it is not one (a record this code cannot read is skipped, never fatal). */
+function parseVersion(id: string, value: unknown): StoredVersion | null {
+  if (!(value instanceof Y.Map)) return null;
+  const at: unknown = value.get('at');
+  const label: unknown = value.get('label');
+  const snapshot: unknown = value.get('snapshot');
+  const settings: unknown = value.get('settings');
+  const files: unknown = value.get('files');
+  if (typeof at !== 'number' || (label !== null && typeof label !== 'string') || !(snapshot instanceof Uint8Array)) return null;
+  if (!isObject(settings) || !Array.isArray(files)) return null;
+  const { name, mainFile, engine } = settings;
+  if (typeof name !== 'string' || typeof mainFile !== 'string' || !ENGINES.includes(engine as EngineKind)) return null;
+  const entries: VersionEntry[] = [];
+  for (const f of files as unknown[]) {
+    const e = parseEntry(f);
+    if (!e) return null;
+    entries.push(e);
+  }
+  return { id, at, label, snapshot, settings: { name, mainFile, engine: engine as EngineKind }, files: entries };
+}
+
+/** The string content of `ytext` as it was at `snapshot` (Y.Text#toDelta with a snapshot; needs `gc: false`). */
+function textAtSnapshot(ytext: Y.Text, snapshot: Y.Snapshot): string {
+  const ops: unknown = ytext.toDelta(snapshot);
+  let out = '';
+  if (Array.isArray(ops)) for (const op of ops as unknown[]) if (isObject(op) && typeof op.insert === 'string') out += op.insert;
+  return out;
+}
+
+const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff;
+const isLowSurrogate = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff;
+
+/**
+ * Makes `ytext` read `next` by replacing only the part between their common
+ * prefix and suffix, so concurrent edits elsewhere in the text survive a merge.
+ * The cut never falls inside a surrogate pair: Yjs would turn a split pair into
+ * U+FFFD.
+ */
+function replaceText(ytext: Y.Text, next: string): void {
+  const cur = ytext.toString();
+  if (cur === next) return;
+  let start = 0;
+  const max = Math.min(cur.length, next.length);
+  while (start < max && cur.charCodeAt(start) === next.charCodeAt(start)) start++;
+  if (start > 0 && isHighSurrogate(cur.charCodeAt(start - 1))) start--;
+  let end = 0;
+  while (end < max - start && cur.charCodeAt(cur.length - 1 - end) === next.charCodeAt(next.length - 1 - end)) end++;
+  if (end > 0 && isLowSurrogate(cur.charCodeAt(cur.length - end))) end--;
+  const removed = cur.length - start - end;
+  const inserted = next.slice(start, next.length - end);
+  if (removed > 0) ytext.delete(start, removed);
+  if (inserted.length > 0) ytext.insert(start, inserted);
+}
+
+/**
+ * The project key, which `merge` compares. A document made here since M2 holds a
+ * random one in `meta.project`. A document saved before M2 has none; its key is
+ * derived from the id (client and clock) of the Yjs item holding `meta.format`,
+ * which its `create()` wrote once and nothing rewrites. Every copy of one old
+ * project holds that same item, so every device derives the same key, without
+ * writing anything; projects created apart have different items. The derived
+ * key is never written into the document, so copies that did and did not pass
+ * through this code still agree.
+ */
+export function projectKey(ydoc: Y.Doc): string | null {
+  const meta = ydoc.getMap('meta');
+  const stored: unknown = meta.get('project');
+  if (typeof stored === 'string') return stored;
+  const item = meta._map.get('format');
+  return item ? `m1:${item.id.client}:${item.id.clock}` : null;
+}
+
+/** Applies `state` to a fresh Y.Doc and checks it is one of this module's documents; throws otherwise. */
+function decodeChecked(state: Uint8Array): Y.Doc {
+  const ydoc = new Y.Doc({ gc: false });
+  try {
+    Y.applyUpdate(ydoc, state);
+    const format: unknown = ydoc.getMap('meta').get('format');
+    if (format !== FORMAT) throw new Error(`unsupported format ${String(format)}`);
+    readSettings(ydoc.getMap('settings'));
+  } catch (cause) {
+    ydoc.destroy();
+    throw new Error('not a collab-yjs project document', { cause });
+  }
+  return ydoc;
 }
 
 function setEncoding(record: Y.Map<unknown> | undefined, encoding: TextEncoding): void {
@@ -351,9 +693,11 @@ function readSettings(map: Y.Map<unknown>): ProjectSettings {
 /** ProjectDocumentPort on one Y.Doc per project. */
 export class YjsDocuments implements ProjectDocumentPort {
   create(settings: ProjectSettings): YjsProjectDocument {
-    const ydoc = new Y.Doc();
+    const ydoc = new Y.Doc({ gc: false });
     ydoc.transact(() => {
-      ydoc.getMap('meta').set('format', FORMAT);
+      const meta = ydoc.getMap('meta');
+      meta.set('format', FORMAT);
+      meta.set('project', newId() + newId());
       const map = ydoc.getMap('settings');
       map.set('name', settings.name);
       map.set('mainFile', settings.mainFile);
@@ -362,17 +706,8 @@ export class YjsDocuments implements ProjectDocumentPort {
     return new YjsProjectDocument(ydoc);
   }
 
+  /** Garbage collection is off on the decoded Y.Doc, also for a document saved before M2 (see the layout note). */
   decode(state: Uint8Array): YjsProjectDocument {
-    const ydoc = new Y.Doc();
-    try {
-      Y.applyUpdate(ydoc, state);
-      const format: unknown = ydoc.getMap('meta').get('format');
-      if (format !== FORMAT) throw new Error(`unsupported format ${String(format)}`);
-      readSettings(ydoc.getMap('settings'));
-    } catch (cause) {
-      ydoc.destroy();
-      throw new Error('not a collab-yjs project document', { cause });
-    }
-    return new YjsProjectDocument(ydoc);
+    return new YjsProjectDocument(decodeChecked(state));
   }
 }

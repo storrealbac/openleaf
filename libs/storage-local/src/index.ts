@@ -3,7 +3,9 @@ import type { ProjectMeta, ProjectStorePort, StoredProject } from '@core/applica
 /**
  * Database layout (version 1):
  * - `projects`: ProjectMeta records, key path `id`. `list()` reads only this store.
- * - `contents`: `{ state, aux, prefetch }` per project, out-of-line key = project id.
+ * - `contents`: `{ state, aux, prefetch, remote }` per project, out-of-line key = project id.
+ *   `remote` (M2) is the Drive link, or null. A record saved before M2 has no
+ *   `remote` key and loads as null: no schema change, no migration step.
  * - `blobs`: one record per binary file content, key `[projectId, sha256Hex]`, value the bytes.
  *   Scoped per project, so removing a project is one key-range delete, and a
  *   content-addressed blob a project already has is never written again.
@@ -16,10 +18,24 @@ const PROJECTS = 'projects';
 const CONTENTS = 'contents';
 const BLOBS = 'blobs';
 
+type RemoteLink = StoredProject['remote'];
+
 interface ContentsRecord {
   state: Uint8Array;
   aux: [string, Uint8Array][];
   prefetch: string[];
+  /** Absent in records saved before M2. */
+  remote?: RemoteLink;
+}
+
+/** The stored link, or null when there is none or it is not well formed. */
+function readRemote(value: unknown): RemoteLink {
+  if (typeof value !== 'object' || value === null) return null;
+  const { remoteId, revision, syncedAt, syncedFingerprint } = value as Record<string, unknown>;
+  if (typeof remoteId !== 'string' || typeof revision !== 'string' || typeof syncedAt !== 'number' || typeof syncedFingerprint !== 'string') {
+    return null;
+  }
+  return { remoteId, revision, syncedAt, syncedFingerprint };
 }
 
 /**
@@ -148,6 +164,14 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         state: ownBytes(project.state),
         aux: [...project.aux].map(([path, bytes]) => [path, ownBytes(bytes)]),
         prefetch: [...project.prefetch],
+        remote: project.remote
+          ? {
+              remoteId: project.remote.remoteId,
+              revision: project.remote.revision,
+              syncedAt: project.remote.syncedAt,
+              syncedFingerprint: project.remote.syncedFingerprint,
+            }
+          : null,
       };
       tx.objectStore(CONTENTS).put(contents, id);
       const blobs = tx.objectStore(BLOBS);
@@ -222,8 +246,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         blobs,
         aux: new Map(c.aux),
         prefetch: c.prefetch,
-        // M2 Task 1 stub: the Drive link is not stored yet (M2 Task 4).
-        remote: null,
+        remote: readRemote(c.remote),
       };
     },
 

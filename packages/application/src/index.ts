@@ -11,6 +11,8 @@ import type { ReferenceSourcePort, ReferenceSourceRef } from './ports/reference-
 import type { ProjectMeta, ProjectStorePort } from './ports/project-store';
 import type { RemoteProjectMeta, RemoteProjectStorePort } from './ports/remote-store';
 import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
+import type { PersonalWordsPort } from './ports/personal-words';
+import type { SpellCheckPort, SpellLanguage } from './ports/spell-check';
 
 export * from './ports/index';
 // The domain's types that the session's interfaces use, for the UI.
@@ -29,8 +31,19 @@ export { BEFORE_RESTORE_LABEL, ReadOnlyProjectError } from './use-cases/history'
 export { NotOwnMessageError, ReviewItemGoneError, SIGNED_OUT_AUTHOR } from './use-cases/review';
 // NotLinkedError lives beside the references for the same reason.
 export { NotLinkedError } from './use-cases/references';
+export { BUILT_IN_WORDS } from './use-cases/spelling';
 
-export interface Ports { compiler: CompilerPort; store: ProjectStorePort; documents: ProjectDocumentPort; archive: ArchivePort; crypto: CryptoPort; auth: AuthPort; remote: RemoteProjectStorePort; transport: CollabTransportPort; sharing: SharingPort; references: ReferenceSourcePort; newId(): string; now(): number }
+export interface Ports {
+  compiler: CompilerPort; store: ProjectStorePort; documents: ProjectDocumentPort; archive: ArchivePort; crypto: CryptoPort; auth: AuthPort; remote: RemoteProjectStorePort; transport: CollabTransportPort; sharing: SharingPort; references: ReferenceSourcePort; newId(): string; now(): number;
+  /**
+   * M4f. Optional until the composition passes them (plan Task 4): without `spellCheck` the spell check is 'unavailable' when
+   * switched on; without `personalWords` learned words last as long as the app; without `spellLanguage`, 'en-US'.
+   */
+  spellCheck?: SpellCheckPort;
+  personalWords?: PersonalWordsPort;
+  /** The language while a project has none: the one the app was opened in. */
+  spellLanguage?: SpellLanguage;
+}
 export type SyncState =
   | { status: 'local-only' }
   | { status: 'synced'; at: number }
@@ -180,6 +193,25 @@ export interface ProjectIndex {
   /** The first build is done (until then the lists hold what is known so far); onChange fires once when it is. */
   ready(): boolean;
 }
+/**
+ * The spell check (M4f): the project's language, this device's switch and
+ * checker, and this person's own words. The editor finds the words
+ * (spellWords in @core/domain) and asks check(). See use-cases/spelling.ts.
+ */
+export type SpellingStatus = 'off' | 'loading' | 'ready' | 'unavailable';
+/** The same object while nothing changed (for useSyncExternalStore). progress: while 'loading', once the engine reports it. */
+export interface SpellingState { status: SpellingStatus; language: SpellLanguage; progress: { loaded: number; total: number | null } | null }
+export interface ProjectSpelling {
+  state(): SpellingState;
+  onChange(listener: () => void): () => void;                              // state, language, or the personal words changed
+  setEnabled(on: boolean): void;                                           // the device's switch. Off: nothing is loaded and the checker is closed
+  setLanguage(language: SpellLanguage): void;                              // editors only (else ReadOnlyProjectError): written into the project's settings, so collaborators get it
+  check(words: readonly string[]): Promise<readonly boolean[]>;            // right if the engine, the personal words or the built-in list says so. All true while not ready
+  suggest(word: string): Promise<readonly string[]>;                       // best first, at most 8; none while not ready
+  learn(word: string): Promise<void>;                                      // PersonalWordError for a word that cannot be one (personalWordProblem)
+  unlearn(word: string): Promise<void>;
+  learned(): readonly string[];                                            // sorted by code unit; the same array while unchanged
+}
 /** How this device compiles this project (M4d). Both false by default: a compile goes on past errors, and reads images. */
 export interface CompileChoices { stopOnFirstError: boolean; draft: boolean }
 export interface ProjectSession {
@@ -190,6 +222,7 @@ export interface ProjectSession {
   readonly locate: ProjectLocate;
   readonly references: ProjectReferences;
   readonly index: ProjectIndex;
+  readonly spelling: ProjectSpelling;
   /** The project's words, from its main file through \input and \include, with texcount's rules (@core/domain countWords). */
   wordCount(): WordCount;
   getCompileChoices(): CompileChoices;

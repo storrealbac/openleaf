@@ -1,9 +1,15 @@
 import type { EngineKind, TextEdit, TextEncoding, TextRange, TrackedChange } from '@core/domain';
 import type { BibFormat } from './reference-source';
+import type { SpellLanguage } from './spell-check';
 export type { CutFrom, EditBefore, TextEdit, TextRange, TrackedChange, TrackOp } from '@core/domain';
 /** A text file's `encoding` is how it is written out (compile, export); documents saved before encodings existed hold UTF-8. */
 export type DocEntry = { kind: 'text'; encoding: TextEncoding } | { kind: 'binary'; hash: string; size: number };
-export interface ProjectSettings { name: string; mainFile: string; engine: EngineKind }
+/**
+ * `spellLanguage` (M4f): the project's spell check language; null or absent: the language the app was opened in. Absent in a
+ * project saved before M4f and in an adapter that does not store it yet: readers treat absent as null. Every copy of the
+ * project shares it (it syncs like the other settings). A version does not differ by it alone and restoring a version leaves it.
+ */
+export interface ProjectSettings { name: string; mainFile: string; engine: EngineKind; spellLanguage?: SpellLanguage | null }
 export interface VersionInfo { id: string; at: number; label: string | null; author: string | null }   // author: the name its recorder gave; null for versions recorded before this plan
 /**
  * `id` stays the same for one file across renames, so a rename can be told from

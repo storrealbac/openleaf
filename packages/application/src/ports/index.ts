@@ -45,3 +45,7 @@ export { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaEr
 export type { RemoteProjectMeta, RemoteProjectStorePort } from './remote-store';
 export { SharingDeniedError, SharingUnavailableError } from './sharing';
 export type { SharePerson, ShareRole, SharingPort } from './sharing';
+export { SPELL_LANGUAGES, SpellUnavailableError, isSpellLanguage } from './spell-check';
+export type { SpellCheckPort, SpellChecker, SpellLanguage } from './spell-check';
+export { MAX_PERSONAL_WORDS, MAX_PERSONAL_WORD_LENGTH, PersonalWordError, personalWordProblem } from './personal-words';
+export type { PersonalWordsPort } from './personal-words';

@@ -16,6 +16,7 @@ import {
   type VersionFile,
   type VersionInfo,
 } from '../ports/project-document';
+import { isSpellLanguage } from '../ports/spell-check';
 import { derive, editEls, smallestEdit, visibleText, type El } from './memory-anchors';
 import { MemoryReview, fileOfValue, parseReviewValue, type ReviewValue } from './memory-review';
 
@@ -35,7 +36,16 @@ type Listener = (e: { paths: ReadonlySet<string>; settings: boolean }) => void;
  */
 type Stamp = readonly [number, string];
 type SettingsKey = keyof ProjectSettings;
-const SETTINGS_KEYS: readonly SettingsKey[] = ['name', 'mainFile', 'engine'];
+/** spellLanguage (M4f): absent in states and updates from before; its stamp then is INITIAL. */
+const SETTINGS_KEYS: readonly SettingsKey[] = ['name', 'mainFile', 'engine', 'spellLanguage'];
+/** The settings that are content: a version differs by them, and restoring one brings them back (not spellLanguage, a preference). */
+const CONTENT_KEYS: readonly SettingsKey[] = ['name', 'mainFile', 'engine'];
+type SettingValue = ProjectSettings[SettingsKey];
+/** A settings value from another copy, or undefined when it is not one this key takes (a spellLanguage that is no language reads as null). */
+function settingFrom(key: SettingsKey, value: unknown): SettingValue {
+  if (key === 'spellLanguage') return isSpellLanguage(value) ? value : null;
+  return value as SettingValue;
+}
 
 /**
  * `id` (M4a): the file's id, kept across renames and edits; a new one when the
@@ -101,7 +111,7 @@ interface EncodedUpdate {
   clock: number;
   files: [string, Slot][];
   tombstones: [string, Stamp][];
-  settings: [SettingsKey, string, Stamp][];
+  settings: [SettingsKey, SettingValue, Stamp][];
   versions: StoredVersion[];
   review?: [string, ReviewSlot][];
   links?: [string, LinkSlot][];
@@ -655,7 +665,7 @@ class MemoryProjectDocument implements ProjectDocument {
       touched.push(path);
     }
     const patch: Partial<ProjectSettings> = {};
-    for (const key of SETTINGS_KEYS) if (this.settings[key] !== v.settings[key]) Object.assign(patch, { [key]: v.settings[key] });
+    for (const key of CONTENT_KEYS) if (this.settings[key] !== v.settings[key]) Object.assign(patch, { [key]: v.settings[key] });
     const settingsChanged = Object.keys(patch).length > 0;
     if (settingsChanged) this.applySettings(patch);
     if (touched.length > 0 || settingsChanged) this.emit(touched, settingsChanged);
@@ -709,7 +719,7 @@ class MemoryProjectDocument implements ProjectDocument {
       clock: other.clock,
       files: other.files,
       tombstones: other.tombstones,
-      settings: SETTINGS_KEYS.map((key) => [key, other.settings[key], other.settingsStamps[key]]),
+      settings: SETTINGS_KEYS.map((key): [SettingsKey, SettingValue, Stamp] => [key, other.settings[key] ?? null, other.settingsStamps[key] ?? INITIAL]),
       versions: other.versions,
       review: other.review ?? [],
       links: other.links ?? [],
@@ -826,8 +836,9 @@ class MemoryProjectDocument implements ProjectDocument {
     for (const [key, value, theirStamp] of other.settings) {
       if (!SETTINGS_KEYS.includes(key) || !newer(theirStamp, this.settingsStamps[key])) continue;
       this.settingsStamps[key] = theirStamp;
-      if (this.settings[key] !== value) {
-        this.settings = { ...this.settings, [key]: value };
+      const v = settingFrom(key, value);
+      if (this.settings[key] !== v) {
+        this.settings = { ...this.settings, [key]: v };
         settingsChanged = true;
       }
     }
@@ -902,7 +913,7 @@ class MemoryProjectDocument implements ProjectDocument {
       if (slot) update.files.push([p, slot]);
       else if (tomb) update.tombstones.push([p, tomb]);
     }
-    for (const key of dirty.settings) update.settings.push([key, this.settings[key], this.settingsStamps[key]]);
+    for (const key of dirty.settings) update.settings.push([key, this.settings[key] ?? null, this.settingsStamps[key]]);
     for (const id of dirty.versions) {
       const v = this.versions.get(id);
       if (v) update.versions.push(v);
@@ -1061,7 +1072,7 @@ class MemoryProjectDocument implements ProjectDocument {
 function sameContent(v: StoredVersion, c: { settings: ProjectSettings; files: [string, VersionFile][] }): boolean {
   const canon = (settings: ProjectSettings, files: readonly [string, StoredVersionFile][]): string =>
     JSON.stringify([
-      [settings.name, settings.mainFile, settings.engine],
+      CONTENT_KEYS.map((key) => settings[key]),
       files
         .map(([p, f]) => {
           const vf = fileOfVersion(p, f);
@@ -1073,7 +1084,7 @@ function sameContent(v: StoredVersion, c: { settings: ProjectSettings; files: [s
 }
 
 const INITIAL: Stamp = [0, ''];
-const initialStamps = (): Record<SettingsKey, Stamp> => ({ name: INITIAL, mainFile: INITIAL, engine: INITIAL });
+const initialStamps = (): Record<SettingsKey, Stamp> => ({ name: INITIAL, mainFile: INITIAL, engine: INITIAL, spellLanguage: INITIAL });
 
 /** A v1 state (M1) or a v2 state; throws for anything else. */
 function parse(state: Uint8Array): EncodedV2 | { v: 1; settings: ProjectSettings; files: [string, Stored][] } {
@@ -1114,7 +1125,7 @@ export class MemoryProjectDocumentPort implements ProjectDocumentPort {
       s.project,
       s.clock,
       { ...s.settings },
-      { ...s.settingsStamps },
+      { ...initialStamps(), ...s.settingsStamps },
       new Map(s.files.map(([p, slot]): [string, Slot] => [p, slot.id === undefined ? { file: { ...slot.file }, stamp: slot.stamp } : { file: { ...slot.file }, stamp: slot.stamp, id: slot.id }])),
       new Map(s.tombstones),
       new Map(s.versions.map((v) => [v.id, copyVersion(v)])),

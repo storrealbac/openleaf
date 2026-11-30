@@ -114,7 +114,7 @@
   },
   "readOnly": {
     "badge": "Solo lectura",
-    "detail": "Este proyecto se compartió contigo como lector. Ves cada cambio en cuanto ocurre, pero no puedes editar el texto, añadir, renombrar ni eliminar archivos, ni cambiar su configuración."
+    "detail": "Este proyecto se compartió contigo como lector. Ves cada cambio en cuanto ocurre, pero no puedes editar el texto, añadir, renombrar ni eliminar archivos, ni cambiar sus ajustes."
   },
   "share": {
     "open": "Compartir",
@@ -900,7 +900,7 @@
       "off": "El corrector ortográfico está desactivado en este navegador.",
       "loading": "Cargando el diccionario ({{language}})…",
       "loadingProgress": "Cargando el diccionario ({{language}})… {{percent, number}} %",
-      "ready": "Idioma de la revisión: {{language}}.",
+      "ready": "Idioma del corrector: {{language}}.",
       "unavailable": "No se pudo cargar el corrector ortográfico en este navegador. Puedes seguir editando como siempre."
     },
     "retry": "Reintentar",

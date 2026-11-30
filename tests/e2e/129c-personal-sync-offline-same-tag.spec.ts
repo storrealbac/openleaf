@@ -65,7 +65,7 @@ test('the same tag changed on two devices offline: neither change is lost', asyn
 
     // B recolours it.
     await sideList(b.page).getByRole('button', { name: 'Options for the tag Seabirds', exact: true }).click();
-    await b.page.getByRole('menuitem', { name: 'Change colour', exact: true }).click();
+    await b.page.getByRole('menuitem', { name: 'Change color', exact: true }).click();
     const colour = b.page.getByRole('dialog', { name: 'Edit the tag Seabirds', exact: true });
     await colour.getByRole('radio', { name: 'Blue', exact: true }).check();
     await colour.getByRole('button', { name: 'Save', exact: true }).click();

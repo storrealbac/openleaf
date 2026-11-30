@@ -80,7 +80,7 @@ test('a tag on two projects: filter, rename, recolour, reload, delete; another a
 
   // Recoloured: the colours are named radio buttons.
   await sideList(page).getByRole('button', { name: 'Options for the tag Dissertation', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Change colour', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Change color', exact: true }).click();
   const colour = page.getByRole('dialog', { name: 'Edit the tag Dissertation', exact: true });
   await colour.getByRole('radio', { name: 'Blue', exact: true }).check();
   await colour.getByRole('button', { name: 'Save', exact: true }).click();

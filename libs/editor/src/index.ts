@@ -17,3 +17,5 @@ export type {
 } from './LatexEditor';
 export { DiffView } from './DiffView';
 export type { DiffViewProps } from './DiffView';
+export { formatKeyCollisions, formatKeys } from './LatexEditor';
+export type { FormatCommand, FormatState } from './LatexEditor';

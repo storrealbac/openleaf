@@ -18,3 +18,16 @@ as listed. Nothing was copied verbatim except the node names and the group names
 
 Written afresh: `widgets.ts`, `texts.ts`, `theme.ts`, `index.ts`, the scheduling in `math.ts`,
 Tab, Shift-Tab, Backspace and Delete in `keymap.ts`, and the list helpers in `lists.ts`.
+
+## Outside this folder
+
+The toolbar's commands live in `libs/editor/src/` (they work in source mode too). They were read at the same commit, and each file says at its top what it was adapted from.
+
+| File here | Overleaf file | What changed |
+|---|---|---|
+| `../format-toggle.ts` | `commands/ranges.ts` (`toggleRanges` and its helpers), `utils/tree-operations/formatting.ts` | Edits insert and delete markup only, never the words; each paragraph of a selection is handled on its own; a range that cannot safely go inside braces is refused |
+| `../format-sections.ts` | `extensions/toolbar/sections.ts` | The starred form is kept; a selection inside a line goes onto a line of its own; refused on a list item or a formula line |
+| `../format-lists.ts` | `extensions/toolbar/lists.ts`, the indent commands of `extensions/toolbar/commands.ts` | Unwrapping keeps nested lists; switching kind renames the innermost list only |
+| `../format-tree.ts` | `utils/tree-operations/ancestors.ts` | A new check, `wrappable`, written here |
+
+Overleaf's tests of the toggle (`test/frontend/features/source-editor/commands/ranges.test.ts`) are ported in `libs/editor/test/format-toggle.test.tsx`.

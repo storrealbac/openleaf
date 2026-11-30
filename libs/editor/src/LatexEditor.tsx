@@ -15,6 +15,7 @@ import {
   remoteCursorsCompartment,
 } from './extensions';
 import { completionExtension, completionSourceExtension, type CompletionSource } from './completion';
+import { formatExtension, runFormat, type FormatCommand, type FormatState } from './format';
 import { insertText } from './insert';
 import { keyBindingsExtension, type KeyBindings, type KeyBindingTexts } from './key-bindings';
 import type { RemoteCursorSource } from './remote-cursors';
@@ -42,6 +43,8 @@ import { LABELLED_ENVIRONMENTS, type VisualTexts } from './visual/texts';
 export type { EditorMode, MathLoader, MathRenderer } from './visual/index';
 
 export type { CompletionItem, CompletionSource } from './completion';
+export type { FormatCommand, FormatState } from './format';
+export { formatKeyCollisions, formatKeys } from './format';
 export type { KeyBindings } from './key-bindings';
 export { keyBindingCollisions } from './key-bindings';
 export type { EditorDiagnostic } from './diagnostics';
@@ -69,6 +72,8 @@ export interface EditorApi {
    * leaves it in the first braces. Does not take the focus. Nothing in a read-only editor.
    */
   insert(text: string, opts?: { cursorOffset?: number }): void;
+  /** A toolbar command on the selection, in both modes: one undo step, the user's edit for tracking, nothing in a read-only editor (format.ts). */
+  format(command: FormatCommand): void;
 }
 export interface LatexEditorProps {
   binding?: Extension;          // supplies the document content, for example a Yjs binding
@@ -144,6 +149,8 @@ export interface LatexEditorProps {
    * editor does not import a math library. Changes in place.
    */
   math?: MathLoader;
+  /** What the toolbar shows as pressed at the selection: called at start and whenever it changes (format.ts). */
+  onFormatState?(state: FormatState): void;
   onReady?(api: EditorApi): void;
 }
 
@@ -285,6 +292,9 @@ function apiFor(view: EditorView, revealDurationMs: () => number | undefined, on
   return {
     insert(text, opts) {
       insertText(view, text, opts?.cursorOffset);
+    },
+    format(command) {
+      runFormat(view, command);
     },
     showInPdf() {
       onShowInPdf()?.(cursorPlace(view));
@@ -454,7 +464,7 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     });
     const state = EditorState.create({
       doc: binding === undefined ? (p.initialText ?? '') : '',
-      extensions: [editorExtensions(settings, binding), reapplyWhenTextArrives],
+      extensions: [editorExtensions(settings, binding), reapplyWhenTextArrives, formatExtension(() => latest.current.props.onFormatState)],
     });
     const view = new EditorView({ state, parent });
     viewRef.current = view;

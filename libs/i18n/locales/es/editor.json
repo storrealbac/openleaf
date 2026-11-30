@@ -93,5 +93,21 @@
   "encoding": {
     "windows-1252": "Latin-1",
     "hint": "Este archivo se guarda en Windows-1252 (Latin-1), como se importó, no en UTF-8. Un carácter que Windows-1252 no admite se escribe como «?», y el registro de compilación lo indica."
+  },
+  "drive": {
+    "bannerLabel": "Estado de Google Drive",
+    "banner": {
+      "needs-sign-in": "Tus cambios están guardados en este navegador, pero no en Google Drive: la sesión ha terminado.",
+      "remote-gone": "El archivo de este proyecto ya no está en tu Google Drive: se eliminó o perdiste el acceso. El proyecto sigue guardado en este navegador.",
+      "remote-full": "Tu Google Drive está lleno. Los últimos cambios solo están guardados en este navegador hasta que vuelva a haber espacio."
+    },
+    "signIn": "Iniciar sesión",
+    "saveAsNew": "Guardar como archivo nuevo",
+    "keepLocal": "Mantener solo en este navegador",
+    "saveAsNewFailed": "No se pudo guardar el proyecto en Google Drive. Vuelve a intentarlo en un momento.",
+    "saveToDrive": "Guardar en Google Drive",
+    "saving": "Guardando en Google Drive…",
+    "saved": "Guardado en Google Drive.",
+    "saveFailed": "No se pudo guardar el proyecto en Google Drive."
   }
 }

@@ -25,7 +25,8 @@
     "editor:palette.groups.engine",
     "privacy:hosting.title",
     "projects:list.name",
-    "selftest:table.details"
+    "selftest:table.details",
+    "common:sync.offline"
   ],
   "fr": [
     "compile:log.summary.infos_one",

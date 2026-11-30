@@ -62,5 +62,33 @@
   },
   "footer": {
     "license": "Software libre con licencia AGPL-3.0"
+  },
+  "account": {
+    "signIn": "Iniciar sesión con Google",
+    "signingIn": "Iniciando sesión…",
+    "menu": "Cuenta de Google: {{email}}",
+    "menuExpired": "Cuenta de Google: {{email}}, sesión caducada",
+    "signedInAs": "Sesión iniciada en Google Drive como",
+    "expired": "La sesión ha caducado.",
+    "signInAgain": "Volver a iniciar sesión",
+    "signOut": "Cerrar sesión",
+    "signInFailed": "No se pudo iniciar sesión con Google. Permite las ventanas emergentes para este sitio y vuelve a intentarlo."
+  },
+  "sync": {
+    "synced": "Guardado en Google Drive",
+    "syncedDetail": "Guardado en este navegador y en tu Google Drive.",
+    "pending": "Aún no está en Drive",
+    "pendingDetail": "Tus cambios están guardados en este navegador. Se suben a Google Drive unos segundos después de que dejes de escribir.",
+    "syncing": "Guardando en Google Drive…",
+    "needsSignIn": "Inicia sesión para guardar en Drive",
+    "needsSignInDetail": "Tus cambios solo están guardados en este navegador: la sesión de Google ha terminado. Vuelve a iniciar sesión para subirlos a Google Drive.",
+    "offline": "Sin conexión",
+    "offlineDetail": "No se puede acceder a Google Drive. Tus cambios están guardados en este navegador y se suben cuando vuelva la conexión.",
+    "remoteFull": "Google Drive está lleno",
+    "remoteFullDetail": "Tu Google Drive no tiene espacio, así que los últimos cambios solo están guardados en este navegador. Libera espacio en Drive; la subida se vuelve a intentar.",
+    "remoteGone": "Ya no está en Google Drive",
+    "remoteGoneDetail": "El archivo del proyecto en Google Drive se eliminó, o ya no tienes acceso a él. El proyecto sigue guardado en este navegador.",
+    "failed": "No guardado en Drive",
+    "failedDetail": "Google Drive no aceptó los cambios ({{message}}). Están guardados en este navegador y la subida se vuelve a intentar en breve."
   }
 }

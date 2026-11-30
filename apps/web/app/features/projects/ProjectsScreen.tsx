@@ -25,13 +25,15 @@ import {
   Skeleton,
   cn,
 } from '@lib/ui';
-import { FileArchive, FilePlus2, FolderOpen, MoreHorizontal, Pencil, Trash2, Upload } from 'lucide-react';
+import { Cloud, CloudUpload, FileArchive, FilePlus2, FolderOpen, HardDrive, MoreHorizontal, Pencil, Trash2, Upload } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
+import { signInFromClick } from '../drive/hooks';
 import { AppHeader } from '../settings/AppHeader';
+import { DriveSection } from './DriveSection';
 
 interface ImportReport {
   id: string;
@@ -57,7 +59,7 @@ export interface ProjectsScreenProps {
 export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
   const t = useT('projects');
   const { i18n } = useTranslation();
-  const { app } = useServices();
+  const { app, drive } = useServices();
   const navigate = useNavigate();
   const [projects, setProjects] = useState<readonly ProjectMeta[] | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -69,6 +71,18 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
+  /** With Drive: the local projects linked to a Drive file (null until read). */
+  const [linked, setLinked] = useState<ReadonlySet<string> | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
+
+  const refreshLinked = useCallback(async () => {
+    if (!drive) return;
+    try {
+      setLinked(await drive.linkedProjects());
+    } catch {
+      setLinked(new Set());
+    }
+  }, [drive]);
 
   const refresh = useCallback(async () => {
     try {
@@ -78,7 +92,8 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
       setLoadError(true);
       setProjects([]);
     }
-  }, [app]);
+    await refreshLinked();
+  }, [app, refreshLinked]);
 
   useEffect(() => {
     let live = true;
@@ -90,10 +105,46 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
         setProjects([]);
       },
     );
+    drive?.linkedProjects().then(
+      (set) => live && setLinked(set),
+      () => live && setLinked(new Set()),
+    );
     return () => {
       live = false;
     };
-  }, [app]);
+  }, [app, drive]);
+
+  /** "Save to Google Drive" on a local project: signs in first when needed, then creates the Drive file. */
+  const saveToDrive = (meta: ProjectMeta) => {
+    // Straight from the click: the sign-in window may open only inside the gesture.
+    const signedIn = app.auth.token() !== null ? Promise.resolve(true) : signInFromClick(app.auth);
+    void (async () => {
+      let ok: boolean;
+      try {
+        ok = await signedIn;
+      } catch {
+        toast.error(t('common:account.signInFailed'));
+        return;
+      }
+      if (!ok) return;
+      setLinking(meta.id);
+      const pending = toast.loading(t('drive.linking', { name: meta.name }));
+      try {
+        const session = await app.openProject(meta.id);
+        try {
+          await session.linkToRemote();
+        } finally {
+          await session.close();
+        }
+        toast.success(t('drive.linked', { name: meta.name }), { id: pending });
+      } catch {
+        toast.error(t('drive.linkFailed', { name: meta.name }), { id: pending });
+      } finally {
+        setLinking(null);
+        await refreshLinked();
+      }
+    })();
+  };
 
   const importFile = async (file: File) => {
     if (!isZip(file)) {
@@ -170,7 +221,7 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
             <h1 ref={listHeading} tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">
               {t('title')}
             </h1>
-            <p className="text-sm text-muted-foreground">{t('storageNote')}</p>
+            <p className="text-sm text-muted-foreground">{drive ? t('storageNoteDrive') : t('storageNote')}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={importing !== null}>
@@ -229,6 +280,7 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
               {projects.map((p) => (
                 <li
                   key={p.id}
+                  data-remote={drive && linked ? (linked.has(p.id) ? 'linked' : 'local') : undefined}
                   className="group relative grid grid-cols-[1fr_auto] items-center gap-4 border-b px-3 py-2.5 transition-colors hover:bg-muted/50 sm:grid-cols-[1fr_11rem_6rem_2rem]"
                 >
                   <div className="flex min-w-0 items-center gap-3">
@@ -246,6 +298,7 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
                       <span className="block truncate text-xs text-muted-foreground sm:hidden">
                         {t('list.editedAt', { when: formatRelativeTime(p.updatedAt, now(), language) })}
                       </span>
+                      {drive && linked ? <WhereSaved inDrive={linked.has(p.id)} busy={linking === p.id} /> : null}
                     </div>
                   </div>
                   <span className="hidden truncate text-sm text-muted-foreground sm:block">
@@ -268,6 +321,12 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
                       <MoreHorizontal aria-hidden />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="min-w-40">
+                      {drive && linked && !linked.has(p.id) ? (
+                        <DropdownMenuItem onClick={() => saveToDrive(p)} disabled={linking !== null}>
+                          <CloudUpload aria-hidden />
+                          {t('drive.saveToDrive')}
+                        </DropdownMenuItem>
+                      ) : null}
                       <DropdownMenuItem onClick={() => setRenaming(p)}>
                         <Pencil aria-hidden />
                         {t('rename.action')}
@@ -283,6 +342,8 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
             </ul>
           </section>
         )}
+
+        {drive ? <DriveSection now={now} /> : null}
 
         {dragging ? (
           <div
@@ -323,6 +384,17 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
       </AlertDialog>
       <ImportReportDialog report={report} onClose={() => setReport(null)} onOpen={(id) => void navigate(`/p/${id}`)} />
     </div>
+  );
+}
+
+/** Where a project is saved, in words and with an icon (never by color alone). */
+function WhereSaved({ inDrive, busy }: { inDrive: boolean; busy: boolean }) {
+  const t = useT('projects');
+  return (
+    <span data-slot="where-saved" className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground [&>svg]:size-3 [&>svg]:shrink-0">
+      {inDrive ? <Cloud aria-hidden /> : <HardDrive aria-hidden />}
+      <span className="truncate">{busy ? t('drive.linkingShort') : inDrive ? t('drive.inDrive') : t('drive.localOnly')}</span>
+    </span>
   );
 }
 

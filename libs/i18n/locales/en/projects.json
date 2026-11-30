@@ -60,5 +60,29 @@
     "loading": "Opening the project…",
     "notFound": "This project is not saved in this browser.",
     "failed": "The project could not be opened."
+  },
+  "storageNoteDrive": "Projects are saved in this browser. Save one to your Google Drive to keep it there too and open it on other devices.",
+  "drive": {
+    "title": "In your Google Drive",
+    "subtitle": "Projects saved to your Drive from other devices that are not in this browser yet.",
+    "signInPrompt": "Sign in with Google to see the projects in your Drive.",
+    "signInAgainPrompt": "Google asks you to sign in again before your Drive can be listed.",
+    "signIn": "Sign in",
+    "loading": "Loading your Google Drive projects…",
+    "failed": "Your Google Drive could not be reached. Check the connection, then try again.",
+    "empty": "Every project in your Google Drive is already in this browser.",
+    "listLabel": "Projects in your Google Drive",
+    "open": "Open {{name}} from Google Drive",
+    "openShort": "Open",
+    "notAProject": "{{name}} is not a project file, so it was not opened.",
+    "newerFormat": "{{name}} was saved in a newer format. Reload the page to get the latest version, then try again.",
+    "openFailed": "{{name}} could not be opened from Google Drive.",
+    "saveToDrive": "Save to Google Drive",
+    "linking": "Saving {{name}} to Google Drive…",
+    "linkingShort": "Saving to Google Drive…",
+    "linked": "{{name}} is saved to Google Drive.",
+    "linkFailed": "{{name}} could not be saved to Google Drive.",
+    "inDrive": "In Google Drive",
+    "localOnly": "In this browser only"
   }
 }

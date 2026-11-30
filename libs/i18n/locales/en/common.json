@@ -62,5 +62,33 @@
   },
   "footer": {
     "license": "Free software under the AGPL-3.0 license"
+  },
+  "account": {
+    "signIn": "Sign in with Google",
+    "signingIn": "Signing in…",
+    "menu": "Google account: {{email}}",
+    "menuExpired": "Google account: {{email}}, sign-in expired",
+    "signedInAs": "Signed in to Google Drive as",
+    "expired": "The sign-in has expired.",
+    "signInAgain": "Sign in again",
+    "signOut": "Sign out",
+    "signInFailed": "The Google sign-in did not work. Allow pop-up windows for this site, then try again."
+  },
+  "sync": {
+    "synced": "Saved to Google Drive",
+    "syncedDetail": "Saved in this browser and in your Google Drive.",
+    "pending": "Not in Drive yet",
+    "pendingDetail": "Your changes are saved in this browser. They are uploaded to Google Drive a few seconds after you stop typing.",
+    "syncing": "Saving to Google Drive…",
+    "needsSignIn": "Sign in to save to Drive",
+    "needsSignInDetail": "Your changes are saved in this browser only: the Google sign-in has ended. Sign in again to upload them to Google Drive.",
+    "offline": "Offline",
+    "offlineDetail": "Google Drive cannot be reached. Your changes are saved in this browser and are uploaded when the connection is back.",
+    "remoteFull": "Google Drive is full",
+    "remoteFullDetail": "Your Google Drive has no space left, so the latest changes are saved in this browser only. Free up space in Drive; the upload is tried again.",
+    "remoteGone": "No longer in Google Drive",
+    "remoteGoneDetail": "The project's file in Google Drive was deleted, or you no longer have access to it. The project is still saved in this browser.",
+    "failed": "Not saved to Drive",
+    "failedDetail": "Google Drive did not take the changes ({{message}}). They are saved in this browser, and the upload is tried again shortly."
   }
 }

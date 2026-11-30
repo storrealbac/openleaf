@@ -62,5 +62,29 @@
     "loading": "Ouverture du projet…",
     "notFound": "Ce projet n’est pas enregistré dans ce navigateur.",
     "failed": "Impossible d’ouvrir le projet."
+  },
+  "storageNoteDrive": "Les projets sont enregistrés dans ce navigateur. Enregistrez-en un dans votre Google Drive pour l’y conserver aussi et l’ouvrir sur d’autres appareils.",
+  "drive": {
+    "title": "Dans votre Google Drive",
+    "subtitle": "Les projets enregistrés dans votre Drive depuis d’autres appareils et pas encore dans ce navigateur.",
+    "signInPrompt": "Connectez-vous avec Google pour voir les projets de votre Drive.",
+    "signInAgainPrompt": "Google demande de vous reconnecter avant d’afficher votre Drive.",
+    "signIn": "Se connecter",
+    "loading": "Chargement des projets de votre Google Drive…",
+    "failed": "Votre Google Drive est injoignable. Vérifiez la connexion, puis réessayez.",
+    "empty": "Tous les projets de votre Google Drive sont déjà dans ce navigateur.",
+    "listLabel": "Projets dans votre Google Drive",
+    "open": "Ouvrir {{name}} depuis Google Drive",
+    "openShort": "Ouvrir",
+    "notAProject": "{{name}} n’est pas un fichier de projet : il n’a pas été ouvert.",
+    "newerFormat": "{{name}} a été enregistré dans un format plus récent. Rechargez la page pour obtenir la dernière version, puis réessayez.",
+    "openFailed": "{{name}} n’a pas pu être ouvert depuis Google Drive.",
+    "saveToDrive": "Enregistrer dans Google Drive",
+    "linking": "Enregistrement de {{name}} dans Google Drive…",
+    "linkingShort": "Enregistrement dans Google Drive…",
+    "linked": "{{name}} est enregistré dans Google Drive.",
+    "linkFailed": "{{name}} n’a pas pu être enregistré dans Google Drive.",
+    "inDrive": "Dans Google Drive",
+    "localOnly": "Uniquement dans ce navigateur"
   }
 }

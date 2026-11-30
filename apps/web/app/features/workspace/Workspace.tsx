@@ -26,7 +26,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@lib/ui';
-import { ArrowLeft, Command, Download, Languages, MoreHorizontal, Package, Play, SunMoon } from 'lucide-react';
+import { ArrowLeft, CloudUpload, Command, Download, Languages, MoreHorizontal, Package, Play, SunMoon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePanelRef } from 'react-resizable-panels';
 import { useTranslation } from 'react-i18next';
@@ -36,6 +36,7 @@ import { useServices } from '../../composition/services';
 import { useThemeStore, type ThemeChoice } from '../../state/theme';
 import { useWorkspaceStore } from '../../state/workspace';
 import { CompileLog } from '../compile-log/CompileLog';
+import { signInFromClick, useSyncOnFocus, useSyncState } from '../drive/hooks';
 import { FileTree, type TreeCommands } from '../file-tree/FileTree';
 import { CommandPalette } from './CommandPalette';
 import { CompileStatus } from './CompileStatus';
@@ -43,6 +44,7 @@ import { EditorPane, EditorRegistry } from './EditorPane';
 import { useCompileState, useCompileStats, useFiles, useSettings } from './hooks';
 import { PdfPane, pdfOf } from './PdfPane';
 import { SaveIndicator } from './SaveIndicator';
+import { SyncBanner } from './SyncBanner';
 
 const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
 const PALETTE_SHORTCUT = 'Ctrl K';
@@ -66,7 +68,7 @@ export function fileBaseName(name: string): string {
 /** `/p/:id`: file tree, editor and log, PDF. */
 export function Workspace({ session }: { session: ProjectSession }) {
   const t = useT('editor');
-  const { monitor } = useServices();
+  const { monitor, app, drive } = useServices();
   const navigate = useNavigate();
   const files = useFiles(session.document);
   const settings = useSettings(session.document);
@@ -204,6 +206,25 @@ export function Workspace({ session }: { session: ProjectSession }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [session, store]);
 
+  // Drive: check for other devices' changes when the tab comes back.
+  useSyncOnFocus(session, drive !== null);
+  const sync = useSyncState(session);
+  const saveToDrive = useCallback(() => {
+    // Straight from the click when a sign-in is needed: the window may open only inside the gesture.
+    const signedIn = app.auth.token() !== null ? Promise.resolve(true) : signInFromClick(app.auth);
+    const pending = toast.loading(t('drive.saving'));
+    signedIn
+      .then(async (ok) => {
+        if (!ok) {
+          toast.dismiss(pending);
+          return;
+        }
+        await session.linkToRemote();
+        toast.success(t('drive.saved'), { id: pending });
+      })
+      .catch(() => toast.error(t('drive.saveFailed'), { id: pending }));
+  }, [app, session, t]);
+
   const texFiles = useMemo(() => [...files].filter(([p, e]) => e.kind === 'text' && /\.tex$/i.test(p)).map(([p]) => p).sort(), [files]);
 
   return (
@@ -276,9 +297,10 @@ export function Workspace({ session }: { session: ProjectSession }) {
             </TooltipTrigger>
             <TooltipContent>{t('exportZip')}</TooltipContent>
           </Tooltip>
-          <MoreMenu onPalette={() => store().setPalette(true)} />
+          <MoreMenu onPalette={() => store().setPalette(true)} onSaveToDrive={drive && sync.status === 'local-only' ? saveToDrive : null} />
         </div>
       </header>
+      <SyncBanner session={session} />
 
       <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
         <ResizablePanel id="files" defaultSize="17%" minSize="10%" maxSize="35%" collapsible collapsedSize="0%">
@@ -401,7 +423,7 @@ function ProjectName({ session, name }: { session: ProjectSession; name: string 
   );
 }
 
-function MoreMenu({ onPalette }: { onPalette(): void }) {
+function MoreMenu({ onPalette, onSaveToDrive }: { onPalette(): void; onSaveToDrive: (() => void) | null }) {
   const t = useT('editor');
   const { i18n } = useTranslation();
   const choice = useThemeStore((s) => s.choice);
@@ -417,6 +439,12 @@ function MoreMenu({ onPalette }: { onPalette(): void }) {
           {t('palette.open')}
           <kbd className="ms-auto text-xs text-muted-foreground">{PALETTE_SHORTCUT}</kbd>
         </DropdownMenuItem>
+        {onSaveToDrive ? (
+          <DropdownMenuItem onClick={onSaveToDrive}>
+            <CloudUpload aria-hidden />
+            {t('drive.saveToDrive')}
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>

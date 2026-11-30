@@ -62,5 +62,33 @@
   },
   "footer": {
     "license": "Logiciel libre sous licence AGPL-3.0"
+  },
+  "account": {
+    "signIn": "Se connecter avec Google",
+    "signingIn": "Connexion en cours…",
+    "menu": "Compte Google : {{email}}",
+    "menuExpired": "Compte Google : {{email}}, connexion expirée",
+    "signedInAs": "Connecté à Google Drive en tant que",
+    "expired": "La connexion a expiré.",
+    "signInAgain": "Se reconnecter",
+    "signOut": "Se déconnecter",
+    "signInFailed": "La connexion à Google n’a pas abouti. Autorisez les fenêtres pop-up pour ce site, puis réessayez."
+  },
+  "sync": {
+    "synced": "Enregistré dans Google Drive",
+    "syncedDetail": "Enregistré dans ce navigateur et dans votre Google Drive.",
+    "pending": "Pas encore dans Drive",
+    "pendingDetail": "Vos modifications sont enregistrées dans ce navigateur. Elles sont envoyées vers Google Drive quelques secondes après la dernière saisie.",
+    "syncing": "Enregistrement dans Google Drive…",
+    "needsSignIn": "Connectez-vous pour enregistrer dans Drive",
+    "needsSignInDetail": "Vos modifications sont enregistrées uniquement dans ce navigateur : la connexion à Google a pris fin. Reconnectez-vous pour les envoyer vers Google Drive.",
+    "offline": "Hors ligne",
+    "offlineDetail": "Google Drive est injoignable. Vos modifications sont enregistrées dans ce navigateur et seront envoyées dès que la connexion sera rétablie.",
+    "remoteFull": "Google Drive est plein",
+    "remoteFullDetail": "Votre Google Drive n’a plus de place : les dernières modifications sont enregistrées uniquement dans ce navigateur. Libérez de l’espace dans Drive ; l’envoi sera retenté.",
+    "remoteGone": "N’est plus dans Google Drive",
+    "remoteGoneDetail": "Le fichier du projet dans Google Drive a été supprimé, ou vous n’y avez plus accès. Le projet reste enregistré dans ce navigateur.",
+    "failed": "Non enregistré dans Drive",
+    "failedDetail": "Google Drive n’a pas accepté les modifications ({{message}}). Elles sont enregistrées dans ce navigateur et l’envoi sera bientôt retenté."
   }
 }

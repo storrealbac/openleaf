@@ -138,6 +138,9 @@ importers:
       '@lib/pdf-viewer':
         specifier: workspace:*
         version: link:../../libs/pdf-viewer
+      '@lib/storage-gdrive':
+        specifier: workspace:*
+        version: link:../../libs/storage-gdrive
       '@lib/storage-local':
         specifier: workspace:*
         version: link:../../libs/storage-local

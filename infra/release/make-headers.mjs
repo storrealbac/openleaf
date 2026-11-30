@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // Prints the site's _headers file: infra/release/_headers.template with the TeX files' origin and
 // the relays' origins of this build filled in. Reads the template and its environment only; writes
-// nothing. On the day (infra/release/README.md, step 9):
+// nothing. On the day (infra/release/README.md, part B, steps 7 and 10):
 //
 //   node --env-file=apps/web/.env.production.local infra/release/make-headers.mjs > apps/web/build/client/_headers
 //   ... --report-only     Content-Security-Policy-Report-Only instead (the browser reports, blocks nothing)
 //
 // Fails (exit 1, nothing printed) when VITE_ASSETS_BASE_URL is not https or VITE_RELAY_URLS holds
-// anything but wss:// addresses, or when a line or the number of rules exceeds Pages' limits
-// (2,000 characters a line, 100 rules: https://developers.cloudflare.com/pages/configuration/headers/).
+// anything but wss:// addresses, or when a line or the number of rules exceeds the limits
+// (2,000 characters a line, 100 rules: https://developers.cloudflare.com/workers/static-assets/headers/).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -57,9 +57,9 @@ export function fill(template, { tex, relays, reportOnly: ro }) {
     .map((line) => line.replace(/^(\s*)(.*)$/, (_, indent, rest) => indent + rest.replace(/ {2,}/g, ' ')))
     .join('\n');
   const long = text.split('\n').find((line) => line.length > 2000);
-  if (long) throw new Error(`a line has ${long.length} characters (Pages allows 2,000): ${long.slice(0, 60)}...`);
+  if (long) throw new Error(`a line has ${long.length} characters (Workers static assets allow 2,000): ${long.slice(0, 60)}...`);
   const rules = text.split('\n').filter((line) => /^\//.test(line)).length;
-  if (rules > 100) throw new Error(`${rules} rules (Pages allows 100)`);
+  if (rules > 100) throw new Error(`${rules} rules (Workers static assets allow 100)`);
   if (/\{\{/.test(text)) throw new Error('a placeholder is left');
   return text;
 }

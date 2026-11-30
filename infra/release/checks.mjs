@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The last check before uploading the site (infra/release/README.md, step 9). It reads the
+// The last check before uploading the site (infra/release/README.md, part B, steps 7 and 10). It reads the
 // repository and, when it exists, the finished build in apps/web/build/client. It builds nothing,
 // changes nothing and contacts nothing. It prints every check with ok / FAIL and exits 1 when one
 // fails.
@@ -16,9 +16,14 @@ import { pathToFileURL } from 'node:url';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const CLIENT = join(ROOT, 'apps/web/build/client');
-const MAX_FILE = 25 * 1024 * 1024; // Pages: "The maximum file size for a single Cloudflare Pages site asset is 25 MiB."
-const MAX_FILES = 20_000; // Pages, Free plan: "up to 20,000 files".
-const REQUIRED_VARS = ['VITE_SOURCE_REPOSITORY_URL', 'VITE_ASSETS_BASE_URL', 'VITE_GOOGLE_CLIENT_ID', 'VITE_GOOGLE_API_KEY', 'VITE_GOOGLE_APP_ID', 'VITE_RELAY_URLS'];
+// Workers static assets (https://developers.cloudflare.com/workers/platform/limits/): 25 MiB per
+// file, 20,000 files per Worker version on the Free plan.
+const MAX_FILE = 25 * 1024 * 1024;
+const MAX_FILES = 20_000;
+// VITE_SOURCE_REPOSITORY_URL is not required: unset, the app links its default (the owner's repository).
+const REQUIRED_VARS = ['VITE_ASSETS_BASE_URL', 'VITE_GOOGLE_CLIENT_ID', 'VITE_GOOGLE_API_KEY', 'VITE_GOOGLE_APP_ID', 'VITE_RELAY_URLS'];
+// The site, the TeX files and the relay all live on the owner's zone (README, "The hosting").
+const ZONE = 'seba.zip';
 
 const results = [];
 function check(name, problems) {
@@ -49,8 +54,29 @@ check(
 );
 check('VITE_E2E_HOOKS is not set (test hooks stay out of the site)', env.VITE_E2E_HOOKS ? `VITE_E2E_HOOKS=${env.VITE_E2E_HOOKS}` : null);
 
-const source = env.VITE_SOURCE_REPOSITORY_URL?.trim() ?? '';
-check('the source repository is an https:// address (the AGPL’s offer of source)', /^https:\/\/[^/\s@]+\/\S+$/.test(source) ? null : `VITE_SOURCE_REPOSITORY_URL is "${source}"`);
+// The default the app links when the variable is unset, read from the module that holds it.
+const DEFAULT_SOURCE = /DEFAULT_SOURCE_REPOSITORY_URL = '([^']+)'/.exec(readFileSync(join(ROOT, 'apps/web/app/features/spelling/source-repository.ts'), 'utf8'))?.[1] ?? '';
+const source = (env.VITE_SOURCE_REPOSITORY_URL === undefined ? DEFAULT_SOURCE : env.VITE_SOURCE_REPOSITORY_URL).trim();
+check(
+  'the source code’s address is an https:// address (the AGPL’s offer of source)',
+  /^https:\/\/[^/\s@]+\/\S+$/.test(source) ? null : `the source address is "${source}" (VITE_SOURCE_REPOSITORY_URL, or the default in source-repository.ts)`,
+);
+const onZone = (value) => {
+  try {
+    const host = new URL(value).hostname;
+    return host === ZONE || host.endsWith(`.${ZONE}`);
+  } catch {
+    return false;
+  }
+};
+check(`the TeX files and the relays are on ${ZONE}`, [
+  onZone(env.VITE_ASSETS_BASE_URL ?? '') ? null : `VITE_ASSETS_BASE_URL is not on ${ZONE}: "${env.VITE_ASSETS_BASE_URL ?? ''}"`,
+  ...(env.VITE_RELAY_URLS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((u) => (onZone(u) ? null : `VITE_RELAY_URLS entry is not on ${ZONE}: ${u}`)),
+]);
 check(
   'the TeX files and the relays are on https:// and wss://, not on this machine',
   [
@@ -72,7 +98,7 @@ if (!existsSync(dataPath)) {
   const lockHash = createHash('sha256').update(readFileSync(join(ROOT, 'pnpm-lock.yaml'))).digest('hex');
   check('the notices data was made from the current pnpm-lock.yaml', data.lockfileSha256 === lockHash ? null : 'pnpm-lock.yaml changed since: run node apps/web/scripts/notices.ts');
   check(
-    'every licence file the notices data names is in node_modules',
+    'every licence file the notices data names is there (node_modules, or infra/release/licenses for a downloaded one)',
     data.packages.flatMap((p) => p.files.filter((f) => !existsSync(join(ROOT, f.path))).map((f) => `${p.name}@${p.version}: ${f.path}`)),
   );
   check(
@@ -88,9 +114,11 @@ if (!existsSync(dataPath)) {
 try {
   const { COMPONENTS } = await import(pathToFileURL(join(ROOT, 'apps/web/app/features/spelling/components.ts')).href);
   const { MISSING_NOTICES } = await import(pathToFileURL(join(ROOT, 'libs/spell-hunspell/src/licenses.ts')).href);
-  check('every component and spell check part has its notice text (nothing listed as missing)', [
+  const { MISSING_MATH_NOTICES } = await import(pathToFileURL(join(ROOT, 'libs/math/src/licenses.ts')).href);
+  check('every component, spell check part and formula part has its notice text (nothing listed as missing)', [
     ...COMPONENTS.filter((c) => c.notices === null).map((c) => `${c.name}: notice text missing (apps/web/app/features/spelling/components.ts)`),
     ...MISSING_NOTICES.map((n) => `${n}: notice text missing (libs/spell-hunspell/src/licenses.ts)`),
+    ...MISSING_MATH_NOTICES.map((n) => `${n}: notice text missing (libs/math/src/licenses.ts)`),
   ]);
   check(
     'every notice file a component names is in the repository',
@@ -129,9 +157,9 @@ if (process.argv.includes('--no-build')) {
   const js = text.filter((f) => /\.m?js$/.test(f)).map((f) => readFileSync(f, 'utf8')).join('\n');
   check(
     'the build was made with these variables (each value is in its JavaScript)',
-    ['VITE_ASSETS_BASE_URL', 'VITE_GOOGLE_CLIENT_ID', 'VITE_RELAY_URLS', 'VITE_SOURCE_REPOSITORY_URL']
-      .filter((n) => env[n])
-      .map((n) => (js.includes(env[n].trim().split(',')[0].replace(/\/+$/, '')) ? null : `${n}'s value is not in the built JavaScript: build again with the production variables`)),
+    [...['VITE_ASSETS_BASE_URL', 'VITE_GOOGLE_CLIENT_ID', 'VITE_RELAY_URLS'].filter((n) => env[n]).map((n) => [n, env[n]]), ['the source address', source]]
+      .filter(([, value]) => value)
+      .map(([n, value]) => (js.includes(value.trim().split(',')[0].replace(/\/+$/, '')) ? null : `${n}'s value is not in the built JavaScript: build again with the production variables`)),
   );
 
   const licenses = join(CLIENT, 'licenses', 'index.html');
@@ -159,7 +187,7 @@ if (process.argv.includes('--no-build')) {
       /immutable/.test(headers) ? null : 'no immutable caching for /assets/*',
       tex && headers.includes(tex) ? null : `the TeX files' origin ${tex ?? '(unset)'} is not in the policy`,
       /\{\{/.test(headers) ? 'a placeholder is left' : null,
-      /Content-Security-Policy-Report-Only/.test(headers) ? 'the policy is report-only (fine on pages.dev; enforce it before the CNAME exists)' : null,
+      /Content-Security-Policy-Report-Only/.test(headers) ? 'the policy is report-only (fine for the first checks; enforce it the same day: README part B, step 10)' : null,
     ]);
   }
 }

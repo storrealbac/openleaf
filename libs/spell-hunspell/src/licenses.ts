@@ -10,6 +10,12 @@
 // - licenses/llvm/LICENSE.TXT: the LLVM project's licence (Apache-2.0 with LLVM Exceptions, and
 //   the legacy University of Illinois/NCSA licence), as Fedora's llvm 21.1.8 package installs it in
 //   /usr/share/licenses/llvm; libc++ and libc++abi are LLVM projects under that licence.
+// - licenses/musl/COPYRIGHT: downloaded on 2026-11-30 (the owner's decision of that day allows
+//   licence texts from each project's own repository) from musl's repository at the release
+//   Emscripten's copy is taken from, v1.2.5:
+//   https://git.musl-libc.org/cgit/musl/plain/COPYRIGHT?h=v1.2.5
+//   (sha256 f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af; the copy in
+//   Emscripten 5.0.4, system/lib/libc/musl/COPYRIGHT, has the same hash).
 // A component whose text was not found has `notices: null`: it must be added before the site is
 // published (MISSING_NOTICES lists them).
 
@@ -127,10 +133,10 @@ export const SPELL_LICENSES: readonly SpellLicense[] = Object.freeze([
     what: 'The C standard library',
     declared: 'MIT',
     chosen: 'MIT',
-    copyright: 'Not recorded yet: the line is in musl\'s COPYRIGHT file, which was not found on this machine.',
+    copyright: 'Copyright © 2005-2020 Rich Felker, et al. (musl\'s COPYRIGHT file, which names the other authors and contributors).',
     source: ['https://musl.libc.org/', 'https://git.musl-libc.org/cgit/musl', 'https://github.com/emscripten-core/emscripten/tree/main/system/lib/libc/musl'],
-    notices: null,
-    note: 'Its COPYRIGHT text was not found on this machine; it must be added before the site is published.',
+    notices: ['licenses/musl/COPYRIGHT'],
+    note: 'Emscripten carries musl 1.2.5 with its own changes. The COPYRIGHT text was downloaded on 2026-11-30 from https://git.musl-libc.org/cgit/musl/plain/COPYRIGHT?h=v1.2.5 (sha256 f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af), the same bytes as Emscripten 5.0.4\'s copy.',
   },
   {
     kind: 'built-in',

@@ -2,6 +2,7 @@
 // project without one is checked in, the editors' SpellingSource and its key, the lazy engine
 // port, the device switch's stored value, and what the Licenses page shows. The screens are
 // tested as stories and end to end (tests/e2e/110 to 115).
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -20,10 +21,11 @@ import { DEFAULT_EDITOR_SETTINGS, parseEditorSettings } from '../app/features/ed
 import { isLatexPath, spellLanguageFor } from '../app/features/spelling/language';
 import { COMPONENTS } from '../app/features/spelling/components';
 import { emacsEntry, isCopyrightLine, LICENSE_GROUPS, licenseEntries, licensePage, textKey } from '../app/features/spelling/licenses';
-import { sourceRepositoryUrlFrom } from '../app/features/spelling/source-repository';
+import { DEFAULT_SOURCE_REPOSITORY_URL, SOURCE_REPOSITORY_URL, sourceRepositoryUrlFrom } from '../app/features/spelling/source-repository';
 import thirdParty from '../app/features/spelling/third-party.generated.json';
 import { percentOf } from '../app/features/spelling/SpellingSettings';
 import { ProjectSpellingSource, refusalOf } from '../app/features/spelling/source';
+import { MATH_LICENSES, MISSING_MATH_NOTICES } from '../../../libs/math/src/licenses';
 import { MISSING_NOTICES, SPELL_LICENSES } from '../../../libs/spell-hunspell/src/licenses';
 
 const root = join(import.meta.dirname, '..', '..', '..');
@@ -236,16 +238,42 @@ describe('the Licenses page', () => {
     for (const c of COMPONENTS) expect(entries.some((e) => e.id === c.id)).toBe(true);
     const npm = thirdParty.packages.filter((p) => !p.ownEntry);
     for (const p of npm) expect(entries.some((e) => e.name === p.name && e.version === p.version)).toBe(true);
-    expect(entries).toHaveLength(COMPONENTS.length + 1 + npm.length + SPELL_LICENSES.length);
+    for (const m of MATH_LICENSES) expect(entries.find((e) => e.name === m.package)?.group).toBe('editor');
+    expect(entries).toHaveLength(COMPONENTS.length + 1 + MATH_LICENSES.length + npm.length + SPELL_LICENSES.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
     const groups = entries.map((e) => LICENSE_GROUPS.indexOf(e.group));
     expect(groups).toEqual([...groups].sort((a, b) => a - b));
     expect(entries[0]?.name).toBe('Openleaf');
   });
 
-  it('shows the app’s own licence, the AGPL text of the repository', () => {
+  it('shows the app’s own licence, the AGPL text of the repository, with the owner’s copyright line', () => {
     const app = entries.find((e) => e.textKey === 'app');
     expect(app?.notices?.[0]?.text).toBe(readFileSync(join(root, 'LICENSE'), 'utf8'));
+    expect(app?.copyright).toBe('Copyright (C) 2026 Sebastián Torrealba and the Openleaf contributors');
+  });
+
+  it('shows each downloaded licence text as committed, with the address and SHA-256 it was taken from', () => {
+    // The owner's decision of 2026-11-30: texts no package ships may be downloaded from each
+    // project's own repository, each recorded with its URL and hash in the entry's note.
+    const downloaded: [string, string, string][] = [
+      ['musl libc', 'libs/spell-hunspell/licenses/musl/COPYRIGHT', 'f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af'],
+      ['musl libc (in the TeX engine)', 'libs/spell-hunspell/licenses/musl/COPYRIGHT', 'f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af'],
+      ['BusyTeX, TeXlyre build', 'infra/release/licenses/texlyre-busytex-build/NOTICE', '984c51c84d462e27d93386f65a07c4e7177f18a1b2f9c8d8c4b2f343e89f0c56'],
+      ['XeTeX', 'infra/release/licenses/xetex/COPYING', '5bf166af469a06c013cb1c5613cdb54007eecb37c145b3ea71bb08bf34b474ff'],
+      ['TECkit', 'infra/release/licenses/teckit/LICENSING.txt', 'a152c5165bcd7ef08f4a5911517de106cbc7b2a3fb448d07923dc84ca1711bf8'],
+      ['zlib', 'infra/release/licenses/zlib/LICENSE', 'e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2'],
+      ['zziplib', 'infra/release/licenses/zziplib/COPYING.LIB', '94b03f1a60a7fd5007149530626a895a6ef5a8b9342abfd56860c5f3956f5d23'],
+      ['zziplib', 'infra/release/licenses/zziplib/COPYING.MPL', 'c2aa7d58cebd24cb877bbf11d6b13a4bb7cd08b9d7db5d3037ca06c46bf4cfd8'],
+      ['Biber', 'infra/release/licenses/biber/LICENSE', '1da8132a33ae111b58f18063fa00c3c6fa5abb2ad46a39970a10446edd8c790e'],
+      ['react-remove-scroll-bar', 'infra/release/licenses/react-remove-scroll-bar/LICENSE', 'a79aae0c0f21990d9d963bb3c5a79cdcea9a46f8523ba55c58d7fe776b6ebc84'],
+    ];
+    for (const [name, file, sha] of downloaded) {
+      const bytes = readFileSync(join(root, file));
+      expect(createHash('sha256').update(bytes).digest('hex'), file).toBe(sha);
+      const entry = entries.find((e) => e.name === name);
+      expect(entry?.notices?.find((n) => n.file === file || n.file === file.replace(/^libs\/spell-hunspell\//, ''))?.text, `${name}: ${file}`).toBe(bytes.toString('utf8'));
+      expect(entry?.note ?? '', name).toContain(sha);
+    }
   });
 
   it('reads each npm package’s licence file out of node_modules, as it is', () => {
@@ -291,6 +319,16 @@ describe('the Licenses page', () => {
     expect(sourceRepositoryUrlFrom('https://user:pw@example.org/')).toBeNull();
   });
 
+  it('links the owner’s repository unless the build names another one', () => {
+    expect(DEFAULT_SOURCE_REPOSITORY_URL).toBe('https://github.com/storrealbac/openleaf');
+    expect(sourceRepositoryUrlFrom(undefined, DEFAULT_SOURCE_REPOSITORY_URL)).toBe('https://github.com/storrealbac/openleaf');
+    expect(sourceRepositoryUrlFrom('https://example.org/fork/', DEFAULT_SOURCE_REPOSITORY_URL)).toBe('https://example.org/fork');
+    // An empty value is a build that says it has no address (a fork not published yet).
+    expect(sourceRepositoryUrlFrom('', DEFAULT_SOURCE_REPOSITORY_URL)).toBeNull();
+    // This run's own value: the default, unless the environment names another address.
+    if (import.meta.env['VITE_SOURCE_REPOSITORY_URL'] === undefined) expect(SOURCE_REPOSITORY_URL).toBe('https://github.com/storrealbac/openleaf');
+  });
+
   it("shows each notice exactly as the adapter's file holds it", () => {
     for (const license of SPELL_LICENSES) {
       const entry = entries.find((e) => e.name === license.package);
@@ -309,7 +347,9 @@ describe('the Licenses page', () => {
   it('says honestly which notices are still missing', () => {
     const { missing } = licensePage(entries);
     expect(missing).toEqual(entries.filter((e) => e.notices === null).map((e) => e.name));
-    for (const name of MISSING_NOTICES) expect(missing).toContain(name);
+    for (const name of [...MISSING_NOTICES, ...MISSING_MATH_NOTICES]) expect(missing).toContain(name);
+    // As of 2026-11-30, only pplib: TeX Live's copy has no licence text, and no other official source was found.
+    expect(missing).toEqual(['pplib']);
     for (const c of COMPONENTS.filter((x) => x.notices === null)) expect(missing).toContain(c.name);
     for (const p of thirdParty.packages.filter((x) => !x.ownEntry && x.files.length === 0)) expect(missing).toContain(p.name);
   });

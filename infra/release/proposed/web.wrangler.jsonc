@@ -1,0 +1,26 @@
+// PROPOSED, NOT DEPLOYED. The site on Workers static assets at https://openleaf.seba.zip, once the
+// zone seba.zip is on Cloudflare (infra/release/README.md, part B, step 9). It replaces nothing
+// in place: apps/web/wrangler.jsonc stays as the development description. Deploy from the
+// repository root with (Wrangler is installed in apps/relay; paths here are relative to this file):
+//   pnpm --filter @app/relay exec wrangler deploy --config ../../infra/release/proposed/web.wrangler.jsonc
+// Differences from apps/web/wrangler.jsonc, with reasons, in proposed/README.md.
+{
+  "name": "openleaf-web",
+  "compatibility_date": "2026-11-20",
+  "send_metrics": false,
+  // No Workers Logs: request paths can carry project ids (/p/<id>).
+  "observability": { "enabled": false },
+  "assets": {
+    "directory": "../../../apps/web/build/client",
+    // Any missing path gets build/client/404.html with status 404 (the SPA shell's "not found").
+    "not_found_handling": "404-page",
+    // /privacy/ serves privacy/index.html; /privacy redirects there (307).
+    // https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/
+    "html_handling": "auto-trailing-slash"
+  },
+  // Served only at the custom domain: Cloudflare creates the DNS record and the certificate.
+  // https://developers.cloudflare.com/workers/configuration/routing/custom-domains/
+  "routes": [{ "pattern": "openleaf.seba.zip", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

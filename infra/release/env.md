@@ -5,58 +5,62 @@ JavaScript that every visitor downloads. None of them may be a secret, and none 
 secrets of the whole release are the Cloudflare and R2 credentials used on the day (Wrangler's
 login, the rclone token), which never reach the repository, the build or a Worker.
 
-Found with `grep -rn "import.meta.env" apps/web/app libs/*/src` on 2026-11-30.
+Found with `grep -rn "import.meta.env" apps/web/app libs/*/src` on 2026-11-30. The app has no
+committed environment file: values come from the process environment or from
+`apps/web/.env.production.local`, which `apps/web/.gitignore` ignores (`.env.*.local`). The one value
+that has a default in the code is the source link (below), so no new file was added for it.
 
 ## The site (`apps/web/.env.production.local`, ignored by git)
 
 | Variable | What it is | Where the value comes from | Secret? | Value for openleaf.seba.zip |
 |---|---|---|---|---|
-| `VITE_SOURCE_REPOSITORY_URL` | The public source repository: the AGPL's offer of source, linked from the Licenses page and the footer (`apps/web/app/features/spelling/source-repository.ts`). Must be `https://` | The owner's decision | No | **not decided** |
-| `VITE_ASSETS_BASE_URL` | The folder that holds `manifest.json` of the TeX files, with a trailing slash (`apps/web/app/composition/production.ts`; unset: `http://localhost:5190/`, which `checks.mjs` refuses) | Step 7 of the README: the TeX files' Worker and the uploaded version | No | `https://openleaf-texlive.<account-subdomain>.workers.dev/tl2026.1.0-b63c4427d457/` |
-| `VITE_GOOGLE_CLIENT_ID` | The OAuth client id (web application) for sign-in and Drive (`composition/production.ts`, `drive.ts`). Unset: no Drive, no collaboration | Google Cloud console, Credentials | No: Google puts it in every sign-in URL. It only works from the origins listed on the client | the existing client's id (the owner has it) |
+| `VITE_SOURCE_REPOSITORY_URL` | The source repository: the AGPL's offer of source, linked from the Licenses page and the footer (`apps/web/app/features/spelling/source-repository.ts`). Must be `https://`. **Unset: the default `https://github.com/storrealbac/openleaf`** (the owner's decision of 2026-11-30); set to an empty value, the page says "the source will be linked here" | The owner's decision | No | leave unset (or set it to the same address) |
+| `VITE_ASSETS_BASE_URL` | The folder that holds `manifest.json` of the TeX files, with a trailing slash (`apps/web/app/composition/production.ts`; unset: `http://localhost:5190/`, which `checks.mjs` refuses) | README part B, steps 4 and 5: the bucket's custom domain and the uploaded version | No | `https://openleaf-tex.seba.zip/tl2026.1.0-b63c4427d457/` |
+| `VITE_GOOGLE_CLIENT_ID` | The OAuth client id (web application) for sign-in and Drive. Unset: no Drive, no collaboration | Google Cloud console, Credentials | No: Google puts it in every sign-in URL. It only works from the origins listed on the client | the existing client's id (the owner has it) |
 | `VITE_GOOGLE_API_KEY` | The browser API key, used only by Google Picker (`composition/collab.ts`) | Google Cloud console, Credentials | No: a browser key is public by design and is protected by its restrictions: websites `https://openleaf.seba.zip/*` and `https://docs.google.com/*`, API: Google Picker API only | the restricted key (the owner has it) |
-| `VITE_GOOGLE_APP_ID` | The Google Cloud project number, for the Picker's `setAppId` (required with `drive.file`) | Google Cloud console, project settings | No | the project number (the owner has it) |
-| `VITE_RELAY_URLS` | The relays, `wss://` base URLs, comma-separated (`composition/collab.ts`). The home server relay can be added later as a second entry | Step 8: the relay Worker | No | `wss://openleaf-relay.<account-subdomain>.workers.dev` |
-| `VITE_E2E_HOOKS` | Test hooks for the end-to-end runs (`composition/drive.ts`, `references.ts`) | `pnpm selftest` sets it | No | **must be unset**; `checks.mjs` refuses a build with it |
+| `VITE_GOOGLE_APP_ID` | The Google Cloud project number, for the Picker's `setAppId` | Google Cloud console, project settings | No | the project number (the owner has it) |
+| `VITE_RELAY_URLS` | The relays, `wss://` base URLs, comma-separated (`composition/collab.ts`). The home server relay can be added later as a second entry | README part B, step 6: the relay's custom domain | No | `wss://openleaf-relay.seba.zip` |
+| `VITE_E2E_HOOKS` | Test hooks for the end-to-end runs | `pnpm selftest` sets it | No | **must be unset**; `checks.mjs` refuses a build with it |
 
-`<account-subdomain>` is the `workers.dev` subdomain chosen in step 2; nothing is known about it
-today. The manifest version `tl2026.1.0-b63c4427d457` is `infra/texlive/vendor/site/manifest.json`'s
-`version` as built on 2026-11-29 (and the version `libs/compiler-busytex/src/default-prefetch.json`
-was recorded on); it changes whenever any TeX asset changes, and the upload goes under it.
+The manifest version `tl2026.1.0-b63c4427d457` is `infra/texlive/vendor/site/manifest.json`'s
+`version` as built on 2026-11-29; it changes whenever any TeX asset changes, and the upload goes
+under it. No address depends on the account's `workers.dev` subdomain any more.
 
 An example file, with no real value (the owner fills in the three Google values):
 
 ```sh
 # apps/web/.env.production.local (never committed)
-VITE_SOURCE_REPOSITORY_URL=https://<host>/<owner>/openleaf
-VITE_ASSETS_BASE_URL=https://openleaf-texlive.<account-subdomain>.workers.dev/tl2026.1.0-b63c4427d457/
+VITE_ASSETS_BASE_URL=https://openleaf-tex.seba.zip/tl2026.1.0-b63c4427d457/
 VITE_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com
 VITE_GOOGLE_API_KEY=<browser key>
 VITE_GOOGLE_APP_ID=<project number>
-VITE_RELAY_URLS=wss://openleaf-relay.<account-subdomain>.workers.dev
+VITE_RELAY_URLS=wss://openleaf-relay.seba.zip
 ```
 
 `checks.mjs` reads these from its environment (`node --env-file=apps/web/.env.production.local
-infra/release/checks.mjs`) and fails while any is unset or still holds `<`.
+infra/release/checks.mjs`) and fails while any required one is unset or still holds `<`, or when the
+TeX files or a relay are not on `seba.zip`.
 
 ## The relay Worker (`apps/relay`)
 
 | Variable | What it is | Value | Secret? |
 |---|---|---|---|
-| `ALLOWED_ORIGINS` | Exact origins allowed to open a room, comma-separated (`apps/relay/wrangler.jsonc`, `vars`) | `https://openleaf.seba.zip` | No |
+| `ALLOWED_ORIGINS` | Exact origins allowed to open a room, comma-separated (`vars`) | `https://openleaf.seba.zip` ([`proposed/relay.wrangler.jsonc`](proposed/relay.wrangler.jsonc)) | No |
 
-Bindings, not variables: `ROOM` (the Durable Object class `Room`). The relay has no secret.
+Bindings, not variables: `ROOM` (the Durable Object class `Room`). Route: the custom domain
+`openleaf-relay.seba.zip`. The relay has no secret.
 
-## The TeX files' Worker (`infra/release/texlive-worker`)
+## The site's Worker (`proposed/web.wrangler.jsonc`)
 
-| Variable | What it is | Value | Secret? |
-|---|---|---|---|
-| `ALLOWED_ORIGINS` | Origins answered with `Access-Control-Allow-Origin` (others get the file without it, so a browser on another site cannot read it) | `https://openleaf.seba.zip` (add `http://localhost:5200` only if development should use the production files) | No |
+No variables and no bindings: assets only. Route: the custom domain `openleaf.seba.zip`.
 
-Binding: `TEXLIVE`, the bucket `openleaf-texlive`, read only by the code. No secret.
+## The TeX files (R2 bucket `openleaf-texlive`)
+
+No Worker. The bucket's CORS policy allows the origin `https://openleaf.seba.zip`, methods `GET` and
+`HEAD` ([`proposed/upload-r2.sh`](proposed/upload-r2.sh)). Custom domain `openleaf-tex.seba.zip`.
 
 ## The home server relay (later, `infra/selfhost`)
 
 `ALLOWED_ORIGINS=https://openleaf.seba.zip`, `TRUST_PROXY_HEADER`, and the tunnel's `TUNNEL_TOKEN`,
-which **is** a secret (it lets anyone run the tunnel): it stays in the home server's environment.
-See `apps/relay-node/README.md`. Not part of the first day.
+which **is** a secret: it stays in the home server's environment. See `apps/relay-node/README.md`.
+Not part of the first day.

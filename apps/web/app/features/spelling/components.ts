@@ -3,18 +3,23 @@
  * engine and what is compiled into it, the TeX Live files, and the templates. Read by
  * licenses.ts for the Licenses page. Each `notices` item names where the text is:
  *
- * - `repo`: a file in this repository. Under infra/release/licenses/ are texts copied from this
- *   machine's /usr/share/licenses (Fedora 43 packages, named in each entry's note), because no
- *   npm package ships them and nothing was fetched from the network. They are the texts of the
- *   licences, from a version of the library that may differ from the one in the engine, so
- *   their copyright lines may differ too; each note says so.
+ * - `repo`: a file in this repository. Under infra/release/licenses/ are two kinds of text, and
+ *   each entry's note says which it has:
+ *   - texts copied from this machine's /usr/share/licenses (Fedora 43 packages, named in the
+ *     note): the texts of the licences, from a version of the library that may differ from the
+ *     one in the engine, so their copyright lines may differ too;
+ *   - texts downloaded on 2026-11-30 from each project's own repository (the owner's decision of
+ *     that day: text files only, each recorded with its URL and SHA-256 in the note). The TeX
+ *     Live ones come from TeX Live's source at the release the engine was built from
+ *     (TEXLIVE_SOURCE below).
  * - `npm`: a licence file of an npm package of the build, by package and file name, read from
  *   node_modules at build time (third-party.generated.json says where).
  *
- * `notices: null` means the text was not found on this machine: it is listed at the top of the
- * page as missing and must be added before the site is published. `notices: []` means the
- * entry has no text of its own on the page and points to `links` instead (TeX Live, whose
- * ~4,000 packages each have their own licence).
+ * `notices: null` means no text was found, on this machine or in the project's own repository:
+ * it is listed at the top of the page as missing and must be added before the site is published
+ * (the note says why it is missing). `notices: []` means the entry has no text of its own on the
+ * page and points to `links` instead (TeX Live, whose ~4,000 packages each have their own
+ * licence; BusyTeX, whose repository has no licence file, only a line in its README).
  *
  * Which libraries are linked into the engine comes from the build's versions.txt (TeX Live
  * 2026.0 source, expat 2.5.0, fontconfig 2.13.96, Emscripten 5.0.4) and from what the programs
@@ -46,6 +51,9 @@ export interface ComponentNotice {
 const FEDORA = (pkg: string) => `The licence text is the one Fedora's ${pkg} package installs (copied from /usr/share/licenses); the copyright lines of the version compiled into the engine may differ.`;
 const IN_ENGINE = 'Compiled into the TeX engine (busytex.wasm), as TeX Live builds it; not confirmed against the engine build’s Makefile.';
 const BUILD = 'build_wasm_46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86_31802832436_1';
+/** TeX Live's source on GitHub (TeX-Live/texlive-source, the TeX Live team's mirror of its Subversion repository), branch tags/texlive-2026.0, commit f26cc5e. */
+const TEXLIVE_SOURCE = 'https://raw.githubusercontent.com/TeX-Live/texlive-source/f26cc5ed05a1f784d1e694fe5b9cfc3ce992c03d';
+const DOWNLOADED = (url: string, sha256: string) => `Text downloaded on 2026-11-30 from ${url} (sha256 ${sha256}).`;
 
 export const COMPONENTS: readonly ComponentNotice[] = Object.freeze([
   {
@@ -55,7 +63,7 @@ export const COMPONENTS: readonly ComponentNotice[] = Object.freeze([
     version: '',
     what: null,
     license: 'AGPL-3.0-only',
-    copyright: 'The Openleaf contributors.',
+    copyright: 'Copyright (C) 2026 Sebastián Torrealba and the Openleaf contributors',
     source: [],
     note: null,
     notices: [{ from: 'repo', path: 'LICENSE' }],
@@ -70,8 +78,11 @@ export const COMPONENTS: readonly ComponentNotice[] = Object.freeze([
     license: 'AGPL-3.0-or-later',
     copyright: 'Fares Abawi (TeXlyre), as the texlyre-busytex package names its author; BusyTeX, from which it is derived, by its own authors.',
     source: ['https://github.com/TeXlyre/texlyre-busytex-build', 'https://github.com/TeXlyre/texlyre-busytex', 'https://github.com/busytex/busytex'],
-    note: 'The app changes busytex.js and the size of the engine’s memory as they load; those changes are in this app’s own source (libs/compiler-busytex/src/engine-patch.ts). The release name carries the build repository’s commit 46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86.',
-    notices: [{ from: 'npm', package: 'texlyre-busytex', file: 'LICENSE' }],
+    note: `The app changes busytex.js and the size of the engine’s memory as they load; those changes are in this app’s own source (libs/compiler-busytex/src/engine-patch.ts). The release name carries the build repository’s commit 46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86. Its NOTICE: ${DOWNLOADED('https://raw.githubusercontent.com/TeXlyre/texlyre-busytex-build/46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86/NOTICE', '984c51c84d462e27d93386f65a07c4e7177f18a1b2f9c8d8c4b2f343e89f0c56')} The build repository’s LICENSE at that commit (sha256 8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef) is byte for byte the LICENSE of the texlyre-busytex package shown here.`,
+    notices: [
+      { from: 'npm', package: 'texlyre-busytex', file: 'LICENSE' },
+      { from: 'repo', path: 'infra/release/licenses/texlyre-busytex-build/NOTICE' },
+    ],
   },
   {
     id: 'busytex',
@@ -80,10 +91,11 @@ export const COMPONENTS: readonly ComponentNotice[] = Object.freeze([
     version: 'the version TeXlyre’s build derives from',
     what: 'The original build of TeX Live programs as one WebAssembly binary, from which TeXlyre’s build is derived',
     license: 'MIT',
-    copyright: 'Not recorded yet: the line is in BusyTeX’s LICENSE file, which was not found on this machine.',
+    copyright: 'Not stated: BusyTeX’s repository has no licence file and names no copyright holder.',
     source: ['https://github.com/busytex/busytex'],
-    note: 'texlyre-busytex’s README says: “This project incorporates TeXlyre-BusyTeX WASM (AGPL-3.0), itself derived from BusyTeX WASM (MIT).”',
-    notices: null,
+    note: 'BusyTeX’s repository (read on 2026-11-30) ships no LICENSE file; the “License” section of its README is the whole grant: “MIT - applies only to the code and scripts in the repo, not to the published binaries (on the releases page). The binaries include linked TexLive code, so the respective TexLived/dependencies licenses apply.” The TeXlyre build’s NOTICE (shown with the entry above) says the same: “Original BusyTeX work is MIT licensed.”',
+    notices: [],
+    links: ['https://github.com/busytex/busytex#license'],
   },
   {
     id: 'texlive-programs',
@@ -108,10 +120,10 @@ export const COMPONENTS: readonly ComponentNotice[] = Object.freeze([
     version: 'TeX Live 2026.0',
     what: 'The XeLaTeX engine, compiled into the engine',
     license: 'MIT (X11 style)',
-    copyright: 'Not recorded yet: SIL International and Jonathan Kew, per XeTeX’s source; the exact lines are in its COPYING file, not found on this machine.',
-    source: ['https://github.com/TeX-Live/xetex', 'https://github.com/TeX-Live/texlive-source/tree/texlive-2026.0/texk/web2c/xetexdir'],
-    note: IN_ENGINE,
-    notices: null,
+    copyright: 'Copyright (c) 1994-2008 by SIL International; 2009-2012 by Jonathan Kew; 2010-2012 by Han The Thanh; 2012-2015 by Khaled Hosny; 2012-2013 by Jiang Jiang (its COPYING file).',
+    source: ['https://github.com/TeX-Live/xetex', 'https://github.com/TeX-Live/texlive-source/tree/tags/texlive-2026.0/texk/web2c/xetexdir'],
+    note: `${IN_ENGINE} ${DOWNLOADED(`${TEXLIVE_SOURCE}/texk/web2c/xetexdir/COPYING`, '5bf166af469a06c013cb1c5613cdb54007eecb37c145b3ea71bb08bf34b474ff')}`,
+    notices: [{ from: 'repo', path: 'infra/release/licenses/xetex/COPYING' }],
   },
   {
     id: 'teckit',
@@ -119,11 +131,14 @@ export const COMPONENTS: readonly ComponentNotice[] = Object.freeze([
     name: 'TECkit',
     version: 'the copy in TeX Live 2026.0',
     what: 'Text encoding conversion for XeTeX',
-    license: 'LGPL-2.1-or-later OR CPL-1.0',
-    copyright: 'Not recorded yet: SIL International, per TECkit’s source.',
-    source: ['https://github.com/silnrsi/teckit'],
-    note: IN_ENGINE,
-    notices: null,
+    license: 'LGPL-2.1-or-later OR CPL-0.5-or-later',
+    copyright: 'Copyright 2002-2025, SIL Global. SFconv/UtfCodec.*: Copyright 2010-2011 SIL Global. Packaging files: Copyright 2015 Daniel Glassey (its LICENSING.txt).',
+    source: ['https://github.com/silnrsi/teckit', 'https://github.com/TeX-Live/texlive-source/tree/tags/texlive-2026.0/libs/teckit'],
+    note: `${IN_ENGINE} Taken under the LGPL 2.1 or later; its LICENSING.txt offers the Common Public License 0.5 or later instead. ${DOWNLOADED(`${TEXLIVE_SOURCE}/libs/teckit/TECkit-src/license/LICENSING.txt`, 'a152c5165bcd7ef08f4a5911517de106cbc7b2a3fb448d07923dc84ca1711bf8')} The LGPL 2.1 text is the one other entries share (Fedora’s copy).`,
+    notices: [
+      { from: 'repo', path: 'infra/release/licenses/teckit/LICENSING.txt' },
+      { from: 'repo', path: 'infra/release/licenses/lgpl-2.1/COPYING-LGPL-2.1' },
+    ],
   },
   {
     id: 'freetype',
@@ -195,10 +210,10 @@ export const COMPONENTS: readonly ComponentNotice[] = Object.freeze([
     version: 'the copy in TeX Live 2026.0',
     what: 'Compression library',
     license: 'Zlib',
-    copyright: 'Not recorded yet: Copyright (C) Jean-loup Gailly and Mark Adler, per zlib’s README; its text was not found on this machine (only zlib-ng’s, which is another project).',
-    source: ['https://zlib.net/'],
-    note: IN_ENGINE,
-    notices: null,
+    copyright: '(C) 1995-2026 Jean-loup Gailly and Mark Adler (its LICENSE file).',
+    source: ['https://zlib.net/', 'https://github.com/TeX-Live/texlive-source/tree/tags/texlive-2026.0/libs/zlib'],
+    note: `${IN_ENGINE} ${DOWNLOADED(`${TEXLIVE_SOURCE}/libs/zlib/zlib-src/LICENSE`, 'e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2')}`,
+    notices: [{ from: 'repo', path: 'infra/release/licenses/zlib/LICENSE' }],
   },
   {
     id: 'expat',
@@ -237,16 +252,31 @@ export const COMPONENTS: readonly ComponentNotice[] = Object.freeze([
     notices: [{ from: 'repo', path: 'infra/release/licenses/lua/mit.txt' }],
   },
   {
-    id: 'pplib-zziplib',
+    id: 'pplib',
     group: 'tex',
-    name: 'pplib and zziplib',
-    version: 'the copies in TeX Live 2026.0',
-    what: 'PDF reading library and zip library used by LuaHBTeX',
-    license: 'MIT (pplib); LGPL-2.0-or-later OR MPL-1.1 (zziplib)',
-    copyright: 'Not recorded yet.',
-    source: ['https://github.com/TeX-Live/texlive-source/tree/texlive-2026.0/libs'],
-    note: IN_ENGINE,
+    name: 'pplib',
+    version: 'v2.2, the copy in TeX Live 2026.0',
+    what: 'PDF reading library used by LuaHBTeX',
+    license: 'MIT (not confirmed: no licence text found)',
+    copyright: 'Paweł Jackowski (its README names him as the author).',
+    source: ['https://github.com/TeX-Live/texlive-source/tree/tags/texlive-2026.0/libs/pplib'],
+    note: `${IN_ENGINE} TeX Live’s copy (libs/pplib/pplib-src, read on 2026-11-30) has no licence file and no licence statement in its README, documentation or headers, and no other official source of pplib was found, so the MIT given here is not confirmed. To be asked of its author or of the LuaTeX team.`,
     notices: null,
+  },
+  {
+    id: 'zziplib',
+    group: 'tex',
+    name: 'zziplib',
+    version: 'the copy in TeX Live 2026.0',
+    what: 'Zip library used by LuaHBTeX',
+    license: 'LGPL-2.0-or-later OR MPL-1.1',
+    copyright: 'Guido Draheim holds the full copyright to the zziplib sources (its README).',
+    source: ['https://github.com/gdraheim/zziplib', 'https://github.com/TeX-Live/texlive-source/tree/tags/texlive-2026.0/libs/zziplib'],
+    note: `${IN_ENGINE} Offered under the LGPL 2 or later, or the MPL 1.1; both texts are shown. ${DOWNLOADED(`${TEXLIVE_SOURCE}/libs/zziplib/zziplib-src/docs/COPYING.LIB`, '94b03f1a60a7fd5007149530626a895a6ef5a8b9342abfd56860c5f3956f5d23')} ${DOWNLOADED(`${TEXLIVE_SOURCE}/libs/zziplib/zziplib-src/docs/COPYING.MPL`, 'c2aa7d58cebd24cb877bbf11d6b13a4bb7cd08b9d7db5d3037ca06c46bf4cfd8')}`,
+    notices: [
+      { from: 'repo', path: 'infra/release/licenses/zziplib/COPYING.LIB' },
+      { from: 'repo', path: 'infra/release/licenses/zziplib/COPYING.MPL' },
+    ],
   },
   {
     id: 'gmp-mpfr',
@@ -282,10 +312,10 @@ export const COMPONENTS: readonly ComponentNotice[] = Object.freeze([
     version: 'the copy in Emscripten 5.0.4',
     what: 'The C standard library',
     license: 'MIT',
-    copyright: 'Not recorded yet: the line is in musl’s COPYRIGHT file, which was not found on this machine.',
-    source: ['https://musl.libc.org/'],
-    note: 'Missing for the same reason as the spell check’s musl entry.',
-    notices: null,
+    copyright: 'Copyright © 2005-2020 Rich Felker, et al. (musl’s COPYRIGHT file, which names the other authors and contributors).',
+    source: ['https://musl.libc.org/', 'https://github.com/emscripten-core/emscripten/tree/5.0.4/system/lib/libc/musl'],
+    note: `The same text as the spell check’s musl entry (musl 1.2.5, as Emscripten carries it). ${DOWNLOADED('https://git.musl-libc.org/cgit/musl/plain/COPYRIGHT?h=v1.2.5', 'f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af')} Emscripten 5.0.4’s copy, system/lib/libc/musl/COPYRIGHT, has the same hash.`,
+    notices: [{ from: 'repo', path: 'libs/spell-hunspell/licenses/musl/COPYRIGHT' }],
   },
   {
     id: 'libcxx-engine',
@@ -306,10 +336,10 @@ export const COMPONENTS: readonly ComponentNotice[] = Object.freeze([
     version: 'the copy in the engine build (biber.wasm, biber.data)',
     what: 'The bibliography processor for biblatex, a Perl program, with the Perl modules it uses',
     license: 'Artistic-2.0',
-    copyright: 'Not recorded yet: Philip Kime and François Charette, per Biber’s documentation.',
+    copyright: 'Copyright (c) 2009-2024, François Charette and Philip Kime (its LICENSE file).',
     source: ['https://github.com/plk/biber'],
-    note: 'The Artistic License 2.0 text was not found on this machine. The CPAN modules packed into biber.data each have their own licence (mostly the Perl licence); they are not listed one by one yet.',
-    notices: null,
+    note: `${DOWNLOADED('https://raw.githubusercontent.com/plk/biber/v2.23/LICENSE', '1da8132a33ae111b58f18063fa00c3c6fa5abb2ad46a39970a10446edd8c790e')} The file has not changed since 2024-01-01 (commit 7d55cb0), so it is the text of every Biber since 2.20; which Biber the engine build carries is not recorded. The CPAN modules packed into biber.data each have their own licence (mostly the Perl licence); they are not listed one by one yet.`,
+    notices: [{ from: 'repo', path: 'infra/release/licenses/biber/LICENSE' }],
   },
   {
     id: 'perl',

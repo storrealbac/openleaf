@@ -6,7 +6,8 @@
  * - Every npm package that ends up in the build: third-party.generated.json, written by hand with
  *   `node apps/web/scripts/notices.ts` from pnpm-lock.yaml and node_modules. Their licence files
  *   are read from node_modules at build time through third-party-texts.generated.ts (`?raw`), so
- *   no copy is committed.
+ *   no copy is committed; a package that ships none gets the text the script lists as downloaded
+ *   (infra/release/licenses/, with its URL and SHA-256 in the entry's note).
  * - What is not an npm package (components.ts): the TeX engine and what is compiled into it, the
  *   TeX Live files (described and linked, not listed), the templates.
  * - The spell check's engine, what is compiled into it, and its five dictionaries: the list is
@@ -14,6 +15,9 @@
  *   package's licenses/ folder, the one its tests compare with what the npm package ships.
  * - The Emacs key bindings: the MIT notice kept in libs/editor/src/emacs-commands.ts, read out
  *   of that file.
+ * - MathJax and its New Computer Modern font (the visual mode's formulas): @lib/math's
+ *   MATH_LICENSES and its licenses/ folder, shown with the editor, the same way as the spell
+ *   check's entries.
  *
  * licenseEntries() gives every entry with its texts in full. licensePage() then shows each
  * distinct text once: texts that differ only in their copyright lines and spacing (hundreds of
@@ -31,6 +35,7 @@
  */
 import appLicense from '../../../../../LICENSE?raw';
 import emacsCommands from '../../../../../libs/editor/src/emacs-commands.ts?raw';
+import { MATH_LICENSES } from '../../../../../libs/math/src/licenses';
 import { SPELL_LICENSES } from '../../../../../libs/spell-hunspell/src/licenses';
 import { COMPONENTS, type ComponentNotice, type NoticeRef } from './components';
 import thirdParty from './third-party.generated.json';
@@ -39,6 +44,9 @@ import { THIRD_PARTY_TEXTS } from './third-party-texts.generated';
 /** The adapter's notice files, by their path in the repository relative to this file. */
 const NOTICE_FILES = import.meta.glob<string>('../../../../../libs/spell-hunspell/licenses/**/*', { query: '?raw', import: 'default', eager: true });
 const ADAPTER = '../../../../../libs/spell-hunspell/';
+/** The formulas package's notice files (libs/math/src/licenses.ts says where each comes from). */
+const MATH_FILES = import.meta.glob<string>('../../../../../libs/math/licenses/**/*', { query: '?raw', import: 'default', eager: true });
+const MATH = '../../../../../libs/math/';
 /** Licence texts copied from /usr/share/licenses (components.ts says which and why). */
 const RELEASE_FILES = import.meta.glob<string>('../../../../../infra/release/licenses/**/*', { query: '?raw', import: 'default', eager: true });
 const ROOT = '../../../../../';
@@ -110,6 +118,8 @@ interface ThirdPartyPackage {
   ownEntry: string | null;
   reviewed: string | null;
   cssOnly: string | null;
+  /** Where its licence text was downloaded from, when the package ships none (apps/web/scripts/notices.ts, DOWNLOADED). */
+  downloaded?: string | null;
 }
 
 /** What a reader should know about an npm package beyond its own data. */
@@ -151,18 +161,30 @@ function idOf(text: string): string {
   return text.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
 }
 
+/** The shape SPELL_LICENSES and MATH_LICENSES share. */
+type PackageLicense = (typeof SPELL_LICENSES)[number] | (typeof MATH_LICENSES)[number];
+
 /** The spell check's entries, from the adapter's list and its notice files. Throws when a file is missing. */
 function spellEntries(files: Readonly<Record<string, string>>): LicenseEntry[] {
-  return SPELL_LICENSES.map((l): LicenseEntry => {
+  return packageEntries(SPELL_LICENSES, files, ADAPTER, 'libs/spell-hunspell', (l) => (l.kind === 'package' ? 'spelling' : 'builtIn'));
+}
+
+/** The formulas' entries (MathJax and its font, for the visual mode), shown with the editor. Throws when a file is missing. */
+function mathEntries(files: Readonly<Record<string, string>>): LicenseEntry[] {
+  return packageEntries(MATH_LICENSES, files, MATH, 'libs/math', () => 'editor');
+}
+
+function packageEntries(list: readonly PackageLicense[], files: Readonly<Record<string, string>>, base: string, where: string, groupOf: (l: PackageLicense) => LicenseGroup): LicenseEntry[] {
+  return list.map((l): LicenseEntry => {
     const notices =
       l.notices?.map((file): LicenseNotice => {
-        const text = files[ADAPTER + file];
-        if (text === undefined) throw new Error(`the notice ${file} of ${l.package} is not in libs/spell-hunspell`);
+        const text = files[base + file];
+        if (text === undefined) throw new Error(`the notice ${file} of ${l.package} is not in ${where}`);
         return { file, text, textId: null };
       }) ?? null;
     return {
       id: idOf(l.package),
-      group: l.kind === 'package' ? 'spelling' : 'builtIn',
+      group: groupOf(l),
       name: l.package,
       version: l.version,
       what: l.what,
@@ -187,7 +209,7 @@ function npmEntries(packages: readonly ThirdPartyPackage[], texts: Readonly<Reco
         if (text === undefined) throw new Error(`the licence file ${f.path} of ${p.name} is not in third-party-texts.generated.ts: run node apps/web/scripts/notices.ts`);
         return { file: f.path.replace(/^node_modules\/\.pnpm\/[^/]+\/node_modules\//, ''), text, textId: null };
       });
-      const note = [NPM_NOTES[p.name], p.cssOnly ? `Shipped as CSS: ${p.cssOnly}.` : null].filter(Boolean).join(' ');
+      const note = [NPM_NOTES[p.name], p.cssOnly ? `Shipped as CSS: ${p.cssOnly}.` : null, p.downloaded ?? null].filter(Boolean).join(' ');
       return {
         id: idOf(`${p.name}-${p.version}`),
         group: p.group === 'spelling' ? 'other' : p.group,
@@ -248,10 +270,12 @@ export function licenseEntries(
   emacsSource: string = emacsCommands,
   packages: readonly ThirdPartyPackage[] = thirdParty.packages as ThirdPartyPackage[],
   texts: Readonly<Record<string, string>> = THIRD_PARTY_TEXTS,
+  mathFiles: Readonly<Record<string, string>> = MATH_FILES,
 ): LicenseEntry[] {
   const all = [
     ...COMPONENTS.map((c) => componentEntry(c, packages, texts)),
     emacsEntry(emacsSource),
+    ...mathEntries(mathFiles),
     ...npmEntries(packages, texts),
     ...spellEntries(files),
   ];

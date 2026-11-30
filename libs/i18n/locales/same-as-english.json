@@ -30,12 +30,15 @@
     "projects:list.name",
     "selftest:table.details",
     "common:sync.offline",
-    "editor:collab.people.inFile"
+    "editor:collab.people.inFile",
+    "editor:history.binary.text",
+    "editor:history.nameDialog.label"
   ],
   "fr": [
     "compile:log.summary.infos_one",
     "compile:log.summary.infos_other",
     "editor:codemirror.diagnostics",
-    "editor:panes.source"
+    "editor:panes.source",
+    "editor:history.versions"
   ]
 }

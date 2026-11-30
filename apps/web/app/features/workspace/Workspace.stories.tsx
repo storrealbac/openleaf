@@ -126,7 +126,7 @@ const meta = {
   decorators: [withApp({ path: '/p/story' })],
   render: (_args, context) => {
     const { session } = context.loaded as { session: ProjectSession };
-    return <Workspace session={session} />;
+    return <Workspace session={session} now={() => STORY_NOW} timeZone="UTC" />;
   },
 } satisfies Meta;
 export default meta;
@@ -185,6 +185,27 @@ export const CommandPaletteOpen: Story = {
     await pageDrawn(canvasElement);
     await userEvent.keyboard('{Control>}k{/Control}');
     await expect(await within(canvasElement.ownerDocument.body).findByRole('dialog')).toBeVisible();
+  },
+};
+
+/** The History control: the history takes the place of the editor and the PDF. */
+export const HistoryOpen: Story = {
+  loaders: [
+    () =>
+      openWith((pdf) => ({ runs: [ok(pdf)] }), done('ok'), (session) => {
+        session.history.create('Before the results');
+        session.document.createText('main.tex', MAIN.replace('Quokkas live', 'Quokkas mostly live'));
+      }),
+  ],
+  play: async ({ canvasElement }) => {
+    await pageDrawn(canvasElement);
+    const doc = canvasElement.ownerDocument;
+    const open = doc.querySelector<HTMLElement>('[data-slot="history-open"]');
+    if (!open) throw new Error('no History control');
+    await userEvent.click(open);
+    await waitFor(() => expect(doc.querySelector('[data-slot="history"]')).not.toBeNull());
+    await expect(open).toHaveAttribute('aria-pressed', 'true');
+    await expect(doc.querySelector('[data-slot="workspace-panes"]')).not.toBeVisible();
   },
 };
 

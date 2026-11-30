@@ -227,5 +227,97 @@
     "unifiedLabel": "Cambios de {{before}} a {{after}}",
     "sideBySideLabel": "Cambios de {{before}} a {{after}}, en paralelo",
     "unchangedLines": "$ líneas sin cambios"
+  },
+  "history": {
+    "open": "Historial",
+    "close": "Volver al editor",
+    "title": "Historial",
+    "readOnly": "Puedes ver el historial. Solo el propietario y los editores de este proyecto pueden nombrar o restaurar versiones.",
+    "versions": "Versiones",
+    "nameCurrent": "Nombrar el estado actual",
+    "now": "Estado actual",
+    "nowDetail": "El proyecto tal como está ahora",
+    "empty": "Aún no hay versiones.",
+    "emptyHint": "Se guarda una versión como mucho cada 10 minutos mientras editas, y cada vez que nombras el estado actual.",
+    "emptyDetail": "Aún no hay versiones que comparar.",
+    "selectHint": "Selecciona una versión para ver qué cambió en ella.",
+    "today": "Hoy",
+    "yesterday": "Ayer",
+    "by": "por {{name}}",
+    "showOlder_one": "Mostrar {{count, number}} versión anterior",
+    "showOlder_many": "Mostrar {{count, number}} de versiones anteriores",
+    "showOlder_other": "Mostrar {{count, number}} versiones anteriores",
+    "unnamed": "Versión sin nombre",
+    "beforeRestore": "Antes de restaurar",
+    "point": {
+      "start": "el proyecto vacío",
+      "now": "el estado actual",
+      "named": "«{{name}}» ({{when}})",
+      "unnamed": "la versión del {{when}}"
+    },
+    "short": {
+      "start": "Proyecto vacío",
+      "now": "Estado actual"
+    },
+    "compare": {
+      "statement": "Cambios desde {{from}} hasta {{to}}",
+      "label": "Comparar con",
+      "previous": "La versión anterior"
+    },
+    "sideBySide": "En paralelo",
+    "files": "Archivos cambiados",
+    "noFileChanges": "Ningún archivo cambió entre estas dos.",
+    "kinds": {
+      "added": "Añadido",
+      "removed": "Eliminado",
+      "changed": "Cambiado",
+      "renamed": "Renombrado"
+    },
+    "renamedFrom": "desde {{path}}",
+    "renamedOnly": "Renombrado de {{from}} a {{to}}. El contenido es el mismo.",
+    "binary": {
+      "added": "Se añadió un archivo binario.",
+      "removed": "Se eliminó un archivo binario.",
+      "changed": "Cambió un archivo binario. Su contenido no se puede mostrar línea por línea.",
+      "absent": "No está",
+      "text": "Texto"
+    },
+    "actions": {
+      "name": "Nombrar esta versión",
+      "rename": "Renombrar",
+      "removeName": "Quitar el nombre",
+      "restore": "Restaurar esta versión",
+      "restoreFile": "Restaurar este archivo"
+    },
+    "nameDialog": {
+      "createTitle": "Nombrar el estado actual",
+      "nameTitle": "Nombrar esta versión",
+      "renameTitle": "Renombrar esta versión",
+      "createDescription": "Una versión con nombre guarda el proyecto tal como está ahora, imágenes incluidas, para que puedas volver a él.",
+      "renameDescription": "Una versión con nombre conserva sus imágenes, así que se puede restaurar por completo.",
+      "label": "Nombre",
+      "hint": "Como mucho {{max, number}} caracteres.",
+      "hintRename": "Como mucho {{max, number}} caracteres. Déjalo vacío para quitar el nombre."
+    },
+    "named": "Versión nombrada «{{name}}».",
+    "nameRemoved": "Se quitó el nombre.",
+    "confirm": {
+      "title": "¿Restaurar esta versión?",
+      "body": "El proyecto queda como estaba en {{version}}, para todas las personas que trabajan en él. Antes se guarda una copia del estado actual como la versión más reciente, al principio de la lista, para que puedas volver.",
+      "fileTitle": "¿Restaurar {{path}}?",
+      "fileBody": "{{path}} queda como estaba en {{version}}. Los demás archivos no cambian. Antes se guarda una copia del estado actual como la versión más reciente, al principio de la lista.",
+      "action": "Restaurar"
+    },
+    "result": {
+      "restored": "El proyecto se restauró a {{version}}. El estado anterior es la versión más reciente, al principio de la lista.",
+      "skipped": "Estos archivos se dejaron como están, porque este dispositivo no tiene su contenido de esa versión:",
+      "fileRestored": "{{path}} se restauró como estaba en {{version}}. El estado anterior es la versión más reciente, al principio de la lista.",
+      "fileSkipped": "{{path}} se dejó como está, porque este dispositivo no tiene su contenido de esa versión.",
+      "dismiss": "Cerrar aviso"
+    },
+    "errors": {
+      "readOnly": "Solo el propietario y los editores de este proyecto pueden nombrar o restaurar versiones.",
+      "other": "No funcionó. Inténtalo de nuevo."
+    }
   }
 }

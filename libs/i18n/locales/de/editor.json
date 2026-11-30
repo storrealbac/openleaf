@@ -222,5 +222,96 @@
     "unifiedLabel": "Änderungen von {{before}} zu {{after}}",
     "sideBySideLabel": "Änderungen von {{before}} zu {{after}}, nebeneinander",
     "unchangedLines": "$ unveränderte Zeilen"
+  },
+  "history": {
+    "open": "Verlauf",
+    "close": "Zurück zum Editor",
+    "title": "Verlauf",
+    "readOnly": "Sie können den Verlauf ansehen. Nur Eigentümer und Bearbeiter dieses Projekts können Versionen benennen oder wiederherstellen.",
+    "versions": "Versionen",
+    "nameCurrent": "Aktuellen Stand benennen",
+    "now": "Aktueller Stand",
+    "nowDetail": "Das Projekt, wie es jetzt ist",
+    "empty": "Noch keine Versionen.",
+    "emptyHint": "Beim Bearbeiten wird höchstens alle 10 Minuten eine Version gespeichert, außerdem jedes Mal, wenn Sie den aktuellen Stand benennen.",
+    "emptyDetail": "Es gibt noch keine Versionen zum Vergleichen.",
+    "selectHint": "Wählen Sie eine Version, um zu sehen, was sich darin geändert hat.",
+    "today": "Heute",
+    "yesterday": "Gestern",
+    "by": "von {{name}}",
+    "showOlder_one": "{{count, number}} ältere Version anzeigen",
+    "showOlder_other": "{{count, number}} ältere Versionen anzeigen",
+    "unnamed": "Version ohne Namen",
+    "beforeRestore": "Vor der Wiederherstellung",
+    "point": {
+      "start": "dem leeren Projekt",
+      "now": "dem aktuellen Stand",
+      "named": "„{{name}}“ ({{when}})",
+      "unnamed": "der Version vom {{when}}"
+    },
+    "short": {
+      "start": "Leeres Projekt",
+      "now": "Aktueller Stand"
+    },
+    "compare": {
+      "statement": "Änderungen von {{from}} zu {{to}}",
+      "label": "Vergleichen mit",
+      "previous": "Die Version davor"
+    },
+    "sideBySide": "Nebeneinander",
+    "files": "Geänderte Dateien",
+    "noFileChanges": "Zwischen diesen beiden hat sich keine Datei geändert.",
+    "kinds": {
+      "added": "Neu",
+      "removed": "Entfernt",
+      "changed": "Geändert",
+      "renamed": "Umbenannt"
+    },
+    "renamedFrom": "vorher {{path}}",
+    "renamedOnly": "Von {{from}} in {{to}} umbenannt. Der Inhalt ist gleich.",
+    "binary": {
+      "added": "Eine Binärdatei wurde hinzugefügt.",
+      "removed": "Eine Binärdatei wurde entfernt.",
+      "changed": "Eine Binärdatei hat sich geändert. Ihr Inhalt lässt sich nicht zeilenweise zeigen.",
+      "absent": "Nicht vorhanden",
+      "text": "Text"
+    },
+    "actions": {
+      "name": "Diese Version benennen",
+      "rename": "Umbenennen",
+      "removeName": "Namen entfernen",
+      "restore": "Diese Version wiederherstellen",
+      "restoreFile": "Diese Datei wiederherstellen"
+    },
+    "nameDialog": {
+      "createTitle": "Aktuellen Stand benennen",
+      "nameTitle": "Diese Version benennen",
+      "renameTitle": "Diese Version umbenennen",
+      "createDescription": "Eine benannte Version bewahrt das Projekt, wie es jetzt ist, samt Bildern, damit Sie dorthin zurückkehren können.",
+      "renameDescription": "Eine benannte Version behält ihre Bilder und lässt sich deshalb vollständig wiederherstellen.",
+      "label": "Name",
+      "hint": "Höchstens {{max, number}} Zeichen.",
+      "hintRename": "Höchstens {{max, number}} Zeichen. Leer lassen, um den Namen zu entfernen."
+    },
+    "named": "Als „{{name}}“ benannt.",
+    "nameRemoved": "Der Name wurde entfernt.",
+    "confirm": {
+      "title": "Diese Version wiederherstellen?",
+      "body": "Das Projekt wird für alle, die daran arbeiten, wieder so, wie es in {{version}} war. Vorher wird eine Kopie des aktuellen Stands als neueste Version oben in der Liste aufbewahrt, damit Sie zurückkehren können.",
+      "fileTitle": "{{path}} wiederherstellen?",
+      "fileBody": "{{path}} wird wieder so, wie es in {{version}} war. Die anderen Dateien bleiben, wie sie sind. Vorher wird eine Kopie des aktuellen Stands als neueste Version oben in der Liste aufbewahrt.",
+      "action": "Wiederherstellen"
+    },
+    "result": {
+      "restored": "Das Projekt wurde wiederhergestellt, wie es in {{version}} war. Der Stand davor ist die neueste Version, oben in der Liste.",
+      "skipped": "Diese Dateien blieben, wie sie sind, weil dieses Gerät ihren Inhalt aus jener Version nicht hat:",
+      "fileRestored": "{{path}} wurde so wiederhergestellt, wie es in {{version}} war. Der Stand davor ist die neueste Version, oben in der Liste.",
+      "fileSkipped": "{{path}} blieb, wie es ist, weil dieses Gerät seinen Inhalt aus jener Version nicht hat.",
+      "dismiss": "Hinweis schließen"
+    },
+    "errors": {
+      "readOnly": "Nur Eigentümer und Bearbeiter dieses Projekts können Versionen benennen oder wiederherstellen.",
+      "other": "Das hat nicht geklappt. Versuchen Sie es noch einmal."
+    }
   }
 }

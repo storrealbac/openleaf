@@ -21,7 +21,8 @@
     "editor:editorAids.settings.modes.vim",
     "editor:editorAids.settings.modes.emacs",
     "editor:editorAids.settings.fontSizeValue",
-    "editor:editorAids.symbols.item"
+    "editor:editorAids.symbols.item",
+    "privacy:licenses.texts.name"
   ],
   "es": [
     "compile:log.summary.errors_one",

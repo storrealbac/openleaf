@@ -79,6 +79,7 @@
       "nameNth": "{{license}}, texto {{ordinal}} de {{of}}",
       "usedBy_one": "Lo usa {{names}}.",
       "usedBy_other": "Lo usan {{count, number}} componentes: {{names}}.",
+      "usedBy_many": "Lo usan {{count, number}} componentes: {{names}}.",
       "withoutCopyright": "El texto, sin las líneas de derechos de autor"
     },
     "app": {

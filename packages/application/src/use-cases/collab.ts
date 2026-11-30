@@ -80,6 +80,13 @@ export const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
 export const MAX_BLOB_BYTES = 50 * 1024 * 1024;
 export const MAX_PARTIALS_PER_SENDER = 4;
 export const MAX_BLOB_REQUEST = 16;
+/**
+ * After every peer went silent (no `leaving`), an editor keeps announcing for
+ * this long. A background tab's timers are throttled to about one per minute,
+ * so its frames can arrive more than PRESENT_MS apart; without this both
+ * sides would forget each other and fall silent for good.
+ */
+export const LINGER_MS = 120_000;
 
 export const WIRE_VERSION = 1;
 export const SIGNATURE_LABEL = 'room-message-signature-v1';
@@ -651,6 +658,12 @@ export class CollabSession {
   private readonly partials = new Map<string, Map<number, Partial>>();
   /** Sessions whose signed frames were dropped for an unknown signer, with that signer. */
   private readonly dropped = new Map<string, string>();
+  /** Sessions that left or went stale, with their last editor-state counter, kept CLOCK_SKEW_MS (a replayed state is refused by counter, an older one by its time). */
+  private readonly departed = new Map<string, { counter: number; at: number }>();
+  /** When the last peer was forgotten by timeout; -Infinity after a clean `leaving`. */
+  private lostAt = -Infinity;
+  /** The last greeting to a session heard again. */
+  private greetedAt = -Infinity;
 
   private messageId = 0;
   private seq = 0;
@@ -901,6 +914,9 @@ export class CollabSession {
     this.nonces.clear();
     this.partials.clear();
     this.dropped.clear();
+    this.departed.clear();
+    this.lostAt = -Infinity;
+    this.greetedAt = -Infinity;
     this.pending = [];
     this.awaiting = false;
     this.everyoneSent = false;
@@ -1000,7 +1016,7 @@ export class CollabSession {
     if (this.host.role() !== 'editor' || !this.joined) return;
     this.announceTimer = setTimeout(() => {
       this.announceTimer = null;
-      if (this.joined && this.knowsPeer()) this.announce();
+      if (this.joined && (this.knowsPeer() || this.lingering())) this.announce();
     }, ANNOUNCE_MS);
   }
 
@@ -1130,9 +1146,21 @@ export class CollabSession {
     const message = decodeBody(inner.type, body);
     if (!message) return;
     const first = !this.knowsPeer();
-    this.heard.set(inner.sender, this.host.now());
+    const before = this.heard.get(inner.sender);
+    const now = this.host.now();
+    const unknown = before === undefined || now - before >= PRESENT_MS;
+    this.heard.set(inner.sender, now);
+    if (!this.dispatch(inner.sender, signer, message)) {
+      // Refused (a replayed or stale editor-state): it does not make the sender present.
+      if (before === undefined) this.heard.delete(inner.sender);
+      else this.heard.set(inner.sender, before);
+      return;
+    }
     this.armExpiry();
-    this.dispatch(inner.sender, signer, message);
+    // A session not known now (new, or forgotten while its timers were throttled) is greeted like
+    // a joiner: this editor's state goes out, the other side then asks for what it lacks (rule 3).
+    // A sync-request is a join and is answered by rule 2 instead.
+    if (unknown && message.type !== 'sync-request' && this.heard.has(inner.sender)) this.greet(inner.sender);
     if (first && this.knowsPeer()) {
       // Rule 5: announcements run while a peer is known.
       if (this.announceTimer === null) this.armAnnounce();
@@ -1188,28 +1216,67 @@ export class CollabSession {
     return concat(...(p.parts as Uint8Array[]));
   }
 
-  private dispatch(from: string, signer: string | null, m: Message): void {
+  /** Handles one message; false when it was refused. */
+  private dispatch(from: string, signer: string | null, m: Message): boolean {
     switch (m.type) {
       case 'update':
-        return this.onUpdate(from, signer, m);
+        this.onUpdate(from, signer, m);
+        return true;
       case 'editor-state':
         return this.onEditorState(from, signer, m);
       case 'saved':
         this.host.peerSaved(m.revision, m.fingerprint);
-        return;
+        return true;
       case 'moved':
         if (this.access && m.epoch > this.access.epoch) this.host.rereadAccess(true);
-        return;
+        return true;
       case 'sync-request':
-        return this.onRequest(from, m);
+        this.onRequest(from, m);
+        return true;
       case 'presence':
         this.host.document.presence.applyRemote(m.bytes);
-        return;
+        return true;
       case 'blob-request':
-        return this.onBlobRequest(m);
+        this.onBlobRequest(m);
+        return true;
       case 'blob':
-        return void this.onBlob(m);
+        void this.onBlob(m);
+        return true;
     }
+  }
+
+  /**
+   * To a session heard again (at most every TARGETED_EVERY_MS): an editor sends
+   * its state (the other side asks for what it lacks, rule 3); a viewer makes
+   * itself known with its presence, or with a request when it shows none.
+   */
+  private greet(from: string): void {
+    if (this.awaiting) return;
+    const now = this.host.now();
+    if (now - this.greetedAt < TARGETED_EVERY_MS) return;
+    this.greetedAt = now;
+    if (this.host.role() === 'editor') {
+      this.announce();
+      return;
+    }
+    const snapshot = this.host.document.presence.snapshot();
+    if (snapshot) this.send({ type: 'presence', bytes: snapshot });
+    else this.targeted(from, true);
+  }
+
+  private lingering(): boolean {
+    return this.host.now() - this.lostAt < LINGER_MS;
+  }
+
+  /** The last counter of a session that left or went stale, while it is remembered. */
+  private departedCounter(from: string): number {
+    const d = this.departed.get(from);
+    if (!d) return -1;
+    if (this.host.now() - d.at >= CLOCK_SKEW_MS) {
+      this.departed.delete(from);
+      return -1;
+    }
+    return d.counter;
   }
 
   private editor(from: string, signer: string | null): EditorInfo {
@@ -1271,17 +1338,20 @@ export class CollabSession {
     }, GAP_MS);
   }
 
-  private onEditorState(from: string, signer: string | null, m: Extract<Message, { type: 'editor-state' }>): void {
+  private onEditorState(from: string, signer: string | null, m: Extract<Message, { type: 'editor-state' }>): boolean {
     const now = this.host.now();
-    if (Math.abs(m.time - now) > CLOCK_SKEW_MS) return;
+    if (Math.abs(m.time - now) > CLOCK_SKEW_MS) return false;
     const known = this.editors.get(from);
-    if (known && m.counter <= known.counter) return;
+    if (m.counter <= Math.max(known?.counter ?? -1, this.departedCounter(from))) return false;
     if (m.leaving) {
       if (known?.gapTimer) clearTimeout(known.gapTimer);
       this.editors.delete(from);
+      this.departed.set(from, { counter: m.counter, at: now });
       this.heard.delete(from);
+      // A clean goodbye: no need to linger for it.
+      if (!this.knowsPeer()) this.lostAt = -Infinity;
       this.host.changed();
-      return;
+      return true;
     }
     const e = this.editor(from, signer);
     e.publicKey = signer ?? e.publicKey;
@@ -1299,6 +1369,7 @@ export class CollabSession {
     this.checkLacks(from, e);
     this.armExpiry();
     this.host.changed();
+    return true;
   }
 
   private onRequest(from: string, m: Extract<Message, { type: 'sync-request' }>): void {
@@ -1380,13 +1451,20 @@ export class CollabSession {
     this.expiryTimer = setTimeout(() => {
       this.expiryTimer = null;
       const t = this.host.now();
+      // Entries due now are already stale for knowsPeer(): what counts is that some were still held.
+      const had = this.heard.size > 0;
       for (const [id, at] of this.heard) if (t - at >= PRESENT_MS) this.heard.delete(id);
       for (const [id, e] of this.editors) {
         if (t - e.lastAt < PRESENT_MS) continue;
         if (e.gapTimer !== null) clearTimeout(e.gapTimer);
         this.editors.delete(id);
+        if (e.counter > 0) this.departed.set(id, { counter: e.counter, at: t });
       }
-      if (!this.knowsPeer() && this.announceTimer !== null) {
+      if (had && !this.knowsPeer()) {
+        this.lostAt = t;
+        if (this.announceTimer === null) this.armAnnounce();
+      }
+      if (!this.knowsPeer() && !this.lingering() && this.announceTimer !== null) {
         clearTimeout(this.announceTimer);
         this.announceTimer = null;
       }

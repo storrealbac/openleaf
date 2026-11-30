@@ -23,9 +23,12 @@ import {
 import {
   ANNOUNCE_MS,
   ANSWER_WAIT_MS,
+  CLOCK_SKEW_MS,
   GAP_MS,
+  LINGER_MS,
   PRESENT_MS,
   SEND_WINDOW_MS,
+  associatedData,
   decodeBody,
   openFrame,
   parseInner,
@@ -129,6 +132,8 @@ class AccountRemote implements RemoteProjectStorePort {
 
 interface Browser {
   name: string;
+  /** Nothing this browser sends reaches a relay (a throttled background tab); its sockets stay open. */
+  muted: boolean;
   account: Account;
   auth: FakeAuth;
   crypto: FakeCrypto;
@@ -177,7 +182,18 @@ function makeBrowser(w: World, name: string): Browser {
     newId: () => `${name}-${++n}`,
     now: () => Date.now(),
   };
-  const b = { name, account, auth, crypto, remote, sharing, transport, store, compiler, ports, app: createApp(ports), states: [] } as unknown as Browser;
+  const b = { name, muted: false, account, auth, crypto, remote, sharing, transport, store, compiler, ports, app: createApp(ports), states: [] } as unknown as Browser;
+  const join = transport.join.bind(transport);
+  transport.join = (roomId, handlers) => {
+    const room = join(roomId, handlers);
+    return {
+      send: (frame) => {
+        if (!b.muted) room.send(frame);
+      },
+      status: () => room.status(),
+      leave: () => room.leave(),
+    };
+  };
   w.browsers.push(b);
   return b;
 }
@@ -906,6 +922,140 @@ describe('relays', () => {
     expect(a.session.isShared()).toBe(true);
     expect(a.session.getCollabState()).toEqual({ status: 'off' });
     expect(a.transport.joins).toEqual([]);
+    await closeAll(w);
+  });
+});
+
+describe('editor-state replays: the counter and the time rules', () => {
+  /**
+   * The answerer and saver of a room of two leaves. Someone holding the room key
+   * seals its last editor-state again with a fresh nonce (the signature covers
+   * the plaintext only) and puts it in the room `waitMs` later.
+   */
+  async function replayAfterLeaving(waitMs: number) {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    const [gone, stays] = sid(a) < sid(b) ? [a, b] : [b, a];
+    expect(live(stays)?.saver).toBe('peer');
+    const keys = roomKeys(await accessOf(gone));
+    w.hub.clearLog();
+    await tick(ANNOUNCE_MS + 100);
+    const states = (await opened(keys, w.hub.sent(gone.transport))).filter((m) => m.type === 'editor-state');
+    const captured = states.at(-1)?.plain;
+    if (!captured) throw new Error('no editor-state captured');
+    await gone.session.close();
+    await tick(100);
+    expect(live(stays)?.saver).toBe('me');
+    await tick(waitMs);
+    const attacker = new FakeCrypto();
+    const nonce = attacker.randomBytes(12);
+    const sealed = await attacker.encrypt(keys.key, nonce, captured, associatedData(keys));
+    w.hub.inject(keys.roomId, Uint8Array.from([1, ...nonce, ...sealed]));
+    await tick(100);
+    return { w, stays };
+  }
+
+  async function expectStillAlone(w: World, stays: Browser): Promise<void> {
+    // Not the saver again, and not a present peer: the one who stayed is alone and sends nothing.
+    expect(live(stays)?.saver).toBe('me');
+    w.hub.clearLog();
+    editor(stays).setText('main.tex', doc('Alone after the replay.'));
+    await tick(2 * ANNOUNCE_MS);
+    expect(w.hub.sent(stays.transport)).toEqual([]);
+    expect(live(stays)?.saver).toBe('me');
+    await closeAll(w);
+  }
+
+  it("a departed editor's state sealed again soon after does not bring it back (the counter rule)", async () => {
+    const { w, stays } = await replayAfterLeaving(5_000);
+    await expectStillAlone(w, stays);
+  });
+
+  it('one sealed again more than 60 s later, when its counter is no longer remembered, does not either (the time rule)', async () => {
+    const { w, stays } = await replayAfterLeaving(CLOCK_SKEW_MS + 1_000);
+    await expectStillAlone(w, stays);
+  });
+});
+
+describe('a peer forgotten and heard again (throttled background tabs)', () => {
+  it('editor B and viewer C silent for 40 s while A types: once heard again, all three end equal, nothing lost', async () => {
+    const w = await room(['a', 'b'], { viewers: ['c'] });
+    const [a, b, c] = [by(w, 'a'), by(w, 'b'), by(w, 'c')];
+    // Drive answers nothing meanwhile: only the room can carry the edits.
+    w.drive.pause();
+    b.muted = true;
+    c.muted = true;
+    await tick(40_000);
+    // A forgot both: it counts itself alone.
+    expect(live(a)?.saver).toBe('me');
+    expect(live(a)?.peers).toEqual([]);
+    editor(a).setText('main.tex', doc('Typed by A while the others were silent.'));
+    b.session.document.createText('b-silent.tex', 'typed by B while muted\n');
+    await tick(1_000);
+    b.muted = false;
+    c.muted = false;
+    await tick(ANNOUNCE_MS + 1_000);
+    expect(fp(b)).toBe(fp(a));
+    expect(fp(c)).toBe(fp(a));
+    expect(c.session.document.readText('main.tex')).toBe(doc('Typed by A while the others were silent.'));
+    expect(a.session.document.readText('b-silent.tex')).toBe('typed by B while muted\n');
+    expect([live(a)?.saver, live(b)?.saver].sort()).toEqual(['me', 'peer']);
+    expect(live(c)?.saver).toBe('peer');
+    // Their cursors come back with the next presence renewal.
+    await tick(16_000);
+    expect(live(a)?.peers.map((p) => [p.name, p.role]).sort()).toEqual([
+      ['Person B', 'editor'],
+      ['Person C', 'viewer'],
+    ]);
+    await closeAll(w);
+  });
+
+  it('the only editor silent for 40 s while the viewer stays: once heard again, the viewer has what it typed', async () => {
+    const w = await room(['e'], { viewers: ['v'] });
+    const [e, v] = [by(w, 'e'), by(w, 'v')];
+    w.drive.pause();
+    e.muted = true;
+    await tick(40_000);
+    expect(live(v)?.peers).toEqual([]);
+    editor(e).setText('main.tex', doc('Typed by the editor while muted.'));
+    await tick(1_000);
+    e.muted = false;
+    await tick(ANNOUNCE_MS + 1_000);
+    expect(fp(v)).toBe(fp(e));
+    expect(live(v)?.saver).toBe('peer');
+    await tick(16_000);
+    expect(live(v)?.peers.map((p) => [p.name, p.role])).toEqual([['Person E', 'editor']]);
+    await closeAll(w);
+  });
+
+  it('a session heard again is greeted at once: the viewer shows itself to the editor without waiting for a renewal', async () => {
+    const w = await room(['e'], { viewers: ['v'] });
+    const [e, v] = [by(w, 'e'), by(w, 'v')];
+    w.drive.pause();
+    e.muted = true;
+    // Long enough for the editor to forget the viewer's cursor as well.
+    await tick(60_000);
+    expect(live(e)?.peers.length ?? 0).toBe(0);
+    w.hub.clearLog();
+    e.muted = false;
+    // Until the viewer hears the editor again.
+    for (let i = 0; i < 150 && !w.hub.received(v.transport).some((d) => d.from === 'e'); i++) await tick(100);
+    expect(w.hub.received(v.transport).some((d) => d.from === 'e')).toBe(true);
+    await tick(500);
+    expect(live(e)?.peers.map((p) => [p.name, p.role])).toEqual([['Person V', 'viewer']]);
+    await closeAll(w);
+  });
+
+  it('a session that lost its peers by timeout falls silent again after LINGER_MS', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    b.muted = true;
+    await b.session.close();
+    await tick(PRESENT_MS + LINGER_MS + ANNOUNCE_MS);
+    w.hub.clearLog();
+    editor(a).setText('main.tex', doc('Alone for good.'));
+    await tick(5 * 60_000);
+    expect(w.hub.sent(a.transport)).toEqual([]);
     await closeAll(w);
   });
 });

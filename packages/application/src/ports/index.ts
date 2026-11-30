@@ -30,6 +30,16 @@ export type {
   VersionInfo,
 } from './project-document';
 export type { ProjectMeta, ProjectStorePort, StoredProject } from './project-store';
+export { ReferenceAuthError, ReferenceBusyError, ReferenceNetworkError, ReferenceNotFoundError } from './reference-source';
+export type {
+  BibFormat,
+  ReferenceAccount,
+  ReferenceCollection,
+  ReferenceExport,
+  ReferenceLibrary,
+  ReferenceSourcePort,
+  ReferenceSourceRef,
+} from './reference-source';
 export { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError } from './remote-store';
 export type { RemoteProjectMeta, RemoteProjectStorePort } from './remote-store';
 export { SharingDeniedError, SharingUnavailableError } from './sharing';

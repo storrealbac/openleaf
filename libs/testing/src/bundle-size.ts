@@ -26,7 +26,7 @@ export interface Budget {
   /** Bytes, gzip. */
   max: number;
   /** `plan`: from the M5 plan's "Budgets" table. `guess`: set before any build was measured; correct it from the first run. */
-  source: 'plan' | 'guess';
+  source: 'plan' | 'guess' | 'measured';
 }
 
 export interface PageFigure {
@@ -43,8 +43,11 @@ export interface PageFigure {
  */
 export function staticImportsOf(code: string): string[] {
   const found: string[] = [];
-  // `import` or `export`, not preceded by an identifier character or a dot (`x.import`), then a clause ending in `from`, or a bare string.
-  const re = /(?<![\w$.])(?:import|export)\s*(?:(?:[\w$*{}\s,]|\bas\b)+?\s*from\s*)?(["'])([^"'\n]+)\1/g;
+  // A string right after `import` (a bare import) or right after `from` (the end of an import or
+  // re-export clause), the keyword not preceded by an identifier character or a dot (`x.import`).
+  // The clause itself is not matched: a pattern that walked it took minutes on a real chunk of a
+  // few megabytes of minified code, and this one reads the code once.
+  const re = /(?<![\w$.])(?:import|from)\s*(["'])([^"'\n]+)\1/g;
   for (const m of code.matchAll(re)) {
     const spec = m[2];
     if (spec !== undefined) found.push(spec);

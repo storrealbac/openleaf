@@ -170,3 +170,19 @@ standard, but this was not tried on this machine.
   and no code holding CodeMirror, the merge view, PDF.js, Yjs, the engine adapter, Hunspell or
   MathJax (by a string each library's code holds); opening a project does request the editor,
   PDF.js, Yjs and the engine adapter, and not the history.
+
+## Measured on the first build (2026-11-30)
+
+`node libs/testing/bin/bundle-size.mjs` on a build, compressed with gzip -9 (JavaScript and CSS a page needs before it is usable):
+
+| Page | Compressed | Raw | Files | The plan's target |
+|---|---|---|---|---|
+| Landing | 235.6 KB | 775.2 KB | 24 | 200 KB (missed by 36 KB) |
+| Projects | 503.4 KB | 1,621.2 KB | 37 | none |
+| Editor, no PDF | 768.6 KB | 2,432.4 KB | 48 | none |
+| Editor with a PDF | 1,272.0 KB | 4,076.3 KB | 50 | 1.2 MB (missed by 72 KB) |
+
+- Before the component kit was marked side-effect free in `vite.config.ts`, the landing page was 292.4 KB: it carried the whole kit, with the command palette's and the toasts' libraries.
+- What the landing page's 235.6 KB is: React and the router (109 KB in two files), the translation library with the header's language menu and its popup code (77 KB), the style sheet (16 KB), the theme menu (12 KB), and small files. Loading the two header menus when first opened would bring it under 200 KB.
+- Checked in the editor's first load: no file holds the diff view, PDF.js, the spell checker or MathJax; Yjs is in exactly one file. The Vim and Emacs packages are still there (see above).
+- The check's budgets (`libs/testing/bundle-budgets.json`) are these figures plus a few percent, so a change that grows a page fails the self-test's static layer.

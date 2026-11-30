@@ -26,7 +26,15 @@ export default defineConfig({
         // they then land in the history's own chunk (apps/web/CODE-SPLITTING.md). No module is
         // split or copied by this; a module still exists once, in one chunk. Unmatched modules
         // keep the default.
-        moduleSideEffects: [{ test: /libs[\\/]editor[\\/]src[\\/](DiffView\.tsx|diff-view[\\/])/, sideEffects: false }],
+        moduleSideEffects: [
+          { test: /libs[\\/]editor[\\/]src[\\/](DiffView\.tsx|diff-view[\\/])/, sideEffects: false },
+          // The component kit is imported through its index (`import { Button } from '@lib/ui'`).
+          // Its modules only define components, so they are marked side-effect free: a page then
+          // carries the components it uses, not the whole kit (measured on the landing page: the
+          // command palette's and the toasts' libraries were in its first load). Its style sheet
+          // is a .css file and is not matched.
+          { test: /libs[\\/]ui[\\/]src[\\/].*\.tsx?$/, sideEffects: false },
+        ],
       },
     },
   },

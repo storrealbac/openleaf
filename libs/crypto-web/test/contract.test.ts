@@ -1,5 +1,13 @@
-import { CRYPTO_COLLAB_CASES, cryptoContract } from '@core/application/testing';
+import { expect } from 'vitest';
+import { cryptoContract } from '@core/application/testing';
 import { createWebCrypto } from '../src/index';
+import { freshDbName } from './databases';
 
-// M3b Task 3 implements the collaboration members and removes this mark.
-cryptoContract(() => createWebCrypto(), { expectedFailures: CRYPTO_COLLAB_CASES });
+// Every instance made inside one test shares that test's database: two tabs of one device.
+let current: { test: string; db: string } | null = null;
+
+cryptoContract(() => {
+  const test = expect.getState().currentTestName ?? '';
+  if (current?.test !== test) current = { test, db: freshDbName() };
+  return createWebCrypto({ databaseName: current.db });
+});

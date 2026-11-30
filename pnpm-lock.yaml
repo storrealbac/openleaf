@@ -620,6 +620,25 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
+  libs/transport-relay:
+    dependencies:
+      '@core/application':
+        specifier: workspace:*
+        version: link:../../packages/application
+      '@core/relay-core':
+        specifier: workspace:*
+        version: link:../../packages/relay-core
+    devDependencies:
+      '@lib/config':
+        specifier: workspace:*
+        version: link:../config
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+
   libs/ui:
     dependencies:
       '@base-ui/react':

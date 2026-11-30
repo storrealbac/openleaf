@@ -1,0 +1,74 @@
+# WRITTEN, NEVER RUN. Draft GitHub Actions workflow for a hosted build machine.
+# Kept in infra/engine-build/ on purpose, NOT in the repository's workflows
+# folder, so it never starts by itself. To use it, the owner copies it there.
+#
+# It builds the TeX engine in the container of ./Dockerfile with ./build.sh and
+# uploads the result as a workflow artifact (never as a release, never to R2).
+#
+# Runner: ubuntu-24.04. For a public repository GitHub's standard runner has
+# 4 vCPUs and 16 GB RAM; for a private one, 2 vCPUs and 8 GB (GitHub docs,
+# "GitHub-hosted runners"): there, set MAKEFLAGS to -j2 and expect about twice
+# the time (estimate). Upstream's equivalent job took 55 min on the public
+# runner (texlyre-busytex-build run 31802832436).
+name: engine-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      recipe_sha256:
+        description: SHA-256 of the texlyre-busytex-build archive at 46ebb62 (empty on the first run; then record it)
+        required: false
+        default: ''
+      iso_url:
+        description: TeX Live 2026 ISO (switch to the historic archive once TeX Live 2027 is out)
+        required: false
+        default: https://mirror.ctan.org/systems/texlive/Images/texlive2026.iso
+      makeflags:
+        description: make parallelism
+        required: false
+        default: -j4
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Free disk space (as upstream's build-wasm.yml; the build needs about 60 GB, estimate)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune -af || true
+          df -h
+
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: infra/engine-build
+
+      - name: Build the container
+        run: docker build -t openleaf-engine-build infra/engine-build
+
+      - name: Build the engine
+        run: |
+          mkdir -p "$RUNNER_TEMP/engine-work"
+          docker run --rm \
+            -e RECIPE_SHA256='${{ inputs.recipe_sha256 }}' \
+            -e ISO_URL='${{ inputs.iso_url }}' \
+            -e MAKEFLAGS='${{ inputs.makeflags }}' \
+            -v "$RUNNER_TEMP/engine-work:/work" \
+            openleaf-engine-build
+
+      - name: Show what was built
+        if: always()
+        run: |
+          cat "$RUNNER_TEMP/engine-work/build-info.txt" || true
+          ls -la "$RUNNER_TEMP/engine-work/out" || true
+          df -h
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/engine-work/out/
+          retention-days: 30
+          if-no-files-found: error

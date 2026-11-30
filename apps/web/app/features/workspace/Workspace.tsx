@@ -27,7 +27,7 @@ import {
   TooltipTrigger,
   buttonVariants,
 } from '@lib/ui';
-import { ArrowLeft, CloudUpload, Command, Download, Eye, Languages, MoreHorizontal, Package, Play, Share2, SunMoon } from 'lucide-react';
+import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MoreHorizontal, Package, Play, Share2, SunMoon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePanelRef } from 'react-resizable-panels';
 import { useTranslation } from 'react-i18next';
@@ -41,6 +41,7 @@ import { ShareDialog } from '../collab/ShareDialog';
 import { CompileLog } from '../compile-log/CompileLog';
 import { signInFromClick, useRole, useSyncOnFocus, useSyncState } from '../drive/hooks';
 import { FileTree, type TreeCommands } from '../file-tree/FileTree';
+import { HistoryView } from '../history/HistoryView';
 import { CommandPalette } from './CommandPalette';
 import { CompileStatus } from './CompileStatus';
 import { EditorPane, EditorRegistry } from './EditorPane';
@@ -69,8 +70,15 @@ export function fileBaseName(name: string): string {
   return name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'project';
 }
 
-/** `/p/:id`: file tree, editor and log, PDF. */
-export function Workspace({ session }: { session: ProjectSession }) {
+export interface WorkspaceProps {
+  session: ProjectSession;
+  /** The clock and time zone of the history's days and times (stories fix them). */
+  now?: () => number;
+  timeZone?: string;
+}
+
+/** `/p/:id`: file tree, editor and log, PDF; or the history in place of the editor and PDF. */
+export function Workspace({ session, now, timeZone }: WorkspaceProps) {
   const t = useT('editor');
   const { monitor, app, drive, collab } = useServices();
   const navigate = useNavigate();
@@ -218,6 +226,13 @@ export function Workspace({ session }: { session: ProjectSession }) {
   const role = useRole(session);
   const readOnly = role === 'viewer';
   const [shareOpen, setShareOpen] = useState(false);
+  // The history takes the place of the editor and the PDF; they stay mounted (and live) behind it.
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const closeHistory = useCallback(() => {
+    setHistoryOpen(false);
+    // Back to the control that opened it (found by its slot: the tooltip trigger owns the element's ref).
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="history-open"]')?.focus());
+  }, []);
   useWarnBeforeUnload(drive !== null && !readOnly && hasChangesNotInDrive(save, sync));
   const saveToDrive = useCallback(() => {
     // Straight from the click when a sign-in is needed: the window may open only inside the gesture.
@@ -312,6 +327,19 @@ export function Workspace({ session }: { session: ProjectSession }) {
             </TooltipTrigger>
             <TooltipContent>{t('exportZip')}</TooltipContent>
           </Tooltip>
+          {/* A toggle: pressed while the history is shown. A title, like Recompile, so its slot stays its own. */}
+          <Button
+            variant={historyOpen ? 'secondary' : 'ghost'}
+            size="sm"
+            aria-pressed={historyOpen}
+            title={t('history.open')}
+            data-slot="history-open"
+            onClick={() => (historyOpen ? closeHistory() : setHistoryOpen(true))}
+          >
+            <HistoryIcon aria-hidden />
+            {/* Icon only below 1,536 px, like Share: the bar is full at 1,280 px. */}
+            <span className="sr-only 2xl:not-sr-only">{t('history.open')}</span>
+          </Button>
           {collab ? (
             <Tooltip>
               <TooltipTrigger render={<Button variant="outline" size="sm" onClick={() => setShareOpen(true)} data-slot="share-open" />}>
@@ -333,54 +361,60 @@ export function Workspace({ session }: { session: ProjectSession }) {
       <CollabBanner session={session} />
       {collab ? <ShareDialog session={session} name={settings.name} open={shareOpen} onOpenChange={setShareOpen} /> : null}
 
-      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
-        <ResizablePanel id="files" defaultSize="17%" minSize="10%" maxSize="35%" collapsible collapsedSize="0%">
-          <FileTree
-            session={session}
-            files={files}
-            readOnly={readOnly}
-            mainFile={settings.mainFile}
-            onOpen={openFile}
-            onBeforeRename={(from, to) => registry.renamed(from, to)}
-            commandsRef={treeCommands}
-          />
-        </ResizablePanel>
-        <ResizableHandle aria-label={t('panes.resize')} />
-        <ResizablePanel id="source" defaultSize="41%" minSize="20%">
-          <ResizablePanelGroup orientation="vertical">
-            <ResizablePanel id="editor" minSize="20%">
-              <EditorPane session={session} registry={registry} files={files} diagnostics={lastDone?.diagnostics ?? []} readOnly={readOnly} />
-            </ResizablePanel>
-            <ResizableHandle aria-label={t('panes.resize')} />
-            <ResizablePanel
-              id="log"
-              panelRef={logPanel}
-              defaultSize={36}
-              minSize="15%"
-              collapsible
-              collapsedSize={36}
-              onResize={() => {
-                const collapsed = logPanel.current?.isCollapsed() ?? true;
-                if (collapsed === store().logOpen) store().setLog(!collapsed);
-              }}
-            >
-              <CompileLog
-                diagnostics={lastDone?.diagnostics ?? null}
-                log={lastDone?.log ?? null}
-                open={logOpen}
-                tab={logTab}
-                onOpenChange={(open) => setLogOpen(open)}
-                onTabChange={(tab) => store().setLog(true, tab)}
-                onJump={jump}
-              />
-            </ResizablePanel>
-          </ResizablePanelGroup>
-        </ResizablePanel>
-        <ResizableHandle aria-label={t('panes.resize')} />
-        <ResizablePanel id="pdf" defaultSize="42%" minSize="20%">
-          <PdfPane state={state} pdf={pdf} onRetry={recompile} onShowLog={() => setLogOpen(true, 'diagnostics')} />
-        </ResizablePanel>
-      </ResizablePanelGroup>
+      {historyOpen ? (
+        <HistoryView history={session.history} document={session.document} readOnly={readOnly} onClose={closeHistory} now={now} timeZone={timeZone} />
+      ) : null}
+      {/* A wrapper: the panel group sets its own inline display. */}
+      <div className={historyOpen ? 'hidden' : 'flex min-h-0 flex-1'} data-slot="workspace-panes">
+        <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+          <ResizablePanel id="files" defaultSize="17%" minSize="10%" maxSize="35%" collapsible collapsedSize="0%">
+            <FileTree
+              session={session}
+              files={files}
+              readOnly={readOnly}
+              mainFile={settings.mainFile}
+              onOpen={openFile}
+              onBeforeRename={(from, to) => registry.renamed(from, to)}
+              commandsRef={treeCommands}
+            />
+          </ResizablePanel>
+          <ResizableHandle aria-label={t('panes.resize')} />
+          <ResizablePanel id="source" defaultSize="41%" minSize="20%">
+            <ResizablePanelGroup orientation="vertical">
+              <ResizablePanel id="editor" minSize="20%">
+                <EditorPane session={session} registry={registry} files={files} diagnostics={lastDone?.diagnostics ?? []} readOnly={readOnly} />
+              </ResizablePanel>
+              <ResizableHandle aria-label={t('panes.resize')} />
+              <ResizablePanel
+                id="log"
+                panelRef={logPanel}
+                defaultSize={36}
+                minSize="15%"
+                collapsible
+                collapsedSize={36}
+                onResize={() => {
+                  const collapsed = logPanel.current?.isCollapsed() ?? true;
+                  if (collapsed === store().logOpen) store().setLog(!collapsed);
+                }}
+              >
+                <CompileLog
+                  diagnostics={lastDone?.diagnostics ?? null}
+                  log={lastDone?.log ?? null}
+                  open={logOpen}
+                  tab={logTab}
+                  onOpenChange={(open) => setLogOpen(open)}
+                  onTabChange={(tab) => store().setLog(true, tab)}
+                  onJump={jump}
+                />
+              </ResizablePanel>
+            </ResizablePanelGroup>
+          </ResizablePanel>
+          <ResizableHandle aria-label={t('panes.resize')} />
+          <ResizablePanel id="pdf" defaultSize="42%" minSize="20%">
+            <PdfPane state={state} pdf={pdf} onRetry={recompile} onShowLog={() => setLogOpen(true, 'diagnostics')} />
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      </div>
 
       <CommandPalette
         open={paletteOpen}

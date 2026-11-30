@@ -222,5 +222,96 @@
     "unifiedLabel": "Changes from {{before}} to {{after}}",
     "sideBySideLabel": "Changes from {{before}} to {{after}}, side by side",
     "unchangedLines": "$ unchanged lines"
+  },
+  "history": {
+    "open": "History",
+    "close": "Back to the editor",
+    "title": "History",
+    "readOnly": "You can view the history. Only the owner and the editors of this project can name or restore versions.",
+    "versions": "Versions",
+    "nameCurrent": "Name the current state",
+    "now": "Current state",
+    "nowDetail": "The project as it is now",
+    "empty": "No versions yet.",
+    "emptyHint": "A version is recorded at most every 10 minutes while you edit, and whenever you name the current state.",
+    "emptyDetail": "There are no versions to compare yet.",
+    "selectHint": "Select a version to see what changed in it.",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "by": "by {{name}}",
+    "showOlder_one": "Show {{count, number}} older version",
+    "showOlder_other": "Show {{count, number}} older versions",
+    "unnamed": "Unnamed version",
+    "beforeRestore": "Before restore",
+    "point": {
+      "start": "the empty project",
+      "now": "the current state",
+      "named": "“{{name}}” ({{when}})",
+      "unnamed": "the version of {{when}}"
+    },
+    "short": {
+      "start": "Empty project",
+      "now": "Current state"
+    },
+    "compare": {
+      "statement": "Changes from {{from}} to {{to}}",
+      "label": "Compare with",
+      "previous": "The version before"
+    },
+    "sideBySide": "Side by side",
+    "files": "Changed files",
+    "noFileChanges": "No file changed between these two.",
+    "kinds": {
+      "added": "Added",
+      "removed": "Removed",
+      "changed": "Changed",
+      "renamed": "Renamed"
+    },
+    "renamedFrom": "from {{path}}",
+    "renamedOnly": "Renamed from {{from}} to {{to}}. The content is the same.",
+    "binary": {
+      "added": "A binary file was added.",
+      "removed": "A binary file was removed.",
+      "changed": "A binary file changed. Its content cannot be shown line by line.",
+      "absent": "Not there",
+      "text": "Text"
+    },
+    "actions": {
+      "name": "Name this version",
+      "rename": "Rename",
+      "removeName": "Remove the name",
+      "restore": "Restore this version",
+      "restoreFile": "Restore this file"
+    },
+    "nameDialog": {
+      "createTitle": "Name the current state",
+      "nameTitle": "Name this version",
+      "renameTitle": "Rename this version",
+      "createDescription": "A named version keeps the project as it is now, images included, so you can come back to it.",
+      "renameDescription": "A named version keeps its images, so it can be restored in full.",
+      "label": "Name",
+      "hint": "At most {{max, number}} characters.",
+      "hintRename": "At most {{max, number}} characters. Leave it empty to remove the name."
+    },
+    "named": "Named “{{name}}”.",
+    "nameRemoved": "The name was removed.",
+    "confirm": {
+      "title": "Restore this version?",
+      "body": "The project becomes as it was in {{version}}, for everyone working on it. A copy of the current state is kept first as the newest version, at the top of the list, so you can go back.",
+      "fileTitle": "Restore {{path}}?",
+      "fileBody": "{{path}} becomes as it was in {{version}}. The other files stay as they are. A copy of the current state is kept first as the newest version, at the top of the list.",
+      "action": "Restore"
+    },
+    "result": {
+      "restored": "The project was restored to {{version}}. The state before it is the newest version, at the top of the list.",
+      "skipped": "These files were left as they are, because this device does not have their content from that version:",
+      "fileRestored": "{{path}} was restored as it was in {{version}}. The state before it is the newest version, at the top of the list.",
+      "fileSkipped": "{{path}} was left as it is, because this device does not have its content from that version.",
+      "dismiss": "Dismiss"
+    },
+    "errors": {
+      "readOnly": "Only the owner and the editors of this project can name or restore versions.",
+      "other": "That did not work. Try again."
+    }
   }
 }

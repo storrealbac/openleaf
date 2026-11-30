@@ -878,7 +878,7 @@
     "retry": "Erneut versuchen",
     "dismiss": "Diesen Hinweis ausblenden",
     "myWords": "Meine Wörter",
-    "myWordsHint": "Wörter, die du mit „Zu meinen Wörtern hinzufügen“ hinzugefügt hast. In diesem Browser gespeichert, für jedes Projekt und jede Sprache.",
+    "myWordsHint": "Wörter, die du mit „Zu meinen Wörtern hinzufügen“ hinzugefügt hast, für jedes Projekt und jede Sprache. In diesem Browser gespeichert und, wenn du es eingeschaltet hast, auch in deinem Google Drive.",
     "myWordsEmpty": "Noch keine Wörter. Wähle bei einem markierten Wort „Zu meinen Wörtern hinzufügen“.",
     "myWordsCount_one": "{{count, number}} Wort",
     "myWordsCount_other": "{{count, number}} Wörter",

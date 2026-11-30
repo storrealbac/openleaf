@@ -106,12 +106,15 @@ export function NewProjectDialog({
   onCreate,
   onTemplate,
   finalFocus,
+  driveOn,
 }: {
   open: boolean;
   onClose(): void;
   onCreate(name: string): Promise<string | null>;
   onTemplate(): void;
   finalFocus: FinalFocus;
+  /** Google Drive is set up in this build: a project can be saved there too, and the note says so. */
+  driveOn: boolean;
 }) {
   const t = useT('projects');
   return (
@@ -119,7 +122,7 @@ export function NewProjectDialog({
       <DialogContent closeLabel={t('common:actions.close')} finalFocus={finalFocus}>
         <DialogHeader>
           <DialogTitle>{t('new.title')}</DialogTitle>
-          <DialogDescription>{t('storageNote')}</DialogDescription>
+          <DialogDescription>{driveOn ? t('storageNoteDrive') : t('storageNote')}</DialogDescription>
         </DialogHeader>
         <Button variant="outline" className="justify-start" onClick={onTemplate} data-slot="from-template">
           <LayoutTemplate aria-hidden />

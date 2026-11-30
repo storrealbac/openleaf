@@ -906,7 +906,7 @@
     "retry": "Reintentar",
     "dismiss": "Ocultar este aviso",
     "myWords": "Mis palabras",
-    "myWordsHint": "Las palabras que añadiste con «Añadir a mis palabras». Se guardan en este navegador, para todos los proyectos e idiomas.",
+    "myWordsHint": "Las palabras que añadiste con «Añadir a mis palabras», para todos los proyectos e idiomas. Se guardan en este navegador y, si lo activaste, también en tu Google Drive.",
     "myWordsEmpty": "Aún no hay palabras. En una palabra marcada, elige «Añadir a mis palabras».",
     "myWordsCount_one": "{{count, number}} palabra",
     "myWordsCount_many": "{{count, number}} de palabras",

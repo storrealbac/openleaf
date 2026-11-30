@@ -878,7 +878,7 @@
     "retry": "Try again",
     "dismiss": "Hide this note",
     "myWords": "My words",
-    "myWordsHint": "Words you added with “Add to my words”. Kept in this browser, for every project and language.",
+    "myWordsHint": "Words you added with “Add to my words”, for every project and language. Kept in this browser, and in your Google Drive if you turned that on.",
     "myWordsEmpty": "No words yet. On a marked word, choose “Add to my words”.",
     "myWordsCount_one": "{{count, number}} word",
     "myWordsCount_other": "{{count, number}} words",

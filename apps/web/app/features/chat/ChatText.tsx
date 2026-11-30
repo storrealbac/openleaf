@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { safeHref } from './model';
 
 /**
- * What typesets a formula: the visual editor's renderer (libs/math), plugged in
- * later. `render` gives an element built with the renderer's safe settings
+ * What typesets a formula: the visual editor's renderer (libs/math), which the
+ * workspace gives the chat pane once it is loaded. `render` gives an element built with the renderer's safe settings
  * (no \href, \url or \includegraphics), or null when it cannot typeset `tex`,
  * in which case the source is shown.
  */

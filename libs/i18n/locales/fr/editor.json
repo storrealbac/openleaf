@@ -906,7 +906,7 @@
     "retry": "Réessayer",
     "dismiss": "Masquer cette note",
     "myWords": "Mes mots",
-    "myWordsHint": "Les mots ajoutés avec « Ajouter à mes mots ». Conservés dans ce navigateur, pour tous les projets et toutes les langues.",
+    "myWordsHint": "Les mots ajoutés avec « Ajouter à mes mots », pour tous les projets et toutes les langues. Conservés dans ce navigateur et, si vous l’avez activé, aussi dans votre Google Drive.",
     "myWordsEmpty": "Aucun mot pour l’instant. Sur un mot souligné, choisissez « Ajouter à mes mots ».",
     "myWordsCount_one": "{{count, number}} mot",
     "myWordsCount_many": "{{count, number}} de mots",

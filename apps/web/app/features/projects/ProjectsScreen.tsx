@@ -599,6 +599,7 @@ export function ProjectsScreen({ now = Date.now, templates }: ProjectsScreenProp
 
       <NewProjectDialog
         open={creating === 'blank'}
+        driveOn={driveOn}
         finalFocus={finalFocus}
         onTemplate={() => setCreating('template')}
         onClose={() => setCreating(null)}

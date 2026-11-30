@@ -29,13 +29,13 @@ async function stillMarked(page: Page, path: string): Promise<boolean> {
 
 /**
  * Shows the tab of `path` and checks that its last line is in view (it was scrolled there).
- * Soft: the rest of the test runs either way, and the report says which of the two
- * moments (hidden and shown with no change, or after a change made while hidden) lost it.
+ * `moment` says which of the two (hidden and shown with no change, or after a change made
+ * while hidden) lost it.
  */
 async function showAndExpectEnd(page: Page, path: string, moment: string): Promise<void> {
   await editorTab(page, path).click();
   await expect(editorOf(page, path)).toBeVisible();
-  await expect.soft(page.locator(`[data-editor-path="${path}"] .cm-line`, { hasText: 'Line 300 of' }), `still at its end ${moment}`).toBeInViewport();
+  await expect(page.locator(`[data-editor-path="${path}"] .cm-line`, { hasText: 'Line 300 of' }), `still at its end ${moment}`).toBeInViewport();
 }
 
 test('font size and wrapping change every open editor in place, and survive a reload', async ({ page }, testInfo) => {

@@ -338,7 +338,8 @@ export function EditorPane({
                 theme={theme}
                 ariaLabel={t('source.labelWithFile', { path })}
                 phrases={phrases}
-                completion={completion && editorSettings.completion ? completion.forFile(path) : undefined}
+                completion={completion?.forFile(path)}
+                completeWhileTyping={editorSettings.completion}
                 keyBindings={editorSettings.keyBindings}
                 fontSize={editorSettings.fontSize}
                 lineWrapping={editorSettings.lineWrapping}

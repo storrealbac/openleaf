@@ -42,7 +42,7 @@ export const Vim: Story = { args: { settings: { ...DEFAULT_EDITOR_SETTINGS, keyB
 /** Emacs: Ctrl+S, Ctrl+K and Ctrl+Shift+P do what Emacs does inside the editor; the palette still has their commands. */
 export const Emacs: Story = { args: { settings: { ...DEFAULT_EDITOR_SETTINGS, keyBindings: 'emacs' } }, play: shown('emacs', 3) };
 
-/** A large font, no wrapping, no completion from the project. */
+/** A large font, no wrapping, no completion while typing. */
 export const EverythingChanged: Story = {
   args: { settings: { keyBindings: 'default', fontSize: 20, lineWrapping: false, completion: false } },
   play: async (context) => {

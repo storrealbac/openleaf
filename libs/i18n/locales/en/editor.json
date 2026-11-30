@@ -651,8 +651,8 @@
       "fontSizeDefault": "{{size, number}} px (default)",
       "lineWrapping": "Wrap long lines",
       "lineWrappingHint": "Otherwise long lines scroll sideways.",
-      "completion": "Suggest labels, citations and files",
-      "completionHint": "After \\ref{, \\cite{, \\includegraphics{ and the like, from the whole project. LaTeX commands are always suggested."
+      "completion": "Suggest while typing",
+      "completionHint": "Opens the list of LaTeX commands, labels, citations and files from the whole project as you type. When off, Ctrl+Space opens it (Alt+/ with Emacs keys)."
     },
     "shortcuts": {
       "compile": "Compile",

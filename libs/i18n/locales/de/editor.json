@@ -651,8 +651,8 @@
       "fontSizeDefault": "{{size, number}} px (Standard)",
       "lineWrapping": "Lange Zeilen umbrechen",
       "lineWrappingHint": "Sonst werden lange Zeilen seitlich gescrollt.",
-      "completion": "Labels, Zitate und Dateien vorschlagen",
-      "completionHint": "Nach \\ref{, \\cite{, \\includegraphics{ und ähnlichen Befehlen, aus dem ganzen Projekt. LaTeX-Befehle werden immer vorgeschlagen."
+      "completion": "Beim Tippen vorschlagen",
+      "completionHint": "Öffnet beim Tippen die Liste der LaTeX-Befehle, Labels, Zitate und Dateien aus dem ganzen Projekt. Ist es aus, öffnet Strg+Leertaste sie (Alt+/ im Emacs-Modus)."
     },
     "shortcuts": {
       "compile": "Kompilieren",

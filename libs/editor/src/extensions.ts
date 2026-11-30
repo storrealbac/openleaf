@@ -21,6 +21,7 @@ import {
 } from '@codemirror/view';
 import { latex } from 'codemirror-lang-latex';
 import { completionExtension, completionSourceExtension, type CompletionSource } from './completion';
+import { keepPlaceWhenHidden } from './keep-place';
 import { keyBindingsExtension, type KeyBindingsSettings } from './key-bindings';
 import { remoteCursorsExtension, type RemoteCursorSource } from './remote-cursors';
 import { revealExtension, showInPdfExtension } from './reveal';
@@ -38,6 +39,7 @@ export interface DynamicSettings {
   /** "Show in PDF" is offered (the callback reads the latest prop). */
   showInPdf: ((place: { line: number; column: number }) => void) | null;
   completion: CompletionSource | undefined;
+  completeWhileTyping: boolean;
   keyBindings: KeyBindingsSettings;
   fontSize: number | undefined;
   lineWrapping: boolean;
@@ -45,6 +47,7 @@ export interface DynamicSettings {
 
 export const compartments = {
   completion: new Compartment(),
+  completeWhileTyping: new Compartment(),
   keyBindings: new Compartment(),
   fontSize: new Compartment(),
   lineWrapping: new Compartment(),
@@ -185,7 +188,7 @@ export function editorExtensions(settings: DynamicSettings, binding: Extension |
     // text is English only. Its autocompletion is replaced by completionExtension, which
     // keeps its commands and environments and adds labels, keys and files (completion.ts).
     latex({ enableLinting: false, enableTooltips: false, enableAutocomplete: false }),
-    completionExtension,
+    compartments.completeWhileTyping.of(completionExtension(settings.completeWhileTyping)),
     compartments.completion.of(completionSourceExtension(settings.completion)),
     ownHistory ? history() : [],
     keymap.of([
@@ -204,6 +207,7 @@ export function editorExtensions(settings: DynamicSettings, binding: Extension |
     compartments.review.of(reviewExtension(settings.review)),
     compartments.showInPdf.of(showInPdfExtension(settings.showInPdf)),
     revealExtension,
+    keepPlaceWhenHidden,
     // A contenteditable element is already in the tab order; the explicit tabindex lets
     // tools that only count tabindex (axe's scrollable-region-focusable) see that the
     // scrolling area has keyboard access.

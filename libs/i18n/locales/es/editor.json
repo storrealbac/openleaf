@@ -677,8 +677,8 @@
       "fontSizeDefault": "{{size, number}} px (predeterminado)",
       "lineWrapping": "Ajustar las líneas largas",
       "lineWrappingHint": "Si no, las líneas largas se desplazan hacia los lados.",
-      "completion": "Sugerir etiquetas, citas y archivos",
-      "completionHint": "Después de \\ref{, \\cite{, \\includegraphics{ y similares, de todo el proyecto. Los comandos de LaTeX se sugieren siempre."
+      "completion": "Sugerir mientras escribes",
+      "completionHint": "Abre mientras escribes la lista de comandos de LaTeX, etiquetas, citas y archivos de todo el proyecto. Si está desactivado, Ctrl+Espacio la abre (Alt+/ en el modo Emacs)."
     },
     "shortcuts": {
       "compile": "Compilar",

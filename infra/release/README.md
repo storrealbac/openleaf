@@ -486,6 +486,23 @@ node --env-file=apps/web/.env.production.local infra/release/checks.mjs      # n
 
 ### 11. First checks on the live site (the organizer, with the owner present)
 
+The checks a program can make are in `node infra/release/live-check.mjs`: a headless Chromium with
+an empty profile opens the pages, runs `/selftest`, compiles a new project on the three engines and
+reads the console and the TeX files' answers (2026-11-30: 32 of 32 with the policy enforced). The
+checks that need an account (sign-in, Drive, sharing, "Open with", Zotero, mail) stay with the owner.
+
+**What the zone did by itself, seen on the live site on 2026-11-30, and what was set against it**
+(zone `seba.zip`; each is a zone setting, so check them again on any new zone):
+
+- Cloudflare added its Web Analytics script (`static.cloudflareinsights.com/beacon.min.js`) to every
+  HTML page it served to a browser, although the zone's RUM setting read "off" and no Web Analytics
+  site was listed. The Privacy page says the site has no analytics code. Setting it off explicitly
+  (`PATCH /zones/{id}/settings/rum`, `{"value":"off"}`) removed the script in under a minute. The
+  policy would have blocked the script too; the live check fails if it comes back.
+- Network Error Logging was on (`NEL` and `Report-To` headers, reports to `a.nel.cloudflare.com`):
+  set off (`settings/nel`, `{"value":{"enabled":false}}`).
+- Plain `http://` was served as it is: "Always Use HTTPS" set on (`settings/always_use_https`).
+
 Open `https://openleaf.seba.zip` in Chrome and in Firefox with the developer tools open.
 
 - [ ] `/`, `/es`, `/de`, `/fr`, `/privacy`, `/licenses` and `/es/licenses` load, in their language,

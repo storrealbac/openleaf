@@ -1,11 +1,19 @@
 import type { ProjectMeta, ProjectStorePort, StoredProject } from '@core/application';
+import { parseAccess } from '@core/domain';
 
 /**
- * Database layout (version 1):
+ * Database layout (version 2):
  * - `projects`: ProjectMeta records, key path `id`. `list()` reads only this store.
- * - `contents`: `{ state, aux, prefetch, remote }` per project, out-of-line key = project id.
+ *   `remoteId` (M3b) is derived from `remote` on every save, whatever the caller's
+ *   meta says. Version 1 records lacked it; the upgrade to version 2 copies it in
+ *   from each record's stored `remote` (one pass over `contents`, once), so
+ *   `list()` still reads nothing but this store. A record with no `remoteId`
+ *   anyway lists null.
+ * - `contents`: `{ state, aux, prefetch, remote, access }` per project, out-of-line key = project id.
  *   `remote` (M2) is the Drive link, or null. A record saved before M2 has no
  *   `remote` key and loads as null: no schema change, no migration step.
+ *   `access` (M3b) is the project's access list, or null; a record saved before
+ *   M3b has no `access` key, and one that parseAccess refuses, loads as null.
  * - `blobs`: one record per binary file content, key `[projectId, sha256Hex]`, value the bytes.
  *   Scoped per project, so removing a project is one key-range delete, and a
  *   content-addressed blob a project already has is never written again.
@@ -13,7 +21,7 @@ import type { ProjectMeta, ProjectStorePort, StoredProject } from '@core/applica
  * followed by a second, blobs-only transaction that only repairs (see below).
  */
 export const DEFAULT_DB_NAME = 'latex-projects';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const PROJECTS = 'projects';
 const CONTENTS = 'contents';
 const BLOBS = 'blobs';
@@ -26,7 +34,12 @@ interface ContentsRecord {
   prefetch: string[];
   /** Absent in records saved before M2. */
   remote?: RemoteLink;
+  /** Absent in records saved before M3b. */
+  access?: unknown;
 }
+
+/** What `projects` holds: the meta, with `remoteId` absent in records written before version 2. */
+type MetaRecord = Omit<ProjectMeta, 'remoteId'> & { remoteId?: unknown };
 
 /** The stored link, or null when there is none or it is not well formed. */
 function readRemote(value: unknown): RemoteLink {
@@ -77,6 +90,28 @@ function hashOf(key: IDBValidKey): string {
   throw new Error('unexpected key in the blobs store');
 }
 
+/**
+ * Version 1 to 2: writes each listing record's `remoteId` from its project's
+ * stored link, inside the upgrade transaction (the database opens only once it
+ * has committed).
+ */
+function addRemoteIds(tx: IDBTransaction): void {
+  const projects = tx.objectStore(PROJECTS);
+  const cursor = tx.objectStore(CONTENTS).openCursor();
+  cursor.onsuccess = () => {
+    const c = cursor.result;
+    if (!c) return;
+    const id = c.key;
+    const remoteId = readRemote((c.value as ContentsRecord).remote)?.remoteId ?? null;
+    const meta = projects.get(id);
+    meta.onsuccess = () => {
+      const record = meta.result as MetaRecord | undefined;
+      if (record) projects.put({ ...record, remoteId });
+    };
+    c.continue();
+  };
+}
+
 /** Settles when the transaction commits; rejects with its error when it aborts. */
 function completion(tx: IDBTransaction, syncError: () => unknown): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -124,11 +159,13 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
   function open(): Promise<IDBDatabase> {
     connection ??= new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open(dbName, DB_VERSION);
-      req.onupgradeneeded = () => {
+      req.onupgradeneeded = (event) => {
         const db = req.result;
         if (!db.objectStoreNames.contains(PROJECTS)) db.createObjectStore(PROJECTS, { keyPath: 'id' });
         if (!db.objectStoreNames.contains(CONTENTS)) db.createObjectStore(CONTENTS);
         if (!db.objectStoreNames.contains(BLOBS)) db.createObjectStore(BLOBS);
+        const tx = req.transaction;
+        if (event.oldVersion >= 1 && event.oldVersion < 2 && tx) addRemoteIds(tx);
       };
       req.onsuccess = () => {
         const db = req.result;
@@ -159,8 +196,9 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
     const known = knownBlobs.get(id) ?? new Set<string>();
     try {
       const { name, updatedAt, sizeBytes } = project.meta;
-      // M3b Task 4 stores remoteId (from project.remote) in this record.
-      tx.objectStore(PROJECTS).put({ id, name, updatedAt, sizeBytes } satisfies Omit<ProjectMeta, 'remoteId'>);
+      // remoteId comes from the link being saved, never from the caller's meta.
+      const remoteId = project.remote?.remoteId ?? null;
+      tx.objectStore(PROJECTS).put({ id, name, updatedAt, sizeBytes, remoteId } satisfies ProjectMeta);
       const contents: ContentsRecord = {
         state: ownBytes(project.state),
         aux: [...project.aux].map(([path, bytes]) => [path, ownBytes(bytes)]),
@@ -173,6 +211,8 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
               syncedFingerprint: project.remote.syncedFingerprint,
             }
           : null,
+        // Structured-cloned by put, so later changes to the caller's object do not reach the store.
+        access: project.access ?? null,
       };
       tx.objectStore(CONTENTS).put(contents, id);
       const blobs = tx.objectStore(BLOBS);
@@ -223,9 +263,9 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
   return {
     async list(): Promise<ProjectMeta[]> {
       const db = await open();
-      const records = await request<ProjectMeta[]>(db.transaction(PROJECTS, 'readonly').objectStore(PROJECTS).getAll());
+      const records = await request<MetaRecord[]>(db.transaction(PROJECTS, 'readonly').objectStore(PROJECTS).getAll());
       return records
-        .map(({ id, name, updatedAt, sizeBytes }) => ({ id, name, updatedAt, sizeBytes, remoteId: null })) // M3b Task 4: the stored remoteId
+        .map(({ id, name, updatedAt, sizeBytes, remoteId }) => ({ id, name, updatedAt, sizeBytes, remoteId: typeof remoteId === 'string' ? remoteId : null }))
         .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     },
 
@@ -233,7 +273,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       const db = await open();
       const tx = db.transaction([PROJECTS, CONTENTS, BLOBS], 'readonly');
       const done = completion(tx, () => null);
-      const meta = request<ProjectMeta | undefined>(tx.objectStore(PROJECTS).get(id));
+      const meta = request<MetaRecord | undefined>(tx.objectStore(PROJECTS).get(id));
       const contents = request<ContentsRecord | undefined>(tx.objectStore(CONTENTS).get(id));
       const blobKeys = request(tx.objectStore(BLOBS).getAllKeys(projectBlobs(id)));
       const blobValues = request<Uint8Array[]>(tx.objectStore(BLOBS).getAll(projectBlobs(id)));
@@ -241,15 +281,15 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       const blobs = new Map(keys.map((key, i) => [hashOf(key), values[i] ?? new Uint8Array(0)]));
       knownBlobs.set(id, new Set(blobs.keys()));
       if (!m || !c) return null;
+      const remote = readRemote(c.remote);
       return {
-        meta: { id: m.id, name: m.name, updatedAt: m.updatedAt, sizeBytes: m.sizeBytes, remoteId: null }, // M3b Task 4: the stored remoteId
+        meta: { id: m.id, name: m.name, updatedAt: m.updatedAt, sizeBytes: m.sizeBytes, remoteId: remote?.remoteId ?? null },
         state: c.state,
         blobs,
         aux: new Map(c.aux),
         prefetch: c.prefetch,
-        remote: readRemote(c.remote),
-        // M3b Task 4 stores the access list with the record; until then it is not kept.
-        access: null,
+        remote,
+        access: c.access === undefined || c.access === null ? null : parseAccess(c.access),
       };
     },
 

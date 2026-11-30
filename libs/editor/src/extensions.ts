@@ -3,7 +3,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { indentOnInput } from '@codemirror/language';
 import { lintGutter, lintKeymap } from '@codemirror/lint';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorState, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, Transaction, type Extension } from '@codemirror/state';
 import {
   crosshairCursor,
   drawSelection,
@@ -17,11 +17,13 @@ import {
   rectangularSelection,
 } from '@codemirror/view';
 import { latex } from 'codemirror-lang-latex';
+import { remoteCursorsExtension, type RemoteCursorSource } from './remote-cursors';
 import { editorThemeFor } from './theme';
 
 /** Settings that can change while the editor is open, each in its own compartment. */
 export interface DynamicSettings {
   readOnly: boolean;
+  remoteCursors: RemoteCursorSource | undefined;
   theme: 'light' | 'dark';
   ariaLabel: string;
   phrases: Readonly<Record<string, string>>;
@@ -29,14 +31,34 @@ export interface DynamicSettings {
 
 export const compartments = {
   readOnly: new Compartment(),
+  remoteCursors: new Compartment(),
   theme: new Compartment(),
   ariaLabel: new Compartment(),
   phrases: new Compartment(),
 };
 
-export function readOnlyExtension(readOnly: boolean): Extension {
-  // The content stays focusable when read-only, so it can still be read, selected and searched.
-  return EditorState.readOnly.of(readOnly);
+/**
+ * Read-only: the content stays focusable, so it can still be read, selected,
+ * searched and copied, and CodeMirror marks it aria-readonly. EditorState.readOnly
+ * stops typing, paste, drop, cut and the built-in commands; on top of that a
+ * filter rejects any change made by the user (any transaction with a userEvent),
+ * which also catches a command that does not check readOnly. With no binding
+ * nothing else may change the text, so every change is rejected. With a binding,
+ * a change without a userEvent is the binding's (a peer's edit) and goes through;
+ * the binding guards its own undo (see @lib/collab-yjs editorBinding).
+ */
+export function readOnlyExtension(readOnly: boolean, hasBinding: boolean): Extension {
+  if (!readOnly) return EditorState.readOnly.of(false);
+  return [
+    EditorState.readOnly.of(true),
+    EditorState.transactionFilter.of((tr) =>
+      tr.docChanged && (!hasBinding || tr.annotation(Transaction.userEvent) !== undefined) ? [] : tr,
+    ),
+  ];
+}
+
+export function remoteCursorsCompartment(source: RemoteCursorSource | undefined): Extension {
+  return source ? remoteCursorsExtension(source) : [];
 }
 
 export function ariaLabelExtension(ariaLabel: string): Extension {
@@ -82,7 +104,8 @@ export function editorExtensions(settings: DynamicSettings, binding: Extension |
       ...lintKeymap,
       indentWithTab,
     ]),
-    compartments.readOnly.of(readOnlyExtension(settings.readOnly)),
+    compartments.readOnly.of(readOnlyExtension(settings.readOnly, !ownHistory)),
+    compartments.remoteCursors.of(remoteCursorsCompartment(settings.remoteCursors)),
     compartments.theme.of(editorThemeFor(settings.theme)),
     compartments.ariaLabel.of(ariaLabelExtension(settings.ariaLabel)),
     compartments.phrases.of(phrasesExtension(settings.phrases)),

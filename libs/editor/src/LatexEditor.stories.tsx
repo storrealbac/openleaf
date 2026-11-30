@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { LatexEditor } from './LatexEditor';
+import { LatexEditor, type RemoteCursor, type RemoteCursorSource } from './LatexEditor';
 
 const SAMPLE = String.raw`\documentclass{article}
 \usepackage{amsmath}
@@ -42,6 +42,25 @@ function longDocument(): string {
   return parts.join('\n');
 }
 
+/** Fixed cursors, as a collaboration binding would report them. */
+function staticCursors(cursors: readonly RemoteCursor[]): RemoteCursorSource {
+  return { current: () => cursors, subscribe: () => () => undefined };
+}
+
+/** Where `needle` starts (or ends) in the sample. */
+function start(needle: string): number {
+  const i = SAMPLE.indexOf(needle);
+  if (i < 0) throw new Error(`no ${needle} in the sample`);
+  return i;
+}
+const end = (needle: string): number => start(needle) + needle.length;
+
+/** Two other people: Ada's caret inside a sentence, Bob selecting the equation. */
+const TWO_PEOPLE = staticCursors([
+  { id: 'ada', name: 'Ada Lovelace', color: '#d9480f', anchor: start('emphasised'), head: start('emphasised') },
+  { id: 'bob', name: 'Bob', color: '#1c7ed6', anchor: start('e^{i'), head: end('+ 1 = 0') },
+]);
+
 const meta = {
   title: 'Editor/LatexEditor',
   component: LatexEditor,
@@ -71,3 +90,7 @@ export const WithDiagnostics: Story = {
 };
 
 export const ReadOnly: Story = { args: { readOnly: true } };
+
+export const WithCollaborators: Story = { args: { remoteCursors: TWO_PEOPLE } };
+
+export const ReadOnlyWithCollaborators: Story = { args: { readOnly: true, remoteCursors: TWO_PEOPLE } };

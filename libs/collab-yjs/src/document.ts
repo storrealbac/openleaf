@@ -2,7 +2,6 @@ import * as Y from 'yjs';
 import {
   DifferentProjectError,
   type DocEntry,
-  type DocumentPresence,
   type ProjectDocument,
   type ProjectDocumentPort,
   type ProjectSettings,
@@ -11,6 +10,7 @@ import {
   type VersionInfo,
 } from '@core/application';
 import type { EngineKind, TextEncoding } from '@core/domain';
+import { YjsPresence } from './presence';
 
 /*
  * Layout of the Y.Doc (format 1):
@@ -47,6 +47,16 @@ import type { EngineKind, TextEncoding } from '@core/domain';
  * their history starts at that first opening (they hold no versions before it).
  * Versions recorded from then on are complete: anything deleted before the first
  * version is deleted in every version too, and nothing is collected afterwards.
+ *
+ * Updates (M3b). onLocalUpdate passes on Yjs's own update of every transaction
+ * on this Y.Doc whose origin is not MERGE_ORIGIN or REMOTE_ORIGIN: the API's
+ * methods (API_ORIGIN, versions included, since they write into the document),
+ * restoreVersion (RESTORE_ORIGIN), a bound editor (y-codemirror's sync origin),
+ * its undo manager, and any other direct edit of the Y.Doc. merge() and
+ * applyUpdate() are the only ways in for another copy's changes, and they use
+ * those two origins, so a change never echoes back. applyUpdate decodes the
+ * whole update before applying it (see applyUpdate), because Y.applyUpdate can
+ * apply part of a malformed update before it throws.
  */
 export const FORMAT = 1;
 
@@ -61,6 +71,8 @@ export const API_ORIGIN = Symbol('collab-yjs api');
 export const RESTORE_ORIGIN = Symbol('collab-yjs restore');
 /** Origin of the transaction a merge makes. No editor's undo tracks it. */
 export const MERGE_ORIGIN = Symbol('collab-yjs merge');
+/** Origin of the transaction an applyUpdate makes (a peer's change). No editor's undo tracks it, and onLocalUpdate skips it. */
+export const REMOTE_ORIGIN = Symbol('collab-yjs remote');
 
 type FileRecord =
   | { kind: 'text'; path: string; text: Y.Text; encoding: TextEncoding }
@@ -109,8 +121,33 @@ function readRecord(value: unknown): FileRecord | null {
   return null;
 }
 
-function notYet(): never {
-  throw new Error('not implemented (M3b Task 4)');
+/**
+ * The clocks of a Yjs state vector (varuint count, then varuint client and
+ * clock pairs, nothing after), or throws. Stricter than Y.decodeStateVector,
+ * which reads past the end of short input without complaint.
+ */
+function readStateVector(bytes: Uint8Array): Map<number, number> {
+  let pos = 0;
+  const varuint = (): number => {
+    let num = 0;
+    let mult = 1;
+    for (;;) {
+      const byte = bytes[pos++];
+      if (byte === undefined) throw new Error('not a state vector: it ends too early');
+      num += (byte & 0x7f) * mult;
+      if (num > Number.MAX_SAFE_INTEGER) throw new Error('not a state vector: a number is out of range');
+      if (byte < 0x80) return num;
+      mult *= 128;
+    }
+  };
+  const out = new Map<number, number>();
+  const count = varuint();
+  for (let i = 0; i < count; i++) {
+    const client = varuint();
+    out.set(client, varuint());
+  }
+  if (pos !== bytes.length) throw new Error('not a state vector: bytes follow its end');
+  return out;
 }
 
 export class YjsProjectDocument implements ProjectDocument {
@@ -118,7 +155,9 @@ export class YjsProjectDocument implements ProjectDocument {
   private readonly files: Y.Map<Y.Map<unknown>>;
   private readonly settings: Y.Map<unknown>;
   private readonly versions: Y.Map<unknown>;
+  readonly presence = new YjsPresence();
   private readonly listeners = new Set<Listener>();
+  private readonly localListeners = new Set<(update: Uint8Array) => void>();
   /** Mirror of every valid record, so a deleted record's old path is still known. */
   private readonly records = new Map<string, FileRecord>();
   private readonly byPath = new Map<string, Set<string>>();
@@ -135,6 +174,7 @@ export class YjsProjectDocument implements ProjectDocument {
     this.files.observeDeep(this.onFilesChanged);
     this.settings.observe(this.onSettingsChanged);
     ydoc.on('afterTransaction', this.flush);
+    ydoc.on('update', this.onUpdate);
   }
 
   listFiles(): ReadonlyMap<string, DocEntry> {
@@ -245,9 +285,12 @@ export class YjsProjectDocument implements ProjectDocument {
     if (this.destroyed) return;
     this.destroyed = true;
     this.listeners.clear();
+    this.localListeners.clear();
+    this.presence.destroy();
     this.files.unobserveDeep(this.onFilesChanged);
     this.settings.unobserve(this.onSettingsChanged);
     this.ydoc.off('afterTransaction', this.flush);
+    this.ydoc.off('update', this.onUpdate);
     this.ydoc.destroy();
   }
 
@@ -353,30 +396,58 @@ export class YjsProjectDocument implements ProjectDocument {
     }, RESTORE_ORIGIN);
   }
 
-  // --- updates and presence: stubs until M3b Task 4 ---
+  // --- updates ---
 
-  get presence(): DocumentPresence {
-    return notYet();
+  onLocalUpdate(listener: (update: Uint8Array) => void): () => void {
+    if (!this.destroyed) this.localListeners.add(listener);
+    return () => {
+      this.localListeners.delete(listener);
+    };
   }
 
-  onLocalUpdate(_listener: (update: Uint8Array) => void): () => void {
-    return notYet();
-  }
-
-  applyUpdate(_update: Uint8Array): void {
-    notYet();
+  /**
+   * Applies another copy's update, in one transaction with REMOTE_ORIGIN, so
+   * onChange fires once before this returns (not at all when the update brings
+   * nothing new), onLocalUpdate does not fire, and no editor's undo tracks it.
+   * An update whose base this copy lacks is held by Yjs until the base arrives.
+   *
+   * Y.applyUpdate reads the structs, integrates them, and only then reads the
+   * delete set (readUpdateV2 in yjs/src/utils/encoding.js); its transaction
+   * keeps whatever was integrated when a later read throws, so a cut-off update
+   * would be half applied. So the whole update is decoded first with
+   * Y.decodeUpdate, which reads structs and delete set alike, and bytes it
+   * cannot read are refused before anything changes. (Bytes after a complete
+   * update are ignored, by Yjs as by this check.)
+   */
+  applyUpdate(update: Uint8Array): void {
+    if (this.destroyed) throw new Error('document was destroyed');
+    try {
+      Y.decodeUpdate(update);
+    } catch (cause) {
+      throw new Error('not a document update', { cause });
+    }
+    Y.applyUpdate(this.ydoc, update, REMOTE_ORIGIN);
   }
 
   stateVector(): Uint8Array {
-    return notYet();
+    return Y.encodeStateVector(this.ydoc);
   }
 
-  updateSince(_vector: Uint8Array): Uint8Array {
-    return notYet();
+  updateSince(vector: Uint8Array): Uint8Array {
+    readStateVector(vector);
+    return Y.encodeStateAsUpdate(this.ydoc, vector);
   }
 
-  lacks(_vector: Uint8Array): boolean {
-    return notYet();
+  /**
+   * Whether a copy with `vector` holds an insertion this copy lacks: some client
+   * whose clock there is above the clock here. Deletions are not in a Yjs state
+   * vector, so a copy that only lacks a deletion lacks nothing by this test; the
+   * collaboration session repairs a lost deletion through its sequence numbers.
+   */
+  lacks(vector: Uint8Array): boolean {
+    const theirs = readStateVector(vector);
+    for (const [client, clock] of theirs) if (clock > Y.getState(this.ydoc.store, client)) return true;
+    return false;
   }
 
   referencedHashes(): ReadonlySet<string> {
@@ -412,6 +483,11 @@ export class YjsProjectDocument implements ProjectDocument {
     const r = this.winner(path);
     if (!r || r.record.kind !== 'text') throw new Error(`no text file at ${path}`);
     return { id: r.id, text: r.record.text };
+  }
+
+  /** The current path of record `id`, or null once it is gone. */
+  pathOf(id: string): string | null {
+    return this.destroyed ? null : (this.records.get(id)?.path ?? null);
   }
 
   /** Whether `text` is still the live text of record `id` (not removed, not replaced). */
@@ -568,6 +644,11 @@ export class YjsProjectDocument implements ProjectDocument {
       const r = this.records.get(id);
       if (r && this.winner(r.path)?.id === id) this.pendingPaths.add(r.path);
     }
+  };
+
+  private readonly onUpdate = (update: Uint8Array, origin: unknown): void => {
+    if (this.destroyed || origin === MERGE_ORIGIN || origin === REMOTE_ORIGIN) return;
+    for (const listener of [...this.localListeners]) listener(update);
   };
 
   private readonly onSettingsChanged = (): void => {

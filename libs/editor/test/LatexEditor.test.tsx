@@ -1,6 +1,6 @@
 import { historyField, undoDepth } from '@codemirror/commands';
 import { EditorView, keymap, ViewPlugin } from '@codemirror/view';
-import type { Extension } from '@codemirror/state';
+import { StateEffect, type Extension } from '@codemirror/state';
 import { describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
@@ -169,6 +169,55 @@ describe('LatexEditor', () => {
     await expect.element(textbox).not.toHaveAttribute('aria-readonly', 'true');
     await userEvent.keyboard('!');
     await vi.waitFor(() => expect(view.state.doc.toString()).toBe('fixed!'));
+  });
+
+  it('when readOnly, rejects paste, drop, cut, keymap commands, undo and redo', async () => {
+    const { view, textbox, rerender } = await mount({ initialText: 'line one\nline two' });
+    await textbox.click();
+    view.dispatch({ selection: { anchor: 8 } });
+    await userEvent.keyboard('!');
+    await vi.waitFor(() => expect(view.state.doc.toString()).toBe('line one!\nline two'));
+    await rerender({ readOnly: true });
+    await expect.element(textbox).toHaveAttribute('aria-readonly', 'true');
+    view.focus();
+    view.dispatch({ selection: { anchor: 0, head: 4 } });
+    const data = () => {
+      const d = new DataTransfer();
+      d.setData('text/plain', 'pasted');
+      return d;
+    };
+    view.contentDOM.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data(), bubbles: true, cancelable: true }));
+    view.contentDOM.dispatchEvent(new ClipboardEvent('cut', { clipboardData: data(), bubbles: true, cancelable: true }));
+    view.contentDOM.dispatchEvent(new DragEvent('drop', { dataTransfer: data(), clientX: 5, clientY: 5, bubbles: true, cancelable: true }));
+    await userEvent.keyboard('{Enter}{Backspace}{Delete}{Tab}{Alt>}{ArrowDown}{/Alt}{Control>}/{/Control}{Control>}d{/Control}');
+    await userEvent.keyboard('{Control>}z{/Control}{Control>}y{/Control}{Control>}{Shift>}z{/Shift}{/Control}{Control>}x{/Control}');
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(view.state.doc.toString()).toBe('line one!\nline two');
+    // Undo was refused, not lost: once writable again it reverts the edit.
+    await rerender({ readOnly: false });
+    view.focus();
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(view.state.doc.toString()).toBe('line one\nline two');
+  });
+
+  it('when readOnly with no binding, rejects even a command that ignores readOnly', async () => {
+    const careless = keymap.of([{ key: 'F2', run: (v) => (v.dispatch({ changes: { from: 0, insert: 'X' } }), true) }]);
+    const { view, textbox } = await mount({ initialText: 'fixed', readOnly: true });
+    view.dispatch({ effects: StateEffect.appendConfig.of(careless) });
+    await textbox.click();
+    await userEvent.keyboard('{F2}');
+    expect(view.state.doc.toString()).toBe('fixed');
+  });
+
+  it('when readOnly, still shows the changes a binding brings and rejects the user’s', async () => {
+    const userEdit = keymap.of([{ key: 'F2', run: (v) => (v.dispatch({ changes: { from: 0, insert: 'X' }, userEvent: 'input.type' }), true) }]);
+    const { view, textbox } = await mount({ binding: [fakeBinding('from a peer'), userEdit], readOnly: true });
+    await vi.waitFor(() => expect(view.state.doc.toString()).toBe('from a peer'));
+    view.dispatch({ changes: { from: 0, insert: '> ' } });
+    expect(view.state.doc.toString()).toBe('> from a peer');
+    await textbox.click();
+    await userEvent.keyboard('{F2}abc');
+    expect(view.state.doc.toString()).toBe('> from a peer');
   });
 
   it('undoes its own edits when there is no binding', async () => {

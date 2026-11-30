@@ -26,6 +26,8 @@ interface Palette {
   popover: string;
   popoverForeground: string;
   selection: string;
+  /** The band behind the cursor's line, shown only for a caret with no selection (extensions.ts). */
+  activeLine: string;
   match: string;
   syntax: {
     keyword: string;
@@ -52,6 +54,9 @@ const light: Palette = {
   popover: 'var(--popover, oklch(1 0 0))',
   popoverForeground: 'var(--popover-foreground, oklch(0.145 0 0))',
   selection: 'oklch(0.88 0.06 255)',
+  // Not the kit's muted token: every highlight colour must reach 4.5:1 on it (amber-700 has
+  // 4.67:1 here), whatever the token becomes.
+  activeLine: 'oklch(0.975 0 0)',
   match: 'oklch(0.93 0.08 95)',
   syntax: {
     keyword: '#1d4ed8',
@@ -76,6 +81,7 @@ const dark: Palette = {
   popover: 'var(--popover, oklch(0.205 0 0))',
   popoverForeground: 'var(--popover-foreground, oklch(0.985 0 0))',
   selection: 'oklch(0.38 0.08 255)',
+  activeLine: 'oklch(0.269 0 0)',
   match: 'oklch(0.36 0.06 95)',
   syntax: {
     keyword: '#93c5fd',
@@ -102,9 +108,9 @@ function editorTheme(p: Palette, isDark: boolean): Extension {
       '.cm-cursor, .cm-dropCursor': { borderLeftColor: p.foreground },
       '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection':
         { backgroundColor: p.selection },
-      '.cm-activeLine': { backgroundColor: p.muted },
+      '.cm-activeLine': { backgroundColor: p.activeLine },
       '.cm-gutters': { backgroundColor: p.background, color: p.mutedForeground, borderRight: `1px solid ${p.border}` },
-      '.cm-activeLineGutter': { backgroundColor: p.muted, color: p.foreground },
+      '.cm-activeLineGutter': { backgroundColor: p.activeLine, color: p.foreground },
       '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px 0 12px' },
       '.cm-searchMatch': { backgroundColor: p.match, outline: `1px solid ${p.ring}` },
       '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: p.selection },

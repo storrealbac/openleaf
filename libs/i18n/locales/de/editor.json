@@ -323,6 +323,11 @@
     "none": "Keine Kommentare oder Vorschläge in dieser Datei.",
     "noneHere": "Kein Kommentar und kein Vorschlag an der Cursorposition.",
     "addComment": "Auswahl kommentieren",
-    "shortened": "Gekürzt. Die Überprüfungsleiste zeigt den ganzen Text."
+    "shortened": "Gekürzt. Die Überprüfungsleiste zeigt den ganzen Text.",
+    "spaces_one": "ein Leerzeichen",
+    "spaces_other": "{{count}} Leerzeichen",
+    "lineBreaks_one": "ein Zeilenumbruch",
+    "lineBreaks_other": "{{count}} Zeilenumbrüche",
+    "spacesAndLineBreaks": "{{spaces}} und {{lineBreaks}}"
   }
 }

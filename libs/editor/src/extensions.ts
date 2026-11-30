@@ -3,18 +3,21 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { indentOnInput } from '@codemirror/language';
 import { lintGutter, lintKeymap } from '@codemirror/lint';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorState, Transaction, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, RangeSetBuilder, Transaction, type Extension } from '@codemirror/state';
 import {
   crosshairCursor,
   drawSelection,
   dropCursor,
   EditorView,
-  highlightActiveLine,
   highlightActiveLineGutter,
   highlightSpecialChars,
   keymap,
   lineNumbers,
   rectangularSelection,
+  ViewPlugin,
+  type DecorationSet,
+  type ViewUpdate,
+  Decoration,
 } from '@codemirror/view';
 import { latex } from 'codemirror-lang-latex';
 import { remoteCursorsExtension, type RemoteCursorSource } from './remote-cursors';
@@ -60,6 +63,41 @@ export function readOnlyExtension(readOnly: boolean, hasBinding: boolean): Exten
   ];
 }
 
+const activeLine = Decoration.line({ class: 'cm-activeLine' });
+
+function caretLines(view: EditorView): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  let last = -1;
+  const starts = view.state.selection.ranges
+    .filter((r) => r.empty)
+    .map((r) => view.lineBlockAt(r.head).from)
+    .sort((a, b) => a - b);
+  for (const from of starts) {
+    if (from === last) continue;
+    builder.add(from, from, activeLine);
+    last = from;
+  }
+  return builder.finish();
+}
+
+/**
+ * CodeMirror's highlightActiveLine, but only on the lines of carets with no selection.
+ * CodeMirror draws the selection in a layer under the text; the band, painted on the line
+ * itself, would hide it, so a line where the selection ends gets no band.
+ */
+export const caretLineBand = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = caretLines(view);
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.selectionSet || u.viewportChanged) this.decorations = caretLines(u.view);
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
+
 export function remoteCursorsCompartment(source: RemoteCursorSource | undefined): Extension {
   return source ? remoteCursorsExtension(source) : [];
 }
@@ -88,7 +126,7 @@ export function editorExtensions(settings: DynamicSettings, binding: Extension |
     indentOnInput(),
     rectangularSelection(),
     crosshairCursor(),
-    highlightActiveLine(),
+    caretLineBand,
     highlightSelectionMatches(),
     EditorView.lineWrapping,
     search({ top: true }),

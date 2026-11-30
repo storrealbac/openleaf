@@ -74,6 +74,8 @@ export interface ReviewTexts {
   insertion(author: string): string;
   deletion(author: string): string;
   removedText(text: string): string;
+  /** A removed text of only white space, in words: "3 spaces", "a line break". */
+  blank(spaces: number, lineBreaks: number): string;
   announce(mark: string, index: number, total: number): string;
   none: string;
   noneHere: string;
@@ -248,8 +250,13 @@ function cardTooltip(m: Mark, texts: ReviewTexts): Tooltip {
 function announcement(m: Mark, index: number, total: number, texts: ReviewTexts): string {
   let what = label(m, texts);
   if (m.kind === 'delete') {
-    const shown = cut(m.text.replace(/\s+/g, ' ').trim(), ANNOUNCE_TEXT_LENGTH);
-    what = `${what}. ${texts.removedText(shown.cut ? `${shown.text}…` : shown.text)}`;
+    if (m.text.trim() === '') {
+      const lineBreaks = m.text.split('\n').length - 1;
+      what = `${what}. ${texts.removedText(texts.blank(m.text.length - lineBreaks, lineBreaks))}`;
+    } else {
+      const shown = cut(m.text.replace(/\s+/g, ' ').trim(), ANNOUNCE_TEXT_LENGTH);
+      what = `${what}. ${texts.removedText(shown.cut ? `${shown.text}…` : shown.text)}`;
+    }
   }
   return texts.announce(what, index, total);
 }

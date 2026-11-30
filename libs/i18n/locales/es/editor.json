@@ -329,6 +329,13 @@
     "none": "No hay comentarios ni sugerencias en este archivo.",
     "noneHere": "No hay ningún comentario ni sugerencia en el cursor.",
     "addComment": "Comentar la selección",
-    "shortened": "Recortado. El panel de revisión lo muestra completo."
+    "shortened": "Recortado. El panel de revisión lo muestra completo.",
+    "spaces_one": "un espacio",
+    "spaces_many": "{{count}} de espacios",
+    "spaces_other": "{{count}} espacios",
+    "lineBreaks_one": "un salto de línea",
+    "lineBreaks_many": "{{count}} de saltos de línea",
+    "lineBreaks_other": "{{count}} saltos de línea",
+    "spacesAndLineBreaks": "{{spaces}} y {{lineBreaks}}"
   }
 }

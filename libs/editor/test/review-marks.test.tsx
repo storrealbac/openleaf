@@ -305,6 +305,24 @@ describe('review marks: keyboard and pointer', () => {
     expect(view.state.doc.toString()).toBe(TEXT);
   });
 
+  it('says in words what a deletion of only spaces or line breaks removed', async () => {
+    const { view } = await mount({
+      reviewMarks: source([
+        { ...DELETE, id: 'a', text: ' ' },
+        { ...DELETE, id: 'b', text: '\n\n' },
+        { ...DELETE, id: 'c', text: ' \t \n' },
+      ]),
+    });
+    await vi.waitFor(() => expect(deletions(view.dom)).toHaveLength(3));
+    view.focus();
+    await press(NEXT);
+    await vi.waitFor(() => expect(announced(view)).toBe('Suggested deletion by Ada. Removed text: a space, 1 of 3'));
+    await press(NEXT);
+    await vi.waitFor(() => expect(announced(view)).toBe('Suggested deletion by Ada. Removed text: 2 line breaks, 2 of 3'));
+    await press(NEXT);
+    await vi.waitFor(() => expect(announced(view)).toBe('Suggested deletion by Ada. Removed text: 3 spaces and a line break, 3 of 3'));
+  });
+
   it('visits several deletions at one position one after another', async () => {
     const onSelectMark = vi.fn();
     const { view } = await mount({

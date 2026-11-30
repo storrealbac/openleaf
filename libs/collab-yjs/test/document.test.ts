@@ -239,3 +239,28 @@ describe('Yjs project document', () => {
     expect(() => yDocOf(foreign)).toThrow(/not created by @lib\/collab-yjs/);
   });
 });
+
+describe('the spell check language in the settings (M4f)', () => {
+  it('a document from before M4f has none; a value that is no language reads as null', () => {
+    const port = createYjsDocuments();
+    const doc = port.create(SETTINGS);
+    expect(doc.getSettings()).toEqual(SETTINGS);
+    expect('spellLanguage' in doc.getSettings()).toBe(false);
+    const ydoc = yDocOf(doc);
+    for (const odd of ['klingon', 42, { lang: 'de' }, 'EN-us']) {
+      ydoc.getMap('settings').set('spellLanguage', odd);
+      expect(port.decode(doc.encode()).getSettings().spellLanguage).toBeNull();
+    }
+    ydoc.getMap('settings').set('spellLanguage', 'es');
+    expect(port.decode(doc.encode()).getSettings().spellLanguage).toBe('es');
+  });
+
+  it('create keeps a language given with the settings, and a version does not record it', () => {
+    const port = createYjsDocuments();
+    const doc = port.create({ ...SETTINGS, spellLanguage: 'fr' });
+    expect(doc.getSettings().spellLanguage).toBe('fr');
+    doc.createText('main.tex', 'x');
+    const v = doc.createVersion(1_800_000_000_000);
+    expect(doc.readVersion(v.id).settings).toEqual(SETTINGS);
+  });
+});

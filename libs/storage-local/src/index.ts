@@ -332,3 +332,5 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
     },
   };
 }
+
+export { createIndexedDbPersonalWords, PERSONAL_WORDS_DB } from './personal-words';

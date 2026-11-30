@@ -319,5 +319,16 @@
       "readOnly": "Seuls le propriétaire et les éditeurs de ce projet peuvent nommer ou restaurer des versions.",
       "other": "Cela n’a pas fonctionné. Réessayez."
     }
+  },
+  "reviewMarks": {
+    "comment": "Commentaire de {{author}}",
+    "insertion": "Insertion proposée par {{author}}",
+    "deletion": "Suppression proposée par {{author}}",
+    "removedText": "Texte supprimé : {{text}}",
+    "announce": "{{mark}}, {{index}} sur {{total}}",
+    "none": "Aucun commentaire ni suggestion dans ce fichier.",
+    "noneHere": "Aucun commentaire ni suggestion au curseur.",
+    "addComment": "Commenter la sélection",
+    "shortened": "Texte abrégé. Le panneau de révision l’affiche en entier."
   }
 }

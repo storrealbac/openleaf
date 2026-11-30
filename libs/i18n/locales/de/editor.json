@@ -313,5 +313,16 @@
       "readOnly": "Nur Eigentümer und Bearbeiter dieses Projekts können Versionen benennen oder wiederherstellen.",
       "other": "Das hat nicht geklappt. Versuchen Sie es noch einmal."
     }
+  },
+  "reviewMarks": {
+    "comment": "Kommentar von {{author}}",
+    "insertion": "Vorgeschlagene Einfügung von {{author}}",
+    "deletion": "Vorgeschlagene Löschung von {{author}}",
+    "removedText": "Entfernter Text: {{text}}",
+    "announce": "{{mark}}, {{index}} von {{total}}",
+    "none": "Keine Kommentare oder Vorschläge in dieser Datei.",
+    "noneHere": "Kein Kommentar und kein Vorschlag an der Cursorposition.",
+    "addComment": "Auswahl kommentieren",
+    "shortened": "Gekürzt. Die Überprüfungsleiste zeigt den ganzen Text."
   }
 }

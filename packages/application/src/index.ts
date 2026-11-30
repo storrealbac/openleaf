@@ -324,6 +324,7 @@ export interface ProjectSession {
   getSyncState(): SyncState;
   onSyncState(listener: (s: SyncState) => void): () => void;
   linkToRemote(): Promise<void>;        // first upload: creates the remote file
+  isLinked(): boolean;                  // true once the remote file exists; false on this device only and during the first upload
   unlinkFromRemote(): Promise<void>;    // keeps the local project, forgets the remote file
   syncNow(): Promise<void>;
   createVersion(label?: string): VersionInfo;

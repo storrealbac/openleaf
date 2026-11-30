@@ -353,6 +353,32 @@ describe('roles and sharing (step 2)', () => {
     await closeAll(w);
   });
 
+  it('people() rejects, and never throws, while the project has no remote file: before and during its first upload', async () => {
+    const w = makeWorld();
+    const a = makeBrowser(w, 'a');
+    a.session = await a.app.openProject(await a.app.createProject('Paper'));
+    watch(a);
+    expect(a.session.isLinked()).toBe(false);
+    // A throw would escape the caller's .then(): it took the whole page down from the Share dialog (live site, 2026-11-30).
+    let asked: Promise<unknown> = Promise.resolve();
+    expect(() => {
+      asked = a.session.people();
+    }).not.toThrow();
+    await expect(asked).rejects.toThrow('not saved to Google Drive');
+    // The first upload: the sync state already says "syncing", and there is still no file to ask about.
+    const linking = a.session.linkToRemote();
+    expect(a.session.getSyncState().status).toBe('syncing');
+    expect(a.session.isLinked()).toBe(false);
+    expect(() => {
+      asked = a.session.people();
+    }).not.toThrow();
+    await expect(asked).rejects.toThrow('not saved to Google Drive');
+    await linking;
+    expect(a.session.isLinked()).toBe(true);
+    expect((await a.session.people()).map((p) => p.email)).toEqual(['a@example.test']);
+    await closeAll(w);
+  });
+
   it('a viewer is a viewer, joins the room, never signs and never uploads', async () => {
     const w = await room(['a'], { viewers: ['v'] });
     const [a, v] = [by(w, 'a'), by(w, 'v')];

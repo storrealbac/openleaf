@@ -6,6 +6,7 @@ import { MemoryStore } from '../app/composition/fakes';
 import { driveServices } from '../app/composition/drive';
 import { remoteIdFromHash } from '../app/features/collab/links';
 import { MAX_NAME_LENGTH, displayName, initials, safeColor } from '../app/features/collab/names';
+import { shareStage } from '../app/features/collab/share-stage';
 import { hasChangesNotInDrive } from '../app/features/workspace/unsaved';
 
 describe('relay configuration', () => {
@@ -38,6 +39,20 @@ describe('share links', () => {
     expect(remoteIdFromHash('')).toBeNull();
     expect(remoteIdFromHash('#a/b')).toBeNull();
     expect(remoteIdFromHash('#<script>')).toBeNull();
+  });
+});
+
+describe('what the Share dialog shows', () => {
+  it('asks to save to Drive until the project has a file there, whatever else is true', () => {
+    // During the first upload the account is signed in and online, and there is no file to ask about yet.
+    expect(shareStage({ linked: false, signedIn: true, online: true })).toBe('not-in-drive');
+    expect(shareStage({ linked: false, signedIn: false, online: false })).toBe('not-in-drive');
+  });
+
+  it('then asks for the account, then for a connection, and only then lists the people', () => {
+    expect(shareStage({ linked: true, signedIn: false, online: true })).toBe('signed-out');
+    expect(shareStage({ linked: true, signedIn: true, online: false })).toBe('offline');
+    expect(shareStage({ linked: true, signedIn: true, online: true })).toBe('ready');
   });
 });
 

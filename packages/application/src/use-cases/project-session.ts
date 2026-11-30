@@ -442,7 +442,17 @@ class Session implements ProjectSession {
     await this.changeAccess(access);
   }
 
-  people(): Promise<SharePerson[]> {
+  /**
+   * True once the project has a file on the remote. False while it is on this device only and
+   * during its first upload, when the sync state already says "syncing": nothing can be asked
+   * about the file yet.
+   */
+  isLinked(): boolean {
+    return this.sync.getLink() !== null;
+  }
+
+  /** Rejects when the project has no remote file (see isLinked). Async on purpose: it must never throw to its caller. */
+  async people(): Promise<SharePerson[]> {
     return this.ports.sharing.people(this.remoteId());
   }
 

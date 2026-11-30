@@ -40,6 +40,7 @@ import { useServices } from '../../composition/services';
 import { signInFromClick, useAuthState, useRole, useSyncState } from '../drive/hooks';
 import { Avatar } from './PeoplePresent';
 import { displayName } from './names';
+import { shareStage, type ShareStage } from './share-stage';
 
 export type ShareErrorKind = 'auth' | 'network' | 'notFound' | 'denied' | 'quota' | 'copy' | 'invalidEmail' | 'other';
 export interface ShareError {
@@ -96,9 +97,11 @@ export function ShareDialog({ session, name, open, onOpenChange }: { session: Pr
   const [saving, setSaving] = useState(false);
 
   const signedIn = auth.status === 'signed-in';
-  const stage: ShareStage = sync.status === 'local-only' ? 'not-in-drive' : !signedIn ? 'signed-out' : !online ? 'offline' : 'ready';
+  // Read at each render: every change of the link comes with a new sync state, which renders this again.
+  const linked = sync.status !== 'local-only' && session.isLinked();
+  const stage = shareStage({ linked, signedIn, online });
   const me = 'account' in auth ? auth.account.email : null;
-  const remoteId = useRemoteId(session, sync.status !== 'local-only');
+  const remoteId = useRemoteId(session, linked);
   const loadKey = `${open}:${stage}:${attempt}`;
   const people: readonly SharePerson[] | 'loading' | null = loaded !== null && loaded.key === loadKey ? loaded.people : 'loading';
   const setPeople = (list: readonly SharePerson[]) => setLoaded({ key: loadKey, people: list });
@@ -242,7 +245,7 @@ export function ShareDialog({ session, name, open, onOpenChange }: { session: Pr
       busyPerson={busyPerson}
       error={error}
       copied={copied}
-      saving={saving}
+      saving={saving || (!linked && sync.status === 'syncing')}
       confirmRemove={confirmRemove}
       onSaveToDrive={saveToDrive}
       onSignIn={signIn}
@@ -284,7 +287,7 @@ function useRemoteId(session: ProjectSession, linked: boolean): string | null {
   return linked ? (found?.id ?? null) : null;
 }
 
-export type ShareStage = 'not-in-drive' | 'signed-out' | 'offline' | 'ready';
+export type { ShareStage } from './share-stage';
 
 export interface ShareDialogViewProps {
   open: boolean;

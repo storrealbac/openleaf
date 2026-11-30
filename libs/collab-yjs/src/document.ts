@@ -3,7 +3,6 @@ import {
   DifferentProjectError,
   cutAuthor,
   type DocEntry,
-  type DocumentReview,
   type ProjectDocument,
   type ProjectDocumentPort,
   type ProjectSettings,
@@ -13,6 +12,7 @@ import {
 } from '@core/application';
 import type { EngineKind, TextEncoding } from '@core/domain';
 import { YjsPresence } from './presence';
+import { YjsReview } from './review/review';
 
 /*
  * Layout of the Y.Doc (format 1):
@@ -46,6 +46,10 @@ import { YjsPresence } from './presence';
  *                              id is VersionFile.id and fileIds(): it survives
  *                              renames, which is how history tells a rename from
  *                              a removal and an addition
+ *   getMap('review'), getMap('reviewThreads'), getMap('reviewChanges'),
+ *   getMap('reviewRevived')   comments and track changes (M4b; absent in older
+ *                       documents, which read as having none). Layout in
+ *                       review/review.ts
  *
  * Files are keyed by a stable random id, not by path. A rename only rewrites the
  * record's `path`, so the Y.Text, its history and every editor bound to it stay
@@ -169,8 +173,8 @@ export class YjsProjectDocument implements ProjectDocument {
   private readonly settings: Y.Map<unknown>;
   private readonly versions: Y.Map<unknown>;
   readonly presence = new YjsPresence();
-  /** M4b Task 2 implements it; until then reads are empty and changes throw. */
-  readonly review: DocumentReview = notImplementedReview();
+  /** Comments and track changes (review/review.ts has the layout). */
+  readonly review: YjsReview;
   private readonly listeners = new Set<Listener>();
   private readonly localListeners = new Set<(update: Uint8Array) => void>();
   /** Mirror of every valid record, so a deleted record's old path is still known. */
@@ -190,6 +194,14 @@ export class YjsProjectDocument implements ProjectDocument {
     this.settings.observe(this.onSettingsChanged);
     ydoc.on('afterTransaction', this.flush);
     ydoc.on('update', this.onUpdate);
+    this.review = new YjsReview({
+      ydoc,
+      origin: API_ORIGIN,
+      newId,
+      textAt: (path) => this.textAt(path),
+      liveText: (id) => this.liveText(id),
+      pathOf: (id) => this.pathOf(id),
+    });
   }
 
   listFiles(): ReadonlyMap<string, DocEntry> {
@@ -302,6 +314,7 @@ export class YjsProjectDocument implements ProjectDocument {
     this.listeners.clear();
     this.localListeners.clear();
     this.presence.destroy();
+    this.review.destroy();
     this.files.unobserveDeep(this.onFilesChanged);
     this.settings.unobserve(this.onSettingsChanged);
     this.ydoc.off('afterTransaction', this.flush);
@@ -543,6 +556,14 @@ export class YjsProjectDocument implements ProjectDocument {
     return { id: r.id, text: r.record.text };
   }
 
+  /** The path and Y.Text of record `id` while it is the live text file at its path; null otherwise. */
+  liveText(id: string): { path: string; text: Y.Text } | null {
+    if (this.destroyed) return null;
+    const r = this.records.get(id);
+    if (r?.kind !== 'text' || this.winner(r.path)?.id !== id) return null;
+    return { path: r.path, text: r.text };
+  }
+
   /** The current path of record `id`, or null once it is gone. */
   pathOf(id: string): string | null {
     return this.destroyed ? null : (this.records.get(id)?.path ?? null);
@@ -722,29 +743,6 @@ export class YjsProjectDocument implements ProjectDocument {
     if (this.destroyed || (paths.size === 0 && !settings)) return;
     const event = { paths: paths as ReadonlySet<string>, settings };
     for (const listener of [...this.listeners]) listener(event);
-  };
-}
-
-/** The review section before M4b Task 2: no threads, no suggestions, tracking off; every change throws. */
-function notImplementedReview(): DocumentReview {
-  const todo = (): never => {
-    throw new Error('not implemented (M4b Task 2)');
-  };
-  return {
-    threads: () => [],
-    changes: () => [],
-    isTracking: () => false,
-    onChange: () => () => {},
-    startThread: todo,
-    reply: todo,
-    editMessage: todo,
-    deleteMessage: todo,
-    setResolved: todo,
-    deleteThread: todo,
-    setTracking: todo,
-    record: todo,
-    accept: todo,
-    reject: todo,
   };
 }
 

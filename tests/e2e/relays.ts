@@ -30,7 +30,8 @@ process.once('exit', killAll);
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     killAll();
-    process.exit(130);
+    // The listener is gone now (once): the signal again gets whatever handling the process had without it.
+    process.kill(process.pid, signal);
   });
 }
 

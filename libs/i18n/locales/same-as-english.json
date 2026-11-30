@@ -18,12 +18,18 @@
     "editor:share.invite.placeholder",
     "editor:collab.people.more",
     "editor:references.formats.bibtex",
-    "editor:references.formats.biblatex"
+    "editor:references.formats.biblatex",
+    "editor:editorAids.settings.modes.vim",
+    "editor:editorAids.settings.modes.emacs",
+    "editor:editorAids.settings.fontSizeValue",
+    "editor:editorAids.symbols.item"
   ],
   "es": [
     "compile:log.summary.errors_one",
     "compile:severity.error",
-    "editor:collab.people.editor"
+    "editor:collab.people.editor",
+    "editor:editorAids.symbols.names.breve",
+    "editor:editorAids.symbols.names.int"
   ],
   "de": [
     "editor:engine.label",
@@ -35,7 +41,8 @@
     "editor:collab.people.inFile",
     "editor:history.binary.text",
     "editor:history.nameDialog.label",
-    "editor:references.newFile.format"
+    "editor:references.newFile.format",
+    "editor:editorAids.settings.modes.default"
   ],
   "fr": [
     "compile:log.summary.infos_one",
@@ -44,6 +51,13 @@
     "editor:panes.source",
     "editor:history.versions",
     "editor:references.newFile.collection",
-    "editor:references.newFile.format"
+    "editor:references.newFile.format",
+    "editor:editorAids.symbols.categories.relations",
+    "editor:editorAids.symbols.categories.accents",
+    "editor:editorAids.symbols.names.cap",
+    "editor:editorAids.symbols.names.cup",
+    "editor:editorAids.symbols.names.nabla",
+    "editor:editorAids.symbols.names.tilde",
+    "editor:editorAids.symbols.names.frac"
   ]
 }

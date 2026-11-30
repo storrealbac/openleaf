@@ -4,7 +4,7 @@ import { editorBinding, remoteCursorSource, reviewMarksSource } from '@lib/colla
 import { LatexEditor, showInPdfKey, type EditorApi, type EditorDiagnostic, type RemoteCursorSource, type ReviewMarksSource } from '@lib/editor';
 import { useCodemirrorPhrases, useT } from '@lib/i18n';
 import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from '@lib/ui';
-import { ArrowRightToLine, FileQuestion, FileText, ImageIcon, X } from 'lucide-react';
+import { ArrowRightToLine, FileQuestion, FileText, ImageIcon, Sigma, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 
 type Extension = ReturnType<typeof editorBinding>;
@@ -16,6 +16,10 @@ import { useFileLinks } from '../references/model';
 import type { ReviewSelection } from '../review/model';
 import { TrackingIndicator } from '../review/TrackingIndicator';
 import { LocateNotice, type LocateNoticeState } from '../compile-tools/LocateNotice';
+import type { ProjectCompletion } from '../editor-aids/completion';
+import { DEFAULT_EDITOR_SETTINGS, type EditorSettings } from '../editor-aids/settings';
+import { SymbolPalette, type SymbolPaletteBlock } from '../editor-aids/SymbolPalette';
+import type { SymbolEntry } from '../editor-aids/symbols';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 /** The "show in PDF" shortcut as the keyboard shows it, and for aria-keyshortcuts. */
@@ -131,6 +135,11 @@ export function EditorPane({
   onShowInPdf,
   notice = null,
   testRevealDurationMs,
+  editorSettings = DEFAULT_EDITOR_SETTINGS,
+  completion,
+  symbolsOpen = false,
+  onSymbolsOpenChange,
+  onOpenSettings,
 }: {
   session: ProjectSession;
   registry: EditorRegistry;
@@ -154,6 +163,16 @@ export function EditorPane({
   notice?: LocateNoticeState | null;
   /** Stories: how long a revealed line stays marked. */
   testRevealDurationMs?: number;
+  /** This device's editor settings (editor-aids/settings.ts), applied to every open editor in place. */
+  editorSettings?: EditorSettings;
+  /** Labels, citations and files of the project, for every editor (each gets its own view). */
+  completion?: ProjectCompletion;
+  /** The symbol palette is shown below the editor. */
+  symbolsOpen?: boolean;
+  /** Shows or hides it; without it there is no control for it (a viewer). */
+  onSymbolsOpenChange?(open: boolean): void;
+  /** Opens the editor settings. */
+  onOpenSettings?(): void;
 }) {
   const t = useT('editor');
   const openFiles = useWorkspaceStore((s) => s.openFiles);
@@ -169,6 +188,18 @@ export function EditorPane({
   // A file linked to Zotero is replaced as a whole on refresh: read-only while linked, for everyone.
   const links = useFileLinks(session);
   const activeLink = active !== null && activeEntry?.kind === 'text' ? links.get(active) : undefined;
+  // The symbol palette inserts at the shown editor's cursor, then gives that editor the focus back.
+  const symbolsBlocked: SymbolPaletteBlock | null = readOnly ? 'viewer' : activeEntry?.kind !== 'text' || active === null ? 'noFile' : activeLink ? 'linked' : null;
+  const insertSymbol = (symbol: SymbolEntry) => {
+    const api = active === null ? null : registry.api(active);
+    if (!api || symbolsBlocked) return;
+    api.insert(symbol.insert, symbol.cursorOffset === undefined ? undefined : { cursorOffset: symbol.cursorOffset });
+    api.focus();
+  };
+  const closeSymbols = () => {
+    onSymbolsOpenChange?.(false);
+    if (active !== null) registry.api(active)?.focus();
+  };
 
   return (
     <section aria-label={t('panes.source')} className="flex h-full min-h-0 flex-col bg-background">
@@ -213,12 +244,52 @@ export function EditorPane({
               </div>
             );
           })}
+          <span aria-hidden className="ms-auto" />
+          {onSymbolsOpenChange && activeEntry?.kind === 'text' ? (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant={symbolsOpen ? 'secondary' : 'ghost'}
+                    size="icon-xs"
+                    data-slot="symbols-open"
+                    aria-label={t('editorAids.symbols.open')}
+                    aria-pressed={symbolsOpen}
+                    className="mb-1.5 shrink-0 self-end"
+                    onClick={() => (symbolsOpen ? closeSymbols() : onSymbolsOpenChange(true))}
+                  />
+                }
+              >
+                <Sigma aria-hidden />
+              </TooltipTrigger>
+              <TooltipContent>{t('editorAids.symbols.open')}</TooltipContent>
+            </Tooltip>
+          ) : null}
+          {onOpenSettings ? (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    data-slot="editor-settings-open"
+                    aria-label={t('editorAids.settings.open')}
+                    className="mb-1.5 shrink-0 self-end"
+                    onClick={onOpenSettings}
+                  />
+                }
+              >
+                <SlidersHorizontal aria-hidden />
+              </TooltipTrigger>
+              <TooltipContent>{t('editorAids.settings.open')}</TooltipContent>
+            </Tooltip>
+          ) : null}
           {activeEntry?.kind === 'text' && activeEntry.encoding !== 'utf-8' ? (
             <span
               data-slot="file-encoding"
               data-encoding={activeEntry.encoding}
               title={t('encoding.hint')}
-              className="mb-1.5 ml-auto shrink-0 self-end rounded-sm border px-1.5 py-0.5 text-[11px] leading-none text-muted-foreground"
+              className="mb-1.5 shrink-0 self-end rounded-sm border px-1.5 py-0.5 text-[11px] leading-none text-muted-foreground"
             >
               {t(`encoding.${activeEntry.encoding}`)}
             </span>
@@ -233,7 +304,7 @@ export function EditorPane({
                     data-slot="show-in-pdf"
                     aria-label={t('compileTools.showInPdf')}
                     aria-keyshortcuts={SHOW_IN_PDF_SHORTCUT.aria}
-                    className={cn('mb-1.5 shrink-0 self-end', activeEntry.encoding === 'utf-8' && 'ms-auto')}
+                    className="mb-1.5 shrink-0 self-end"
                     // Keep the editor's focus and cursor: the jump goes from the cursor, and the focus stays in the source.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => registry.api(active)?.showInPdf()}
@@ -267,6 +338,10 @@ export function EditorPane({
                 theme={theme}
                 ariaLabel={t('source.labelWithFile', { path })}
                 phrases={phrases}
+                completion={completion && editorSettings.completion ? completion.forFile(path) : undefined}
+                keyBindings={editorSettings.keyBindings}
+                fontSize={editorSettings.fontSize}
+                lineWrapping={editorSettings.lineWrapping}
                 onReady={(api) => registry.setApi(path, api)}
               />
             </div>
@@ -281,6 +356,7 @@ export function EditorPane({
         ) : null}
         <LocateNotice notice={notice?.where === 'editor' ? notice : null} />
       </div>
+      {symbolsOpen ? <SymbolPalette onInsert={insertSymbol} onClose={closeSymbols} blocked={symbolsBlocked} /> : null}
     </section>
   );
 }

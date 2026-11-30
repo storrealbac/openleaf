@@ -28,7 +28,7 @@ import {
   buttonVariants,
 } from '@lib/ui';
 import type { TextRange } from '@core/domain';
-import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MessageSquare, MoreHorizontal, Package, Play, Share2, SunMoon, WholeWord } from 'lucide-react';
+import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MessageSquare, MoreHorizontal, Package, Play, Share2, SlidersHorizontal, SunMoon, WholeWord } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { usePanelRef } from 'react-resizable-panels';
 import { useTranslation } from 'react-i18next';
@@ -44,6 +44,10 @@ import { CompileChoicesMenu } from '../compile-tools/CompileChoicesMenu';
 import { LocateModel } from '../compile-tools/locate';
 import { NOTICE_MS, useLocateNotice } from '../compile-tools/LocateNotice';
 import { WordCountDialog } from '../compile-tools/WordCountDialog';
+import { ProjectCompletion } from '../editor-aids/completion';
+import { EditorSettingsDialog } from '../editor-aids/EditorSettingsDialog';
+import { deviceEditorSettings, useEditorSettings, type EditorSettingsStore } from '../editor-aids/settings';
+import { windowShortcut } from '../editor-aids/shortcuts';
 import { signInFromClick, useAuthState, useRole, useSyncOnFocus, useSyncState } from '../drive/hooks';
 import { FileTree, type TreeCommands } from '../file-tree/FileTree';
 import { HistoryView } from '../history/HistoryView';
@@ -95,10 +99,12 @@ export interface WorkspaceProps {
   testMarkDurationMs?: number;
   /** Stories: how long a "nothing found" note stays; Infinity holds it. */
   testNoticeMs?: number;
+  /** Where the editor settings are kept: this browser's (the default), or a story's own. */
+  editorSettingsStore?: EditorSettingsStore;
 }
 
 /** `/p/:id`: file tree, editor and log, PDF; or the history in place of the editor and PDF. */
-export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoticeMs }: WorkspaceProps) {
+export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoticeMs, editorSettingsStore = deviceEditorSettings }: WorkspaceProps) {
   const t = useT('editor');
   const { monitor, app, drive, collab } = useServices();
   const navigate = useNavigate();
@@ -126,6 +132,12 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
     () => new EditorRegistry(session, collab !== null, { selection, author: () => session.review.author(), now: clock }),
     [session, collab, selection, clock],
   );
+  // Editor aids (M4e): this device's editor settings, one completion source for every editor of the project, the symbol palette.
+  const editorSettings = useEditorSettings(editorSettingsStore);
+  const completion = useMemo(() => new ProjectCompletion(session.index), [session]);
+  useEffect(() => completion.start(), [completion]);
+  const [editorSettingsOpen, setEditorSettingsOpen] = useState(false);
+  const [symbolsOpen, setSymbolsOpen] = useState(false);
   const [autoCompile, setAutoCompileState] = useState(true);
   const openFiles = useWorkspaceStore((s) => s.openFiles);
   const active = useWorkspaceStore((s) => s.active);
@@ -293,17 +305,15 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
     }
   }, [session, settings.name, t]);
 
-  // Keyboard: Ctrl/Cmd+S or Ctrl/Cmd+Enter recompiles; Ctrl/Cmd+K or Ctrl/Cmd+Shift+P opens the palette.
+  // Keyboard: Ctrl/Cmd+S or Ctrl/Cmd+Enter recompiles; Ctrl/Cmd+K or Ctrl/Cmd+Shift+P opens the palette
+  // (exactly those: editor-aids/shortcuts.ts).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const mod = e.ctrlKey || e.metaKey;
-      if (!mod) return;
-      const key = e.key.toLowerCase();
-      // Mod+Alt+Enter is the editor's "show in PDF".
-      if (key === 's' || (key === 'enter' && !e.altKey)) {
+      const shortcut = windowShortcut(e);
+      if (shortcut === 'compile') {
         e.preventDefault();
         session.compileNow();
-      } else if (key === 'k' || (key === 'p' && e.shiftKey)) {
+      } else if (shortcut === 'palette') {
         e.preventDefault();
         store().setPalette(true);
       }
@@ -517,6 +527,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
             onSaveToDrive={drive && sync.status === 'local-only' ? saveToDrive : null}
             onPrepareSignIn={() => app.auth.prepare()}
             onWordCount={openWordCount}
+            onEditorSettings={() => setEditorSettingsOpen(true)}
           />
         </div>
       </header>
@@ -524,6 +535,12 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
       <CollabBanner session={session} />
       {collab ? <ShareDialog session={session} name={settings.name} open={shareOpen} onOpenChange={setShareOpen} /> : null}
       <WordCountDialog count={wordCount} onOpenChange={(open) => (open ? null : setWordCount(null))} />
+      <EditorSettingsDialog
+        open={editorSettingsOpen}
+        onOpenChange={setEditorSettingsOpen}
+        settings={editorSettings}
+        onChange={(patch) => editorSettingsStore.set(patch)}
+      />
       {readOnly ? null : <NewFromZoteroDialog session={session} files={files} open={zoteroOpen} onOpenChange={setZoteroOpen} onOpenFile={(path) => openFile(path, true)} />}
 
       {historyOpen ? (
@@ -564,6 +581,11 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
                   onShowInPdf={showInPdf}
                   notice={notice}
                   {...(testMarkDurationMs === undefined ? {} : { testRevealDurationMs: testMarkDurationMs })}
+                  editorSettings={editorSettings}
+                  completion={completion}
+                  symbolsOpen={symbolsOpen}
+                  {...(readOnly ? {} : { onSymbolsOpenChange: setSymbolsOpen })}
+                  onOpenSettings={() => setEditorSettingsOpen(true)}
                 />
               </ResizablePanel>
               <ResizableHandle aria-label={t('panes.resize')} />
@@ -638,6 +660,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
         hasPdf={pdf !== null}
         reviewOpen={reviewOpen !== null}
         readOnly={readOnly}
+        symbolsOpen={symbolsOpen}
         actions={{
           recompile,
           setAutoCompile,
@@ -653,6 +676,9 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
             requestAnimationFrame(() => showActiveInPdf());
           },
           wordCount: openWordCount,
+          editorSettings: () => setEditorSettingsOpen(true),
+          // After the palette closes (it gives the focus back first), so the search field can take it.
+          toggleSymbols: () => requestAnimationFrame(() => setSymbolsOpen((open) => !open)),
           setEngine: (engine) => session.document.setSettings({ engine }),
           openFile: (path) => openFile(path, true),
           back: () => void navigate('/projects'),
@@ -763,11 +789,13 @@ function MoreMenu({
   onSaveToDrive,
   onPrepareSignIn,
   onWordCount,
+  onEditorSettings,
 }: {
   onPalette(): void;
   onSaveToDrive: (() => void) | null;
   onPrepareSignIn(): void;
   onWordCount(): void;
+  onEditorSettings(): void;
 }) {
   const t = useT('editor');
   const { i18n } = useTranslation();
@@ -787,6 +815,10 @@ function MoreMenu({
         <DropdownMenuItem onClick={onWordCount} data-action="word-count">
           <WholeWord aria-hidden />
           {t('compileTools.wordCount.open')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onEditorSettings} data-action="editor-settings">
+          <SlidersHorizontal aria-hidden />
+          {t('editorAids.settings.open')}
         </DropdownMenuItem>
         {onSaveToDrive ? (
           <DropdownMenuItem onClick={onSaveToDrive} onPointerEnter={onPrepareSignIn} onFocus={onPrepareSignIn}>

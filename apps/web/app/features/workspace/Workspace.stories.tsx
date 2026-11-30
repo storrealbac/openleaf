@@ -5,6 +5,7 @@ import type { ScriptedCompilerOptions, ScriptedRun } from '../../composition/fak
 import { fakeServices } from '../../composition/selftest';
 import type { Services } from '../../composition/services';
 import { useWorkspaceStore } from '../../state/workspace';
+import { EditorSettingsStore } from '../editor-aids/settings';
 import { STORY_NOW, storyDrive, withApp } from '../story-support';
 import { Workspace } from './Workspace';
 
@@ -116,6 +117,17 @@ async function openInDrive(state: 'synced' | 'needs-sign-in' | 'remote-gone' | '
   return { services, session };
 }
 
+/** Editor settings kept in memory for one story's session: the defaults, and nothing read from or written to this browser. */
+const storyStores = new WeakMap<ProjectSession, EditorSettingsStore>();
+function storyStore(session: ProjectSession): EditorSettingsStore {
+  let store = storyStores.get(session);
+  if (!store) {
+    store = new EditorSettingsStore(null);
+    storyStores.set(session, store);
+  }
+  return store;
+}
+
 const ok = (pdf: Uint8Array): ScriptedRun => ({ kind: 'ok', pdf, ms: 412 });
 const done = (outcome: string): Wanted => (s) => s.status === 'done' && s.outcome === outcome;
 
@@ -125,9 +137,19 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   decorators: [withApp({ path: '/p/story' })],
   render: (_args, context) => {
-    const { session } = context.loaded as { session: ProjectSession };
+    const { session, editorSettings } = context.loaded as { session: ProjectSession; editorSettings?: EditorSettingsStore };
     // Located marks and "nothing found" notes are held, so a screenshot never catches one going.
-    return <Workspace session={session} now={() => STORY_NOW} timeZone="UTC" testMarkDurationMs={Number.POSITIVE_INFINITY} testNoticeMs={Number.POSITIVE_INFINITY} />;
+    // Editor settings: the story's own (never this browser's), the defaults unless the story sets some.
+    return (
+      <Workspace
+        session={session}
+        now={() => STORY_NOW}
+        timeZone="UTC"
+        testMarkDurationMs={Number.POSITIVE_INFINITY}
+        testNoticeMs={Number.POSITIVE_INFINITY}
+        editorSettingsStore={editorSettings ?? storyStore(session)}
+      />
+    );
   },
 } satisfies Meta;
 export default meta;
@@ -368,5 +390,84 @@ export const WordCountOpen: Story = {
     if (item) await userEvent.click(item);
     await waitFor(() => expect(doc.querySelector('[data-slot="word-count"]')).not.toBeNull());
     await expect(await within(doc.body).findByRole('dialog')).toBeVisible();
+  },
+};
+
+// ---------------------------------------------------------------------------------------
+// Editor aids (M4e): the symbol palette below the editor, and the editor settings.
+
+async function withSettings(patch: Parameters<EditorSettingsStore['set']>[0]): Promise<{ services: Services; session: ProjectSession; editorSettings: EditorSettingsStore }> {
+  const opened = await openWith((pdf) => ({ runs: [ok(pdf)] }), done('ok'));
+  const editorSettings = new EditorSettingsStore(null);
+  editorSettings.set(patch);
+  return { ...opened, editorSettings };
+}
+
+async function clickSlot(canvasElement: HTMLElement, slot: string): Promise<HTMLElement> {
+  const doc = canvasElement.ownerDocument;
+  let el: HTMLElement | null = null;
+  await waitFor(() => {
+    el = doc.querySelector<HTMLElement>(`[data-slot="${slot}"]`);
+    expect(el).not.toBeNull();
+  });
+  if (!el) throw new Error(`no ${slot}`);
+  await userEvent.click(el);
+  return el;
+}
+
+/** The symbol palette, opened from its control above the editor: the search field has the focus. */
+export const SymbolPaletteOpen: Story = {
+  loaders: [() => openWith((pdf) => ({ runs: [ok(pdf)] }), done('ok'))],
+  play: async ({ canvasElement }) => {
+    await pageDrawn(canvasElement);
+    const toggle = await clickSlot(canvasElement, 'symbols-open');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    const doc = canvasElement.ownerDocument;
+    await waitFor(() => expect(doc.activeElement?.getAttribute('data-slot')).toBe('symbol-search'));
+  },
+};
+
+/** A symbol clicked in the palette goes in at the editor's cursor, and the editor has the focus again. */
+export const SymbolInserted: Story = {
+  loaders: [() => openWith((pdf) => ({ runs: [ok(pdf)] }), done('ok'))],
+  play: async ({ canvasElement }) => {
+    await pageDrawn(canvasElement);
+    const doc = canvasElement.ownerDocument;
+    await clickSlot(canvasElement, 'symbols-open');
+    let alpha: HTMLElement | null = null;
+    await waitFor(() => {
+      alpha = doc.querySelector<HTMLElement>('[data-symbol="alpha"]');
+      expect(alpha).not.toBeNull();
+    });
+    if (!alpha) throw new Error('no alpha');
+    await userEvent.click(alpha);
+    await waitFor(() => expect(doc.querySelector('[data-editor-path]:not([hidden]) .cm-content')?.textContent).toContain('\\alpha'));
+    await waitFor(() => expect(doc.activeElement?.closest('[data-editor-path]')).not.toBeNull());
+  },
+};
+
+/** The editor settings in Emacs mode, opened from their control above the editor: the shortcuts Emacs keeps are listed. */
+export const EditorSettingsEmacs: Story = {
+  loaders: [() => withSettings({ keyBindings: 'emacs' })],
+  play: async ({ canvasElement }) => {
+    await pageDrawn(canvasElement);
+    await clickSlot(canvasElement, 'editor-settings-open');
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.querySelector('[data-slot="key-binding-collisions"]')).toHaveAttribute('data-count', '3');
+  },
+};
+
+/** A large font and no wrapping, from this device's settings. */
+export const LargeFontNoWrapping: Story = {
+  loaders: [() => withSettings({ fontSize: 20, lineWrapping: false })],
+  play: async ({ canvasElement }) => {
+    await pageDrawn(canvasElement);
+    const doc = canvasElement.ownerDocument;
+    await waitFor(() => {
+      const content = doc.querySelector<HTMLElement>('[data-editor-path]:not([hidden]) .cm-content');
+      expect(content && getComputedStyle(content).fontSize).toBe('20px');
+      expect(content?.classList.contains('cm-lineWrapping')).toBe(false);
+    });
   },
 };

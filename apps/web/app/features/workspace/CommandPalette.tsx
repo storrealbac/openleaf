@@ -2,7 +2,7 @@ import type { DocEntry } from '@core/application';
 import type { EngineKind } from '@core/domain';
 import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@lib/ui';
-import { ArrowLeft, ArrowRightToLine, Cpu, Download, FilePlus, FileText, Languages, ListTree, MessageSquare, Moon, Package, Play, Sun, Upload, WholeWord } from 'lucide-react';
+import { ArrowLeft, ArrowRightToLine, Cpu, Download, FilePlus, FileText, Languages, ListTree, MessageSquare, Moon, Package, Play, Sigma, SlidersHorizontal, Sun, Upload, WholeWord } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTheme, useThemeStore } from '../../state/theme';
 
@@ -21,6 +21,10 @@ export interface PaletteActions {
   /** "Show in PDF" at the cursor of the file shown. */
   showInPdf(): void;
   wordCount(): void;
+  /** Opens the editor settings (this device's). */
+  editorSettings(): void;
+  /** Shows or hides the symbol palette below the editor. */
+  toggleSymbols(): void;
   setEngine(engine: EngineKind): void;
   openFile(path: string): void;
   back(): void;
@@ -36,6 +40,7 @@ export function CommandPalette({
   hasPdf,
   reviewOpen = false,
   readOnly = false,
+  symbolsOpen = false,
   actions,
 }: {
   open: boolean;
@@ -48,6 +53,8 @@ export function CommandPalette({
   reviewOpen?: boolean;
   /** A viewer: no command that changes the project. */
   readOnly?: boolean;
+  /** The symbol palette is shown: the command hides it. Not offered to a viewer. */
+  symbolsOpen?: boolean;
   actions: PaletteActions;
 }) {
   const t = useT('editor');
@@ -106,6 +113,16 @@ export function CommandPalette({
             <WholeWord aria-hidden />
             {t('compileTools.palette.wordCount')}
           </CommandItem>
+          <CommandItem onSelect={run(actions.editorSettings)}>
+            <SlidersHorizontal aria-hidden />
+            {t('editorAids.palette.settings')}
+          </CommandItem>
+          {readOnly ? null : (
+            <CommandItem onSelect={run(actions.toggleSymbols)}>
+              <Sigma aria-hidden />
+              {symbolsOpen ? t('editorAids.palette.hideSymbols') : t('editorAids.palette.showSymbols')}
+            </CommandItem>
+          )}
           <CommandItem onSelect={run(actions.toggleReview)}>
             <MessageSquare aria-hidden />
             {reviewOpen ? t('palette.commands.hideReview') : t('palette.commands.showReview')}

@@ -146,25 +146,16 @@ function yjs(): Yjs {
 /**
  * A Yjs update that appends `message` to the chat, as a copy of the chat would
  * send it. The chat is a `Y.Array` of plain message objects in a document of its
- * own (plan M4i, Task 2); the array's name is read from the saved chat part when
- * it can be (`saved`, the file's `.project/chat.bin`), else "messages". Whatever
- * the layout, the update is a real chat change only when the name is right; the
- * tests that use it check that its text reaches no page and no saved file, which
- * holds either way, and say so.
+ * own (plan M4i, Task 2); the array is named "chat", as the adapter in
+ * `libs/collab-yjs/src/chat.ts` names it, so the update is a real chat change. The
+ * tests that use it check that its text reaches no page and no saved file.
  */
 export function chatPostUpdate(saved: Uint8Array | null, message: { id: string; author: { id: string; name: string }; at: number; text: string }): Uint8Array {
   const Y = yjs();
-  let name = 'messages';
-  if (saved) {
-    try {
-      const base = new Y.Doc();
-      Y.applyUpdate(base, saved);
-      const names = [...base.share.keys()];
-      name = names.includes('messages') ? 'messages' : (names[0] ?? name);
-    } catch {
-      // Not a bare Yjs update (a header of the adapter's own): keep the default name.
-    }
-  }
+  // The adapter's layout (libs/collab-yjs/src/chat.ts): the array is named "chat", and the saved
+  // part is a marker and a format byte followed by a Yjs update, so it is not read here.
+  void saved;
+  const name = 'chat';
   const doc = new Y.Doc();
   const before = Y.encodeStateVector(doc);
   doc.getArray(name).push([{ ...message, editedAt: null }]);

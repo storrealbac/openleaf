@@ -9,12 +9,12 @@
 // - feature-<language>-<theme>: the app's feature views (stories tagged `feature`,
 //   in apps/web/app/features), in each UI language, light and dark, 1280 x 800.
 //
-// Update reference screenshots: pnpm --filter @app/storybook test:update
+// Update reference screenshots: cd apps/storybook && bun run test:update
 //
 // Run one project at a time on a machine with 16 GB or less (the self-test's story layer does:
 // libs/testing/src/layers.ts lists these projects by name): all ten together are ten browsers,
 // and `--maxWorkers` does not limit them.
-//   pnpm --filter @app/storybook exec vitest run --project feature-en-light --maxWorkers=2
+//   cd apps/storybook && bun x vitest run --project feature-en-light --maxWorkers=2
 import path from 'node:path';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';

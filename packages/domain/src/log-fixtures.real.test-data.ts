@@ -1,6 +1,6 @@
 // Real engine logs, captured through libs/compiler-busytex by its scripts/capture-logs.gen.ts
 // (TeX assets tl2026.1.0-b63c4427d457). Generated: do not edit; rerun
-// `pnpm --filter @lib/compiler-busytex capture-logs`. One engine pass per case, no aux files.
+// `bun run capture-logs` in libs/compiler-busytex. One engine pass per case, no aux files.
 export const REAL_LONG_PATH = "chapters/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-introduction.tex";
 
 export const REAL_LOGS: Readonly<Record<string, string>> = {

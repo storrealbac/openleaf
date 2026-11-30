@@ -1,7 +1,7 @@
 // Captures real engine logs through this adapter into the domain's log-parser
 // fixtures (packages/domain/src/log-fixtures.real.test-data.ts), so the parser
 // is tested against what the engine writes, not against hand-written logs.
-//   pnpm --filter @lib/compiler-busytex capture-logs
+//   cd libs/compiler-busytex && bun run capture-logs
 // Each case is one engine pass from a clean state (no aux files), like a first
 // compile. The line numbers each case puts its problem on are in LOG_CASES.
 import { it } from 'vitest';
@@ -72,7 +72,7 @@ it('captures one log per case and engine', async () => {
   const out = [
     '// Real engine logs, captured through libs/compiler-busytex by its scripts/capture-logs.gen.ts',
     `// (TeX assets ${manifest.version}). Generated: do not edit; rerun`,
-    '// `pnpm --filter @lib/compiler-busytex capture-logs`. One engine pass per case, no aux files.',
+    '// `bun run capture-logs` in libs/compiler-busytex. One engine pass per case, no aux files.',
     `export const REAL_LONG_PATH = ${JSON.stringify(LONG)};`,
     '',
     'export const REAL_LOGS: Readonly<Record<string, string>> = {',

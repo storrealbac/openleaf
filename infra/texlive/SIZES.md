@@ -1,6 +1,6 @@
 # First-visit sizes
 
-Measured by `pnpm --filter @infra/texlive check` on 2026-11-29, manifest version
+Measured by the `check` script of `infra/texlive` (`cd infra/texlive && bun run check`) on 2026-11-29, manifest version
 `tl2026.1.0-b63c4427d457`. Each row is one first-ever visit: a fresh headless
 Chromium context (empty HTTP cache, new worker), the assets loaded cross-origin
 from `serve` on port 5190, and one engine pass. Bytes come from the asset

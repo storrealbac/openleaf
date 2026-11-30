@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// pnpm selftest [layer ...] [--full]
+// bun run selftest [layer ...] [--full]
 //
 // Runs the self-test layers in order (static, core, adapters, components, e2e;
 // corpus only with --full), streams each command's output, prints one table
 // with layer, status and duration, and exits 1 if any layer failed.
-// Layers are defined in ../src/layers.ts.
+// Layers are defined in ../src/layers.ts. Each step runs in its own folder
+// (step.cwd, relative to the repository root) or at the root.
 import { spawn } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -24,7 +25,7 @@ const env = {
 function run(step) {
   return new Promise((resolveRun) => {
     console.log(`\n$ ${step.label}`);
-    const child = spawn(step.command, step.args, { cwd: root, env: { ...env, ...step.env }, stdio: 'inherit' });
+    const child = spawn(step.command, step.args, { cwd: join(root, step.cwd ?? '.'), env: { ...env, ...step.env }, stdio: 'inherit' });
     child.on('error', (error) => {
       console.error(error);
       resolveRun(1);
@@ -53,8 +54,8 @@ try {
 // real sockets), so they run with the adapters. relay-core itself runs in the core layer.
 const relayTests = {
   label: 'turbo run test --filter=@app/relay --filter=@app/relay-node',
-  command: 'pnpm',
-  args: ['exec', 'turbo', 'run', 'test', '--filter=@app/relay', '--filter=@app/relay-node', `--concurrency=${TURBO_CONCURRENCY}`, '--output-logs=errors-only'],
+  command: 'bun',
+  args: ['x', 'turbo', 'run', 'test', '--filter=@app/relay', '--filter=@app/relay-node', `--concurrency=${TURBO_CONCURRENCY}`, '--output-logs=errors-only'],
 };
 layers = layers.map((layer) => (layer.name === 'adapters' ? { ...layer, steps: [...layer.steps, relayTests] } : layer));
 

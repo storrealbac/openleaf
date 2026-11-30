@@ -4,9 +4,10 @@ Turns TeXlyre's TeX Live 2026 build into the static assets the app loads, serves
 them locally, and checks that the engine compiles from them.
 
 ```sh
-pnpm --filter @infra/texlive prepare-assets   # idempotent; builds vendor/site/
-pnpm --filter @infra/texlive serve            # http://localhost:5190/, CORS *, [--delay ms] [--no-brotli]
-pnpm --filter @infra/texlive check            # headless Chromium, cross-origin, all three engines
+cd infra/texlive
+bun run prepare-assets   # idempotent; builds vendor/site/
+bun run serve            # http://localhost:5190/, CORS *, [--delay ms] [--no-brotli]
+bun run check            # headless Chromium, cross-origin, all three engines
 ```
 
 Everything large stays out of git: downloads in `~/.cache/texwasm-spikes/`

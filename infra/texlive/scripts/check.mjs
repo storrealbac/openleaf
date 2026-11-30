@@ -40,7 +40,7 @@ const CASES = [
 ].filter((c) => !arg('--only') || c.name === arg('--only'));
 
 if (!existsSync(join(SITE, 'manifest.json'))) {
-  console.error('vendor/site/manifest.json missing: run pnpm --filter @infra/texlive prepare-assets');
+  console.error('vendor/site/manifest.json missing: run `bun run prepare-assets` in infra/texlive');
   process.exit(1);
 }
 

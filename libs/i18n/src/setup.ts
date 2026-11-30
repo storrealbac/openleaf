@@ -134,7 +134,7 @@ export async function loadI18n(options: LoadI18nOptions = {}): Promise<i18n> {
     ...baseOptions(),
     lng: language,
     ns: ['common', ...(options.namespaces ?? []).filter((ns) => ns !== 'common')],
-    // No English fallback to download as well: `pnpm i18n:check` guarantees every
+    // No English fallback to download as well: `bun run i18n:check` guarantees every
     // language has every key, so only the active language's catalogs are fetched.
     fallbackLng: false,
   });

@@ -4,7 +4,7 @@ What each page downloads before it is usable, what waits until it is opened, and
 it that way. Written for M5 Task 4 (docs/superpowers/plans/2026-11-30-m5-speed.md) without a
 build: every statement below comes from the static import graph of the sources, not from a
 chunk report. The size check (`node libs/testing/bin/bundle-size.mjs`, in the static layer of
-`pnpm selftest`) gives the real figures from the next build; `--files` lists the files of each
+`bun run selftest`) gives the real figures from the next build; `--files` lists the files of each
 page.
 
 ## How the app is split

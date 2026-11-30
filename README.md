@@ -5,16 +5,20 @@ Current plan: `docs/superpowers/plans/2026-11-29-m1-local-editor.md`. License: A
 
 ## Requirements
 
-Node 24.14.1, pnpm 11.0.9. Playwright's Chromium (and Firefox, for optional runs): `pnpm exec playwright install chromium`.
+Node 24.14.1 and Bun 1.4.5. Playwright's Chromium (and Firefox, for optional runs): `bun x playwright install chromium`.
+
+Bun installs the packages and launches the scripts; Node runs every tool (Vitest, Playwright, Storybook,
+React Router, tsc, ESLint, turbo, wrangler), because Bun honours their `#!/usr/bin/env node` line. Keep Node
+on `PATH`: without it Bun would run those tools itself. Never add `--bun` to these commands.
 
 ```sh
-pnpm install
-pnpm selftest          # static, core, adapters, components, e2e; prints one table
-pnpm selftest --full   # also the template corpus
-pnpm selftest core e2e # only the named layers
-pnpm dev               # web app on http://localhost:5200
-pnpm storybook         # component gallery on http://localhost:6006
-pnpm i18n:check        # every language has every key
+bun install
+bun run selftest          # static, core, adapters, components, e2e; prints one table
+bun run selftest --full   # also the template corpus
+bun run selftest core e2e # only the named layers
+bun run dev               # web app on http://localhost:5200
+bun run storybook         # component gallery on http://localhost:6006
+bun run i18n:check        # every language has every key
 ```
 
 Ports: web dev 5200, e2e preview 5201, TeX assets 5190, Storybook 6006. Port 5173 is left to the Drive spike.
@@ -40,9 +44,9 @@ Packages are consumed as TypeScript source through `exports`; there is no per-pa
 Every package has `test` (`vitest run`) and `typecheck` scripts:
 
 ```sh
-pnpm --filter @lib/editor test
-pnpm --filter @lib/editor typecheck
-pnpm --filter @core/domain --filter @core/application test
+cd libs/editor && bun run test
+cd libs/editor && bun run typecheck
+bun run --filter @core/domain --filter @core/application test
 ```
 
 - **Node tests** (`packages/*`, `libs/config`, `libs/i18n`, `libs/testing`, `libs/ui`, `apps/web`):
@@ -66,20 +70,20 @@ Put `*.stories.tsx` next to the component, in `libs/<name>/src/` or `apps/web/ap
 and `export default meta`. Stories render inside the i18n provider (toolbar: language) and the theme
 class (toolbar: light/dark).
 
-`pnpm selftest components` (or `pnpm --filter @app/storybook test`) runs every story twice
+`bun run selftest components` (or `cd apps/storybook && bun run test`) runs every story twice
 (projects `storybook-light`, `storybook-dark`) in headless Chromium and, per story:
 renders it, runs its `play` function, fails on any axe-core accessibility violation
 (`parameters.a11y.test = 'error'`), and compares a screenshot of the page with
 `__screenshots__/<file>/<story>-<theme>-chromium-linux.png` next to the story file.
 A new story fails once while its reference is written; look at the image, then run again.
-After an intended visual change: `pnpm --filter @app/storybook test:update`, look at the
+After an intended visual change: `cd apps/storybook && bun run test:update`, look at the
 images, commit them. CI (`CI=true`) skips the pixel comparison, since references are
 recorded on developer machines; set `STORYBOOK_SCREENSHOTS=off` to skip it locally.
 
 ## UI kit and translations
 
 shadcn/ui components (style `base-nova` on Base UI, Tailwind CSS v4) live only in `libs/ui`;
-import them from `@lib/ui`. Add one with `pnpm dlx shadcn@4.23.1 add <name>` inside `libs/ui`,
+import them from `@lib/ui`. Add one with `bun x shadcn@4.23.1 add <name>` inside `libs/ui`,
 then pin any new dependency exactly and export it from `libs/ui/src/index.ts`.
 Theme tokens: `libs/ui/src/styles/globals.css` (light on `:root`, dark on `.dark`).
 

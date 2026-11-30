@@ -1,7 +1,7 @@
 // Cloudflare Workers static assets for the web app. Written, not deployed: the
 // deploy steps (account, domain, R2 bucket for the TeX assets) are the user's.
 //
-// Build first: pnpm --filter @app/web build. The public pages are prerendered
+// Build first: cd apps/web && bun run build. The public pages are prerendered
 // HTML files (/, /privacy, /es, /es/privacy, ...). The editor's pages (/projects,
 // /p/:id, /selftest, /join, /open) are served build/client/__spa-fallback.html through the
 // rewrites in public/_redirects; "single-page-application" would serve

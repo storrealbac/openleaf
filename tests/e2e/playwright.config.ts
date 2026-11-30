@@ -1,12 +1,12 @@
 // Playwright runs against the built app (apps/web/build/client) served on port 5201
 // by apps/web/scripts/serve-build.mjs, which behaves like the production host
-// (static files plus the SPA fallback). Build first: pnpm --filter @app/web build.
+// (static files plus the SPA fallback). Build first: cd apps/web && bun run build.
 //
-//   pnpm selftest:e2e                       build, then run the e2e project
-//   pnpm exec playwright test -c tests/e2e/playwright.config.ts --project=e2e
+//   bun run selftest:e2e                    build, then run the e2e project
+//   bun x playwright test -c tests/e2e/playwright.config.ts --project=e2e
 //
 // Projects: `e2e` (tests/e2e/*.spec.ts), `corpus` (tests/corpus/**/*.spec.ts,
-// run by `pnpm selftest --full`) and `firefox` (the e2e tests in Desktop Firefox).
+// run by `bun run selftest --full`) and `firefox` (the e2e tests in Desktop Firefox).
 //
 // A second server is the Drive simulator (libs/storage-gdrive/testing/server.mjs) on
 // port 5206 (DRIVE_SIM_PORT to move it), shared by every test: e2e 30 to 52 point the
@@ -49,7 +49,7 @@ export default defineConfig({
   projects: [
     { name: 'e2e', testDir: '.', testMatch: '**/*.spec.ts', use: { ...devices['Desktop Chrome'] } },
     { name: 'corpus', testDir: '../corpus', testMatch: '**/*.spec.ts', use: { ...devices['Desktop Chrome'] } },
-    // The e2e tests again in Firefox. Not part of `pnpm selftest`; run with --project=firefox.
+    // The e2e tests again in Firefox. Not part of `bun run selftest`; run with --project=firefox.
     { name: 'firefox', testDir: '.', testMatch: '**/*.spec.ts', use: { ...devices['Desktop Firefox'] } },
   ],
   webServer: [

@@ -40,13 +40,14 @@ Docs this relies on (read 2026-11-29):
 ## Run locally
 
 ```sh
-pnpm install                          # pnpm-workspace.yaml allows the workerd build
-pnpm --filter @app/relay test         # tests in the Workers runtime (Miniflare); no network
-pnpm --filter @app/relay typecheck
-pnpm --filter @app/relay dev          # wrangler dev on http://localhost:8787
+bun install                           # trustedDependencies in package.json allows the workerd build
+cd apps/relay
+bun run test                          # tests in the Workers runtime (Miniflare); no network
+bun run typecheck
+bun run dev                           # wrangler dev on http://localhost:8787
 ```
 
-`pnpm --filter @app/relay types` regenerates `src/worker-configuration.d.ts` after a change
+`bun run types` (in `apps/relay`) regenerates `src/worker-configuration.d.ts` after a change
 to `wrangler.jsonc`. Wrangler's usage data is off (`send_metrics: false` and
 `WRANGLER_SEND_METRICS=false` in every script).
 
@@ -56,9 +57,9 @@ None of these commands has been run from this repository. They need your Cloudfl
 
 ```sh
 cd apps/relay
-pnpm exec wrangler login
+bun x wrangler login
 # Set the deployed site's origin(s), comma-separated:
-pnpm exec wrangler deploy --var ALLOWED_ORIGINS:https://<your-site>
+bun x wrangler deploy --var ALLOWED_ORIGINS:https://<your-site>
 # Note the printed URL, for example https://openleaf-relay.<your-subdomain>.workers.dev.
 curl https://openleaf-relay.<your-subdomain>.workers.dev/health    # expect: ok
 ```
@@ -73,4 +74,4 @@ curl -s https://api.cloudflare.com/client/v4/graphql \
   -d '{"query":"{ viewer { accounts(filter:{accountTag:\"<ACCOUNT_ID>\"}) { durableObjectsInvocationsAdaptiveGroups(limit:100, filter:{date_geq:\"<YYYY-MM-DD>\"}) { sum { requests } dimensions { datetimeHour } } } } }"}'
 ```
 
-To remove it: `pnpm exec wrangler delete`.
+To remove it: `bun x wrangler delete`.

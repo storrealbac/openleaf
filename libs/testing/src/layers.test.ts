@@ -62,10 +62,41 @@ describe('what a layer may run at once', () => {
     expect(STORY_PROJECTS.slice(2)).toEqual(['en', 'es', 'de', 'fr'].flatMap((l) => [`feature-${l}-light`, `feature-${l}-dark`]));
   });
 
+  it('runs each story project with Vitest from the Storybook folder', () => {
+    const layer = LAYERS.find((l) => l.name === 'components');
+    for (const step of layer?.steps ?? []) {
+      expect(step.command).toBe('bun');
+      expect(step.args.slice(0, 3)).toEqual(['x', 'vitest', 'run']);
+      expect(step.cwd).toBe('apps/storybook');
+    }
+  });
+
   it('gives Turborepo a limit on every run', () => {
     expect(TURBO_CONCURRENCY).toMatch(/^[1-9]\d*$/);
     const turboSteps = LAYERS.flatMap((l) => l.steps).filter((s) => s.args.includes('turbo'));
     expect(turboSteps.length).toBeGreaterThan(0);
     for (const step of turboSteps) expect(step.args).toContain(`--concurrency=${TURBO_CONCURRENCY}`);
+  });
+});
+
+describe('how a step is launched', () => {
+  const steps = LAYERS.flatMap((l) => l.steps);
+
+  it('launches every command through Bun or Node, never pnpm', () => {
+    for (const step of steps) {
+      expect(step.command).not.toBe('pnpm');
+      expect(['bun', 'node']).toContain(step.command);
+    }
+  });
+
+  it('runs each step at the root or in a folder of the repository', () => {
+    for (const step of steps) if (step.cwd !== undefined) expect(step.cwd).toMatch(/^(apps|libs|packages|infra|tests)\/[\w.-]+$/);
+  });
+
+  it('builds the test app in apps/web with the test switches on and no local settings', () => {
+    const e2e = LAYERS.find((l) => l.name === 'e2e');
+    const build = e2e?.steps[0];
+    expect(build).toMatchObject({ command: 'bun', args: ['run', 'build'], cwd: 'apps/web' });
+    expect(build?.env).toEqual({ VITE_E2E_HOOKS: '1', VITE_GOOGLE_CLIENT_ID: '', VITE_GOOGLE_API_KEY: '', VITE_GOOGLE_APP_ID: '', VITE_RELAY_URLS: '' });
   });
 });

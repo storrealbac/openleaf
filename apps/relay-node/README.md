@@ -10,8 +10,8 @@ disk, and the only log lines are "relay listening on port N" and "relay stopped"
 ## Run
 
 ```sh
-pnpm --filter @app/relay-node start      # node src/main.ts, port 8788
-pnpm --filter @app/relay-node test
+cd apps/relay-node && bun run start      # node src/main.ts, port 8788
+cd apps/relay-node && bun run test
 ```
 
 | Variable | Default | Meaning |

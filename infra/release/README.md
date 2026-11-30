@@ -305,10 +305,10 @@ day). The Cloudflare zone can stay pending meanwhile; a Free zone is removed aft
 ## Part B. The publishing day
 
 Before starting: part A finished (the zone **Active**, mail checked for 72 hours); a computer with
-this repository at the commit to publish, `pnpm install` done, `rclone` installed, and
-`infra/texlive/vendor/site/` built (`pnpm --filter @infra/texlive prepare-assets`, about 3.4 GB;
+this repository at the commit to publish, `bun install` done, `rclone` installed, and
+`infra/texlive/vendor/site/` built (`cd infra/texlive && bun run prepare-assets`, about 3.4 GB;
 manifest version `tl2026.1.0-b63c4427d457` as of 2026-11-30). Wrangler is installed in
-`apps/relay`; every `wrangler` command runs through `pnpm --filter @app/relay exec`, so paths are
+`apps/relay`; every `wrangler` command runs as `(cd apps/relay && bun x wrangler …)`, so paths are
 relative to `apps/relay/`. `WRANGLER_SEND_METRICS=false` keeps Wrangler from sending usage data.
 
 ### 1. Turn on R2 (the owner)
@@ -321,21 +321,21 @@ Undo: delete the buckets; R2 itself can stay on.
 ### 2. Sign Wrangler in (the organizer, with the owner present)
 
 ```sh
-pnpm --filter @app/relay exec wrangler login
-pnpm --filter @app/relay exec wrangler whoami     # the owner checks the account name
+(cd apps/relay && bun x wrangler login)
+(cd apps/relay && bun x wrangler whoami)     # the owner checks the account name
 ```
 
 Creates: an OAuth token in Wrangler's configuration folder on this computer. Costs: nothing.
-Undo: `pnpm --filter @app/relay exec wrangler logout` (and remove the authorization in the profile).
+Undo: `(cd apps/relay && bun x wrangler logout)` (and remove the authorization in the profile).
 
 ### 3. The bucket (the organizer, with the owner present)
 
 ```sh
-pnpm --filter @app/relay exec wrangler r2 bucket create openleaf-texlive
+(cd apps/relay && bun x wrangler r2 bucket create openleaf-texlive)
 ```
 
 Creates: the empty, private bucket `openleaf-texlive` (no `r2.dev` address). Costs: nothing.
-Undo: `pnpm --filter @app/relay exec wrangler r2 bucket delete openleaf-texlive` (once empty:
+Undo: `(cd apps/relay && bun x wrangler r2 bucket delete openleaf-texlive)` (once empty:
 `rclone purge r2:openleaf-texlive`).
 
 ### 4. Upload the TeX files (the owner creates the token; the organizer runs the upload)
@@ -379,7 +379,7 @@ Undo: remove the custom domain (bucket Settings) and the cache rule.
 
 ```sh
 cp infra/release/proposed/relay.wrangler.jsonc apps/relay/wrangler.jsonc
-pnpm --filter @app/relay exec wrangler deploy
+(cd apps/relay && bun x wrangler deploy)
 git checkout apps/relay/wrangler.jsonc          # the tests' file back
 curl https://openleaf-relay.seba.zip/health      # expect: ok
 ```
@@ -388,7 +388,7 @@ Creates: the Worker `openleaf-relay`, its Durable Object class `Room` (SQLite-ba
 on the Free plan), the custom domain `openleaf-relay.seba.zip` with its DNS record and certificate.
 Costs: nothing within 100,000 Durable Object requests and 13,000 GB-s a day
 ([Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)).
-Undo: `pnpm --filter @app/relay exec wrangler delete` (removes the custom domain; its certificate is
+Undo: `(cd apps/relay && bun x wrangler delete)` (removes the custom domain; its certificate is
 "**not** automatically deleted": remove it in SSL/TLS, Edge Certificates, Workers Custom Domains).
 
 ### 7. Build the site with the production variables (the organizer)
@@ -399,7 +399,7 @@ Undo: `pnpm --filter @app/relay exec wrangler delete` (removes the custom domain
 
    ```sh
    node apps/web/scripts/notices.ts          # rewrites the notices data; commit it if it changed
-   pnpm --filter @app/web build              # apps/web/build/client
+   (cd apps/web && bun run build)            # apps/web/build/client
    node --env-file=apps/web/.env.production.local infra/release/make-headers.mjs --report-only > apps/web/build/client/_headers
    node --env-file=apps/web/.env.production.local infra/release/checks.mjs
    ```
@@ -438,12 +438,12 @@ Creates: settings only. Undo: remove the origin, the website and the scopes; bac
 ### 9. The site (the organizer, with the owner present)
 
 ```sh
-pnpm --filter @app/relay exec wrangler deploy --config ../../infra/release/proposed/web.wrangler.jsonc
+(cd apps/relay && bun x wrangler deploy --config ../../infra/release/proposed/web.wrangler.jsonc)
 ```
 
 Creates: the Worker `openleaf-web` (assets only) and the custom domain `openleaf.seba.zip` with its
 DNS record and certificate; the site is live with the report-only policy. Costs: nothing. Undo:
-`pnpm --filter @app/relay exec wrangler delete --config ../../infra/release/proposed/web.wrangler.jsonc`
+`(cd apps/relay && bun x wrangler delete --config ../../infra/release/proposed/web.wrangler.jsonc)`
 (then the certificate, as in step 6).
 
 ### 10. Enforce the policy (the organizer)
@@ -453,7 +453,7 @@ After step 11's checks show no violation in the console:
 ```sh
 node --env-file=apps/web/.env.production.local infra/release/make-headers.mjs > apps/web/build/client/_headers
 node --env-file=apps/web/.env.production.local infra/release/checks.mjs      # no failure at all now
-pnpm --filter @app/relay exec wrangler deploy --config ../../infra/release/proposed/web.wrangler.jsonc
+(cd apps/relay && bun x wrangler deploy --config ../../infra/release/proposed/web.wrangler.jsonc)
 ```
 
 ### 11. First checks on the live site (the organizer, with the owner present)

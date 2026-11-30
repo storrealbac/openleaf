@@ -1,7 +1,7 @@
 // Captures real SyncTeX data through this adapter into the domain's SyncTeX
 // fixtures (packages/domain/src/synctex.real.test-data.ts), so the parser is
 // tested against what the three engines write, not against hand-written data.
-//   pnpm --filter @lib/compiler-busytex exec vitest run --config scripts/gen.config.ts capture-synctex
+//   cd libs/compiler-busytex && bun x vitest run --config scripts/gen.config.ts capture-synctex
 // (with TEX_ASSETS_DIR pointing at a built asset site). One engine pass per
 // engine from a clean state. The PDFs go to build/synctex-capture/ (not
 // tracked): the expected answers of the domain's tests come from their text

@@ -1,0 +1,6 @@
+telemetry = false
+env = false
+
+[install]
+linker = "isolated"
+exact = true

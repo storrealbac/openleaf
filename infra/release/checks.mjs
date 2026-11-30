@@ -95,8 +95,8 @@ if (!existsSync(dataPath)) {
   check('the notices data exists', 'apps/web/app/features/spelling/third-party.generated.json is missing: run node apps/web/scripts/notices.ts');
 } else {
   const data = JSON.parse(readFileSync(dataPath, 'utf8'));
-  const lockHash = createHash('sha256').update(readFileSync(join(ROOT, 'pnpm-lock.yaml'))).digest('hex');
-  check('the notices data was made from the current pnpm-lock.yaml', data.lockfileSha256 === lockHash ? null : 'pnpm-lock.yaml changed since: run node apps/web/scripts/notices.ts');
+  const lockHash = createHash('sha256').update(readFileSync(join(ROOT, 'bun.lock'))).digest('hex');
+  check('the notices data was made from the current bun.lock', data.lockfileSha256 === lockHash ? null : 'bun.lock changed since: run node apps/web/scripts/notices.ts');
   check(
     'every licence file the notices data names is there (node_modules, or infra/release/licenses for a downloaded one)',
     data.packages.flatMap((p) => p.files.filter((f) => !existsSync(join(ROOT, f.path))).map((f) => `${p.name}@${p.version}: ${f.path}`)),
@@ -132,7 +132,7 @@ try {
 if (process.argv.includes('--no-build')) {
   // Asked for the repository checks only.
 } else if (!existsSync(CLIENT)) {
-  check('a build exists in apps/web/build/client', 'no build: run pnpm --filter @app/web build with the production variables');
+  check('a build exists in apps/web/build/client', 'no build: run `cd apps/web && bun run build` with the production variables');
 } else {
   const files = filesUnder(CLIENT);
   const rel = (f) => relative(CLIENT, f);

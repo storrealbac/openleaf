@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 describe('default prefetch', () => {
-  it('was generated from the asset build under test (rerun `pnpm --filter @lib/compiler-busytex default-prefetch` if not)', async () => {
+  it('was generated from the asset build under test (rerun `bun run default-prefetch` in libs/compiler-busytex if not)', async () => {
     const manifest = (await (await fetch(`${ASSETS}manifest.json`)).json()) as TexAssetManifest;
     expect(DEFAULT_PREFETCH.version).toBe(manifest.version);
     for (const engine of ['pdflatex', 'xelatex', 'lualatex'] as const) {

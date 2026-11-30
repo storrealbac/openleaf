@@ -1,7 +1,10 @@
-// The self-test layers, in the order `pnpm selftest` runs them. Each layer is a
-// list of commands run from the repository root; a layer passes when every
-// command exits 0. Plain data plus one pure function, so it is unit-tested and
-// also loaded directly by bin/selftest.mjs (Node strips the types).
+// The self-test layers, in the order `bun run selftest` runs them. Each layer is a
+// list of commands, run from the repository root unless a step names its own folder;
+// a layer passes when every command exits 0. Every command goes through Bun (`bun x`
+// or `bun run`), and the tools themselves still run on Node: Bun honours their
+// `#!/usr/bin/env node` line when Node is on PATH. Plain data plus one pure
+// function, so it is unit-tested and also loaded directly by bin/selftest.mjs
+// (Node strips the types).
 
 export type LayerName = 'static' | 'core' | 'adapters' | 'components' | 'e2e' | 'corpus';
 
@@ -12,6 +15,8 @@ export interface Step {
   args: readonly string[];
   /** Extra environment for this command only. */
   env?: Readonly<Record<string, string>>;
+  /** The folder the command runs in, relative to the repository root (the root when absent). */
+  cwd?: string;
 }
 
 /**
@@ -23,8 +28,9 @@ export interface Step {
  */
 const TEST_BUILD: Step = {
   label: 'build web (test build)',
-  command: 'pnpm',
-  args: ['--filter', '@app/web', 'build'],
+  command: 'bun',
+  args: ['run', 'build'],
+  cwd: 'apps/web',
   env: { VITE_E2E_HOOKS: '1', VITE_GOOGLE_CLIENT_ID: '', VITE_GOOGLE_API_KEY: '', VITE_GOOGLE_APP_ID: '', VITE_RELAY_URLS: '' },
 };
 
@@ -45,8 +51,8 @@ export const TURBO_CONCURRENCY: string = /^[1-9]\d*$/.test(process.env['SELFTEST
 
 const turbo = (task: string, filters: readonly string[]): Step => ({
   label: `turbo run ${task} ${filters.join(' ')}`,
-  command: 'pnpm',
-  args: ['exec', 'turbo', 'run', task, ...filters.map((f) => `--filter=${f}`), `--concurrency=${TURBO_CONCURRENCY}`, '--output-logs=errors-only'],
+  command: 'bun',
+  args: ['x', 'turbo', 'run', task, ...filters.map((f) => `--filter=${f}`), `--concurrency=${TURBO_CONCURRENCY}`, '--output-logs=errors-only'],
 });
 
 /**
@@ -63,8 +69,9 @@ export const STORY_PROJECTS: readonly string[] = [
 
 const stories = (project: string): Step => ({
   label: `stories: ${project}`,
-  command: 'pnpm',
-  args: ['--filter', '@app/storybook', 'exec', 'vitest', 'run', '--project', project, '--maxWorkers=2'],
+  command: 'bun',
+  args: ['x', 'vitest', 'run', '--project', project, '--maxWorkers=2'],
+  cwd: 'apps/storybook',
 });
 
 export const LAYERS: readonly Layer[] = [
@@ -73,9 +80,9 @@ export const LAYERS: readonly Layer[] = [
     what: 'types, import rules, untranslated strings, missing translations, bundle size',
     steps: [
       turbo('typecheck', []),
-      { label: 'tsc tests/', command: 'pnpm', args: ['exec', 'tsc', '-p', 'tests/tsconfig.json'] },
-      { label: 'eslint', command: 'pnpm', args: ['exec', 'eslint', '--max-warnings', '0', '.'] },
-      { label: 'i18n check', command: 'pnpm', args: ['--filter', '@lib/i18n', 'check'] },
+      { label: 'tsc tests/', command: 'bun', args: ['x', 'tsc', '-p', 'tests/tsconfig.json'] },
+      { label: 'eslint', command: 'bun', args: ['x', 'eslint', '--max-warnings', '0', '.'] },
+      { label: 'i18n check', command: 'bun', args: ['run', 'check'], cwd: 'libs/i18n' },
       // The last build of apps/web, if there is one (the e2e layer makes it): what each page loads, against bundle-budgets.json.
       { label: 'bundle size', command: 'node', args: ['libs/testing/bin/bundle-size.mjs'] },
     ],
@@ -102,8 +109,8 @@ export const LAYERS: readonly Layer[] = [
       TEST_BUILD,
       {
         label: 'playwright e2e',
-        command: 'pnpm',
-        args: ['exec', 'playwright', 'test', '-c', 'tests/e2e/playwright.config.ts', '--project=e2e'],
+        command: 'bun',
+        args: ['x', 'playwright', 'test', '-c', 'tests/e2e/playwright.config.ts', '--project=e2e'],
       },
     ],
   },
@@ -115,8 +122,8 @@ export const LAYERS: readonly Layer[] = [
       TEST_BUILD,
       {
         label: 'playwright corpus',
-        command: 'pnpm',
-        args: ['exec', 'playwright', 'test', '-c', 'tests/e2e/playwright.config.ts', '--project=corpus'],
+        command: 'bun',
+        args: ['x', 'playwright', 'test', '-c', 'tests/e2e/playwright.config.ts', '--project=corpus'],
       },
     ],
   },

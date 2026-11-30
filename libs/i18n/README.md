@@ -41,7 +41,7 @@ it mount first); otherwise the key itself is shown. `test/use-t.test.tsx`
 checks both forms, and that a wrong key in either form fails `tsc`.
 
 - `loadI18n` fetches the active language's catalogs only, one chunk per
-  namespace. It loads no English fallback: `pnpm i18n:check` guarantees every
+  namespace. It loads no English fallback: `bun run i18n:check` guarantees every
   language has every key. `loadI18n({ language: 'es' })` forces a language.
 - `createI18n(language, { [language]: catalogs })` returns an instance from
   catalogs already in hand, ready synchronously. The app's prerendered public
@@ -131,7 +131,7 @@ How `CompileState` maps to keys:
 | `done`, `no-main-file` | `compile:status.noMainFile` |
 | `done`, `network-error` | `compile:status.networkError` and the button `compile:status.retry` |
 
-### Rules (enforced by `pnpm i18n:check`)
+### Rules (enforced by `bun run i18n:check`)
 
 - Every language has exactly the keys `en` has.
 - Plurals use i18next's suffixes, and each language has exactly the forms
@@ -152,7 +152,7 @@ How `CompileState` maps to keys:
 - No empty values, only strings.
 
 Adding a key: add it to the English file, then to `es`, `de` and `fr` in the
-same commit, and run `pnpm i18n:check`. Adding a namespace: add the JSON file
+same commit, and run `bun run i18n:check`. Adding a namespace: add the JSON file
 in every language, list it in `src/resources.ts` (`namespaces` and
 `Resources`) and import it in `src/bundled.ts`.
 
@@ -220,7 +220,7 @@ Spanish (reviewed by me, but worth a second look): **registro** for the log,
 
 ## Tests
 
-`pnpm --filter @lib/i18n test` (Node): the checker on generated fixtures,
+`cd libs/i18n && bun run test` (Node): the checker on generated fixtures,
 language detection, the setup (bundled and lazy), plural forms, formatters,
 CodeMirror phrase coverage, PDF labels, and a server render of the switcher.
 The switcher's story (`src/LanguageSwitcher.stories.tsx`) picks a language

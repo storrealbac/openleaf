@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
-  "//": "Workers runtime types come from src/worker-configuration.d.ts (`pnpm --filter @app/relay types`); the test helpers' from the Vitest integration.",
+  "//": "Workers runtime types come from src/worker-configuration.d.ts (`bun run types` in apps/relay); the test helpers' from the Vitest integration.",
   "compilerOptions": {
     "types": ["@cloudflare/vitest-plugin/types"]
   },

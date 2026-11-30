@@ -8,8 +8,8 @@
 //
 // The `dictionary-*` packages export only their `index.js`, which reads the files with Node's `fs`;
 // their `exports` map hides `index.aff` and `index.dic` from a bare specifier. So the files are
-// imported by a path relative to this file through this package's own `node_modules` (where pnpm
-// links every dependency), which Vite resolves on the file system without the `exports` check. The
+// imported by a path relative to this file through this package's own `node_modules` (where Bun's
+// isolated install links every dependency), which Vite resolves on the file system without the `exports` check. The
 // same files are what the npm package ships, pinned in package.json and the lockfile; no copy is
 // committed to git.
 import wasm from 'hunspell-wasm/wasm/hunspell.wasm?url&no-inline';

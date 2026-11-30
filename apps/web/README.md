@@ -1,7 +1,7 @@
 # @app/web
 
-The editor: a React Router app built to static files (`pnpm --filter @app/web build`), with the public
-pages prerendered in every language. `pnpm dev` from the repository root serves it on port 5200.
+The editor: a React Router app built to static files (`cd apps/web && bun run build`), with the public
+pages prerendered in every language. `bun run dev` from the repository root serves it on port 5200.
 
 ## Settings
 

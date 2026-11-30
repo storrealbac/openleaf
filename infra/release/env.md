@@ -20,7 +20,7 @@ that has a default in the code is the source link (below), so no new file was ad
 | `VITE_GOOGLE_API_KEY` | The browser API key, used only by Google Picker (`composition/collab.ts`) | Google Cloud console, Credentials | No: a browser key is public by design and is protected by its restrictions: websites `https://openleaf.seba.zip/*` and `https://docs.google.com/*`, API: Google Picker API only | the restricted key (the owner has it) |
 | `VITE_GOOGLE_APP_ID` | The Google Cloud project number, for the Picker's `setAppId` | Google Cloud console, project settings | No | the project number (the owner has it) |
 | `VITE_RELAY_URLS` | The relays, `wss://` base URLs, comma-separated (`composition/collab.ts`). The home server relay can be added later as a second entry | README part B, step 6: the relay's custom domain | No | `wss://openleaf-relay.seba.zip` |
-| `VITE_E2E_HOOKS` | Test hooks for the end-to-end runs | `pnpm selftest` sets it | No | **must be unset**; `checks.mjs` refuses a build with it |
+| `VITE_E2E_HOOKS` | Test hooks for the end-to-end runs | `bun run selftest` sets it | No | **must be unset**; `checks.mjs` refuses a build with it |
 
 The manifest version `tl2026.1.0-b63c4427d457` is `infra/texlive/vendor/site/manifest.json`'s
 `version` as built on 2026-11-29; it changes whenever any TeX asset changes, and the upload goes

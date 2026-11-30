@@ -4,7 +4,7 @@
  *
  * - The app itself (AGPL-3.0, the repository's LICENSE) with the offer of its source.
  * - Every npm package that ends up in the build: third-party.generated.json, written by hand with
- *   `node apps/web/scripts/notices.ts` from pnpm-lock.yaml and node_modules. Their licence files
+ *   `node apps/web/scripts/notices.ts` from bun.lock and node_modules. Their licence files
  *   are read from node_modules at build time through third-party-texts.generated.ts (`?raw`), so
  *   no copy is committed; a package that ships none gets the text the script lists as downloaded
  *   (infra/release/licenses/, with its URL and SHA-256 in the entry's note).
@@ -56,7 +56,7 @@ export const LICENSE_GROUPS = ['app', 'editor', 'pdf', 'tex', 'spelling', 'built
 export type LicenseGroup = (typeof LICENSE_GROUPS)[number];
 
 export interface LicenseNotice {
-  /** Where the text is, as the entry names it (`licenses/dictionary-de/license`, `node_modules/.pnpm/...`). */
+  /** Where the text is, as the entry names it (`licenses/dictionary-de/license`, `node_modules/.bun/...`). */
   file: string;
   /** The text as written, shown as plain text; null when the page shows it once among the shared texts. */
   text: string | null;
@@ -207,7 +207,7 @@ function npmEntries(packages: readonly ThirdPartyPackage[], texts: Readonly<Reco
       const notices = p.files.map((f): LicenseNotice => {
         const text = texts[f.path];
         if (text === undefined) throw new Error(`the licence file ${f.path} of ${p.name} is not in third-party-texts.generated.ts: run node apps/web/scripts/notices.ts`);
-        return { file: f.path.replace(/^node_modules\/\.pnpm\/[^/]+\/node_modules\//, ''), text, textId: null };
+        return { file: f.path.replace(/^node_modules\/\.bun\/[^/]+\/node_modules\//, ''), text, textId: null };
       });
       const note = [NPM_NOTES[p.name], p.cssOnly ? `Shipped as CSS: ${p.cssOnly}.` : null, p.downloaded ?? null].filter(Boolean).join(' ');
       return {

@@ -9,7 +9,7 @@
 # Needs: rclone with a remote "r2" (provider Cloudflare, endpoint
 # https://<account-id>.r2.cloudflarestorage.com, the R2 token's key id and secret, typed in by the
 # owner), and infra/texlive/vendor/site/ built, with its Brotli copies in vendor/.br-cache/
-# (written by `pnpm --filter @infra/texlive check` or `serve`; the script stops if one is missing).
+# (written by `bun run check` or `bun run serve` in infra/texlive; the script stops if one is missing).
 # The CORS step runs Wrangler from apps/relay, signed in as in README part B, step 2.
 set -euo pipefail
 
@@ -32,7 +32,7 @@ cat > "$cors" <<JSON
 { "rules": [ { "allowed": { "origins": ["$APP_ORIGIN"], "methods": ["GET", "HEAD"] },
                "exposeHeaders": ["Content-Length", "Content-Encoding"], "maxAgeSeconds": 86400 } ] }
 JSON
-(cd "$ROOT" && pnpm --filter @app/relay exec wrangler r2 bucket cors set "$BUCKET" --file "$cors")
+(cd "$ROOT/apps/relay" && bun x wrangler r2 bucket cors set "$BUCKET" --file "$cors")
 rm -f "$cors"
 
 echo "uploading $SITE to $DEST"
@@ -51,7 +51,7 @@ rclone copyto "$SITE/core/core.js" "$DEST/core/core.js" --copy-links --s3-no-che
 #    16.4 MB Brotli (infra/texlive/SIZES.md), and Cloudflare does not compress
 #    application/octet-stream. R2 sends the stored Content-Encoding back; the first checks look at it.
 for f in core/core.data biber/biber.data; do
-  test -f "$BR/$f.br" || { echo "missing $BR/$f.br: run pnpm --filter @infra/texlive check first" >&2; exit 1; }
+  test -f "$BR/$f.br" || { echo "missing $BR/$f.br: run bun run check in infra/texlive first" >&2; exit 1; }
   rclone copyto "$BR/$f.br" "$DEST/$f" --s3-no-check-bucket \
     --header-upload "$IMMUTABLE" --header-upload "Content-Type: application/octet-stream" --header-upload "Content-Encoding: br"
 done

@@ -1,6 +1,6 @@
 # Runs the self-test layers that need no TeX engine assets: static, core and
 # components. The adapters, e2e and corpus layers need the large engine and
-# TeX Live assets (infra/texlive) and run locally: `pnpm selftest`.
+# TeX Live assets (infra/texlive) and run locally: `bun run selftest`.
 name: selftest
 
 on:
@@ -22,15 +22,16 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      # Bun installs the packages and launches the scripts (its version from "packageManager");
+      # Node runs every tool (Vitest, Playwright, tsc, ESLint, turbo), as on a developer machine.
+      - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v4
         with:
           node-version: 24.14.1
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: bun install --frozen-lockfile
       - name: Install Chromium for Vitest browser mode
-        run: pnpm exec playwright install --with-deps chromium
+        run: bun x playwright install --with-deps chromium
       # CI=true: stories render and pass accessibility checks in light and dark,
       # but pixels are not compared, because the reference screenshots are
       # recorded on developer machines with different fonts.
-      - run: pnpm selftest static core components
+      - run: bun run selftest static core components

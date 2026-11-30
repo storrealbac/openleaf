@@ -7,8 +7,8 @@
 // so two contexts are two devices of one user. The app's test hooks are on
 // `window.__driveTest` (apps/web/app/composition/drive.ts).
 //
-// The switch exists only in a build made with VITE_E2E_HOOKS=1. `pnpm selftest e2e`
-// builds that way; a plain `pnpm --filter @app/web build` does not, and these specs
+// The switch exists only in a build made with VITE_E2E_HOOKS=1. `bun run selftest e2e`
+// builds that way; a plain `cd apps/web && bun run build` does not, and these specs
 // then fail at the first Drive control.
 import { expect, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { createProject, expectOutcome, replaceText } from './helpers';

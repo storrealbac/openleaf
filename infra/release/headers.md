@@ -14,7 +14,7 @@ header rules", "Each line ... has a 2,000 character limit"). The TeX files are a
 **What `apps/web/scripts/serve-build.mjs` sets today**, the local stand-in for the host: only
 `Content-Type`. No policy, no COOP, no caching header. It now also applies `build/client/_headers`
 when one exists (added with this draft; the normal and test builds have none, so their behaviour is
-unchanged), so the policy can be tried locally with `pnpm --filter @app/web preview` after step 7.
+unchanged), so the policy can be tried locally with `cd apps/web && bun run preview` after step 7.
 
 Marks used below: **[code]** found in this repository (file cited); **[doc]** read in a document
 (cited); **[unconfirmed]** neither: to be checked in the browser on the first day.

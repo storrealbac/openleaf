@@ -2,7 +2,7 @@
 // were measured with this file (hunspell-asm 4.0.2 through a worker like wasm.worker.ts calling its
 // loadModule); the figures of both are at the top of src/index.ts. Only the one chosen is kept.
 // Not part of `vitest run`; run alone with
-//   pnpm --filter @lib/spell-hunspell exec vitest run --config vitest.measure.config.ts
+//   cd libs/spell-hunspell && bun x vitest run --config vitest.measure.config.ts
 import { describe, expect, it } from 'vitest';
 import { SPELL_LANGUAGES, type SpellLanguage } from '@core/application';
 import { SPELL_SAMPLES } from '@core/application/testing';

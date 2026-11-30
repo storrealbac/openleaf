@@ -16,7 +16,7 @@ const flag = process.argv.indexOf('--build');
 const buildDir = flag >= 0 ? resolve(process.argv[flag + 1] ?? '') : join(root, 'apps', 'web', 'build', 'client');
 
 if (!existsSync(join(buildDir, 'index.html'))) {
-  console.log(`bundle size: no build in ${buildDir}, nothing to measure (pnpm --filter @app/web build makes one).`);
+  console.log(`bundle size: no build in ${buildDir}, nothing to measure (cd apps/web && bun run build makes one).`);
   process.exit(0);
 }
 

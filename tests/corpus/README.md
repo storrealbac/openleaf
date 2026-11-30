@@ -14,7 +14,7 @@ reports it the day it passes, so the reason can be removed. A folder with
 `intermittentFailure` (a reason and regular expressions for the logs of the
 known failure) passes when it compiles and is an expected failure when it
 fails that known way; any other failure fails. Run with
-`pnpm selftest --full` (Playwright project `corpus`).
+`bun run selftest --full` (Playwright project `corpus`).
 
 ## Gallery templates (`template-<id>`)
 

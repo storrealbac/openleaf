@@ -11,7 +11,7 @@
 //   simulator (libs/refs-zotero/testing/server.mjs) instead.
 //
 // Like the Drive simulator switch (drive.ts), the switch exists only in a build
-// made with VITE_E2E_HOOKS=1, which is how `pnpm selftest` builds the app for its
+// made with VITE_E2E_HOOKS=1, which is how `bun run selftest` builds the app for its
 // end-to-end layers. A deployed build does not have it, so no page script can
 // send a Zotero key anywhere but api.zotero.org.
 import type { ReferenceSourcePort } from '@core/application';

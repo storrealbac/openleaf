@@ -17,7 +17,7 @@
 // - Neither: inert stand-ins, and `drive: null` hides every Drive control.
 //
 // The simulator switch works only in a build made with VITE_E2E_HOOKS=1, which is
-// how `pnpm selftest` builds the app for its end-to-end layers. A deployed build
+// how `bun run selftest` builds the app for its end-to-end layers. A deployed build
 // does not have it, so no page script can swap the account or the Drive address
 // there. Within a test build it is read from a global and accepts only a loopback
 // origin.

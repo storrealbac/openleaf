@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
-  "packageManager": "pnpm@11.0.9",
+  "packageManager": "bun@1.4.5",
   "engines": {
     "node": ">=24.14.1"
   },
@@ -15,9 +15,9 @@
     "selftest:components": "node libs/testing/bin/selftest.mjs components",
     "selftest:e2e": "node libs/testing/bin/selftest.mjs e2e",
     "selftest:corpus": "node libs/testing/bin/selftest.mjs corpus",
-    "dev": "pnpm --filter @app/web dev",
-    "storybook": "pnpm --filter @app/storybook storybook",
-    "i18n:check": "pnpm --filter @lib/i18n check",
+    "dev": "cd apps/web && bun run dev",
+    "storybook": "cd apps/storybook && bun run storybook",
+    "i18n:check": "cd libs/i18n && bun run check",
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "TURBO_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 turbo run typecheck",
     "test": "TURBO_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 turbo run test"
@@ -30,5 +30,15 @@
     "playwright": "1.65.1",
     "turbo": "2.11.13",
     "typescript": "6.0.3"
-  }
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "libs/*",
+    "infra/*"
+  ],
+  "trustedDependencies": [
+    "esbuild",
+    "workerd"
+  ]
 }

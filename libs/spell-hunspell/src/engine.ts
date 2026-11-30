@@ -35,6 +35,9 @@ const UNFIT = /[\s\p{Cc}\p{Cf}\p{Cs}]/u;
 /** Whether a word is given to the engine at all. */
 export const fitForEngine = (word: string): boolean => word.length > 0 && word.length <= MAX_WORD_LENGTH && !UNFIT.test(word);
 
+/** U+2019 (right single quotation mark) and U+02BC (modifier letter apostrophe) made a plain apostrophe. */
+export const plainApostrophes = (s: string): string => s.replace(/[\u2019\u02bc]/g, "'");
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8');
 
@@ -82,7 +85,9 @@ export class HunspellEngine {
       if (count <= 0 || list === 0) return [];
       const out: string[] = [];
       for (let k = 0; k < count; k++) {
-        const s = this.readCString(m.HEAPU32[(list >>> 2) + k] ?? 0);
+        // The French .aff turns ' into ’ in what it suggests (OCONV); the caller writes LaTeX source
+        // with a plain apostrophe, so ’ and ʼ come back as '. A duplicate this makes is dropped.
+        const s = plainApostrophes(this.readCString(m.HEAPU32[(list >>> 2) + k] ?? 0));
         if (s !== '' && !out.includes(s)) out.push(s);
       }
       m._Hunspell_free_list(this.handle, cell, count);

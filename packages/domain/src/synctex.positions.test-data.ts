@@ -30,7 +30,6 @@ export interface WordPlace {
 export const PAGE_HEIGHTS: Readonly<Record<string, readonly number[]>> = {
   pdflatex: [283.465, 283.465, 283.465, 283.465],
   xelatex: [283.46, 283.46, 283.46, 283.46],
-  lualatex: [283.465, 283.465, 283.465, 283.465],
 };
 
 const MAIN = 'main.tex';
@@ -38,7 +37,7 @@ const ONE = 'chapters/one.tex';
 const TWO = 'chapters/two.tex';
 const THREE = 'chapters/deep/three.tex';
 
-/** The words, with what all three engines agree on; the per-engine positions follow. */
+/** The words, with what both engines agree on; the per-engine positions follow. */
 const WORDS: readonly Omit<WordPlace, 'page' | 'x' | 'y'>[] = [
   { word: 'Alphastart', file: MAIN, line: 5 }, // top of page 1
   { word: 'Methods', file: MAIN, line: 9 }, // \section on line 8, its argument on line 9
@@ -63,10 +62,6 @@ const POSITIONS: Readonly<Record<string, readonly (readonly [number, number, num
   ],
   xelatex: [
     [1, 57.46, 230.98], [1, 64.93, 198.02], [1, 42.52, 176.19], [1, 178.47, 176.19], [1, 42.52, 164.24], [1, 150.71, 140.32],
-    [2, 124.93, 232.58], [2, 107.35, 134.45], [2, 57.46, 42.52], [3, 57.46, 230.98], [3, 120.44, 51.66], [4, 42.52, 230.98], [4, 57.46, 135.34],
-  ],
-  lualatex: [
-    [1, 57.46, 230.98], [1, 64.94, 198.02], [1, 42.52, 176.19], [1, 178.47, 176.19], [1, 42.52, 164.24], [1, 150.71, 140.32],
     [2, 124.93, 232.58], [2, 107.35, 134.45], [2, 57.46, 42.52], [3, 57.46, 230.98], [3, 120.44, 51.66], [4, 42.52, 230.98], [4, 57.46, 135.34],
   ],
 };

@@ -17,19 +17,18 @@ const KPSE_EXTENSIONS: Readonly<Record<number, readonly string[]>> = {
   54: ['.mlbib', '.bib'], 55: ['.mlbst', '.bst'], 57: ['.ris'], 58: ['.bltxml'],
 };
 
-export type TexEngine = 'pdflatex' | 'xelatex' | 'lualatex';
+export type TexEngine = 'pdflatex' | 'xelatex';
 
 /** Folder preference when one basename exists in several places: kpathsea's search order, simplified. */
 const TEX_PREF: Readonly<Record<TexEngine, readonly string[]>> = {
   pdflatex: ['tex/latex/', 'tex/generic/', 'tex/'],
   xelatex: ['tex/xelatex/', 'tex/xetex/', 'tex/latex/', 'tex/generic/', 'tex/'],
-  lualatex: ['tex/lualatex/', 'tex/luatex/', 'tex/latex/', 'tex/generic/', 'tex/'],
 };
 const FORMAT_PREF: Readonly<Record<number, readonly string[]>> = {
   3: ['fonts/tfm/'], 4: ['fonts/afm/'], 6: ['bibtex/bib/'], 7: ['bibtex/bst/'], 11: ['fonts/map/'],
   20: ['fonts/ofm/', 'fonts/tfm/'], 23: ['fonts/ovf/', 'fonts/vf/'], 32: ['fonts/type1/'], 33: ['fonts/vf/'],
   35: ['makeindex/'], 36: ['fonts/truetype/', 'fonts/opentype/'], 44: ['fonts/enc/'], 46: ['fonts/sfd/'],
-  47: ['fonts/opentype/', 'fonts/truetype/'], 51: ['tex/luatex/', 'tex/lualatex/', 'tex/generic/', 'scripts/', 'tex/'],
+  47: ['fonts/opentype/', 'fonts/truetype/'],
   53: ['fonts/cid/', 'fonts/cmap/'],
 };
 

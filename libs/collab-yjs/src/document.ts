@@ -14,7 +14,7 @@ import {
   type VersionFile,
   type VersionInfo,
 } from '@core/application';
-import type { EngineKind, TextEncoding } from '@core/domain';
+import { readEngine, type TextEncoding } from '@core/domain';
 import { YjsPresence } from './presence';
 import { YjsReview } from './review/review';
 
@@ -127,8 +127,6 @@ interface StoredVersion {
   settings: ProjectSettings;
   files: VersionEntry[];
 }
-
-const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
 
 function newId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(12));
@@ -852,15 +850,17 @@ function parseVersion(id: string, value: unknown): StoredVersion | null {
   const files: unknown = value.get('files');
   if (typeof at !== 'number' || (label !== null && typeof label !== 'string') || !(snapshot instanceof Uint8Array)) return null;
   if (!isObject(settings) || !Array.isArray(files)) return null;
-  const { name, mainFile, engine } = settings;
-  if (typeof name !== 'string' || typeof mainFile !== 'string' || !ENGINES.includes(engine as EngineKind)) return null;
+  const { name, mainFile } = settings;
+  // Total over every engine name an earlier version wrote ('lualatex' is kept as the request it is); any other value skips the version, as before.
+  const engine = readEngine(settings.engine)?.setting;
+  if (typeof name !== 'string' || typeof mainFile !== 'string' || engine === undefined) return null;
   const entries: VersionEntry[] = [];
   for (const f of files as unknown[]) {
     const e = parseEntry(f);
     if (!e) return null;
     entries.push(e);
   }
-  return { id, at, label, author: cutAuthor(value.get('author')), snapshot, settings: { name, mainFile, engine: engine as EngineKind }, files: entries };
+  return { id, at, label, author: cutAuthor(value.get('author')), snapshot, settings: { name, mainFile, engine }, files: entries };
 }
 
 /** The string content of `ytext` as it was at `snapshot` (Y.Text#toDelta with a snapshot; needs `gc: false`). */
@@ -937,13 +937,15 @@ function setEncoding(record: Y.Map<unknown> | undefined, encoding: TextEncoding)
 function readSettings(map: Y.Map<unknown>): ProjectSettings {
   const name: unknown = map.get('name');
   const mainFile: unknown = map.get('mainFile');
-  const engine: unknown = map.get('engine');
-  if (typeof name !== 'string' || typeof mainFile !== 'string' || !ENGINES.includes(engine as EngineKind)) {
+  // Only read, never rewritten: a project saved with 'lualatex' keeps it (readEngine compiles it with XeLaTeX).
+  // A value readEngine does not know makes the settings invalid, as before LuaLaTeX was removed.
+  const engine = readEngine(map.get('engine'))?.setting;
+  if (typeof name !== 'string' || typeof mainFile !== 'string' || engine === undefined) {
     throw new Error('project document has no valid settings');
   }
-  if (!map.has('spellLanguage')) return { name, mainFile, engine: engine as EngineKind };
+  if (!map.has('spellLanguage')) return { name, mainFile, engine };
   const spellLanguage: unknown = map.get('spellLanguage');
-  return { name, mainFile, engine: engine as EngineKind, spellLanguage: isSpellLanguage(spellLanguage) ? spellLanguage : null };
+  return { name, mainFile, engine, spellLanguage: isSpellLanguage(spellLanguage) ? spellLanguage : null };
 }
 
 /** ProjectDocumentPort on one Y.Doc per project. */

@@ -14,7 +14,8 @@
 // hbox that holds the point) and synctex_iterator_new_display (records with
 // the line, not boxes, first; the line's boxes page by page).
 //
-// What the engines of this project write (from real data: synctex.real.test-data.ts):
+// What the engines write (from real data: synctex.real.test-data.ts; the LuaTeX notes date from when
+// Openleaf offered LuaLaTeX and are kept because the rules they explain hold for any engine):
 // - Coordinates are measured from the top left of the page; the page height is
 //   not in the data, so the caller passes the PDF's page heights.
 // - A paragraph's line boxes are tagged with the line where the paragraph ended
@@ -584,7 +585,7 @@ function asIndex(index: SynctexIndex): Index {
  * ones on a page joined into one box; in page order. A line that set nothing answers
  * with the nearest following line that did, up to SYNCTEX_LOOKAHEAD lines on;
  * else none. `file` as the engine wrote it. `column` (0-based) only orders the
- * boxes when the data has columns, which none of the three engines writes.
+ * boxes when the data has columns, which neither engine writes.
  */
 export function sourceToPdf(index: SynctexIndex, file: string, line: number, column?: number): PdfBox[] {
   const ix = asIndex(index);

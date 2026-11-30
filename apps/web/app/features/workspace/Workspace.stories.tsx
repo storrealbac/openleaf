@@ -191,6 +191,29 @@ export const LatexErrorStalePdf: Story = {
   },
 };
 
+/**
+ * A project saved when Openleaf offered LuaLaTeX: it compiles with XeLaTeX, the engine select shows XeLaTeX, and the log
+ * (opened here) says once, as a warning, why.
+ */
+export const AsksForLuaLatex: Story = {
+  loaders: [
+    () =>
+      openWith(
+        (pdf) => ({ runs: [ok(pdf), ok(pdf)] }),
+        done('ok'),
+        (session) => session.document.setSettings({ engine: 'lualatex' }),
+      ),
+  ],
+  play: async ({ canvasElement }) => {
+    const doc = canvasElement.ownerDocument;
+    // Engine names are the same in every language; the note is translated, so it is found by its place.
+    await waitFor(() => expect(within(canvasElement).getAllByRole('combobox').some((c) => c.textContent?.trim() === 'XeLaTeX')).toBe(true));
+    await userEvent.click(doc.querySelector<HTMLElement>('[data-slot="compile-status"]') ?? canvasElement);
+    await waitFor(() => expect(doc.querySelectorAll('[data-slot="compile-log"] ul li')).toHaveLength(1), { timeout: 5000 });
+    await pageDrawn(canvasElement);
+  },
+};
+
 /** No .tex file has \documentclass. */
 export const NoMainFile: Story = {
   loaders: [() => openWith((pdf) => ({ runs: [ok(pdf)] }), done('no-main-file'), undefined, { 'notes.tex': 'Just some notes, no document class.\n' })],

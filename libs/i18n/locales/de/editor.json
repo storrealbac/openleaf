@@ -17,7 +17,7 @@
   },
   "engine": {
     "label": "Engine",
-    "hint": "Das Programm, das den LaTeX-Quelltext in ein PDF umwandelt. XeLaTeX und LuaLaTeX verarbeiten Unicode-Text und OpenType-Schriften direkt."
+    "hint": "Das Programm, das den LaTeX-Quelltext in ein PDF umwandelt. XeLaTeX verarbeitet Unicode-Text und OpenType-Schriften direkt."
   },
   "mainFile": {
     "label": "Hauptdatei",

@@ -30,7 +30,7 @@ export function parseCatalog(json: unknown): TemplateRecord[] {
     const { id, category, engine, mainFile, pages, uses } = r;
     if (typeof id !== 'string' || !ID.test(id) || out.some((t) => t.id === id)) continue;
     if (!CATEGORIES.some((c) => c === category)) continue;
-    if (engine !== 'pdflatex' && engine !== 'xelatex' && engine !== 'lualatex') continue;
+    if (engine !== 'pdflatex' && engine !== 'xelatex') continue;
     if (typeof mainFile !== 'string' || typeof pages !== 'number' || !Array.isArray(uses)) continue;
     out.push({
       id,

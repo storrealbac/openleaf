@@ -179,7 +179,7 @@ export function versionAndMergeCases(test: (name: string, fn: () => Promise<void
     doc.createText('main.tex', 'two');
     doc.createText('extra.tex', 'new file');
     doc.remove('fig.png');
-    doc.setSettings({ engine: 'lualatex', name: 'Other' });
+    doc.setSettings({ engine: 'xelatex', name: 'Other' });
     const edited = port.decode(doc.encode());
 
     const events = record(doc);
@@ -261,7 +261,7 @@ export function versionAndMergeCases(test: (name: string, fn: () => Promise<void
     a.createText('sec/x.tex', 'x');
     const b = port.decode(a.encode());
     a.remove('old.tex');
-    b.setSettings({ engine: 'lualatex' });
+    b.setSettings({ engine: 'xelatex' });
     b.createText('sec/x.tex', 'x edited');
 
     const events = record(a);
@@ -271,7 +271,7 @@ export function versionAndMergeCases(test: (name: string, fn: () => Promise<void
     expect(snapshot(a)).toEqual(snapshot(b));
     expect([...a.listFiles().keys()].sort()).toEqual(['main.tex', 'sec/x.tex']);
     expect(a.readText('sec/x.tex')).toBe('x edited');
-    expect(a.getSettings()).toEqual({ ...SETTINGS, engine: 'lualatex' });
+    expect(a.getSettings()).toEqual({ ...SETTINGS, engine: 'xelatex' });
   });
 
   test(C.mergeSameText, async () => {

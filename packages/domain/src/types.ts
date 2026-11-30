@@ -1,4 +1,6 @@
-export type EngineKind = 'pdflatex' | 'xelatex' | 'lualatex';
+import type { EngineSetting } from './engine';
+/** The engines Openleaf compiles with. A project may still ask for LuaLaTeX: see EngineSetting and readEngine (engine.ts). */
+export type EngineKind = 'pdflatex' | 'xelatex';
 export type Tool = EngineKind | 'bibtex' | 'biber' | 'makeindex';
 export type Severity = 'error' | 'warning' | 'info';
 export interface Diagnostic { severity: Severity; file: string | null; line: number | null; message: string }
@@ -10,7 +12,8 @@ export interface ImportPlan {
   encodings: ReadonlyMap<string, TextEncoding>;
   binaries: ReadonlyMap<string, Uint8Array>;
   mainFile: string | null;
-  engine: EngineKind;
+  /** What the project asks for, as its settings will hold it; readEngine gives the engine it is compiled with. */
+  engine: EngineSetting;
   skipped: readonly string[];
 }
 /** What the planner sees after a tool ran: every project and aux file as it now stands. */

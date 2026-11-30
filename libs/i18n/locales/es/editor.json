@@ -17,7 +17,7 @@
   },
   "engine": {
     "label": "Motor",
-    "hint": "El programa que convierte el código fuente LaTeX en un PDF. XeLaTeX y LuaLaTeX manejan directamente texto Unicode y fuentes OpenType."
+    "hint": "El programa que convierte el código fuente LaTeX en un PDF. XeLaTeX maneja directamente texto Unicode y fuentes OpenType."
   },
   "mainFile": {
     "label": "Archivo principal",

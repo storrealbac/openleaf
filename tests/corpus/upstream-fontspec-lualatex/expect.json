@@ -1,9 +1,0 @@
-{
-  "engine": "lualatex",
-  "mainFile": "fontspec-example.tex",
-  "minPages": 1,
-  "mustContain": [
-    "The basics of the fontspec package"
-  ],
-  "expectedFailure": "Font missing from TeX Live under that name: \\setmonofont{Inconsolata} fails with 'Package fontspec Error: The font \"Inconsolata\" cannot be found'. TeX Live ships Inconsolata only as the families 'Inconsolatazi4' and 'InconsolataN' (fonts/opentype/public/inconsolata/); no family is named 'Inconsolata' in the luaotfload name database. Fails the same on a native TeX Live without a system Inconsolata."
-}

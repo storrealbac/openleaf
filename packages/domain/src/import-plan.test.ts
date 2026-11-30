@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readEngine } from './engine';
 import { planImport } from './import-plan';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -82,7 +83,14 @@ describe('planImport', () => {
       { path: 'p/.latexmkrc', bytes: utf8('$pdf_mode = 4;') },
     ]);
     expect(plan.texts.has('.latexmkrc')).toBe(true);
+    // $pdf_mode = 4 asks for LuaLaTeX: the request is kept as the setting, which reads as XeLaTeX.
     expect(plan.engine).toBe('lualatex');
+  });
+
+  it('keeps the request of a main file that asks for LuaLaTeX as the setting, which reads as XeLaTeX', () => {
+    const plan = planImport([{ path: 'p/main.tex', bytes: utf8('% !TEX program = lualatex\n\\documentclass{article}') }]);
+    expect(plan.engine).toBe('lualatex');
+    expect(readEngine(plan.engine)).toEqual({ engine: 'xelatex', replaced: true, setting: 'lualatex' });
   });
 
   it('skips paths that escape the project and duplicate paths', () => {

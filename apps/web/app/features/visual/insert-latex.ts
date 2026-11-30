@@ -15,7 +15,7 @@ import { MAX_LABEL_KEY_LENGTH, scanLatex } from '@core/domain';
  *   is read as a space (a blank line would end the paragraph inside \caption).
  * - A path is a project path as LaTeX reads it, relative to the project's top folder: no
  *   absolute path, no `..`, no scheme, none of `\ { } # % $ & ~ ^ "` or control characters, and
- *   a PNG, JPEG or PDF file (what pdfLaTeX, XeLaTeX and LuaLaTeX include). The visual mode
+ *   a PNG, JPEG or PDF file (what pdfLaTeX and XeLaTeX include). The visual mode
  *   draws exactly these paths (libs/editor/src/visual/figures.ts).
  * - A label is a key for \ref and \cref: refused with white space, braces, a comma (\cref reads
  *   it as two keys), `\ % # ~ ^ & $`, longer than the index keeps, or already defined in the

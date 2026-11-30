@@ -176,7 +176,7 @@ describe('compile planner', () => {
   it('forgets memory when the main file or the engine changes', () => {
     const files = { 'main.aux': AUX };
     const first = drive(startPlan(ENGINE, 'main.tex'), () => ({ files }));
-    expect(drive(startPlan('lualatex', 'main.tex', first.plan), () => ({ files })).steps).toHaveLength(2);
+    expect(drive(startPlan('xelatex', 'main.tex', first.plan), () => ({ files })).steps).toHaveLength(2);
     expect(drive(startPlan(ENGINE, 'other.tex', first.plan), () => ({ files })).steps).toHaveLength(2);
   });
 

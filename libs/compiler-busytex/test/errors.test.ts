@@ -11,7 +11,7 @@ import { ASSETS, files } from './support';
 import { readSynctex } from './real-output';
 
 const TIMEOUT = 600_000;
-const ENGINES = ['pdflatex', 'xelatex', 'lualatex'] as const;
+const ENGINES = ['pdflatex', 'xelatex'] as const;
 const PREVIOUS = new TextEncoder().encode('%PDF-previous');
 
 /** An undefined command on line 10, good text after it on line 12. */

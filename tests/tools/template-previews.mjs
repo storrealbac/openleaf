@@ -27,7 +27,7 @@ import { readTemplates, TEMPLATES_DIR, zipFiles } from '../../apps/web/scripts/t
 
 const WIDTH = 480;
 const COMPILE_TIMEOUT = 300_000;
-const LABEL = { pdflatex: 'pdfLaTeX', xelatex: 'XeLaTeX', lualatex: 'LuaLaTeX' };
+const LABEL = { pdflatex: 'pdfLaTeX', xelatex: 'XeLaTeX' };
 
 const args = process.argv.slice(2);
 const outFlag = args.indexOf('--out');

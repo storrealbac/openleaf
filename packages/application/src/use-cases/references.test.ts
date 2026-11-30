@@ -164,6 +164,35 @@ describe('references: link', () => {
     await s.close();
   });
 
+  it('an export that arrives after the caller cancelled, or after this person became a viewer, is not written', async () => {
+    const { s, d } = await setup();
+    const real = d.source.export.bind(d.source);
+    let release = (): void => {};
+    // A port that does not watch the signal: its answer arrives anyway, when released.
+    d.source.export = async (src) => {
+      await new Promise<void>((r) => {
+        release = r;
+      });
+      return real(src);
+    };
+    const sent = updates(s);
+    const ac = new AbortController();
+    const reason = new Error('cancelled');
+    const cancelled = rejection(s.references.link('refs.bib', thesis(), NAMES, { signal: ac.signal }));
+    await tick(0);
+    ac.abort(reason);
+    release();
+    expect(await cancelled).toBe(reason);
+    const demoted = rejection(s.references.link('refs.bib', thesis(), NAMES));
+    await tick(0);
+    vi.spyOn(s, 'getRole').mockReturnValue('viewer');
+    release();
+    expect(await demoted).toBeInstanceOf(ReadOnlyProjectError);
+    expect(s.document.listFiles().has('refs.bib')).toBe(false);
+    expect(sent).toEqual([]);
+    await s.close();
+  });
+
   it("a failed fetch changes nothing and rejects with the port's error, unchanged", async () => {
     const { service, s } = await setup();
     const sent = updates(s);

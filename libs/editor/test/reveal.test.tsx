@@ -19,7 +19,17 @@ afterEach(async () => {
 
 async function mount(props: Partial<LatexEditorProps> = {}) {
   let api: EditorApi | undefined;
-  const full: LatexEditorProps = { diagnostics: [], theme: 'light', ariaLabel: LABEL, initialText: lines(400), onReady: (a) => (api = a), ...props };
+  const full: LatexEditorProps = {
+    diagnostics: [],
+    theme: 'light',
+    ariaLabel: LABEL,
+    initialText: lines(400),
+    ...props,
+    onReady: (a) => {
+      api = a;
+      props.onReady?.(a);
+    },
+  };
   const screen = await render(
     <div style={{ height: 300, width: 600 }}>
       <LatexEditor {...full} />
@@ -60,6 +70,16 @@ describe('EditorApi.reveal', () => {
       expect(rect && rect.top >= scroller.top && rect.bottom <= scroller.bottom).toBe(true);
     });
     expect(view.hasFocus).toBe(false);
+  });
+
+  it('scrolls when called as soon as the editor is ready, as a jump that opens a file does', async () => {
+    // The editor's own start-up (its size and wrapping settings) must not put the view back at the top.
+    const { view } = await mount({ onReady: (api) => api.reveal(250, 0), testRevealDurationMs: Infinity });
+    await expect.poll(() => view.scrollDOM.scrollTop).toBeGreaterThan(1000);
+    await expect.poll(() => revealed(view).map((el) => el.textContent)).toEqual(['line 250']);
+    // And it stays there: nothing scrolls back a moment later.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(view.scrollDOM.scrollTop).toBeGreaterThan(1000);
   });
 
   it('works in a read-only editor (a viewer’s, or a linked file’s) and changes no text', async () => {

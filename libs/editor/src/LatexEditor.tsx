@@ -214,6 +214,8 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
   // Declared before the effect that creates the view, so it runs first.
   const latest = useRef({ props, readOnly, remoteCursors, phrases, diagnostics, t, commentable, hasBinding: binding !== undefined });
   const clamped = useRef(false);
+  /** The size and wrapping the current view has: set when it is created, and by the two effects that change them. */
+  const shown = useRef<{ fontSize: number | undefined; lineWrapping: boolean }>({ fontSize: undefined, lineWrapping: true });
   useLayoutEffect(() => {
     latest.current = { props, readOnly, remoteCursors, phrases, diagnostics, t, commentable, hasBinding: binding !== undefined };
   });
@@ -263,6 +265,7 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     });
     const view = new EditorView({ state, parent });
     viewRef.current = view;
+    shown.current = { fontSize: settings.fontSize, lineWrapping: settings.lineWrapping };
     applyDiagnostics(view);
     p.onReady?.(
       apiFor(
@@ -324,14 +327,21 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
   }, [keyBindings, keyTextsKey, binding]);
 
   // Size and wrapping change the height of the lines: the text at the top of the view stays there.
+  // Only on a change. A view is created with the values of that moment, and a dispatch here at
+  // start-up would put the scroll position back where it was, undoing a reveal() made in onReady
+  // (a jump that opens a file).
   useEffect(() => {
     const view = viewRef.current;
-    view?.dispatch({ effects: [compartments.fontSize.reconfigure(fontSizeExtension(fontSize)), view.scrollSnapshot()] });
+    if (!view || Object.is(shown.current.fontSize, fontSize)) return;
+    shown.current.fontSize = fontSize;
+    view.dispatch({ effects: [compartments.fontSize.reconfigure(fontSizeExtension(fontSize)), view.scrollSnapshot()] });
   }, [fontSize, binding]);
 
   useEffect(() => {
     const view = viewRef.current;
-    view?.dispatch({ effects: [compartments.lineWrapping.reconfigure(lineWrappingExtension(lineWrapping)), view.scrollSnapshot()] });
+    if (!view || shown.current.lineWrapping === lineWrapping) return;
+    shown.current.lineWrapping = lineWrapping;
+    view.dispatch({ effects: [compartments.lineWrapping.reconfigure(lineWrappingExtension(lineWrapping)), view.scrollSnapshot()] });
   }, [lineWrapping, binding]);
 
   useEffect(() => {

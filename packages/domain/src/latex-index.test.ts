@@ -150,7 +150,7 @@ describe('scanLatex: what a label points at (its context)', () => {
 
 describe('scanLatex: untrusted text', () => {
   it('control and direction-changing characters are dropped from keys and contexts', () => {
-    const [l] = labels('A\u0007 line\u202e here \\label{a\u0000b\u202ec\u2066}');
+    const [l] = labels('A\u0007 line\u202e here\u001b \\label{a\u0000b\u202ec\u2066\u0085\u001b}');
     expect(l).toMatchObject({ key: 'abc', context: 'A line here' });
   });
 

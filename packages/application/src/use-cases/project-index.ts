@@ -205,8 +205,8 @@ export class SessionIndex implements ProjectIndex {
 
   // --- changes ---
 
-  /** Makes the records match the document's files: new ones added, renames followed by file id, removed ones dropped. True when files() changed. */
-  private reconcile(): boolean {
+  /** Makes the records match the document's files: new ones added, renames followed by file id, removed ones dropped. `changed`: files() changed. */
+  private reconcile(): { changed: boolean; ids: ReadonlyMap<string, string> } {
     const doc = this.host.document;
     const ids = doc.fileIds();
     let changed = false;
@@ -245,13 +245,12 @@ export class SessionIndex implements ProjectIndex {
       this.cancel(id);
       changed = true;
     }
-    return changed;
+    return { changed, ids };
   }
 
   private changed(paths: ReadonlySet<string>): void {
     if (this.closed) return;
-    const structural = this.reconcile();
-    const ids = this.host.document.fileIds();
+    const { changed: structural, ids } = this.reconcile();
     for (const path of paths) {
       const id = ids.get(path) ?? `path:${path}`;
       const r = this.records.get(id);

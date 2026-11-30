@@ -10,7 +10,7 @@ import { createYjsDocuments } from '@lib/collab-yjs';
 import { createWebCrypto } from '@lib/crypto-web';
 import { MemoryStore, ScriptedCompiler, type ScriptedCompilerOptions } from './fakes';
 import { monitorCompiler } from './instrumented';
-import { ASSETS_BASE_URL, sharedCompiler } from './production';
+import { ASSETS_BASE_URL, inertRemote, sharedCompiler } from './production';
 import type { Services } from './services';
 
 let counter = 0;
@@ -24,6 +24,7 @@ export function selftestServices(): Services {
     documents: createYjsDocuments(),
     archive: createZipArchive(),
     crypto: createWebCrypto(),
+    ...inertRemote(),
     newId,
     now: () => Date.now(),
   });
@@ -38,6 +39,7 @@ export function fakeServices(script: ScriptedCompilerOptions, now: () => number 
     documents: createYjsDocuments(),
     archive: createZipArchive(),
     crypto: createWebCrypto(),
+    ...inertRemote(),
     newId,
     now,
   });

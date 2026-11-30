@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ports } from '../index';
-import { FakeArchive, FakeCompiler, FakeCrypto, MemoryProjectDocumentPort, MemoryProjectStore } from '../testing/index';
+import {
+  FakeArchive,
+  FakeAuth,
+  FakeCompiler,
+  FakeCrypto,
+  MemoryProjectDocumentPort,
+  MemoryProjectStore,
+  MemoryRemoteStore,
+} from '../testing/index';
 import { blankMainTex, createApp } from './create-app';
 
 function setup() {
@@ -13,6 +21,8 @@ function setup() {
     documents: new MemoryProjectDocumentPort(),
     archive: new FakeArchive(),
     crypto: new FakeCrypto(),
+    auth: new FakeAuth(),
+    remote: new MemoryRemoteStore(),
     newId: () => `id${++n}`,
     now: () => (clock += 10),
   };

@@ -27,6 +27,7 @@ function project(id: string, updatedAt: number, overrides: Partial<StoredProject
     blobs: new Map(),
     aux: new Map([['main.aux', encoder.encode('\\relax\n')]]),
     prefetch: ['tex/latex/base/article.cls'],
+    remote: null,
     ...overrides,
   };
 }

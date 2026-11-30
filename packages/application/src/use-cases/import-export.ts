@@ -85,6 +85,7 @@ export function storedProject(
   blobs: ReadonlyMap<string, Uint8Array>,
   aux: ReadonlyMap<string, Uint8Array>,
   prefetch: readonly string[],
+  remote: StoredProject['remote'] = null,
 ): StoredProject {
   const state = doc.encode();
   const kept = referencedBlobs(doc, blobs);
@@ -97,5 +98,6 @@ export function storedProject(
     blobs: kept,
     aux: new Map(aux),
     prefetch: [...prefetch],
+    remote: remote ? { ...remote } : null,
   };
 }

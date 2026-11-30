@@ -1,0 +1,245 @@
+import { describe, expect, it } from 'vitest';
+import {
+  RemoteAuthError,
+  RemoteNetworkError,
+  RemoteNotFoundError,
+  RemoteQuotaError,
+  type RemoteProjectMeta,
+  type RemoteProjectStorePort,
+} from '../../ports/remote-store';
+import { pause, pseudoRandomBytes, utf8 } from './helpers';
+
+/**
+ * What the remote store suite needs beyond the port: making the remote fail,
+ * and changing it the way another device or the user in Drive would.
+ */
+export interface RemoteStoreHarness {
+  store: RemoteProjectStorePort;
+  /**
+   * Every later call fails until `failWith(null)`:
+   * 'auth' — no valid token, or the provider rejects it;
+   * 'network' — the request does not get through;
+   * 'quota' — the user's storage is full (no retry is expected to help).
+   */
+  failWith(failure: 'auth' | 'network' | 'quota' | null): void | Promise<void>;
+  /** Another device writes new content to the file: its revision moves. */
+  writeBehind(remoteId: string, bytes: Uint8Array): void | Promise<void>;
+  /** The file is deleted, or access to it removed, outside this store. */
+  removeBehind(remoteId: string): void | Promise<void>;
+}
+
+const ALL_BYTES = Uint8Array.from({ length: 256 }, (_, i) => i);
+/** Long enough for a clock with millisecond resolution to move on. */
+const TICK_MS = 5;
+
+async function expectNotFound(store: RemoteProjectStorePort, remoteId: string, revision: string): Promise<void> {
+  await expect(store.download(remoteId)).rejects.toBeInstanceOf(RemoteNotFoundError);
+  await expect(store.update(remoteId, utf8('x'), revision)).rejects.toBeInstanceOf(RemoteNotFoundError);
+  await expect(store.rename(remoteId, 'x')).rejects.toBeInstanceOf(RemoteNotFoundError);
+  expect((await store.list()).map((m) => m.remoteId)).not.toContain(remoteId);
+}
+
+/**
+ * Registers the RemoteProjectStorePort contract. Every RemoteProjectStorePort
+ * adapter must pass it. `factory` is called once per test and must return a
+ * harness over an empty remote, already authorised.
+ */
+export function remoteProjectStoreContract(factory: () => RemoteStoreHarness | Promise<RemoteStoreHarness>): void {
+  describe('RemoteProjectStorePort contract', () => {
+    it('starts empty', async () => {
+      const { store } = await factory();
+      expect(await store.list()).toEqual([]);
+    });
+
+    it('creates a file and downloads exactly its bytes and meta', async () => {
+      const { store } = await factory();
+      const meta = await store.create('Thesis.texproj', ALL_BYTES);
+      expect(meta).toEqual({
+        remoteId: expect.any(String),
+        name: 'Thesis.texproj',
+        modifiedAt: expect.any(Number),
+        revision: expect.any(String),
+        sizeBytes: 256,
+      });
+      expect(meta.remoteId).not.toBe('');
+      expect(meta.revision).not.toBe('');
+      const got = await store.download(meta.remoteId);
+      expect(got.meta).toEqual(meta);
+      expect(got.bytes).toEqual(ALL_BYTES);
+      expect(await store.list()).toEqual([meta]);
+    });
+
+    it('round-trips a 1 MB file byte for byte', async () => {
+      const { store } = await factory();
+      const bytes = pseudoRandomBytes(1_000_000, 11);
+      const meta = await store.create('Big.texproj', bytes);
+      expect(meta.sizeBytes).toBe(bytes.length);
+      expect((await store.download(meta.remoteId)).bytes).toEqual(bytes);
+    });
+
+    it('keeps files of the same name apart', async () => {
+      const { store } = await factory();
+      const a = await store.create('Same.texproj', utf8('A'));
+      const b = await store.create('Same.texproj', utf8('B'));
+      expect(a.remoteId).not.toBe(b.remoteId);
+      expect((await store.download(a.remoteId)).bytes).toEqual(utf8('A'));
+      expect((await store.download(b.remoteId)).bytes).toEqual(utf8('B'));
+      expect(await store.list()).toHaveLength(2);
+    });
+
+    it('lists newest first, by the last change', async () => {
+      const { store } = await factory();
+      const a = await store.create('A.texproj', utf8('a'));
+      await pause(TICK_MS);
+      const b = await store.create('B.texproj', utf8('b'));
+      await pause(TICK_MS);
+      const c = await store.create('C.texproj', utf8('c'));
+      expect((await store.list()).map((m) => m.remoteId)).toEqual([c.remoteId, b.remoteId, a.remoteId]);
+      await pause(TICK_MS);
+      const updated = await store.update(a.remoteId, utf8('a2'), a.revision);
+      expect(updated.saved).toBe(true);
+      const list = await store.list();
+      expect(list.map((m) => m.remoteId)).toEqual([a.remoteId, c.remoteId, b.remoteId]);
+      expect(list[0]).toEqual(updated.meta);
+      expect(updated.meta.modifiedAt).toBeGreaterThan(a.modifiedAt);
+    });
+
+    it('updates when the revision is current: new revision, new bytes, new size', async () => {
+      const { store } = await factory();
+      const first = await store.create('P.texproj', utf8('one'));
+      const second = await store.update(first.remoteId, utf8('two, longer'), first.revision);
+      expect(second.saved).toBe(true);
+      expect(second.meta.remoteId).toBe(first.remoteId);
+      expect(second.meta.name).toBe('P.texproj');
+      expect(second.meta.revision).not.toBe(first.revision);
+      expect(second.meta.sizeBytes).toBe(11);
+      const third = await store.update(first.remoteId, utf8('three'), second.meta.revision);
+      expect(third.saved).toBe(true);
+      expect(third.meta.revision).not.toBe(second.meta.revision);
+      const got = await store.download(first.remoteId);
+      expect(got.bytes).toEqual(utf8('three'));
+      expect(got.meta).toEqual(third.meta);
+    });
+
+    it('refuses a stale revision: writes nothing and returns the current meta', async () => {
+      const { store } = await factory();
+      const first = await store.create('P.texproj', utf8('one'));
+      const second = await store.update(first.remoteId, utf8('two'), first.revision);
+      const stale = await store.update(first.remoteId, utf8('lost'), first.revision);
+      expect(stale).toEqual({ saved: false, meta: second.meta });
+      const got = await store.download(first.remoteId);
+      expect(got.bytes).toEqual(utf8('two'));
+      expect(got.meta).toEqual(second.meta);
+    });
+
+    it('sees a write from another device: the old revision is refused, the returned one works', async () => {
+      const h = await factory();
+      const mine = await h.store.create('P.texproj', utf8('mine'));
+      await h.writeBehind(mine.remoteId, utf8('theirs'));
+      const refused = await h.store.update(mine.remoteId, utf8('mine, edited'), mine.revision);
+      expect(refused.saved).toBe(false);
+      expect(refused.meta.revision).not.toBe(mine.revision);
+      expect(refused.meta.sizeBytes).toBe(6);
+      const remote = await h.store.download(mine.remoteId);
+      expect(remote.bytes).toEqual(utf8('theirs'));
+      expect(remote.meta.revision).toBe(refused.meta.revision);
+      const merged = await h.store.update(mine.remoteId, utf8('merged'), refused.meta.revision);
+      expect(merged.saved).toBe(true);
+      expect((await h.store.download(mine.remoteId)).bytes).toEqual(utf8('merged'));
+    });
+
+    it('renames without touching the content; the returned revision is good for the next update', async () => {
+      const { store } = await factory();
+      const meta = await store.create('Old.texproj', utf8('content'));
+      const renamed = await store.rename(meta.remoteId, 'New.texproj');
+      expect(renamed.name).toBe('New.texproj');
+      expect(renamed.remoteId).toBe(meta.remoteId);
+      expect(renamed.sizeBytes).toBe(meta.sizeBytes);
+      const got = await store.download(meta.remoteId);
+      expect(got.bytes).toEqual(utf8('content'));
+      expect(got.meta.name).toBe('New.texproj');
+      expect((await store.list()).map((m) => m.name)).toEqual(['New.texproj']);
+      expect((await store.update(meta.remoteId, utf8('after rename'), renamed.revision)).saved).toBe(true);
+    });
+
+    it('trashes a file: gone from the list, and not found from then on', async () => {
+      const { store } = await factory();
+      const keep = await store.create('Keep.texproj', utf8('k'));
+      const gone = await store.create('Gone.texproj', utf8('g'));
+      await store.trash(gone.remoteId);
+      await expectNotFound(store, gone.remoteId, gone.revision);
+      expect((await store.list()).map((m) => m.remoteId)).toEqual([keep.remoteId]);
+    });
+
+    it('answers not found for a file deleted or unshared elsewhere', async () => {
+      const h = await factory();
+      const meta = await h.store.create('P.texproj', utf8('p'));
+      await h.removeBehind(meta.remoteId);
+      await expectNotFound(h.store, meta.remoteId, meta.revision);
+    });
+
+    it('answers not found for an id it never had', async () => {
+      const { store } = await factory();
+      await store.create('P.texproj', utf8('p'));
+      await expectNotFound(store, 'no-such-file', 'no-such-revision');
+      await expect(store.trash('no-such-file')).rejects.toBeInstanceOf(RemoteNotFoundError);
+    });
+
+    for (const [failure, errorClass] of [
+      ['auth', RemoteAuthError],
+      ['network', RemoteNetworkError],
+    ] as const) {
+      it(`rejects every call with ${errorClass.name} on a ${failure} failure, changing nothing`, async () => {
+        const h = await factory();
+        const meta = await h.store.create('P.texproj', utf8('before'));
+        await h.failWith(failure);
+        await expect(h.store.list()).rejects.toBeInstanceOf(errorClass);
+        await expect(h.store.download(meta.remoteId)).rejects.toBeInstanceOf(errorClass);
+        await expect(h.store.create('Q.texproj', utf8('q'))).rejects.toBeInstanceOf(errorClass);
+        await expect(h.store.update(meta.remoteId, utf8('after'), meta.revision)).rejects.toBeInstanceOf(errorClass);
+        await expect(h.store.rename(meta.remoteId, 'R.texproj')).rejects.toBeInstanceOf(errorClass);
+        await expect(h.store.trash(meta.remoteId)).rejects.toBeInstanceOf(errorClass);
+        await h.failWith(null);
+        expect(await h.store.list()).toEqual([meta]);
+        const got = await h.store.download(meta.remoteId);
+        expect(got.bytes).toEqual(utf8('before'));
+        expect(got.meta).toEqual(meta);
+      });
+    }
+
+    it('rejects writes with RemoteQuotaError when the storage is full, changing nothing', async () => {
+      const h = await factory();
+      const meta = await h.store.create('P.texproj', utf8('before'));
+      await h.failWith('quota');
+      await expect(h.store.create('Q.texproj', utf8('q'))).rejects.toBeInstanceOf(RemoteQuotaError);
+      await expect(h.store.update(meta.remoteId, utf8('after'), meta.revision)).rejects.toBeInstanceOf(RemoteQuotaError);
+      await h.failWith(null);
+      expect(await h.store.list()).toEqual([meta]);
+      expect((await h.store.download(meta.remoteId)).bytes).toEqual(utf8('before'));
+      expect((await h.store.update(meta.remoteId, utf8('after'), meta.revision)).saved).toBe(true);
+    });
+
+    it('is not affected by later changes to the bytes it was given or gave out', async () => {
+      const { store } = await factory();
+      const sent = utf8('original');
+      const meta = await store.create('P.texproj', sent);
+      sent[0] = 0;
+      const got = await store.download(meta.remoteId);
+      expect(got.bytes).toEqual(utf8('original'));
+      got.bytes[0] = 0;
+      expect((await store.download(meta.remoteId)).bytes).toEqual(utf8('original'));
+      const next = utf8('updated');
+      await store.update(meta.remoteId, next, meta.revision);
+      next[0] = 0;
+      expect((await store.download(meta.remoteId)).bytes).toEqual(utf8('updated'));
+    });
+
+    it('sends only the bytes of a view, not its whole buffer', async () => {
+      const { store } = await factory();
+      const backing = utf8('..FILE..');
+      const meta: RemoteProjectMeta = await store.create('P.texproj', backing.subarray(2, 6));
+      expect(meta.sizeBytes).toBe(4);
+      expect((await store.download(meta.remoteId)).bytes).toEqual(utf8('FILE'));
+    });
+  });
+}

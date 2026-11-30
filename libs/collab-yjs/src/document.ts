@@ -4,6 +4,8 @@ import type {
   ProjectDocument,
   ProjectDocumentPort,
   ProjectSettings,
+  VersionContent,
+  VersionInfo,
 } from '@core/application';
 import type { EngineKind, TextEncoding } from '@core/domain';
 
@@ -201,6 +203,36 @@ export class YjsProjectDocument implements ProjectDocument {
     this.ydoc.destroy();
   }
 
+  // --- versions and merge: M2 Task 1 stubs, implemented by M2 Task 4 ---
+
+  listVersions(): readonly VersionInfo[] {
+    throw notImplemented('listVersions');
+  }
+
+  createVersion(_at: number, _label?: string): VersionInfo {
+    throw notImplemented('createVersion');
+  }
+
+  labelVersion(_id: string, _label: string | null): void {
+    throw notImplemented('labelVersion');
+  }
+
+  readVersion(_id: string): VersionContent {
+    throw notImplemented('readVersion');
+  }
+
+  restoreVersion(_id: string): void {
+    throw notImplemented('restoreVersion');
+  }
+
+  merge(_state: Uint8Array): void {
+    throw notImplemented('merge');
+  }
+
+  referencedHashes(): ReadonlySet<string> {
+    throw notImplemented('referencedHashes');
+  }
+
   /** The id and Y.Text of the text file at `path`; throws when there is none. */
   textAt(path: string): { id: string; text: Y.Text } {
     const r = this.winner(path);
@@ -295,6 +327,10 @@ export class YjsProjectDocument implements ProjectDocument {
     const event = { paths: paths as ReadonlySet<string>, settings };
     for (const listener of [...this.listeners]) listener(event);
   };
+}
+
+function notImplemented(member: string): Error {
+  return new Error(`${member}: not implemented (M2 Task 4)`);
 }
 
 function setEncoding(record: Y.Map<unknown> | undefined, encoding: TextEncoding): void {

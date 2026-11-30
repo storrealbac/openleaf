@@ -324,5 +324,110 @@
     "noneHere": "Kein Kommentar und kein Vorschlag an der Cursorposition.",
     "addComment": "Auswahl kommentieren",
     "shortened": "Gekürzt. Die Überprüfungsleiste zeigt den ganzen Text."
+  },
+  "review": {
+    "open": "Überprüfen",
+    "title": "Überprüfen",
+    "close": "Überprüfungsbereich schließen",
+    "listLabel": "Kommentare und Vorschläge in {{path}}",
+    "noFile": "Öffne eine Textdatei, um ihre Kommentare und Vorschläge zu sehen.",
+    "empty": "Keine Kommentare oder Vorschläge in dieser Datei.",
+    "emptyHint": "Zum Kommentieren markiere Text im Editor und drücke {{shortcut}}, oder nutze die Schaltfläche neben der Markierung.",
+    "emptyHintViewer": "Kommentare und Vorschläge zu dieser Datei erscheinen hier.",
+    "readOnly": "Du kannst Kommentare und Vorschläge lesen. Nur die Eigentümerin oder der Eigentümer und die Bearbeitenden dieses Projekts können kommentieren, antworten, annehmen oder ablehnen.",
+    "anonymous": "Anonym",
+    "more": "{{count, number}} weitere anzeigen",
+    "count_one": "{{count, number}} offener Kommentar oder Vorschlag",
+    "count_other": "{{count, number}} offene Kommentare und Vorschläge",
+    "yesterday": "Gestern, {{time}}",
+    "showAll": "Alles anzeigen",
+    "showLess": "Weniger anzeigen",
+    "whitespace": "Nur Leerzeichen oder Zeilenumbrüche",
+    "tracking": {
+      "label": "Änderungen nachverfolgen",
+      "hint": "Solange es an ist, wird jede Bearbeitung in diesem Projekt, von wem auch immer, als Vorschlag festgehalten.",
+      "stateOn": "Änderungen nachverfolgen ist für dieses Projekt an.",
+      "stateOff": "Änderungen nachverfolgen ist aus.",
+      "indicator": "Änderungen nachverfolgen ist an: Jede Bearbeitung wird als Vorschlag festgehalten.",
+      "turnOff": "Ausschalten"
+    },
+    "all": {
+      "accept": "Alle annehmen",
+      "reject": "Alle ablehnen",
+      "acceptTitle_one": "Den Vorschlag in {{path}} annehmen?",
+      "acceptTitle_other": "Alle {{count, number}} Vorschläge in {{path}} annehmen?",
+      "acceptBody": "Der Text bleibt, wie er jetzt ist, und die Vorschläge werden für alle entfernt. Das lässt sich nicht rückgängig machen.",
+      "rejectTitle_one": "Den Vorschlag in {{path}} ablehnen?",
+      "rejectTitle_other": "Alle {{count, number}} Vorschläge in {{path}} ablehnen?",
+      "rejectBody": "Eingefügter Text wird entfernt und gelöschter Text wiederhergestellt, für alle. Das lässt sich nicht rückgängig machen.",
+      "accepted_one": "Vorschlag angenommen",
+      "accepted_other": "{{count, number}} Vorschläge angenommen",
+      "rejected_one": "Vorschlag abgelehnt",
+      "rejected_other": "{{count, number}} Vorschläge abgelehnt"
+    },
+    "detached": {
+      "heading": "Zu gelöschtem Text",
+      "badge": "Text gelöscht",
+      "hint": "Der Text, zu dem dieser Kommentar gehörte, wurde gelöscht."
+    },
+    "resolved": {
+      "heading": "Erledigt",
+      "show": "Erledigte Kommentare anzeigen ({{count, number}})",
+      "hide": "Erledigte Kommentare ausblenden ({{count, number}})"
+    },
+    "thread": {
+      "title": "Kommentar von {{author}}",
+      "quote": "Zu „{{quote}}“",
+      "edited": "bearbeitet",
+      "reply": "Antworten",
+      "replyTo": "Auf den Kommentar von {{author}} antworten",
+      "replyLabel": "Deine Antwort",
+      "send": "Antwort senden",
+      "resolve": "Erledigt",
+      "resolveLabel": "Kommentar von {{author}} als erledigt markieren",
+      "reopen": "Wieder öffnen",
+      "reopenLabel": "Kommentar von {{author}} wieder öffnen",
+      "delete": "Unterhaltung löschen",
+      "deleteLabel": "Kommentarunterhaltung von {{author}} löschen",
+      "deleteTitle": "Diese Kommentarunterhaltung löschen?",
+      "deleteBody_one": "Der Kommentar von {{author}} wird für alle gelöscht. Das lässt sich nicht rückgängig machen.",
+      "deleteBody_other": "Der Kommentar von {{author}} und die Antworten darauf, insgesamt {{count, number}} Nachrichten, werden für alle gelöscht. Das lässt sich nicht rückgängig machen."
+    },
+    "message": {
+      "edit": "Bearbeiten",
+      "editLabel": "Deine Nachricht bearbeiten",
+      "editBox": "Deine Nachricht",
+      "delete": "Löschen",
+      "deleteLabel": "Deine Nachricht löschen"
+    },
+    "change": {
+      "insertion": "Einfügung von {{author}}",
+      "deletion": "Löschung von {{author}}",
+      "accept": "Annehmen",
+      "reject": "Ablehnen",
+      "acceptInsertion": "Einfügung von {{author}} annehmen",
+      "rejectInsertion": "Einfügung von {{author}} ablehnen",
+      "acceptDeletion": "Löschung von {{author}} annehmen",
+      "rejectDeletion": "Löschung von {{author}} ablehnen",
+      "cutFrom": "Aus einem Vorschlag von {{author}} entfernt",
+      "inserted": "Eingefügter Text:",
+      "deleted": "Gelöschter Text:"
+    },
+    "newComment": {
+      "label": "Neuer Kommentar",
+      "post": "Kommentar veröffentlichen",
+      "gone": "Der markierte Text ist nicht mehr da: Er wurde gelöscht. Deine Worte bleiben erhalten. Markiere anderen Text und nutze „$t(editor:reviewMarks.addComment)“, um sie dort anzuhängen, oder brich ab.",
+      "limit": "Bis zu {{count, number}} Zeichen."
+    },
+    "announce": {
+      "comment": "{{author}} hat kommentiert: {{text}}",
+      "reply": "{{author}} hat geantwortet: {{text}}"
+    },
+    "errors": {
+      "readOnly": "Nur die Eigentümerin oder der Eigentümer und die Bearbeitenden dieses Projekts können Kommentare und Vorschläge ändern.",
+      "notOwn": "Nur wer eine Nachricht geschrieben hat, kann sie ändern.",
+      "gone": "Dieser Kommentar oder Vorschlag existiert nicht mehr.",
+      "other": "Das hat nicht geklappt. Versuch es noch einmal."
+    }
   }
 }

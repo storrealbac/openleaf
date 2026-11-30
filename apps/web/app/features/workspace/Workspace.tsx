@@ -27,8 +27,9 @@ import {
   TooltipTrigger,
   buttonVariants,
 } from '@lib/ui';
-import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MoreHorizontal, Package, Play, Share2, SunMoon } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { TextRange } from '@core/domain';
+import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MessageSquare, MoreHorizontal, Package, Play, Share2, SunMoon } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { usePanelRef } from 'react-resizable-panels';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -39,9 +40,11 @@ import { useWorkspaceStore } from '../../state/workspace';
 import { CollabBanner, CollabStatus } from '../collab/CollabStatus';
 import { ShareDialog } from '../collab/ShareDialog';
 import { CompileLog } from '../compile-log/CompileLog';
-import { signInFromClick, useRole, useSyncOnFocus, useSyncState } from '../drive/hooks';
+import { signInFromClick, useAuthState, useRole, useSyncOnFocus, useSyncState } from '../drive/hooks';
 import { FileTree, type TreeCommands } from '../file-tree/FileTree';
 import { HistoryView } from '../history/HistoryView';
+import { DraftStore, ReviewFeed, ReviewSelection, reviewAuthor, type ReviewSnapshot } from '../review/model';
+import { ReviewPanel, useFollowDraft } from '../review/ReviewPanel';
 import { CommandPalette } from './CommandPalette';
 import { CompileStatus } from './CompileStatus';
 import { EditorPane, EditorRegistry } from './EditorPane';
@@ -52,6 +55,13 @@ import { hasChangesNotInDrive } from './unsaved';
 import { SyncBanner } from './SyncBanner';
 
 const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
+
+/** One value of the review feed; the component draws again only when that value changes. */
+function useFeedValue<T>(feed: ReviewFeed, pick: (s: ReviewSnapshot) => T): T {
+  return useSyncExternalStore(feed.subscribe, () => pick(feed.getSnapshot()));
+}
+const pickCounts = (s: ReviewSnapshot) => s.counts;
+const pickTracking = (s: ReviewSnapshot) => s.tracking;
 const PALETTE_SHORTCUT = 'Ctrl K';
 
 function saveBytes(bytes: Uint8Array, name: string, type: string) {
@@ -91,7 +101,18 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
   }, [settings.name, appName]);
   const state = useCompileState(session);
   const stats = useCompileStats(session, monitor);
-  const registry = useMemo(() => new EditorRegistry(session, collab !== null), [session, collab]);
+  // The clock of tracked edits (stories fix it): the first one given, so a new function on every render changes nothing.
+  const [clock] = useState(() => now ?? Date.now);
+  // Comments and track changes, per session: the selection shared by the panel and the editors, the comment being written, the snapshots.
+  const { selection, drafts, feed } = useMemo(
+    () => ({ selection: new ReviewSelection(), drafts: new DraftStore(), feed: new ReviewFeed(session.review, session.document, () => reviewAuthor(app.auth.getState())) }),
+    [session, app],
+  );
+  const me = reviewAuthor(useAuthState(app.auth));
+  const registry = useMemo(
+    () => new EditorRegistry(session, collab !== null, { selection, author: () => reviewAuthor(app.auth.getState()), now: clock }),
+    [session, collab, selection, app, clock],
+  );
   const [autoCompile, setAutoCompileState] = useState(true);
   const openFiles = useWorkspaceStore((s) => s.openFiles);
   const active = useWorkspaceStore((s) => s.active);
@@ -250,6 +271,58 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
       .catch(() => toast.error(t('drive.saveFailed'), { id: pending }));
   }, [app, session, t]);
 
+  // Review: the panel beside the editor, the counts in the tree, the switch's state above the editor.
+  const [reviewOpen, setReviewOpen] = useState<{ focus: boolean } | null>(null);
+  const reviewCounts = useFeedValue(feed, pickCounts);
+  const tracking = useFeedValue(feed, pickTracking);
+  const activeIsText = active !== null && files.get(active)?.kind === 'text';
+  useEffect(() => {
+    feed.setPath(activeIsText ? active : null);
+  }, [feed, active, activeIsText]);
+  // A selected item that is gone (accepted, deleted, here or by someone else) is let go quietly; resolved threads draw no mark.
+  useEffect(() => {
+    const apply = () => {
+      const s = feed.getSnapshot();
+      selection.keepOnly(s.ids);
+      selection.setHidden(s.resolvedIds);
+    };
+    apply();
+    return feed.subscribe(apply);
+  }, [feed, selection]);
+  useFollowDraft(drafts, session.document);
+  const closeReview = useCallback(() => {
+    setReviewOpen(null);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="review-open"]')?.focus());
+  }, []);
+  const onSelectMark = useCallback(
+    (id: string) => {
+      selection.select(id, 'editor');
+      setReviewOpen((o) => o ?? { focus: false });
+    },
+    [selection],
+  );
+  const onAddComment = useCallback(
+    (path: string, range: TextRange) => {
+      let text: string;
+      try {
+        text = session.document.readText(path);
+      } catch {
+        return;
+      }
+      drafts.start(path, range, text);
+      setReviewOpen((o) => o ?? { focus: false });
+    },
+    [session, drafts],
+  );
+  const turnOffTracking = useCallback(() => {
+    try {
+      session.review.setTracking(false);
+      feed.refresh();
+    } catch {
+      toast.error(t('review.errors.readOnly'));
+    }
+  }, [session, feed, t]);
+
   const texFiles = useMemo(() => [...files].filter(([p, e]) => e.kind === 'text' && /\.tex$/i.test(p)).map(([p]) => p).sort(), [files]);
 
   return (
@@ -328,6 +401,18 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
             <TooltipContent>{t('exportZip')}</TooltipContent>
           </Tooltip>
           {/* A toggle: pressed while the history is shown. A title, like Recompile, so its slot stays its own. */}
+          {/* A toggle, like History: pressed while the review panel is shown beside the editor. */}
+          <Button
+            variant={reviewOpen ? 'secondary' : 'ghost'}
+            size="sm"
+            aria-pressed={reviewOpen !== null}
+            title={t('review.open')}
+            data-slot="review-open"
+            onClick={() => (reviewOpen ? closeReview() : setReviewOpen({ focus: true }))}
+          >
+            <MessageSquare aria-hidden />
+            <span className="sr-only 2xl:not-sr-only">{t('review.open')}</span>
+          </Button>
           <Button
             variant={historyOpen ? 'secondary' : 'ghost'}
             size="sm"
@@ -373,6 +458,7 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
               files={files}
               readOnly={readOnly}
               mainFile={settings.mainFile}
+              reviewCounts={reviewCounts}
               onOpen={openFile}
               onBeforeRename={(from, to) => registry.renamed(from, to)}
               commandsRef={treeCommands}
@@ -382,7 +468,17 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
           <ResizablePanel id="source" defaultSize="41%" minSize="20%">
             <ResizablePanelGroup orientation="vertical">
               <ResizablePanel id="editor" minSize="20%">
-                <EditorPane session={session} registry={registry} files={files} diagnostics={lastDone?.diagnostics ?? []} readOnly={readOnly} />
+                <EditorPane
+                  session={session}
+                  registry={registry}
+                  files={files}
+                  diagnostics={lastDone?.diagnostics ?? []}
+                  readOnly={readOnly}
+                  tracking={tracking}
+                  onTurnOffTracking={turnOffTracking}
+                  onSelectMark={onSelectMark}
+                  onAddComment={onAddComment}
+                />
               </ResizablePanel>
               <ResizableHandle aria-label={t('panes.resize')} />
               <ResizablePanel
@@ -409,6 +505,25 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
               </ResizablePanel>
             </ResizablePanelGroup>
           </ResizablePanel>
+          {reviewOpen ? (
+            <>
+              <ResizableHandle aria-label={t('panes.resize')} />
+              <ResizablePanel id="review" defaultSize="24%" minSize="16%" maxSize="40%">
+                <ReviewPanel
+                  review={session.review}
+                  feed={feed}
+                  selection={selection}
+                  drafts={drafts}
+                  readOnly={readOnly}
+                  me={me}
+                  onClose={closeReview}
+                  now={now}
+                  timeZone={timeZone}
+                  focusOnOpen={reviewOpen.focus}
+                />
+              </ResizablePanel>
+            </>
+          ) : null}
           <ResizableHandle aria-label={t('panes.resize')} />
           <ResizablePanel id="pdf" defaultSize="42%" minSize="20%">
             <PdfPane state={state} pdf={pdf} onRetry={recompile} onShowLog={() => setLogOpen(true, 'diagnostics')} />

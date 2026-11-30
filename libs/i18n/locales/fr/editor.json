@@ -330,5 +330,116 @@
     "noneHere": "Aucun commentaire ni suggestion au curseur.",
     "addComment": "Commenter la sélection",
     "shortened": "Texte abrégé. Le panneau de révision l’affiche en entier."
+  },
+  "review": {
+    "open": "Révision",
+    "title": "Révision",
+    "close": "Fermer le panneau de révision",
+    "listLabel": "Commentaires et suggestions dans {{path}}",
+    "noFile": "Ouvrez un fichier texte pour voir ses commentaires et suggestions.",
+    "empty": "Aucun commentaire ni suggestion dans ce fichier.",
+    "emptyHint": "Pour commenter, sélectionnez du texte dans l’éditeur et appuyez sur {{shortcut}}, ou utilisez le bouton à côté de la sélection.",
+    "emptyHintViewer": "Les commentaires et suggestions sur ce fichier apparaîtront ici.",
+    "readOnly": "Vous pouvez lire les commentaires et les suggestions. Seuls le propriétaire et les éditeurs de ce projet peuvent commenter, répondre, accepter ou refuser.",
+    "anonymous": "Anonyme",
+    "more": "Afficher {{count, number}} de plus",
+    "count_one": "{{count, number}} commentaire ou suggestion ouvert",
+    "count_many": "{{count, number}} de commentaires et suggestions ouverts",
+    "count_other": "{{count, number}} commentaires et suggestions ouverts",
+    "yesterday": "Hier, {{time}}",
+    "showAll": "Tout afficher",
+    "showLess": "Afficher moins",
+    "whitespace": "Espaces ou sauts de ligne uniquement",
+    "tracking": {
+      "label": "Suivi des modifications",
+      "hint": "Tant qu’il est activé, chaque modification faite par quiconque dans ce projet est enregistrée comme suggestion.",
+      "stateOn": "Le suivi des modifications est activé pour ce projet.",
+      "stateOff": "Le suivi des modifications est désactivé.",
+      "indicator": "Le suivi des modifications est activé : chaque modification est enregistrée comme suggestion.",
+      "turnOff": "Désactiver"
+    },
+    "all": {
+      "accept": "Tout accepter",
+      "reject": "Tout refuser",
+      "acceptTitle_one": "Accepter la suggestion dans {{path}} ?",
+      "acceptTitle_many": "Accepter les {{count, number}} de suggestions dans {{path}} ?",
+      "acceptTitle_other": "Accepter les {{count, number}} suggestions dans {{path}} ?",
+      "acceptBody": "Le texte reste tel qu’il est, et les suggestions sont retirées pour tout le monde. Cette action est irréversible.",
+      "rejectTitle_one": "Refuser la suggestion dans {{path}} ?",
+      "rejectTitle_many": "Refuser les {{count, number}} de suggestions dans {{path}} ?",
+      "rejectTitle_other": "Refuser les {{count, number}} suggestions dans {{path}} ?",
+      "rejectBody": "Le texte inséré est retiré et le texte supprimé est remis, pour tout le monde. Cette action est irréversible.",
+      "accepted_one": "Suggestion acceptée",
+      "accepted_many": "{{count, number}} de suggestions acceptées",
+      "accepted_other": "{{count, number}} suggestions acceptées",
+      "rejected_one": "Suggestion refusée",
+      "rejected_many": "{{count, number}} de suggestions refusées",
+      "rejected_other": "{{count, number}} suggestions refusées"
+    },
+    "detached": {
+      "heading": "Sur du texte supprimé",
+      "badge": "Texte supprimé",
+      "hint": "Le texte sur lequel portait ce commentaire a été supprimé."
+    },
+    "resolved": {
+      "heading": "Résolus",
+      "show": "Afficher les commentaires résolus ({{count, number}})",
+      "hide": "Masquer les commentaires résolus ({{count, number}})"
+    },
+    "thread": {
+      "title": "Commentaire de {{author}}",
+      "quote": "Sur « {{quote}} »",
+      "edited": "modifié",
+      "reply": "Répondre",
+      "replyTo": "Répondre au commentaire de {{author}}",
+      "replyLabel": "Votre réponse",
+      "send": "Envoyer la réponse",
+      "resolve": "Résoudre",
+      "resolveLabel": "Résoudre le commentaire de {{author}}",
+      "reopen": "Rouvrir",
+      "reopenLabel": "Rouvrir le commentaire de {{author}}",
+      "delete": "Supprimer le fil",
+      "deleteLabel": "Supprimer le fil de commentaires de {{author}}",
+      "deleteTitle": "Supprimer ce fil de commentaires ?",
+      "deleteBody_one": "Le commentaire de {{author}} sera supprimé pour tout le monde. Cette action est irréversible.",
+      "deleteBody_many": "Le commentaire de {{author}} et ses réponses, {{count, number}} de messages en tout, seront supprimés pour tout le monde. Cette action est irréversible.",
+      "deleteBody_other": "Le commentaire de {{author}} et ses réponses, {{count, number}} messages en tout, seront supprimés pour tout le monde. Cette action est irréversible."
+    },
+    "message": {
+      "edit": "Modifier",
+      "editLabel": "Modifier votre message",
+      "editBox": "Votre message",
+      "delete": "Supprimer",
+      "deleteLabel": "Supprimer votre message"
+    },
+    "change": {
+      "insertion": "Insertion de {{author}}",
+      "deletion": "Suppression de {{author}}",
+      "accept": "Accepter",
+      "reject": "Refuser",
+      "acceptInsertion": "Accepter l’insertion de {{author}}",
+      "rejectInsertion": "Refuser l’insertion de {{author}}",
+      "acceptDeletion": "Accepter la suppression de {{author}}",
+      "rejectDeletion": "Refuser la suppression de {{author}}",
+      "cutFrom": "Retiré d’une suggestion de {{author}}",
+      "inserted": "Texte inséré :",
+      "deleted": "Texte supprimé :"
+    },
+    "newComment": {
+      "label": "Nouveau commentaire",
+      "post": "Publier le commentaire",
+      "gone": "Le texte que vous aviez sélectionné n’existe plus : il a été supprimé. Vos mots sont conservés. Sélectionnez un autre texte et utilisez « $t(editor:reviewMarks.addComment) » pour les y rattacher, ou annulez.",
+      "limit": "Jusqu’à {{count, number}} caractères."
+    },
+    "announce": {
+      "comment": "{{author}} a commenté : {{text}}",
+      "reply": "{{author}} a répondu : {{text}}"
+    },
+    "errors": {
+      "readOnly": "Seuls le propriétaire et les éditeurs de ce projet peuvent modifier les commentaires et les suggestions.",
+      "notOwn": "Seul l’auteur d’un message peut le modifier.",
+      "gone": "Ce commentaire ou cette suggestion n’existe plus.",
+      "other": "Cela n’a pas fonctionné. Réessayez."
+    }
   }
 }

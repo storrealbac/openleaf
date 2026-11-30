@@ -58,6 +58,8 @@ export interface FileTreeProps {
   commandsRef?: RefObject<TreeCommands | null>;
   /** A viewer's tree: files open and binaries download; nothing is created, renamed, removed or uploaded. */
   readOnly?: boolean;
+  /** Open comment threads plus pending suggestions per file (files with none are absent): shown beside the file's name. */
+  reviewCounts?: ReadonlyMap<string, number>;
 }
 
 export interface TreeCommands {
@@ -89,7 +91,9 @@ export async function addFiles(session: ProjectSession, folder: string, list: re
 }
 
 /** The project's files: open, create, rename, delete, upload. */
-export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, commandsRef, readOnly = false }: FileTreeProps) {
+const NO_COUNTS: ReadonlyMap<string, number> = new Map();
+
+export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, commandsRef, readOnly = false, reviewCounts = NO_COUNTS }: FileTreeProps) {
   const t = useT('files');
   const emptyFolders = useWorkspaceStore((s) => s.emptyFolders);
   const addEmptyFolder = useWorkspaceStore((s) => s.addEmptyFolder);
@@ -234,6 +238,7 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
             depth={0}
             mainFile={mainFile}
             readOnly={readOnly}
+            counts={reviewCounts}
             onOpen={onOpen}
             onAction={(action) => {
               if (action.kind === 'upload') startUpload(action.folder);
@@ -331,6 +336,7 @@ function TreeLevel({
   depth,
   mainFile,
   readOnly,
+  counts,
   onOpen,
   onAction,
 }: {
@@ -338,6 +344,7 @@ function TreeLevel({
   depth: number;
   mainFile: string;
   readOnly: boolean;
+  counts: ReadonlyMap<string, number>;
   onOpen(path: string, focus: boolean): void;
   onAction(action: TreeAction): void;
 }) {
@@ -346,9 +353,19 @@ function TreeLevel({
       {nodes.map((node) => (
         <li key={node.path}>
           {node.kind === 'folder' ? (
-            <FolderRow node={node} depth={depth} mainFile={mainFile} readOnly={readOnly} onOpen={onOpen} onAction={onAction} />
+            <FolderRow node={node} depth={depth} mainFile={mainFile} readOnly={readOnly} counts={counts} onOpen={onOpen} onAction={onAction} />
           ) : (
-            <FileRow path={node.path} name={node.name} entry={node.entry} depth={depth} isMain={node.path === mainFile} readOnly={readOnly} onOpen={onOpen} onAction={onAction} />
+            <FileRow
+              path={node.path}
+              name={node.name}
+              entry={node.entry}
+              depth={depth}
+              isMain={node.path === mainFile}
+              readOnly={readOnly}
+              reviewCount={counts.get(node.path) ?? 0}
+              onOpen={onOpen}
+              onAction={onAction}
+            />
           )}
         </li>
       ))}
@@ -364,6 +381,7 @@ function FolderRow({
   depth,
   mainFile,
   readOnly,
+  counts,
   onOpen,
   onAction,
 }: {
@@ -371,6 +389,7 @@ function FolderRow({
   depth: number;
   mainFile: string;
   readOnly: boolean;
+  counts: ReadonlyMap<string, number>;
   onOpen(path: string, focus: boolean): void;
   onAction(action: TreeAction): void;
 }) {
@@ -410,7 +429,7 @@ function FolderRow({
           {t('tree.emptyFolder')}
         </p>
       ) : (
-        <TreeLevel nodes={node.children} depth={depth + 1} mainFile={mainFile} readOnly={readOnly} onOpen={onOpen} onAction={onAction} />
+        <TreeLevel nodes={node.children} depth={depth + 1} mainFile={mainFile} readOnly={readOnly} counts={counts} onOpen={onOpen} onAction={onAction} />
       )}
     </>
   );
@@ -423,6 +442,7 @@ function FileRow({
   depth,
   isMain,
   readOnly,
+  reviewCount,
   onOpen,
   onAction,
 }: {
@@ -432,6 +452,7 @@ function FileRow({
   depth: number;
   isMain: boolean;
   readOnly: boolean;
+  reviewCount: number;
   onOpen(path: string, focus: boolean): void;
   onAction(action: TreeAction): void;
 }) {
@@ -449,6 +470,17 @@ function FileRow({
       >
         <Icon className="me-1.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="truncate">{name}</span>
+        {reviewCount > 0 ? (
+          <span
+            data-slot="review-count"
+            data-count={reviewCount}
+            title={t('editor:review.count', { count: reviewCount })}
+            className="ms-1.5 flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-amber-500/20 px-1 text-[10px] leading-none font-semibold text-foreground tabular-nums"
+          >
+            <span aria-hidden>{reviewCount}</span>
+            <span className="sr-only">{t('editor:review.count', { count: reviewCount })}</span>
+          </span>
+        ) : null}
         {/* The badge takes only the room the name leaves (no width of its own), so the name wins.
             Without room for the whole star, the star wraps onto a second line, which is clipped. */}
         {isMain ? (

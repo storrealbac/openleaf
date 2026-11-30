@@ -194,6 +194,18 @@ describe('review marks: drawing', () => {
     expect(getComputedStyle(overlap[0] ?? document.body).backgroundColor).not.toBe(getComputedStyle(comments(view.dom)[0] ?? document.body).backgroundColor);
   });
 
+  it('keeps the selection visible over a comment’s fill', async () => {
+    const { view } = await mount({ reviewMarks: source([COMMENT, { ...INSERT, active: true }]) });
+    await vi.waitFor(() => expect(comments(view.dom)).toHaveLength(1));
+    view.dispatch({ selection: { anchor: 6, head: 33 } });
+    await vi.waitFor(() => expect(all(view.dom, '.cm-review-selected').map((s) => s.textContent)).toEqual(['rst', 'sec']));
+    const selected = all(view.dom, '.cm-review-selected')[0];
+    expect(selected?.closest('.cm-review-comment')).not.toBeNull();
+    expect(getComputedStyle(selected ?? document.body).backgroundColor).not.toBe(getComputedStyle(comments(view.dom)[0] ?? document.body).backgroundColor);
+    view.dispatch({ selection: { anchor: 0 } });
+    await vi.waitFor(() => expect(all(view.dom, '.cm-review-selected')).toHaveLength(0));
+  });
+
   it('draws marks on right-to-left text', async () => {
     const rtl = 'שלום עולם וגם מרחב\nمرحبا بالعالم';
     const { view } = await mount({

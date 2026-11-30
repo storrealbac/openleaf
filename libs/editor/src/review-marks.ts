@@ -225,7 +225,7 @@ function cardTooltip(m: Mark, texts: ReviewTexts): Tooltip {
       title.textContent = label(m, texts);
       dom.append(title);
       if (m.kind === 'delete') {
-        const shown = cut(m.text, REVEAL_TEXT_LENGTH);
+        const shown = cut(m.text.trim(), REVEAL_TEXT_LENGTH);
         const body = document.createElement('div');
         body.className = 'cm-review-revealText';
         body.dir = 'auto';
@@ -506,6 +506,41 @@ function scrollToActive(view: EditorView): void {
 // selections, so those stay drawn on top of a comment's fill.
 const marksView = Prec.lowest(ViewPlugin.fromClass(MarksView, { decorations: (v) => v.decorations }));
 
+/**
+ * The selection over a filled mark (a comment, the active mark). CodeMirror draws the selection
+ * in a layer under the text, which a mark's fill would hide; this paints the selection's colour
+ * inside the mark instead, so selected text in a comment still looks selected.
+ */
+function selectedFor(view: EditorView): DecorationSet {
+  const state = view.state.field(reviewField, false);
+  if (!state || state.marks.length === 0 || view.state.selection.ranges.every((r) => r.empty)) return Decoration.none;
+  const { from: top, to: bottom } = view.viewport;
+  const ranges: Range<Decoration>[] = [];
+  const selected = Decoration.mark({ class: 'cm-review-selected' });
+  for (const r of view.state.selection.ranges) {
+    if (r.empty || r.to < top || r.from > bottom) continue;
+    for (const m of state.marks) {
+      if (m.kind === 'delete' || !(m.kind === 'comment' || m.active)) continue;
+      const from = Math.max(r.from, m.from, top);
+      const to = Math.min(r.to, m.to, bottom);
+      if (from < to) ranges.push(selected.range(from, to));
+    }
+  }
+  return Decoration.set(ranges, true);
+}
+
+const selectionOverMarks = ViewPlugin.define(
+  (view) => ({
+    decorations: selectedFor(view),
+    update(u: ViewUpdate) {
+      if (u.selectionSet || u.viewportChanged || u.startState.field(reviewField, false) !== u.state.field(reviewField, false)) {
+        this.decorations = selectedFor(u.view);
+      }
+    },
+  }),
+  { decorations: (v) => v.decorations },
+);
+
 // ---------------------------------------------------------------------------------------
 // Reading the source.
 
@@ -577,7 +612,8 @@ function commentIcon(): SVGSVGElement {
  * A small button in a strip kept free at the end of the lines, level with the line where the
  * selection started (its anchor, which stays put while the selection grows), so it never
  * covers the selected text and does not jump while the selection is extended. It sits after
- * the text in the tab order: Escape then Tab (CodeMirror's way out of the text) reaches it.
+ * the text in the tab order: Tab reaches it once Ctrl-m (Shift-Alt-m on macOS), CodeMirror's
+ * switch between Tab indenting and Tab moving focus, is pressed. The shortcut does the same.
  */
 class CommentControl implements PluginValue {
   button: HTMLButtonElement | null = null;
@@ -683,10 +719,12 @@ const theme = EditorView.baseTheme({
   '&light .cm-review-deletion': { backgroundColor: light.deletion },
   '&dark .cm-review-deletion': { backgroundColor: dark.deletion },
   '.cm-review-deletionText': { textDecorationLine: 'line-through', textDecorationThickness: '1px' },
-  '.cm-review-active': { outlineStyle: 'solid', outlineWidth: '2px', outlineOffset: '0' },
+  '.cm-review-active': { outlineStyle: 'solid', outlineWidth: '2px', outlineOffset: '2px' },
   '&light .cm-review-active': { outlineColor: light.activeRing, backgroundColor: light.active },
   '&dark .cm-review-active': { outlineColor: dark.activeRing, backgroundColor: dark.active },
-  '.cm-tooltip .cm-review-reveal': { padding: '4px 8px', maxWidth: '28em', fontFamily: 'ui-sans-serif, system-ui, sans-serif', fontSize: '12px' },
+  '&light .cm-review-selected': { backgroundColor: editorPalettes.light.selection },
+  '&dark .cm-review-selected': { backgroundColor: editorPalettes.dark.selection },
+  '.cm-review-reveal': { padding: '4px 8px', maxWidth: '28em', fontFamily: 'ui-sans-serif, system-ui, sans-serif', fontSize: '12px' },
   '.cm-review-revealTitle': { fontWeight: '600' },
   '.cm-review-revealText': {
     marginTop: '2px',
@@ -739,7 +777,7 @@ export function reviewExtension(options: ReviewOptions): Extension {
   return [
     optionsFacet.of(rest),
     theme,
-    source ? [reviewField, readerFor(source), marksView, pointer] : [],
+    source ? [reviewField, readerFor(source), marksView, selectionOverMarks, pointer] : [],
     rest.commentable ? [commentControl, commentable] : [],
     keymap.of([
       ...(source

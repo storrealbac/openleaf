@@ -268,19 +268,30 @@ Built on 2026-11-29 on branch `m1-local-editor`, not yet deployed. `pnpm selftes
 | First visit, cold browser to first PDF | 2.2 s locally, 3.2 s with 50 ms of network delay, 27.7 MB received (TeX assets 25.5 MB, app 2.2 MB) |
 | First-visit TeX assets | 25.4 MB Brotli for pdfLaTeX (engine 8.4, core bundle 16.4). TeXlyre's smallest stock bundle alone is 92.8 MB raw |
 | Reopen a project after reload | 1.6 to 1.8 s, no TeX file fetched one at a time |
-| End-to-end tests | 10 of 10, with the real engine |
-| Corpus | 8 of 8 documents: IEEEtran, acmart, Beamer, thesis with Biber, moderncv, CJK and Arabic on XeLaTeX, LuaLaTeX with a font by family name |
+| End-to-end tests | 25 of 25 in Chromium, with the real engine. The first 10 also pass in Firefox, which is slower (1.4 min against 50 s) and peaks higher in memory (2.25 GB against 1.66 GB) |
+| Corpus, documents written for the test | 8 of 8 compile, plus one small reproduction of the Biber defect below |
+| Corpus, unmodified upstream samples from CTAN | 6 of 15 compile |
+
+Why the other nine upstream samples fail. Each stays in the corpus as an expected failure with its cause, so the test reports the day it starts passing:
+
+| Cause | Samples | Whose problem |
+|---|---|---|
+| Biber in the browser build writes an accent macro from a `.bib` file (`J{\"u}rgens`) as a double-encoded combining character, and pdfLaTeX stops | cleanthesis, and any real bibliography that uses accent macros | Engine build or how we start Biber. Being fixed |
+| A `.tex` file that is not UTF-8 was stored as binary, so it could not be the main file or be edited | Beamer conference example (Latin-1) | Our import rule. Being fixed by recording each text file's encoding |
+| LuaLaTeX runs out of token memory on acmart 2.22, in 12 of 15 runs | acmart with its current class | Engine or its configuration. Being investigated |
+| Arabic text set with XeLaTeX renders correctly but cannot be extracted from the PDF | arabxetex | `xdvipdfmx` in the engine build, or files it needs. Being investigated |
+| The mirrored TeX Live tree has older packages than CTAN today (acmart 2.16, moderncv 2.5.1, xeCJK 3.9.1) | acmart, moderncv, xeCJK | Same on any yearly TeX Live, Overleaf included. A project that ships its own class works |
+| The sample asks for a font family TeX Live does not have | fontspec example | Fails the same on a native TeX Live |
 
 Open after M1:
 
-- The corpus documents were written for the test, modelled on the named templates. The TeX Live tree we mirror has no `doc/` folder, so no upstream sample file was available. "Overleaf-ready" is not proven against real templates until upstream samples are added, with their licenses checked.
-- Built but with no test: drop-to-import, drop-to-upload, rename and delete of files and folders, project rename, and the save-error state.
-- The end-to-end tests were written after the screens, not before.
-- Nothing in M1 has run in Firefox.
+- "Overleaf-ready" is not yet true for real projects: see the table above. The three causes marked "being fixed" or "being investigated" decide it.
+- An edit made within about a second of closing or reloading the tab can be lost, because the save started at page hide does not reach IndexedDB in time. Being fixed.
+- The end-to-end tests were written after the screens, not before. Seven specs added later did find five bugs.
+- Firefox runs the first 10 end-to-end tests only; the newer 15 and the corpus have not run there.
 - German and French are first drafts awaiting native review.
-- Deployment is configured but unverified: the Workers routing file, a missing 404 page, and the upload of the core bundle pre-compressed (Cloudflare does not compress `application/octet-stream`).
+- Deployment is configured but unverified: the Workers routing file, the 404 page, and the upload of the core bundle pre-compressed (Cloudflare does not compress `application/octet-stream`).
 - The engine's JavaScript is fetched from the asset origin and evaluated, so a Content Security Policy would need `unsafe-eval`. Decide before deploying whether to serve that JavaScript from the app's own origin instead.
-- Found in shared libraries and worked around in the app: the UI kit's command dialog lacks its wrapper; the destructive button fails contrast in dark mode; the translation catalogs are bundled into the app instead of loaded lazily.
 - The default prefetch lists and the captured engine logs must be regenerated whenever the TeX assets are rebuilt. Only the prefetch list has a test that fails when stale.
 - Two people creating the same file path at the same time: one text is hidden. Harmless with one user; must be handled in M3.
 

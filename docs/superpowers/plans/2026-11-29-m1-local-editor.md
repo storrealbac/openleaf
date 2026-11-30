@@ -209,6 +209,23 @@ export type SaveState =
 
 A store rejection whose `name` is `'QuotaExceededError'` maps to `reason: 'storage-full'`. After an error the session retries on the next change and on `flush()`.
 
+Added after the upstream corpus showed that the original rule was wrong. The plan first said a `.tex` file that is not valid UTF-8 stays binary. That kept its bytes but left a Latin-1 `main.tex` unable to be opened, edited or chosen as the main file. Each text file now carries its encoding:
+
+```ts
+// @core/domain
+export type TextEncoding = 'utf-8' | 'windows-1252';
+export function decodeText(bytes: Uint8Array, encoding: TextEncoding): string;
+export function encodeText(text: string, encoding: TextEncoding): { bytes: Uint8Array; unencodable: number };
+// ImportPlan gains:
+//   encodings: ReadonlyMap<string, TextEncoding>;   // only for texts that are not UTF-8
+
+// @core/application, ports/project-document.ts
+export type DocEntry = { kind: 'text'; encoding: TextEncoding } | { kind: 'binary'; hash: string; size: number };
+//   createText(path: string, text: string, encoding?: TextEncoding): void;   // default 'utf-8'
+```
+
+On import, a file with a text extension that is not valid UTF-8 becomes text in `windows-1252` when every byte decodes to a printable character, tab or line break; anything else stays binary. A file keeps its encoding through edits and renames, compiling and exporting write it in that encoding, and an unedited file exports byte for byte as imported. A character the encoding cannot represent is replaced and reported in a compile diagnostic, never dropped silently.
+
 `packages/application/src/testing/` (exported as `@core/application/testing`): `FakeCompiler` (scriptable results; default returns a one-page PDF), `MemoryProjectStore`, `MemoryProjectDocumentPort`, and one contract suite per port: `compilerContract`, `projectStoreContract`, `projectDocumentContract`, `archiveContract`, `cryptoContract`. Each suite is a function taking a factory for the adapter under test and registering Vitest tests. Fakes live beside the ports, not in `libs/testing`, so the core's tests import nothing outward.
 
 TeX asset layout, shared by Tasks 3, 4 and 10. `manifest.json` at the asset base URL:

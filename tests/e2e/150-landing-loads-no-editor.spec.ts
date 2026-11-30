@@ -76,3 +76,18 @@ test('opening a project does download the editor, Yjs, the engine adapter and, w
   // The history (with the merge view) is not opened, so its code is not downloaded.
   expect(names.filter((n) => /^HistoryView-[\w-]+\.js$/.test(n))).toEqual([]);
 });
+
+// The public pages are read on phones too (the app itself is for desktop browsers): none of
+// them is wider than a phone's screen, in any language. Found by looking: the header's links
+// and a licence note's long address each pushed a page sideways.
+test('the public pages fit a phone’s width, in every language', async ({ page }) => {
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 740 });
+    for (const path of ['/', '/es', '/de', '/fr', '/privacy', '/es/privacy', '/de/privacy', '/fr/privacy', '/licenses', '/es/licenses', '/de/licenses', '/fr/licenses']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(scrollWidth, `${path} at ${width} px`).toBeLessThanOrEqual(width);
+    }
+  }
+});

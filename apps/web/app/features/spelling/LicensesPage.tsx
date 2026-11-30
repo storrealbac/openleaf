@@ -193,7 +193,7 @@ function Entry({ entry, texts, sourceUrl }: { entry: LicenseEntry; texts: Readon
         {note ? (
           <>
             <dt className="text-muted-foreground">{t('licenses.fields.note')}</dt>
-            <dd className="min-w-0 text-muted-foreground">{note}</dd>
+            <dd className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{note}</dd>
           </>
         ) : null}
       </dl>

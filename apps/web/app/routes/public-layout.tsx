@@ -63,17 +63,18 @@ export function PublicShell() {
         {t('nav.skipToContent')}
       </a>
       <header className="border-b">
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
+        <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-3 sm:gap-3 sm:px-4">
           <Brand to={home} />
           <nav aria-label={t('nav.main')} className="ms-auto flex items-center gap-1">
-            <Link to={privacy} className="rounded-md px-2 py-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+            {/* On a phone the bar has no room for it: the page's foot has the same link. */}
+            <Link to={privacy} className="rounded-md px-2 py-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:hidden">
               {t('nav.privacy')}
             </Link>
             <Link to="/projects" className="rounded-md px-2 py-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
               {t('nav.projects')}
             </Link>
           </nav>
-          <LanguageSwitcher className="h-7 w-auto min-w-28 text-xs" onNavigate={(l) => void navigate(pathInLanguage(pathname, l))} />
+          <LanguageSwitcher className="h-7 w-auto min-w-24 text-xs sm:min-w-28" onNavigate={(l) => void navigate(pathInLanguage(pathname, l))} />
           <ThemeMenu />
         </div>
       </header>

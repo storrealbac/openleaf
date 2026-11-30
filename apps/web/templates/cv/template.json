@@ -1,0 +1,10 @@
+{
+  "id": "cv",
+  "category": "cv",
+  "engine": "pdflatex",
+  "mainFile": "main.tex",
+  "pages": 1,
+  "uses": [
+    "moderncv"
+  ]
+}

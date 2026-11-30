@@ -1,0 +1,125 @@
+% A slide presentation with the beamer class: title slide, outline, a list,
+% two columns, blocks, a figure, an equation with a table, and a closing
+% slide. Each frame below is one slide.
+%
+% Written for the OpenLeaf template gallery and dedicated to the public domain
+% under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): use,
+% change and share it with no conditions. You may delete this notice.
+%
+% !TEX program = pdflatex
+
+% aspectratio=169 gives wide slides; remove it for the older 4:3 shape.
+\documentclass[aspectratio=169]{beamer}
+
+% The look of the slides. Other themes: default, Boadilla, CambridgeUS,
+% Copenhagen, Warsaw. Colour themes: beaver, crane, dolphin, seahorse.
+\usetheme{Madrid}
+\usecolortheme{default}
+
+\usepackage{booktabs}
+
+% The short forms in brackets appear in the footer of every slide.
+\title[Short Title]{The Title of Your Talk}
+\subtitle{A subtitle, if you need one}
+\author[Your Name]{Your Name}
+\institute[Institute]{Department, University}
+\date[Event 2026]{Name of the Event, 2026}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Outline}
+  % The outline is made from the \section commands below.
+  \tableofcontents
+\end{frame}
+
+\section{Introduction}
+
+\begin{frame}{A Slide with a List}
+  \begin{itemize}
+    \item Put one idea on each slide.
+    \item Use short phrases rather than full sentences.
+    \item Three to five points are enough.
+  \end{itemize}
+  \begin{enumerate}
+    \item A numbered list works the same way.
+    \item Use it when the order matters.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{A Slide with Two Columns}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Left column}
+      \begin{itemize}
+        \item Compare two things side by side.
+        \item Or put text next to a picture.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Right column}
+      \begin{itemize}
+        \item Change the widths to suit the content.
+        \item They should add up to at most the full width.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{Results}
+
+\begin{frame}{A Slide with Blocks}
+  \begin{block}{A block}
+    A block draws attention to one statement, such as a definition.
+  \end{block}
+  \begin{alertblock}{An alert block}
+    Use it for a warning or a limitation.
+  \end{alertblock}
+  \begin{exampleblock}{An example block}
+    Use it for an example.
+  \end{exampleblock}
+\end{frame}
+
+\begin{frame}{A Slide with a Figure}
+  \begin{figure}
+    \centering
+    % Replace figures/chart.png with your own image (PNG, JPG or PDF).
+    \includegraphics[width=0.6\textwidth]{figures/chart.png}
+    \caption{A caption says what the figure shows.}
+  \end{figure}
+\end{frame}
+
+\begin{frame}{A Slide with an Equation and a Table}
+  The mean of $n$ values:
+  \begin{equation*}
+    \bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i
+  \end{equation*}
+  \begin{table}
+    \centering
+    \begin{tabular}{lrr}
+      \toprule
+      Case & Value & Change \\
+      \midrule
+      First  & 12.0 & -- \\
+      Second & 15.5 & +29\,\% \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+\end{frame}
+
+\section{Conclusion}
+
+\begin{frame}{Summary}
+  \begin{itemize}
+    \item Repeat the one thing the audience should remember.
+    \item Say what comes next.
+  \end{itemize}
+  \vfill
+  \centering
+  \Large Thank you. Questions?
+\end{frame}
+
+\end{document}

@@ -1,3 +1,6 @@
 # Local settings for Vite, such as VITE_GOOGLE_CLIENT_ID (see README.md). Never committed.
 .env.local
 .env.*.local
+
+# The templates gallery's zips and list, written by scripts/templates.ts on dev and build.
+/public/templates/

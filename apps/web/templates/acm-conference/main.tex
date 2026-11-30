@@ -1,0 +1,129 @@
+% A conference paper in the ACM two-column layout (acmart class, sigconf):
+% title block, abstract, CCS concepts, keywords, sections, a figure, a table,
+% an equation and references made with BibTeX in the ACM reference format.
+%
+% Written for the OpenLeaf template gallery and dedicated to the public domain
+% under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): use,
+% change and share it with no conditions. You may delete this notice.
+% For a review copy add "review,anonymous" to the class options. The rights
+% and conference details below come from the ACM after acceptance.
+%
+% !TEX program = pdflatex
+
+\documentclass[sigconf]{acmart}
+
+% ---- Rights and conference details: replace them with the ones ACM sends.
+\setcopyright{acmlicensed}
+\copyrightyear{2026}
+\acmYear{2026}
+\acmDOI{XXXXXXX.XXXXXXX}
+\acmConference[CONF '26]{Name of the Conference}{June 1--5, 2026}{City, Country}
+\acmISBN{978-X-XXXX-XXXX-X/26/06}
+
+\begin{document}
+
+\title{The Title of Your Paper}
+
+% One \author block per author, each with its own affiliation.
+\author{First Author}
+\email{first@example.org}
+\affiliation{%
+  \institution{University}
+  \city{City}
+  \country{Country}
+}
+
+\author{Second Author}
+\email{second@example.org}
+\affiliation{%
+  \institution{Company}
+  \city{City}
+  \country{Country}
+}
+
+\begin{abstract}
+The abstract states the problem, the approach and the main result in one
+paragraph. Keep it to the length the conference asks for.
+\end{abstract}
+
+% Pick the concepts at https://dl.acm.org/ccs and paste the commands it gives.
+\ccsdesc[500]{General and reference~General conference proceedings}
+
+\keywords{first keyword, second keyword, third keyword}
+
+\maketitle
+
+\section{Introduction}
+\label{sec:introduction}
+
+Say what problem the paper solves and why it matters. Cite earlier work by the
+keys of \texttt{references.bib}: \citet{example:book} puts the names in the
+sentence, while a citation in brackets goes at the end of a
+claim~\cite{example:article}. End with what the paper contributes.
+
+\section{Related Work}
+\label{sec:related}
+
+Group earlier work by approach and say how yours differs from each
+group~\cite{example:conference}. Keep it fair: say what each approach does
+well before saying what it misses.
+
+\section{Method}
+\label{sec:method}
+
+Describe the method so that someone else could build it. Number the equations
+you refer to, such as Equation~\ref{eq:score}:
+\begin{equation}
+  s(q, d) = \sum_{t \in q} w_t \, \log\bigl(1 + f_{t,d}\bigr) .
+  \label{eq:score}
+\end{equation}
+Define every symbol after its first use: $q$ is a query, $d$ a document, $w_t$
+the weight of a term $t$ and $f_{t,d}$ how often $t$ appears in $d$.
+
+\section{Evaluation}
+\label{sec:evaluation}
+
+Say which data you used, what you compared against and how you measured.
+Figure~\ref{fig:chart} is an image from the \texttt{figures} folder; replace it
+with your own, and describe it in \verb|\Description| for readers who cannot
+see it.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.9\columnwidth]{figures/chart.png}
+  \caption{A caption says what the figure shows.}
+  \Description{A bar chart with four bars; the last one is the highest.}
+  \label{fig:chart}
+\end{figure}
+
+Table~\ref{tab:results} shows a table in the ACM style, with its caption above
+it.
+
+\begin{table}[ht]
+  \caption{Results on three data sets.}
+  \label{tab:results}
+  \begin{tabular}{lcc}
+    \toprule
+    Method & Accuracy (\%) & Time (s) \\
+    \midrule
+    Baseline & 81.2 & 12 \\
+    Ours     & 86.5 & 9 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Sum up what the paper showed and name one or two next steps. Say what the
+results do not show, so that readers do not read more into them.
+
+\begin{acks}
+Thank the people and the funding that helped.
+\end{acks}
+
+% The references come from references.bib, in the ACM reference format.
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}

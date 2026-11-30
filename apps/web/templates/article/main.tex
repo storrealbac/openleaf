@@ -1,0 +1,100 @@
+% A short article: title block, abstract, sections, a figure, a table, an
+% equation and a bibliography made with BibTeX.
+%
+% Written for the OpenLeaf template gallery and dedicated to the public domain
+% under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): use,
+% change and share it with no conditions. You may delete this notice.
+%
+% !TEX program = pdflatex
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}      % fonts with accented letters
+\usepackage{lmodern}          % Latin Modern, a scalable Computer Modern
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}          % equations
+\usepackage{graphicx}         % \includegraphics
+\usepackage{booktabs}         % \toprule, \midrule, \bottomrule in tables
+\usepackage{hyperref}         % links in the PDF; keep it last
+
+% Change the title, the authors and the date.
+\title{The Title of Your Article}
+\author{First Author\thanks{Department, University, \texttt{first@example.org}}
+  \and Second Author\thanks{Company, City, \texttt{second@example.org}}}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+The abstract says in a few sentences what the article is about, what was done
+and what was found. Readers decide from it whether to read on, so keep it short
+and plain.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:introduction}
+
+Say what the problem is and why it matters. Name the work this article builds
+on: a work listed in \texttt{references.bib} is cited by its key, like
+this~\cite{example:book}. End with one sentence on what the article adds.
+
+\section{Method}
+\label{sec:method}
+
+Describe what you did so that someone else could do it again. Number the
+equations you refer to later, such as Equation~\eqref{eq:mean}:
+\begin{equation}
+  \bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i .
+  \label{eq:mean}
+\end{equation}
+An equation without a number goes between \verb|\[| and \verb|\]|.
+
+\section{Results}
+\label{sec:results}
+
+Report what you found. Figure~\ref{fig:chart} shows an image from the
+\texttt{figures} folder; replace \texttt{chart.png} with your own file (PNG,
+JPG or PDF). Table~\ref{tab:results} shows a small table.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.6\textwidth]{figures/chart.png}
+  \caption{A caption says what the figure shows.}
+  \label{fig:chart}
+\end{figure}
+
+\begin{table}[ht]
+  \centering
+  \caption{A caption for the table goes above it.}
+  \label{tab:results}
+  \begin{tabular}{lrr}
+    \toprule
+    Case & Value & Change (\%) \\
+    \midrule
+    First  & 12.0 & -- \\
+    Second & 15.5 & 29 \\
+    Third  & 14.1 & 18 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Discussion}
+\label{sec:discussion}
+
+Explain what the results mean and where they stop. Compare them with earlier
+work~\cite{example:article} and say what is still open.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Sum up the main finding in two or three sentences. A reader who skips to this
+section should still know what the article found.
+
+% The references come from references.bib. Change the style (plain, unsrt,
+% alpha, abbrv) if your journal asks for another one.
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

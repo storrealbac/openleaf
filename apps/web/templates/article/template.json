@@ -1,0 +1,14 @@
+{
+  "id": "article",
+  "category": "article",
+  "engine": "pdflatex",
+  "mainFile": "main.tex",
+  "pages": 2,
+  "uses": [
+    "article",
+    "amsmath",
+    "graphicx",
+    "booktabs",
+    "hyperref"
+  ]
+}

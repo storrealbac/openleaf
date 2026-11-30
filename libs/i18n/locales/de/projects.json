@@ -109,5 +109,63 @@
     "opened": "Das Projekt ist geöffnet.",
     "unavailable": "Google Drive ist in dieser Version nicht eingerichtet, daher lassen sich geteilte Projekte hier nicht öffnen.",
     "back": "Zu deinen Projekten"
+  },
+  "templates": {
+    "categories": {
+      "article": "Artikel",
+      "report": "Berichte und Abschlussarbeiten",
+      "presentation": "Präsentationen",
+      "letter": "Briefe",
+      "cv": "Lebensläufe",
+      "poster": "Wissenschaftliche Poster",
+      "assignment": "Übungsblätter",
+      "bibliography": "Literaturverzeichnisse"
+    },
+    "items": {
+      "article": {
+        "name": "Artikel",
+        "description": "Ein kurzer Artikel mit Zusammenfassung, Abbildung, Tabelle, Formel und einem Literaturverzeichnis mit BibTeX."
+      },
+      "thesis": {
+        "name": "Abschlussarbeit oder Bericht",
+        "description": "Ein Bericht mit Titelseite, Vorspann, Kapiteln in eigenen Dateien und einem Literaturverzeichnis mit biblatex, als Grundlage für eine Abschlussarbeit."
+      },
+      "ieee-conference": {
+        "name": "IEEE-Konferenzbeitrag",
+        "description": "Ein zweispaltiger Konferenzbeitrag mit der Klasse IEEEtran, mit Tabellen und Literaturangaben im IEEE-Stil."
+      },
+      "acm-conference": {
+        "name": "ACM-Konferenzbeitrag",
+        "description": "Ein zweispaltiger Konferenzbeitrag mit der Klasse acmart im Format sigconf, mit CCS-Konzepten und dem Zitierformat der ACM."
+      },
+      "presentation": {
+        "name": "Präsentation",
+        "description": "Folien mit beamer: Titelfolie, Gliederung, Listen, zwei Spalten, Blöcke, eine Abbildung und eine Tabelle."
+      },
+      "letter": {
+        "name": "Geschäftsbrief",
+        "description": "Ein Brief mit der KOMA-Script-Klasse scrlttr2, Absender und Empfänger passend für einen Fensterumschlag gesetzt."
+      },
+      "cv": {
+        "name": "Lebenslauf",
+        "description": "Ein einseitiger Lebenslauf mit der Klasse moderncv: Ausbildung, Berufserfahrung, Kenntnisse, Sprachen und Interessen."
+      },
+      "poster": {
+        "name": "Wissenschaftliches Poster",
+        "description": "Ein Konferenzposter im Format A0 mit der Klasse tikzposter, in zwei Spalten mit Blöcken."
+      },
+      "assignment": {
+        "name": "Übungsblatt",
+        "description": "Ein Übungsblatt mit nummerierten Aufgaben, Teilaufgaben (a), (b), (c) und einer Lösung nach jeder Aufgabe."
+      },
+      "biblatex-article": {
+        "name": "Artikel mit biblatex",
+        "description": "Ein Artikel, der zeigt, wie man mit biblatex und Biber zitiert, mit verschiedenen Arten von Literatureinträgen."
+      },
+      "spanish-article": {
+        "name": "Artikel auf Spanisch",
+        "description": "Ein Artikel auf Spanisch mit babel, mit Abbildung, Tabelle, Formel und einem Literaturverzeichnis mit biblatex."
+      }
+    }
   }
 }

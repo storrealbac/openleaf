@@ -111,5 +111,63 @@
     "opened": "El proyecto está abierto.",
     "unavailable": "Google Drive no está configurado en esta versión, así que aquí no se pueden abrir proyectos compartidos.",
     "back": "Ir a tus proyectos"
+  },
+  "templates": {
+    "categories": {
+      "article": "Artículos",
+      "report": "Informes y tesis",
+      "presentation": "Presentaciones",
+      "letter": "Cartas",
+      "cv": "Currículums",
+      "poster": "Pósteres",
+      "assignment": "Tareas",
+      "bibliography": "Bibliografías"
+    },
+    "items": {
+      "article": {
+        "name": "Artículo",
+        "description": "Un artículo breve con resumen, una figura, una tabla, una ecuación y bibliografía con BibTeX."
+      },
+      "thesis": {
+        "name": "Tesis o informe",
+        "description": "Un informe con portada, páginas preliminares, capítulos en archivos propios y bibliografía con biblatex, listo para convertirse en una tesis."
+      },
+      "ieee-conference": {
+        "name": "Artículo de congreso IEEE",
+        "description": "Un artículo de congreso a dos columnas con la clase IEEEtran, con tablas y referencias al estilo del IEEE."
+      },
+      "acm-conference": {
+        "name": "Artículo de congreso ACM",
+        "description": "Un artículo de congreso a dos columnas con la clase acmart en formato sigconf, con conceptos CCS y el formato de referencias de la ACM."
+      },
+      "presentation": {
+        "name": "Presentación",
+        "description": "Diapositivas con beamer: portada, índice, listas, dos columnas, bloques, una figura y una tabla."
+      },
+      "letter": {
+        "name": "Carta formal",
+        "description": "Una carta con la clase scrlttr2 de KOMA-Script, con el remitente y el destinatario colocados para un sobre con ventana."
+      },
+      "cv": {
+        "name": "Currículum",
+        "description": "Un currículum de una página con la clase moderncv: formación, experiencia, habilidades, idiomas e intereses."
+      },
+      "poster": {
+        "name": "Póster",
+        "description": "Un póster de congreso en tamaño A0 con la clase tikzposter, en dos columnas de bloques."
+      },
+      "assignment": {
+        "name": "Tarea",
+        "description": "Una hoja de ejercicios con problemas numerados, apartados (a), (b), (c) y una solución tras cada problema."
+      },
+      "biblatex-article": {
+        "name": "Artículo con biblatex",
+        "description": "Un artículo que muestra cómo citar con biblatex y Biber, con varios tipos de entradas bibliográficas."
+      },
+      "spanish-article": {
+        "name": "Artículo en español",
+        "description": "Un artículo en español con babel, con una figura, una tabla, una ecuación y bibliografía con biblatex."
+      }
+    }
   }
 }

@@ -1,0 +1,13 @@
+{
+  "id": "spanish-article",
+  "category": "article",
+  "engine": "pdflatex",
+  "mainFile": "main.tex",
+  "pages": 2,
+  "uses": [
+    "article",
+    "babel",
+    "biblatex",
+    "graphicx"
+  ]
+}

@@ -109,5 +109,63 @@
     "opened": "The project is open.",
     "unavailable": "Google Drive is not set up in this version, so shared projects cannot be opened here.",
     "back": "Go to your projects"
+  },
+  "templates": {
+    "categories": {
+      "article": "Articles",
+      "report": "Reports and theses",
+      "presentation": "Presentations",
+      "letter": "Letters",
+      "cv": "CVs and résumés",
+      "poster": "Posters",
+      "assignment": "Assignments",
+      "bibliography": "Bibliographies"
+    },
+    "items": {
+      "article": {
+        "name": "Article",
+        "description": "A short article with an abstract, a figure, a table, an equation and a BibTeX bibliography."
+      },
+      "thesis": {
+        "name": "Thesis or report",
+        "description": "A report with a title page, front matter, chapters in their own files and a biblatex bibliography, ready to grow into a thesis."
+      },
+      "ieee-conference": {
+        "name": "IEEE conference paper",
+        "description": "A two-column conference paper with the IEEEtran class, with tables and references in the IEEE style."
+      },
+      "acm-conference": {
+        "name": "ACM conference paper",
+        "description": "A two-column conference paper with the acmart class in the sigconf format, with CCS concepts and the ACM reference format."
+      },
+      "presentation": {
+        "name": "Presentation",
+        "description": "Beamer slides with a title slide, an outline, lists, two columns, blocks, a figure and a table."
+      },
+      "letter": {
+        "name": "Formal letter",
+        "description": "A letter with the KOMA-Script class scrlttr2, with the sender and the recipient placed for a window envelope."
+      },
+      "cv": {
+        "name": "CV",
+        "description": "A one-page curriculum vitae with the moderncv class: education, experience, skills, languages and interests."
+      },
+      "poster": {
+        "name": "Poster",
+        "description": "An A0 conference poster with the tikzposter class, in two columns of blocks."
+      },
+      "assignment": {
+        "name": "Homework",
+        "description": "A problem set with numbered problems, parts (a), (b), (c) and a solution after each problem."
+      },
+      "biblatex-article": {
+        "name": "Article with biblatex",
+        "description": "An article that shows how to cite with biblatex and Biber, with several kinds of bibliography entries."
+      },
+      "spanish-article": {
+        "name": "Article in Spanish",
+        "description": "An article in Spanish with babel, with a figure, a table, an equation and a biblatex bibliography."
+      }
+    }
   }
 }

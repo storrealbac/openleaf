@@ -1,0 +1,11 @@
+{
+  "id": "presentation",
+  "category": "presentation",
+  "engine": "pdflatex",
+  "mainFile": "main.tex",
+  "pages": 8,
+  "uses": [
+    "beamer",
+    "booktabs"
+  ]
+}

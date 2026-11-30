@@ -1,0 +1,60 @@
+% A curriculum vitae with the moderncv class: personal details, education,
+% experience, skills, languages and interests.
+%
+% Written for the OpenLeaf template gallery and dedicated to the public domain
+% under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): use,
+% change and share it with no conditions. You may delete this notice.
+%
+% !TEX program = pdflatex
+
+\documentclass[11pt,a4paper,sans]{moderncv}
+
+% The look: casual, classic, banking, oldstyle or fancy; and a colour:
+% blue, orange, green, red, purple, grey or black.
+\moderncvstyle{classic}
+\moderncvcolor{blue}
+
+\usepackage[scale=0.75]{geometry}   % the margins
+
+% ---- Personal details. Delete a line you do not need.
+\name{First}{Last}
+\title{Curriculum Vitae}
+\address{Your Street 1}{12345 Your Town}{Country}
+\phone[mobile]{+00 123 456 789}
+\email{you@example.org}
+\homepage{www.example.org}
+\social[github]{your-account}
+% A photo: upload picture.png to the project and remove the % below.
+% \photo[64pt][0.4pt]{picture}
+
+\begin{document}
+
+\makecvtitle
+
+% \cventry{years}{degree or job}{institution}{city}{grade or note}{description}
+\section{Education}
+\cventry{2020--2022}{Master of Science in Your Subject}{University}{City}{}{Thesis: the title of your thesis.}
+\cventry{2017--2020}{Bachelor of Science in Your Subject}{University}{City}{}{}
+
+\section{Experience}
+\cventry{2022--Today}{Job Title}{Employer}{City}{}{What you are responsible for, in one line:
+\begin{itemize}
+  \item a result you are proud of, with a number if you have one;
+  \item a second result.
+\end{itemize}}
+\cventry{2020--2022}{Job Title}{Employer}{City}{}{One line on what you did.}
+
+% \cvitem{label}{text}; \cvdoubleitem puts two of them on one line.
+\section{Skills}
+\cvdoubleitem{Writing}{Reports, articles}{Software}{The tools you use}
+\cvdoubleitem{Methods}{Your main methods}{Other}{Anything else}
+
+\section{Languages}
+\cvitemwithcomment{English}{Fluent}{}
+\cvitemwithcomment{Spanish}{Intermediate}{}
+
+\section{Interests}
+\cvitem{Sport}{One line about it.}
+\cvitem{Reading}{One line about it.}
+
+\end{document}

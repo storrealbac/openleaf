@@ -1,0 +1,15 @@
+{
+  "id": "thesis",
+  "category": "report",
+  "engine": "pdflatex",
+  "mainFile": "main.tex",
+  "pages": 12,
+  "uses": [
+    "report",
+    "biblatex",
+    "babel",
+    "graphicx",
+    "booktabs",
+    "hyperref"
+  ]
+}

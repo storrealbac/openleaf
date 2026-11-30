@@ -1,0 +1,13 @@
+{
+  "id": "biblatex-article",
+  "category": "bibliography",
+  "engine": "pdflatex",
+  "mainFile": "main.tex",
+  "pages": 2,
+  "uses": [
+    "article",
+    "biblatex",
+    "csquotes",
+    "hyperref"
+  ]
+}

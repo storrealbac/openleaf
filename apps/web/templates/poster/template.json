@@ -1,0 +1,12 @@
+{
+  "id": "poster",
+  "category": "poster",
+  "engine": "pdflatex",
+  "mainFile": "main.tex",
+  "pages": 1,
+  "uses": [
+    "tikzposter",
+    "amsmath",
+    "booktabs"
+  ]
+}

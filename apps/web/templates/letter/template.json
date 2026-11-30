@@ -1,0 +1,10 @@
+{
+  "id": "letter",
+  "category": "letter",
+  "engine": "pdflatex",
+  "mainFile": "main.tex",
+  "pages": 1,
+  "uses": [
+    "scrlttr2"
+  ]
+}

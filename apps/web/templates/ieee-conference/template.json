@@ -1,0 +1,13 @@
+{
+  "id": "ieee-conference",
+  "category": "article",
+  "engine": "pdflatex",
+  "mainFile": "main.tex",
+  "pages": 2,
+  "uses": [
+    "IEEEtran",
+    "cite",
+    "amsmath",
+    "graphicx"
+  ]
+}

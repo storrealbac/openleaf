@@ -32,6 +32,7 @@ describe('@core/domain public API', () => {
       'checkBibKeys',
       'isGeneratedLookingKey',
       'plainBibText',
+      'scanLatex',
     ] as const;
     for (const name of names) expect(typeof domain[name], name).toBe('function');
   });

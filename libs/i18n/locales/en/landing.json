@@ -1,19 +1,49 @@
 {
   "meta": {
     "title": "$t(common:appName): a LaTeX editor that runs in your browser",
-    "description": "Write LaTeX and compile it on your own computer, in the browser. No sign-in and no compile time limit. Your projects stay in your browser."
+    "description": "Write LaTeX and compile it on your own computer, in the browser. No account needed to start. Save to your Google Drive and edit live with others."
   },
   "hero": {
     "title": "Write LaTeX in your browser",
-    "subtitle": "$t(common:appName) compiles your documents on your own computer. There is no sign-in and no compile time limit, and your projects stay in this browser.",
+    "subtitle": "$t(common:appName) compiles your documents on your own computer, with no compile time limit. You need no account to start. Sign in with Google only to save to your Drive and to work with others.",
     "start": "Open the editor",
     "privacy": "How your data is handled"
   },
   "features": {
     "title": "What it does",
+    "groups": {
+      "write": "Write",
+      "compile": "Compile",
+      "together": "Work with others",
+      "organize": "Organize"
+    },
+    "visual": {
+      "title": "Code or visual",
+      "body": "Edit the LaTeX source, or switch to a visual mode with headings, styled text, lists and formulas drawn. Tables can be edited as a grid."
+    },
+    "paste": {
+      "title": "Paste with formatting",
+      "body": "In the visual mode, text pasted from a word processor or a web page arrives as LaTeX. You can paste it as plain text instead."
+    },
+    "completion": {
+      "title": "Completion",
+      "body": "After \\ref, \\cite, \\includegraphics or \\input, the editor offers the project’s labels, bibliography entries and files."
+    },
+    "symbols": {
+      "title": "Symbol palette",
+      "body": "Find a symbol by its name or its command and insert it. The palette says which package it needs."
+    },
+    "spelling": {
+      "title": "Spell check",
+      "body": "Checks English, Spanish, German and French on your device. The words of your documents are not sent anywhere."
+    },
+    "keys": {
+      "title": "Vim and Emacs keys",
+      "body": "Choose Vim or Emacs key bindings, the font size and line wrapping in the editor’s settings."
+    },
     "local": {
       "title": "Compiles on your computer",
-      "body": "The LaTeX engine runs inside the browser. There is no queue and no time limit, and your documents are never uploaded."
+      "body": "The LaTeX engine runs inside the browser. There is no queue and no time limit, and no document is sent to a server to be compiled."
     },
     "engines": {
       "title": "pdfLaTeX, XeLaTeX and LuaLaTeX",
@@ -23,22 +53,69 @@
       "title": "Errors on the right line",
       "body": "LaTeX errors and warnings are marked in the source. Click one to jump to its line."
     },
+    "autoCompile": {
+      "title": "PDF updates as you type",
+      "body": "Auto-compile rebuilds the PDF when you stop typing. Draft mode leaves the images out, and a compile can stop at the first error."
+    },
+    "syncTex": {
+      "title": "From source to PDF and back",
+      "body": "Double-click the PDF to open the source at that line. “Show in PDF” finds a line of the source in the PDF."
+    },
+    "wordCount": {
+      "title": "Word count",
+      "body": "Count the words of the text, the headings and the captions, the formulas, and the words of each file."
+    },
+    "drive": {
+      "title": "Your own Google Drive",
+      "body": "Save a project to your Google Drive to keep it there too and open it on other devices. The app can see only the Drive files it created or that you opened with it."
+    },
+    "share": {
+      "title": "Share by email",
+      "body": "Add people by their email address, through Google Drive. Editors can change the project; viewers can only read it."
+    },
+    "live": {
+      "title": "Edit live",
+      "body": "Type at the same time as the others and see their names and cursors. Live edits are encrypted, so the relay they pass through cannot read them."
+    },
+    "review": {
+      "title": "Comments and track changes",
+      "body": "Comment on a selection and reply. With track changes on, every edit is a suggestion that an editor accepts or rejects."
+    },
+    "chat": {
+      "title": "Chat",
+      "body": "Talk with the people in the project. The chat is kept in the project."
+    },
+    "history": {
+      "title": "History",
+      "body": "Browse earlier versions and compare them. Name a version, and restore a whole version or one file."
+    },
+    "projects": {
+      "title": "Your projects",
+      "body": "Search your projects by name, give them tags, make a copy, archive them or move them to the trash. Tags are yours alone."
+    },
+    "templates": {
+      "title": "Templates",
+      "body": "Start from a template: articles, theses, conference papers, presentations, letters, CVs, posters and more."
+    },
     "zip": {
       "title": "Import and export zips",
       "body": "Import a project as a zip, for example one exported from Overleaf, and export your project as a zip at any time."
     },
-    "autoCompile": {
-      "title": "PDF updates as you type",
-      "body": "Auto-compile rebuilds the PDF when you stop typing, and keeps showing the last good PDF while you fix an error."
-    },
-    "free": {
-      "title": "Free software",
-      "body": "The source code is licensed under the AGPL-3.0."
+    "zotero": {
+      "title": "References from Zotero",
+      "body": "Bring a Zotero library or collection into the project as a .bib file that stays linked, and refresh it when it changes."
     }
   },
   "notes": {
+    "title": "Good to know",
     "firstVisit": "The first compile downloads the LaTeX engine and the TeX Live files your document needs. Later compiles take them from the browser’s cache.",
-    "desktop": "Made for desktop browsers. Phones cannot compile documents.",
-    "storage": "Projects are saved in this browser. Clearing the site’s data deletes them, so export a zip to keep a copy."
+    "storage": "Projects are saved in this browser, and also in your Google Drive if you save them there. Clearing the site’s data deletes the projects that are only in this browser, so export a zip or save to Drive to keep a copy.",
+    "account": "Signing in with Google is optional. It is needed only for Google Drive, sharing and live editing.",
+    "desktop": "Made for desktop browsers. Phones cannot compile documents."
+  },
+  "free": {
+    "title": "Free software",
+    "body": "$t(common:appName) is free software, licensed under the AGPL-3.0.",
+    "licenses": "Read the licenses of $t(common:appName) and of the code it ships"
   }
 }

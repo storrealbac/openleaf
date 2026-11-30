@@ -33,7 +33,8 @@
     "privacy:licenses.groups.editor",
     "editor:chat.open",
     "editor:chat.title",
-    "editor:visualBar.mode.visual"
+    "editor:visualBar.mode.visual",
+    "landing:features.chat.title"
   ],
   "de": [
     "editor:engine.label",
@@ -55,7 +56,8 @@
     "privacy:licenses.fields.version",
     "editor:chat.open",
     "editor:chat.title",
-    "editor:visualBar.mode.code"
+    "editor:visualBar.mode.code",
+    "landing:features.chat.title"
   ],
   "fr": [
     "editor:visual.environments.figure",

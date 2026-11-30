@@ -838,5 +838,20 @@
       "showSymbols": "Show the symbol palette",
       "hideSymbols": "Hide the symbol palette"
     }
+  },
+  "spelling": {
+    "menuLabel": "Spelling of “{{word}}”",
+    "loading": "Loading suggestions…",
+    "none": "No suggestions",
+    "learn": "Add to my words",
+    "announceLoading": "“{{word}}” may be misspelled. Loading suggestions.",
+    "announce_one": "“{{word}}” may be misspelled. {{count}} suggestion.",
+    "announce_other": "“{{word}}” may be misspelled. {{count}} suggestions.",
+    "announceNone": "“{{word}}” may be misspelled. No suggestions.",
+    "reached": "Misspelling “{{word}}”, {{index}} of {{total}}",
+    "noneFound": "No misspellings in the text checked so far.",
+    "noneHere": "No misspelling at the cursor.",
+    "replaced": "Replaced with “{{word}}”.",
+    "learned": "“{{word}}” added to your words."
   }
 }

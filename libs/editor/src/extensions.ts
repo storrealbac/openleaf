@@ -26,6 +26,7 @@ import { keyBindingsExtension, type KeyBindingsSettings } from './key-bindings';
 import { remoteCursorsExtension, type RemoteCursorSource } from './remote-cursors';
 import { revealExtension, showInPdfExtension } from './reveal';
 import { reviewExtension, type ReviewOptions } from './review-marks';
+import { spellingExtension, type SpellingConfig } from './spelling';
 import { editorThemeFor } from './theme';
 
 /** Settings that can change while the editor is open, each in its own compartment. */
@@ -43,6 +44,8 @@ export interface DynamicSettings {
   keyBindings: KeyBindingsSettings;
   fontSize: number | undefined;
   lineWrapping: boolean;
+  /** The spell check (spelling.ts): null without a source or in a read-only editor. */
+  spelling: SpellingConfig | null;
 }
 
 export const compartments = {
@@ -58,6 +61,7 @@ export const compartments = {
   phrases: new Compartment(),
   review: new Compartment(),
   showInPdf: new Compartment(),
+  spelling: new Compartment(),
 };
 
 /**
@@ -167,6 +171,8 @@ export function editorExtensions(settings: DynamicSettings, binding: Extension |
     // First, so that a mode's keys come before every keymap (key-bindings.ts).
     compartments.keyBindings.of(keyBindingsExtension(settings.keyBindings)),
     appShortcutsLeftToTheApp,
+    // Before the editor's keymaps: its keys take Shift-F10 and the context menu key only on a misspelling.
+    compartments.spelling.of(spellingExtension(settings.spelling)),
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightSpecialChars(),

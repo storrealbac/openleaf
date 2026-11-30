@@ -865,5 +865,21 @@
       "showSymbols": "Mostrar la paleta de símbolos",
       "hideSymbols": "Ocultar la paleta de símbolos"
     }
+  },
+  "spelling": {
+    "menuLabel": "Ortografía de «{{word}}»",
+    "loading": "Cargando sugerencias…",
+    "none": "Sin sugerencias",
+    "learn": "Añadir a mis palabras",
+    "announceLoading": "«{{word}}» puede estar mal escrita. Cargando sugerencias.",
+    "announce_one": "«{{word}}» puede estar mal escrita. {{count}} sugerencia.",
+    "announce_many": "«{{word}}» puede estar mal escrita. {{count}} de sugerencias.",
+    "announce_other": "«{{word}}» puede estar mal escrita. {{count}} sugerencias.",
+    "announceNone": "«{{word}}» puede estar mal escrita. Sin sugerencias.",
+    "reached": "Error ortográfico «{{word}}», {{index}} de {{total}}",
+    "noneFound": "No hay errores ortográficos en el texto revisado hasta ahora.",
+    "noneHere": "No hay ningún error ortográfico en el cursor.",
+    "replaced": "Reemplazada por «{{word}}».",
+    "learned": "«{{word}}» añadida a tus palabras."
   }
 }

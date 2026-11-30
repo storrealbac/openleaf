@@ -865,5 +865,21 @@
       "showSymbols": "Afficher la palette de symboles",
       "hideSymbols": "Masquer la palette de symboles"
     }
+  },
+  "spelling": {
+    "menuLabel": "Orthographe de « {{word}} »",
+    "loading": "Chargement des suggestions…",
+    "none": "Aucune suggestion",
+    "learn": "Ajouter à mes mots",
+    "announceLoading": "« {{word}} » est peut-être mal orthographié. Chargement des suggestions.",
+    "announce_one": "« {{word}} » est peut-être mal orthographié. {{count}} suggestion.",
+    "announce_many": "« {{word}} » est peut-être mal orthographié. {{count}} de suggestions.",
+    "announce_other": "« {{word}} » est peut-être mal orthographié. {{count}} suggestions.",
+    "announceNone": "« {{word}} » est peut-être mal orthographié. Aucune suggestion.",
+    "reached": "Faute d’orthographe « {{word}} », {{index}} sur {{total}}",
+    "noneFound": "Aucune faute d’orthographe dans le texte vérifié jusqu’ici.",
+    "noneHere": "Aucune faute d’orthographe au curseur.",
+    "replaced": "Remplacé par « {{word}} ».",
+    "learned": "« {{word}} » a été ajouté à vos mots."
   }
 }

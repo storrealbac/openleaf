@@ -2,7 +2,7 @@ import type { TextRange } from '@core/domain';
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { useT } from '@lib/i18n';
-import { useEffect, useLayoutEffect, useRef, type JSX } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { placeDiagnostics, type EditorDiagnostic } from './diagnostics';
 import {
   ariaLabelExtension,
@@ -20,6 +20,21 @@ import { keyBindingsExtension, type KeyBindings, type KeyBindingTexts } from './
 import type { RemoteCursorSource } from './remote-cursors';
 import { cursorPlace, reveal, showInPdfExtension } from './reveal';
 import { reviewExtension, type ReviewMarksSource, type ReviewOptions, type ReviewTexts } from './review-marks';
+import {
+  cleanSuggestions,
+  forgetMisspelling,
+  replaceMisspelling,
+  shownWord,
+  spellingExtension,
+  spellingKeyCheck,
+  type SpellingAnchor,
+  type SpellingConfig,
+  type SpellingMenuRequest,
+  type SpellingSource,
+  type SpellingTarget,
+  type SpellingTexts,
+} from './spelling';
+import { SpellingMenu, type SpellingMenuTexts } from './SpellingMenu';
 import { editorThemeFor } from './theme';
 
 export type { CompletionItem, CompletionSource } from './completion';
@@ -28,6 +43,8 @@ export { keyBindingCollisions } from './key-bindings';
 export type { EditorDiagnostic } from './diagnostics';
 export type { RemoteCursor, RemoteCursorSource } from './remote-cursors';
 export type { ReviewMark, ReviewMarksSource } from './review-marks';
+export type { SpellingSource } from './spelling';
+export { spellingKeys } from './spelling';
 export { showInPdfKey } from './reveal';
 export interface EditorApi {
   revealLine(line: number): void;
@@ -102,6 +119,13 @@ export interface LatexEditorProps {
   fontSize?: number;
   /** Long lines wrap at the edge of the editor (the default) or scroll sideways. Changes in place. */
   lineWrapping?: boolean;
+  /**
+   * Where words are checked (spelling.ts). Absent: nothing is checked. Not used in a read-only
+   * editor. Misspellings get a wavy underline; on one, the context menu (and Mod-., Shift-F10, the
+   * context menu key) opens a menu of suggestions. A new object, or a new `key`, forgets every
+   * answer and checks again; the same object with the same key keeps them. Changes in place.
+   */
+  spelling?: SpellingSource;
   onReady?(api: EditorApi): void;
 }
 
@@ -158,6 +182,35 @@ function reviewTexts(templates: ReturnType<typeof reviewTemplates>, t: EditorT):
 }
 const NO_PHRASES: Readonly<Record<string, string>> = {};
 
+/** What the spelling keys say, in the current language. Read when a text is used. */
+function spellingTexts(t: EditorT): SpellingTexts {
+  return {
+    reached: (word, index, total) => t('spelling.reached', { word, index, total }),
+    noneFound: t('spelling.noneFound'),
+    noneHere: t('spelling.noneHere'),
+  };
+}
+
+function spellingMenuTexts(t: EditorT): SpellingMenuTexts {
+  return {
+    label: (word) => t('spelling.menuLabel', { word }),
+    loading: t('spelling.loading'),
+    none: t('spelling.none'),
+    learn: t('spelling.learn'),
+  };
+}
+
+/** The menu on a misspelling, while open and while it closes. */
+interface SpellingMenuState {
+  open: boolean;
+  /** The source it was opened for: not shown for another one, or once the prop is gone. */
+  source: SpellingSource;
+  target: SpellingTarget;
+  anchor: SpellingAnchor;
+  suggestions: readonly string[] | null;
+  learnable: boolean;
+}
+
 /** What the Vim and Emacs modes say, in the current language. */
 function keyBindingTexts(t: EditorT): KeyBindingTexts {
   return {
@@ -172,6 +225,10 @@ function keyBindingTexts(t: EditorT): KeyBindingTexts {
       replace: t('keyBindings.modes.replace'),
     },
   };
+}
+
+function announceIn(view: EditorView, text: string): void {
+  if (view.dom.isConnected) view.dispatch({ effects: EditorView.announce.of(text) });
 }
 
 function apiFor(view: EditorView, revealDurationMs: () => number | undefined, onShowInPdf: () => LatexEditorProps['onShowInPdf']): EditorApi {
@@ -202,12 +259,12 @@ function apiFor(view: EditorView, revealDurationMs: () => number | undefined, on
  * CodeMirror 6 editor for one LaTeX file. Mount one per open file: `initialText` and
  * `binding` are read when the view is created (a new `binding` recreates the view);
  * `diagnostics`, `readOnly`, `remoteCursors`, `theme`, `ariaLabel`, `phrases`, `reviewMarks`, the
- * review callbacks, `onShowInPdf`, `completion`, `completeWhileTyping`, `keyBindings`, `fontSize` and `lineWrapping`
- * update in place. Review texts and the modes' texts come from the `editor` catalog of @lib/i18n.
+ * review callbacks, `onShowInPdf`, `completion`, `completeWhileTyping`, `keyBindings`, `fontSize`, `lineWrapping` and
+ * `spelling` update in place. Review texts and the modes' texts come from the `editor` catalog of @lib/i18n.
  */
 export function LatexEditor(props: LatexEditorProps): JSX.Element {
   const { binding, diagnostics, readOnly = false, remoteCursors, theme, ariaLabel, phrases = NO_PHRASES, reviewMarks } = props;
-  const { completion, completeWhileTyping = true, keyBindings = 'default', fontSize, lineWrapping = true } = props;
+  const { completion, completeWhileTyping = true, keyBindings = 'default', fontSize, lineWrapping = true, spelling } = props;
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const t = useT('editor');
@@ -234,6 +291,72 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     selectMark: (id) => latest.current.props.onSelectMark?.(id),
     addComment: (range) => latest.current.props.onAddComment?.(range),
   });
+  // The menu on a misspelling. `menuRequest` counts the menus opened, so suggestions that arrive
+  // for an earlier one (or after the menu closed) are dropped; `closeReason` decides the focus.
+  const [menu, setMenu] = useState<SpellingMenuState | null>(null);
+  const menuRequest = useRef(0);
+  const closeReason = useRef('');
+  /** The menu opener of the latest render, for the spell check's config (which lives as long as its compartment). */
+  const openMenuRef = useRef<(view: EditorView, source: SpellingSource, request: SpellingMenuRequest) => void>(() => undefined);
+  /** The spell check's settings now, or null without a source or in a read-only editor. Read through `latest`. */
+  const spellingConfig = (): SpellingConfig | null => {
+    const source = latest.current.props.spelling;
+    if (!source || latest.current.readOnly) return null;
+    return {
+      source,
+      texts: () => spellingTexts(latest.current.t),
+      openMenu: (view, request) => openMenuRef.current(view, source, request),
+    };
+  };
+  /** Opens the menu and fetches the suggestions then (never before), saying what it holds. */
+  const openSpellingMenu = (view: EditorView, source: SpellingSource, request: SpellingMenuRequest) => {
+    const id = ++menuRequest.current;
+    const word = request.target.word;
+    const shown = shownWord(word);
+    setMenu({ open: true, source, target: request.target, anchor: request.anchor, suggestions: null, learnable: typeof source.learn === 'function' });
+    announceIn(view, latest.current.t('spelling.announceLoading', { word: shown }));
+    let asked: Promise<unknown>;
+    try {
+      asked = Promise.resolve(source.suggest(word));
+    } catch (error) {
+      asked = Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+    void asked
+      .then(cleanSuggestions, () => [])
+      .then((suggestions) => {
+        if (menuRequest.current !== id || viewRef.current !== view) return;
+        setMenu((m) => (m?.open ? { ...m, suggestions } : m));
+        const t = latest.current.t;
+        announceIn(
+          view,
+          suggestions.length === 0 ? t('spelling.announceNone', { word: shown }) : t('spelling.announce', { word: shown, count: suggestions.length }),
+        );
+      });
+  };
+  useLayoutEffect(() => {
+    openMenuRef.current = openSpellingMenu;
+  });
+  const closeSpellingMenu = (reason: string) => {
+    closeReason.current = reason;
+    menuRequest.current++;
+    setMenu((m) => (m?.open ? { ...m, open: false } : m));
+  };
+  const chooseSuggestion = (suggestion: string) => {
+    const view = viewRef.current;
+    if (view && replaceMisspelling(view, suggestion)) announceIn(view, latest.current.t('spelling.replaced', { word: suggestion }));
+  };
+  const learnWord = (word: string) => {
+    const view = viewRef.current;
+    const source = latest.current.props.spelling;
+    if (!view || !source?.learn) return;
+    try {
+      source.learn(word);
+    } catch {
+      // The source reports its own failures; the marks go anyway, as the user asked.
+    }
+    forgetMisspelling(view, word);
+    announceIn(view, latest.current.t('spelling.learned', { word: shownWord(word) }));
+  };
   /** The "show in PDF" callback: reads the prop when called, so a new function on every render reconfigures nothing. */
   const showInPdf = (): ((place: { line: number; column: number }) => void) | null =>
     latest.current.props.onShowInPdf ? (place) => latest.current.props.onShowInPdf?.(place) : null;
@@ -255,6 +378,7 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
       keyBindings: { mode: p.keyBindings ?? 'default', texts: keyBindingTexts(latest.current.t) },
       fontSize: p.fontSize,
       lineWrapping: p.lineWrapping ?? true,
+      spelling: spellingConfig(),
     };
     const reapplyWhenTextArrives = EditorView.updateListener.of((update) => {
       // Diagnostics that arrived before the document (a binding fills it after mount)
@@ -320,6 +444,28 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
   }, [showsInPdf, binding]);
 
   useEffect(() => {
+    viewRef.current?.dispatch({ effects: compartments.spelling.reconfigure(spellingExtension(spellingConfig())) });
+    // spellingConfig reads the prop and readOnly through `latest`.
+  }, [spelling, readOnly, binding]);
+
+  // The same source with a new key: the marks and the answers are void (spelling.ts reads the key).
+  const spellingKey = spelling?.key;
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: spellingKeyCheck.of(null) });
+  }, [spellingKey]);
+
+  // The menu closes when the editor scrolls under it (it is anchored where the word was).
+  const menuOpen = menu?.open === true;
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!menuOpen || !view) return;
+    const close = () => closeSpellingMenu('scroll');
+    view.scrollDOM.addEventListener('scroll', close, { passive: true });
+    return () => view.scrollDOM.removeEventListener('scroll', close);
+    // closeSpellingMenu only uses refs and the state setter.
+  }, [menuOpen]);
+
+  useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.theme.reconfigure(editorThemeFor(theme)) });
   }, [theme]);
 
@@ -363,15 +509,32 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     viewRef.current?.dispatch({ effects: compartments.phrases.reconfigure(phrasesExtension(phrases)) });
   }, [phrases]);
 
+  const shownMenu = menu && menu.source === spelling && !readOnly ? menu : null;
   return (
-    <div
-      ref={host}
-      data-slot="latex-editor"
-      data-theme={theme}
-      // Inline size, so the editor fills its parent and scrolls inside even where the
-      // page's stylesheet was not built from this file.
-      style={HOST_STYLE}
-      className={theme === 'dark' ? 'dark' : undefined}
-    />
+    <>
+      <div
+        ref={host}
+        data-slot="latex-editor"
+        data-theme={theme}
+        // Inline size, so the editor fills its parent and scrolls inside even where the
+        // page's stylesheet was not built from this file.
+        style={HOST_STYLE}
+        className={theme === 'dark' ? 'dark' : undefined}
+      />
+      {shownMenu ? (
+        <SpellingMenu
+          open={shownMenu.open}
+          word={shownMenu.target.word}
+          anchor={shownMenu.anchor}
+          suggestions={shownMenu.suggestions}
+          learnable={shownMenu.learnable}
+          texts={spellingMenuTexts(t)}
+          onChoose={chooseSuggestion}
+          onLearn={() => learnWord(shownMenu.target.word)}
+          onClose={closeSpellingMenu}
+          finalFocus={() => (closeReason.current === 'outside-press' ? false : (viewRef.current?.contentDOM ?? false))}
+        />
+      ) : null}
+    </>
   );
 }

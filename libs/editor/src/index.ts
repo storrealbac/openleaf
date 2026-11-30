@@ -1,4 +1,4 @@
-export { keyBindingCollisions, LatexEditor, showInPdfKey } from './LatexEditor';
+export { keyBindingCollisions, LatexEditor, showInPdfKey, spellingKeys } from './LatexEditor';
 export type {
   CompletionItem,
   CompletionSource,
@@ -10,6 +10,7 @@ export type {
   RemoteCursorSource,
   ReviewMark,
   ReviewMarksSource,
+  SpellingSource,
 } from './LatexEditor';
 export { DiffView } from './DiffView';
 export type { DiffViewProps } from './DiffView';

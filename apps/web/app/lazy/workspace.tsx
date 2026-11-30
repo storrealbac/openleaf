@@ -13,6 +13,8 @@ import type { NewFromZoteroDialog as NewFromZoteroDialogComponent } from '../fea
 import type { ReviewPanel as ReviewPanelComponent } from '../features/review/ReviewPanel';
 import type { ProjectEditorSettings as ProjectEditorSettingsComponent } from '../features/spelling/ProjectEditorSettings';
 import type { FormatToolbar as FormatToolbarComponent } from '../features/visual/FormatToolbar';
+import type { InsertFigureDialog as InsertFigureDialogComponent } from '../features/visual/InsertFigureDialog';
+import type { InsertTableDialog as InsertTableDialogComponent } from '../features/visual/InsertTableDialog';
 import type { CommandPalette as CommandPaletteComponent } from '../features/workspace/CommandPalette';
 import { feature, Lazy } from './feature';
 
@@ -29,6 +31,9 @@ export const palettePart = feature('command-palette', () => import('../features/
 export const symbolsPart = feature('symbols', () => import('../features/editor-aids/SymbolPalette'));
 // The visual mode's formatting toolbar and the dialogs it opens.
 export const formatToolbarPart = feature('format-toolbar', () => import('../features/visual/FormatToolbar'));
+// "Insert figure" and "Insert table": each loads when its dialog is first opened.
+export const insertFigurePart = feature('insert-figure', () => import('../features/visual/InsertFigureDialog'));
+export const insertTablePart = feature('insert-table', () => import('../features/visual/InsertTableDialog'));
 
 /** For the More menu: what it opens. */
 export function preloadMoreMenu(): void {
@@ -116,6 +121,24 @@ export function FormatToolbar(props: ComponentProps<typeof FormatToolbarComponen
   return (
     <Lazy part={formatToolbarPart} wanted wait={TOOLBAR_BOX}>
       {(m) => <m.FormatToolbar {...props} />}
+    </Lazy>
+  );
+}
+
+/** Rendered only while its dialog is open (the editor pane mounts it then), so it is always wanted. */
+export function InsertFigureDialog(props: ComponentProps<typeof InsertFigureDialogComponent>) {
+  return (
+    <Lazy part={insertFigurePart} wanted wait="overlay" onClose={props.onClosed}>
+      {(m) => <m.InsertFigureDialog {...props} />}
+    </Lazy>
+  );
+}
+
+/** As InsertFigureDialog. */
+export function InsertTableDialog(props: ComponentProps<typeof InsertTableDialogComponent>) {
+  return (
+    <Lazy part={insertTablePart} wanted wait="overlay" onClose={props.onClosed}>
+      {(m) => <m.InsertTableDialog {...props} />}
     </Lazy>
   );
 }

@@ -20,7 +20,7 @@ import type { ProjectCompletion } from '../editor-aids/completion';
 import { DEFAULT_EDITOR_SETTINGS, type EditorSettings } from '../editor-aids/settings';
 import type { SymbolPaletteBlock } from '../editor-aids/SymbolPalette';
 // The symbol palette and the formatting toolbar load when first shown (apps/web/CODE-SPLITTING.md).
-import { FormatToolbar, SymbolPalette, retrySpelling, settingsPart, symbolsPart } from '../../lazy/workspace';
+import { FormatToolbar, InsertFigureDialog, InsertTableDialog, SymbolPalette, retrySpelling, settingsPart, symbolsPart } from '../../lazy/workspace';
 import type { SymbolEntry } from '../editor-aids/symbols';
 import { isLatexPath } from '../spelling/language';
 import type { ProjectSpellingSource } from '../spelling/source';
@@ -30,8 +30,6 @@ import { FormatStates, useFormatState } from '../visual/format-state';
 import { ProjectImages } from '../visual/images';
 import { insertDialogOf, useInsertDialog } from '../visual/insert-dialog';
 import type { Insertion } from '../visual/insert-latex';
-import { InsertFigureDialog } from '../visual/InsertFigureDialog';
-import { InsertTableDialog } from '../visual/InsertTableDialog';
 import { appMath, useMathLoader, type MathLoading } from '../visual/math';
 import { MathNote } from '../visual/MathNote';
 import { ModeSwitch } from '../visual/ModeSwitch';

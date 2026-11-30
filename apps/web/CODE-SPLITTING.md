@@ -82,7 +82,8 @@ still export their components, so stories and tests import them as before.
 | New file from Zotero (`NewFromZoteroDialog`) | `NewFromZoteroDialog` | the file tree's "New file from Zotero" | — (the control is in the file tree) | `overlay` | Try again, Close |
 | Command palette (`CommandPalette`) | `CommandPalette` | Ctrl/Cmd+K, Ctrl/Cmd+Shift+P, More → Command palette | pointer/focus on More | `overlay` | Try again, Close |
 | Symbol palette and its catalogue (`SymbolPalette`) | `SymbolPalette` (in `EditorPane.tsx`) | the Σ button, the palette | pointer/focus on Σ | `quiet`: announced only (it opens below the editor) | a line with Try again, Close |
-| Formatting toolbar and the dialogs it opens (`FormatToolbar`) | `FormatToolbar` (in `EditorPane.tsx`) | an editable LaTeX file is shown (it is shown in both modes) | — | a box of the toolbar's height, border and background: nothing below moves | in that box, Try again |
+| Formatting toolbar (`FormatToolbar`) | `FormatToolbar` (in `EditorPane.tsx`) | an editable LaTeX file is shown (it is shown in both modes) | — | a box of the toolbar's height, border and background: nothing below moves | in that box, Try again |
+| "Insert figure" and "Insert table" dialogs (`InsertFigureDialog`, `InsertTableDialog`), one chunk each | `InsertFigureDialog`, `InsertTableDialog` (in `EditorPane.tsx`) | the dialog is opened from the toolbar, its menu or the command palette | — | the overlay note | in the overlay, with "Try again" and "Close" |
 | Template gallery (`TemplateGallery`) | `lazy/projects.tsx` `TemplateGallery`, in `ProjectsScreen.tsx` | "New from template" | — | `overlay` | Try again, Close |
 
 Wait states: `overlay` puts a small "Loading…" note in the middle of the window after 400 ms

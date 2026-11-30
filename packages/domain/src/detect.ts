@@ -85,9 +85,9 @@ export function latexmkrcFor(engine: EngineKind): string | null {
     case 'pdflatex':
       return null;
     case 'lualatex':
-      return '# Written by OpenLeaf: compile with LuaLaTeX.\n$pdf_mode = 4;\n';
+      return '# Written by Openleaf: compile with LuaLaTeX.\n$pdf_mode = 4;\n';
     case 'xelatex':
-      return '# Written by OpenLeaf: compile with XeLaTeX.\n$pdf_mode = 5;\n';
+      return '# Written by Openleaf: compile with XeLaTeX.\n$pdf_mode = 5;\n';
   }
 }
 

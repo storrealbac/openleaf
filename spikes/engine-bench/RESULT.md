@@ -89,7 +89,7 @@ Times are in ms, and the warm and edit columns are medians of 5. "Cold first PDF
    - The `article` cold compile made 31 lookups and 29 of them were 404. Against the real endpoint (about 220 ms per round trip from here), that first compile took **9.7 s instead of 1.4 s**.
    - Misses are remembered only in the worker's memory. The wrapper has `writeTexliveRemoteMisses` / `writeTexliveRemoteFiles` to preload them, but nothing persists them by default.
    - The design must answer misses from a local filename index, with no network (Task 4), and must persist fetched files and misses across sessions.
-2. **The wrapper does not keep aux files between compiles.** Each compile remounts the project dir. In full mode that means every recompile runs 3 or more TeX passes, plus BibTeX/Biber when a bibliography is present: about 1.2 s for article and 4 s for thesis. Feeding the previous aux files back in with `rerun: false` brings an edit recompile down to one pass, 0.3 s for article and 0.7 s for thesis. The design's "aux files persist, a normal edit is one pass" works, but OpenLeaf has to implement it; the wrapper does not.
+2. **The wrapper does not keep aux files between compiles.** Each compile remounts the project dir. In full mode that means every recompile runs 3 or more TeX passes, plus BibTeX/Biber when a bibliography is present: about 1.2 s for article and 4 s for thesis. Feeding the previous aux files back in with `rerun: false` brings an edit recompile down to one pass, 0.3 s for article and 0.7 s for thesis. The design's "aux files persist, a normal edit is one pass" works, but Openleaf has to implement it; the wrapper does not.
 3. **Biber is slow, 2.5 to 6 s per run.** A fresh perl wasm instance starts every time. Run it only when the `.bcf` changes, as the design already says.
 4. **XeLaTeX has about 1 s of fixed cost per pass**, against 0.17 s for pdfLaTeX and 0.42 s for LuaLaTeX. Even a one-page CJK edit recompile is about 1.2 s.
 5. **Memory is about 0.9 to 1.4 GB of extra PSS per tab.** This weighs on risk 7 (phones).
@@ -102,7 +102,7 @@ Times are in ms, and the warm and edit columns are medians of 5. "Cold first PDF
 9. **A bundle choice is unavoidable.** `basic` (88.5 MB) would fetch beamer and TikZ on demand. `recommended` (201 MB, about 146 MB with Brotli) is a large first download that compresses poorly. A static tree with on-demand fetch, plus the IndexedDB cache, may beat any bundle for first-load bytes. That is Task 4's question.
 
 ## Steps only the user can do
-None for this spike. Before OpenLeaf relies on `texlive2026.texlyre.org` in production (it should not; see surprise 1), someone would have to ask TeXlyre about using their community endpoint. The design already plans its own R2 tree instead.
+None for this spike. Before Openleaf relies on `texlive2026.texlyre.org` in production (it should not; see surprise 1), someone would have to ask TeXlyre about using their community endpoint. The design already plans its own R2 tree instead.
 
 ## How to rerun
 ```sh

@@ -1,4 +1,4 @@
-// The OpenLeaf relay on Node, for a home server: the same rules as the Cloudflare Worker
+// The Openleaf relay on Node, for a home server: the same rules as the Cloudflare Worker
 // (`@core/relay-core`), on `ws`. It forwards opaque binary frames between the sockets of
 // one room and stores nothing: rooms live in memory only while they have a socket, and
 // nothing is written to disk or to a log.

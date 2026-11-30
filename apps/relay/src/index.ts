@@ -1,4 +1,4 @@
-// The OpenLeaf relay on Cloudflare Workers. The Worker checks the route and the origin,
+// The Openleaf relay on Cloudflare Workers. The Worker checks the route and the origin,
 // then hands the upgrade to the room's Durable Object. The object forwards opaque binary
 // frames between the sockets of one room and stores nothing: no storage call, no log.
 //

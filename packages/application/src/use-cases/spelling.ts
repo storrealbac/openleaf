@@ -51,7 +51,7 @@ const MAX_SUGGESTIONS = 8;
 /** Words every LaTeX writer uses that no dictionary has. */
 export const BUILT_IN_WORDS: readonly string[] = Object.freeze([
   'LaTeX', 'LaTeXe', 'TeX', 'BibTeX', 'BibLaTeX', 'biblatex', 'XeLaTeX', 'LuaLaTeX', 'pdfLaTeX', 'pdflatex', 'xelatex', 'lualatex', 'XeTeX', 'LuaTeX', 'pdfTeX',
-  'ConTeXt', 'MiKTeX', 'MacTeX', 'TeXLive', 'TeXstudio', 'TeXShop', 'Overleaf', 'OpenLeaf', 'latexmk', 'biber', 'Biber', 'natbib', 'amsmath', 'hyperref',
+  'ConTeXt', 'MiKTeX', 'MacTeX', 'TeXLive', 'TeXstudio', 'TeXShop', 'Overleaf', 'Openleaf', 'latexmk', 'biber', 'Biber', 'natbib', 'amsmath', 'hyperref',
   'TikZ', 'PGF', 'pgfplots', 'KOMA', 'Beamer', 'beamer', 'arXiv', 'Zotero', 'Mendeley', 'SyncTeX', 'synctex', 'Hunspell', 'UTF',
 ]);
 

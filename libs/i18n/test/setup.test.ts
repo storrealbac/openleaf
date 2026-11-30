@@ -28,7 +28,7 @@ describe('initI18n (bundled, synchronous)', () => {
 
   it('nests the product name', () => {
     const i18n = initI18n('en');
-    expect(i18n.t('landing:hero.subtitle')).toMatch(/^OpenLeaf compiles/);
+    expect(i18n.t('landing:hero.subtitle')).toMatch(/^Openleaf compiles/);
   });
 
   it('sets lang and dir on the document it is given', () => {

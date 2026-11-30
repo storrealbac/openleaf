@@ -1,5 +1,5 @@
 /*
- * Theme for every OpenLeaf surface: shadcn/ui (style base-nova, base color neutral)
+ * Theme for every Openleaf surface: shadcn/ui (style base-nova, base color neutral)
  * on Tailwind CSS v4. Light tokens on :root, dark tokens on .dark (set on <html>).
  * Apps and Storybook import this file as "@lib/ui/globals.css".
  */

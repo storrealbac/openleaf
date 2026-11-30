@@ -1,4 +1,4 @@
-// The OpenLeaf relay on Cloudflare: one Worker and one Durable Object class, one object
+// The Openleaf relay on Cloudflare: one Worker and one Durable Object class, one object
 // per room. Nothing here is deployed by this repository; see README.md.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",

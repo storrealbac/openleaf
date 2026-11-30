@@ -1,4 +1,4 @@
-# The OpenLeaf relay on a home server. Written, not yet run. From this folder:
+# The Openleaf relay on a home server. Written, not yet run. From this folder:
 #   docker compose up -d --build                     # relay only, on 127.0.0.1:8788
 #   TUNNEL_TOKEN=... docker compose --profile tunnel up -d --build   # plus a Cloudflare Tunnel
 # See apps/relay-node/README.md ("Behind a tunnel or reverse proxy").

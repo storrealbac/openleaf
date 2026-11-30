@@ -31,6 +31,8 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     trace: 'retain-on-failure',
+    // A selector that matches nothing fails here, not at the 5-minute test timeout.
+    actionTimeout: 60_000,
   },
   projects: [
     { name: 'e2e', testDir: '.', testMatch: '**/*.spec.ts', use: { ...devices['Desktop Chrome'] } },

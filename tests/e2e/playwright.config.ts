@@ -15,6 +15,11 @@
 // e2e 30 to 38 are one Drive; e2e 40 to 52 give each context its own account through
 // its token prefix (ada-token-N, bob-token-N, cy-token-N; tests/e2e/collab.ts).
 //
+// A third server is the Zotero simulator (libs/refs-zotero/testing/server.mjs) on port
+// 5207 (ZOTERO_SIM_PORT to move it), seeded with its fixture (keys, Ada's library with
+// nested collections, groups). e2e 90 to 96 point the app at it (tests/e2e/zotero.ts)
+// and reset it before each test. No test reaches the real Zotero.
+//
 // e2e 40 to 52 also need two Node relays (apps/relay-node) on 8788 and 8789. They are
 // not web servers here: e2e 47 kills and restarts them, so each spec starts and stops
 // them itself (tests/e2e/relays.ts).
@@ -23,6 +28,7 @@ import { defineConfig, devices } from '@playwright/test';
 // E2E_PORT lets two checkouts run the end-to-end tests at the same time (and DRIVE_SIM_PORT).
 const port = Number(process.env['E2E_PORT'] ?? 5201);
 const drivePort = Number(process.env['DRIVE_SIM_PORT'] ?? 5206);
+const zoteroPort = Number(process.env['ZOTERO_SIM_PORT'] ?? 5207);
 
 export default defineConfig({
   outputDir: '../../test-results/e2e',
@@ -62,6 +68,12 @@ export default defineConfig({
         `--token-prefix 'cy-token-=cy@example.test=Cy Young'`,
       ].join(' '),
       url: `http://localhost:${drivePort}/__sim/health`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+    {
+      command: `node ../../libs/refs-zotero/testing/server.mjs ${zoteroPort}`,
+      url: `http://localhost:${zoteroPort}/__sim/health`,
       reuseExistingServer: false,
       timeout: 30_000,
     },

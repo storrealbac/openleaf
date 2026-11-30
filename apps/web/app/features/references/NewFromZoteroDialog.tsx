@@ -431,7 +431,7 @@ function Choose(props: NewFromZoteroDialogViewProps) {
               if (typeof v === 'string') props.onLibraryChange(v);
             }}
           >
-            <SelectTrigger aria-labelledby={`${id}-library-label`} className="w-full min-w-0" data-slot="zotero-library">
+            <SelectTrigger aria-label={t('references.newFile.library')} className="w-full min-w-0" data-slot="zotero-library">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -460,7 +460,7 @@ function Choose(props: NewFromZoteroDialogViewProps) {
                 if (typeof v === 'string') props.onCollectionChange(v === WHOLE ? null : v);
               }}
             >
-              <SelectTrigger aria-labelledby={`${id}-collection-label`} aria-describedby={`${id}-collection-hint`} className="w-full min-w-0" data-slot="zotero-collection">
+              <SelectTrigger aria-label={t('references.newFile.collection')} aria-describedby={`${id}-collection-hint`} className="w-full min-w-0" data-slot="zotero-collection">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -489,7 +489,7 @@ function Choose(props: NewFromZoteroDialogViewProps) {
               if (v === 'bibtex' || v === 'biblatex') props.onFormatChange(v);
             }}
           >
-            <SelectTrigger aria-labelledby={`${id}-format-label`} aria-describedby={`${id}-format-hint`} className="w-full">
+            <SelectTrigger aria-label={t('references.newFile.format')} aria-describedby={`${id}-format-hint`} className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

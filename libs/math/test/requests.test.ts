@@ -37,7 +37,12 @@ describe('requests', () => {
     const faces = fontFaceUrls();
     expect(faces.length).toBeGreaterThan(0);
     for (const url of faces) expect(ours.has(url), url).toBe(true);
-    for (const url of all.filter((u) => /\.woff2(\?|$)/.test(new URL(u).pathname + new URL(u).search))) expect(ours.has(url), url).toBe(true);
+    // The dev server also answers `<file>.woff2?import…` with the small module that names the file:
+    // that request is for the same file of ours, so it is judged without its query.
+    const path = (u: string): string => new URL(u).origin + new URL(u).pathname;
+    const ourPaths = new Set([...ours].map(path));
+    const isOurs = (u: string): boolean => ours.has(u) || (new URL(u).searchParams.has('import') && ourPaths.has(path(u)));
+    for (const url of all.filter((u) => /\.woff2(\?|$)/.test(new URL(u).pathname + new URL(u).search))) expect(isOurs(url), url).toBe(true);
     // At least one MathJax face has been loaded by the browser to draw what is on the page.
     const loaded = [...document.fonts].filter((f) => /MJX/i.test(f.family) && f.status === 'loaded');
     expect(loaded.length).toBeGreaterThan(0);

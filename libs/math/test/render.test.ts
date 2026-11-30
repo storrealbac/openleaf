@@ -233,8 +233,16 @@ describe('unsafe commands', () => {
     const el = shown(math, '\\mmlToken{mi}[href="javascript:alert(1)" style="background:url(https://example.com/a.png)" class="evil" id="evil"]{x}');
     expect(el.querySelector('[href], a')).toBeNull();
     expect(el.querySelector('#evil, .evil')).toBeNull();
-    expect(el.innerHTML).not.toContain('example.com');
-    expect(el.innerHTML).not.toContain('javascript:');
+    // MathJax keeps the formula's source as inert text in its own data-latex attributes: the
+    // words may survive there and nowhere else, neither in another attribute nor in the text shown.
+    const live = [...el.querySelectorAll('*')]
+      .flatMap((n) => [...n.attributes].filter((at) => !at.name.startsWith('data-latex')).map((at) => `${at.name}=${at.value}`))
+      .join('\n');
+    expect(live).not.toContain('example.com');
+    expect(live).not.toContain('javascript:');
+    expect(live).not.toContain('url(');
+    expect(el.textContent).not.toContain('example.com');
+    expect(el.textContent).not.toContain('javascript:');
   });
 
   it('\\eqref is typeset as text, with no link', () => {

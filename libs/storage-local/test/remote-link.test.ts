@@ -4,7 +4,7 @@ import { createIndexedDbStore } from '../src/index';
 import { freshDbName } from './databases';
 
 const encoder = new TextEncoder();
-const LINK = { remoteId: 'drive-file-1', revision: 'rev-3', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64) };
+const LINK = { remoteId: 'drive-file-1', revision: 'rev-3', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64), canEdit: true };
 const HASH_A = 'a'.repeat(64);
 
 function project(id: string, updatedAt: number, overrides: Partial<StoredProject> = {}): StoredProject {
@@ -69,6 +69,15 @@ describe('createIndexedDbStore: the remote link (M2)', () => {
     if (!loaded) return;
     await store.save({ ...loaded, remote: LINK });
     expect((await createIndexedDbStore(dbName).load('old'))?.remote).toEqual(LINK);
+  });
+
+  it('keeps canEdit false (a viewer) across a reload, and true again after a later save', async () => {
+    const dbName = freshDbName();
+    const viewer = { ...LINK, canEdit: false };
+    await createIndexedDbStore(dbName).save(project('p', 1, { remote: viewer }));
+    expect((await createIndexedDbStore(dbName).load('p'))?.remote).toEqual(viewer);
+    await createIndexedDbStore(dbName).save(project('p', 2, { remote: LINK }));
+    expect((await createIndexedDbStore(dbName).load('p'))?.remote?.canEdit).toBe(true);
   });
 
   it('keeps the link across store instances (a page reload)', async () => {

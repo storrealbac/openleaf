@@ -757,6 +757,83 @@ describe('a viewer', () => {
   });
 });
 
+describe('the role, stored with the link', () => {
+  it('a project linked from this device stores canEdit true', async () => {
+    const h = await linked();
+    expect((await h.store.load(h.session.id))?.remote?.canEdit).toBe(true);
+    expect(h.session.getRole()).toBe('editor');
+  });
+
+  it('openRemoteProject stores what the remote said, so a viewer is a viewer from the first moment, offline too', async () => {
+    const remote = new MemoryRemoteStore();
+    const h = await linked({ remote });
+    await h.session.close();
+    remote.setCanEdit(h.remoteId, false);
+    const { ports: other } = makePorts(remote, new FakeAuth());
+    const app = createApp(other);
+    const id = await app.openRemoteProject(h.remoteId);
+    expect((await other.store.load(id))?.remote?.canEdit).toBe(false);
+    remote.failWith('network');
+    const session = await app.openProject(id);
+    // Before any remote answer: no tick has run.
+    expect(session.getRole()).toBe('viewer');
+    await tick(0);
+    expect(session.getRole()).toBe('viewer');
+    await session.close();
+  });
+
+  it('an editor opening offline is an editor', async () => {
+    const h = await linked();
+    await h.session.close();
+    h.remote.failWith('network');
+    const again = await h.app.openProject(h.session.id);
+    expect(again.getRole()).toBe('editor');
+    await tick(0);
+    expect(again.getSyncState()).toEqual({ status: 'offline' });
+    expect(again.getRole()).toBe('editor');
+    await again.close();
+  });
+
+  it('a role changed in Drive is stored when a remote answer says so, and the next open starts with it', async () => {
+    const remote = new MemoryRemoteStore();
+    const h = await linked({ remote });
+    remote.setCanEdit(h.remoteId, false);
+    await h.session.syncNow();
+    expect(h.session.getRole()).toBe('viewer');
+    await tick(AUTOSAVE_DEBOUNCE_MS);
+    expect((await h.store.load(h.session.id))?.remote?.canEdit).toBe(false);
+    await h.session.close();
+    remote.failWith('network');
+    const again = await h.app.openProject(h.session.id);
+    expect(again.getRole()).toBe('viewer');
+    await again.close();
+    // An editor again: the next answer says so and it is stored.
+    remote.failWith(null);
+    remote.setCanEdit(h.remoteId, true);
+    const third = await h.app.openProject(h.session.id);
+    expect(third.getRole()).toBe('viewer');
+    await tick(0);
+    expect(third.getRole()).toBe('editor');
+    await tick(AUTOSAVE_DEBOUNCE_MS);
+    expect((await h.store.load(h.session.id))?.remote?.canEdit).toBe(true);
+    await third.close();
+  });
+
+  it('a stored editor role is checked once per session before the first upload, so a demoted account never writes', async () => {
+    const remote = new MemoryRemoteStore();
+    const h = await linked({ remote });
+    h.editor.setText('main.tex', doc('Local edit'));
+    await h.session.close();
+    remote.setCanEdit(h.remoteId, false);
+    const again = await h.app.openProject(h.session.id);
+    expect(again.getRole()).toBe('editor');
+    await tick(0);
+    expect(again.getRole()).toBe('viewer');
+    expect(updates(remote)).toHaveLength(0);
+    await again.close();
+  });
+});
+
 describe('close with content not yet in Drive (fix to M2)', () => {
   it('with a token, an edit made just before close reaches Drive in one last run, stored locally, with no timer or listener left', async () => {
     const auth = new FakeAuth({ signedIn: true });

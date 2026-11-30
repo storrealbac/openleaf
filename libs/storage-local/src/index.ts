@@ -44,11 +44,12 @@ type MetaRecord = Omit<ProjectMeta, 'remoteId'> & { remoteId?: unknown };
 /** The stored link, or null when there is none or it is not well formed. */
 function readRemote(value: unknown): RemoteLink {
   if (typeof value !== 'object' || value === null) return null;
-  const { remoteId, revision, syncedAt, syncedFingerprint } = value as Record<string, unknown>;
+  const { remoteId, revision, syncedAt, syncedFingerprint, canEdit } = value as Record<string, unknown>;
   if (typeof remoteId !== 'string' || typeof revision !== 'string' || typeof syncedAt !== 'number' || typeof syncedFingerprint !== 'string') {
     return null;
   }
-  return { remoteId, revision, syncedAt, syncedFingerprint };
+  // A link saved before canEdit existed was made by an editor (M2 had no viewers): true.
+  return { remoteId, revision, syncedAt, syncedFingerprint, canEdit: typeof canEdit === 'boolean' ? canEdit : true };
 }
 
 /**
@@ -209,6 +210,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
               revision: project.remote.revision,
               syncedAt: project.remote.syncedAt,
               syncedFingerprint: project.remote.syncedFingerprint,
+              canEdit: project.remote.canEdit,
             }
           : null,
         // Structured-cloned by put, so later changes to the caller's object do not reach the store.

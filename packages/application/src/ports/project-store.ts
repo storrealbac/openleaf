@@ -13,8 +13,11 @@ export interface StoredProject {
   blobs: ReadonlyMap<string, Uint8Array>;         // binary file contents by sha256 hex
   aux: ReadonlyMap<string, Uint8Array>;           // aux files carried between compiles
   prefetch: readonly string[];
-  /** The Drive file this project is saved to, and what was last synced. Null for a project that only lives on this device. */
-  remote: { remoteId: string; revision: string; syncedAt: number; syncedFingerprint: string } | null;
+  /**
+   * The Drive file this project is saved to, and what was last synced. Null for a project that only lives on this device.
+   * canEdit: what the remote said the last time it was read; true for a project this device created.
+   */
+  remote: { remoteId: string; revision: string; syncedAt: number; syncedFingerprint: string; canEdit: boolean } | null;
   /** The project's access list (room, room key, editors' keys), as last read from or written to its file. Null when sharing is off; a record saved before M3b has none, which loads as null. */
   access: ProjectAccess | null;
 }

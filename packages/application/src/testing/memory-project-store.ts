@@ -17,7 +17,8 @@ function clone(p: StoredProject): StoredProject {
     blobs: copyMap(p.blobs),
     aux: copyMap(p.aux),
     prefetch: [...p.prefetch],
-    remote: p.remote ? { ...p.remote } : null,
+    // A link saved before canEdit existed loads with canEdit true.
+    remote: p.remote ? { ...p.remote, canEdit: p.remote.canEdit ?? true } : null,
     // A record saved before M3b has no access field: it loads as null.
     access: p.access ? copyAccess(p.access) : null,
   };

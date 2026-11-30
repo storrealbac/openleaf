@@ -1,0 +1,15 @@
+# Used by BuildKit for infra/selfhost/Dockerfile (a Dockerfile-specific ignore file).
+**/node_modules
+**/vendor
+**/dist
+**/build
+**/.wrangler
+**/.turbo
+**/test-results
+**/playwright-report
+**/storybook-static
+.git
+.claude
+spikes
+tests
+docs

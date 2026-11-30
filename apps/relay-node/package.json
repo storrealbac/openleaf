@@ -1,0 +1,26 @@
+{
+  "name": "@app/relay-node",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "exports": {
+    ".": "./src/relay.ts"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@core/relay-core": "workspace:*",
+    "ws": "8.23.1"
+  },
+  "devDependencies": {
+    "@lib/config": "workspace:*",
+    "@types/node": "24.19.4",
+    "@types/ws": "8.18.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

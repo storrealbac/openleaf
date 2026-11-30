@@ -1,0 +1,76 @@
+# @app/relay: the relay on Cloudflare Workers
+
+A Worker and one Durable Object class (`Room`, one object per room id). It forwards opaque
+binary frames between the browsers in a room and stores nothing. The room rules live in
+`@core/relay-core`; `apps/relay-node` runs the same rules on Node.
+
+| Request | Answer |
+|---|---|
+| `GET /health` | `200 ok` |
+| `GET /r/<roomId>` with a WebSocket upgrade, allowed `Origin` | joins the room |
+| room id not 22 to 64 characters of `A-Z a-z 0-9 - _` | `400` |
+| `Origin` not in `ALLOWED_ORIGINS` (or missing) | `403` |
+| no upgrade | `426` |
+| any other path | `404` |
+
+Inside a room: binary frames only, at most 262,144 bytes and 50 per second per socket, 32
+sockets per room and 8 per address. A refused join or a broken rule closes the socket with
+4001 (room full), 4002 (too large), 4003 (rate), 4004 (address) or 1003 (text other than
+the heartbeat). The text `ping` is answered `pong` by the runtime's automatic response.
+
+## How it stays cheap and stores nothing
+
+- No storage call, no `console` call, Workers Logs and traces off (`observability` in
+  `wrangler.jsonc`). The class is SQLite-backed only because the Free plan offers no other
+  kind; the database stays empty.
+- Each socket's id, address and recent message times are in its attachment; the peer list
+  is rebuilt from `ctx.getWebSockets()` on every event. An idle room can hibernate and loses
+  nothing that matters.
+- The heartbeat never wakes the object (`setWebSocketAutoResponse`).
+- Cloudflare itself still sees request URLs, which contain the room id, in its own request
+  analytics. The room id is not the room key, and frames are encrypted by the client.
+
+Docs this relies on (read 2026-11-29):
+- https://developers.cloudflare.com/durable-objects/best-practices/websockets/
+- https://developers.cloudflare.com/durable-objects/api/state/
+- https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/
+- https://developers.cloudflare.com/durable-objects/platform/pricing/
+- https://developers.cloudflare.com/workers/testing/vitest-integration/
+
+## Run locally
+
+```sh
+pnpm install                          # pnpm-workspace.yaml allows the workerd build
+pnpm --filter @app/relay test         # tests in the Workers runtime (Miniflare); no network
+pnpm --filter @app/relay typecheck
+pnpm --filter @app/relay dev          # wrangler dev on http://localhost:8787
+```
+
+`pnpm --filter @app/relay types` regenerates `src/worker-configuration.d.ts` after a change
+to `wrangler.jsonc`. Wrangler's usage data is off (`send_metrics: false` and
+`WRANGLER_SEND_METRICS=false` in every script).
+
+## Deploy and read usage (for the owner of the Cloudflare account; NOT RUN)
+
+None of these commands has been run from this repository. They need your Cloudflare account.
+
+```sh
+cd apps/relay
+pnpm exec wrangler login
+# Set the deployed site's origin(s), comma-separated:
+pnpm exec wrangler deploy --var ALLOWED_ORIGINS:https://<your-site>
+# Note the printed URL, for example https://openleaf-relay.<your-subdomain>.workers.dev.
+curl https://openleaf-relay.<your-subdomain>.workers.dev/health    # expect: ok
+```
+
+Usage: the dashboard (Workers & Pages, `openleaf-relay`, Metrics, Durable Objects:
+requests, WebSocket messages, duration), or the GraphQL Analytics API with a token that has
+Account Analytics Read:
+
+```sh
+curl -s https://api.cloudflare.com/client/v4/graphql \
+  -H "Authorization: Bearer $CF_API_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"query":"{ viewer { accounts(filter:{accountTag:\"<ACCOUNT_ID>\"}) { durableObjectsInvocationsAdaptiveGroups(limit:100, filter:{date_geq:\"<YYYY-MM-DD>\"}) { sum { requests } dimensions { datetimeHour } } } } }"}'
+```
+
+To remove it: `pnpm exec wrangler delete`.

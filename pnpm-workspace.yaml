@@ -10,3 +10,5 @@ saveExact: true
 # pnpm 11 refuses dependency build scripts that are not reviewed here.
 allowBuilds:
   esbuild: true
+  # Downloads the workerd runtime binary for wrangler and the Workers Vitest integration (apps/relay).
+  workerd: true

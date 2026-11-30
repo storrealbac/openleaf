@@ -2,10 +2,13 @@
 //
 //   packages/domain       imports only itself
 //   packages/application  imports itself and @core/domain
-//   packages/*            import no vendor package (only `vitest`, inside tests and src/testing/)
+//   packages/relay-core   imports only itself
+//   packages/*            import no vendor package (only `vitest`, inside tests and src/testing/;
+//                         relay-core's tests under test/ may also use `ws` and `node:` modules to
+//                         run the contract suite against an in-process relay)
 //   libs/<x>              import packages/*, itself, and the shared @lib/ui, @lib/i18n, @lib/config;
 //                         never another adapter; only libs/transport-relay imports packages/relay-core
-//   apps/*, tests/, infra/ import anything
+//   apps/*, tests/, infra/ import anything (apps/relay and apps/relay-node adapt relay-core)
 //
 // Relative imports are resolved against the importing file, so `../../pdf-viewer/src`
 // is caught the same way as `@lib/pdf-viewer`.
@@ -17,6 +20,11 @@ const RESTRICTED_CORE = { 'relay-core': new Set(['transport-relay']) };
 const CORE_ALLOWED = {
   domain: new Set(['domain']),
   application: new Set(['application', 'domain']),
+  'relay-core': new Set(['relay-core']),
+};
+/** Vendor imports a package's own test/ folder may use, beyond `vitest`. */
+const TEST_VENDOR_ALLOWED = {
+  'relay-core': (source) => source === 'ws' || source.startsWith('node:'),
 };
 
 /**
@@ -117,6 +125,7 @@ function violation(from, to, source, rel) {
     }
     if (to.area === 'vendor') {
       if ((source === 'vitest' || source.startsWith('vitest/')) && isTestFile(rel)) return null;
+      if (rel.startsWith(`packages/${from.name}/test/`) && TEST_VENDOR_ALLOWED[from.name]?.(source)) return null;
       return `packages/${from.name} may not import the vendor package '${source}'. The core is pure TypeScript; put technology in an adapter under libs/.`;
     }
     return `packages/${from.name} may not import '${source}' (outside packages/).`;

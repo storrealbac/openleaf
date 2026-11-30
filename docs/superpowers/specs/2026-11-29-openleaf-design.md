@@ -65,7 +65,7 @@ openleaf/
 │  └─ corpus/                  real Overleaf templates that must compile
 ├─ spikes/                     M0 throwaway code and RESULT.md files
 ├─ docs/superpowers/           design and per-milestone plans
-├─ package.json  pnpm-workspace.yaml  turbo.json  tsconfig.base.json
+├─ package.json  bun.lock  bunfig.toml  turbo.json  tsconfig.base.json
 └─ LICENSE (AGPL-3.0)  README.md
 ```
 
@@ -120,7 +120,7 @@ My calls (correct any of these):
 | Which React framework | React Router in framework mode, built to static files | Prerenders public pages, keeps the editor client-only, needs no server. Details in Stack |
 | `packages/` versus `libs/` | `packages/` is the hexagon, `libs/` is adapters and UI tech | Makes the dependency rule visible in the folder names and checkable by lint |
 | Top folder named `apps/`, plural | You wrote `/app` | There are three deployables, and React Router already uses an inner `app/` folder |
-| Monorepo tooling | pnpm workspaces + Turborepo | Standard, fast, caches builds and tests per package |
+| Monorepo tooling | Bun workspaces + Turborepo (pnpm until 2026-11-30, see "The move to Bun") | Bun installs the packages and launches every script; the test tools themselves run on Node. Turborepo caches builds and tests per package |
 | Self-test tools | Vitest, Storybook, Playwright, and a fake adapter for every port | The ports make an offline, no-account test mode cheap. Details in Self-test |
 | German and French strings | First drafts written by Claude Code, then native-speaker review on Weblate | Gets all four languages into M1 without waiting for volunteers |
 
@@ -554,7 +554,7 @@ Built on branch `m4-parity`, one feature at a time, each with its own plan under
 - Publishing, written and not run: the site as Workers static assets at `openleaf.seba.zip`, the TeX files from R2 on a custom domain behind Cloudflare's cache, the relay on Durable Objects. With the zone at Cloudflare the site and the TeX files no longer count against the 100,000 Worker requests a day; what binds first is the relay, about 28 fully active room-hours a day. One TeX Live version in R2 is 3.36 GB; even if every request missed the cache, the free reads would cover about 105,000 first visits a month.
 - `infra/release/checks.mjs` is the last check before an upload: it builds nothing and contacts nothing, and fails on a missing variable, a test hook in the build, a localhost address, a file over 25 MiB, more than 20,000 files, a missing notice text, notices made from an older lockfile, or a Licenses page without a source link.
 - The Privacy page and the landing page were rewritten. Both still described the first milestone: "There is no account and no sign-in", "Your documents never leave your browser", and a list of features that stopped at compiling and zips. The Privacy page now says what the code does with Google sign-in and Drive, sharing and the relay (what it can and cannot see), comments, chat and history, Zotero, spell check, what the browser stores, and which other services are contacted and when; its writer traced every factual sentence to a file and line. The landing page names what the app does now in four groups and claims nothing about data that the Privacy page does not. Both, and the Licenses page, now fit a phone's width in the four languages (the header and a licence note's long address pushed them sideways), which an end-to-end test measures at 360 and 390 px.
-- Bun: the plan to replace pnpm (`2026-11-30-bun-migration.md`) is written and not executed.
+- Bun: done the same evening, see "The move to Bun" below.
 - Open, for you before publishing: read the Privacy page (it is a public statement: it names no operator and no contact address, and says nothing of Cloudflare's or Google's own logging); the German and French texts of both pages need a native reader.
 - Open: the other three tasks of the plan (the performance layer, the preamble as a format, the starter pack for a first visit) wait until after publishing, by your decision. The Vim and Emacs packages are still in the editor's first load (the plan wanted them on demand: the editor library has to change first); the spell check settings and the personal sync setting are pulled into the editor's first load by one small import; the Zotero account dialog loads with any linked file; the projects and join pages still load Yjs and the zip library. Whether the history's diff view is really out of the editor's chunk must be checked on the first build. One notice text is missing, pplib's (compiled into LuaHBTeX): its licence is not stated anywhere found, so `checks.mjs` fails until it is added. Not yet recorded: Perl's copyright holders, the licences of the Perl modules inside Biber, which Biber version the engine carries, and whether the list of libraries compiled into the engine matches its Makefile. Five questions for you remain in the publishing plan (the Content Security Policy on the first deployment, development origins on the production client, the registrar's parking wildcard, what the DNS inventory finds, the day of the name server change).
 
@@ -563,6 +563,14 @@ Built on branch `m4-parity`, one feature at a time, each with its own plan under
 - First runs of code that had never run. Unit suites: green except the editor library, where 29 tests of the visual mode failed: 4 were defects of the editor (listed in row 7) and 25 were mistakes of tests written blind, such as a search for the letter "b" that found the one in `\begin`. Stories: 2 real failures in 2,990 (the chat button's name, and a story whose click had no place), and 21 pictures that changed as expected with the new toolbar and chat button. End-to-end: 15 of the 31 new tests failed, 7 of them because a relay started for a manual trial sat on the tests' port, 7 through mistakes of the tests, and 1 through a defect (Tab in an empty list item); in the whole layer then 3 of 125, one a defect (the top bar in German at 1024 px), one a test's timing, one a dropped connection to the Drive simulator that did not come back.
 - Twice a browser test layer ran this 15 GB machine out of memory; the second time the system's out-of-memory killer ended the terminal and the session with it. The cause: the story layer has ten browser projects that all start at once, and `--maxWorkers` does not limit them. The self-test now runs the ten one after the other and limits Turborepo to two tasks at once (`SELFTEST_CONCURRENCY` raises it), with tests that hold both rules; the lowest free memory seen during a whole run since was 3.3 GB. Later, with the owner's browser holding 5.6 GB, two libraries' tests together (one of them the TeX engine's) still left only 1.4 GB, and a watchdog stopped the run before the system did: packages' tests now run one at a time by default (2.0 GB at the lowest).
 - Open: a story's picture is taken of the page's first screen only, so on a page taller than the window (the landing page, the Privacy page) the rest is blank in the reference and is not compared. One story ("Drive error" on the projects page) once failed to settle for its picture in about 25 runs.
+
+**The move to Bun** (plan `2026-11-30-bun-migration.md`), done 2026-11-30, after everything above was green under pnpm. `bun run selftest --full` passes all six layers in one run, with nothing replayed from Turborepo's cache: stories 2,990 of 2,990, end-to-end 126 of 126, corpus 35, the same counts as under pnpm.
+
+- What changed: Bun 1.4.5 installs the packages (`bun.lock`, with the isolated layout, so each package still has its own `node_modules` of links as under pnpm) and launches every script (`bun run`, `bun x`). What did not: every tool still runs on Node 24 (TypeScript, ESLint, Vitest and its browser mode, Storybook's tests, Playwright, React Router and Vite, Turborepo, Wrangler), because Bun honours each tool's own `#!/usr/bin/env node` line, and the project's own scripts still start with `node`. `bunfig.toml` turns off Bun's reading of `.env` files, so a developer's local settings cannot leak into a test build.
+- The move changed the tool and not one version: the lockfile was converted, not resolved again, and a script compared every package of the two lockfiles: 780 on each side, none only in one, no integrity hash different. The versions each workspace package gets for its direct dependencies were listed before and after: identical.
+- The licence notices are generated from `bun.lock` now and came out the same: 107 packages, every field equal once the store's folder name is left out of the paths.
+- Found on the way: Bun keeps two copies of Vitest where pnpm kept one (Storybook's package gets its own, because its peers differ). Each package runs its own Vitest in its own process, and every layer passes; the libraries that must be single in one page (`@codemirror/state`, Yjs, React) are single. The plan's own script for comparing lockfiles read a package's optional peers as packages; corrected before use.
+- Open: the continuous-integration workflow and the self-host image are rewritten for Bun and have not run yet (nothing is pushed). pnpm's lockfile and workspace file are deleted; to go back, the commit before the merge of `bun-migration` still installs with pnpm. Bun 1.3.11 is kept on this computer as `~/.bun/bin/bun-1.3.11`.
 
 **Your decisions of 2026-11-30** (asked as questions with options):
 
@@ -605,7 +613,7 @@ Three Overleaf behaviors that cannot be copied one to one:
 
 Your requirement: the project can test itself, UI and everything, with no human in the loop. Agents, CI and contributors all use the same command.
 
-`pnpm selftest` runs every layer below in order, prints one pass/fail table, and exits non-zero on any failure. Layers 1 to 6 need no Google account, no Cloudflare account and no network: self-test mode plugs fake adapters into the ports (`composition/selftest.ts`), and the engine files for tests are a pinned subset downloaded once and cached.
+`bun run selftest` (`pnpm selftest` until 2026-11-30) runs every layer below in order, prints one pass/fail table, and exits non-zero on any failure. Layers 1 to 6 need no Google account, no Cloudflare account and no network: self-test mode plugs fake adapters into the ports (`composition/selftest.ts`), and the engine files for tests are a pinned subset downloaded once and cached.
 
 | Layer | What it proves | Tool | When |
 |---|---|---|---|
@@ -621,7 +629,7 @@ How agents test the UI themselves:
 
 - Layers 4 and 5 save a screenshot of every key screen. The implementing agent opens them and compares them with the intended layout before reporting.
 - For exploratory checks, an agent drives the running self-test build with the Playwright browser tools: click, type, read the page, read the console.
-- Done rule: a work package is done only when `pnpm selftest` passes and its output is attached, with screenshots for UI work. The organizer reruns it before merging.
+- Done rule: a work package is done only when `bun run selftest` passes and its output is attached, with screenshots for UI work. The organizer reruns it before merging.
 - What runs at once (since 2026-11-30, after two runs out of memory on a 15 GB machine): the story layer runs its ten browser projects one after the other, Turborepo runs two type checks or one package's tests at a time, and `SELFTEST_CONCURRENCY` raises both on a larger machine. The self-test runs alone: an install or a type check beside it has failed layers for nothing.
 
 In-app self-test page: the product has a `/selftest` route. One button checks the visitor's own browser: WebAssembly, storage, crypto, engine download and a hello-world compile with timings, the package server, a relay echo, and Google reachability. The result can be copied into a bug report. Layer 7 opens this page on the deployed site.
@@ -641,7 +649,7 @@ Your instructions: use multiple agents, Fable organizes, Opus implements, and su
 
 - Organizer: the main session on Fable 5.2. It writes each milestone's implementation plan, splits it into work packages that share no files, briefs the agents, reviews every result, integrates, and reports to you.
 - Implementers: Opus subagents (`model: "opus"`), one per work package, launched in parallel. Each works in its own git worktree, so parallel edits cannot collide.
-- Done means self-tested: an agent reports a package only after `pnpm selftest` passes, with the output attached and screenshots for UI work.
+- Done means self-tested: an agent reports a package only after `bun run selftest` passes, with the output attached and screenshots for UI work.
 - Changed on 2026-11-29, at your instruction: agents no longer run tests, because several agents running test suites at once overloaded your computer (14 GB of memory, load average 46). An agent writes its tests, traces them by hand, and runs only the type check and the linter. The organizer runs the suites, alone and one at a time, when no agent is working, and breaks rules on purpose to confirm that the new tests can fail. At most two agents work at once.
 - Review: the organizer reads each diff and reruns the self-test before merging. Larger packages also get a separate Opus reviewer that sees the code, not the implementer's summary.
 - Documents: this design and every per-milestone plan are committed directly on `main`, never in a feature branch.

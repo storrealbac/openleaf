@@ -3,7 +3,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { indentOnInput } from '@codemirror/language';
 import { lintGutter, lintKeymap } from '@codemirror/lint';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorState, RangeSetBuilder, Transaction, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, Prec, RangeSetBuilder, Transaction, type Extension } from '@codemirror/state';
 import {
   crosshairCursor,
   drawSelection,
@@ -20,6 +20,8 @@ import {
   Decoration,
 } from '@codemirror/view';
 import { latex } from 'codemirror-lang-latex';
+import { completionExtension, completionSourceExtension, type CompletionSource } from './completion';
+import { keyBindingsExtension, type KeyBindingsSettings } from './key-bindings';
 import { remoteCursorsExtension, type RemoteCursorSource } from './remote-cursors';
 import { revealExtension, showInPdfExtension } from './reveal';
 import { reviewExtension, type ReviewOptions } from './review-marks';
@@ -35,9 +37,17 @@ export interface DynamicSettings {
   review: ReviewOptions;
   /** "Show in PDF" is offered (the callback reads the latest prop). */
   showInPdf: ((place: { line: number; column: number }) => void) | null;
+  completion: CompletionSource | undefined;
+  keyBindings: KeyBindingsSettings;
+  fontSize: number | undefined;
+  lineWrapping: boolean;
 }
 
 export const compartments = {
+  completion: new Compartment(),
+  keyBindings: new Compartment(),
+  fontSize: new Compartment(),
+  lineWrapping: new Compartment(),
   readOnly: new Compartment(),
   remoteCursors: new Compartment(),
   theme: new Compartment(),
@@ -102,6 +112,23 @@ export const caretLineBand = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 );
 
+/** The default size of the editor's text, in CSS pixels (theme.ts). */
+export const DEFAULT_FONT_SIZE = 14;
+export const MIN_FONT_SIZE = 8;
+export const MAX_FONT_SIZE = 48;
+
+/** The text size, clamped to MIN_FONT_SIZE..MAX_FONT_SIZE; the theme's when not a finite number. */
+export function fontSizeExtension(size: number | undefined): Extension {
+  if (size === undefined || !Number.isFinite(size)) return [];
+  const px = Math.min(Math.max(size, MIN_FONT_SIZE), MAX_FONT_SIZE);
+  return Prec.high(EditorView.theme({ '&': { fontSize: `${px}px` } }));
+}
+
+/** Long lines wrap at the edge (the default) or scroll sideways. */
+export function lineWrappingExtension(wrap: boolean): Extension {
+  return wrap ? EditorView.lineWrapping : [];
+}
+
 export function remoteCursorsCompartment(source: RemoteCursorSource | undefined): Extension {
   return source ? remoteCursorsExtension(source) : [];
 }
@@ -121,6 +148,8 @@ export function phrasesExtension(phrases: Readonly<Record<string, string>>): Ext
 export function editorExtensions(settings: DynamicSettings, binding: Extension | undefined): Extension[] {
   const ownHistory = binding === undefined;
   return [
+    // First, so that a mode's keys come before every keymap (key-bindings.ts).
+    compartments.keyBindings.of(keyBindingsExtension(settings.keyBindings)),
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
@@ -132,14 +161,18 @@ export function editorExtensions(settings: DynamicSettings, binding: Extension |
     crosshairCursor(),
     caretLineBand,
     highlightSelectionMatches(),
-    EditorView.lineWrapping,
+    compartments.lineWrapping.of(lineWrappingExtension(settings.lineWrapping)),
+    compartments.fontSize.of(fontSizeExtension(settings.fontSize)),
     search({ top: true }),
     lintGutter(),
-    // LaTeX grammar, completion for commands and environments, bracket matching,
-    // auto-closing brackets and \end{...}. Its own linter is off: diagnostics come from
-    // the compile log through the `diagnostics` prop, and a linter source would replace
-    // them on every edit. Its hover tooltips are off: their text is English only.
-    latex({ enableLinting: false, enableTooltips: false }),
+    // LaTeX grammar, bracket matching, auto-closing brackets and \end{...}. Its own linter
+    // is off: diagnostics come from the compile log through the `diagnostics` prop, and a
+    // linter source would replace them on every edit. Its hover tooltips are off: their
+    // text is English only. Its autocompletion is replaced by completionExtension, which
+    // keeps its commands and environments and adds labels, keys and files (completion.ts).
+    latex({ enableLinting: false, enableTooltips: false, enableAutocomplete: false }),
+    completionExtension,
+    compartments.completion.of(completionSourceExtension(settings.completion)),
     ownHistory ? history() : [],
     keymap.of([
       ...closeBracketsKeymap,

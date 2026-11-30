@@ -27,6 +27,8 @@
     "@lezer/lr": "1.4.13",
     "@lib/i18n": "workspace:*",
     "@lib/ui": "workspace:*",
+    "@replit/codemirror-emacs": "6.1.0",
+    "@replit/codemirror-vim": "6.4.0",
     "codemirror-lang-latex": "0.6.2",
     "react": "19.3.1"
   },

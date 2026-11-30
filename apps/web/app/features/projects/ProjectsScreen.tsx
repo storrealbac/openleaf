@@ -385,7 +385,7 @@ export function ProjectsScreen({ now = Date.now, templates }: ProjectsScreenProp
       <AppHeader />
       <main
         id="main"
-        className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6"
+        className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 px-4 py-6"
         onDragEnter={(e) => {
           if (e.dataTransfer.types.includes('Files')) setDragging(true);
         }}

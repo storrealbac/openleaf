@@ -183,7 +183,7 @@ export function ProjectTable({
                     </button>
                   )}
                   <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    {driveOn ? <WhereSaved where={where} busy={linking === p.localId} /> : null}
+                    {driveOn ? <WhereSaved where={where} busy={linking !== null && linking === p.localId} /> : null}
                     {!p.canEdit ? (
                       <span className="flex items-center gap-1">
                         <Eye className="size-3 shrink-0" aria-hidden />

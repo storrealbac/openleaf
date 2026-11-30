@@ -5,7 +5,7 @@
 // editable, in step with Drive, and live in the room with Ada.
 import { expect, test } from '@playwright/test';
 import { ADA, BOB, adaOpensSharedProject, browse, closeAll, e2eOrigin, expectLive, expectSignedInAs, invite, type Browsing } from './collab';
-import { SYNC_TIMEOUT, expectSync, simReset } from './drive';
+import { SYNC_TIMEOUT, expectSync, projectRows, simReset } from './drive';
 import { editor, expectOutcome, expectPdfText } from './helpers';
 import { startRelays, type Relays } from './relays';
 
@@ -61,7 +61,7 @@ Shared with Bob.
 
     // On his projects page it is now a project of this browser, in Drive.
     await page.getByRole('link', { name: 'Back to projects' }).click();
-    const row = page.getByRole('region', { name: 'Your projects' }).getByRole('listitem');
+    const row = projectRows(page);
     await expect(row).toHaveCount(1);
     await expect(row).toHaveAttribute('data-remote', 'linked');
   } finally {

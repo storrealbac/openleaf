@@ -192,6 +192,54 @@ describe('editorBinding with track changes', () => {
     ]);
   });
 
+  it('never puts untracked and tracked edits in one undo step, however quickly one follows the other', async () => {
+    // The e2e 78 order: the whole text replaced with tracking off, the switch turned on, then typing, all within 500 ms.
+    const doc = fresh('template\n', false);
+    const view = open(doc);
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'Kittiwakes nest.\n' }, userEvent: 'input.paste' });
+    doc.review.setTracking(true);
+    type(view, 16, ' Soon.');
+    expect(shown(doc)).toEqual([['insert', 'Ada', ' Soon.']]);
+    await undo(view);
+    expect(doc.readText('main.tex')).toBe('Kittiwakes nest.\n');
+    expect(doc.review.changes()).toEqual([]);
+    await undo(view);
+    expect(doc.readText('main.tex')).toBe('template\n');
+    // And back: tracked typing, the switch off, untracked typing.
+    await redo(view);
+    await redo(view);
+    expect(doc.readText('main.tex')).toBe('Kittiwakes nest. Soon.\n');
+    doc.review.setTracking(false);
+    type(view, 0, '> ');
+    await undo(view);
+    expect(doc.readText('main.tex')).toBe('Kittiwakes nest. Soon.\n');
+    expect(shown(doc)).toEqual([['insert', 'Ada', ' Soon.']]);
+  });
+
+  it('starts a new undo step when edits start being recorded without a turn of the switch (an author appears)', async () => {
+    const doc = fresh('ab');
+    let who: string | null = null;
+    const view = open(doc, { author: () => who });
+    type(view, 2, 'c');
+    who = 'Ada';
+    type(view, 3, 'd');
+    expect(shown(doc)).toEqual([['insert', 'Ada', 'd']]);
+    await undo(view);
+    expect(doc.readText('main.tex')).toBe('abc');
+    expect(doc.review.changes()).toEqual([]);
+  });
+
+  it('starts a new undo step at every turn of the switch, even with no edit in between', async () => {
+    const doc = fresh('ab', false);
+    const view = open(doc);
+    type(view, 2, 'c');
+    doc.review.setTracking(true);
+    doc.review.setTracking(false);
+    type(view, 3, 'd');
+    await undo(view);
+    expect(doc.readText('main.tex')).toBe('abc');
+  });
+
   it('undo of a tracked insertion removes its suggestion, redo brings both back', async () => {
     const doc = fresh('The fox.');
     const view = open(doc);

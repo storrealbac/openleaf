@@ -60,13 +60,15 @@ async function lineText(line: Locator): Promise<string> {
   });
 }
 
-/** Selects `phrase` in the visible editor with the keyboard (its line is clicked, then Home, arrows and Shift+arrows). */
+/** Selects `phrase` in the visible editor with the keyboard (its line is clicked at its start, then Home, arrows and Shift+arrows). */
 export async function selectPhrase(page: Page, phrase: string): Promise<void> {
   const line = lineWith(page, phrase);
   await expect(line).toHaveCount(1);
   const at = (await lineText(line)).indexOf(phrase);
   if (at < 0) throw new Error(`"${phrase}" is not in its line`);
-  await line.click();
+  // Clicked at its very start: the editor wraps lines, and on a line wrapped in two
+  // Home goes to the start of the visual row the click landed in, not of the line.
+  await line.click({ position: { x: 1, y: 2 } });
   await page.keyboard.press('Home');
   for (let i = 0; i < at; i++) await page.keyboard.press('ArrowRight');
   for (let i = 0; i < phrase.length; i++) await page.keyboard.press('Shift+ArrowRight');

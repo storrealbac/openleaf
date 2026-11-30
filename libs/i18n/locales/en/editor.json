@@ -901,5 +901,70 @@
     "menu": {
       "language": "Spell check language…"
     }
+  },
+  "chat": {
+    "open": "Chat",
+    "openUnread_one": "Chat, {{count, number}} unread message",
+    "openUnread_other": "Chat, {{count, number}} unread messages",
+    "title": "Chat",
+    "close": "Close the chat",
+    "listLabel": "Chat messages",
+    "anonymous": "Anonymous",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "edited": "edited",
+    "earlier_one": "Show {{count, number}} earlier message",
+    "earlier_other": "Show {{count, number}} earlier messages",
+    "newBelow": "New messages",
+    "empty": "No messages yet.",
+    "emptyHint": "Everyone in this project sees the messages written here. They are not part of the document.",
+    "emptyHintViewer": "Messages from the editors of this project will appear here.",
+    "readOnly": "You can read the chat. Only the owner and the editors of this project can write in it.",
+    "showAll": "Show all",
+    "showLess": "Show less",
+    "announce": "{{author}} wrote: {{text}}",
+    "connection": {
+      "alone": "This project is not shared. Messages are kept with the project, on this device and in its file.",
+      "waiting": "Not connected to the others right now. Messages you send are kept and sent when the connection is back.",
+      "waitingViewer": "Not connected to the others right now. New messages will appear when the connection is back."
+    },
+    "unreadable": {
+      "title": "This chat cannot be shown here",
+      "body": "It was written by a newer version of $t(common:appName). It is kept as it is; open the project in the newer version to read it."
+    },
+    "composer": {
+      "label": "Message to everyone in the project",
+      "placeholder": "Write a message…",
+      "hint": "Enter sends. Shift+Enter starts a new line.",
+      "send": "Send message",
+      "count": "{{count, number}} of {{max, number}} characters",
+      "over_one": "{{count, number}} character over the limit of {{max, number}}",
+      "over_other": "{{count, number}} characters over the limit of {{max, number}}"
+    },
+    "message": {
+      "editLabel": "Edit your message sent at {{time}}",
+      "deleteOwnLabel": "Delete your message sent at {{time}}",
+      "deleteLabel": "Delete the message by {{author}} sent at {{time}}",
+      "editBox": "Your message"
+    },
+    "delete": {
+      "title": "Delete this message?",
+      "bodyOwn": "Your message will be removed for everyone in this project. This cannot be undone.",
+      "body": "The message by {{author}} will be removed for everyone in this project. This cannot be undone.",
+      "confirm": "Delete message"
+    },
+    "refused": {
+      "empty": "Write something first.",
+      "tooLong": "A message can have at most {{max, number}} characters; this one has {{count, number}}.",
+      "tooFast": "You are sending messages too quickly. Wait a moment, then send again.",
+      "unreadable": "This chat was written by a newer version of $t(common:appName); nothing can be written to it here.",
+      "readOnly": "Only the owner and the editors of this project can write in the chat.",
+      "notOwn": "Only the author of a message can edit it.",
+      "other": "That did not work. Try again."
+    },
+    "palette": {
+      "show": "Show the chat",
+      "hide": "Hide the chat"
+    }
   }
 }

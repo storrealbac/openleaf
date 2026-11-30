@@ -901,5 +901,70 @@
     "menu": {
       "language": "Sprache der Rechtschreibprüfung …"
     }
+  },
+  "chat": {
+    "open": "Chat",
+    "openUnread_one": "Chat, {{count, number}} ungelesene Nachricht",
+    "openUnread_other": "Chat, {{count, number}} ungelesene Nachrichten",
+    "title": "Chat",
+    "close": "Chat schließen",
+    "listLabel": "Chatnachrichten",
+    "anonymous": "Anonym",
+    "today": "Heute",
+    "yesterday": "Gestern",
+    "edited": "bearbeitet",
+    "earlier_one": "{{count, number}} frühere Nachricht anzeigen",
+    "earlier_other": "{{count, number}} frühere Nachrichten anzeigen",
+    "newBelow": "Neue Nachrichten",
+    "empty": "Noch keine Nachrichten.",
+    "emptyHint": "Alle in diesem Projekt sehen die Nachrichten, die hier geschrieben werden. Sie gehören nicht zum Dokument.",
+    "emptyHintViewer": "Hier erscheinen die Nachrichten der Bearbeitenden dieses Projekts.",
+    "readOnly": "Sie können den Chat lesen. Nur die Eigentümerin oder der Eigentümer und die Bearbeitenden dieses Projekts können darin schreiben.",
+    "showAll": "Alles anzeigen",
+    "showLess": "Weniger anzeigen",
+    "announce": "{{author}} schrieb: {{text}}",
+    "connection": {
+      "alone": "Dieses Projekt ist nicht geteilt. Nachrichten werden mit dem Projekt gespeichert, auf diesem Gerät und in seiner Datei.",
+      "waiting": "Gerade keine Verbindung zu den anderen. Nachrichten, die Sie senden, werden aufbewahrt und gesendet, sobald die Verbindung zurück ist.",
+      "waitingViewer": "Gerade keine Verbindung zu den anderen. Neue Nachrichten erscheinen, sobald die Verbindung zurück ist."
+    },
+    "unreadable": {
+      "title": "Dieser Chat kann hier nicht angezeigt werden",
+      "body": "Er wurde von einer neueren Version von $t(common:appName) geschrieben. Er bleibt unverändert erhalten; öffnen Sie das Projekt in der neueren Version, um ihn zu lesen."
+    },
+    "composer": {
+      "label": "Nachricht an alle im Projekt",
+      "placeholder": "Nachricht schreiben…",
+      "hint": "Eingabe sendet. Umschalt+Eingabe beginnt eine neue Zeile.",
+      "send": "Nachricht senden",
+      "count": "{{count, number}} von {{max, number}} Zeichen",
+      "over_one": "{{count, number}} Zeichen über der Grenze von {{max, number}}",
+      "over_other": "{{count, number}} Zeichen über der Grenze von {{max, number}}"
+    },
+    "message": {
+      "editLabel": "Ihre Nachricht von {{time}} bearbeiten",
+      "deleteOwnLabel": "Ihre Nachricht von {{time}} löschen",
+      "deleteLabel": "Nachricht von {{author}} um {{time}} löschen",
+      "editBox": "Ihre Nachricht"
+    },
+    "delete": {
+      "title": "Diese Nachricht löschen?",
+      "bodyOwn": "Ihre Nachricht wird für alle in diesem Projekt entfernt. Das kann nicht rückgängig gemacht werden.",
+      "body": "Die Nachricht von {{author}} wird für alle in diesem Projekt entfernt. Das kann nicht rückgängig gemacht werden.",
+      "confirm": "Nachricht löschen"
+    },
+    "refused": {
+      "empty": "Schreiben Sie zuerst etwas.",
+      "tooLong": "Eine Nachricht darf höchstens {{max, number}} Zeichen haben; diese hat {{count, number}}.",
+      "tooFast": "Sie senden zu schnell Nachrichten. Warten Sie einen Moment und senden Sie dann erneut.",
+      "unreadable": "Dieser Chat wurde von einer neueren Version von $t(common:appName) geschrieben; hier kann nichts hineingeschrieben werden.",
+      "readOnly": "Nur die Eigentümerin oder der Eigentümer und die Bearbeitenden dieses Projekts können im Chat schreiben.",
+      "notOwn": "Nur wer eine Nachricht geschrieben hat, kann sie bearbeiten.",
+      "other": "Das hat nicht geklappt. Versuchen Sie es erneut."
+    },
+    "palette": {
+      "show": "Chat anzeigen",
+      "hide": "Chat ausblenden"
+    }
   }
 }

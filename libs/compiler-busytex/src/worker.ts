@@ -371,6 +371,34 @@ function changedOutputs(
   return out;
 }
 
+/**
+ * What the engine is told to read. Normally the main file's name, as before.
+ *
+ * Draft: a first line of TeX instead, which LaTeX reads before the main file:
+ *   \AddToHook{package/graphics/after}{\csname Gin@drafttrue\endcsname}\input main.tex
+ * with -jobname set to the main file's stem, so the job name, the output
+ * names, the log's `(./main.tex` and the SyncTeX inputs stay as they were.
+ * Once graphics.sty has loaded (from graphicx, or from any class or package
+ * that loads it), its draft flag is set: \includegraphics then reads the
+ * image's size only, draws a frame of that size with the file's name, and the
+ * image itself is never read into the PDF. The hook runs after the package's
+ * own options, so a `final` option given to the class or to graphicx does not
+ * undo it. Nothing else changes: the class and other packages get no draft
+ * option (hyperref, listings and the overfull-box rules are as normal), and a
+ * document that never loads graphics is compiled exactly as without draft
+ * (the hook never runs). TikZ and pgf images do not go through graphics: they
+ * are drawn as normal. Works the same on the three engines: the hook and the
+ * flag are LaTeX's, not the driver's.
+ *
+ * A name TeX would read differently on that line (%, #, braces, a backslash,
+ * a quote and the like) gets no draft mode rather than a broken run.
+ */
+function engineInput(texName: string, stem: string, draft: boolean): string[] {
+  if (!draft || /[%#{}\\^~$&"]/.test(texName)) return [texName];
+  const name = texName.includes(' ') ? `"${texName}"` : texName;
+  return [`-jobname=${stem}`, `\\AddToHook{package/graphics/after}{\\csname Gin@drafttrue\\endcsname}\\input ${name}`];
+}
+
 class RunFailure extends Error {
   constructor(readonly kind: FailureKind, message: string, readonly broken: boolean) {
     super(message);
@@ -430,7 +458,9 @@ async function runTool(req: RunRequest): Promise<RunReply> {
         module.HEAPU8.set(header);
       }
     };
-    const tex = ['-synctex=1', '--no-shell-escape', '--interaction=nonstopmode', '--halt-on-error'];
+    const halt = req.options.haltOnError;
+    const tex = ['-synctex=1', '--no-shell-escape', '--interaction=nonstopmode', ...(halt ? ['--halt-on-error'] : [])];
+    const input = engineInput(texName, stem, req.options.draft);
     let logFile: string;
     let second: string[] | null = null;
     let cmd: string[];
@@ -439,15 +469,15 @@ async function runTool(req: RunRequest): Promise<RunReply> {
         // cp227.tcx, as TeX Live's fmtutil.cnf gives pdflatex: bytes 128-255 are written as
         // themselves. This build's format lacks it, so UTF-8 reached the .aux, .bcf and log as
         // ^^c3^^bc, and Biber took a .bcf value like a source map's "Grüße" literally.
-        cmd = ['pdflatex', ...tex, '-translate-file=cp227.tcx','--output-format=pdf', '--fmt', p.fmt.pdftex, texName];
+        cmd = ['pdflatex', ...tex, '-translate-file=cp227.tcx','--output-format=pdf', '--fmt', p.fmt.pdftex, ...input];
         logFile = `${stem}.log`;
         break;
       case 'lualatex':
-        cmd = ['luahblatex', ...tex, '--output-format=pdf', '--fmt', p.fmt.luahbtex, '--nosocket', texName];
+        cmd = ['luahblatex', ...tex, '--output-format=pdf', '--fmt', p.fmt.luahbtex, '--nosocket', ...input];
         logFile = `${stem}.log`;
         break;
       case 'xelatex':
-        cmd = ['xelatex', ...tex, '--no-pdf', '--fmt', p.fmt.xetex, texName];
+        cmd = ['xelatex', ...tex, '--no-pdf', '--fmt', p.fmt.xetex, ...input];
         second = ['xdvipdfmx', '-o', `${stem}.pdf`, `${stem}.xdv`];
         logFile = `${stem}.log`;
         break;
@@ -463,11 +493,17 @@ async function runTool(req: RunRequest): Promise<RunReply> {
     const first = exec(cmd);
     exitCode = first.exit_code;
     log = readText(FS, logFile) || `${first.stdout}${first.stderr}`;
-    if (second && exitCode === 0) {
+    // Going on past errors, xelatex still wrote the pages it could: make them a PDF too.
+    // The run keeps xelatex's non-zero exit code; xdvipdfmx's own failure is reported when it had none.
+    const xdv = mainDir ? `${root}/${mainDir}/${stem}.xdv` : `${root}/${stem}.xdv`;
+    if (second && (exitCode === 0 || (!halt && FS.analyzePath(xdv).exists))) {
       const dvi = exec(second);
-      exitCode = dvi.exit_code;
+      if (exitCode === 0) exitCode = dvi.exit_code;
       const out = `${dvi.stdout}${dvi.stderr}`.trim();
       if (out) log += `\n\n$ ${second.join(' ')}\n${out}\n`;
+      // A failed xdvipdfmx (a missing image is fatal to it) leaves the first bytes of a PDF: not a PDF.
+      const pdf = mainDir ? `${root}/${mainDir}/${stem}.pdf` : `${root}/${stem}.pdf`;
+      if (dvi.exit_code !== 0 && FS.analyzePath(pdf).exists) FS.unlink(pdf);
     }
     const skip = new Set([rel(`${stem}.log`), rel(`${stem}.blg`), rel(`${stem}.ilg`), rel(`${stem}.xdv`)]);
     outputs = changedOutputs(readTree(FS, root), before, skip);

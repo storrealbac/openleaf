@@ -9,6 +9,10 @@ export interface StoredProject {
 export interface ProjectStorePort {
   list(): Promise<ProjectMeta[]>;                 // newest first
   load(id: string): Promise<StoredProject | null>;
-  save(project: StoredProject): Promise<void>;    // upsert by meta.id
+  /**
+   * Upsert by meta.id. Saves of one project take effect in the order they were
+   * called, even when an earlier one has not settled yet: the last call wins.
+   */
+  save(project: StoredProject): Promise<void>;
   remove(id: string): Promise<void>;
 }

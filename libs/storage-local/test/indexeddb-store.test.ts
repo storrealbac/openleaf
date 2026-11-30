@@ -109,6 +109,69 @@ describe('createIndexedDbStore', () => {
     expect([...((await store.load('p'))?.blobs.keys() ?? [])]).toEqual([HASH_B]);
   });
 
+  it('issues the whole write in the calling task, with no read first, once the database is open', async () => {
+    // A save started at page hide must reach IndexedDB before the page is gone:
+    // a request whose result the save waits for would never be answered.
+    const store = createIndexedDbStore(freshDbName());
+    await store.save(project('p', 1, { blobs: new Map([[HASH_A, encoder.encode('a')], [HASH_B, encoder.encode('b')]]) }));
+    const reads: string[] = [];
+    const commits: IDBTransaction[] = [];
+    const proto = IDBObjectStore.prototype;
+    const { getAllKeys, getAll, get } = proto;
+    const commit = IDBTransaction.prototype.commit;
+    proto.getAllKeys = function (this: IDBObjectStore, ...args: Parameters<typeof getAllKeys>) {
+      reads.push('getAllKeys');
+      return getAllKeys.apply(this, args);
+    };
+    proto.getAll = function (this: IDBObjectStore, ...args: Parameters<typeof getAll>) {
+      reads.push('getAll');
+      return getAll.apply(this, args);
+    };
+    proto.get = function (this: IDBObjectStore, ...args: Parameters<typeof get>) {
+      reads.push('get');
+      return get.apply(this, args);
+    };
+    IDBTransaction.prototype.commit = function (this: IDBTransaction) {
+      commits.push(this);
+      commit.call(this);
+    };
+    let saved: Promise<void>;
+    try {
+      saved = store.save(project('p', 2, { state: encoder.encode('at page hide'), blobs: new Map([[HASH_B, encoder.encode('b')], [HASH_C, encoder.encode('c')]]) }));
+      // Synchronously, before any task or microtask runs.
+      expect(reads).toEqual([]);
+      expect(commits).toHaveLength(1);
+    } finally {
+      Object.assign(proto, { getAllKeys, getAll, get });
+      IDBTransaction.prototype.commit = commit;
+    }
+    await saved;
+    const loaded = await store.load('p');
+    expect(loaded?.state).toEqual(encoder.encode('at page hide'));
+    expect([...(loaded?.blobs.keys() ?? [])].sort()).toEqual([HASH_B, HASH_C]);
+  });
+
+  it('puts back a blob another store instance deleted, when this one still lists it', async () => {
+    // Two tabs on one project: tab 2 removes an image, tab 1 still has it.
+    const dbName = freshDbName();
+    const tab1 = createIndexedDbStore(dbName);
+    const tab2 = createIndexedDbStore(dbName);
+    const withImage = project('p', 1, { blobs: new Map([[HASH_A, encoder.encode('image')]]) });
+    await tab1.save(withImage);
+    await tab2.load('p');
+    await tab2.save(project('p', 2, { blobs: new Map() }));
+    await tab1.save(project('p', 3, { blobs: new Map([[HASH_A, encoder.encode('image')]]) }));
+    expect((await createIndexedDbStore(dbName).load('p'))?.blobs.get(HASH_A)).toEqual(encoder.encode('image'));
+  });
+
+  it('drops blobs no longer listed even when it never loaded the project', async () => {
+    const dbName = freshDbName();
+    await createIndexedDbStore(dbName).save(project('p', 1, { blobs: new Map([[HASH_A, encoder.encode('a')]]) }));
+    await createIndexedDbStore(dbName).save(project('p', 2, { blobs: new Map([[HASH_B, encoder.encode('b')]]) }));
+    expect([...((await createIndexedDbStore(dbName).load('p'))?.blobs.keys() ?? [])]).toEqual([HASH_B]);
+    expect(await countRecords(dbName, 'blobs')).toBe(1);
+  });
+
   it('lists newest first, with metadata only', async () => {
     const store = createIndexedDbStore(freshDbName());
     await store.save(project('b', 20));

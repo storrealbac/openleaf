@@ -71,6 +71,15 @@ export function projectStoreContract(factory: () => ProjectStorePort | Promise<P
       expectSameProject(await store.load('p1'), updated);
     });
 
+    it('applies saves of one project in call order when they overlap: the last call wins', async () => {
+      const store = await factory();
+      const first = project('p1', 1, { state: utf8('first') });
+      const second = project('p1', 2, { state: utf8('second'), blobs: new Map([['cd'.repeat(32), utf8('new')]]) });
+      const third = project('p1', 3, { state: utf8('third'), blobs: new Map([['cd'.repeat(32), utf8('new')]]) });
+      await Promise.all([store.save(first), store.save(second), store.save(third)]);
+      expectSameProject(await store.load('p1'), third);
+    });
+
     it('lists newest first', async () => {
       const store = await factory();
       await store.save(project('old', 1000));

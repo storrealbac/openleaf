@@ -62,6 +62,10 @@ export default defineConfig({
   // dependency it names needs the same treatment.
   optimizeDeps: { exclude: ['pdfjs-dist'] },
   test: {
+    // A story file's first story also pays for what the page loads on demand (the PDF viewer,
+    // the parts of the workspace split off the first load), and under load that start has taken
+    // 21 s. A story that is wrong still fails early: its own waits are 10 s or less.
+    testTimeout: 30_000,
     projects: [
       ...themes.map((theme) => project(`storybook-${theme}`, theme, 'en', { include: ['test'], exclude: ['feature'] }, { width: 800, height: 600 })),
       ...locales.flatMap((locale) =>

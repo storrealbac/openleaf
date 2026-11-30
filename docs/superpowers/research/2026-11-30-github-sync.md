@@ -1,5 +1,7 @@
 # GitHub sync from a static page
 
+> **Not built.** On 2026-11-30 the user decided not to build GitHub sync. This note is kept as a record of what was found, in case the question comes back. No plan exists for it.
+
 Research date: 2026-11-30. Every page cited was read on that date. "Tested" means a request was sent from a terminal on 2026-11-30 with an `Origin: https://app.example` header, to see the response headers. The device-flow test used the public client id of GitHub's own command-line tool, and no token was created. Marks: **[primary]** is the provider's own documentation, reference, terms or source; **[secondary]** is a forum or third party; **[inference]** is my reading.
 
 ## Summary and recommendation

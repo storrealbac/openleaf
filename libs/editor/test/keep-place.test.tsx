@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { LatexEditorProps } from '../src/index';
 import { frames, mount } from './mount';
 
@@ -73,12 +73,19 @@ describe('the place of a hidden editor', () => {
 
   it('moves the remembered place with the text a collaborator changed while hidden', async () => {
     const { view, hide, show, rerender, start } = await scrolledTo(150);
+    const atTop = view.state.doc.line(start).text;
     await hide();
-    // Twenty lines arrive above, as a binding brings a peer's edit (no user event).
-    view.dispatch({ changes: { from: 0, insert: 'new\n'.repeat(20) } });
+    // Twenty lines as long as the others arrive above, as a binding brings a peer's edit (no
+    // user event): a place not moved with them would be twenty lines too high. (Short lines
+    // would shift the old position by less than a line and hide the difference.)
+    view.dispatch({ changes: { from: 0, insert: `${'a collaborator’s new line, as long as the ones already there in the file, more or less\n'.repeat(20)}` } });
     await rerender({ fontSize: 22 });
     await show();
-    expect(Math.abs(topLine(view) - (start + 20))).toBeLessThanOrEqual(1);
+    // The same text at the top, wherever its line number went.
+    let found = 0;
+    for (let n = 1; n <= view.state.doc.lines; n++) if (view.state.doc.line(n).text === atTop) found = n;
+    expect(found).toBe(start + 20);
+    expect(Math.abs(topLine(view) - found)).toBeLessThanOrEqual(1);
   });
 
   it('keeps it when hidden and shown with no change', async () => {
@@ -99,5 +106,45 @@ describe('the place of a hidden editor', () => {
     await rerender({ fontSize: 12 });
     await show();
     expect(Math.abs(topLine(view) - 60)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('what the place keeping relies on, and what it leaves behind', () => {
+  it('sees no scroll event while the editor is hidden: hiding and showing do not fire one', async () => {
+    const { view, hide, show } = await scrolledTo(150);
+    const events: { hidden: boolean; height: number }[] = [];
+    let hidden = false;
+    view.scrollDOM.addEventListener('scroll', () => events.push({ hidden, height: view.scrollDOM.clientHeight }));
+    hidden = true;
+    await hide();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(view.scrollDOM.scrollTop).toBe(0);
+    hidden = false;
+    await show();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(events.filter((e) => e.hidden)).toEqual([]);
+    expect(events.every((e) => e.height > 0)).toBe(true);
+  });
+
+  it('disconnects its observer and removes its scroll listener when the editor is destroyed', async () => {
+    const observe = vi.spyOn(ResizeObserver.prototype, 'observe');
+    const disconnect = vi.spyOn(ResizeObserver.prototype, 'disconnect');
+    const add = vi.spyOn(EventTarget.prototype, 'addEventListener');
+    const remove = vi.spyOn(EventTarget.prototype, 'removeEventListener');
+    try {
+      const { view, screen } = await mount({ initialText: 'x' });
+      const scroller = view.scrollDOM;
+      // Only this plugin observes the editor's outer element (CodeMirror observes the scroller).
+      const observers = observe.mock.contexts.filter((_, i) => observe.mock.calls[i]?.[0] === view.dom);
+      const listeners = add.mock.calls.filter((c, i) => c[0] === 'scroll' && add.mock.contexts[i] === scroller).map((c) => c[1]);
+      expect(observers).toHaveLength(1);
+      expect(listeners.length).toBeGreaterThan(0);
+      await screen.unmount();
+      expect(disconnect.mock.contexts).toContain(observers[0]);
+      const removed = remove.mock.calls.filter((c, i) => c[0] === 'scroll' && remove.mock.contexts[i] === scroller).map((c) => c[1]);
+      for (const listener of listeners) expect(removed).toContain(listener);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });

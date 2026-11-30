@@ -19,9 +19,11 @@ export const keepPlaceWhenHidden = ViewPlugin.define((view) => {
   let place: StateEffect<unknown> | null = null;
   let hidden = false;
 
+  // No check of visibility here: an element under display: none cannot scroll, and the
+  // browser fires no scroll event when hiding or showing resets its scroll position (measured
+  // in Chromium, and pinned by a test), so every scroll event comes from a visible editor.
   const remember = () => {
-    // Not while hidden, nor in the moment between the hiding and the observer seeing it.
-    if (!hidden && view.scrollDOM.clientHeight > 0) place = view.scrollSnapshot();
+    place = view.scrollSnapshot();
   };
   view.scrollDOM.addEventListener('scroll', remember, { passive: true });
 

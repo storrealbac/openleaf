@@ -9,11 +9,16 @@ import { parseAccess } from '@core/domain';
  *   from each record's stored `remote` (one pass over `contents`, once), so
  *   `list()` still reads nothing but this store. A record with no `remoteId`
  *   anyway lists null.
- * - `contents`: `{ state, aux, prefetch, remote, access }` per project, out-of-line key = project id.
+ * - `contents`: `{ state, aux, prefetch, remote, access, compile }` per project, out-of-line key = project id.
  *   `remote` (M2) is the Drive link, or null. A record saved before M2 has no
  *   `remote` key and loads as null: no schema change, no migration step.
  *   `access` (M3b) is the project's access list, or null; a record saved before
  *   M3b has no `access` key, and one that parseAccess refuses, loads as null.
+ *   `compile` (M4d) is this device's compile choices, `{ stopOnFirstError, draft }`.
+ *   A record saved before M4d has no `compile` key and loads with both false;
+ *   each choice that is not a boolean loads as false. No version step: code
+ *   from before M4d reads such a record and ignores the key (a save from it
+ *   drops the choices, which then load as false; nothing else is lost).
  * - `blobs`: one record per binary file content, key `[projectId, sha256Hex]`, value the bytes.
  *   Scoped per project, so removing a project is one key-range delete, and a
  *   content-addressed blob a project already has is never written again.
@@ -36,6 +41,16 @@ interface ContentsRecord {
   remote?: RemoteLink;
   /** Absent in records saved before M3b. */
   access?: unknown;
+  /** Absent in records saved before M4d. */
+  compile?: unknown;
+}
+
+type CompileChoices = StoredProject['compile'];
+
+/** The stored choices; each one that is not a boolean, or a record with none, reads as false. */
+function readCompile(value: unknown): CompileChoices {
+  const record = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  return { stopOnFirstError: record['stopOnFirstError'] === true, draft: record['draft'] === true };
 }
 
 /** What `projects` holds: the meta, with `remoteId` absent in records written before version 2. */
@@ -215,6 +230,8 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
           : null,
         // Structured-cloned by put, so later changes to the caller's object do not reach the store.
         access: project.access ?? null,
+        // Only the two booleans; a caller from before M4d passes none, which stores both false.
+        compile: readCompile((project as Partial<StoredProject>).compile),
       };
       tx.objectStore(CONTENTS).put(contents, id);
       const blobs = tx.objectStore(BLOBS);
@@ -292,7 +309,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         prefetch: c.prefetch,
         remote,
         access: c.access === undefined || c.access === null ? null : parseAccess(c.access),
-        compile: { stopOnFirstError: false, draft: false }, // not stored yet: M4d Task 2
+        compile: readCompile(c.compile),
       };
     },
 

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MathJaxNewcmFont } from '@mathjax/mathjax-newcm-font/js/chtml.js';
 import { DYNAMIC_FILES, WOFF2_FILES } from '../src/font-files';
 import { PRELOADED_FONT_FILES } from '../src/engine';
-import { loadMath } from '../src/index';
+import { loadMath, MATH_FAILED_ATTRIBUTE, MATH_PENDING_ATTRIBUTE, MATH_SETTLED_EVENT } from '../src/index';
 import { clearStage, rendered, stage } from './harness';
 
 /** The font's own tables, which MathJax's types keep protected. */
@@ -47,7 +47,19 @@ describe('a range fetched when first needed', () => {
     expect(el.getAttribute('aria-label')).toBe('\\text{שלום} = x');
     expect(el.getAttribute('role')).toBe('math');
     // Either it was already there (another test fetched it), or it is pending and gets filled.
+    const wasPending = el.hasAttribute(MATH_PENDING_ATTRIBUTE);
+    const events: { pending: boolean; failed: boolean; typeset: boolean }[] = [];
+    el.addEventListener(MATH_SETTLED_EVENT, () =>
+      events.push({ pending: el.hasAttribute(MATH_PENDING_ATTRIBUTE), failed: el.hasAttribute(MATH_FAILED_ATTRIBUTE), typeset: el.querySelector('mjx-math') !== null }),
+    );
     await vi.waitFor(() => expect(el.hasAttribute('data-math-pending')).toBe(false), { timeout: 20_000, interval: 50 });
+    if (wasPending) {
+      // Once, and only after the element has its final content and attributes.
+      await new Promise((r) => setTimeout(r, 50));
+      expect(events).toEqual([{ pending: false, failed: false, typeset: true }]);
+    } else {
+      expect(events).toEqual([]);
+    }
     expect(el.hasAttribute('data-math-failed')).toBe(false);
     expect(el.querySelector('mjx-math')).not.toBeNull();
     expect(el.querySelector('mjx-assistive-mml')?.textContent).toContain('שלום');

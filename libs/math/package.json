@@ -5,7 +5,11 @@
   "type": "module",
   "license": "AGPL-3.0-only",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./optimize-deps": {
+      "types": "./optimize-deps.d.ts",
+      "default": "./optimize-deps.js"
+    }
   },
   "scripts": {
     "test": "vitest run",

@@ -56,7 +56,7 @@ import '@mathjax/src/js/input/tex/boldsymbol/BoldsymbolConfiguration.js';
 import '@mathjax/src/js/input/tex/configmacros/ConfigMacrosConfiguration.js';
 import { MathJaxNewcmFont } from '@mathjax/mathjax-newcm-font/js/chtml.js';
 import { DYNAMIC_FILES, WOFF2_FILES } from './font-files';
-import type { MathRenderer, MathRenderOptions } from './types';
+import { MATH_FAILED_ATTRIBUTE, MATH_PENDING_ATTRIBUTE, MATH_SETTLED_EVENT, type MathRenderer, type MathRenderOptions } from './types';
 
 type Doc = MathDocument<HTMLElement, Text, Document>;
 
@@ -278,7 +278,10 @@ export async function createRenderer(): Promise<MathRenderer> {
     holder.setAttribute('class', 'MathJax');
     holder.setAttribute('jax', 'CHTML');
     if (display) holder.setAttribute('display', 'true');
-    holder.setAttribute('data-math-pending', '');
+    holder.setAttribute(MATH_PENDING_ATTRIBUTE, '');
+    const settled = (): void => {
+      holder.dispatchEvent(new Event(MATH_SETTLED_EVENT));
+    };
     const attempt = (): Promise<HTMLElement> =>
       Promise.allSettled([...fetching]).then(() => {
         try {
@@ -294,13 +297,15 @@ export async function createRenderer(): Promise<MathRenderer> {
         for (const { name, value } of [...node.attributes]) holder.setAttribute(name, value);
         named(holder, tex);
         holder.replaceChildren(...node.childNodes);
-        holder.removeAttribute('data-math-pending');
+        holder.removeAttribute(MATH_PENDING_ATTRIBUTE);
+        settled();
       },
       () => {
         // The font file did not arrive (MathJax does not fetch it again in this page): the source.
         holder.textContent = tex;
-        holder.removeAttribute('data-math-pending');
-        holder.setAttribute('data-math-failed', '');
+        holder.removeAttribute(MATH_PENDING_ATTRIBUTE);
+        holder.setAttribute(MATH_FAILED_ATTRIBUTE, '');
+        settled();
       },
     );
     return holder;

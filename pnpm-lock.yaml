@@ -182,6 +182,9 @@ importers:
       '@lib/i18n':
         specifier: workspace:*
         version: link:../../libs/i18n
+      '@lib/math':
+        specifier: workspace:*
+        version: link:../../libs/math
       '@lib/pdf-viewer':
         specifier: workspace:*
         version: link:../../libs/pdf-viewer

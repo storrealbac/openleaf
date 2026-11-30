@@ -1,13 +1,22 @@
 // What this package puts in the build, with the licence each part is taken under, for the app's
 // "Licenses" page (same shape as @lib/spell-hunspell's SPELL_LICENSES). Every `notices` path is
 // relative to this package's root and is a file in licenses/, copied byte for byte from the npm
-// package (test/licenses.test.ts checks that against node_modules).
+// package (test/licenses.test.ts checks that against node_modules), except as said below.
 //
 // Only @mathjax/src ships a licence file. @mathjax/mathjax-newcm-font 4.1.3 declares Apache-2.0 in
-// its package.json and ships no licence or notice file; its glyphs come from the New Computer
+// its package.json and ships no licence or notice file. Its glyphs come from the New Computer
 // Modern fonts (its def/mathjax-newcm.ts loads NewCMMath-Book.otf, NewCM10-Regular.otf and others),
-// whose licence text is not in any installed package: `notices: null`, to add before the site is
-// published (MISSING_MATH_NOTICES lists it).
+// and every one of its 105 WOFF2 files says so in its own name table (name ID 0, read on
+// 2026-11-30 by decoding the files as installed):
+//   "Copyright (c) 2024 MathJax, Inc. (www.mathjax.org) / Original copyright: (C) 2019-2021 Antonis
+//   Tsolomitis. This work is released under the GUST Font License -- see
+//   http://tug.org/fonts/licenses/GUST-FONT-LICENSE.txt for details."
+// No package and nothing on this machine carries that text, so it was downloaded on 2026-11-30:
+// - licenses/new-computer-modern/GUST-FONT-LICENSE.txt from the URL the fonts name (version 1.0,
+//   22 June 2009; sha256 49ea6cb9…8050);
+// - licenses/new-computer-modern/lppl-1-3c.txt, the LaTeX Project Public License 1.3c that the GUST
+//   Font License grants under, from https://www.latex-project.org/lppl/lppl-1-3c.txt
+//   (sha256 c1ae6e17…e163).
 
 export interface MathLicense {
   /** `package`: an npm dependency of this package; `built-in`: a work carried inside one. */
@@ -52,22 +61,22 @@ export const MATH_LICENSES: readonly MathLicense[] = Object.freeze([
     what: 'MathJax\'s New Computer Modern font for CommonHTML output: the font data modules and the WOFF2 faces',
     declared: 'Apache-2.0',
     chosen: 'Apache-2.0',
-    copyright: 'The MathJax Consortium (the package names no copyright line).',
+    copyright: 'Copyright (c) 2024 MathJax, Inc. (www.mathjax.org), as each WOFF2 file\'s name table says.',
     source: ['https://github.com/mathjax/MathJax-fonts'],
     notices: ['licenses/mathjax-src/LICENSE'],
-    note: 'The package ships no licence file; its package.json declares Apache-2.0, whose text is the one @mathjax/src ships.',
+    note: 'The package ships no licence file; its package.json declares Apache-2.0 (for the font data modules), whose text is the one @mathjax/src ships. The glyphs in its WOFF2 files are under the GUST Font License: see New Computer Modern.',
   },
   {
     kind: 'built-in',
     package: 'New Computer Modern',
     version: 'the glyphs in @mathjax/mathjax-newcm-font 4.1.3\'s WOFF2 files',
     what: 'The typefaces the WOFF2 faces are made from (NewCMMath, NewCM10, NewCMSans10 and others)',
-    declared: 'GUST Font License (inference: the New Computer Modern distribution\'s licence; not stated in the npm package)',
-    chosen: 'GUST Font License',
-    copyright: 'Antonis Tsolomitis (New Computer Modern), from Computer Modern by Donald E. Knuth and Latin Modern by the GUST e-foundry (inference; to confirm from the font files\' own notice).',
+    declared: 'GUST Font License (stated in the name table of each of the 105 WOFF2 files)',
+    chosen: 'GUST Font License 1.0 (LPPL-1.3c or later, with its request about renamed derived works)',
+    copyright: '(C) 2019-2021 Antonis Tsolomitis (original copyright, as each WOFF2 file says); the WOFF2 subsets Copyright (c) 2024 MathJax, Inc.',
     source: ['https://ctan.org/pkg/newcomputermodern'],
-    notices: null,
-    note: 'Its licence text was not found in any installed package; it must be added before the site is published, after reading the copyright and licence entries inside the font files.',
+    notices: ['licenses/new-computer-modern/GUST-FONT-LICENSE.txt', 'licenses/new-computer-modern/lppl-1-3c.txt'],
+    note: 'No package ships these texts: they were downloaded on 2026-11-30 from the address the fonts name (tug.org/fonts/licenses/GUST-FONT-LICENSE.txt) and from latex-project.org (LPPL 1.3c, which the GUST Font License grants under). MathJax already renamed the fonts (mjx-ncm-*), as the licence requests of derived works.',
   },
 ]);
 

@@ -8,16 +8,24 @@ import {
   editorExtensions,
   phrasesExtension,
   readOnlyExtension,
+  remoteCursorsCompartment,
 } from './extensions';
+import type { RemoteCursorSource } from './remote-cursors';
 import { editorThemeFor } from './theme';
 
 export type { EditorDiagnostic } from './diagnostics';
+export type { RemoteCursor, RemoteCursorSource } from './remote-cursors';
 export interface EditorApi { revealLine(line: number): void; focus(): void }
 export interface LatexEditorProps {
   binding?: Extension;          // supplies the document content, for example a Yjs binding
   initialText?: string;         // used when there is no binding
   diagnostics: readonly EditorDiagnostic[];
+  /**
+   * The user cannot change the text (typing, paste, drop, cut, undo, redo, commands);
+   * changes a binding brings from peers still appear. Announced as read-only.
+   */
   readOnly?: boolean;
+  remoteCursors?: RemoteCursorSource;   // other people's cursors in this file, for example from @lib/collab-yjs remoteCursorSource
   theme: 'light' | 'dark';
   ariaLabel: string;            // accessible name of the editing area
   phrases?: Readonly<Record<string, string>>;   // translations for CodeMirror's own panels (EditorState.phrases)
@@ -44,25 +52,25 @@ function apiFor(view: EditorView): EditorApi {
 /**
  * CodeMirror 6 editor for one LaTeX file. Mount one per open file: `initialText` and
  * `binding` are read when the view is created (a new `binding` recreates the view);
- * `diagnostics`, `readOnly`, `theme`, `ariaLabel` and `phrases` update in place.
+ * `diagnostics`, `readOnly`, `remoteCursors`, `theme`, `ariaLabel` and `phrases` update in place.
  */
 export function LatexEditor(props: LatexEditorProps): JSX.Element {
-  const { binding, diagnostics, readOnly = false, theme, ariaLabel, phrases = NO_PHRASES } = props;
+  const { binding, diagnostics, readOnly = false, remoteCursors, theme, ariaLabel, phrases = NO_PHRASES } = props;
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   // Latest props, read when the view is (re)created, without making the view depend on them.
   // Declared before the effect that creates the view, so it runs first.
-  const latest = useRef({ props, readOnly, phrases, diagnostics });
+  const latest = useRef({ props, readOnly, remoteCursors, phrases, diagnostics });
   const clamped = useRef(false);
   useLayoutEffect(() => {
-    latest.current = { props, readOnly, phrases, diagnostics };
+    latest.current = { props, readOnly, remoteCursors, phrases, diagnostics };
   });
 
   useLayoutEffect(() => {
     const parent = host.current;
     if (!parent) return;
-    const { props: p, readOnly: ro, phrases: ph } = latest.current;
-    const settings = { readOnly: ro, theme: p.theme, ariaLabel: p.ariaLabel, phrases: ph };
+    const { props: p, readOnly: ro, remoteCursors: rc, phrases: ph } = latest.current;
+    const settings = { readOnly: ro, remoteCursors: rc, theme: p.theme, ariaLabel: p.ariaLabel, phrases: ph };
     const reapplyWhenTextArrives = EditorView.updateListener.of((update) => {
       // Diagnostics that arrived before the document (a binding fills it after mount)
       // were clamped to the lines that existed then; place them again once it grows.
@@ -102,8 +110,12 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
   }, [diagnostics]);
 
   useEffect(() => {
-    viewRef.current?.dispatch({ effects: compartments.readOnly.reconfigure(readOnlyExtension(readOnly)) });
-  }, [readOnly]);
+    viewRef.current?.dispatch({ effects: compartments.readOnly.reconfigure(readOnlyExtension(readOnly, binding !== undefined)) });
+  }, [readOnly, binding]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: compartments.remoteCursors.reconfigure(remoteCursorsCompartment(remoteCursors)) });
+  }, [remoteCursors, binding]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.theme.reconfigure(editorThemeFor(theme)) });

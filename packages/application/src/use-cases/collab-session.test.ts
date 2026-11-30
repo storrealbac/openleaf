@@ -331,6 +331,12 @@ describe('roles and sharing (step 2)', () => {
     editor(a).setText('main.tex', doc('Seen by the viewer.'));
     await tick(60_000);
     expect(v.session.document.readText('main.tex')).toBe(doc('Seen by the viewer.'));
+    // A change made on the viewer's copy (the app keeps its editor read-only) goes nowhere and is never signed.
+    editor(v).setText('main.tex', doc('Typed by the viewer.'));
+    v.session.document.createText('viewer.tex', 'no\n');
+    await tick(60_000);
+    expect(a.session.document.readText('main.tex')).toBe(doc('Seen by the viewer.'));
+    expect(a.session.document.listFiles().has('viewer.tex')).toBe(false);
     expect(v.crypto.signatures).toBe(0);
     expect(v.remote.ops.filter((o) => o.startsWith('update') || o.startsWith('rename'))).toEqual([]);
     expect((await accessOf(v)).editors.map((e) => e.email)).toEqual(['a@example.test']);
@@ -573,6 +579,29 @@ describe('saving, rules 7 to 9 (step 5)', () => {
     await tick(5 * 60_000);
     expect(w.browsers.filter((b) => b.remote.uploads() > 0).map((b) => b.name)).toEqual(savers.map((b) => b.name));
     for (const b of w.browsers) expect(b.remote.downloads()).toBe(0);
+    await closeAll(w);
+  });
+
+  it('`saved` only shortcuts a download: a standby records it only when the fingerprint is its own content now', async () => {
+    const w = await room(['a', 'b']);
+    const [saver] = saverOf(w);
+    const standby = w.browsers.find((b) => b !== saver);
+    if (!saver || !standby) throw new Error('no saver');
+    const keys = roomKeys(await accessOf(saver));
+    const revision = w.drive.file(w.remoteId)?.meta.revision ?? '';
+    standby.session.document.createText('mine.tex', 'not saved anywhere\n');
+    await tick(AUTOSAVE_DEBOUNCE_MS + 10);
+    expect(standby.session.getSyncState().status).toBe('pending');
+    // A `saved` signed by the saver's device, naming other content.
+    const frames = await sealMessage(saver.crypto, keys, sid(saver), 9_999, { type: 'saved', revision, fingerprint: 'not-this-content' }, { signerKey: await saver.crypto.deviceKey() });
+    for (const f of frames) w.hub.inject(keys.roomId, f);
+    await tick(10);
+    expect(standby.session.getSyncState().status).toBe('pending');
+    // The real one, after the saver uploaded what both hold.
+    await tick(SEND_WINDOW_MS + UPLOAD_DEBOUNCE_MS + 2_000);
+    expect(standby.session.getSyncState().status).toBe('synced');
+    expect(standby.remote.uploads()).toBe(0);
+    expect(standby.remote.downloads()).toBe(0);
     await closeAll(w);
   });
 

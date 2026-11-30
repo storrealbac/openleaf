@@ -881,5 +881,29 @@
     "noneHere": "No hay ningún error ortográfico en el cursor.",
     "replaced": "Reemplazada por «{{word}}».",
     "learned": "«{{word}}» añadida a tus palabras."
+  },
+  "visual": {
+    "citation": "Cita: {{keys}}",
+    "reference": "Referencia: {{key}}",
+    "label": "Etiqueta: {{key}}",
+    "footnote": "Nota al pie: {{text}}",
+    "formula": "Fórmula: {{source}}",
+    "formulaRejected": "Esta fórmula no se pudo componer; se muestra su código.",
+    "environments": {
+      "figure": "Figura",
+      "figureEnd": "Fin de la figura",
+      "table": "Tabla",
+      "tableEnd": "Fin de la tabla",
+      "quote": "Cita textual",
+      "quoteEnd": "Fin de la cita textual",
+      "center": "Centrado",
+      "centerEnd": "Fin del texto centrado",
+      "abstract": "Resumen",
+      "abstractEnd": "Fin del resumen",
+      "verbatim": "Texto literal",
+      "verbatimEnd": "Fin del texto literal"
+    },
+    "visualMode": "Edición visual",
+    "sourceMode": "Edición del código"
   }
 }

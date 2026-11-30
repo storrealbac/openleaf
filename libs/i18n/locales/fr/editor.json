@@ -881,5 +881,29 @@
     "noneHere": "Aucune faute d’orthographe au curseur.",
     "replaced": "Remplacé par « {{word}} ».",
     "learned": "« {{word}} » a été ajouté à vos mots."
+  },
+  "visual": {
+    "citation": "Citation bibliographique : {{keys}}",
+    "reference": "Renvoi : {{key}}",
+    "label": "Étiquette : {{key}}",
+    "footnote": "Note de bas de page : {{text}}",
+    "formula": "Formule : {{source}}",
+    "formulaRejected": "Cette formule n’a pas pu être composée ; son code source est affiché.",
+    "environments": {
+      "figure": "Figure",
+      "figureEnd": "Fin de la figure",
+      "table": "Tableau",
+      "tableEnd": "Fin du tableau",
+      "quote": "Citation",
+      "quoteEnd": "Fin de la citation",
+      "center": "Centré",
+      "centerEnd": "Fin du texte centré",
+      "abstract": "Résumé",
+      "abstractEnd": "Fin du résumé",
+      "verbatim": "Texte brut",
+      "verbatimEnd": "Fin du texte brut"
+    },
+    "visualMode": "Édition visuelle",
+    "sourceMode": "Édition du code"
   }
 }

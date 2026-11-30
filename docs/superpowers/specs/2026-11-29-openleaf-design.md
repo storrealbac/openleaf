@@ -255,7 +255,7 @@ Estimates are rough and assume serial work. Parallel agents shorten the build ti
 |---|---|---|---|
 | M0 | Risk spikes (throwaway code in `spikes/`) | Numbers for risks 1 to 4, go/no-go on each. Done 2026-11-29 except the Drive two-account run | 3 to 4 days |
 | M1 | Local editor | No sign-in: edit, auto-compile on all three engines with BibTeX and Biber, PDF, error annotations, file tree, zip import/export, UI in English, Spanish, German and French, projects saved in the browser. Small core bundle with the rest of TeX Live fetched from the static tree, per-project prefetch. `pnpm selftest` green including the template corpus, `/selftest` page live. Deployed publicly | 1 to 2 weeks |
-| M2 | Google Drive | Sign in, project list, open/save project file, autosave, conflict merge, history recorded in the file. Built 2026-11-30; the run against real Google Drive is open | 1 to 2 weeks, plus Google's review time |
+| M2 | Google Drive | Sign in, project list, open/save project file, autosave, conflict merge, history recorded in the file. Built 2026-11-30 and run against real Google Drive | 1 to 2 weeks, plus Google's review time |
 | M3 | Live collaboration | Share, join, live cursors and typing, encrypted relay, signed updates, single-writer saves, offline merge, relay failover | about 2 weeks |
 | M4 | Overleaf parity | Everything in the parity table below, in that order | ongoing, one feature at a time |
 | M5 | Speed | Preamble caching, prefetch, smaller bundles, own engine build | open-ended |
@@ -304,7 +304,7 @@ Open after M1:
 
 ### M2 results
 
-Built on 2026-11-29 and 2026-11-30 on branch `m2-google-drive`, not yet deployed. `pnpm selftest --full` passes all six layers. Every test ran against a Drive simulator; the run against real Google Drive with your account is the one step still open (see below).
+Built on 2026-11-29 and 2026-11-30 on branch `m2-google-drive`, not yet deployed. `pnpm selftest --full` passes all six layers against a Drive simulator, and the run against real Google Drive with your account passed on 2026-11-30 (table below).
 
 | What | Measured |
 |---|---|
@@ -312,6 +312,19 @@ Built on 2026-11-29 and 2026-11-30 on branch `m2-google-drive`, not yet deployed
 | Can the new tests fail | Six rules broken on purpose, one at a time (the core ignoring a stale answer from Drive, a rejected token treated as "offline", the adapter never comparing revisions, a trashed file opening normally, garbage collection left on, merging another project). Each time the matching tests failed |
 | History size | An 8 KB text after 2,000 edits and 50 versions encodes to 75.9 KB; 28.7 KB of that is the edits, the rest the versions |
 | Requests to Google before sign-in | None. Checked in the real browser on the dev server: the page with the sign-in button made 0 requests to any Google host |
+
+The run against real Google Drive, on 2026-11-30, in Brave, signed in with your Workspace account, the app on `http://localhost:5173`:
+
+| Step | Result |
+|---|---|
+| Sign in from the button | The Google window opened both times; it was not blocked as a popup. Your own click, as always |
+| Save a new project to Drive | One file `prueba-ñandú-tildes.texproj` appeared in "My Drive", accents intact. Created with one multipart request |
+| Edit, then wait | The status went "Not in Drive yet", then "Saved to Google Drive". One read of the revision, then one media upload |
+| Add a 6 MB file | Uploaded through the resumable method: the session request, then the upload, both 200. The browser can read the session address that Google returns |
+| Move the file to the trash in Google Drive | The app said "No longer in Google Drive", kept the project, and offered "Save as a new file" and "Keep in this browser only" |
+| Every request to Google in the session | Status 200. Three metadata reads in all, so the file name was never rewritten in a loop |
+
+Not covered by that run: a second device opening the project from Drive, two devices merging, token expiry after an hour, Firefox and Safari.
 
 How it works, where the plan left a choice:
 
@@ -324,7 +337,7 @@ How it works, where the plan left a choice:
 
 Open after M2:
 
-- **The run against real Google Drive.** It needs your own click on "Sign in with Google". To watch in that run: whether the first sign-in window is blocked as a popup (Google's script is loaded inside the click; a preload on pointer-over is planned in M3), whether the browser may read the resumable upload's `Location` and `Range` headers, and a project name with accents.
+- Against real Google Drive, still to run: opening a project on a second device, a merge between two devices, a token that expires, and other browsers. Safari may block the first sign-in window, because Google's script is loaded inside the click; M3 adds a preload when the pointer reaches the button.
 - An edit made less than 5 s before leaving the workspace reaches Drive only the next time the project is opened. Fixed in M3's core task, which finishes the upload after `close()`.
 - A project renamed from the project list is renamed in Drive only when it is next opened. Same task.
 - The project list reads every stored project, binary files included, to learn which are in Drive. M3 adds the link to the list entry.

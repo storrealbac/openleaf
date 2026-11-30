@@ -224,6 +224,7 @@ describe('DriveSimulator: content and metadata writes', () => {
   it('lets a reader read but answers 403 insufficientFilePermissions to its writes', async () => {
     const f = sim.seedFile({ name: 'S.texproj', bytes: utf8('s'), owner: 'bob@example.test' });
     sim.setRole(f.id, ADA.email, 'reader');
+    sim.approve(f.id, ADA.email);
     expect((await call('GET', `/drive/v3/files/${f.id}?alt=media`)).status).toBe(200);
     const write = await call('PATCH', `/upload/drive/v3/files/${f.id}?uploadType=media`, { body: 'x' });
     expect(write.status).toBe(403);

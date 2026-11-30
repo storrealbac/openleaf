@@ -24,12 +24,14 @@ export interface HttpContext {
   retryDelaysMs: readonly number[];
   /** Jitter source in [0, 1): adds up to 1,000 ms to each wait. */
   random: () => number;
+  /** Further text never to appear in an error message (the Picker's API key), scrubbed like the token. */
+  secrets?: readonly string[];
 }
 
 export interface DriveRequest {
   /** What the port call was, for error messages: 'list', 'download', … */
   op: string;
-  method: 'GET' | 'POST' | 'PATCH' | 'PUT';
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   url: string;
   headers?: Record<string, string>;
   /** Must be re-sendable (string, Blob, bytes), since a retry sends it again. */
@@ -40,12 +42,17 @@ export interface DriveRequest {
   retryServerErrors: boolean;
   /** Statuses handed back to the caller instead of mapped to an error (308 and 5xx for resumable uploads). */
   pass?: readonly number[];
+  /**
+   * Maps an error answer that is not retried (and not a rate limit) before the default mapping; null
+   * leaves it to the default. The sharing adapter turns a 403 on a permission change into its own error.
+   */
+  mapError?: (info: DriveErrorInfo) => Error | null;
 }
 
 export const DEFAULT_RETRY_DELAYS_MS: readonly number[] = [1000, 2000, 4000];
 const JITTER_MS = 1000;
 
-interface DriveErrorInfo {
+export interface DriveErrorInfo {
   status: number;
   reason: string | null;
   message: string | null;
@@ -75,14 +82,15 @@ export async function driveRequest(ctx: HttpContext, req: DriveRequest): Promise
       throw new RemoteNetworkError(`${req.op}: the request to Google Drive did not get through`);
     }
     if (res.ok || req.pass?.includes(res.status)) return res;
-    const info = await readError(res, token);
+    const info = await readError(res, token, ctx.secrets);
     const rateLimited = res.status === 429 || (res.status === 403 && info.reason !== null && RATE_LIMIT_REASONS.has(info.reason));
     const serverError = res.status >= 500;
     if (((rateLimited && req.retryRateLimit) || (serverError && req.retryServerErrors)) && attempt < ctx.retryDelaysMs.length) {
       await backoff(ctx, attempt);
       continue;
     }
-    throw toPortError(req.op, info, rateLimited ? attempt : null);
+    const mapped = rateLimited ? null : (req.mapError?.(info) ?? null);
+    throw mapped ?? toPortError(req.op, info, rateLimited ? attempt : null);
   }
 }
 
@@ -110,7 +118,7 @@ export function toPortError(op: string, info: DriveErrorInfo, retries: number | 
 }
 
 /** Reads Drive's error body: `{ error: { code, message, errors: [{ reason, message, domain }] } }`. */
-export async function readError(res: Response, token: string): Promise<DriveErrorInfo> {
+export async function readError(res: Response, token: string, secrets: readonly string[] = []): Promise<DriveErrorInfo> {
   let reason: string | null = null;
   let message: string | null = null;
   try {
@@ -124,7 +132,8 @@ export async function readError(res: Response, token: string): Promise<DriveErro
   } catch {
     // Not JSON (a proxy's page, an empty body): the status is all there is.
   }
-  return { status: res.status, reason: reason && scrub(reason, token), message: message && scrub(message, token).slice(0, 300) };
+  const clean = (text: string): string => [token, ...secrets].reduce((t, secret) => scrub(t, secret), text);
+  return { status: res.status, reason: reason && clean(reason), message: message && clean(message).slice(0, 300) };
 }
 
 /** Removes the token from text that came from a server. */

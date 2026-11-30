@@ -6,7 +6,8 @@
   "license": "AGPL-3.0-only",
   "exports": {
     ".": "./src/index.ts",
-    "./testing": "./testing/simulator.ts"
+    "./testing": "./testing/simulator.ts",
+    "./testing/picker": "./testing/picker-stand-in.ts"
   },
   "scripts": {
     "test": "vitest run",

@@ -1,4 +1,4 @@
-import { AuthCancelledError, type Account, type AuthPort, type AuthState } from '@core/application';
+import { AuthCancelledError, RemoteAuthError, type Account, type AuthPort, type AuthState } from '@core/application';
 import { isRecord, type FetchLike } from './http';
 
 /*
@@ -20,6 +20,12 @@ import { isRecord, type FetchLike } from './http';
  */
 
 export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+/**
+ * "Allow apps to appear as an option in the "Open with" or the "New" menu." Non-sensitive.
+ * https://developers.google.com/workspace/drive/api/guides/api-specific-auth
+ * Asked for only through grantScope, from the button that adds the app to Google Drive.
+ */
+export const DRIVE_INSTALL_SCOPE = 'https://www.googleapis.com/auth/drive.install';
 const GSI_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 /** token() returns null this long before expiry: the port promises at least 60 more seconds. */
 const TOKEN_MARGIN_MS = 60_000;
@@ -41,7 +47,10 @@ export interface GoogleTokenClientConfig {
   error_callback?: (error: { type: string; message?: string }) => void;
 }
 
+/** OverridableTokenClientConfig: what requestAccessToken accepts. https://developers.google.com/identity/oauth2/web/reference/js-reference */
 export interface GoogleTokenRequestOverrides {
+  scope?: string;
+  include_granted_scopes?: boolean;
   prompt?: string;
   login_hint?: string;
 }
@@ -65,13 +74,25 @@ export interface GoogleAuthOptions {
   fetch?: FetchLike;
 }
 
+/** The Google sign-in: the AuthPort, and one more consent for an extra scope. */
+export interface GoogleAuth extends AuthPort {
+  /**
+   * Opens Google's window once more, for the signed-in account, asking for drive.file plus `scope`
+   * (e.g. DRIVE_INSTALL_SCOPE). Only inside a user gesture. On success the new token, which carries
+   * both, replaces the old one. Rejects with RemoteAuthError when nobody is signed in, and with
+   * AuthCancelledError when the window is closed or `scope` is not granted; the session is then
+   * left as it was.
+   */
+  grantScope(scope: string): Promise<void>;
+}
+
 interface Session {
   token: string;
   account: Account;
   expiresAt: number;
 }
 
-export function createGoogleAuth(opts: GoogleAuthOptions): AuthPort {
+export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
   const loadScript = opts.loadScript ?? loadGoogleScript;
   const base = (opts.baseUrl ?? 'https://www.googleapis.com').replace(/\/+$/, '');
   const fetchImpl: FetchLike = opts.fetch ?? ((input, init) => globalThis.fetch(input, init));
@@ -174,35 +195,49 @@ export function createGoogleAuth(opts: GoogleAuthOptions): AuthPort {
     return { email, name: typeof name === 'string' && name !== '' ? name : null };
   }
 
-  async function run(gen: number, hint: Account | null): Promise<void> {
-    const google = await loadOnce();
-    if (gen !== generation) throw new AuthCancelledError('signIn: replaced by a later sign-in or a sign-out');
-    // An account already known: skip the account chooser, and let Google skip consent it already has.
-    const outcome = await openWindow(google, hint ? { prompt: '', login_hint: hint.email } : { prompt: 'select_account' });
+  /** Opens the window and checks its answer: a token that carries every scope in `required`. */
+  async function askForToken(op: string, google: GoogleIdentity, overrides: GoogleTokenRequestOverrides, required: readonly string[]): Promise<{ token: string; expiresIn: number; receivedAt: number }> {
+    const outcome = await openWindow(google, overrides);
     const receivedAt = Date.now();
     if (outcome.kind === 'window-error') {
-      if (outcome.type === 'popup_closed') throw new AuthCancelledError('signIn: the sign-in window was closed');
-      if (outcome.type === 'popup_failed_to_open') throw new Error('signIn: the sign-in window could not open (was it blocked?)');
-      throw new Error(`signIn: the sign-in window failed (${outcome.type})`);
+      if (outcome.type === 'popup_closed') throw new AuthCancelledError(`${op}: the sign-in window was closed`);
+      if (outcome.type === 'popup_failed_to_open') throw new Error(`${op}: the sign-in window could not open (was it blocked?)`);
+      throw new Error(`${op}: the sign-in window failed (${outcome.type})`);
     }
     const r = outcome.response;
     if (r.error) {
-      if (r.error === 'access_denied') throw new AuthCancelledError('signIn: access was not granted');
-      throw new Error(`signIn: Google answered ${r.error}`);
+      if (r.error === 'access_denied') throw new AuthCancelledError(`${op}: access was not granted`);
+      throw new Error(`${op}: Google answered ${r.error}`);
     }
     const token = r.access_token;
     const expiresIn = Number(r.expires_in);
     if (typeof token !== 'string' || token === '' || !Number.isFinite(expiresIn) || expiresIn <= 0) {
-      throw new Error('signIn: Google answered without a usable token');
+      throw new Error(`${op}: Google answered without a usable token`);
     }
-    // With granular consent the user can untick the scope; without it the app can do nothing.
-    if (typeof r.scope === 'string' && !r.scope.split(/\s+/).includes(DRIVE_FILE_SCOPE)) {
-      throw new AuthCancelledError('signIn: access to the app\'s Google Drive files was not granted');
+    // With granular consent the user can untick a scope. drive.file is needed for everything; an extra
+    // scope is needed for what grantScope was asked for. An answer without `scope` is taken as granted.
+    const granted = typeof r.scope === 'string' ? r.scope.split(/\s+/) : null;
+    for (const scope of required) {
+      if (granted && !granted.includes(scope)) {
+        throw new AuthCancelledError(scope === DRIVE_FILE_SCOPE ? `${op}: access to the app's Google Drive files was not granted` : `${op}: the extra permission was not granted`);
+      }
     }
+    return { token, expiresIn, receivedAt };
+  }
+
+  async function run(gen: number, hint: Account | null): Promise<void> {
+    const google = await loadOnce();
+    if (gen !== generation) throw new AuthCancelledError('signIn: replaced by a later sign-in or a sign-out');
+    // An account already known: skip the account chooser, and let Google skip consent it already has.
+    const { token, expiresIn, receivedAt } = await askForToken('signIn', google, hint ? { prompt: '', login_hint: hint.email } : { prompt: 'select_account' }, [DRIVE_FILE_SCOPE]);
     const account = await fetchAccount(token);
     if (gen !== generation) throw new AuthCancelledError('signIn: replaced by a later sign-in or a sign-out');
+    startSession(token, account, receivedAt + expiresIn * 1000);
+  }
+
+  function startSession(token: string, account: Account, expiresAt: number): void {
     clearExpiryTimer();
-    session = { token, account, expiresAt: receivedAt + expiresIn * 1000 };
+    session = { token, account, expiresAt };
     expiredAccount = null;
     expiryTimer = setTimeout(() => {
       expiryTimer = null;
@@ -239,7 +274,31 @@ export function createGoogleAuth(opts: GoogleAuthOptions): AuthPort {
     },
 
     prepare() {
-      // M3b Task 5 loads the script here.
+      // Loads the script ahead of the click, so that signIn() reaches requestAccessToken while the
+      // browser still counts the click as the user's (a popup opened later is blocked). Nothing else.
+      try {
+        loadOnce().catch(() => {
+          // loadOnce forgets a failed load; the next signIn tries again and reports it.
+        });
+      } catch {
+        // A loadScript that throws synchronously: signIn will report it.
+      }
+    },
+
+    async grantScope(scope) {
+      checkExpiry();
+      const current = session;
+      if (!current || signingIn) throw new RemoteAuthError('grantScope: not signed in to Google');
+      const gen = generation;
+      const google = await loadOnce();
+      if (gen !== generation) throw new AuthCancelledError('grantScope: replaced by a sign-in or a sign-out');
+      // include_granted_scopes false, as at sign-in: the token carries exactly these two scopes.
+      const scopes = [DRIVE_FILE_SCOPE, scope];
+      const answer = await askForToken('grantScope', google, { scope: scopes.join(' '), include_granted_scopes: false, prompt: '', login_hint: current.account.email }, scopes);
+      const account = await fetchAccount(answer.token);
+      if (gen !== generation) throw new AuthCancelledError('grantScope: replaced by a sign-in or a sign-out');
+      startSession(answer.token, account, answer.receivedAt + answer.expiresIn * 1000);
+      publish();
     },
 
     async signOut() {

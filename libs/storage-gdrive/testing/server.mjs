@@ -6,7 +6,18 @@
 // Options:
 //   --token <token>[=<email>]   accept this token (repeatable), as <email> (default ada@example.test)
 //   --token-pattern <regex>     accept every token matching it, as the default account
+//   --token-prefix <prefix>=<email>[=<name>]
+//                               every token starting with <prefix> belongs to <email> (repeatable).
+//                               Kept across /__sim/reset. This is how an end-to-end run gives each
+//                               browser context its own account: a context whose fake sign-in issues
+//                               ada-token-1, ada-token-2, ... is Ada; one issuing bob-token-N is Bob.
 //   --account <email>[=<name>]  the default account (default ada@example.test=Ada Lovelace)
+//
+// Two or three accounts, for M3b's end-to-end tests:
+//   node libs/storage-gdrive/testing/server.mjs 5206 \
+//     --token-prefix 'ada-token-=ada@example.test=Ada Lovelace' \
+//     --token-prefix 'bob-token-=bob@example.test=Bob Babbage' \
+//     --token-prefix 'cy-token-=cy@example.test=Cy Young'
 //
 // Drive endpoints are served at the root, as Google serves them at https://www.googleapis.com:
 // point createDriveStore's baseUrl at http://localhost:<port>. CORS is open, and Location and
@@ -30,6 +41,21 @@
 //   POST /__sim/files/<id>/revoke-grant   the user removed the app's access to it
 //   GET  /__sim/requests                  every Drive request answered so far
 //   POST /__sim/requests/clear
+// Accounts and sharing (M3b):
+//   POST /__sim/accounts                  {"email","name"?}: an account known by name (shown in permissions)
+//   POST /__sim/token-accounts            {"prefix"|"pattern","email","name"?}: tokens of an account (until reset)
+//   GET  /__sim/files/<id>/permissions    [{"id","email","role"}], owner first
+//   POST /__sim/files/<id>/share          {"email","role":"writer"|"commenter"|"reader"|null}: shared in Drive,
+//                                         outside the app (grants the app nothing)
+//   POST /__sim/files/<id>/owner          {"email"}: ownership moves; the old owner becomes a writer
+//   POST /__sim/files/<id>/writers-can-share {"on":true|false}: Drive's "editors can share" (default on)
+//   POST /__sim/files/<id>/approve        {"email"}: the account approves the app for the file (as Picker);
+//                                         answers {"granted":false} when the file is not shared with it
+//   POST /__sim/files/<id>/open-with      {"email"}: the account opens it from Drive's "Open with" (same grant)
+//   POST /__sim/files/<id>/revoke-grant   {"email"?}: the app's grant removed for that account, or for all
+//   POST /__sim/picker/approve            {"token","fileId"}: what the Picker stand-in calls with the page's
+//                                         token; answers {"result":"granted"|"no-access"|"bad-token"}
+//   GET  /__sim/notifications             the emails Google would have sent for new permissions
 import { createServer } from 'node:http';
 import { DriveSimulator, SIM_DEFAULT_ACCOUNT } from './simulator.ts';
 
@@ -48,6 +74,7 @@ function parseArgs(argv) {
     throw new Error('usage: node server.mjs <port> [--token t[=email]] [--token-pattern regex] [--account email[=name]]');
   }
   const tokens = [];
+  const tokenAccounts = [];
   let pattern = null;
   let account = SIM_DEFAULT_ACCOUNT;
   for (let i = 0; i < rest.length; i++) {
@@ -58,6 +85,10 @@ function parseArgs(argv) {
     if (flag === '--token') {
       const [token, email] = value.split('=');
       tokens.push({ token, email: email || null });
+    } else if (flag === '--token-prefix') {
+      const [prefix, email, name] = value.split('=');
+      if (!prefix || !email) throw new Error('--token-prefix needs <prefix>=<email>[=<name>]');
+      tokenAccounts.push({ prefix, account: { email, name: name || null } });
     } else if (flag === '--token-pattern') {
       pattern = new RegExp(value);
     } else if (flag === '--account') {
@@ -67,7 +98,7 @@ function parseArgs(argv) {
       throw new Error(`unknown option ${flag}`);
     }
   }
-  return { port, tokens, pattern, account };
+  return { port, tokens, tokenAccounts, pattern, account };
 }
 
 function readBody(req) {
@@ -121,6 +152,43 @@ function control(sim, method, path, body, res, accountFor) {
   }
   if (method === 'GET' && path === '/__sim/requests') return sendJson(res, 200, sim.requests);
   if (method === 'POST' && path === '/__sim/requests/clear') return (sim.requests.length = 0), ok();
+  if (method === 'POST' && path === '/__sim/accounts') {
+    const { email, name } = parseJson(body);
+    if (typeof email !== 'string' || email === '') return sendJson(res, 400, { error: 'email is required' });
+    return sim.addAccount(accountFor(email, name)), ok();
+  }
+  if (method === 'POST' && path === '/__sim/token-accounts') {
+    const { prefix, pattern, email, name } = parseJson(body);
+    if (typeof email !== 'string' || email === '') return sendJson(res, 400, { error: 'email is required' });
+    if (typeof prefix === 'string' && prefix !== '') sim.addTokenPrefix(prefix, accountFor(email, name));
+    else if (typeof pattern === 'string' && pattern !== '') sim.addTokenPattern(new RegExp(pattern), accountFor(email, name));
+    else return sendJson(res, 400, { error: 'prefix or pattern is required' });
+    return ok();
+  }
+  if (method === 'GET' && path === '/__sim/notifications') return sendJson(res, 200, sim.notifications);
+  if (method === 'POST' && path === '/__sim/picker/approve') {
+    const { token, fileId } = parseJson(body);
+    if (typeof token !== 'string' || typeof fileId !== 'string') return sendJson(res, 400, { error: 'token and fileId are required' });
+    return sendJson(res, 200, { result: sim.approveWithToken(token, fileId) });
+  }
+  const share = /^\/__sim\/files\/([^/]+)\/(permissions|share|owner|writers-can-share|approve|open-with)$/.exec(path);
+  if (share) {
+    const id = decodeURIComponent(share[1]);
+    const action = share[2];
+    if (!sim.file(id)) return sendJson(res, 404, { error: `no file ${id}` });
+    if (action === 'permissions') return method === 'GET' ? sendJson(res, 200, sim.permissionsOf(id)) : sendJson(res, 405, { error: 'method not allowed' });
+    if (method !== 'POST') return sendJson(res, 405, { error: 'method not allowed' });
+    const args = parseJson(body);
+    if (action === 'writers-can-share') return sim.setWritersCanShare(id, args.on !== false), ok();
+    if (typeof args.email !== 'string' || args.email === '') return sendJson(res, 400, { error: 'email is required' });
+    if (action === 'share') {
+      if (args.role !== null && !['writer', 'commenter', 'reader'].includes(args.role)) return sendJson(res, 400, { error: 'role must be writer, commenter, reader or null' });
+      return sim.setRole(id, args.email, args.role), ok();
+    }
+    if (action === 'owner') return sim.setOwner(id, args.email), ok();
+    if (action === 'approve') return sendJson(res, 200, { granted: sim.approve(id, args.email) });
+    if (action === 'open-with') return sendJson(res, 200, { granted: sim.openWith(id, args.email) });
+  }
   const m = /^\/__sim\/files\/([^/]+)\/(content|rename|trash|delete|revoke-grant)$/.exec(path);
   if (m) {
     const id = decodeURIComponent(m[1]);
@@ -134,7 +202,10 @@ function control(sim, method, path, body, res, accountFor) {
     if (action === 'rename') return sendJson(res, 200, strip(sim.renameBehind(id, String(parseJson(body).name))));
     if (action === 'trash') return sendJson(res, 200, strip(sim.trashBehind(id)));
     if (action === 'delete') return sim.deleteBehind(id), ok();
-    if (action === 'revoke-grant') return sim.revokeAppGrant(id), ok();
+    if (action === 'revoke-grant') {
+      const { email } = parseJson(body);
+      return sim.revokeAppGrant(id, typeof email === 'string' && email !== '' ? email : undefined), ok();
+    }
   }
   return sendJson(res, 404, { error: `no control endpoint ${method} ${path}` });
 }
@@ -144,8 +215,8 @@ function strip({ bytes: _bytes, ...meta }) {
 }
 
 function main() {
-  const { port, tokens, pattern, account } = parseArgs(process.argv.slice(2));
-  const sim = new DriveSimulator({ origin: `http://localhost:${port}`, defaultAccount: account, ...(pattern ? { acceptTokenPattern: pattern } : {}) });
+  const { port, tokens, tokenAccounts, pattern, account } = parseArgs(process.argv.slice(2));
+  const sim = new DriveSimulator({ origin: `http://localhost:${port}`, defaultAccount: account, tokenAccounts, ...(pattern ? { acceptTokenPattern: pattern } : {}) });
   const accountFor = (email, name) => (typeof email === 'string' && email !== '' ? { email, name: typeof name === 'string' ? name : null } : account);
   for (const { token, email } of tokens) sim.addToken(token, accountFor(email, null));
 

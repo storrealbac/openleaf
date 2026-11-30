@@ -96,7 +96,7 @@ describe('ProjectCompletion', () => {
     const long = 'T'.repeat(500);
     const item = citationItem(entry('k', ['X\u0007 Y'], '2001', `${long}\nmore`));
     expect(item.detail?.length).toBeLessThanOrEqual(120);
-    expect(item.detail).not.toMatch(/[\u0000-\u001f]/);
+    expect(item.detail).toBe(item.detail?.replace(/\p{Cc}/gu, ''));
     expect(item.info?.length).toBeLessThanOrEqual(400);
     expect(plain('a\n\tb  c', 10)).toBe('a b c');
     expect(familyName('Knuth, Donald E.')).toBe('Knuth');

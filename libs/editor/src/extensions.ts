@@ -112,6 +112,19 @@ export const caretLineBand = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 );
 
+/**
+ * The app's shortcuts that a keymap the editor installs would also use to edit: only
+ * Mod-Enter (compile), which CodeMirror's defaultKeymap binds to insertBlankLine. Here it is
+ * taken first and does nothing in the editor, in every key-binding mode (Vim and Emacs leave
+ * Ctrl-Enter to the keymaps). The browser's default is prevented (Chrome inserts a line break
+ * for Ctrl-Enter in an editable element), but the event is not stopped: it goes on to the
+ * app's listener on `window`, which compiles whatever the editor did with the key.
+ * The other app shortcuts (Mod-s, Mod-k, Mod-Shift-p, Mod-Alt-Enter, Mod-Alt-n/p/o/m) are
+ * bound by none of the installed keymaps (default, search, lint, history, completion, close
+ * brackets, codemirror-lang-latex) except the editor's own show-in-PDF and review keys.
+ */
+export const appShortcutsLeftToTheApp: Extension = Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => true, preventDefault: true }]));
+
 /** The default size of the editor's text, in CSS pixels (theme.ts). */
 export const DEFAULT_FONT_SIZE = 14;
 export const MIN_FONT_SIZE = 8;
@@ -150,6 +163,7 @@ export function editorExtensions(settings: DynamicSettings, binding: Extension |
   return [
     // First, so that a mode's keys come before every keymap (key-bindings.ts).
     compartments.keyBindings.of(keyBindingsExtension(settings.keyBindings)),
+    appShortcutsLeftToTheApp,
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightSpecialChars(),

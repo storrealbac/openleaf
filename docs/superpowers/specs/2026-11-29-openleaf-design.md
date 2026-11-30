@@ -401,7 +401,7 @@ Your target is everything Overleaf has. Your first three picks lead; the rest is
 
 | Order | Feature | How it works without our servers |
 |---|---|---|
-| 1 | Full project history: browse, diff, restore, named versions | UI over the snapshots already recorded in the project file since M2 |
+| 1 | Full project history: browse, diff, restore, named versions. **Built 2026-11-30**, see "M4 results" | UI over the snapshots already recorded in the project file since M2 |
 | 2 | Comments and track changes | Stored in the Yjs document as anchored ranges, so they sync and save like text |
 | 3 | Zotero and Mendeley | Zotero: user's API key, called from the browser. Mendeley: browser-only sign-in is unverified, needs a check first |
 | 4 | SyncTeX, stop-on-error, draft mode, word count | Engine already emits SyncTeX. Word count needs a JS reimplementation of `texcount` |
@@ -410,6 +410,20 @@ Your target is everything Overleaf has. Your first three picks lead; the rest is
 | 7 | Visual (rich text) editor | CodeMirror decorations over the same source, as Overleaf does |
 | 8 | Chat | Messages in the Yjs document |
 | 9 | GitHub sync | GitHub REST API from the browser. Sign-in needs either a pasted token or a tiny stateless token-exchange function |
+
+### M4 results
+
+Built on branch `m4-parity`, one feature at a time, each with its own plan under `docs/superpowers/plans/`.
+
+**Row 1, project history** (plan `2026-11-30-m4a-history.md`), built 2026-11-30. `pnpm selftest --full` passes all six layers with it: end-to-end 59 of 59, stories 894 of 894, corpus 24.
+
+- What it does: a History view in the workspace lists the versions by day with their time, name and who recorded them; a selected version shows the files that changed against the version before it, the current state or any other version, with a diff in one or two columns; an editor names a version, restores a whole version or one file; a viewer browses and compares only.
+- A restore is a new change that collaborators receive, and before it the session records the present as a version named "Before restore", which keeps its images, so a restore can itself be undone.
+- A file renamed and edited shows as one "renamed" entry, because versions identify files by a stable id, not by path.
+- Opening the list of 500 versions reads the content of none; selecting one reads that version and the one before it.
+- An image replaced since an unnamed version cannot be brought back (M2 keeps old binary contents only for named versions): the restore leaves it as it is and lists it as skipped.
+- The diff view's colours: every syntax colour reaches 4.5:1 on every diff background (worst 4.56 in light, 4.82 in dark), changed characters carry a bar underneath instead of a darker fill, and a test computes the contrast from the same constants.
+- Open: a single collapsed stretch in the diff opens only with the mouse (the keyboard has "show all"); nothing marks which words changed inside a line beyond the bar; the name "Before restore" is stored in English and translated only when shown; history does not version comments.
 
 Three Overleaf behaviors that cannot be copied one to one:
 

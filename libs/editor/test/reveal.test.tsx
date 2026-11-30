@@ -62,6 +62,15 @@ describe('EditorApi.reveal', () => {
     expect(view.hasFocus).toBe(false);
   });
 
+  it('works in a read-only editor (a viewer’s, or a linked file’s) and changes no text', async () => {
+    const { view, api } = await mount({ readOnly: true });
+    const before = view.state.doc.toString();
+    api.reveal(120, 2, { focus: true });
+    expect(view.state.selection.main.head).toBe(view.state.doc.line(120).from + 2);
+    await vi.waitFor(() => expect(revealed(view).map((e) => e.textContent)).toEqual(['line 120']));
+    expect(view.state.doc.toString()).toBe(before);
+  });
+
   it('takes the focus when asked', async () => {
     const { view, api } = await mount();
     api.reveal(5, undefined, { focus: true });

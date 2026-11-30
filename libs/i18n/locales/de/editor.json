@@ -490,5 +490,133 @@
       "showInPdf": "Zeile des Cursors im PDF zeigen",
       "wordCount": "Wörter zählen"
     }
+  },
+  "references": {
+    "key": {
+      "what": "Die App liest deine Zotero-Bibliothek mit einem schreibgeschützten API-Schlüssel, den du auf zotero.org erstellst. Sie schreibt nie in Zotero und sendet den Schlüssel nur an Zotero.",
+      "steps": "Gib dem Schlüssel auf der Zotero-Seite für einen neuen Schlüssel einen Namen, setze unter „Personal Library“ das Häkchen bei „Allow library access“ und wähle unter „Default Group Permissions“ die Option „Read Only“, wenn du auch deine Gruppen möchtest. Lass alle Schreibrechte leer, speichere den Schlüssel, kopiere ihn und füge ihn hier ein.",
+      "link": "Schlüssel auf zotero.org erstellen",
+      "newTab": "(öffnet sich in einem neuen Tab)",
+      "label": "Zotero-API-Schlüssel",
+      "show": "Schlüssel anzeigen",
+      "hide": "Schlüssel verbergen",
+      "remember": "Auf diesem Gerät merken",
+      "rememberHint": "Behält den Schlüssel in diesem Browser, bis du ihn vergisst, damit du nach dem Neuladen verbunden bleibst. Aus: Der Schlüssel wird vergessen, wenn du die Seite schließt oder neu lädst.",
+      "connect": "Verbinden",
+      "connecting": "Schlüssel wird geprüft …"
+    },
+    "account": {
+      "open": "Zotero-Konto",
+      "title": "Zotero-Konto",
+      "description": "Verbinde dein Zotero-Konto, um eine Bibliothek oder Sammlung als .bib-Datei in ein Projekt zu holen.",
+      "connectedAs": "Mit Zotero verbunden als {{name}}",
+      "library": "Der Schlüssel kann deine Bibliothek lesen.",
+      "noLibrary": "Der Schlüssel kann deine eigene Bibliothek nicht lesen.",
+      "groupsAll": "Er kann alle deine Gruppen lesen.",
+      "groupsSome": "Er kann einige deiner Gruppen lesen.",
+      "groupsNone": "Er kann deine Gruppen nicht lesen.",
+      "forget": "Schlüssel vergessen",
+      "forgetHint": "Beim Vergessen wird der Schlüssel von dieser Seite und von diesem Gerät entfernt. Verknüpfte Dateien bleiben, wie sie sind.",
+      "forgotten": "Der Zotero-Schlüssel wurde auf diesem Gerät vergessen.",
+      "done": "Fertig"
+    },
+    "newFile": {
+      "open": "Neue Datei aus Zotero",
+      "title": "Neue Datei aus Zotero",
+      "description": "Holt eine Zotero-Bibliothek oder -Sammlung als .bib-Datei ins Projekt. Die Datei bleibt mit Zotero verknüpft, sodass du sie später aktualisieren kannst.",
+      "library": "Bibliothek",
+      "myLibrary": "Meine Bibliothek",
+      "loadingLibraries": "Deine Bibliotheken werden geladen …",
+      "noLibraries": "Dieser Schlüssel kann keine Bibliothek lesen. Erstelle auf zotero.org einen Schlüssel mit Zugriff auf die Bibliothek.",
+      "collection": "Sammlung",
+      "wholeLibrary": "Die ganze Bibliothek",
+      "loadingCollections": "Die Sammlungen werden geladen …",
+      "subcollections": "Eine Sammlung kommt ohne ihre Untersammlungen. Um alles einzuschließen, wähle die ganze Bibliothek.",
+      "format": "Format",
+      "formatHint": "BibTeX für \\bibliography und natbib; BibLaTeX für biblatex mit biber.",
+      "path": "Dateiname",
+      "pathInvalid": "Gib einen Pfad im Projekt ein, der auf .bib endet, zum Beispiel references.bib.",
+      "pathFolder": "{{path}} ist ein Ordner. Wähle einen Dateinamen.",
+      "pathBinary": "{{path}} ist keine Textdatei. Wähle einen anderen Namen.",
+      "submit": "Literatur abrufen",
+      "cancelled": "Abgebrochen. Es wurde keine Datei geschrieben.",
+      "linked_one": "{{path}} enthält jetzt {{count, number}} Eintrag aus {{source}}.",
+      "linked_other": "{{path}} enthält jetzt {{count, number}} Einträge aus {{source}}.",
+      "openFile": "{{path}} öffnen"
+    },
+    "formats": {
+      "bibtex": "BibTeX",
+      "biblatex": "BibLaTeX"
+    },
+    "progress": {
+      "fetching": "Literatur wird aus Zotero abgerufen …",
+      "of_one": "{{done, number}} von {{count, number}} Eintrag",
+      "of_other": "{{done, number}} von {{count, number}} Einträgen",
+      "soFar_one": "Bisher {{count, number}} Eintrag",
+      "soFar_other": "Bisher {{count, number}} Einträge",
+      "nothingYet": "Die Datei wird einmal geschrieben, wenn alles angekommen ist. Abbrechen lässt das Projekt, wie es ist."
+    },
+    "replace": {
+      "title": "{{path}} ersetzen?",
+      "body": "{{path}} gibt es schon. Der Text wird durch die Literatur aus Zotero ersetzt, und die Datei wird mit Zotero verknüpft.",
+      "confirm": "Ersetzen"
+    },
+    "warnings": {
+      "title": "Prüfe diese Zitierschlüssel",
+      "duplicates_one": "{{count, number}} Zitierschlüssel wird von mehr als einem Eintrag benutzt. Ein \\cite damit findet nur einen davon: Gib den anderen in Zotero einen eigenen Schlüssel.",
+      "duplicates_other": "{{count, number}} Zitierschlüssel werden von mehr als einem Eintrag benutzt. Ein \\cite mit einem davon findet nur einen Eintrag: Gib den anderen in Zotero einen eigenen Schlüssel.",
+      "duplicatesList": "Mehrfach benutzte Schlüssel",
+      "caseDuplicates_one": "{{count, number}} Schlüssel wird auf Arten geschrieben, die sich nur in der Groß- und Kleinschreibung unterscheiden. BibTeX hält sie für einen Schlüssel.",
+      "caseDuplicates_other": "{{count, number}} Schlüssel werden auf Arten geschrieben, die sich nur in der Groß- und Kleinschreibung unterscheiden. BibTeX hält jede Gruppe für einen Schlüssel.",
+      "caseDuplicatesList": "Schlüssel, die sich nur in der Groß- und Kleinschreibung unterscheiden",
+      "more_one": "und {{count, number}} weiterer",
+      "more_other": "und {{count, number}} weitere",
+      "generated_one": "{{count, number}} Schlüssel sieht aus, als hätte Zotero ihn aus Autor, Titel und Jahr gebildet. So ein Schlüssel ändert sich, wenn sich der Eintrag ändert, und ein \\cite damit funktioniert dann nicht mehr. Um ihn zu behalten, trage ihn in Zotero im Feld „Citation Key“ des Eintrags ein.",
+      "generated_other": "{{count, number}} Schlüssel sehen aus, als hätte Zotero sie aus Autor, Titel und Jahr gebildet. So ein Schlüssel ändert sich, wenn sich sein Eintrag ändert, und ein \\cite damit funktioniert dann nicht mehr. Um sie zu behalten, trage jeden in Zotero im Feld „Citation Key“ seines Eintrags ein."
+    },
+    "bar": {
+      "label": "Mit Zotero verknüpft",
+      "source": "Aus der Zotero-Bibliothek „{{library}}“",
+      "sourceCollection": "Aus der Zotero-Sammlung „{{collection}}“ in „{{library}}“",
+      "refreshed": "Aktualisiert {{when}} von {{name}}",
+      "anonymous": "jemandem ohne Anmeldung",
+      "readOnly": "Schreibgeschützt, solange verknüpft",
+      "refresh": "Aktualisieren",
+      "refreshing": "Wird aktualisiert …",
+      "unlink": "Verknüpfung lösen",
+      "unchanged": "Seit der letzten Aktualisierung hat sich in Zotero nichts geändert. Die Datei wurde nicht angefasst.",
+      "cancelled": "Aktualisierung abgebrochen. Die Datei wurde nicht geändert.",
+      "updated_one": "Aus Zotero aktualisiert: {{count, number}} Eintrag.",
+      "updated_other": "Aus Zotero aktualisiert: {{count, number}} Einträge.",
+      "connect": "Eigenen Zotero-Schlüssel verbinden",
+      "dismiss": "Ausblenden"
+    },
+    "unlink": {
+      "title": "Verknüpfung von {{path}} mit Zotero lösen?",
+      "body": "Die Datei bleibt mit ihrem jetzigen Text im Projekt, als normale Datei, die du bearbeiten kannst. Sie wird nicht mehr aus Zotero aktualisiert.",
+      "confirm": "Verknüpfung lösen",
+      "done": "{{path}} ist jetzt eine normale Datei."
+    },
+    "tree": {
+      "linked": "Mit Zotero verknüpft"
+    },
+    "errors": {
+      "keyEmpty": "Füge zuerst deinen Zotero-API-Schlüssel ein.",
+      "keyShape": "Das sieht nicht wie ein Zotero-API-Schlüssel aus, der aus 24 Buchstaben und Ziffern besteht. Kopiere ihn noch einmal von zotero.org.",
+      "wrongKey": "Zotero hat diesen Schlüssel nicht angenommen. Vielleicht ist er falsch kopiert oder widerrufen: Kopiere ihn noch einmal oder erstelle einen neuen Schlüssel.",
+      "noAccess": "Dein Zotero-Schlüssel kann diese Bibliothek nicht lesen. Erstelle einen Schlüssel, der sie lesen kann, oder bitte die Person, der die Gruppe gehört, um Zugriff.",
+      "noKey": "Verbinde deinen eigenen Zotero-Schlüssel, um diese Datei zu aktualisieren. Jede Person aktualisiert mit dem eigenen Schlüssel und dem eigenen Zugriff auf die Bibliothek.",
+      "libraryGone": "Diese Bibliothek gibt es in Zotero nicht mehr. Die Datei und ihre Verknüpfung bleiben, wie sie sind.",
+      "collectionGone": "Die Sammlung „{{collection}}“ gibt es in Zotero nicht mehr. Die Datei und ihre Verknüpfung bleiben, wie sie sind: Löse die Verknüpfung, um die Datei zu bearbeiten, oder verknüpfe eine neue Datei mit einer anderen Sammlung.",
+      "busySeconds_one": "Zotero bittet, {{count, number}} Sekunde bis zur nächsten Anfrage zu warten. Versuche es dann noch einmal.",
+      "busySeconds_other": "Zotero bittet, {{count, number}} Sekunden bis zur nächsten Anfrage zu warten. Versuche es dann noch einmal.",
+      "busyMinutes_one": "Zotero bittet, {{count, number}} Minute bis zur nächsten Anfrage zu warten. Versuche es dann noch einmal.",
+      "busyMinutes_other": "Zotero bittet, {{count, number}} Minuten bis zur nächsten Anfrage zu warten. Versuche es dann noch einmal.",
+      "network": "Zotero ist nicht erreichbar. Prüfe deine Verbindung und versuche es noch einmal.",
+      "offline": "Dieser Browser ist offline. Stell eine Internetverbindung her und versuche es noch einmal.",
+      "readOnly": "Du kannst dieses Projekt nur ansehen und deshalb seine Literaturdateien nicht ändern.",
+      "notLinked": "Die Verknüpfung dieser Datei wurde während der Aktualisierung gelöst, oder die Datei wurde entfernt. Es wurde nichts geändert.",
+      "other": "Bei der Verbindung mit Zotero ist etwas schiefgegangen. Versuche es noch einmal."
+    }
   }
 }

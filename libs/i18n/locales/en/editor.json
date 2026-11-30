@@ -490,5 +490,133 @@
       "showInPdf": "Show the cursor’s line in the PDF",
       "wordCount": "Count words"
     }
+  },
+  "references": {
+    "key": {
+      "what": "The app reads your Zotero library with a read-only API key that you create on zotero.org. It never writes to Zotero, and it sends the key only to Zotero.",
+      "steps": "On Zotero's page for a new key, give the key a name, tick “Allow library access” under Personal Library, and choose “Read Only” under Default Group Permissions if you want your groups too. Leave every write permission unticked, save the key, then copy it and paste it here.",
+      "link": "Create a key on zotero.org",
+      "newTab": "(opens in a new tab)",
+      "label": "Zotero API key",
+      "show": "Show key",
+      "hide": "Hide key",
+      "remember": "Remember on this device",
+      "rememberHint": "Keeps the key in this browser until you forget it, so you stay connected after a reload. Off: the key is forgotten when you close or reload the page.",
+      "connect": "Connect",
+      "connecting": "Checking the key…"
+    },
+    "account": {
+      "open": "Zotero account",
+      "title": "Zotero account",
+      "description": "Connect your Zotero account to put a library or a collection into a project as a .bib file.",
+      "connectedAs": "Connected to Zotero as {{name}}",
+      "library": "The key can read your library.",
+      "noLibrary": "The key cannot read your own library.",
+      "groupsAll": "It can read all your groups.",
+      "groupsSome": "It can read some of your groups.",
+      "groupsNone": "It cannot read your groups.",
+      "forget": "Forget key",
+      "forgetHint": "Forgetting removes the key from this page and from this device. Linked files stay as they are.",
+      "forgotten": "The Zotero key was forgotten on this device.",
+      "done": "Done"
+    },
+    "newFile": {
+      "open": "New file from Zotero",
+      "title": "New file from Zotero",
+      "description": "Puts a Zotero library or collection into the project as a .bib file. The file stays linked to Zotero, so you can refresh it later.",
+      "library": "Library",
+      "myLibrary": "My library",
+      "loadingLibraries": "Loading your libraries…",
+      "noLibraries": "This key cannot read any library. Create a key with library access on zotero.org.",
+      "collection": "Collection",
+      "wholeLibrary": "The whole library",
+      "loadingCollections": "Loading the collections…",
+      "subcollections": "A collection comes without its subcollections. To include everything, choose the whole library.",
+      "format": "Format",
+      "formatHint": "BibTeX for \\bibliography and natbib; BibLaTeX for biblatex with biber.",
+      "path": "File name",
+      "pathInvalid": "Enter a path inside the project that ends in .bib, for example references.bib.",
+      "pathFolder": "{{path}} is a folder. Choose a file name.",
+      "pathBinary": "{{path}} is not a text file. Choose another name.",
+      "submit": "Fetch references",
+      "cancelled": "Cancelled. No file was written.",
+      "linked_one": "{{path}} now holds {{count, number}} entry from {{source}}.",
+      "linked_other": "{{path}} now holds {{count, number}} entries from {{source}}.",
+      "openFile": "Open {{path}}"
+    },
+    "formats": {
+      "bibtex": "BibTeX",
+      "biblatex": "BibLaTeX"
+    },
+    "progress": {
+      "fetching": "Fetching references from Zotero…",
+      "of_one": "{{done, number}} of {{count, number}} entry",
+      "of_other": "{{done, number}} of {{count, number}} entries",
+      "soFar_one": "{{count, number}} entry so far",
+      "soFar_other": "{{count, number}} entries so far",
+      "nothingYet": "The file is written once, when everything has arrived. Cancel leaves the project as it is."
+    },
+    "replace": {
+      "title": "Replace {{path}}?",
+      "body": "{{path}} already exists. Its text will be replaced by the references from Zotero, and the file will be linked to Zotero.",
+      "confirm": "Replace"
+    },
+    "warnings": {
+      "title": "Check these citation keys",
+      "duplicates_one": "{{count, number}} citation key is used by more than one entry. A \\cite with it finds only one of them: give the others their own key in Zotero.",
+      "duplicates_other": "{{count, number}} citation keys are used by more than one entry. A \\cite with one of them finds only one entry: give the others their own key in Zotero.",
+      "duplicatesList": "Keys used more than once",
+      "caseDuplicates_one": "{{count, number}} key is spelled in ways that differ only in capital letters. BibTeX takes them for one key.",
+      "caseDuplicates_other": "{{count, number}} keys are spelled in ways that differ only in capital letters. BibTeX takes each group for one key.",
+      "caseDuplicatesList": "Keys that differ only in capital letters",
+      "more_one": "and {{count, number}} more",
+      "more_other": "and {{count, number}} more",
+      "generated_one": "{{count, number}} key looks made up by Zotero from the author, title and year. Such a key changes when the entry changes, and a \\cite that uses it then stops working. To keep it, set it in the entry's Citation Key field in Zotero.",
+      "generated_other": "{{count, number}} keys look made up by Zotero from the author, title and year. Such a key changes when its entry changes, and a \\cite that uses it then stops working. To keep them, set each one in the entry's Citation Key field in Zotero."
+    },
+    "bar": {
+      "label": "Linked to Zotero",
+      "source": "From the Zotero library “{{library}}”",
+      "sourceCollection": "From the Zotero collection “{{collection}}” in “{{library}}”",
+      "refreshed": "Refreshed {{when}} by {{name}}",
+      "anonymous": "someone not signed in",
+      "readOnly": "Read-only while linked",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing…",
+      "unlink": "Unlink",
+      "unchanged": "Nothing changed in Zotero since the last refresh. The file was not touched.",
+      "cancelled": "Refresh cancelled. The file was not changed.",
+      "updated_one": "Updated from Zotero: {{count, number}} entry.",
+      "updated_other": "Updated from Zotero: {{count, number}} entries.",
+      "connect": "Connect your Zotero key",
+      "dismiss": "Dismiss"
+    },
+    "unlink": {
+      "title": "Unlink {{path}} from Zotero?",
+      "body": "The file stays in the project with its current text, as an ordinary file you can edit. It will no longer be refreshed from Zotero.",
+      "confirm": "Unlink",
+      "done": "{{path}} is now an ordinary file."
+    },
+    "tree": {
+      "linked": "Linked to Zotero"
+    },
+    "errors": {
+      "keyEmpty": "Paste your Zotero API key first.",
+      "keyShape": "That does not look like a Zotero API key, which is 24 letters and digits. Copy it again from zotero.org.",
+      "wrongKey": "Zotero did not accept this key. It may be mistyped or revoked: copy it again, or create a new key.",
+      "noAccess": "Your Zotero key cannot read this library. Create a key that can read it, or ask the group's owner for access.",
+      "noKey": "Connect your own Zotero key to refresh this file. Each person refreshes with their own key and their own access to the library.",
+      "libraryGone": "This library no longer exists in Zotero. The file and its link are kept as they are.",
+      "collectionGone": "The collection “{{collection}}” no longer exists in Zotero. The file and its link are kept as they are: unlink the file to edit it, or link a new file to another collection.",
+      "busySeconds_one": "Zotero asked to wait {{count, number}} second before the next request. Try again then.",
+      "busySeconds_other": "Zotero asked to wait {{count, number}} seconds before the next request. Try again then.",
+      "busyMinutes_one": "Zotero asked to wait {{count, number}} minute before the next request. Try again then.",
+      "busyMinutes_other": "Zotero asked to wait {{count, number}} minutes before the next request. Try again then.",
+      "network": "Zotero cannot be reached. Check your connection and try again.",
+      "offline": "This browser is offline. Connect to the internet and try again.",
+      "readOnly": "You can only view this project, so you cannot change its reference files.",
+      "notLinked": "This file was unlinked or removed while it was being refreshed. Nothing was changed.",
+      "other": "Something went wrong while talking to Zotero. Try again."
+    }
   }
 }

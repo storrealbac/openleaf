@@ -1,7 +1,7 @@
-// A reference manager stand-in that does nothing (M4c), until the screens task
-// plugs in @lib/refs-zotero's createZoteroSource() (which needs the package as a
-// dependency of this app): nothing is remembered, no request leaves the page,
-// connecting is refused as a network failure and every other call as "no key".
+// A reference manager stand-in that does nothing (M4c), for the in-app self-test
+// page (selftest.ts), which must not reach Zotero: nothing is remembered, no
+// request leaves the page, connecting is refused as a network failure and every
+// other call as "no key". The app itself uses references.ts.
 import { ReferenceAuthError, ReferenceNetworkError, type ReferenceSourcePort } from '@core/application';
 
 const noKey = (): Promise<never> => Promise.reject(new ReferenceAuthError('Zotero is not available in this build'));

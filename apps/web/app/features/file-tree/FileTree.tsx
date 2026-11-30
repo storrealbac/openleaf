@@ -1,4 +1,4 @@
-import type { DocEntry, ProjectSession } from '@core/application';
+import type { DocEntry, FileLink, ProjectSession } from '@core/application';
 import { decodeTextFile, isTextPath, normalizePath } from '@core/domain';
 import { useT } from '@lib/i18n';
 import {
@@ -26,6 +26,7 @@ import {
   cn,
 } from '@lib/ui';
 import {
+  BookMarked,
   ChevronRight,
   Download,
   FilePlus,
@@ -35,6 +36,7 @@ import {
   FolderPlus,
   ImageIcon,
   File as FileIcon,
+  Link2,
   MoreHorizontal,
   Pencil,
   Star,
@@ -60,6 +62,10 @@ export interface FileTreeProps {
   readOnly?: boolean;
   /** Open comment threads plus pending suggestions per file (files with none are absent): shown beside the file's name. */
   reviewCounts?: ReadonlyMap<string, number>;
+  /** Files linked to a reference manager (M4c), by path: marked in the tree. */
+  links?: ReadonlyMap<string, FileLink>;
+  /** "New file from Zotero", beside the other new-file controls (editors). Absent: not offered. */
+  onNewFromZotero?: () => void;
 }
 
 export interface TreeCommands {
@@ -92,8 +98,9 @@ export async function addFiles(session: ProjectSession, folder: string, list: re
 
 /** The project's files: open, create, rename, delete, upload. */
 const NO_COUNTS: ReadonlyMap<string, number> = new Map();
+const NO_LINKS: ReadonlyMap<string, FileLink> = new Map();
 
-export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, commandsRef, readOnly = false, reviewCounts = NO_COUNTS }: FileTreeProps) {
+export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, commandsRef, readOnly = false, reviewCounts = NO_COUNTS, links = NO_LINKS, onNewFromZotero }: FileTreeProps) {
   const t = useT('files');
   const emptyFolders = useWorkspaceStore((s) => s.emptyFolders);
   const addEmptyFolder = useWorkspaceStore((s) => s.addEmptyFolder);
@@ -204,6 +211,18 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
             <Button variant="ghost" size="icon-sm" aria-label={t('actions.upload')} title={t('actions.upload')} onClick={() => startUpload('')}>
               <Upload aria-hidden />
             </Button>
+            {onNewFromZotero ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t('editor:references.newFile.open')}
+                title={t('editor:references.newFile.open')}
+                data-slot="new-from-zotero"
+                onClick={onNewFromZotero}
+              >
+                <BookMarked aria-hidden />
+              </Button>
+            ) : null}
           </>
         )}
         <input
@@ -239,6 +258,7 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
             mainFile={mainFile}
             readOnly={readOnly}
             counts={reviewCounts}
+            links={links}
             onOpen={onOpen}
             onAction={(action) => {
               if (action.kind === 'upload') startUpload(action.folder);
@@ -337,6 +357,7 @@ function TreeLevel({
   mainFile,
   readOnly,
   counts,
+  links,
   onOpen,
   onAction,
 }: {
@@ -345,6 +366,7 @@ function TreeLevel({
   mainFile: string;
   readOnly: boolean;
   counts: ReadonlyMap<string, number>;
+  links: ReadonlyMap<string, FileLink>;
   onOpen(path: string, focus: boolean): void;
   onAction(action: TreeAction): void;
 }) {
@@ -353,7 +375,7 @@ function TreeLevel({
       {nodes.map((node) => (
         <li key={node.path}>
           {node.kind === 'folder' ? (
-            <FolderRow node={node} depth={depth} mainFile={mainFile} readOnly={readOnly} counts={counts} onOpen={onOpen} onAction={onAction} />
+            <FolderRow node={node} depth={depth} mainFile={mainFile} readOnly={readOnly} counts={counts} links={links} onOpen={onOpen} onAction={onAction} />
           ) : (
             <FileRow
               path={node.path}
@@ -363,6 +385,7 @@ function TreeLevel({
               isMain={node.path === mainFile}
               readOnly={readOnly}
               reviewCount={counts.get(node.path) ?? 0}
+              linked={links.has(node.path)}
               onOpen={onOpen}
               onAction={onAction}
             />
@@ -382,6 +405,7 @@ function FolderRow({
   mainFile,
   readOnly,
   counts,
+  links,
   onOpen,
   onAction,
 }: {
@@ -390,6 +414,7 @@ function FolderRow({
   mainFile: string;
   readOnly: boolean;
   counts: ReadonlyMap<string, number>;
+  links: ReadonlyMap<string, FileLink>;
   onOpen(path: string, focus: boolean): void;
   onAction(action: TreeAction): void;
 }) {
@@ -429,7 +454,7 @@ function FolderRow({
           {t('tree.emptyFolder')}
         </p>
       ) : (
-        <TreeLevel nodes={node.children} depth={depth + 1} mainFile={mainFile} readOnly={readOnly} counts={counts} onOpen={onOpen} onAction={onAction} />
+        <TreeLevel nodes={node.children} depth={depth + 1} mainFile={mainFile} readOnly={readOnly} counts={counts} links={links} onOpen={onOpen} onAction={onAction} />
       )}
     </>
   );
@@ -443,6 +468,7 @@ function FileRow({
   isMain,
   readOnly,
   reviewCount,
+  linked,
   onOpen,
   onAction,
 }: {
@@ -453,6 +479,8 @@ function FileRow({
   isMain: boolean;
   readOnly: boolean;
   reviewCount: number;
+  /** Linked to a reference manager: marked, and read-only in the editor. */
+  linked: boolean;
   onOpen(path: string, focus: boolean): void;
   onAction(action: TreeAction): void;
 }) {
@@ -470,6 +498,12 @@ function FileRow({
       >
         <Icon className="me-1.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="truncate">{name}</span>
+        {linked ? (
+          <span data-slot="linked-mark" title={t('editor:references.tree.linked')} className="ms-1.5 flex shrink-0 items-center text-sky-700 dark:text-sky-400">
+            <Link2 className="size-3.5" aria-hidden />
+            <span className="sr-only">{t('editor:references.tree.linked')}</span>
+          </span>
+        ) : null}
         {reviewCount > 0 ? (
           <span
             data-slot="review-count"

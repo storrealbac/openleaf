@@ -16,7 +16,9 @@
     "selftest:duration",
     "editor:encoding.windows-1252",
     "editor:share.invite.placeholder",
-    "editor:collab.people.more"
+    "editor:collab.people.more",
+    "editor:references.formats.bibtex",
+    "editor:references.formats.biblatex"
   ],
   "es": [
     "compile:log.summary.errors_one",
@@ -32,13 +34,16 @@
     "common:sync.offline",
     "editor:collab.people.inFile",
     "editor:history.binary.text",
-    "editor:history.nameDialog.label"
+    "editor:history.nameDialog.label",
+    "editor:references.newFile.format"
   ],
   "fr": [
     "compile:log.summary.infos_one",
     "compile:log.summary.infos_other",
     "editor:codemirror.diagnostics",
     "editor:panes.source",
-    "editor:history.versions"
+    "editor:history.versions",
+    "editor:references.newFile.collection",
+    "editor:references.newFile.format"
   ]
 }

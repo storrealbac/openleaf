@@ -12,13 +12,24 @@ let storageCalls: string[] = [];
 const consoleCalls: string[] = [];
 
 beforeAll(async () => {
+  // Warm the whole path once (the Worker, a room, a socket) so that a cold start on a busy
+  // machine is not charged to the first test: one run timed out there at 30 s under load.
+  const health = await exports.default.fetch(`http://${RELAY_HOST}/health`);
+  await health.body?.cancel();
+  await new Promise<void>((resolve) => {
+    const warm = new WorkerWebSocket(`ws://${RELAY_HOST}/r/warm-up-room-0000000000000000`, { headers: { Origin: RELAY_ORIGIN } });
+    const done = () => resolve();
+    warm.addEventListener('open', () => warm.close(1000, 'warm'));
+    warm.addEventListener('close', done);
+    warm.addEventListener('error', done);
+  });
   storageCalls = await recordStorageCalls(env.ROOM.getByName('storage-probe-room-0000000000'));
   for (const method of ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const) {
     vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
       consoleCalls.push(`${method}: ${args.map(String).join(' ')}`);
     });
   }
-});
+}, 120_000);
 
 relayContract(startWorkerRelay, { webSocket: WorkerWebSocket as unknown as typeof WebSocket });
 

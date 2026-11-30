@@ -8,7 +8,7 @@
 //   the Drive controls are shown.
 // The end-to-end runs use production.ts itself, pointed at the Drive simulator
 // (see drive.ts), so that they test the real IndexedDB store and Drive adapter.
-import { createApp, type AuthPort, type RemoteProjectStorePort } from '@core/application';
+import { createApp, type AuthPort, type ReferenceSourcePort, type RemoteProjectStorePort } from '@core/application';
 import { FakeReferenceSource } from '@core/application/fakes';
 import { createZipArchive } from '@lib/archive-zip';
 import { createYjsDocuments } from '@lib/collab-yjs';
@@ -47,7 +47,8 @@ export interface StoryDrive {
   remote: RemoteProjectStorePort;
 }
 
-export function fakeServices(script: ScriptedCompilerOptions, now: () => number = () => Date.now(), drive?: StoryDrive): Services {
+/** With `references`, the story's reference source (a FakeReferenceSource it scripts); else a fresh one. */
+export function fakeServices(script: ScriptedCompilerOptions, now: () => number = () => Date.now(), drive?: StoryDrive, references?: ReferenceSourcePort): Services {
   const { compiler, monitor } = monitorCompiler(new ScriptedCompiler(script));
   const store = new MemoryStore();
   const app = createApp({
@@ -58,7 +59,7 @@ export function fakeServices(script: ScriptedCompilerOptions, now: () => number 
     crypto: createWebCrypto(),
     ...(drive ?? inertRemote()),
     ...inertCollab(),
-    references: new FakeReferenceSource(),
+    references: references ?? new FakeReferenceSource(),
     newId,
     now,
   });

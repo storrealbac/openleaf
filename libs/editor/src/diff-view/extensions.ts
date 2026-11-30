@@ -5,6 +5,7 @@ import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { latexLanguage } from 'codemirror-lang-latex';
 import { bibtexLanguage } from '../bibtex';
 import { themeFollowingDarkClass } from '../theme';
+import { diffColours, type DiffColours } from './colours';
 
 export type DiffLanguage = 'latex' | 'bibtex' | 'plain';
 
@@ -45,22 +46,22 @@ const readOnly: Extension = [
   EditorState.transactionFilter.of((tr) => (tr.docChanged ? [] : tr)),
 ];
 
-// Colours of the changes. Added lines green, removed lines red, each with a stronger
-// shade under the changed characters; every pair keeps the editor's syntax colours above
-// 4.5:1. Custom properties, so the `.dark` class of the page switches them.
-const diffColours = EditorView.theme({
-  '&': {
-    '--cm-ol-diff-added': 'oklch(0.96 0.04 150)',
-    '--cm-ol-diff-added-text': 'oklch(0.92 0.07 150)',
-    '--cm-ol-diff-removed': 'oklch(0.96 0.03 25)',
-    '--cm-ol-diff-removed-text': 'oklch(0.92 0.05 25)',
-  },
-  '.dark &': {
-    '--cm-ol-diff-added': 'oklch(0.25 0.04 150)',
-    '--cm-ol-diff-added-text': 'oklch(0.32 0.07 150)',
-    '--cm-ol-diff-removed': 'oklch(0.25 0.04 25)',
-    '--cm-ol-diff-removed-text': 'oklch(0.32 0.07 25)',
-  },
+function colourVariables(c: DiffColours): Record<string, string> {
+  return {
+    '--cm-ol-diff-added': c.added,
+    '--cm-ol-diff-added-text': c.addedText,
+    '--cm-ol-diff-added-mark': c.addedMark,
+    '--cm-ol-diff-removed': c.removed,
+    '--cm-ol-diff-removed-text': c.removedText,
+    '--cm-ol-diff-removed-mark': c.removedMark,
+  };
+}
+
+// Colours of the changes (colours.ts, where their contrast is explained and tested).
+// Custom properties, so the `.dark` class of the page switches them.
+const diffTheme = EditorView.theme({
+  '&': colourVariables(diffColours.light),
+  '.dark &': colourVariables(diffColours.dark),
   // Base themes of @codemirror/merge use up to four classes (`&light.cm-merge-b ...`); each
   // rule here repeats the editor's class to match them, and a theme wins a tie over a base theme.
   // Side by side: the before side is `cm-merge-a`, the after side and the unified view `cm-merge-b`.
@@ -68,8 +69,12 @@ const diffColours = EditorView.theme({
   '&.cm-editor.cm-merge-b .cm-changedLine': { backgroundColor: 'var(--cm-ol-diff-added)' },
   '&.cm-editor.cm-merge-a .cm-changedText, &.cm-editor .cm-deletedChunk .cm-deletedText': {
     background: 'var(--cm-ol-diff-removed-text)',
+    boxShadow: 'inset 0 -2px 0 var(--cm-ol-diff-removed-mark)',
   },
-  '&.cm-editor.cm-merge-b .cm-changedText': { background: 'var(--cm-ol-diff-added-text)' },
+  '&.cm-editor.cm-merge-b .cm-changedText': {
+    background: 'var(--cm-ol-diff-added-text)',
+    boxShadow: 'inset 0 -2px 0 var(--cm-ol-diff-added-mark)',
+  },
   '&.cm-editor .cm-deletedChunk': { paddingLeft: '0' },
   '.cm-deletedChunk .cm-deletedLine': { padding: '0 2px 0 6px' },
   '&.cm-editor .cm-collapsedLines': {
@@ -133,7 +138,7 @@ export function commonExtensions(settings: CommonSettings): Extension[] {
     ),
     keymap.of([...defaultKeymap, ...searchKeymap]),
     themeFollowingDarkClass(),
-    diffColours,
+    diffTheme,
     diffCompartments.language.of(languageExtension(settings.language)),
     diffCompartments.label.of(labelExtension(settings.label)),
     diffCompartments.phrases.of(phrasesExtension(settings.phrases)),

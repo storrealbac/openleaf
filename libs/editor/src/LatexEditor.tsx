@@ -1,5 +1,5 @@
 import type { TextRange } from '@core/domain';
-import { EditorState, type Extension } from '@codemirror/state';
+import { EditorState, type Extension, type StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { useT } from '@lib/i18n';
 import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react';
@@ -36,6 +36,10 @@ import {
 } from './spelling';
 import { SpellingMenu, type SpellingMenuTexts } from './SpellingMenu';
 import { editorThemeFor } from './theme';
+import { visualExtension, type EditorMode, type MathLoader, type VisualSettings } from './visual/index';
+import { LABELLED_ENVIRONMENTS, type VisualTexts } from './visual/texts';
+
+export type { EditorMode, MathLoader, MathRenderer } from './visual/index';
 
 export type { CompletionItem, CompletionSource } from './completion';
 export type { KeyBindings } from './key-bindings';
@@ -126,6 +130,20 @@ export interface LatexEditorProps {
    * answer and checks again; the same object with the same key keeps them. Changes in place.
    */
   spelling?: SpellingSource;
+  /**
+   * 'source' (the default) or 'visual': the same text, drawn with headings, styled text, lists,
+   * chips for citations and references, and typeset formulas wherever the selection is not
+   * (visual/field.ts). The text never changes. Changes in place, keeping the text at the top of
+   * the view (also in a hidden editor, which builds nothing until it is shown); announced.
+   */
+  mode?: EditorMode;
+  /**
+   * Formulas in visual mode: called once, when a formula is first to be drawn (never in source
+   * mode, never in a hidden editor); the renderer then typesets synchronously, returning null for
+   * a formula it rejects (shown as source with a quiet mark). Absent: formulas stay source. The
+   * editor does not import a math library. Changes in place.
+   */
+  math?: MathLoader;
   onReady?(api: EditorApi): void;
 }
 
@@ -227,6 +245,38 @@ function keyBindingTexts(t: EditorT): KeyBindingTexts {
   };
 }
 
+/** What the visual mode says, in the current language. Read when a text is used. */
+function visualTextsFor(t: EditorT): VisualTexts {
+  return {
+    citation: (keys) => t('visual.citation', { keys }),
+    reference: (key) => t('visual.reference', { key }),
+    label: (key) => t('visual.label', { key }),
+    footnote: (text) => t('visual.footnote', { text }),
+    formula: (source) => t('visual.formula', { source }),
+    formulaRejected: t('visual.formulaRejected'),
+    begin: (e) => t(`visual.environments.${e}`),
+    end: (e) => t(`visual.environments.${e}End`),
+    visualMode: t('visual.visualMode'),
+    sourceMode: t('visual.sourceMode'),
+  };
+}
+
+/** The visual mode's texts as one string, to tell when the language changed. */
+function visualTextsKey(t: EditorT): string {
+  const texts = visualTextsFor(t);
+  return JSON.stringify([
+    texts.citation(AUTHOR),
+    texts.reference(AUTHOR),
+    texts.label(AUTHOR),
+    texts.footnote(AUTHOR),
+    texts.formula(AUTHOR),
+    texts.formulaRejected,
+    ...LABELLED_ENVIRONMENTS.flatMap((e) => [texts.begin(e), texts.end(e)]),
+    texts.visualMode,
+    texts.sourceMode,
+  ]);
+}
+
 function announceIn(view: EditorView, text: string): void {
   if (view.dom.isConnected) view.dispatch({ effects: EditorView.announce.of(text) });
 }
@@ -260,17 +310,18 @@ function apiFor(view: EditorView, revealDurationMs: () => number | undefined, on
  * `binding` are read when the view is created (a new `binding` recreates the view);
  * `diagnostics`, `readOnly`, `remoteCursors`, `theme`, `ariaLabel`, `phrases`, `reviewMarks`, the
  * review callbacks, `onShowInPdf`, `completion`, `completeWhileTyping`, `keyBindings`, `fontSize`, `lineWrapping` and
- * `spelling` update in place. Review texts and the modes' texts come from the `editor` catalog of @lib/i18n.
+ * `spelling`, `mode` and `math` update in place. Review texts, the modes' texts and the visual mode's texts come from the `editor` catalog of @lib/i18n.
  */
 export function LatexEditor(props: LatexEditorProps): JSX.Element {
   const { binding, diagnostics, readOnly = false, remoteCursors, theme, ariaLabel, phrases = NO_PHRASES, reviewMarks } = props;
-  const { completion, completeWhileTyping = true, keyBindings = 'default', fontSize, lineWrapping = true, spelling } = props;
+  const { completion, completeWhileTyping = true, keyBindings = 'default', fontSize, lineWrapping = true, spelling, mode = 'source', math } = props;
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const t = useT('editor');
   // The texts in the current language as one string: the review is reconfigured when it changes.
   const templatesKey = JSON.stringify(reviewTemplates(t));
   const keyTextsKey = JSON.stringify(keyBindingTexts(t));
+  const visualKey = visualTextsKey(t);
   const commentable = props.onAddComment !== undefined && !readOnly;
   const showsInPdf = props.onShowInPdf !== undefined;
   // Latest props, read when the view is (re)created, without making the view depend on them.
@@ -278,7 +329,17 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
   const latest = useRef({ props, readOnly, remoteCursors, phrases, diagnostics, t, commentable, hasBinding: binding !== undefined });
   const clamped = useRef(false);
   /** The size and wrapping the current view has: set when it is created, and by the two effects that change them. */
-  const shown = useRef<{ fontSize: number | undefined; lineWrapping: boolean }>({ fontSize: undefined, lineWrapping: true });
+  const shown = useRef<{ fontSize: number | undefined; lineWrapping: boolean; visual: { mode: EditorMode; math: MathLoader | undefined; texts: string } }>({
+    fontSize: undefined,
+    lineWrapping: true,
+    visual: { mode: 'source', math: undefined, texts: '' },
+  });
+  /** The visual mode's settings now, read through `latest`. */
+  const visualSettings = (): VisualSettings => ({
+    mode: latest.current.props.mode ?? 'source',
+    math: latest.current.props.math,
+    texts: visualTextsFor(latest.current.t),
+  });
   useLayoutEffect(() => {
     latest.current = { props, readOnly, remoteCursors, phrases, diagnostics, t, commentable, hasBinding: binding !== undefined };
   });
@@ -379,6 +440,7 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
       fontSize: p.fontSize,
       lineWrapping: p.lineWrapping ?? true,
       spelling: spellingConfig(),
+      visual: visualSettings(),
     };
     const reapplyWhenTextArrives = EditorView.updateListener.of((update) => {
       // Diagnostics that arrived before the document (a binding fills it after mount)
@@ -396,7 +458,11 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     });
     const view = new EditorView({ state, parent });
     viewRef.current = view;
-    shown.current = { fontSize: settings.fontSize, lineWrapping: settings.lineWrapping };
+    shown.current = {
+      fontSize: settings.fontSize,
+      lineWrapping: settings.lineWrapping,
+      visual: { mode: settings.visual.mode, math: settings.visual.math, texts: visualTextsKey(latest.current.t) },
+    };
     applyDiagnostics(view);
     p.onReady?.(
       apiFor(
@@ -500,6 +566,25 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     shown.current.lineWrapping = lineWrapping;
     view.dispatch({ effects: [compartments.lineWrapping.reconfigure(lineWrappingExtension(lineWrapping)), view.scrollSnapshot()] });
   }, [lineWrapping, binding]);
+
+  // The mode: the text at the top of the view stays there (headings and formulas change the
+  // lines' heights). A hidden editor reads no scroll position: its place is kept by keep-place.ts
+  // and put back, after the visual mode has built, when it is shown again. Announced on a change.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const now = { mode, math, texts: visualKey };
+    // Only on a change: the view was created with the values of that moment.
+    if (shown.current.visual.mode === now.mode && shown.current.visual.math === now.math && shown.current.visual.texts === now.texts) return;
+    const switched = shown.current.visual.mode !== mode;
+    shown.current.visual = now;
+    const settings = visualSettings();
+    const effects: StateEffect<unknown>[] = [compartments.mode.reconfigure(visualExtension(settings))];
+    if (switched && view.scrollDOM.clientHeight > 0) effects.push(view.scrollSnapshot());
+    if (switched && view.dom.isConnected) effects.push(EditorView.announce.of(mode === 'visual' ? settings.texts.visualMode : settings.texts.sourceMode));
+    view.dispatch({ effects });
+    // visualSettings reads the props and the texts through `latest`; visualKey changes with the language.
+  }, [mode, math, visualKey, binding]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.ariaLabel.reconfigure(ariaLabelExtension(ariaLabel)) });

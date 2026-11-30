@@ -18,7 +18,8 @@
  *
  *   offset  size  field
  *   0       1     message type: 1 update, 2 editor-state, 3 saved, 4 moved,
- *                 5 sync-request, 6 presence, 7 blob-request, 8 blob
+ *                 5 sync-request, 6 presence, 7 blob-request, 8 blob,
+ *                 9 chat-update, 10 chat-state, 11 chat-request (M4i)
  *   1       1     flags: bit 0 = signed; the other bits are 0
  *   2       16    sender session id (16 random bytes, one per open session)
  *   18      4     message id (u32, per sender, starts at 1, +1 per message)
@@ -33,8 +34,8 @@
  *   Signed bytes: SIGNATURE_LABEL (the ASCII text "room-message-signature-v1")
  *   || 0x00 || roomId (32 bytes) || epoch (u32) || plaintext[0, 30+L), that is
  *   the type, flags, sender, message id, the chunk's position and the chunk.
- *   update, editor-state, saved and moved must be signed; the other types must
- *   not be. A body over CHUNK_BODY_BYTES is split, each chunk in its own frame
+ *   update, editor-state, saved, moved, chat-update and chat-state must be
+ *   signed; the other types must not be. A body over CHUNK_BODY_BYTES is split, each chunk in its own frame
  *   with its own signature, and is used only once every chunk arrived.
  *
  * Bodies (str: u16 length + UTF-8; bytes: u32 length + bytes; sid: 16 bytes,
@@ -49,6 +50,22 @@
  *   presence      bytes presence update
  *   blob-request  u8 flags (bit 0 everyone) | u8 n (1 to 16) | n × hash
  *   blob          hash | the rest: the bytes
+ *   chat-update   as update, for the chat document; its seq is the sender's one sequence, shared with update
+ *   chat-state    bytes chat state vector (sent right after each editor-state that is not `leaving`)
+ *   chat-request  as sync-request, with the chat's state vector (beside every targeted sync-request, and on its own when an announced chat-state differs)
+ *
+ * The chat (M4i) is a second document carried the same way: a chat update is
+ * signed and checked against the access list like content, a viewer's is
+ * refused and counted (unknownSigner) by every client, and the chat's state
+ * vector is announced and healed like the document's (a gap in the shared
+ * sequence asks for both). Who wrote a change: the signer's email in the
+ * access list. A chat-update with seq > 0 (a change its sender just made)
+ * whose message versions name another author (ChatDocument.authorsOf) is
+ * refused whole, counted (chatRefused), and every later chat-update from that
+ * session in this room is ignored, answers included. An answer (seq 0)
+ * carries other people's messages, so its authors are not checked; what any
+ * copy holds is shown through the domain's chatView alike everywhere.
+ * Older clients ignore the three new types (an unknown type is dropped).
  *
  * Trust comes from this device's own copy of the access list: a signature
  * counts only when its signer is in `editors` there. Nothing received through
@@ -58,6 +75,7 @@ import { fromBase64url, toBase64url, type ProjectAccess } from '@core/domain';
 import type { CollabPeer, CollabState, ProjectRole } from '../index';
 import type { CollabTransportPort, RelayStatus, Room } from '../ports/collab-transport';
 import type { CryptoPort } from '../ports/crypto';
+import type { ChatDocument } from '../ports/chat-document';
 import type { ProjectDocument } from '../ports/project-document';
 
 // --- the plan's constants ---
@@ -109,7 +127,10 @@ export type Message =
   | { type: 'sync-request'; everyone: boolean; target: string | null; vector: Uint8Array }
   | { type: 'presence'; bytes: Uint8Array }
   | { type: 'blob-request'; everyone: boolean; hashes: readonly string[] }
-  | { type: 'blob'; hash: string; bytes: Uint8Array };
+  | { type: 'blob'; hash: string; bytes: Uint8Array }
+  | { type: 'chat-update'; seq: number; replyTo: string | null; updates: readonly Uint8Array[] }
+  | { type: 'chat-state'; vector: Uint8Array }
+  | { type: 'chat-request'; everyone: boolean; target: string | null; vector: Uint8Array };
 
 export type MessageType = Message['type'];
 
@@ -122,9 +143,12 @@ const TYPE_CODES: Record<MessageType, number> = {
   presence: 6,
   'blob-request': 7,
   blob: 8,
+  'chat-update': 9,
+  'chat-state': 10,
+  'chat-request': 11,
 };
 const TYPES_BY_CODE = new Map<number, MessageType>(Object.entries(TYPE_CODES).map(([t, c]) => [c, t as MessageType]));
-const SIGNED: ReadonlySet<MessageType> = new Set(['update', 'editor-state', 'saved', 'moved']);
+const SIGNED: ReadonlySet<MessageType> = new Set(['update', 'editor-state', 'saved', 'moved', 'chat-update', 'chat-state']);
 
 /** Whether a message type must be signed (and no other type may be). */
 export function isSignedType(type: MessageType): boolean {
@@ -282,6 +306,7 @@ export function encodeBody(m: Message): Uint8Array {
   const w = new Writer();
   switch (m.type) {
     case 'update':
+    case 'chat-update':
       w.u32(m.seq).raw(sid(m.replyTo)).u32(m.updates.length);
       for (const u of m.updates) w.bytes(u);
       break;
@@ -295,10 +320,14 @@ export function encodeBody(m: Message): Uint8Array {
       w.u32(m.epoch);
       break;
     case 'sync-request':
+    case 'chat-request':
       w.u8(m.everyone ? 1 : 0).raw(sid(m.target)).bytes(m.vector);
       break;
     case 'presence':
       w.bytes(m.bytes);
+      break;
+    case 'chat-state':
+      w.bytes(m.vector);
       break;
     case 'blob-request':
       if (m.hashes.length === 0 || m.hashes.length > MAX_BLOB_REQUEST) throw new Error('a blob request names 1 to 16 hashes');
@@ -318,7 +347,8 @@ export function decodeBody(type: MessageType, body: Uint8Array): Message | null 
     const r = new Reader(body);
     let m: Message;
     switch (type) {
-      case 'update': {
+      case 'update':
+      case 'chat-update': {
         const seq = r.u32();
         const replyTo = readSid(r);
         const n = r.u32();
@@ -327,6 +357,9 @@ export function decodeBody(type: MessageType, body: Uint8Array): Message | null 
         m = { type, seq, replyTo, updates };
         break;
       }
+      case 'chat-state':
+        m = { type, vector: r.bytes() };
+        break;
       case 'editor-state': {
         const counter = r.u32();
         const time = r.f64();
@@ -341,7 +374,8 @@ export function decodeBody(type: MessageType, body: Uint8Array): Message | null 
       case 'moved':
         m = { type, epoch: r.u32() };
         break;
-      case 'sync-request': {
+      case 'sync-request':
+      case 'chat-request': {
         const flags = r.u8();
         if (flags > 1) return null;
         m = { type, everyone: flags === 1, target: readSid(r), vector: r.bytes() };
@@ -573,6 +607,8 @@ export class Pacer {
 /** What the collaboration session needs from the project session that owns it. */
 export interface CollabHost {
   readonly document: ProjectDocument;
+  /** M4i: the project's chat, carried as a second document. */
+  readonly chat?: ChatDocument;
   readonly crypto: CryptoPort;
   readonly transport: CollabTransportPort;
   now(): number;
@@ -606,6 +642,9 @@ interface EditorInfo {
   missing: Set<number>;
   lastTargeted: number;
   gapTimer: ReturnType<typeof setTimeout> | null;
+  /** M4i: the chat's state vector as last announced, and the last targeted chat request. */
+  chatVector: Uint8Array | null;
+  lastChatTargeted: number;
 }
 
 interface Partial {
@@ -627,6 +666,8 @@ interface Joined {
   openedOnce: boolean;
   left: boolean;
 }
+
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
 const sameStatuses = (a: readonly RelayStatus[], b: readonly RelayStatus[]): boolean =>
   a.length === b.length && a.every((s, i) => s.state === b[i]?.state);
@@ -671,6 +712,9 @@ export class CollabSession {
   private seq = 0;
   private counter = 0;
   private pending: Uint8Array[] = [];
+  private pendingChat: Uint8Array[] = [];
+  /** Sessions whose chat update named an author other than its signer: their chat is ignored in this room. */
+  private readonly chatRefusedFrom = new Set<string>();
   private windowTimer: ReturnType<typeof setTimeout> | null = null;
   private announceTimer: ReturnType<typeof setTimeout> | null = null;
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -686,7 +730,7 @@ export class CollabSession {
   private inChain: Promise<void> = Promise.resolve();
   private readonly offs: (() => void)[] = [];
   /** Counters for tests and diagnostics. */
-  readonly stats = { decryptFailures: 0, unknownSigner: 0, badSignature: 0, replays: 0, applied: 0 };
+  readonly stats = { decryptFailures: 0, unknownSigner: 0, badSignature: 0, replays: 0, applied: 0, chatApplied: 0, chatRefused: 0 };
 
   /** This device's public key; nothing is signed without it. */
   private deviceKey: Uint8Array | null = null;
@@ -697,6 +741,7 @@ export class CollabSession {
     this.offs.push(doc.onLocalUpdate((u) => this.localUpdate(u)));
     this.offs.push(doc.presence.onLocalUpdate((b) => this.localPresence(b)));
     this.offs.push(doc.presence.onPeers(() => this.host.changed()));
+    if (host.chat) this.offs.push(host.chat.onUpdate((u) => this.localChatUpdate(u)));
   }
 
   // --- what the project session asks ---
@@ -920,6 +965,8 @@ export class CollabSession {
     this.lostAt = -Infinity;
     this.greetedAt = -Infinity;
     this.pending = [];
+    this.pendingChat = [];
+    this.chatRefusedFrom.clear();
     this.awaiting = false;
     this.everyoneSent = false;
     this.requestedBlobs.clear();
@@ -980,14 +1027,32 @@ export class CollabSession {
     }
   }
 
-  /** Rule 4: what the window collected, as one update. Nothing goes out while no peer is known. */
+  private localChatUpdate(update: Uint8Array): void {
+    if (this.closed || !this.joined || this.host.role() !== 'editor') return;
+    this.pendingChat.push(update);
+    if (this.windowTimer === null) {
+      this.windowTimer = setTimeout(() => {
+        this.windowTimer = null;
+        this.flushWindow();
+      }, SEND_WINDOW_MS);
+    }
+  }
+
+  /**
+   * Rule 4: what the window collected, as one update (and the chat's as one
+   * chat-update, next in the same sequence). Nothing goes out while no peer is
+   * known: the state vectors bring it later.
+   */
   private flushWindow(): void {
     if (this.windowTimer !== null) clearTimeout(this.windowTimer);
     this.windowTimer = null;
     const updates = this.pending;
+    const chat = this.pendingChat;
     this.pending = [];
-    if (updates.length === 0 || !this.joined || !this.knowsPeer()) return;
-    this.send({ type: 'update', seq: ++this.seq, replyTo: null, updates });
+    this.pendingChat = [];
+    if (!this.joined || !this.knowsPeer()) return;
+    if (updates.length > 0) this.send({ type: 'update', seq: ++this.seq, replyTo: null, updates });
+    if (chat.length > 0) this.send({ type: 'chat-update', seq: ++this.seq, replyTo: null, updates: chat });
   }
 
   private localPresence(bytes: Uint8Array): void {
@@ -1008,6 +1073,7 @@ export class CollabSession {
       presenceId: doc.presence.id,
       vector: doc.stateVector(),
     });
+    if (!leaving && this.host.chat) this.send({ type: 'chat-state', vector: this.host.chat.encodeStateVector() });
     if (!leaving) this.armAnnounce();
   }
 
@@ -1047,6 +1113,9 @@ export class CollabSession {
 
   private sendRequest(everyone: boolean, target: string | null): void {
     this.send({ type: 'sync-request', everyone, target, vector: this.host.document.stateVector() });
+    // A targeted request (a gap, a lack, a key newly listed) asks for the chat too. A join asks for the document only:
+    // the answers' chat-state then shows what the chat lacks (checkChatLacks), so a lone session still sends one frame.
+    if (this.host.chat && target !== null) this.send({ type: 'chat-request', everyone, target, vector: this.host.chat.encodeStateVector() });
   }
 
   /** The join is answered (or nobody is there): check what the announced states hold, and announce. */
@@ -1055,7 +1124,10 @@ export class CollabSession {
     this.awaiting = false;
     if (this.waitTimer !== null) clearTimeout(this.waitTimer);
     this.waitTimer = null;
-    for (const [id, e] of this.freshEditors()) this.checkLacks(id, e);
+    for (const [id, e] of this.freshEditors()) {
+      this.checkLacks(id, e);
+      this.checkChatLacks(id, e);
+    }
     this.checkBlobs();
     if (this.knowsPeer()) this.announce();
   }
@@ -1078,6 +1150,22 @@ export class CollabSession {
       return;
     }
     if (lacks) this.targeted(id);
+  }
+
+  /**
+   * The chat's rule 3: an editor whose announced chat differs from this one's
+   * gets a targeted chat request (at most one every TARGETED_EVERY_MS). The
+   * vectors are compared as bytes (the ChatDocument port has no `lacks`): both
+   * sides then ask, and each answer brings what the asker lacks.
+   */
+  private checkChatLacks(id: string, e: EditorInfo): void {
+    const chat = this.host.chat;
+    if (this.awaiting || !chat || !e.chatVector || this.chatRefusedFrom.has(id)) return;
+    if (sameBytes(e.chatVector, chat.encodeStateVector())) return;
+    const now = this.host.now();
+    if (now - e.lastChatTargeted < TARGETED_EVERY_MS) return;
+    e.lastChatTargeted = now;
+    this.send({ type: 'chat-request', everyone: false, target: id, vector: chat.encodeStateVector() });
   }
 
   /** Rule 12: ask for binaries the current files use and this session lacks. */
@@ -1244,6 +1332,15 @@ export class CollabSession {
       case 'blob':
         void this.onBlob(m);
         return true;
+      case 'chat-update':
+        this.onChatUpdate(from, signer, m);
+        return true;
+      case 'chat-state':
+        this.onChatState(from, signer, m);
+        return true;
+      case 'chat-request':
+        this.onChatRequest(from, m);
+        return true;
     }
   }
 
@@ -1284,7 +1381,7 @@ export class CollabSession {
   private editor(from: string, signer: string | null): EditorInfo {
     let e = this.editors.get(from);
     if (!e) {
-      e = { publicKey: signer ?? '', counter: 0, lastAt: -Infinity, canSave: false, presenceId: '', vector: new Uint8Array(), maxSeq: null, missing: new Set(), lastTargeted: -Infinity, gapTimer: null };
+      e = { publicKey: signer ?? '', counter: 0, lastAt: -Infinity, canSave: false, presenceId: '', vector: new Uint8Array(), maxSeq: null, missing: new Set(), lastTargeted: -Infinity, gapTimer: null, chatVector: null, lastChatTargeted: -Infinity };
       this.editors.set(from, e);
     }
     return e;
@@ -1304,6 +1401,73 @@ export class CollabSession {
     if (m.replyTo === this.sessionId) this.answered();
     this.checkBlobs();
     this.host.applied?.();
+  }
+
+  /**
+   * A chat update (M4i). The signer is a listed editor (receive() checked).
+   * A change its sender just made (seq > 0) must name the signer as the author
+   * of every message version it carries; otherwise the whole message is
+   * refused and that session's chat ignored from then on in this room.
+   */
+  private onChatUpdate(from: string, signer: string | null, m: Extract<Message, { type: 'chat-update' }>): void {
+    const chat = this.host.chat;
+    if (m.seq > 0) this.track(from, signer, m.seq);
+    if (!chat || this.chatRefusedFrom.has(from)) return;
+    if (m.seq > 0) {
+      const author = this.emailOf(signer);
+      for (const u of m.updates) {
+        const authors = chat.authorsOf(u);
+        if (authors && authors.some((a) => a.toLowerCase() !== author)) {
+          this.stats.chatRefused++;
+          this.chatRefusedFrom.add(from);
+          return;
+        }
+      }
+    }
+    for (const u of m.updates) {
+      try {
+        chat.applyUpdate(u);
+        this.stats.chatApplied++;
+      } catch {
+        // Not an update this chat reads: ignored.
+      }
+    }
+  }
+
+  /** The email the access list gives a signer, in lower case; '' when none. */
+  private emailOf(signer: string | null): string {
+    if (signer === null) return '';
+    return this.access?.editors.find((e) => e.publicKey === signer)?.email.toLowerCase() ?? '';
+  }
+
+  private onChatState(from: string, signer: string | null, m: Extract<Message, { type: 'chat-state' }>): void {
+    const e = this.editor(from, signer);
+    e.chatVector = m.vector;
+    this.checkChatLacks(from, e);
+  }
+
+  /** As onRequest, for the chat: the answerer (or everyone, or the target) answers; the others' state goes out with the document's request. */
+  private onChatRequest(from: string, m: Extract<Message, { type: 'chat-request' }>): void {
+    if (this.host.role() !== 'editor' || !this.host.chat) return;
+    if (m.target !== null) {
+      if (m.target === this.sessionId) this.answerChat(from, m.vector);
+      return;
+    }
+    if (m.everyone || this.isAnswerer()) this.answerChat(from, m.vector);
+  }
+
+  private answerChat(asker: string, vector: Uint8Array): void {
+    const chat = this.host.chat;
+    if (!chat) return;
+    this.flushWindow();
+    let update: Uint8Array;
+    try {
+      update = chat.encodeUpdateSince(vector);
+    } catch {
+      // A vector this chat cannot read: nothing to answer with.
+      return;
+    }
+    this.send({ type: 'chat-update', seq: 0, replyTo: asker, updates: [update] });
   }
 
   /** Sequence numbers: a gap is acted on after GAP_MS (rule 3). */

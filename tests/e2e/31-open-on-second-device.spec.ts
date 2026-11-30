@@ -1,9 +1,9 @@
 // e2e 31: a second browser context with empty storage (another device of the same
-// user) signs in, sees the project under "In your Google Drive", opens it, and its
+// user) signs in, sees the project in its list (in Drive, not in this browser yet), opens it, and its
 // PDF has the text device A wrote.
 import { expect, test } from '@playwright/test';
 import { expectPdfText } from './helpers';
-import { driveSection, expectSync, openFromDrive, projectInDrive, secondDevice, simReset, useDrive } from './drive';
+import { expectSync, projectList, projectRows, openFromDrive, projectInDrive, secondDevice, simReset, useDrive } from './drive';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
@@ -24,10 +24,10 @@ test('another device signs in, opens the project from Drive, and gets the same P
 
   const b = await secondDevice(browser, testInfo);
   try {
-    // B has no projects of its own; the Drive section offers A's.
+    // B has no projects of its own; its list offers A's, in Drive only.
     await expect(b.page.getByRole('link', { name: 'Open Drive two', exact: true })).toHaveCount(0);
-    await expect(driveSection(b.page)).toContainText('Drive two');
-    await b.page.screenshot({ path: testInfo.outputPath('drive-section.png'), fullPage: true });
+    await expect(projectList(b.page)).toContainText('Drive two');
+    await b.page.screenshot({ path: testInfo.outputPath('project-list.png'), fullPage: true });
     await openFromDrive(b.page, 'Drive two');
     await expectPdfText(b.page, 'Travelling Terns');
     await expectPdfText(b.page, 'Written on the first device.');
@@ -37,11 +37,11 @@ test('another device signs in, opens the project from Drive, and gets the same P
     // Back on the projects page, it is now a project of this device, saved in Drive.
     // The control is a link to /projects, for assistive technology too.
     await b.page.getByRole('link', { name: 'Back to projects' }).click();
-    const row = b.page.getByRole('region', { name: 'Your projects' }).getByRole('listitem');
+    const row = projectRows(b.page);
     await expect(row).toHaveCount(1);
     await expect(row).toHaveAttribute('data-remote', 'linked');
-    await expect(driveSection(b.page)).toHaveAttribute('data-status', 'ready');
-    await expect(driveSection(b.page).getByRole('button', { name: 'Open Drive two from Google Drive', exact: true })).toHaveCount(0);
+    await expect(projectList(b.page)).toHaveAttribute('data-status', 'ready');
+    await expect(projectList(b.page).getByRole('button', { name: 'Open Drive two from Google Drive', exact: true })).toHaveCount(0);
   } finally {
     await b.context.close();
   }

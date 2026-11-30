@@ -166,9 +166,12 @@ export async function expectSync(page: Page, sync: string, timeout = SYNC_TIMEOU
 /** The banner under the workspace's top bar (sign in, file gone, Drive full). */
 export const syncBanner = (page: Page): Locator => page.locator('[data-slot="sync-banner"]');
 
-/** A project's row on the projects page. */
+/** Every project row of the projects page's table (the list shown: "All projects" unless a spec picks another). */
+export const projectRows = (page: Page): Locator => page.locator('[data-slot="project-table"] tbody tr');
+
+/** A project's row on the projects page, found by its checkbox ("Select <name>"), which every row has. */
 export const projectRow = (page: Page, name: string): Locator =>
-  page.getByRole('region', { name: 'Your projects' }).getByRole('listitem').filter({ has: page.getByRole('link', { name: `Open ${name}`, exact: true }) });
+  projectRows(page).filter({ has: page.getByRole('checkbox', { name: `Select ${name}`, exact: true }) });
 
 /**
  * On the projects page, saves a local project to Drive through its row menu and
@@ -183,13 +186,17 @@ export async function saveToDrive(page: Page, name: string): Promise<void> {
   await expect(row.locator('[data-slot="where-saved"]')).toHaveText('In Google Drive');
 }
 
-/** The Drive section of the projects page. */
-export const driveSection = (page: Page): Locator => page.locator('[data-slot="drive-section"]');
+/**
+ * The projects page's list (M4g: one list of this browser's projects and Drive's). Its
+ * data-status is Drive's listing: off (no Drive), signed-out, signing-in, needs-sign-in,
+ * loading, ready, offline or failed.
+ */
+export const projectList = (page: Page): Locator => page.locator('[data-slot="project-list"]');
 
-/** From the projects page of a signed-in context: opens a project that is in Drive but not here. */
+/** From the projects page of a signed-in context: opens a project that is in Drive but not here (its row's name is a button). */
 export async function openFromDrive(page: Page, name: string): Promise<void> {
-  await expect(driveSection(page)).toHaveAttribute('data-status', 'ready', { timeout: SYNC_TIMEOUT });
-  await driveSection(page).getByRole('button', { name: `Open ${name} from Google Drive`, exact: true }).click();
+  await expect(projectList(page)).toHaveAttribute('data-status', 'ready', { timeout: SYNC_TIMEOUT });
+  await projectList(page).getByRole('button', { name: `Open ${name} from Google Drive`, exact: true }).click();
   await expect(page).toHaveURL(/\/p\//, { timeout: SYNC_TIMEOUT });
 }
 

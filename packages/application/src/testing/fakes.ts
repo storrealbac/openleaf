@@ -12,6 +12,7 @@ export {
   type MemoryProjectDocument,
   type MemoryProjectDocumentPortOptions,
 } from './memory-project-document';
+export { MemoryChatDocument, MemoryChatDocumentFactory } from './memory-chat-document';
 export { FakeArchive } from './fake-archive';
 export { FakeCrypto, sha256Hex, type FakeCryptoOptions } from './fake-crypto';
 export {

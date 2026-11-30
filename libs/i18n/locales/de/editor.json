@@ -901,5 +901,29 @@
     "menu": {
       "language": "Sprache der Rechtschreibprüfung …"
     }
+  },
+  "visual": {
+    "citation": "Zitat: {{keys}}",
+    "reference": "Verweis: {{key}}",
+    "label": "Marke: {{key}}",
+    "footnote": "Fußnote: {{text}}",
+    "formula": "Formel: {{source}}",
+    "formulaRejected": "Diese Formel konnte nicht gesetzt werden; ihr Quelltext wird angezeigt.",
+    "environments": {
+      "figure": "Abbildung",
+      "figureEnd": "Ende der Abbildung",
+      "table": "Tabelle",
+      "tableEnd": "Ende der Tabelle",
+      "quote": "Zitatblock",
+      "quoteEnd": "Ende des Zitatblocks",
+      "center": "Zentriert",
+      "centerEnd": "Ende des zentrierten Texts",
+      "abstract": "Zusammenfassung",
+      "abstractEnd": "Ende der Zusammenfassung",
+      "verbatim": "Wörtlicher Text",
+      "verbatimEnd": "Ende des wörtlichen Texts"
+    },
+    "visualMode": "Visuelle Bearbeitung",
+    "sourceMode": "Quelltextbearbeitung"
   }
 }

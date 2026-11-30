@@ -246,10 +246,10 @@ export class AppProjectList implements ProjectList {
     try {
       if (doc.getSettings().name === clean) return;
       doc.setSettings({ name: clean });
-      await this.ports.store.save(storedProject(this.ports, id, doc, stored.blobs, stored.aux, stored.prefetch, stored.remote, stored.access, stored.compile));
+      await this.ports.store.save(storedProject(this.ports, id, doc, stored.blobs, stored.aux, stored.prefetch, stored.remote, stored.access, stored.compile, stored.chat ?? null));
       if (stored.remote) {
         // Drive's copy (its content and its file name) follows in the background, as after an editor closes; never rejects.
-        const last = { id, state: doc.encode(), blobs: new Map(stored.blobs), link: stored.remote, access: stored.access, canEdit: stored.remote.canEdit };
+        const last = { id, state: doc.encode(), blobs: new Map(stored.blobs), link: stored.remote, access: stored.access, canEdit: stored.remote.canEdit, chat: stored.chat ?? null };
         void runFinalSync(this.ports, last).then(() => this.emit());
       }
     } finally {

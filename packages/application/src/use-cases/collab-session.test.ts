@@ -3,7 +3,8 @@
 // one MemoryRelayHub.
 import { beforeEdit, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ReadOnlyProjectError, ReferenceAuthError, type App, type CollabState, type Ports, type ProjectSession } from '../index';
+import { NotOwnMessageError, ReadOnlyProjectError, ReferenceAuthError, type App, type CollabState, type Ports, type ProjectSession } from '../index';
+import type { ChatDocument } from '../ports/chat-document';
 import type { Account } from '../ports/auth';
 import { RemoteAuthError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../ports/remote-store';
 import {
@@ -16,6 +17,7 @@ import {
   MemoryProjectStore,
   MemoryRelayHub,
   MemoryRemoteStore,
+  MemoryChatDocumentFactory,
   FAKE_REFERENCE_COLLECTIONS,
   FAKE_REFERENCE_KEYS,
   FAKE_REFERENCE_LIBRARIES,
@@ -1365,6 +1367,195 @@ describe('project index (M4e)', () => {
     expect(heard).toBe(1);
     expect(scans(a)).toEqual({ ...before, 'chapters/one.tex': (before['chapters/one.tex'] ?? 0) + 1 });
     expect(a.compiler.runs.length).toBe(runs);
+    await closeAll(w);
+  });
+});
+
+// --- the chat in a room (M4i) ---
+
+/** A session's chat document (internal): what a client made to send writes into. */
+const chatOf = (b: Browser): ChatDocument => (b.session as unknown as { chatPart: { doc: ChatDocument } }).chatPart.doc;
+/** A session's room counters (internal). */
+const statsOf = (b: Browser) => (b.session as unknown as { collab: { stats: { unknownSigner: number; chatRefused: number; chatApplied: number } } }).collab.stats;
+const chatTexts = (b: Browser) => b.session.chat.messages().map((m) => m.text);
+
+/** A copy of a session's chat (the same history), whose next changes come out as updates. */
+function chatCopy(b: Browser): { copy: ChatDocument; updates: Uint8Array[] } {
+  const copy = new MemoryChatDocumentFactory().create();
+  copy.applyUpdate(chatOf(b).encodeUpdateSince(copy.encodeStateVector()));
+  const updates: Uint8Array[] = [];
+  copy.onUpdate((u) => updates.push(u.slice()));
+  return { copy, updates };
+}
+
+/** The chat messages of the project file in Drive now. */
+async function savedChat(w: World, b: Browser): Promise<string[]> {
+  const bytes = w.drive.file(w.remoteId)?.bytes ?? new Uint8Array();
+  const content = await decodeProjectFile(b.ports, bytes);
+  if (!content.chat) return [];
+  const saved = new MemoryChatDocumentFactory().decode(content.chat);
+  const texts = saved.messages().map((m) => m.text);
+  saved.destroy();
+  return texts;
+}
+
+describe('the chat in a room (M4i)', () => {
+  it('a message posted in one session reaches the others at once, with its author; a viewer reads it', async () => {
+    const w = await room(['a', 'b'], { viewers: ['v'] });
+    const [a, b, v] = [by(w, 'a'), by(w, 'b'), by(w, 'v')];
+    a.session.chat.post('Hello from A');
+    await tick(SEND_WINDOW_MS + 50);
+    for (const x of [b, v]) {
+      expect(x.session.chat.messages()).toEqual(a.session.chat.messages());
+      expect(x.session.chat.messages()[0]?.author).toEqual({ id: 'a@example.test', name: 'Person A' });
+    }
+    expect(b.session.chat.unread()).toBe(1);
+    expect(a.session.chat.unread()).toBe(0);
+    // Chat is not content: nobody's files changed.
+    expect(fp(b)).toBe(fp(a));
+    await closeAll(w);
+  });
+
+  it('Review Focus 1: two editors post at the same moment while a third is offline; back, all three end with the same messages in the same order', async () => {
+    const w = await room(['a', 'b', 'c']);
+    const [a, b, c] = [by(w, 'a'), by(w, 'b'), by(w, 'c')];
+    // Only the room carries the chat here.
+    w.drive.pause();
+    w.hub.disconnect(c.transport);
+    await tick(1_000);
+    c.session.chat.post('C, offline');
+    a.session.chat.post('A, at the same moment');
+    b.session.chat.post('B, at the same moment');
+    await tick(30_000);
+    expect(chatTexts(a)).toHaveLength(2);
+    expect(b.session.chat.messages()).toEqual(a.session.chat.messages());
+    expect(chatTexts(c)).toEqual(['C, offline']);
+    w.hub.reconnect(c.transport);
+    await tick(ANSWER_WAIT_MS + ANNOUNCE_MS + GAP_MS + 5_000);
+    const list = a.session.chat.messages();
+    expect(list).toHaveLength(3);
+    expect(new Set(list.map((m) => m.id)).size).toBe(3);
+    expect(b.session.chat.messages()).toEqual(list);
+    expect(c.session.chat.messages()).toEqual(list);
+    // Equal times are ordered by id, the same everywhere.
+    const same = list.filter((m) => m.text.endsWith('same moment'));
+    expect(same[0]?.at).toBe(same[1]?.at);
+    expect((same[0]?.id ?? '') < (same[1]?.id ?? '')).toBe(true);
+    w.drive.resume();
+    await closeAll(w);
+  });
+
+  it('Review Focus 2: a viewer whose client is made to send a chat message changes nothing on any other client, nor the saved file', async () => {
+    const w = await room(['a', 'b'], { viewers: ['v'] });
+    const [a, b, v] = [by(w, 'a'), by(w, 'b'), by(w, 'v')];
+    a.session.chat.post('Before');
+    await tick(SEND_WINDOW_MS + 50);
+    // Through the session: refused before anything is written.
+    expect(() => v.session.chat.post('typed by the viewer')).toThrow(ReadOnlyProjectError);
+    // Through its chat document: the room does not send a viewer's change.
+    w.hub.clearLog();
+    chatOf(v).post({ id: 'v-doc', author: { id: 'v@example.test', name: 'Person V' }, at: Date.now(), text: 'FORCED through the document', editedAt: null });
+    await tick(SEND_WINDOW_MS + 50);
+    expect(w.hub.sent(v.transport).length).toBe(0);
+    // Sealed and signed by the viewer's device key, as a modified client would.
+    const { copy, updates } = chatCopy(v);
+    copy.post({ id: 'v-frame', author: { id: 'v@example.test', name: 'Person V' }, at: Date.now(), text: 'FORCED through a frame', editedAt: null });
+    const keys = roomKeys(await accessOf(a));
+    const before = [statsOf(a).unknownSigner, statsOf(b).unknownSigner];
+    const frames = await sealMessage(v.crypto, keys, sid(v), 9_999, { type: 'chat-update', seq: 1, replyTo: null, updates }, { signerKey: await v.crypto.deviceKey() });
+    for (const f of frames) w.hub.inject(keys.roomId, f);
+    await tick(1_000);
+    for (const x of [a, b]) expect(chatTexts(x)).toEqual(['Before']);
+    expect([statsOf(a).unknownSigner, statsOf(b).unknownSigner]).toEqual([(before[0] ?? 0) + 1, (before[1] ?? 0) + 1]);
+    // The saver writes the file (a change to make it upload): the forced messages are not in it.
+    editor(a).setText('main.tex', doc('After the attempt.'));
+    await tick(SEND_WINDOW_MS + AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 2_000);
+    for (const x of [a, b]) await x.session.syncNow();
+    expect(await savedChat(w, a)).toEqual(['Before']);
+    copy.destroy();
+    await closeAll(w);
+  });
+
+  it("only the author edits a message, any editor removes one; an editor's update that edits another's message is ignored by every client", async () => {
+    const w = await room(['a', 'b', 'c']);
+    const [a, b, c] = [by(w, 'a'), by(w, 'b'), by(w, 'c')];
+    a.session.chat.post('By A');
+    await tick(SEND_WINDOW_MS + 50);
+    const id = a.session.chat.messages()[0]?.id ?? '';
+    expect(() => b.session.chat.edit(id, 'B edits A')).toThrow(NotOwnMessageError);
+    // B's client made to edit A's message anyway: a version authored "A", signed by B's listed key.
+    const { copy, updates } = chatCopy(b);
+    copy.edit(id, 'FORGED by B', Date.now());
+    expect(updates).toHaveLength(1);
+    const keys = roomKeys(await accessOf(a));
+    const frames = await sealMessage(b.crypto, keys, 'e'.repeat(32), 1, { type: 'chat-update', seq: 5, replyTo: null, updates }, { signerKey: await b.crypto.deviceKey() });
+    for (const f of frames) w.hub.inject(keys.roomId, f);
+    await tick(1_000);
+    for (const x of [a, c]) {
+      expect(chatTexts(x)).toEqual(['By A']);
+      expect(statsOf(x).chatRefused).toBe(1);
+    }
+    // The author's own edit goes through; B removes the message (any editor may), and it is gone everywhere.
+    a.session.chat.edit(id, 'By A, edited');
+    await tick(SEND_WINDOW_MS + 50);
+    for (const x of [b, c]) expect(chatTexts(x)).toEqual(['By A, edited']);
+    b.session.chat.remove(id);
+    await tick(SEND_WINDOW_MS + 50);
+    for (const x of [a, b, c]) expect(x.session.chat.messages()).toEqual([]);
+    copy.destroy();
+    await closeAll(w);
+  });
+
+  it('limits on receipt: what a client made to break them sends is hidden by every client alike', async () => {
+    const w = await room(['a', 'b', 'c']);
+    const [a, b, c] = [by(w, 'a'), by(w, 'b'), by(w, 'c')];
+    const me = { id: 'b@example.test', name: 'Person B' };
+    const now = Date.now();
+    // Straight into B's chat document, past the session's checks: 35 in a minute, one too long, one empty.
+    for (let i = 0; i < 35; i++) chatOf(b).post({ id: `b-${String(i).padStart(2, '0')}`, author: me, at: now + i, text: `burst ${i}`, editedAt: null });
+    chatOf(b).post({ id: 'b-long', author: me, at: now - 10, text: 'x'.repeat(10_001), editedAt: null });
+    chatOf(b).post({ id: 'b-empty', author: me, at: now - 5, text: '  ', editedAt: null });
+    await tick(SEND_WINDOW_MS + 1_000);
+    const list = b.session.chat.messages();
+    expect(list.map((m) => m.id)).toEqual(Array.from({ length: 30 }, (_, i) => `b-${String(i).padStart(2, '0')}`));
+    expect(a.session.chat.messages()).toEqual(list);
+    expect(c.session.chat.messages()).toEqual(list);
+    await closeAll(w);
+  });
+
+  it('offline: a message posted while the room is unreachable is kept, and sent when the room is back', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    w.drive.pause();
+    w.hub.relayDown(0);
+    w.hub.relayDown(1);
+    await tick(10);
+    expect(a.session.getCollabState()).toEqual({ status: 'unreachable', reason: 'no-relay' });
+    a.session.chat.post('Written while unreachable');
+    await tick(5_000);
+    expect(chatTexts(a)).toEqual(['Written while unreachable']);
+    expect(chatTexts(b)).toEqual([]);
+    w.hub.relayUp(0);
+    w.hub.relayUp(1);
+    await tick(ANSWER_WAIT_MS + ANNOUNCE_MS + GAP_MS + 2_000);
+    expect(chatTexts(b)).toEqual(['Written while unreachable']);
+    w.drive.resume();
+    await closeAll(w);
+  });
+
+  it('a chat-only change is saved by the elected saver alone; the others become synced from `saved`', async () => {
+    const w = await room(['a', 'b', 'c']);
+    const savers = saverOf(w);
+    expect(savers).toHaveLength(1);
+    const writer = w.browsers.find((x) => !savers.includes(x)) ?? by(w, 'b');
+    writer.session.chat.post('Only chat changed');
+    await tick(SEND_WINDOW_MS + AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 2_000);
+    expect(w.browsers.filter((x) => x.remote.uploads() > 0).map((x) => x.name)).toEqual(savers.map((x) => x.name));
+    for (const x of w.browsers) {
+      expect(x.session.getSyncState().status).toBe('synced');
+      expect(x.remote.downloads()).toBe(0);
+    }
+    expect(await savedChat(w, writer)).toEqual(['Only chat changed']);
     await closeAll(w);
   });
 });

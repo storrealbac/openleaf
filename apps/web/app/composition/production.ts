@@ -12,7 +12,7 @@ import { createBusytexCompiler } from '@lib/compiler-busytex';
 import { createWebCrypto } from '@lib/crypto-web';
 import { createDriveSharing, createDriveStore, createGoogleAuth } from '@lib/storage-gdrive';
 import { httpPickerStandIn } from '@lib/storage-gdrive/testing/picker';
-import { createIndexedDbStore } from '@lib/storage-local';
+import { createIndexedDbOrganization, createIndexedDbStore } from '@lib/storage-local';
 import { inertSharing, inertTransport } from './collab-inert';
 import { restoreOnce, zoteroReferences } from './references';
 import { RELAY_URLS, collabServices, googleSharing, relayTransport } from './collab';
@@ -110,6 +110,7 @@ export function productionServices(): Services {
     now: () => Date.now(),
     // The app's language: the i18n setup has put it on <html lang> before the app renders.
     ...spellingPorts(document.documentElement.lang),
+    organization: createIndexedDbOrganization(),
   });
   restoreOnce(references);
   services = { app, monitor, assetsBaseUrl: ASSETS_BASE_URL, drive: enabled ? driveServices(store) : null, collab: collabServices(enabled, transport) };

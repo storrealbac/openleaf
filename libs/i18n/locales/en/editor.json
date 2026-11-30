@@ -901,5 +901,29 @@
     "menu": {
       "language": "Spell check language…"
     }
+  },
+  "visual": {
+    "citation": "Citation: {{keys}}",
+    "reference": "Reference: {{key}}",
+    "label": "Label: {{key}}",
+    "footnote": "Footnote: {{text}}",
+    "formula": "Formula: {{source}}",
+    "formulaRejected": "This formula could not be typeset; its source is shown.",
+    "environments": {
+      "figure": "Figure",
+      "figureEnd": "End of figure",
+      "table": "Table",
+      "tableEnd": "End of table",
+      "quote": "Quotation",
+      "quoteEnd": "End of quotation",
+      "center": "Centred",
+      "centerEnd": "End of centred text",
+      "abstract": "Abstract",
+      "abstractEnd": "End of abstract",
+      "verbatim": "Verbatim text",
+      "verbatimEnd": "End of verbatim text"
+    },
+    "visualMode": "Visual editing",
+    "sourceMode": "Code editing"
   }
 }

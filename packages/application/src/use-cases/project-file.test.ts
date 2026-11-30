@@ -18,6 +18,7 @@ import { createApp } from './create-app';
 import {
   ACCESS_PATH,
   BLOBS_DIR,
+  CHAT_PATH,
   DOCUMENT_PATH,
   MANIFEST_PATH,
   NewerFormatError,
@@ -82,7 +83,7 @@ describe('the project file', () => {
   it('encode then decode gives the same document state and the referenced blobs', async () => {
     const s = sample();
     const state = s.doc.encode();
-    const bytes = await encodeProjectFile(s.ports, { state, blobs: s.blobs, access: null }, 5_000);
+    const bytes = await encodeProjectFile(s.ports, { state, blobs: s.blobs, access: null, chat: null }, 5_000);
     const out = await decodeProjectFile(s.ports, bytes);
     expect(out.state).toEqual(state);
     expect(new Map(out.blobs)).toEqual(
@@ -99,7 +100,7 @@ describe('the project file', () => {
   it('holds each current file at its path with its exact bytes, a Latin-1 file included, and the manifest', async () => {
     const s = sample();
     const state = s.doc.encode();
-    const entries = byPath(await s.ports.archive.unzip(await encodeProjectFile(s.ports, { state, blobs: s.blobs, access: null }, 5_000)));
+    const entries = byPath(await s.ports.archive.unzip(await encodeProjectFile(s.ports, { state, blobs: s.blobs, access: null, chat: null }, 5_000)));
     const plain = [...entries.keys()].filter((p) => !p.startsWith('.project/')).sort();
     expect(plain).toEqual(['img/fig.png', 'main.tex', 'old.tex']);
     expect(entries.get('main.tex')).toEqual(utf8(MAIN));
@@ -117,7 +118,7 @@ describe('the project file', () => {
 
   it('keeps a blob only a labelled version uses under .project/blobs/, and does not repeat current binaries there', async () => {
     const s = sample();
-    const entries = byPath(await s.ports.archive.unzip(await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access: null }, 0)));
+    const entries = byPath(await s.ports.archive.unzip(await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access: null, chat: null }, 0)));
     const blobPaths = [...entries.keys()].filter((p) => p.startsWith(BLOBS_DIR));
     expect(blobPaths).toEqual([`${BLOBS_DIR}${s.keptHash}`]);
     expect(entries.get(`${BLOBS_DIR}${s.keptHash}`)).toEqual(s.kept);
@@ -125,7 +126,7 @@ describe('the project file', () => {
 
   it('leaves out a blob that no file and no labelled version uses', async () => {
     const s = sample();
-    const entries = await s.ports.archive.unzip(await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access: null }, 0));
+    const entries = await s.ports.archive.unzip(await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access: null, chat: null }, 0));
     for (const hash of [s.strayHash, s.unlabelledHash]) {
       expect(entries.some((e) => e.path.includes(hash))).toBe(false);
       const content = s.blobs.get(hash);
@@ -138,7 +139,7 @@ describe('the project file', () => {
     const doc = ports.documents.create({ name: 'X', mainFile: 'main.tex', engine: 'xelatex' });
     doc.createText('main.tex', MAIN);
     const state = doc.encode();
-    const bytes = await encodeProjectFile(ports, { state, blobs: new Map(), access: null }, 0);
+    const bytes = await encodeProjectFile(ports, { state, blobs: new Map(), access: null, chat: null }, 0);
     const paths = (await ports.archive.unzip(bytes)).map((e) => e.path).sort();
     expect(paths).toEqual([DOCUMENT_PATH, MANIFEST_PATH, 'main.tex'].sort());
     expect((await decodeProjectFile(ports, bytes)).state).toEqual(state);
@@ -148,7 +149,7 @@ describe('the project file', () => {
     const s = sample();
     const blobs = new Map(s.blobs);
     blobs.delete(s.figHash);
-    await expect(encodeProjectFile(s.ports, { state: s.doc.encode(), blobs, access: null }, 0)).rejects.toThrow('img/fig.png');
+    await expect(encodeProjectFile(s.ports, { state: s.doc.encode(), blobs, access: null, chat: null }, 0)).rejects.toThrow('img/fig.png');
   });
 });
 
@@ -164,7 +165,7 @@ describe('the access list in the project file', () => {
 
   it('is written to .project/access.json and read back', async () => {
     const s = sample();
-    const bytes = await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access }, 0);
+    const bytes = await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access, chat: null }, 0);
     const entries = byPath(await s.ports.archive.unzip(bytes));
     expect(JSON.parse(text(entries.get(ACCESS_PATH)))).toEqual(access);
     expect((await decodeProjectFile(s.ports, bytes)).access).toEqual(access);
@@ -172,14 +173,14 @@ describe('the access list in the project file', () => {
 
   it('is absent when sharing is off, and an absent file reads as null', async () => {
     const s = sample();
-    const bytes = await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access: null }, 0);
+    const bytes = await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access: null, chat: null }, 0);
     expect(byPath(await s.ports.archive.unzip(bytes)).has(ACCESS_PATH)).toBe(false);
     expect((await decodeProjectFile(s.ports, bytes)).access).toBeNull();
   });
 
   it('a malformed access.json makes the file not a project file', async () => {
     const s = sample();
-    const entries = await s.ports.archive.unzip(await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access: null }, 0));
+    const entries = await s.ports.archive.unzip(await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access: null, chat: null }, 0));
     for (const bad of ['not json', '{}', JSON.stringify({ ...access, epoch: 0 }), JSON.stringify({ ...access, extra: 1 })]) {
       const zip = await s.ports.archive.zip([...entries, { path: ACCESS_PATH, bytes: utf8(bad) }]);
       await expect(decodeProjectFile(s.ports, zip)).rejects.toBeInstanceOf(NotAProjectFileError);
@@ -187,13 +188,48 @@ describe('the access list in the project file', () => {
   });
 });
 
-describe('refusals', () => {
-  async function validEntries() {
+describe('the chat part (M4i)', () => {
+  it('is written to .project/chat.bin byte for byte and read back as it is', async () => {
     const s = sample();
-    const bytes = await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access: null }, 0);
-    return { ports: s.ports, entries: await s.ports.archive.unzip(bytes) };
-  }
+    const chat = bytesOf(500, 7);
+    const bytes = await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access: null, chat }, 0);
+    expect(byPath(await s.ports.archive.unzip(bytes)).get(CHAT_PATH)).toEqual(chat);
+    const out = await decodeProjectFile(s.ports, bytes);
+    expect(out.chat).toEqual(chat);
+    // The chat is not a project file, and the document is unchanged by it.
+    expect(out.state).toEqual(s.doc.encode());
+  });
 
+  it('a file saved before chat existed has no chat part and reads as null; null writes none', async () => {
+    const s = sample();
+    const bytes = await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access: null, chat: null }, 0);
+    expect(byPath(await s.ports.archive.unzip(bytes)).has(CHAT_PATH)).toBe(false);
+    expect((await decodeProjectFile(s.ports, bytes)).chat).toBeNull();
+  });
+
+  it('a chat part the reader cannot interpret is returned unchanged, never refused', async () => {
+    const { ports, entries } = await validEntries();
+    const future = utf8('{"chat format": 9, "something": "newer"}');
+    const out = await decodeProjectFile(ports, await ports.archive.zip([...entries, { path: CHAT_PATH, bytes: future }]));
+    expect(out.chat).toEqual(future);
+  });
+
+  it('another unknown .project/ entry is ignored by the reader (and so not written again)', async () => {
+    const { ports, entries } = await validEntries();
+    const out = await decodeProjectFile(ports, await ports.archive.zip([...entries, { path: '.project/unknown.bin', bytes: utf8('x') }]));
+    expect(out.chat).toBeNull();
+    const again = byPath(await ports.archive.unzip(await encodeProjectFile(ports, out, 0)));
+    expect(again.has('.project/unknown.bin')).toBe(false);
+  });
+});
+
+async function validEntries() {
+  const s = sample();
+  const bytes = await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access: null, chat: null }, 0);
+  return { ports: s.ports, entries: await s.ports.archive.unzip(bytes) };
+}
+
+describe('refusals', () => {
   it('a plain zip gives NotAProjectFileError', async () => {
     const ports = filePorts();
     const zip = await ports.archive.zip([{ path: 'main.tex', bytes: utf8(MAIN) }]);

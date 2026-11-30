@@ -33,6 +33,13 @@ describe('@core/domain public API', () => {
       'isGeneratedLookingKey',
       'plainBibText',
       'scanLatex',
+      'chatSegments',
+      'chatProblem',
+      'withinRate',
+      'unread',
+      'chatView',
+      'chatOrder',
+      'parseChatMessage',
     ] as const;
     for (const name of names) expect(typeof domain[name], name).toBe('function');
   });

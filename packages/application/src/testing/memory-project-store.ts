@@ -24,6 +24,8 @@ function clone(p: StoredProject): StoredProject {
     access: p.access ? copyAccess(p.access) : null,
     // A record saved before M4d has no compile field: both choices false.
     compile: { stopOnFirstError: p.compile?.stopOnFirstError === true, draft: p.compile?.draft === true },
+    // A record saved before M4i has no chat field: it loads as null.
+    chat: p.chat ? p.chat.slice() : null,
   };
 }
 
@@ -54,5 +56,17 @@ export class MemoryProjectStore implements ProjectStorePort {
 
   async remove(id: string): Promise<void> {
     this.projects.delete(id);
+    this.marks.delete(id);
+  }
+
+  private readonly marks = new Map<string, { id: string; at: number }>();
+
+  async readMark(id: string): Promise<{ id: string; at: number } | null> {
+    const mark = this.marks.get(id);
+    return mark ? { ...mark } : null;
+  }
+
+  async setReadMark(id: string, mark: { id: string; at: number }): Promise<void> {
+    this.marks.set(id, { id: mark.id, at: mark.at });
   }
 }

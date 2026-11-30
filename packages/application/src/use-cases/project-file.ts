@@ -8,7 +8,7 @@ import type { ProjectDocument } from '../ports/project-document';
  * current file at its own path, `.project/manifest.json`, `.project/document.bin`
  * (the authority) and `.project/blobs/<sha256>` for binaries only a labelled
  * version still uses, and `.project/access.json` (the access list of M3b) when
- * sharing is on.
+ * sharing is on, and (M4i) `.project/chat.bin`, the chat, when there is one.
  */
 
 /** The zip is not one of our project files (no `.project/document.bin`, or it does not decode). */
@@ -25,6 +25,15 @@ export const DOCUMENT_PATH = `${META_DIR}document.bin`;
 export const BLOBS_DIR = `${META_DIR}blobs/`;
 /** The project's access list (room, room key, editors' keys). Absent when sharing is off. */
 export const ACCESS_PATH = `${META_DIR}access.json`;
+/**
+ * The chat (M4i): ChatDocument.encode(), or a part this version could not read,
+ * written back byte for byte. Absent when the project never had one. The
+ * reader does not interpret it (the session does, with its ChatDocumentFactory),
+ * and like every `.project/` entry it is never a project file. Before M4i the
+ * reader ignored every `.project/` entry it did not know, and the next save
+ * dropped it; it still does for any other unknown entry.
+ */
+export const CHAT_PATH = `${META_DIR}chat.bin`;
 /** The extension of the remote file's name. */
 export const PROJECT_FILE_EXTENSION = '.texproj';
 
@@ -78,6 +87,7 @@ export async function encodeProjectFile(
     };
     entries.push({ path: MANIFEST_PATH, bytes: encoder.encode(`${JSON.stringify(manifest, null, 2)}\n`) });
     if (content.access) entries.push({ path: ACCESS_PATH, bytes: encoder.encode(`${JSON.stringify(content.access, null, 2)}\n`) });
+    if (content.chat) entries.push({ path: CHAT_PATH, bytes: content.chat });
     entries.push({ path: DOCUMENT_PATH, bytes: content.state });
     return await ports.archive.zip(entries);
   } finally {
@@ -139,7 +149,9 @@ export async function decodeProjectFile(
       // Only a labelled version uses it; the version still lists the file, its content was never saved.
       if (found) blobs.set(hash, found.slice());
     }
-    return { state: state.slice(), blobs, access };
+    // The chat part as it is: readable or not, the session decides (a file from before M4i has none: null).
+    const chat = byPath.get(CHAT_PATH)?.slice() ?? null;
+    return { state: state.slice(), blobs, access, chat };
   } finally {
     doc.destroy();
   }

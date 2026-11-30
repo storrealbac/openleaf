@@ -188,6 +188,16 @@ function mapMark(m: Mark, changes: ChangeDesc): Mark {
 
 const drawable = (m: Mark) => m.kind === 'delete' || m.from < m.to;
 
+const NO_MARKS: readonly Mark[] = [];
+
+/**
+ * The marks drawn now (positions in the current text), for the visual mode, which shows as
+ * source any construct that would hide one. The same array while the marks do not change.
+ */
+export function reviewRangesOf(state: EditorState): readonly { kind: ReviewMark['kind']; from: number; to: number }[] {
+  return state.field(reviewField, false)?.marks ?? NO_MARKS;
+}
+
 interface ReviewState {
   marks: readonly Mark[];
   activeId: string | null;

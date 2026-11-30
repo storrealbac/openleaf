@@ -117,7 +117,7 @@ async function otherDeviceFile(h: Harness, change: (d: ProjectDocument) => void)
   const content = await decodeProjectFile(h.ports, f.bytes);
   const theirs = h.ports.documents.decode(content.state);
   change(theirs);
-  const bytes = await encodeProjectFile(h.ports, { state: theirs.encode(), blobs: content.blobs, access: null }, Date.now());
+  const bytes = await encodeProjectFile(h.ports, { state: theirs.encode(), blobs: content.blobs, access: null, chat: null }, Date.now());
   theirs.destroy();
   return bytes;
 }

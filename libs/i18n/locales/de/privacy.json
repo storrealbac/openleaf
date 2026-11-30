@@ -32,6 +32,10 @@
     "title": "Was in Ihrem Browser gespeichert wird",
     "body": "Ihre Projekte und deren Dateien, die Liste der TeX-Live-Dateien, die jedes Projekt verwendet hat, die heruntergeladene Engine und die Paketdateien sowie Ihre Einstellungen, etwa die Sprache der Oberfläche. Wenn Sie die Daten dieser Website in Ihrem Browser löschen, wird all das gelöscht. Exportieren Sie eine ZIP-Datei, um eine Kopie eines Projekts zu behalten."
   },
+  "personal": {
+    "title": "Tags und eigene Wörter in Ihrem Google Drive",
+    "body": "Nur wenn Sie „Meine Tags und meine Wörter in meinem Google Drive aufbewahren“ einschalten, legt die App eine kleine Einstellungsdatei in ihrem eigenen versteckten Ordner in Ihrem Google Drive ab, den nur diese App lesen kann. Die Datei enthält die Namen und Farben Ihrer Tags, die Google-Drive-IDs Ihrer Projekte mit ihren Tags und ob sie archiviert, im Papierkorb oder verlassen sind, sowie Ihre eigenen Wörter der Rechtschreibprüfung. Sie enthält keine Projektnamen, keinen Text eines Projekts und keine E-Mail-Adresse. Zum Entfernen schalten Sie den Schalter aus und löschen dann die versteckten Daten der App in den Einstellungen von Google Drive (Apps verwalten)."
+  },
   "licenses": {
     "meta": {
       "title": "Lizenzen: $t(common:appName)",

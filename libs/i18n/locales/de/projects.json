@@ -352,5 +352,25 @@
     "offlineFailed": "Google Drive war nicht erreichbar, daher wurde {{name}} nicht gelöscht. Es wurde nichts entfernt.",
     "refused": "Google Drive hat abgelehnt, {{name}} in seinen Papierkorb zu verschieben, daher wurde nichts entfernt. Melden Sie sich erneut an oder prüfen Sie, ob das Projekt Ihnen gehört.",
     "failed": "{{name}} konnte nicht entfernt werden. Versuchen Sie es erneut."
+  },
+  "personalSync": {
+    "title": "Meine Tags und meine Wörter in meinem Google Drive aufbewahren",
+    "what": "Eine kleine, versteckte Einstellungsdatei in Ihrem eigenen Google Drive, damit Ihre Tags, Ihr Archiv und Ihre eigenen Wörter Sie auf einen anderen Computer begleiten. Google bittet Sie dafür um eine weitere Berechtigung.",
+    "offNote": "Ausschalten löscht nichts, weder hier noch in Google Drive: Dieses Gerät synchronisiert nur nicht mehr.",
+    "tryAgain": "Erneut versuchen",
+    "status": {
+      "needsSignIn": "Melden Sie sich zuerst mit Google an; dann können Sie dies einschalten.",
+      "off": "Aus: Ihre Tags und Wörter bleiben nur auf diesem Gerät.",
+      "turnedOff": "Ausgeschaltet. Nichts wurde gelöscht, weder hier noch in Google Drive; dieses Gerät synchronisiert nicht mehr.",
+      "asking": "Google wird um die Berechtigung gebeten…",
+      "syncing": "Wird synchronisiert…",
+      "synced": "Synchronisiert. Zuletzt: {{when}}.",
+      "syncedNoTime": "Synchronisiert.",
+      "offline": "Abgemeldet oder offline. Es wird synchronisiert, sobald es geht; nichts geht verloren.",
+      "declined": "Die Berechtigung wurde nicht erteilt. Auf diesem Gerät funktioniert weiterhin alles; nur die Synchronisierung ist aus.",
+      "newerApp": "Ihre Daten in Google Drive stammen von einer neueren Version der App und wurden nicht angetastet. Laden Sie die Seite neu, um die neueste Version zu erhalten.",
+      "remoteFull": "Ihr Google Drive ist voll, daher konnte dort nichts gespeichert werden. Alles bleibt auf diesem Gerät erhalten.",
+      "other": "Die Synchronisierung hat diesmal nicht geklappt. Alles bleibt auf diesem Gerät erhalten; es wird erneut versucht."
+    }
   }
 }

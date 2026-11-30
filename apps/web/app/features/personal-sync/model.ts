@@ -1,0 +1,116 @@
+// What the switch "Keep my tags and my words in my Google Drive" shows (M4g, Task 6): the
+// core's PersonalSync state (@core/application, use-cases/personal-sync.ts), the Google
+// account's state and the screen's own "asking Google" (turnOn() still running), folded
+// into one thing to say. Pure, so it is tested on its own (apps/web/test/personal-sync.test.ts).
+import type { PersonalSyncState } from '@core/application';
+
+/**
+ * - needs-sign-in: off, and nobody is signed in to Google: the switch is disabled and says signing in comes first
+ *   (it never opens a window by itself).
+ * - off: off, signed in: turning it on asks Google for the permission.
+ * - turned-off: off, right after this person turned it off here: says that nothing was deleted anywhere.
+ * - asking: turnOn() runs and the core has not moved yet (Google's window is open).
+ * - syncing, synced (with when), offline (signed out, or Drive unreachable: it syncs at the next chance).
+ * - declined: the permission was not given; everything works on this device; "Try again".
+ * - error: newer-app (Drive's file is from a newer app and was left alone), remote-full, other.
+ */
+export type PersonalSyncShown =
+  | { kind: 'needs-sign-in' }
+  | { kind: 'off' }
+  | { kind: 'turned-off' }
+  | { kind: 'asking' }
+  | { kind: 'syncing' }
+  | { kind: 'synced'; at: number | null }
+  | { kind: 'offline' }
+  | { kind: 'declined' }
+  | { kind: 'error'; reason: 'newer-app' | 'remote-full' | 'other' };
+
+export type PersonalSyncKind = PersonalSyncShown['kind'];
+
+/** Every kind, in the order the stories show them. */
+export const PERSONAL_SYNC_KINDS: readonly PersonalSyncKind[] = ['needs-sign-in', 'off', 'turned-off', 'asking', 'syncing', 'synced', 'offline', 'declined', 'error'];
+
+export interface ShownInput {
+  state: PersonalSyncState;
+  /** The Google account is signed in now (not signed out, signing in or expired). */
+  signedIn: boolean;
+  /** turnOn() was called from this screen and has not settled. */
+  asking: boolean;
+  /** This person turned it off from this screen (cleared when it is turned on again). */
+  turnedOff: boolean;
+}
+
+export function shownOf({ state, signedIn, asking, turnedOff }: ShownInput): PersonalSyncShown {
+  const status = state.status;
+  if (asking && (status === 'off' || status === 'declined' || status === 'error')) return { kind: 'asking' };
+  switch (status) {
+    case 'off':
+      if (!signedIn) return { kind: 'needs-sign-in' };
+      return turnedOff ? { kind: 'turned-off' } : { kind: 'off' };
+    case 'declined':
+      return { kind: 'declined' };
+    case 'syncing':
+      return { kind: 'syncing' };
+    case 'synced':
+      return { kind: 'synced', at: state.syncedAt };
+    case 'offline':
+      return { kind: 'offline' };
+    case 'error':
+      return { kind: 'error', reason: state.reason ?? 'other' };
+  }
+}
+
+/** Whether the switch shows as on: this device syncs (or is about to). */
+export function switchOn(shown: PersonalSyncShown): boolean {
+  return shown.kind === 'asking' || shown.kind === 'syncing' || shown.kind === 'synced' || shown.kind === 'offline' || shown.kind === 'error';
+}
+
+/** Whether the switch can be pressed: not while Google's window is open, and not to turn on while signed out. */
+export function switchEnabled(shown: PersonalSyncShown): boolean {
+  return shown.kind !== 'asking' && shown.kind !== 'needs-sign-in';
+}
+
+/** Whether "Try again" is offered: after a declined permission (signed in), and after an error. */
+export function offersRetry(shown: PersonalSyncShown, signedIn: boolean): boolean {
+  return signedIn && (shown.kind === 'declined' || shown.kind === 'error');
+}
+
+/** The keys under `projects:personalSync.status`. */
+export type PersonalSyncStatusKey =
+  | 'needsSignIn'
+  | 'off'
+  | 'turnedOff'
+  | 'asking'
+  | 'syncing'
+  | 'synced'
+  | 'syncedNoTime'
+  | 'offline'
+  | 'declined'
+  | 'newerApp'
+  | 'remoteFull'
+  | 'other';
+
+/** The key under `projects:personalSync.status` that says this state. */
+export function statusKey(shown: PersonalSyncShown): PersonalSyncStatusKey {
+  switch (shown.kind) {
+    case 'needs-sign-in':
+      return 'needsSignIn';
+    case 'turned-off':
+      return 'turnedOff';
+    case 'synced':
+      return shown.at === null ? 'syncedNoTime' : 'synced';
+    case 'error':
+      return shown.reason === 'newer-app' ? 'newerApp' : shown.reason === 'remote-full' ? 'remoteFull' : 'other';
+    case 'off':
+    case 'asking':
+    case 'syncing':
+    case 'offline':
+    case 'declined':
+      return shown.kind;
+  }
+}
+
+/** When it last synced, in the reader's language and time zone (or `timeZone`, for stories). */
+export function formatSyncedAt(at: number, language: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', ...(timeZone ? { timeZone } : {}) }).format(at);
+}

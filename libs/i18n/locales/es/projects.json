@@ -374,5 +374,25 @@
     "offlineFailed": "No se pudo conectar con Google Drive, así que {{name}} no se eliminó. No se quitó nada.",
     "refused": "Google Drive no aceptó mover {{name}} a su papelera, así que no se quitó nada. Vuelve a iniciar sesión o comprueba que el proyecto es tuyo.",
     "failed": "No se pudo quitar {{name}}. Inténtalo de nuevo."
+  },
+  "personalSync": {
+    "title": "Guardar mis etiquetas y mis palabras en mi Google Drive",
+    "what": "Un pequeño archivo de ajustes, oculto, en tu propio Google Drive, para que tus etiquetas, lo que archivaste y tus palabras personales te acompañen a otro ordenador. Google te pedirá un permiso más.",
+    "offNote": "Desactivarlo no borra nada, ni aquí ni en Google Drive: este dispositivo solo deja de sincronizar.",
+    "tryAgain": "Intentar de nuevo",
+    "status": {
+      "needsSignIn": "Primero inicia sesión con Google; después podrás activarlo.",
+      "off": "Desactivado: tus etiquetas y palabras se quedan solo en este dispositivo.",
+      "turnedOff": "Desactivado. No se borró nada, ni aquí ni en Google Drive; este dispositivo ya no sincroniza.",
+      "asking": "Pidiendo el permiso a Google…",
+      "syncing": "Sincronizando…",
+      "synced": "Sincronizado. Última vez: {{when}}.",
+      "syncedNoTime": "Sincronizado.",
+      "offline": "Sin sesión o sin conexión. Se sincronizará cuando pueda; no se pierde nada.",
+      "declined": "No se dio el permiso. Todo sigue funcionando en este dispositivo; solo la sincronización está desactivada.",
+      "newerApp": "Tus datos en Google Drive los guardó una versión más nueva de la aplicación, así que no se tocaron. Recarga la página para obtener la versión más reciente.",
+      "remoteFull": "Tu Google Drive está lleno, así que no se pudo guardar nada allí. Todo se conserva en este dispositivo.",
+      "other": "Esta vez la sincronización no funcionó. Todo se conserva en este dispositivo; se volverá a intentar."
+    }
   }
 }

@@ -3,6 +3,7 @@ import { useT } from '@lib/i18n';
 import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch } from '@lib/ui';
 import { ExternalLink, Lock, RotateCw, X } from 'lucide-react';
 import { useId } from 'react';
+import { PersonalSyncSetting } from '../personal-sync/PersonalSyncSetting';
 import { SPELL_LANGUAGE_CHOICES, spellLanguageKey } from './language';
 
 /** What the spell check part of the editor settings shows and changes. */
@@ -143,6 +144,8 @@ export function SpellingSettings({ enabled, onEnabledChange, state, onLanguageCh
           </ul>
         )}
       </section>
+      {/* M4g Task 6: beside "My words", the switch that keeps them (and the tags) in the user's Drive. Only where Drive can be used. */}
+      <PersonalSyncSetting place="editor" />
       <a
         href={licensesHref}
         target="_blank"

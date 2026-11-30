@@ -352,5 +352,25 @@
     "offlineFailed": "Google Drive could not be reached, so {{name}} was not deleted. Nothing was removed.",
     "refused": "Google Drive refused to move {{name}} to its trash, so nothing was removed. Sign in again, or check that the project is yours.",
     "failed": "{{name}} could not be removed. Try again."
+  },
+  "personalSync": {
+    "title": "Keep my tags and my words in my Google Drive",
+    "what": "A small hidden settings file in your own Google Drive, so that your tags, your archive and your personal words follow you to another computer. Google will ask you for one more permission.",
+    "offNote": "Turning it off deletes nothing, here or in Google Drive: this device just stops syncing.",
+    "tryAgain": "Try again",
+    "status": {
+      "needsSignIn": "Sign in with Google first; then you can turn this on.",
+      "off": "Off: your tags and words stay on this device only.",
+      "turnedOff": "Turned off. Nothing was deleted, here or in Google Drive; this device no longer syncs.",
+      "asking": "Asking Google for the permission…",
+      "syncing": "Syncing…",
+      "synced": "In sync. Last synced {{when}}.",
+      "syncedNoTime": "In sync.",
+      "offline": "Signed out or offline. It will sync when it can; nothing is lost.",
+      "declined": "The permission was not given. Everything keeps working on this device; only the sync is off.",
+      "newerApp": "Your data in Google Drive was saved by a newer version of the app, so it was left untouched. Reload the page to get the newest version.",
+      "remoteFull": "Your Google Drive is full, so nothing could be saved there. Everything is kept on this device.",
+      "other": "The sync did not work this time. Everything is kept on this device; it will try again."
+    }
   }
 }

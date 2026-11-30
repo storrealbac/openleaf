@@ -68,7 +68,10 @@ interface StackItemLike { meta: Map<unknown, unknown>; deletions: Y.Transaction[
  *   redo brings both back. Accept and reject are not in any editor's history
  *   (they are API writes, not the user's typing): an undo after one undoes the
  *   typing as an ordinary edit, and leaves no record describing text that is
- *   not there.
+ *   not there. An undo step never mixes tracked and untracked edits: a change
+ *   made in the other mode than the previous one, and every turn of the
+ *   switch, start a new step (Y.UndoManager otherwise joins edits less than
+ *   500 ms apart).
  * - Presence: while the editor has focus, its selection is published as this
  *   copy's cursor (document.presence), with the file's current path and the
  *   positions as Yjs relative positions; it stays published on blur, is
@@ -90,6 +93,17 @@ export function editorBinding(document: ProjectDocument, path: string, opts: Edi
   // out of this history.
   const undoManager = new Y.UndoManager([text, doc.review.changesType], { trackedOrigins: new Set<unknown>([RESTORE_ORIGIN, conf]) });
   const now = opts.now ?? Date.now;
+  // An undo step never mixes edits recorded as suggestions with edits that are not:
+  // a local change made in the other mode than the last one, and any turn of the
+  // project's switch, start a new step.
+  let lastTracked: boolean | null = null;
+  let wasTracking = doc.review.isTracking();
+  const offSwitch = doc.review.onChange(() => {
+    const tracking = doc.review.isTracking();
+    if (tracking === wasTracking) return;
+    wasTracking = tracking;
+    undoManager.stopCapturing();
+  });
 
   const guard = EditorState.transactionFilter.of((tr) =>
     tr.docChanged && tr.annotation(ySyncAnnotation) === undefined && (tr.startState.readOnly || !doc.isLive(id, text)) ? [] : tr,
@@ -127,6 +141,8 @@ export function editorBinding(document: ProjectDocument, path: string, opts: Edi
         if (!update.docChanged || update.transactions[0]?.annotation(ySyncAnnotation) === conf) return;
         if (!doc.isLive(id, text)) return;
         const author = recorder(update);
+        if (lastTracked !== null && lastTracked !== (author !== null)) undoManager.stopCapturing();
+        lastTracked = author !== null;
         const at = author === null ? 0 : now();
         const start = update.startState.doc;
         doc.ydoc.transact(() => {
@@ -226,6 +242,7 @@ export function editorBinding(document: ProjectDocument, path: string, opts: Edi
     return {
       destroy() {
         destroyed = true;
+        offSwitch();
         undoManager.destroy();
       },
     };

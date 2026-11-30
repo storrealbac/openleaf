@@ -12,7 +12,7 @@ import { writeZip, type Entry } from '../e2e/zip';
 import { readTemplates, zipFiles } from '../../apps/web/scripts/templates';
 
 interface Expectation {
-  engine: 'pdflatex' | 'xelatex';
+  engine: 'pdflatex' | 'xelatex' | 'lualatex';
   mainFile: string;
   minPages: number;
   mustContain: string[];
@@ -38,7 +38,7 @@ async function rawLog(page: Page): Promise<string> {
   return (await pre.count()) > 0 ? ((await pre.textContent()) ?? '') : '';
 }
 
-const ENGINE_LABEL = { pdflatex: 'pdfLaTeX', xelatex: 'XeLaTeX' } as const;
+const ENGINE_LABEL = { pdflatex: 'pdfLaTeX', xelatex: 'XeLaTeX', lualatex: 'LuaLaTeX' } as const;
 const NOT_PROJECT_FILES = new Set(['expect.json', 'LICENSE.md']);
 
 function filesOf(dir: string, root = dir): Entry[] {

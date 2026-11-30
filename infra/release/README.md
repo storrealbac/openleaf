@@ -472,8 +472,7 @@ Open `https://openleaf.seba.zip` in Chrome and in Firefox with the developer too
       same-origin-allow-popups`, `Cache-Control` as in [`headers.md`](headers.md). No policy
       violation in the console in any check below.
 - [ ] `/selftest`: every check passes.
-- [ ] A new project compiles a pdfLaTeX and a XeLaTeX document, and an imported project whose main file
-      says `% !TEX program = lualatex` compiles with XeLaTeX with one note in the log; the network panel shows
+- [ ] A new project compiles a pdfLaTeX, a XeLaTeX and a LuaLaTeX document; the network panel shows
       the TeX files from `openleaf-tex.seba.zip` with `access-control-allow-origin`, `content-encoding:
       br` on `core.data`, `cf-cache-status: HIT` on a second visit from another browser, and a reload
       fetches none of them again.

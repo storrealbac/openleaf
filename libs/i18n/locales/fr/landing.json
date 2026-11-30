@@ -46,7 +46,7 @@
       "body": "Le moteur LaTeX fonctionne dans le navigateur. Pas de file d’attente ni de limite de temps, et aucun document n’est envoyé à un serveur pour être compilé."
     },
     "engines": {
-      "title": "pdfLaTeX et XeLaTeX",
+      "title": "pdfLaTeX, XeLaTeX et LuaLaTeX",
       "body": "Choisissez le moteur de chaque projet. BibTeX, Biber et MakeIndex sont lancés quand votre document en a besoin."
     },
     "errors": {

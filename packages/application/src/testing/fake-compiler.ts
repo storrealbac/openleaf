@@ -4,7 +4,7 @@ import { onePagePdf } from './pdf';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const ENGINES: readonly Tool[] = ['pdflatex', 'xelatex'];
+const ENGINES: readonly Tool[] = ['pdflatex', 'xelatex', 'lualatex'];
 
 type Response = ToolResult | Error | ((req: ToolRun) => ToolResult | Promise<ToolResult>);
 

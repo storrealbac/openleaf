@@ -1,5 +1,5 @@
 import type { CompileChoices, PdfBox, ProjectSession, WordCount } from '@core/application';
-import { ENGINE_KINDS, readEngine, type Diagnostic } from '@core/domain';
+import type { Diagnostic, EngineKind } from '@core/domain';
 import type { FormatCommand } from '@lib/editor';
 import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
 import {
@@ -83,6 +83,8 @@ import { SaveIndicator, useSaveState } from './SaveIndicator';
 import { hasChangesNotInDrive } from './unsaved';
 import { SyncBanner } from './SyncBanner';
 
+const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
+
 /** One value of the review feed; the component draws again only when that value changes. */
 function useFeedValue<T>(feed: ReviewFeed, pick: (s: ReviewSnapshot) => T): T {
   return useSyncExternalStore(feed.subscribe, () => pick(feed.getSnapshot()));
@@ -129,8 +131,6 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   const navigate = useNavigate();
   const files = useFiles(session.document);
   const settings = useSettings(session.document);
-  // The engine a compile uses: a project that asks for LuaLaTeX shows XeLaTeX (the compile log says why).
-  const engine = readEngine(settings.engine).engine;
   // The tab title follows the project name, also when it is renamed here; unread chat messages come first ("(3) ").
   const appName = t('common:appName');
   const chatUnread = useChatUnread(session.chat);
@@ -493,18 +493,18 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
         <div className="ms-auto flex min-w-0 items-center gap-1">
           <CompileStatus state={state} stats={stats} compiles={compiles} onClick={() => setLogOpen(true, 'diagnostics')} />
           <Select
-            items={ENGINE_KINDS.map((e) => ({ value: e, label: t(`common:engines.${e}`) }))}
-            value={engine}
+            items={ENGINES.map((e) => ({ value: e, label: t(`common:engines.${e}`) }))}
+            value={settings.engine}
             disabled={readOnly}
             onValueChange={(value) => {
-              if (value === 'pdflatex' || value === 'xelatex') session.document.setSettings({ engine: value });
+              if (value === 'pdflatex' || value === 'xelatex' || value === 'lualatex') session.document.setSettings({ engine: value });
             }}
           >
             <SelectTrigger size="sm" aria-label={t('engine.label')} title={t('engine.hint')} className="w-28 text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {ENGINE_KINDS.map((e) => (
+              {ENGINES.map((e) => (
                 <SelectItem key={e} value={e}>
                   {t(`common:engines.${e}`)}
                 </SelectItem>
@@ -753,7 +753,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
         onOpenChange={(open) => store().setPalette(open)}
         files={files}
         autoCompile={autoCompile}
-        engine={engine}
+        engine={settings.engine}
         hasPdf={pdf !== null}
         reviewOpen={reviewOpen !== null}
         chatOpen={chatOpen !== null}
@@ -786,7 +786,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
           toggleSymbols: () => requestAnimationFrame(() => setSymbolsOpen((open) => !open)),
           setEditorMode,
           format: formatActive,
-          setEngine: (next) => session.document.setSettings({ engine: next }),
+          setEngine: (engine) => session.document.setSettings({ engine }),
           openFile: (path) => openFile(path, true),
           back: () => void navigate('/projects'),
         }}

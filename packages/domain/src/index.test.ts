@@ -13,7 +13,6 @@ describe('@core/domain public API', () => {
       'detectEngine',
       'planImport',
       'latexmkrcFor',
-      'readEngine',
       'startPlan',
       'nextStep',
       'mergeAccess',

@@ -49,7 +49,7 @@ describe('one tool run per run() call', () => {
   it(
     'by default goes on past an undefined command on line 3 (exit code 1, the PDF written, the error in the log), then compiles a good document in the same worker',
     async () => {
-      // test/errors.test.ts covers both modes, haltOnError too, on both engines.
+      // test/errors.test.ts covers both modes, haltOnError too, on the three engines.
       const c = compiler ?? fresh();
       const bad = await c.run({
         tool: 'pdflatex',

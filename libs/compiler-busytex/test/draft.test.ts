@@ -10,7 +10,7 @@ import { ASSETS, files } from './support';
 import { pdfTexts, readSynctex, xobjects } from './real-output';
 
 const TIMEOUT = 900_000;
-const ENGINES = ['pdflatex', 'xelatex'] as const;
+const ENGINES = ['pdflatex', 'xelatex', 'lualatex'] as const;
 const SIDE = 2000;
 
 const MAIN = [
@@ -105,7 +105,7 @@ describe('draft mode on the real engine', () => {
         expect(draftPdf.length).toBeLessThan(normalPdf.length / 20);
 
         // TikZ draws as before: the line from (0,0) to (1 cm, 1 cm) is in a content stream
-        // (28.45 in TeX points from pdfTeX, 28.35 in PDF points through xdvipdfmx).
+        // (28.45 in TeX points from pdfTeX and LuaTeX, 28.35 in PDF points through xdvipdfmx).
         const line = /\b28\.(?:45|34)\d*\s+28\.(?:45|34)\d*\s+l\b/;
         expect(pdfTexts(normalPdf).some((t) => line.test(t))).toBe(true);
         expect(pdfTexts(draftPdf).some((t) => line.test(t))).toBe(true);

@@ -3,7 +3,7 @@ import { SynctexFormatError, parseSynctex, pdfToSource, sourceToPdf, startSyncte
 import { REAL_SYNCTEX } from './synctex.real.test-data';
 import { PAGE_HEIGHTS, wordPlaces } from './synctex.positions.test-data';
 
-const ENGINES = ['pdflatex', 'xelatex'] as const;
+const ENGINES = ['pdflatex', 'xelatex', 'lualatex'] as const;
 
 /** The engine's name of a project file: the engine writes `<project dir>/./<path>`. */
 function engineName(index: SynctexIndex, path: string): string {

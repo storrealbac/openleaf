@@ -50,7 +50,7 @@ async function inflate(bytes: Uint8Array): Promise<Uint8Array | null> {
 
 /**
  * The font names a PDF embeds (`/BaseFont /ABCDEF+Name` gives `Name`), looking
- * inside Flate-compressed object streams too, where xdvipdfmx puts them.
+ * inside Flate-compressed object streams too, where LuaTeX and xdvipdfmx put them.
  */
 export async function pdfFontNames(pdf: Uint8Array): Promise<string[]> {
   const latin1 = (b: Uint8Array): string => new TextDecoder('latin1').decode(b);

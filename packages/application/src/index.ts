@@ -24,7 +24,7 @@ export type { BibEntry, BibKeyReport, ChatMessage, ChatSegment, FileScan, LabelE
 export { createApp } from './use-cases/create-app';
 // How the session maps the engine's SyncTeX input names to project paths (for tests on real engine output).
 export { projectPaths } from './use-cases/locate';
-export { ENGINE_REPLACED_MESSAGE, isEngineReplacedMessage, readUnencodable, unencodableMessage } from './use-cases/project-session';
+export { readUnencodable, unencodableMessage } from './use-cases/project-session';
 // The project file (format 1). The error classes live beside the functions, to
 // keep this module free of value imports in both directions; they are exported
 // from here unchanged.

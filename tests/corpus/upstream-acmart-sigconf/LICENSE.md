@@ -1,9 +1,8 @@
 # upstream-acmart-sigconf
 
 ACM's `sigconf` sample as a user gets it from CTAN today, compiled against the
-`acmart.cls` in the app's TeX Live tree (v2.16, 2025/08/27). Its companion
-`upstream-acmart-sigconf-cls` (the same sample with the matching class bundled)
-was compiled with LuaLaTeX and left the corpus when Openleaf stopped offering it.
+`acmart.cls` in the app's TeX Live tree (v2.16, 2025/08/27). See
+`upstream-acmart-sigconf-cls` for the same sample with the matching class bundled.
 
 ## Source
 
@@ -30,9 +29,8 @@ Files:
 
 ## Engine
 
-XeLaTeX. The samples' `Makefile` sets `ENGINE = lualatex`, and the published
-`sigconf.pdf` was produced by luahbtex; Openleaf no longer offers LuaLaTeX, and
-acmart also supports XeLaTeX. BibTeX with `ACM-Reference-Format.bst`.
+LuaLaTeX: the samples' `Makefile` sets `ENGINE = lualatex`, and the published
+`sigconf.pdf` was produced by luahbtex. BibTeX with `ACM-Reference-Format.bst`.
 
 ## License
 

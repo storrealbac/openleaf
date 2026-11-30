@@ -14,15 +14,7 @@ import {
   FakeReferenceSource,
 } from '../testing/index';
 import { createApp } from './create-app';
-import {
-  AUTO_VERSION_MS,
-  AUTOSAVE_DEBOUNCE_MS,
-  COMPILE_DEBOUNCE_MS,
-  ENGINE_REPLACED_MESSAGE,
-  isEngineReplacedMessage,
-  readUnencodable,
-  unencodableMessage,
-} from './project-session';
+import { AUTO_VERSION_MS, AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS, readUnencodable, unencodableMessage } from './project-session';
 
 const text = (b: Uint8Array | null | undefined) => (b ? new TextDecoder().decode(b) : '');
 const doc = (title: string, body = '') =>
@@ -620,63 +612,6 @@ describe('ProjectSession text encodings', () => {
     const done = await compileAndWait(h);
     expect(done.outcome).toBe('latex-error');
     expect(done.diagnostics.some((d) => d.file === 'latin.tex' && d.severity === 'warning')).toBe(true);
-  });
-});
-
-describe('ProjectSession engine', () => {
-  const notes = (done: Done) => done.diagnostics.filter((d) => isEngineReplacedMessage(d.message));
-
-  it('compiles a project saved with the engine lualatex with XeLaTeX, with one note, without rewriting the setting', async () => {
-    const h = await open();
-    h.session.setAutoCompile(false);
-    // As a project saved when Openleaf offered LuaLaTeX holds it.
-    h.editor.setSettings({ engine: 'lualatex' });
-    h.editor.setText('main.tex', doc('Lua', 'See \\ref{x}.\\label{x}'));
-    const done = await compileAndWait(h);
-    expect(done.outcome).toBe('ok');
-    const engineRuns = h.compiler.runs.filter((r) => r.tool !== 'bibtex' && r.tool !== 'biber' && r.tool !== 'makeindex');
-    expect(engineRuns.length).toBeGreaterThan(0);
-    expect(engineRuns.every((r) => r.tool === 'xelatex')).toBe(true);
-    // Once per compile, whatever the number of passes; first; a warning on no file and no line, not an error.
-    expect(notes(done)).toEqual([{ severity: 'warning', file: null, line: null, message: ENGINE_REPLACED_MESSAGE }]);
-    expect(done.diagnostics[0]?.message).toBe(ENGINE_REPLACED_MESSAGE);
-    expect(done.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
-    // Reading never writes: the stored request stays until the person chooses an engine.
-    expect(h.session.document.getSettings().engine).toBe('lualatex');
-
-    const again = await compileAndWait(h);
-    expect(notes(again)).toHaveLength(1);
-  });
-
-  it('keeps the note beside LaTeX\'s own error when the document fails', async () => {
-    const h = await open();
-    h.session.setAutoCompile(false);
-    h.editor.setSettings({ engine: 'lualatex' });
-    h.editor.setText('main.tex', doc('Lua', '\\undefinedLuaThing'));
-    const done = await compileAndWait(h);
-    expect(done.outcome).toBe('latex-error');
-    expect(notes(done)).toHaveLength(1);
-    expect(done.diagnostics.filter((d) => d.severity === 'error')).toHaveLength(1);
-  });
-
-  it.each(['pdflatex', 'xelatex'] as const)('gives no note for a project that asks for %s, and compiles with it', async (engine) => {
-    const h = await open();
-    h.session.setAutoCompile(false);
-    h.editor.setSettings({ engine });
-    const done = await compileAndWait(h);
-    expect(notes(done)).toEqual([]);
-    expect(h.compiler.runs[0]?.tool).toBe(engine);
-  });
-
-  it('drops the note once the person chooses an engine', async () => {
-    const h = await open();
-    h.session.setAutoCompile(false);
-    h.editor.setSettings({ engine: 'lualatex' });
-    expect(notes(await compileAndWait(h))).toHaveLength(1);
-    h.session.document.setSettings({ engine: 'xelatex' });
-    const done = await compileAndWait(h);
-    expect(notes(done)).toEqual([]);
-    expect(h.session.document.getSettings().engine).toBe('xelatex');
   });
 });
 

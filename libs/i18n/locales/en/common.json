@@ -46,7 +46,8 @@
   },
   "engines": {
     "pdflatex": "pdfLaTeX",
-    "xelatex": "XeLaTeX"
+    "xelatex": "XeLaTeX",
+    "lualatex": "LuaLaTeX"
   },
   "tools": {
     "bibtex": "BibTeX",

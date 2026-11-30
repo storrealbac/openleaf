@@ -26,7 +26,7 @@ describe('Yjs project document', () => {
     doc.createText('main.tex', 'Hello 🎉\n');
     doc.createText('sec/a.tex', 'A');
     doc.setBinary('fig.png', HASH, 42);
-    doc.setSettings({ mainFile: 'sec/a.tex', engine: 'xelatex' });
+    doc.setSettings({ mainFile: 'sec/a.tex', engine: 'lualatex' });
     doc.rename('sec', 'chapters');
 
     const copy = createYjsDocuments().decode(doc.encode());
@@ -39,30 +39,7 @@ describe('Yjs project document', () => {
     );
     expect(copy.readText('main.tex')).toBe('Hello 🎉\n');
     expect(copy.readText('chapters/a.tex')).toBe('A');
-    expect(copy.getSettings()).toEqual({ name: 'Thesis', mainFile: 'sec/a.tex', engine: 'xelatex' });
-  });
-
-  it('opens a project saved with the engine lualatex and reads it as stored, writing nothing', () => {
-    // As a version that offered LuaLaTeX wrote it: the string in the settings map.
-    const old = createYjsDocuments().create(SETTINGS);
-    yDocOf(old).getMap('settings').set('engine', 'lualatex');
-    old.createVersion(1000, 'with LuaLaTeX');
-    const state = old.encode();
-
-    const doc = createYjsDocuments().decode(state);
-    const updates: Uint8Array[] = [];
-    doc.onLocalUpdate((u) => updates.push(u));
-    expect(doc.getSettings()).toEqual({ ...SETTINGS, engine: 'lualatex' });
-    const [version] = doc.listVersions();
-    expect(version?.label).toBe('with LuaLaTeX');
-    expect(doc.readVersion(version?.id ?? '').settings.engine).toBe('lualatex');
-    expect(updates).toEqual([]);
-  });
-
-  it('keeps rejecting settings whose engine names no engine, as before', () => {
-    const doc = createYjsDocuments().create(SETTINGS);
-    yDocOf(doc).getMap('settings').set('engine', 'context');
-    expect(() => createYjsDocuments().decode(doc.encode())).toThrow(/not a collab-yjs/);
+    expect(copy.getSettings()).toEqual({ name: 'Thesis', mainFile: 'sec/a.tex', engine: 'lualatex' });
   });
 
   it('rejects bytes that are not one of its documents', () => {

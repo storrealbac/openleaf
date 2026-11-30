@@ -46,7 +46,7 @@
       "body": "Die LaTeX-Engine läuft im Browser. Es gibt keine Warteschlange und kein Zeitlimit, und kein Dokument wird zum Kompilieren an einen Server geschickt."
     },
     "engines": {
-      "title": "pdfLaTeX und XeLaTeX",
+      "title": "pdfLaTeX, XeLaTeX und LuaLaTeX",
       "body": "Wählen Sie die Engine für jedes Projekt. BibTeX, Biber und MakeIndex laufen, wenn Ihr Dokument sie braucht."
     },
     "errors": {

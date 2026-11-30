@@ -1,5 +1,5 @@
 import type { DocEntry } from '@core/application';
-import { ENGINE_KINDS, type EngineKind } from '@core/domain';
+import type { EngineKind } from '@core/domain';
 import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@lib/ui';
 import type { EditorMode, FormatCommand } from '@lib/editor';
@@ -8,6 +8,8 @@ import { useTranslation } from 'react-i18next';
 import { useTheme, useThemeStore } from '../../state/theme';
 import { HEADING_LEVELS, TOOLBAR_GROUPS, commandOf, isInsertCommand, type FormatToolbarCommand } from '../visual/commands';
 import { showInsertDialog } from '../visual/insert-dialog';
+
+const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
 
 export interface PaletteActions {
   recompile(): void;
@@ -217,7 +219,7 @@ export function CommandPalette({
         ) : null}
         {readOnly ? null : (
           <CommandGroup heading={t('palette.groups.engine')}>
-            {ENGINE_KINDS.filter((e) => e !== engine).map((e) => (
+            {ENGINES.filter((e) => e !== engine).map((e) => (
               <CommandItem key={e} onSelect={run(() => actions.setEngine(e))}>
                 <Cpu aria-hidden />
                 {t('palette.commands.useEngine', { engine: t(`common:engines.${e}`) })}

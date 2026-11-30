@@ -12,11 +12,11 @@ import { createBusytexCompiler } from '../src/index';
 import { ASSETS, clearTexCache, files } from '../test/support';
 
 const HELLO = '\\documentclass{article}\n\\begin{document}\nHello, world.\n\\end{document}\n';
-const ENGINES = ['pdflatex', 'xelatex'] as const;
+const ENGINES = ['pdflatex', 'xelatex', 'lualatex'] as const;
 
 it('records the tree files hello world reads on each engine', async () => {
   const manifest = (await (await fetch(`${ASSETS}manifest.json`)).json()) as TexAssetManifest;
-  const engines = { pdflatex: [] as string[], xelatex: [] as string[] };
+  const engines = { pdflatex: [] as string[], xelatex: [] as string[], lualatex: [] as string[] };
   for (const engine of ENGINES) {
     await clearTexCache();
     const compiler = createBusytexCompiler({ assetsBaseUrl: ASSETS, defaultPrefetch: false });

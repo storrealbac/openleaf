@@ -17,7 +17,7 @@
   },
   "engine": {
     "label": "Moteur",
-    "hint": "Le programme qui transforme la source LaTeX en PDF. XeLaTeX gère directement le texte Unicode et les polices OpenType."
+    "hint": "Le programme qui transforme la source LaTeX en PDF. XeLaTeX et LuaLaTeX gèrent directement le texte Unicode et les polices OpenType."
   },
   "mainFile": {
     "label": "Fichier principal",

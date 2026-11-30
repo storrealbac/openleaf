@@ -21,7 +21,7 @@ const out = resolve(outArg);
 mkdirSync(out, { recursive: true });
 const name = basename(folder);
 const expected = JSON.parse(readFileSync(join(folder, 'expect.json'), 'utf8'));
-const LABEL = { pdflatex: 'pdfLaTeX', xelatex: 'XeLaTeX' };
+const LABEL = { pdflatex: 'pdfLaTeX', xelatex: 'XeLaTeX', lualatex: 'LuaLaTeX' };
 
 function filesOf(dir, root = dir) {
   return readdirSync(dir).flatMap((entry) => {

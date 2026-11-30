@@ -1,4 +1,3 @@
-import { ENGINE_REPLACED_MESSAGE } from '@core/application';
 import type { Diagnostic } from '@core/domain';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
@@ -50,7 +49,3 @@ export const Diagnostics: Story = {};
 export const RawLog: Story = { args: { tab: 'raw' } };
 export const NoErrors: Story = { args: { diagnostics: [] } };
 export const BeforeFirstCompile: Story = { args: { diagnostics: null } };
-/** A project that asks for LuaLaTeX, compiled with XeLaTeX: one warning on no line says so, in the reader's language; no error is counted. */
-export const EngineReplaced: Story = {
-  args: { diagnostics: [{ severity: 'warning', file: null, line: null, message: ENGINE_REPLACED_MESSAGE }] },
-};

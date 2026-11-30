@@ -44,7 +44,6 @@
     "locationNoLine": "{{file}}",
     "locationUnknown": "Location unknown",
     "goTo": "Go to {{file}}, line {{line}}",
-    "engineReplaced": "This project asks for LuaLaTeX, which $t(common:appName) does not offer, so it is compiled with XeLaTeX instead. Code written only for LuaLaTeX, such as \\directlua or luacode, gives errors.",
     "unencodable_one": "{{count, number}} character cannot be written in {{encoding}}, the encoding of this file, and was replaced with “?”.",
     "unencodable_other": "{{count, number}} characters cannot be written in {{encoding}}, the encoding of this file, and were replaced with “?”."
   },

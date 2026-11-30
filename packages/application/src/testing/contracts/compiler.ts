@@ -6,7 +6,7 @@ import { text, utf8 } from './helpers';
 export interface CompilerContractOptions {
   /** Per-test timeout. Default 180 s, enough for a real engine's first download. */
   timeoutMs?: number;
-  /** Engines to check. Default both (pdfLaTeX and XeLaTeX). */
+  /** Engines to check. Default all three. */
   engines?: readonly EngineKind[];
 }
 
@@ -61,7 +61,7 @@ export function compilerContract(
   options: CompilerContractOptions = {},
 ): void {
   const timeout = options.timeoutMs ?? 180_000;
-  const engines = options.engines ?? (['pdflatex', 'xelatex'] as const);
+  const engines = options.engines ?? (['pdflatex', 'xelatex', 'lualatex'] as const);
 
   describe('CompilerPort contract', () => {
     let compiler: CompilerPort;

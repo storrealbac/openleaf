@@ -14,8 +14,6 @@ export { InvalidPathError, isTextPath, normalizePath } from './paths';
 export { decodeText, decodeTextFile, decodeUtf8Strict, encodeText, fingerprint } from './text';
 export { parseLatexLog } from './log-parser';
 export { detectEngine, detectMainFile, latexmkrcFor } from './detect';
-export type { EngineReading, EngineSetting } from './engine';
-export { ENGINE_KINDS, LUALATEX_SETTING, readEngine } from './engine';
 export { planImport } from './import-plan';
 export { nextStep, startPlan } from './compile-plan';
 export type { EditorKey, ProjectAccess, RemovedKey } from './access';

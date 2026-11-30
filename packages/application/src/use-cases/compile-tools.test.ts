@@ -23,7 +23,7 @@ import { LOCATE_SLICE_LINES, projectPaths } from './locate';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const SP_PER_BP = 65781.76;
-const ENGINES = new Set(['pdflatex', 'xelatex']);
+const ENGINES = new Set(['pdflatex', 'xelatex', 'lualatex']);
 type Done = Extract<CompileState, { status: 'done' }>;
 
 /** A classic one-object-per-page PDF whose pages are `height` points tall. */

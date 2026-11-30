@@ -1,4 +1,4 @@
-import { encodeText, latexmkrcFor, planImport, readEngine } from '@core/domain';
+import { encodeText, latexmkrcFor, planImport } from '@core/domain';
 import type { Ports } from '../index';
 import type { ArchiveEntry } from '../ports/archive';
 import type { ProjectDocument } from '../ports/project-document';
@@ -21,8 +21,6 @@ export async function importZip(
   const entries = await ports.archive.unzip(zip);
   const plan = planImport(entries);
   // An empty main file means "none found"; the compile loop then detects again.
-  // plan.engine is what the files ask for: a request for LuaLaTeX is stored as such, and each compile
-  // reads it as XeLaTeX with a note (readEngine), until the person chooses an engine.
   const doc = ports.documents.create({ name, mainFile: plan.mainFile ?? '', engine: plan.engine });
   try {
     const blobs = new Map<string, Uint8Array>();
@@ -62,8 +60,7 @@ export function exportEntries(doc: ProjectDocument, blobs: ReadonlyMap<string, U
       entries.push({ path, bytes });
     }
   }
-  // A project that asks for LuaLaTeX is exported as Openleaf compiles it: with XeLaTeX (its own latexmkrc, if any, is kept instead).
-  const rc = latexmkrcFor(readEngine(doc.getSettings().engine).engine);
+  const rc = latexmkrcFor(doc.getSettings().engine);
   if (rc !== null && !LATEXMKRC_NAMES.some((n) => files.has(n))) {
     entries.push({ path: 'latexmkrc', bytes: encoder.encode(rc) });
   }

@@ -58,7 +58,7 @@ interface BusytexBiber {
 
 interface Pipeline {
   Module: Promise<BusytexModule>;
-  fmt: { pdftex: string; xetex: string };
+  fmt: { pdftex: string; xetex: string; luahbtex: string };
   project_dir: string;
   biber: BusytexBiber | null;
   print: (text: string) => void;
@@ -294,7 +294,7 @@ async function init(config: WorkerConfig): Promise<void> {
 
 // ---------- one tool run ----------
 
-const ENGINES: ReadonlySet<string> = new Set(['pdflatex', 'xelatex']);
+const ENGINES: ReadonlySet<string> = new Set(['pdflatex', 'xelatex', 'lualatex']);
 
 function dirnameOf(path: string): string {
   const i = path.lastIndexOf('/');
@@ -387,7 +387,7 @@ function changedOutputs(
  * option (hyperref, listings and the overfull-box rules are as normal), and a
  * document that never loads graphics is compiled exactly as without draft
  * (the hook never runs). TikZ and pgf images do not go through graphics: they
- * are drawn as normal. Works the same on both engines: the hook and the
+ * are drawn as normal. Works the same on the three engines: the hook and the
  * flag are LaTeX's, not the driver's.
  *
  * A name TeX would read differently on that line (%, #, braces, a backslash,
@@ -470,6 +470,10 @@ async function runTool(req: RunRequest): Promise<RunReply> {
         // themselves. This build's format lacks it, so UTF-8 reached the .aux, .bcf and log as
         // ^^c3^^bc, and Biber took a .bcf value like a source map's "Grüße" literally.
         cmd = ['pdflatex', ...tex, '-translate-file=cp227.tcx','--output-format=pdf', '--fmt', p.fmt.pdftex, ...input];
+        logFile = `${stem}.log`;
+        break;
+      case 'lualatex':
+        cmd = ['luahblatex', ...tex, '--output-format=pdf', '--fmt', p.fmt.luahbtex, '--nosocket', ...input];
         logFile = `${stem}.log`;
         break;
       case 'xelatex':

@@ -36,7 +36,7 @@ export interface CompileOutput {
   prefetch: readonly string[];
 }
 
-const ENGINES: readonly Tool[] = ['pdflatex', 'xelatex'];
+const ENGINES: readonly Tool[] = ['pdflatex', 'xelatex', 'lualatex'];
 const HELPER_DIAGNOSTIC_LIMIT = 20;
 
 /**

@@ -1,0 +1,6 @@
+{
+  "engine": "lualatex",
+  "mainFile": "sigconf.tex",
+  "minPages": 6,
+  "mustContain": ["The Name of the Title Is Hope", "Ben Trovato", "ACM Reference Format"]
+}

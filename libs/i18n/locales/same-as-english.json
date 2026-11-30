@@ -3,6 +3,7 @@
     "common:appName",
     "common:engines.pdflatex",
     "common:engines.xelatex",
+    "common:engines.lualatex",
     "common:tools.bibtex",
     "common:tools.biber",
     "common:tools.makeindex",

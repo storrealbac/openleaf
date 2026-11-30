@@ -334,7 +334,7 @@ export function historyCases(test: (name: string, fn: () => Promise<void>) => vo
     doc.setBinary('img/logo.png', HASH_B, 2);
     doc.remove('gone.tex');
     doc.createText('extra.tex', 'extra');
-    doc.setSettings({ engine: 'xelatex' });
+    doc.setSettings({ engine: 'lualatex' });
 
     const keep = new Set([idOf(files.get('fig.png')), idOf(files.get('logo.png')), idOf(files.get('gone.tex'))]);
     const updates = collect(doc);

@@ -7,7 +7,7 @@ import { parseSynctex, pdfToSource, sourceToPdf, type SynctexIndex } from './syn
 import { REAL_INPUTS_SYNCTEX } from './synctex-inputs.real.test-data';
 import { INPUTS_PAGE_HEIGHTS, INPUT_WORDS } from './synctex-inputs.positions.test-data';
 
-const ENGINES = ['pdflatex', 'xelatex'] as const;
+const ENGINES = ['pdflatex', 'xelatex', 'lualatex'] as const;
 
 const nameOf = (index: SynctexIndex, path: string): string => {
   const name = index.files.find((f) => f.endsWith(`/./${path}`));

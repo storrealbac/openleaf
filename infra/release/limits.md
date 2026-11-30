@@ -48,7 +48,7 @@ TeX file requests per visit (unchanged; now R2 reads or cache hits, not Worker r
 | Visit | Requests | How counted |
 |---|---:|---|
 | Start-up, any engine | 9 | `manifest.json` (fetched with `cache: 'no-cache'`, so revalidated once per page load), 5 engine files, `core.js`, `core.data`, the index |
-| Default prefetch | 5 / 10 | pdfLaTeX / XeLaTeX (`default-prefetch.json`) |
+| Default prefetch | 5 / 10 / 61 | pdfLaTeX / XeLaTeX / LuaLaTeX (`default-prefetch.json`) |
 | A first real document | 11 to 124 | tree files measured in the spike |
 | Biber, first use | 3 | `biber.js`, `biber.wasm`, `biber.data` |
 | **First visit, typical** | **about 95** | 9 + 5 + about 80 |

@@ -192,23 +192,6 @@ export function projectDocumentContract(
       expect(doc.getSettings()).toEqual({ name: 'My thesis', mainFile: 'thesis.tex', engine: 'xelatex' });
     });
 
-    it('keeps a request for LuaLaTeX as stored, through encode, decode, a version and its restore, until an engine is set', async () => {
-      const port = await factory();
-      // As a project saved when Openleaf offered LuaLaTeX, or imported from files that ask for it, holds it.
-      const doc = port.create({ ...SETTINGS, engine: 'lualatex' });
-      expect(doc.getSettings().engine).toBe('lualatex');
-      const copy = port.decode(doc.encode());
-      expect(copy.getSettings()).toEqual({ ...SETTINGS, engine: 'lualatex' });
-      const v = copy.createVersion(1000);
-      expect(copy.readVersion(v.id).settings.engine).toBe('lualatex');
-      copy.setSettings({ engine: 'xelatex' });
-      expect(copy.getSettings().engine).toBe('xelatex');
-      copy.restoreVersion(v.id);
-      expect(copy.getSettings().engine).toBe('lualatex');
-      copy.destroy();
-      doc.destroy();
-    });
-
     it('does not let callers mutate settings through the returned object', async () => {
       const doc = (await factory()).create(SETTINGS);
       const s = doc.getSettings();
@@ -242,7 +225,7 @@ export function projectDocumentContract(
       expect(touched(events)).toEqual({ paths: ['part/a.tex'], settings: false });
 
       events.length = 0;
-      doc.setSettings({ engine: 'xelatex' });
+      doc.setSettings({ engine: 'lualatex' });
       expect(touched(events)).toEqual({ paths: [], settings: true });
     });
 

@@ -6,7 +6,7 @@ import { REAL_LOGS, REAL_LONG_PATH } from './log-fixtures.real.test-data';
 import { parseLatexLog } from './log-parser';
 import type { Diagnostic } from './types';
 
-const ENGINES = ['pdflatex', 'xelatex'] as const;
+const ENGINES = ['pdflatex', 'xelatex', 'lualatex'] as const;
 const of = (d: Diagnostic[], severity: Diagnostic['severity']) => d.filter((x) => x.severity === severity);
 
 function parsed(engine: string, name: string): Diagnostic[] {

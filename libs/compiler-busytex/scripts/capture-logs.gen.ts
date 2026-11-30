@@ -10,7 +10,7 @@ import type { TexAssetManifest } from '../src/index';
 import { createBusytexCompiler } from '../src/index';
 import { ASSETS, files } from '../test/support';
 
-const ENGINES = ['pdflatex', 'xelatex'] as const;
+const ENGINES = ['pdflatex', 'xelatex', 'lualatex'] as const;
 const LONG = `chapters/${'a'.repeat(60)}-introduction.tex`;
 
 /** name -> project files; main.tex is the main file. Comments give the line of the problem. */

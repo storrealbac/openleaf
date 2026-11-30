@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { fakeServices } from '../../composition/selftest';
 import type { Services } from '../../composition/services';
-import { STORY_NOW, withApp } from '../story-support';
+import { STORY_NOW, storyDrive, withApp } from '../story-support';
 import { ProjectsScreen } from './ProjectsScreen';
 
 const DAY = 86_400_000;
@@ -73,5 +73,81 @@ export const DeleteConfirmation: Story = {
     const items = await body.findAllByRole('menuitem');
     await userEvent.click(items.at(-1) ?? canvasElement);
     await expect(await body.findByRole('alertdialog')).toBeVisible();
+  },
+};
+
+type DriveCase = 'signed-out' | 'loading' | 'failed' | 'empty' | 'projects';
+
+/**
+ * Projects with Google Drive configured. "Thesis" is saved to Drive, the others
+ * only here; with `projects`, two more are in Drive from another device.
+ */
+async function withDrive(state: DriveCase): Promise<{ services: Services }> {
+  let clock = 0;
+  const drive = storyDrive({ signedIn: state !== 'signed-out', clock: () => clock });
+  const services = fakeServices({ runs: [] }, () => clock, drive);
+  const ids: string[] = [];
+  for (const [name, age] of SOME) {
+    clock = STORY_NOW - age;
+    ids.push(await services.app.createProject(name));
+  }
+  const thesis = ids[0];
+  if (state !== 'signed-out' && thesis !== undefined) {
+    clock = STORY_NOW - 3 * DAY;
+    const session = await services.app.openProject(thesis);
+    await session.linkToRemote();
+    await session.close();
+  }
+  if (state === 'projects') {
+    clock = STORY_NOW - 40 * 60_000;
+    drive.remote.seed('Grant proposal: Quokka habitats.texproj', new Uint8Array(182_340));
+    clock = STORY_NOW - 9 * DAY;
+    drive.remote.seed('Lecture notes.texproj', new Uint8Array(1_204_000));
+  }
+  if (state === 'loading') drive.remote.pause();
+  if (state === 'failed') drive.remote.failWith('network');
+  return { services };
+}
+
+const driveShows = (status: string) => async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  const canvas = within(canvasElement);
+  await canvas.findAllByRole('listitem');
+  await waitFor(() => expect(canvasElement.querySelector('[data-slot="drive-section"]')?.getAttribute('data-status')).toBe(status));
+  // Each project row says where it is saved once the links are read.
+  await waitFor(() => expect(canvasElement.querySelector('li[data-remote]')).not.toBeNull());
+};
+
+/** Drive configured, signed out: the section asks to sign in and lists nothing. */
+export const DriveSignedOut: Story = { loaders: [() => withDrive('signed-out')], play: driveShows('signed-out') };
+
+/** Signed in, Drive still answering. */
+export const DriveLoading: Story = { loaders: [() => withDrive('loading')], play: driveShows('loading') };
+
+/** Drive could not be reached. */
+export const DriveFailed: Story = { loaders: [() => withDrive('failed')], play: driveShows('failed') };
+
+/** Everything in Drive is already here. */
+export const DriveEmpty: Story = { loaders: [() => withDrive('empty')], play: driveShows('ready') };
+
+/** Two projects in Drive that are not here yet, each with Open; "Thesis" shows as saved in Drive. */
+export const DriveWithProjects: Story = {
+  loaders: [() => withDrive('projects')],
+  play: async (context) => {
+    await driveShows('ready')(context);
+    await expect(context.canvasElement.querySelectorAll('li[data-remote-id]').length).toBe(2);
+    await expect(context.canvasElement.querySelector('li[data-remote="linked"]')).not.toBeNull();
+  },
+};
+
+/** The row menu of a project only in this browser offers to save it to Drive. */
+export const SaveToDriveMenu: Story = {
+  loaders: [() => withDrive('empty')],
+  play: async ({ canvasElement }) => {
+    await driveShows('ready')({ canvasElement });
+    const rows = canvasElement.querySelectorAll<HTMLElement>('li[data-remote="local"]');
+    const menu = within(rows[0] ?? canvasElement).getAllByRole('button').at(-1);
+    await userEvent.click(menu ?? canvasElement);
+    const items = await within(canvasElement.ownerDocument.body).findAllByRole('menuitem');
+    await expect(items.length).toBe(3);
   },
 };

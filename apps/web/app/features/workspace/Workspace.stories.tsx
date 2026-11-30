@@ -5,7 +5,7 @@ import type { ScriptedCompilerOptions, ScriptedRun } from '../../composition/fak
 import { fakeServices } from '../../composition/selftest';
 import type { Services } from '../../composition/services';
 import { useWorkspaceStore } from '../../state/workspace';
-import { STORY_NOW, withApp } from '../story-support';
+import { STORY_NOW, storyDrive, withApp } from '../story-support';
 import { Workspace } from './Workspace';
 
 const MAIN = String.raw`\documentclass{article}
@@ -67,6 +67,45 @@ async function openWith(
       edit(session);
       session.compileNow();
     });
+  }
+  useWorkspaceStore.getState().reset(null);
+  return { services, session };
+}
+
+/**
+ * A compiled project saved to a fake Google Drive, then brought to a Drive state:
+ * synced; the token expired and an upload asked for one; the Drive file deleted.
+ */
+async function openInDrive(state: 'synced' | 'needs-sign-in' | 'remote-gone'): Promise<{ services: Services; session: ProjectSession }> {
+  const pdf = await samplePdf();
+  const drive = storyDrive();
+  const services = fakeServices({ runs: [ok(pdf)] }, () => STORY_NOW, drive);
+  const id = await services.app.createProject('Notes on Quokkas');
+  const session = await services.app.openProject(id);
+  session.document.createText('main.tex', MAIN);
+  session.document.createText('chapters/habitat.tex', 'They are mostly nocturnal.\n');
+  session.setAutoCompile(false);
+  await new Promise<void>((resolve) => {
+    const off = session.onCompileState((s) => {
+      if (s.status !== 'done') return;
+      off();
+      resolve();
+    });
+    session.compileNow();
+  });
+  await session.flush();
+  await session.linkToRemote();
+  if (state === 'needs-sign-in') {
+    drive.auth.expire();
+    session.document.createText('chapters/habitat.tex', 'They are mostly nocturnal, and curious.\n');
+    await session.flush();
+    await session.syncNow();
+  } else if (state === 'remote-gone') {
+    const file = drive.remote.files()[0];
+    if (file) drive.remote.removeBehind(file.meta.remoteId);
+    await session.syncNow();
+  } else {
+    await session.syncNow();
   }
   useWorkspaceStore.getState().reset(null);
   return { services, session };
@@ -142,4 +181,27 @@ export const CommandPaletteOpen: Story = {
     await userEvent.keyboard('{Control>}k{/Control}');
     await expect(await within(canvasElement.ownerDocument.body).findByRole('dialog')).toBeVisible();
   },
+};
+
+const syncShows = (status: string) => async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[data-slot="save-state"]')?.getAttribute('data-sync')).toBe(status), { timeout: 5000 });
+  await pageDrawn(canvasElement);
+};
+
+/** A project saved to Google Drive and in step with it. */
+export const DriveSynced: Story = {
+  loaders: [() => openInDrive('synced')],
+  play: syncShows('synced'),
+};
+
+/** The sign-in ended: the status and the banner ask to sign in; editing goes on. */
+export const DriveNeedsSignIn: Story = {
+  loaders: [() => openInDrive('needs-sign-in')],
+  play: syncShows('needs-sign-in'),
+};
+
+/** The Drive file was deleted: the banner offers to save it as a new file. */
+export const DriveFileGone: Story = {
+  loaders: [() => openInDrive('remote-gone')],
+  play: syncShows('error'),
 };

@@ -13,6 +13,7 @@ import {
   type ProjectDocumentPort,
   type ProjectSettings,
   type VersionContent,
+  type VersionFile,
 } from '../../ports/project-document';
 import { pseudoRandomBytes, utf8 } from './helpers';
 
@@ -66,8 +67,18 @@ function snapshot(doc: ProjectDocument) {
   };
 }
 
+/** A version's settings and files; file ids are left out (the history cases test them). */
 function content(v: VersionContent) {
-  return { settings: v.settings, files: [...v.files].sort(([a], [b]) => a.localeCompare(b)) };
+  return {
+    settings: v.settings,
+    files: [...v.files].sort(([a], [b]) => a.localeCompare(b)).map(([p, f]) => [p, withoutId(f)] as const),
+  };
+}
+
+function withoutId(f: VersionFile | undefined) {
+  if (!f) return f;
+  const { id: _id, ...rest } = f;
+  return rest;
 }
 
 type Factory = () => ProjectDocumentPort | Promise<ProjectDocumentPort>;
@@ -84,12 +95,12 @@ export function versionAndMergeCases(test: (name: string, fn: () => Promise<void
     const doc = (await factory()).create(SETTINGS);
     doc.createText('main.tex', 'one');
     const v1 = doc.createVersion(1000);
-    expect(v1).toEqual({ id: expect.any(String), at: 1000, label: null });
+    expect(v1).toEqual({ id: expect.any(String), at: 1000, label: null, author: null });
     doc.createText('main.tex', 'two');
     const v2 = doc.createVersion(2000);
     expect(v2.id).not.toBe(v1.id);
     const v3 = doc.createVersion(3000, 'draft 1');
-    expect(v3).toEqual({ id: expect.any(String), at: 3000, label: 'draft 1' });
+    expect(v3).toEqual({ id: expect.any(String), at: 3000, label: 'draft 1', author: null });
     expect(new Set([v1.id, v2.id, v3.id]).size).toBe(3);
     expect(doc.listVersions()).toEqual([v1, v2, v3]);
   });
@@ -199,7 +210,7 @@ export function versionAndMergeCases(test: (name: string, fn: () => Promise<void
     ]);
     expect(content(decoded.readVersion(v1.id))).toEqual(content(doc.readVersion(v1.id)));
     expect(content(decoded.readVersion(v2.id))).toEqual(content(doc.readVersion(v2.id)));
-    expect(decoded.readVersion(v1.id).files.get('main.tex')).toEqual({ kind: 'text', text: 'one', encoding: 'utf-8' });
+    expect(withoutId(decoded.readVersion(v1.id).files.get('main.tex'))).toEqual({ kind: 'text', text: 'one', encoding: 'utf-8' });
   });
 
   test(C.hashes, async () => {
@@ -309,7 +320,7 @@ export function versionAndMergeCases(test: (name: string, fn: () => Promise<void
     expect(a.listVersions()).toEqual([va, vb]);
     expect(b.listVersions()).toEqual([va, vb]);
     expect(content(a.readVersion(vb.id))).toEqual(content(b.readVersion(vb.id)));
-    expect(a.readVersion(vb.id).files.get('b.tex')).toEqual({ kind: 'text', text: 'on b', encoding: 'utf-8' });
+    expect(withoutId(a.readVersion(vb.id).files.get('b.tex'))).toEqual({ kind: 'text', text: 'on b', encoding: 'utf-8' });
   });
 
   test(C.mergeOther, async () => {

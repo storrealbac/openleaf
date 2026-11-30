@@ -38,17 +38,17 @@ describe('Yjs versions', () => {
     const expectV1 = {
       settings: SETTINGS,
       files: new Map([
-        ['gone.tex', { kind: 'text', text: 'to be removed', encoding: 'utf-8' }],
-        ['main.tex', { kind: 'text', text: 'Hello world', encoding: 'utf-8' }],
-        ['sec/a.tex', { kind: 'text', text: 'Alpha', encoding: 'utf-8' }],
+        ['gone.tex', { kind: 'text', id: expect.any(String), text: 'to be removed', encoding: 'utf-8' }],
+        ['main.tex', { kind: 'text', id: expect.any(String), text: 'Hello world', encoding: 'utf-8' }],
+        ['sec/a.tex', { kind: 'text', id: expect.any(String), text: 'Alpha', encoding: 'utf-8' }],
       ]),
     };
     const expectV2 = {
       settings: SETTINGS,
       files: new Map([
-        ['gone.tex', { kind: 'text', text: 'a different file', encoding: 'utf-8' }],
-        ['main.tex', { kind: 'text', text: 'Hello, there', encoding: 'utf-8' }],
-        ['part/a.tex', { kind: 'text', text: 'Alpha beta', encoding: 'utf-8' }],
+        ['gone.tex', { kind: 'text', id: expect.any(String), text: 'a different file', encoding: 'utf-8' }],
+        ['main.tex', { kind: 'text', id: expect.any(String), text: 'Hello, there', encoding: 'utf-8' }],
+        ['part/a.tex', { kind: 'text', id: expect.any(String), text: 'Alpha beta', encoding: 'utf-8' }],
       ]),
     };
     expect(doc.readVersion(v1.id)).toEqual(expectV1);
@@ -205,8 +205,8 @@ describe('Yjs versions', () => {
     a.merge(b.encode());
     b.merge(a.encode());
     const expected = [
-      { id: v1.id, at: 1000, label: 'submitted' },
-      { id: v2.id, at: 2000, label: 'after review' },
+      { id: v1.id, at: 1000, label: 'submitted', author: null },
+      { id: v2.id, at: 2000, label: 'after review', author: null },
     ];
     expect(a.listVersions()).toEqual(expected);
     expect(b.listVersions()).toEqual(expected);
@@ -220,7 +220,7 @@ describe('Yjs versions', () => {
     const v = a.createVersion(1000, 'live');
     sync(yDocOf(a), yDocOf(b));
     expect(b.listVersions()).toEqual([v]);
-    expect(b.readVersion(v.id).files.get('main.tex')).toEqual({ kind: 'text', text: 'one', encoding: 'utf-8' });
+    expect(b.readVersion(v.id).files.get('main.tex')).toEqual({ kind: 'text', id: expect.any(String), text: 'one', encoding: 'utf-8' });
   });
 });
 
@@ -258,11 +258,11 @@ describe('Yjs versions: a document saved by M1 (collection on, no versions)', ()
     doc.createText('main.tex', 'rewritten');
 
     const v1Files = new Map([
-      ['main.tex', { kind: 'text', text: 'Hello world!', encoding: 'utf-8' }],
-      ['sec/a.tex', { kind: 'text', text: 'Section', encoding: 'utf-8' }],
+      ['main.tex', { kind: 'text', id: expect.any(String), text: 'Hello world!', encoding: 'utf-8' }],
+      ['sec/a.tex', { kind: 'text', id: expect.any(String), text: 'Section', encoding: 'utf-8' }],
     ]);
     expect(doc.readVersion(v1.id).files).toEqual(v1Files);
-    expect(doc.readVersion(v2.id).files).toEqual(new Map([['main.tex', { kind: 'text', text: 'Goodbye world!', encoding: 'utf-8' }]]));
+    expect(doc.readVersion(v2.id).files).toEqual(new Map([['main.tex', { kind: 'text', id: expect.any(String), text: 'Goodbye world!', encoding: 'utf-8' }]]));
 
     // Saved and opened again (now as an M2 document): the same.
     const again = port.decode(doc.encode());

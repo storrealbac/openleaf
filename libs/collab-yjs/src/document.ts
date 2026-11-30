@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 import {
   DifferentProjectError,
+  cutAuthor,
   type DocEntry,
   type ProjectDocument,
   type ProjectDocumentPort,
@@ -29,11 +30,21 @@ import { YjsPresence } from './presence';
  *   getMap('versions')  version id -> Y.Map record (M2)
  *     record            at: number, label: string | null (its own key, so a label
  *                       set on one copy and a version made on another both merge)
+ *                       author: string, the name its recorder gave, cut to
+ *                               MAX_AUTHOR_LENGTH (M4a; absent when none was
+ *                               given and in every version recorded before M4a,
+ *                               which read as author null). Written by another
+ *                               person's device: read back through cutAuthor,
+ *                               never interpreted
  *                       snapshot: Uint8Array, Y.encodeSnapshot of the document
  *                                 just before the version was recorded
  *                       settings: { name, mainFile, engine } at that moment
  *                       files: [{ path, id, kind, encoding | hash, size }], the
  *                              file list at that moment, with each file's record id
+ *                              (since M2, so every version has them). The record
+ *                              id is VersionFile.id and fileIds(): it survives
+ *                              renames, which is how history tells a rename from
+ *                              a removal and an addition
  *
  * Files are keyed by a stable random id, not by path. A rename only rewrites the
  * record's `path`, so the Y.Text, its history and every editor bound to it stay
@@ -87,6 +98,7 @@ interface StoredVersion {
   id: string;
   at: number;
   label: string | null;
+  author: string | null;
   snapshot: Uint8Array;
   settings: ProjectSettings;
   files: VersionEntry[];
@@ -300,7 +312,7 @@ export class YjsProjectDocument implements ProjectDocument {
     return this.storedVersions().map(info);
   }
 
-  createVersion(at: number, label?: string): VersionInfo {
+  createVersion(at: number, label?: string, author?: string): VersionInfo {
     if (this.destroyed) throw new Error('document was destroyed');
     if (label === undefined) {
       const last = this.storedVersions().at(-1);
@@ -312,16 +324,18 @@ export class YjsProjectDocument implements ProjectDocument {
     const settings = this.getSettings();
     const files = this.currentEntries();
     const id = newId();
+    const name = cutAuthor(author);
     this.transact(() => {
       const record = new Y.Map<unknown>();
       this.versions.set(id, record);
       record.set('at', at);
       record.set('label', label ?? null);
+      if (name !== null) record.set('author', name);
       record.set('snapshot', snapshot);
       record.set('settings', { name: settings.name, mainFile: settings.mainFile, engine: settings.engine });
       record.set('files', files.map(entryToPlain));
     });
-    return { id, at, label: label ?? null };
+    return { id, at, label: label ?? null, author: name };
   }
 
   labelVersion(id: string, label: string | null): void {
@@ -339,7 +353,7 @@ export class YjsProjectDocument implements ProjectDocument {
     for (const e of v.files) {
       files.set(
         e.path,
-        e.kind === 'text' ? { kind: 'text', text: texts.get(e.id) ?? '', encoding: e.encoding } : { kind: 'binary', hash: e.hash, size: e.size },
+        e.kind === 'text' ? { kind: 'text', id: e.id, text: texts.get(e.id) ?? '', encoding: e.encoding } : { kind: 'binary', id: e.id, hash: e.hash, size: e.size },
       );
     }
     return { settings: { ...v.settings }, files };
@@ -352,48 +366,89 @@ export class YjsProjectDocument implements ProjectDocument {
    * text is changed in place by the smallest replacement. A file removed since
    * gets a new record. Only what differs is written, so onChange lists exactly
    * the paths that change.
+   *
+   * `keep` (M4a): record ids left exactly as they are. A live record among them
+   * is not touched; a file of the version among them is not restored, and
+   * neither is a file of the version whose path a kept record holds now (the
+   * kept record keeps the path, as in the in-memory fake).
    */
-  restoreVersion(id: string): void {
+  restoreVersion(id: string, keep: ReadonlySet<string> = new Set()): void {
     const v = this.version(id);
     if (this.destroyed) throw new Error('document was destroyed');
-    const texts = this.versionTexts(v);
     const live = new Map(this.records);
-    const keep = new Set(v.files.filter((e) => live.get(e.id)?.kind === e.kind).map((e) => e.id));
+    const keptPaths = new Set([...live].filter(([recordId]) => keep.has(recordId)).map(([, r]) => r.path));
+    const entries = v.files.filter((e) => !keep.has(e.id) && !keptPaths.has(e.path));
+    const texts = this.versionTexts({ ...v, files: entries });
+    const reuse = new Set(entries.filter((e) => live.get(e.id)?.kind === e.kind).map((e) => e.id));
     const current = this.getSettings();
     this.transact(() => {
-      for (const recordId of live.keys()) if (!keep.has(recordId)) this.files.delete(recordId);
-      for (const e of v.files) {
-        const was = keep.has(e.id) ? live.get(e.id) : undefined;
-        const record = was ? this.files.get(e.id) : undefined;
-        if (!was || !record) {
-          const created = new Y.Map<unknown>();
-          this.files.set(newId(), created);
-          created.set('path', e.path);
-          created.set('kind', e.kind);
-          if (e.kind === 'text') {
-            setEncoding(created, e.encoding);
-            const ytext = new Y.Text();
-            created.set('text', ytext);
-            ytext.insert(0, texts.get(e.id) ?? '');
-          } else {
-            created.set('hash', e.hash);
-            created.set('size', e.size);
-          }
-          continue;
-        }
-        if (was.path !== e.path) record.set('path', e.path);
-        if (was.kind === 'text' && e.kind === 'text') {
-          if (was.encoding !== e.encoding) setEncoding(record, e.encoding);
-          replaceText(was.text, texts.get(e.id) ?? '');
-        } else if (was.kind === 'binary' && e.kind === 'binary') {
-          if (was.hash !== e.hash) record.set('hash', e.hash);
-          if (was.size !== e.size) record.set('size', e.size);
-        }
-      }
+      for (const recordId of live.keys()) if (!reuse.has(recordId) && !keep.has(recordId)) this.files.delete(recordId);
+      for (const e of entries) this.restoreEntry(e, reuse.has(e.id) ? live.get(e.id) : undefined, texts.get(e.id) ?? '');
       if (current.name !== v.settings.name) this.settings.set('name', v.settings.name);
       if (current.mainFile !== v.settings.mainFile) this.settings.set('mainFile', v.settings.mainFile);
       if (current.engine !== v.settings.engine) this.settings.set('engine', v.settings.engine);
     }, RESTORE_ORIGIN);
+  }
+
+  /**
+   * One transaction, as new changes, that makes the file at `path` equal to
+   * that version's file there, as restoreVersion does for every file: its
+   * record kept (moved back when renamed since) and its text changed by the
+   * smallest replacement, or a new record when it was removed. Any other record
+   * at `path` is removed: the restored file takes the path. Nothing else is
+   * written, so onChange names `path`, and the record's current path when it
+   * moves back.
+   */
+  restoreVersionFile(id: string, path: string): void {
+    const v = this.version(id);
+    if (this.destroyed) throw new Error('document was destroyed');
+    const e = v.files.find((f) => f.path === path);
+    if (!e) throw new Error(`version ${id} has no file at ${path}`);
+    const texts = this.versionTexts({ ...v, files: [e] });
+    const was = this.records.get(e.id);
+    const reuse = was?.kind === e.kind ? was : undefined;
+    this.transact(() => {
+      for (const other of [...(this.byPath.get(path) ?? [])]) if (other !== e.id || !reuse) this.files.delete(other);
+      this.restoreEntry(e, reuse, texts.get(e.id) ?? '');
+    }, RESTORE_ORIGIN);
+  }
+
+  fileIds(): ReadonlyMap<string, string> {
+    const out = new Map<string, string>();
+    for (const path of this.byPath.keys()) {
+      const w = this.winner(path);
+      if (w) out.set(path, w.id);
+    }
+    return out;
+  }
+
+  /** Inside a transaction: makes the version's file `e` live, in record `was` (its live record) when given, else in a new one. */
+  private restoreEntry(e: VersionEntry, was: FileRecord | undefined, text: string): void {
+    const record = was ? this.files.get(e.id) : undefined;
+    if (!was || !record) {
+      const created = new Y.Map<unknown>();
+      this.files.set(newId(), created);
+      created.set('path', e.path);
+      created.set('kind', e.kind);
+      if (e.kind === 'text') {
+        setEncoding(created, e.encoding);
+        const ytext = new Y.Text();
+        created.set('text', ytext);
+        ytext.insert(0, text);
+      } else {
+        created.set('hash', e.hash);
+        created.set('size', e.size);
+      }
+      return;
+    }
+    if (was.path !== e.path) record.set('path', e.path);
+    if (was.kind === 'text' && e.kind === 'text') {
+      if (was.encoding !== e.encoding) setEncoding(record, e.encoding);
+      replaceText(was.text, text);
+    } else if (was.kind === 'binary' && e.kind === 'binary') {
+      if (was.hash !== e.hash) record.set('hash', e.hash);
+      if (was.size !== e.size) record.set('size', e.size);
+    }
   }
 
   // --- updates ---
@@ -668,7 +723,7 @@ export class YjsProjectDocument implements ProjectDocument {
 }
 
 function info(v: StoredVersion): VersionInfo {
-  return { id: v.id, at: v.at, label: v.label };
+  return { id: v.id, at: v.at, label: v.label, author: v.author };
 }
 
 function entryToPlain(e: VersionEntry): Record<string, string | number> {
@@ -718,7 +773,7 @@ function parseVersion(id: string, value: unknown): StoredVersion | null {
     if (!e) return null;
     entries.push(e);
   }
-  return { id, at, label, snapshot, settings: { name, mainFile, engine: engine as EngineKind }, files: entries };
+  return { id, at, label, author: cutAuthor(value.get('author')), snapshot, settings: { name, mainFile, engine: engine as EngineKind }, files: entries };
 }
 
 /** The string content of `ytext` as it was at `snapshot` (Y.Text#toDelta with a snapshot; needs `gc: false`). */

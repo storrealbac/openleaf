@@ -3,7 +3,7 @@
 // one MemoryRelayHub.
 import type { ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { App, CollabState, Ports, ProjectSession } from '../index';
+import { ReadOnlyProjectError, type App, type CollabState, type Ports, type ProjectSession } from '../index';
 import type { Account } from '../ports/auth';
 import { RemoteAuthError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../ports/remote-store';
 import {
@@ -1056,6 +1056,95 @@ describe('a peer forgotten and heard again (throttled background tabs)', () => {
     editor(a).setText('main.tex', doc('Alone for good.'));
     await tick(5 * 60_000);
     expect(w.hub.sent(a.transport)).toEqual([]);
+    await closeAll(w);
+  });
+});
+
+describe('history in a room (M4a)', () => {
+  it('a restore reaches the others as an ordinary signed update, and text typed meanwhile in another file survives', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    editor(a).createText('notes.tex', 'Notes.');
+    await tick(SEND_WINDOW_MS + 500);
+    const v1 = a.session.history.create('one');
+    editor(a).setText('main.tex', doc('Rewritten.'));
+    await tick(SEND_WINDOW_MS + 500);
+    expect(b.session.document.readText('main.tex')).toBe(doc('Rewritten.'));
+    w.hub.clearLog();
+
+    // Both at once, before either hears the other.
+    editor(b).setText('notes.tex', 'Notes, typed by B during the restore.');
+    expect(a.session.history.restore(v1.id)).toEqual({ skipped: [] });
+    await tick(SEND_WINDOW_MS + 500);
+
+    for (const s of [a, b]) {
+      expect(s.session.document.readText('main.tex')).toBe(doc('Start.'));
+      expect(s.session.document.readText('notes.tex')).toBe('Notes, typed by B during the restore.');
+    }
+    expect(fp(a)).toBe(fp(b));
+    const fromA = (await opened(roomKeys(await accessOf(a)), w.hub.sent(a.transport))).map((m) => m.type);
+    expect(fromA).toContain('update');
+    // The version recorded first is on both, with its author.
+    expect(b.session.history.list()[0]).toMatchObject({ label: 'Before restore', author: 'Person A' });
+    expect(b.session.history.list()).toEqual(a.session.history.list());
+    await closeAll(w);
+  });
+
+  it('restoreFile on one session reaches the others and leaves their other files alone', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    editor(a).createText('intro.tex', 'Intro.');
+    await tick(SEND_WINDOW_MS + 500);
+    const v1 = a.session.history.create('one');
+    editor(a).setText('intro.tex', 'Intro, edited.');
+    editor(b).setText('main.tex', doc('B typed this.'));
+    await tick(SEND_WINDOW_MS + 500);
+    expect(a.session.history.restoreFile(v1.id, 'intro.tex')).toEqual({ restored: true });
+    await tick(SEND_WINDOW_MS + 500);
+    expect(b.session.document.readText('intro.tex')).toBe('Intro.');
+    expect(b.session.document.readText('main.tex')).toBe(doc('B typed this.'));
+    expect(fp(a)).toBe(fp(b));
+    await closeAll(w);
+  });
+
+  it("history.onChange fires for a collaborator's version and label, which show the collaborator's name", async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    let calls = 0;
+    b.session.history.onChange(() => calls++);
+    const v = a.session.history.create('by A');
+    await tick(SEND_WINDOW_MS + 500);
+    expect(calls).toBe(1);
+    expect(b.session.history.list()[0]).toEqual({ ...v, author: 'Person A' });
+    a.session.history.label(v.id, 'renamed by A');
+    await tick(SEND_WINDOW_MS + 500);
+    expect(calls).toBe(2);
+    expect(b.session.history.list()[0]?.label).toBe('renamed by A');
+    // Typing does not fire it.
+    editor(a).setText('main.tex', doc('Typing.'));
+    await tick(SEND_WINDOW_MS + 500);
+    expect(calls).toBe(2);
+    await closeAll(w);
+  });
+
+  it('a viewer in the room cannot name or restore, and sends no update', async () => {
+    const w = await room(['a'], { viewers: ['v'] });
+    const [a, v] = [by(w, 'a'), by(w, 'v')];
+    const v1 = a.session.history.create('one');
+    editor(a).setText('main.tex', doc('Later.'));
+    await tick(SEND_WINDOW_MS + 500);
+    w.hub.clearLog();
+    const before = a.session.history.list();
+    expect(() => v.session.history.create('nope')).toThrow(ReadOnlyProjectError);
+    expect(() => v.session.history.label(v1.id, 'nope')).toThrow(ReadOnlyProjectError);
+    expect(() => v.session.history.restore(v1.id)).toThrow(ReadOnlyProjectError);
+    expect(() => v.session.history.restoreFile(v1.id, 'main.tex')).toThrow(ReadOnlyProjectError);
+    await tick(SEND_WINDOW_MS + 500);
+    const fromV = (await opened(roomKeys(await accessOf(a)), w.hub.sent(v.transport))).map((m) => m.type);
+    expect(fromV).not.toContain('update');
+    expect(v.crypto.signatures).toBe(0);
+    expect(v.session.history.list()).toEqual(before);
+    expect(v.session.document.readText('main.tex')).toBe(doc('Later.'));
     await closeAll(w);
   });
 });

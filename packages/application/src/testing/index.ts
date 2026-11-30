@@ -9,6 +9,7 @@ export { projectStoreContract, PROJECT_STORE_ACCESS_CASES, PROJECT_STORE_LINK_CA
 export { projectDocumentContract } from './contracts/project-document';
 export { PROJECT_DOCUMENT_VERSION_CASES } from './contracts/project-document-versions';
 export { PROJECT_DOCUMENT_LIVE_CASES } from './contracts/project-document-live';
+export { PROJECT_DOCUMENT_HISTORY_CASES } from './contracts/project-document-history';
 export { archiveContract, type ArchiveContractOptions } from './contracts/archive';
 export { cryptoContract, CRYPTO_COLLAB_CASES } from './contracts/crypto';
 export { authContract, type AuthHarness } from './contracts/auth';

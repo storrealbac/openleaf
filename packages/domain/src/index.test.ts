@@ -18,6 +18,7 @@ describe('@core/domain public API', () => {
       'mergeAccess',
       'parseAccess',
       'presenceColor',
+      'fileChanges',
     ] as const;
     for (const name of names) expect(typeof domain[name], name).toBe('function');
   });

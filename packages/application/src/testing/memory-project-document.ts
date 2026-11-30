@@ -1,6 +1,7 @@
 import type { TextEncoding } from '@core/domain';
 import {
   DifferentProjectError,
+  cutAuthor,
   type DocEntry,
   type DocumentPresence,
   type PresencePeer,
@@ -26,15 +27,32 @@ type Stamp = readonly [number, string];
 type SettingsKey = keyof ProjectSettings;
 const SETTINGS_KEYS: readonly SettingsKey[] = ['name', 'mainFile', 'engine'];
 
-interface Slot { file: Stored; stamp: Stamp }
+/**
+ * `id` (M4a): the file's id, kept across renames and edits; a new one when the
+ * file is created again or changes kind. Absent in states encoded before M4a:
+ * such a slot reads as pathId(path), the same on every copy.
+ */
+interface Slot { file: Stored; stamp: Stamp; id?: string }
+/** A version's file as stored; `id` is absent in versions recorded before M4a. */
+type StoredVersionFile =
+  | VersionFile
+  | { kind: 'text'; text: string; encoding: TextEncoding; id?: undefined }
+  | { kind: 'binary'; hash: string; size: number; id?: undefined };
 interface StoredVersion {
   id: string;
   at: number;
   label: string | null;
   labelStamp: Stamp;
+  /** M4a; absent in versions recorded before. Untrusted: cut on read too. */
+  author?: string | null;
   settings: ProjectSettings;
-  files: [string, VersionFile][];
+  files: [string, StoredVersionFile][];
 }
+
+/** The id of a file in a state or version from before file ids: derived from its path, so files match by path. */
+export const pathId = (path: string): string => `path:${path}`;
+const slotId = (path: string, slot: Slot): string => slot.id ?? pathId(path);
+const fileOfVersion = (path: string, f: StoredVersionFile): VersionFile => ({ ...f, id: f.id ?? pathId(path) }) as VersionFile;
 
 /** State format 2 (format 1, from M1, had only settings and files). */
 interface EncodedV2 {
@@ -94,8 +112,8 @@ function sameFile(a: Stored | undefined, b: Stored | undefined): boolean {
   return false;
 }
 
-function toVersionFile(f: Stored): VersionFile {
-  return f.kind === 'text' ? { kind: 'text', text: f.text, encoding: f.encoding ?? 'utf-8' } : { kind: 'binary', hash: f.hash, size: f.size };
+function toVersionFile(f: Stored, id: string): VersionFile {
+  return f.kind === 'text' ? { kind: 'text', id, text: f.text, encoding: f.encoding ?? 'utf-8' } : { kind: 'binary', id, hash: f.hash, size: f.size };
 }
 
 function fromVersionFile(f: VersionFile): Stored {
@@ -103,6 +121,7 @@ function fromVersionFile(f: VersionFile): Stored {
 }
 
 const copyVersion = (v: StoredVersion): StoredVersion => ({ ...v, settings: { ...v.settings }, files: v.files.map(([p, f]) => [p, { ...f }]) });
+const versionInfo = (v: StoredVersion): VersionInfo => ({ id: v.id, at: v.at, label: v.label, author: cutAuthor(v.author) });
 
 /** Files equal to `prefix` or under the folder `prefix/`. */
 function matching(files: ReadonlyMap<string, unknown>, prefix: string): string[] {
@@ -356,7 +375,7 @@ class MemoryProjectDocument implements ProjectDocument {
   }
 
   createText(path: string, text: string, encoding: TextEncoding = 'utf-8'): void {
-    this.write(path, { kind: 'text', text, encoding });
+    this.write(path, { kind: 'text', text, encoding }, this.sameKindId(path, 'text'));
     this.emit([path], false);
     this.flushLocal();
   }
@@ -365,13 +384,13 @@ class MemoryProjectDocument implements ProjectDocument {
   setText(path: string, text: string): void {
     const f = this.files.get(path)?.file;
     if (!f || f.kind !== 'text') throw new Error(`no text file at ${path}`);
-    this.write(path, { ...f, text });
+    this.write(path, { ...f, text }, this.sameKindId(path, 'text'));
     this.emit([path], false);
     this.flushLocal();
   }
 
   setBinary(path: string, hash: string, size: number): void {
-    this.write(path, { kind: 'binary', hash, size });
+    this.write(path, { kind: 'binary', hash, size }, this.sameKindId(path, 'binary'));
     this.emit([path], false);
     this.flushLocal();
   }
@@ -380,11 +399,11 @@ class MemoryProjectDocument implements ProjectDocument {
     const moved = matching(this.files, from);
     if (moved.length === 0) throw new Error(`nothing to rename at ${from}`);
     const touched: string[] = [];
-    const entries = moved.map((p) => [p, this.files.get(p)?.file] as const);
+    const entries = moved.map((p) => [p, this.files.get(p)] as const);
     for (const [p] of entries) this.erase(p);
-    for (const [p, f] of entries) {
+    for (const [p, slot] of entries) {
       const next = to + p.slice(from.length);
-      if (f) this.write(next, f);
+      if (slot) this.write(next, slot.file, slotId(p, slot));
       touched.push(p, next);
     }
     this.emit(touched, false);
@@ -440,19 +459,19 @@ class MemoryProjectDocument implements ProjectDocument {
   // --- versions ---
 
   listVersions(): readonly VersionInfo[] {
-    return this.sortedVersions().map(({ id, at, label }) => ({ id, at, label }));
+    return this.sortedVersions().map(versionInfo);
   }
 
-  createVersion(at: number, label?: string): VersionInfo {
+  createVersion(at: number, label?: string, author?: string): VersionInfo {
     const current = this.content();
     const last = this.sortedVersions().at(-1);
-    if (label === undefined && last && sameContent(last, current)) return { id: last.id, at: last.at, label: last.label };
+    if (label === undefined && last && sameContent(last, current)) return versionInfo(last);
     const id = `${this.actor}-v${++this.versionCount}`;
-    const version: StoredVersion = { id, at, label: label ?? null, labelStamp: this.next(), ...current };
+    const version: StoredVersion = { id, at, label: label ?? null, labelStamp: this.next(), author: cutAuthor(author), ...current };
     this.versions.set(id, version);
     this.touch().versions.add(id);
     this.flushLocal();
-    return { id, at, label: version.label };
+    return versionInfo(version);
   }
 
   labelVersion(id: string, label: string | null): void {
@@ -465,12 +484,18 @@ class MemoryProjectDocument implements ProjectDocument {
 
   readVersion(id: string): VersionContent {
     const v = this.version(id);
-    return { settings: { ...v.settings }, files: new Map(v.files.map(([p, f]) => [p, { ...f }])) };
+    return { settings: { ...v.settings }, files: new Map(v.files.map(([p, f]) => [p, fileOfVersion(p, f)])) };
   }
 
-  restoreVersion(id: string): void {
+  restoreVersion(id: string, keep: ReadonlySet<string> = new Set()): void {
     const v = this.version(id);
-    const target = new Map(v.files);
+    // What each path holds afterwards: the version's files, except those kept, and the kept files where they are now.
+    const target = new Map<string, { file: Stored; id: string }>();
+    for (const [path, f] of v.files) {
+      const vf = fileOfVersion(path, f);
+      if (!keep.has(vf.id)) target.set(path, { file: fromVersionFile(vf), id: vf.id });
+    }
+    for (const [path, slot] of this.files) if (keep.has(slotId(path, slot))) target.set(path, { file: slot.file, id: slotId(path, slot) });
     const touched: string[] = [];
     for (const path of [...this.files.keys()]) {
       if (!target.has(path)) {
@@ -478,10 +503,10 @@ class MemoryProjectDocument implements ProjectDocument {
         touched.push(path);
       }
     }
-    for (const [path, f] of target) {
-      const wanted = fromVersionFile(f);
-      if (sameFile(this.files.get(path)?.file, wanted)) continue;
-      this.write(path, wanted);
+    for (const [path, wanted] of target) {
+      const slot = this.files.get(path);
+      if (slot && slotId(path, slot) === wanted.id && sameFile(slot.file, wanted.file)) continue;
+      this.write(path, wanted.file, wanted.id);
       touched.push(path);
     }
     const patch: Partial<ProjectSettings> = {};
@@ -490,6 +515,32 @@ class MemoryProjectDocument implements ProjectDocument {
     if (settingsChanged) this.applySettings(patch);
     if (touched.length > 0 || settingsChanged) this.emit(touched, settingsChanged);
     this.flushLocal();
+  }
+
+  restoreVersionFile(id: string, path: string): void {
+    const v = this.version(id);
+    const stored = v.files.find(([p]) => p === path)?.[1];
+    if (!stored) throw new Error(`version ${id} has no file at ${path}`);
+    const vf = fileOfVersion(path, stored);
+    const wanted = fromVersionFile(vf);
+    const touched: string[] = [];
+    const now = [...this.files].find(([p, slot]) => slotId(p, slot) === vf.id)?.[0];
+    if (now !== undefined && now !== path) {
+      this.erase(now);
+      touched.push(now);
+    }
+    const slot = this.files.get(path);
+    // Another file at `path` is replaced: write() overwrites its slot.
+    if (!slot || slotId(path, slot) !== vf.id || !sameFile(slot.file, wanted)) {
+      this.write(path, wanted, vf.id);
+      touched.push(path);
+    }
+    if (touched.length > 0) this.emit(touched, false);
+    this.flushLocal();
+  }
+
+  fileIds(): ReadonlyMap<string, string> {
+    return new Map([...this.files].map(([path, slot]) => [path, slotId(path, slot)]));
   }
 
   referencedHashes(): ReadonlySet<string> {
@@ -584,21 +635,21 @@ class MemoryProjectDocument implements ProjectDocument {
     const paths = new Set([...theirFiles.keys(), ...theirTombs.keys()]);
     for (const path of paths) {
       // The greatest stamp among both sides' file and removal decides.
-      const candidates: { stamp: Stamp; file: Stored | null }[] = [];
+      const candidates: { stamp: Stamp; file: Stored | null; id?: string }[] = [];
       const mine = this.files.get(path);
       const myTomb = this.tombstones.get(path);
       const theirs = theirFiles.get(path);
       const theirTomb = theirTombs.get(path);
-      if (mine) candidates.push({ stamp: mine.stamp, file: mine.file });
+      if (mine) candidates.push({ stamp: mine.stamp, file: mine.file, id: mine.id });
       if (myTomb) candidates.push({ stamp: myTomb, file: null });
-      if (theirs) candidates.push({ stamp: theirs.stamp, file: theirs.file });
+      if (theirs) candidates.push({ stamp: theirs.stamp, file: theirs.file, id: theirs.id });
       if (theirTomb) candidates.push({ stamp: theirTomb, file: null });
       let best = candidates[0];
       for (const c of candidates) if (best && newer(c.stamp, best.stamp)) best = c;
       if (!best) continue;
       const before = mine?.file;
       if (best.file) {
-        this.files.set(path, { file: { ...best.file }, stamp: best.stamp });
+        this.files.set(path, best.id === undefined ? { file: { ...best.file }, stamp: best.stamp } : { file: { ...best.file }, stamp: best.stamp, id: best.id });
         this.tombstones.delete(path);
       } else {
         this.files.delete(path);
@@ -673,8 +724,9 @@ class MemoryProjectDocument implements ProjectDocument {
     return [this.clock, this.actor];
   }
 
-  private write(path: string, file: Stored): void {
-    this.files.set(path, { file, stamp: this.next() });
+  /** `id`: the file's id; a new one when absent. */
+  private write(path: string, file: Stored, id: string = uniqueId('file')): void {
+    this.files.set(path, { file, stamp: this.next(), id });
     this.tombstones.delete(path);
     this.touch().paths.add(path);
   }
@@ -683,6 +735,12 @@ class MemoryProjectDocument implements ProjectDocument {
     this.files.delete(path);
     this.tombstones.set(path, this.next());
     this.touch().paths.add(path);
+  }
+
+  /** The id of the file at `path` when it is of that kind (an edit keeps it); undefined otherwise (a new file). */
+  private sameKindId(path: string, kind: Stored['kind']): string | undefined {
+    const slot = this.files.get(path);
+    return slot && slot.file.kind === kind ? slotId(path, slot) : undefined;
   }
 
   private applySettings(patch: Partial<ProjectSettings>): void {
@@ -695,7 +753,7 @@ class MemoryProjectDocument implements ProjectDocument {
   }
 
   private content(): { settings: ProjectSettings; files: [string, VersionFile][] } {
-    const files = [...this.files].map(([p, { file }]): [string, VersionFile] => [p, toVersionFile(file)]);
+    const files = [...this.files].map(([p, slot]): [string, VersionFile] => [p, toVersionFile(slot.file, slotId(p, slot))]);
     files.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     return { settings: { ...this.settings }, files };
   }
@@ -717,8 +775,19 @@ class MemoryProjectDocument implements ProjectDocument {
   }
 }
 
+/** Same settings and files, file ids included (the Yjs adapter compares record ids too), whatever the key order. */
 function sameContent(v: StoredVersion, c: { settings: ProjectSettings; files: [string, VersionFile][] }): boolean {
-  return JSON.stringify([v.settings, [...v.files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))]) === JSON.stringify([c.settings, c.files]);
+  const canon = (settings: ProjectSettings, files: readonly [string, StoredVersionFile][]): string =>
+    JSON.stringify([
+      [settings.name, settings.mainFile, settings.engine],
+      files
+        .map(([p, f]) => {
+          const vf = fileOfVersion(p, f);
+          return [p, vf.id, vf.kind === 'text' ? ['text', vf.text, vf.encoding] : ['binary', vf.hash, vf.size]] as const;
+        })
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    ]);
+  return canon(v.settings, v.files) === canon(c.settings, c.files);
 }
 
 const INITIAL: Stamp = [0, ''];
@@ -764,7 +833,7 @@ export class MemoryProjectDocumentPort implements ProjectDocumentPort {
       s.clock,
       { ...s.settings },
       { ...s.settingsStamps },
-      new Map(s.files.map(([p, slot]) => [p, { file: { ...slot.file }, stamp: slot.stamp }])),
+      new Map(s.files.map(([p, slot]): [string, Slot] => [p, slot.id === undefined ? { file: { ...slot.file }, stamp: slot.stamp } : { file: { ...slot.file }, stamp: slot.stamp, id: slot.id }])),
       new Map(s.tombstones),
       new Map(s.versions.map((v) => [v.id, copyVersion(v)])),
       this.now,

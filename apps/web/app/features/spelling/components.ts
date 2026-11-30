@@ -24,7 +24,10 @@
  * Which libraries are linked into the engine comes from the build's versions.txt (TeX Live
  * 2026.0 source, expat 2.5.0, fontconfig 2.13.96, Emscripten 5.0.4) and from what the programs
  * need when TeX Live builds them (XeTeX needs ICU, HarfBuzz, graphite2, FreeType, libpng,
- * zlib, TECkit; LuaHBTeX needs Lua, HarfBuzz, pplib, zziplib, and MPFR and GMP for MetaPost).
+ * zlib, TECkit and pplib; pdfTeX needs xpdf; xdvipdfmx needs libpaper; LuaHBTeX needs Lua,
+ * HarfBuzz, pplib, zziplib, and MPFR and GMP for MetaPost). pplib, xpdf and libpaper were read
+ * in TeX Live's own link lists on 2026-11-30 (xetexdir/am/xetex.am, pdftexdir/am/pdftex.am,
+ * texk/dvipdfm-x/Makefile.am at the commit of TEXLIVE_SOURCE below).
  * That list is not confirmed against the build's Makefile (TeXlyre/texlyre-busytex-build);
  * infra/release/notices.md says what to check.
  */
@@ -256,12 +259,43 @@ export const COMPONENTS: readonly ComponentNotice[] = Object.freeze([
     group: 'tex',
     name: 'pplib',
     version: 'v2.2, the copy in TeX Live 2026.0',
-    what: 'PDF reading library used by LuaHBTeX',
-    license: 'MIT (not confirmed: no licence text found)',
-    copyright: 'Paweł Jackowski (its README names him as the author).',
-    source: ['https://github.com/TeX-Live/texlive-source/tree/tags/texlive-2026.0/libs/pplib'],
-    note: `${IN_ENGINE} TeX Live’s copy (libs/pplib/pplib-src, read on 2026-11-30) has no licence file and no licence statement in its README, documentation or headers, and no other official source of pplib was found, so the MIT given here is not confirmed. To be asked of its author or of the LuaTeX team.`,
-    notices: null,
+    what: 'PDF reading library used by LuaHBTeX, and by XeTeX to read PDF images',
+    license: 'GPL-2.0-or-later (as Debian records it)',
+    copyright: 'Copyright (C) 2019-2023 Paweł Jackowski (the line Debian’s copyright file for texlive-bin gives).',
+    source: [
+      'https://github.com/contextgarden/pplib',
+      'https://github.com/TeX-Live/texlive-source/tree/tags/texlive-2026.0/libs/pplib',
+      'https://metadata.ftp-master.debian.org/changelogs/main/t/texlive-bin/unstable_copyright',
+    ],
+    note: `${IN_ENGINE} Its author’s repository and TeX Live’s copy (libs/pplib/pplib-src) carry no licence file and no licence statement (both read on 2026-11-30). Debian’s copyright file for its texlive-bin package, which records TeX Live’s sources part by part, gives libs/pplib as GPL-2+ with this copyright line (read on 2026-11-30): that record is the basis of this entry. XeTeX has read PDF images with pplib since TeX Live 2021 (texk/web2c/xetexdir/pdfimage.cpp). ${FEDORA('freetype 2.13.3 (GPLv2.TXT)')}`,
+    notices: [{ from: 'repo', path: 'infra/release/licenses/gpl-2.0/GPLv2.TXT' }],
+  },
+  {
+    id: 'xpdf',
+    group: 'tex',
+    name: 'xpdf',
+    version: 'the copy in TeX Live 2026.0 (libs/xpdf)',
+    what: 'PDF reading code that pdfTeX uses to include PDF images',
+    license: 'GPL-2.0-only OR GPL-3.0-only',
+    copyright: 'Copyright (C) 1996-2022 Glyph & Cog, LLC (the line Debian’s copyright file for texlive-bin gives).',
+    source: ['https://www.xpdfreader.com/', 'https://github.com/TeX-Live/texlive-source/tree/tags/texlive-2026.0/libs/xpdf'],
+    note: `${IN_ENGINE} pdfTeX links it (texk/web2c/pdftexdir/am/pdftex.am). Its README offers version 2 or version 3 of the GPL, and no later version; both texts are shown. ${DOWNLOADED(`${TEXLIVE_SOURCE}/libs/xpdf/xpdf-src/COPYING`, '91df39d1816bfb17a4dda2d3d2c83b1f6f2d38d53e53e41e8f97ad5ac46a0cad')} ${DOWNLOADED(`${TEXLIVE_SOURCE}/libs/xpdf/xpdf-src/COPYING3`, '8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903')}`,
+    notices: [
+      { from: 'repo', path: 'infra/release/licenses/xpdf/COPYING' },
+      { from: 'repo', path: 'infra/release/licenses/xpdf/COPYING3' },
+    ],
+  },
+  {
+    id: 'libpaper',
+    group: 'tex',
+    name: 'libpaper',
+    version: 'the copy in TeX Live 2026.0 (libs/libpaper)',
+    what: 'Paper size library used by xdvipdfmx',
+    license: 'GPL-2.0-only',
+    copyright: 'Copyright (C) Yves Arrouye, 1996.',
+    source: ['https://github.com/TeX-Live/texlive-source/tree/tags/texlive-2026.0/libs/libpaper'],
+    note: `${IN_ENGINE} xdvipdfmx links it (texk/dvipdfm-x/Makefile.am). Its source says “Use under the GPL version 2”. ${DOWNLOADED(`${TEXLIVE_SOURCE}/libs/libpaper/libpaper-src/COPYING`, 'beddd5511eb0f5855091b8387d5d9e5ab29bcbd96c0345f8010d6c05ab341407')}`,
+    notices: [{ from: 'repo', path: 'infra/release/licenses/libpaper/COPYING' }],
   },
   {
     id: 'zziplib',

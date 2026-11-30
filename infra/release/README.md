@@ -405,7 +405,7 @@ Undo: `(cd apps/relay && bun x wrangler delete)` (removes the custom domain; its
    ```
 
    `checks.mjs` must print no failure except the report-only notice (open question 1). It refuses: a
-   file over 25 MiB, more than 20,000 files, a missing notice (pplib today: [`notices.md`](notices.md)),
+   file over 25 MiB, more than 20,000 files, a missing notice (none since 2026-11-30: [`notices.md`](notices.md)),
    no source address, a `localhost` address in the built files, an address outside `seba.zip`, an
    unset variable.
 

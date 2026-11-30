@@ -51,7 +51,7 @@ entries, because only zziplib has a licence text.
 
 | Component | What is missing | Why it was not downloaded |
 |---|---|---|
-| pplib (in LuaHBTeX) | any licence text, and its copyright line | TeX Live's copy (`libs/pplib/pplib-src`, v2.2, at the commit above) has no licence file and no licence statement in its README, `doc/` or headers; its README names the author (Paweł Jackowski) only. No other official source of pplib was found, so the "MIT" of the first pass is not confirmed. Ask the author or the LuaTeX team, or find the statement in LuaTeX's own source |
+| pplib (in LuaHBTeX and in XeTeX, which reads PDF images with it) | settled on 2026-11-30 | Its author's repository and TeX Live's copy (`libs/pplib/pplib-src`, v2.2) have no licence file and no licence statement. Debian's copyright file for texlive-bin (`https://metadata.ftp-master.debian.org/changelogs/main/t/texlive-bin/unstable_copyright`) records `libs/pplib/*` as GPL-2+, "Copyright (C) 2019-2023 Paweł Jackowski": the page lists it so, with the GPL-2 text, and says where the statement comes from. Also added that day, both linked into the engine and missing from the first pass: xpdf (pdfTeX; GPL v2 or v3, both texts) and libpaper (xdvipdfmx; GPL v2). |
 
 Not missing, but with nothing to download:
 

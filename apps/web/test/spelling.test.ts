@@ -265,6 +265,9 @@ describe('the Licenses page', () => {
       ['zziplib', 'infra/release/licenses/zziplib/COPYING.LIB', '94b03f1a60a7fd5007149530626a895a6ef5a8b9342abfd56860c5f3956f5d23'],
       ['zziplib', 'infra/release/licenses/zziplib/COPYING.MPL', 'c2aa7d58cebd24cb877bbf11d6b13a4bb7cd08b9d7db5d3037ca06c46bf4cfd8'],
       ['Biber', 'infra/release/licenses/biber/LICENSE', '1da8132a33ae111b58f18063fa00c3c6fa5abb2ad46a39970a10446edd8c790e'],
+      ['xpdf', 'infra/release/licenses/xpdf/COPYING', '91df39d1816bfb17a4dda2d3d2c83b1f6f2d38d53e53e41e8f97ad5ac46a0cad'],
+      ['xpdf', 'infra/release/licenses/xpdf/COPYING3', '8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903'],
+      ['libpaper', 'infra/release/licenses/libpaper/COPYING', 'beddd5511eb0f5855091b8387d5d9e5ab29bcbd96c0345f8010d6c05ab341407'],
       ['react-remove-scroll-bar', 'infra/release/licenses/react-remove-scroll-bar/LICENSE', 'a79aae0c0f21990d9d963bb3c5a79cdcea9a46f8523ba55c58d7fe776b6ebc84'],
     ];
     for (const [name, file, sha] of downloaded) {
@@ -348,8 +351,8 @@ describe('the Licenses page', () => {
     const { missing } = licensePage(entries);
     expect(missing).toEqual(entries.filter((e) => e.notices === null).map((e) => e.name));
     for (const name of [...MISSING_NOTICES, ...MISSING_MATH_NOTICES]) expect(missing).toContain(name);
-    // As of 2026-11-30, only pplib: TeX Live's copy has no licence text, and no other official source was found.
-    expect(missing).toEqual(['pplib']);
+    // As of 2026-11-30, none: pplib, the last one, is listed with the licence Debian's copyright file for texlive-bin records.
+    expect(missing).toEqual([]);
     for (const c of COMPONENTS.filter((x) => x.notices === null)) expect(missing).toContain(c.name);
     for (const p of thirdParty.packages.filter((x) => !x.ownEntry && x.files.length === 0)) expect(missing).toContain(p.name);
   });

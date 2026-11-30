@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectDocument, ProjectDocumentPort, ProjectSettings } from '../../ports/project-document';
 import { registrar, type ContractOptions } from './helpers';
+import { PROJECT_DOCUMENT_LIVE_CASES, liveCases } from './project-document-live';
 import { PROJECT_DOCUMENT_VERSION_CASES, versionAndMergeCases } from './project-document-versions';
 
 const SETTINGS: ProjectSettings = { name: 'Thesis', mainFile: 'main.tex', engine: 'pdflatex' };
@@ -35,8 +36,10 @@ function snapshot(doc: ProjectDocument) {
  * Registers the ProjectDocumentPort contract. Every ProjectDocumentPort adapter
  * must pass it. `factory` is called at least once per test; documents encoded by
  * one port instance must decode in another. The M2 cases (versions and merge)
- * are named in PROJECT_DOCUMENT_VERSION_CASES; `options.expectedFailures` marks
- * those an adapter cannot pass yet.
+ * are named in PROJECT_DOCUMENT_VERSION_CASES, the M3b cases (updates and
+ * presence) in PROJECT_DOCUMENT_LIVE_CASES; `options.expectedFailures` marks
+ * those an adapter cannot pass yet. The presence timeout cases install Vitest
+ * fake timers (Date included) for their own duration.
  */
 export function projectDocumentContract(
   factory: () => ProjectDocumentPort | Promise<ProjectDocumentPort>,
@@ -278,8 +281,12 @@ export function projectDocumentContract(
       expect(() => doc.destroy()).not.toThrow();
     });
 
+    const test = registrar(it, options, [...PROJECT_DOCUMENT_VERSION_CASES, ...PROJECT_DOCUMENT_LIVE_CASES]);
     describe('versions and merge', () => {
-      versionAndMergeCases(registrar(it, options, PROJECT_DOCUMENT_VERSION_CASES), factory);
+      versionAndMergeCases(test, factory);
+    });
+    describe('updates and presence', () => {
+      liveCases(test, factory);
     });
   });
 }

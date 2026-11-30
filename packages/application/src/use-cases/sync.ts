@@ -265,7 +265,7 @@ export class RemoteSync {
     const fp = contentFingerprint(doc);
     this.mustUpload = false;
     try {
-      const bytes = await encodeProjectFile(this.ports, { state, blobs }, this.ports.now());
+      const bytes = await encodeProjectFile(this.ports, { state, blobs, access: null }, this.ports.now());
       this.live(gen);
       const link = this.current();
       const result = await this.ports.remote.update(link.remoteId, bytes, link.revision);
@@ -346,7 +346,7 @@ export class RemoteSync {
     const fp = contentFingerprint(doc);
     const name = doc.getSettings().name;
     try {
-      const bytes = await encodeProjectFile(this.ports, { state, blobs }, this.ports.now());
+      const bytes = await encodeProjectFile(this.ports, { state, blobs, access: null }, this.ports.now());
       this.live(gen);
       const meta = await this.ports.remote.create(projectFileName(name), bytes);
       this.live(gen);

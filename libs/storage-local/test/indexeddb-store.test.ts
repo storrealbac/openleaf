@@ -22,12 +22,13 @@ function pseudoRandomBytes(length: number, seed: number): Uint8Array {
 
 function project(id: string, updatedAt: number, overrides: Partial<StoredProject> = {}): StoredProject {
   return {
-    meta: { id, name: `Project ${id}`, updatedAt, sizeBytes: 10 },
+    meta: { id, name: `Project ${id}`, updatedAt, sizeBytes: 10, remoteId: null },
     state: encoder.encode(`state of ${id}`),
     blobs: new Map(),
     aux: new Map([['main.aux', encoder.encode('\\relax\n')]]),
     prefetch: ['tex/latex/base/article.cls'],
     remote: null,
+    access: null,
     ...overrides,
   };
 }
@@ -182,7 +183,7 @@ describe('createIndexedDbStore', () => {
     await store.save(project('a', 30));
     const list = await store.list();
     expect(list.map((m) => m.id)).toEqual(['a', 'b', 'c']);
-    expect(list[0]).toEqual({ id: 'a', name: 'Project a', updatedAt: 30, sizeBytes: 10 });
+    expect(list[0]).toEqual({ id: 'a', name: 'Project a', updatedAt: 30, sizeBytes: 10, remoteId: null });
   });
 
   it('removes a project together with its blobs, leaving other projects’ blobs alone', async () => {
@@ -207,7 +208,7 @@ describe('createIndexedDbStore', () => {
     await store.save(before);
 
     const failing = project('p', 2, {
-      meta: { id: 'p', name: 'New name', updatedAt: 2, sizeBytes: 99 },
+      meta: { id: 'p', name: 'New name', updatedAt: 2, sizeBytes: 99, remoteId: null },
       state: encoder.encode('new state'),
       aux: new Map(),
       prefetch: [],

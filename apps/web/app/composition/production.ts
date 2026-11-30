@@ -8,6 +8,7 @@ import { createYjsDocuments } from '@lib/collab-yjs';
 import { createBusytexCompiler } from '@lib/compiler-busytex';
 import { createWebCrypto } from '@lib/crypto-web';
 import { createIndexedDbStore } from '@lib/storage-local';
+import { inertCollab } from './collab-inert';
 import { monitorCompiler } from './instrumented';
 import type { Services } from './services';
 
@@ -45,6 +46,7 @@ export function productionServices(): Services {
     // Until M2 Task 5 plugs in Google Drive: an account that stays signed out and
     // a remote that refuses every call for lack of a token. No request leaves the page.
     ...inertRemote(),
+    ...inertCollab(),
     newId: () => crypto.randomUUID(),
     now: () => Date.now(),
   });

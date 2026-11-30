@@ -23,6 +23,7 @@ function clone(p: StoredProject): StoredProject {
     aux: copyMap(p.aux),
     prefetch: [...p.prefetch],
     remote: p.remote ? { ...p.remote } : null,
+    access: p.access ?? null,
   };
 }
 

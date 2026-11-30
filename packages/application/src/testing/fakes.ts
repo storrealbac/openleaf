@@ -3,9 +3,17 @@
 // bundling the contract suites. Tests import them from @core/application/testing.
 export { FakeCompiler, type FakeCompilerOptions } from './fake-compiler';
 export { MemoryProjectStore } from './memory-project-store';
-export { MemoryProjectDocumentPort, type MemoryProjectDocument } from './memory-project-document';
+export {
+  MemoryProjectDocumentPort,
+  PRESENCE_CHECK_MS,
+  PRESENCE_RENEW_MS,
+  PRESENCE_TIMEOUT_MS,
+  type MemoryPresence,
+  type MemoryProjectDocument,
+  type MemoryProjectDocumentPortOptions,
+} from './memory-project-document';
 export { FakeArchive } from './fake-archive';
-export { FakeCrypto, sha256Hex } from './fake-crypto';
+export { FakeCrypto, sha256Hex, type FakeCryptoOptions } from './fake-crypto';
 export {
   FakeAuth,
   DEFAULT_ACCOUNT,
@@ -22,5 +30,27 @@ export {
   type RemoteFailure,
   type RemoteOp,
 } from './memory-remote-store';
+export {
+  MemoryCollabTransport,
+  MemoryRelayHub,
+  RELAY_CLOSE,
+  RELAY_LIMITS,
+  type DropFilter,
+  type FrameOutcome,
+  type HubDelivery,
+  type HubFrame,
+  type MemoryRelayHubOptions,
+  type RelayMode,
+  type TransportRef,
+} from './memory-relay-hub';
+export {
+  FakeSharing,
+  type ChooserOutcome,
+  type FakeSharingOptions,
+  type ScriptedPerson,
+  type SharingCall,
+  type SharingFailure,
+  type SharingOp,
+} from './fake-sharing';
 export { onePagePdf } from './pdf';
 export { readStoredZip, writeStoredZip, crc32 } from './zip-format';

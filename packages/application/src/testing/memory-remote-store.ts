@@ -24,8 +24,8 @@ export interface RemoteCall {
   bytes?: Uint8Array;
   /** update. */
   expectedRevision?: string;
-  /** 'stale': an update refused because the revision moved. */
-  outcome: 'ok' | 'stale' | RemoteFailure;
+  /** 'stale': an update refused because the revision moved. 'read-only': a write to a file this account may only read (rejected with RemoteAuthError). */
+  outcome: 'ok' | 'stale' | 'read-only' | RemoteFailure;
 }
 
 export interface MemoryRemoteFile {
@@ -63,6 +63,10 @@ const errorFor: Record<RemoteFailure, (op: RemoteOp) => Error> = {
  *   call changes nothing.
  * - `writeBehind`, `renameBehind`, `removeBehind`, `seed`: another device (or the
  *   user in Drive) changes the remote behind the caller's back.
+ * - `setCanEdit(id, false)` (or `seed(name, bytes, { canEdit: false })`): the
+ *   file was shared with this account as a viewer. Its meta says canEdit false,
+ *   and update, rename and trash reject with RemoteAuthError, recorded as
+ *   'read-only'. Files default to canEdit true.
  * - `pause()` holds every call (they start, count in `inFlight`, and answer
  *   after `resume()`); `delayMs` delays each one on timers.
  * - `calls` records every call and how it ended; `uploads` counts successful
@@ -114,7 +118,7 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
   update(remoteId: string, bytes: Uint8Array, expectedRevision: string): Promise<{ saved: boolean; meta: RemoteProjectMeta }> {
     const copy = bytes.slice();
     return this.call({ op: 'update', remoteId, bytes: copy, expectedRevision }, (record) => {
-      const f = this.live(remoteId, 'update');
+      const f = this.writable(remoteId, 'update', record);
       if (f.meta.revision !== expectedRevision) {
         record.outcome = 'stale';
         return { saved: false, meta: { ...f.meta } };
@@ -125,16 +129,16 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
   }
 
   rename(remoteId: string, name: string): Promise<RemoteProjectMeta> {
-    return this.call({ op: 'rename', remoteId, name }, () => {
-      const f = this.live(remoteId, 'rename');
+    return this.call({ op: 'rename', remoteId, name }, (record) => {
+      const f = this.writable(remoteId, 'rename', record);
       f.meta = { ...f.meta, name, modifiedAt: this.tick(f) };
       return { ...f.meta };
     });
   }
 
   trash(remoteId: string): Promise<void> {
-    return this.call({ op: 'trash', remoteId }, () => {
-      this.live(remoteId, 'trash').trashed = true;
+    return this.call({ op: 'trash', remoteId }, (record) => {
+      this.writable(remoteId, 'trash', record).trashed = true;
     });
   }
 
@@ -168,9 +172,19 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
     p?.release();
   }
 
-  /** A file another device created. Not counted in `calls` or `uploads`. */
-  seed(name: string, bytes: Uint8Array): RemoteProjectMeta {
-    return { ...this.put(name, bytes.slice()).meta };
+  /** A file another device created. Not counted in `calls` or `uploads`. `canEdit: false`: shared with this account as a viewer. */
+  seed(name: string, bytes: Uint8Array, options: { canEdit?: boolean } = {}): RemoteProjectMeta {
+    const f = this.put(name, bytes.slice());
+    f.meta = { ...f.meta, canEdit: options.canEdit ?? true };
+    return { ...f.meta };
+  }
+
+  /** The owner changes this account's role on the file: false makes it a viewer, true an editor again. The revision does not move. */
+  setCanEdit(remoteId: string, canEdit: boolean): RemoteProjectMeta {
+    const f = this.stored.get(remoteId);
+    if (!f) throw new Error(`setCanEdit: no file ${remoteId}`);
+    f.meta = { ...f.meta, canEdit };
+    return { ...f.meta };
   }
 
   /** Another device saves new content: the revision moves. */
@@ -232,6 +246,7 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
         return result;
       } catch (error) {
         if (error instanceof RemoteNotFoundError) this.calls.push({ ...record, outcome: 'not-found' });
+        else if (answered.outcome === 'read-only') this.calls.push(answered);
         throw error;
       }
     } finally {
@@ -245,10 +260,20 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
     return f;
   }
 
+  /** A live file this account may change; else RemoteNotFoundError, or RemoteAuthError recorded as 'read-only'. */
+  private writable(remoteId: string, op: RemoteOp, record: RemoteCall): MemoryRemoteFile & { seq: number } {
+    const f = this.live(remoteId, op);
+    if (!f.meta.canEdit) {
+      record.outcome = 'read-only';
+      throw new RemoteAuthError(`${op}: this account may only read the file`);
+    }
+    return f;
+  }
+
   private put(name: string, bytes: Uint8Array): MemoryRemoteFile & { seq: number } {
     const remoteId = `remote-${++this.counter}`;
     const file = {
-      meta: { remoteId, name, modifiedAt: this.now(), revision: `rev-${++this.counter}`, sizeBytes: bytes.length },
+      meta: { remoteId, name, modifiedAt: this.now(), revision: `rev-${++this.counter}`, sizeBytes: bytes.length, canEdit: true },
       bytes,
       trashed: false,
       seq: this.counter,

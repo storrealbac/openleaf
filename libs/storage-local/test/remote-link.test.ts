@@ -9,12 +9,13 @@ const HASH_A = 'a'.repeat(64);
 
 function project(id: string, updatedAt: number, overrides: Partial<StoredProject> = {}): StoredProject {
   return {
-    meta: { id, name: `Project ${id}`, updatedAt, sizeBytes: 10 },
+    meta: { id, name: `Project ${id}`, updatedAt, sizeBytes: 10, remoteId: null },
     state: encoder.encode(`state of ${id}`),
     blobs: new Map(),
     aux: new Map(),
     prefetch: [],
     remote: null,
+    access: null,
     ...overrides,
   };
 }
@@ -61,7 +62,7 @@ describe('createIndexedDbStore: the remote link (M2)', () => {
     expect(loaded?.remote).toBeNull();
     expect(loaded?.state).toEqual(encoder.encode('m1 state'));
     expect(loaded?.blobs.get(HASH_A)).toEqual(encoder.encode('image'));
-    expect(await store.list()).toEqual([{ id: 'old', name: 'Old project', updatedAt: 5, sizeBytes: 7 }]);
+    expect(await store.list()).toEqual([{ id: 'old', name: 'Old project', updatedAt: 5, sizeBytes: 7, remoteId: null }]);
 
     // Linking it later is an ordinary save.
     expect(loaded).not.toBeNull();

@@ -1,4 +1,5 @@
-export interface RemoteProjectMeta { remoteId: string; name: string; modifiedAt: number; revision: string; sizeBytes: number }
+/** canEdit: this account may change the file's content (false: it was shared with this account as a viewer). */
+export interface RemoteProjectMeta { remoteId: string; name: string; modifiedAt: number; revision: string; sizeBytes: number; canEdit: boolean }
 export class RemoteAuthError extends Error {}      // no valid token, or the provider rejected it
 export class RemoteNetworkError extends Error {}
 export class RemoteNotFoundError extends Error {}  // deleted, or access removed

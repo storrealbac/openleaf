@@ -238,6 +238,10 @@ export function createGoogleAuth(opts: GoogleAuthOptions): AuthPort {
       });
     },
 
+    prepare() {
+      // M3b Task 5 loads the script here.
+    },
+
     async signOut() {
       generation++;
       settleWindow?.({ kind: 'window-error', type: 'popup_closed' });

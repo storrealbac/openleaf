@@ -6,7 +6,7 @@ import {
   RemoteQuotaError,
   type Account,
 } from '@core/application';
-import { FakeAuth, remoteProjectStoreContract } from '@core/application/testing';
+import { FakeAuth, REMOTE_STORE_CAN_EDIT_CASES, remoteProjectStoreContract } from '@core/application/testing';
 import { DriveSimulator } from '../testing/simulator';
 import { createDriveStore, PROJECT_MIME_TYPE, SIMPLE_UPLOAD_MAX_BYTES, type DriveStoreOptions, type FetchLike } from '../src/index';
 
@@ -49,6 +49,7 @@ function setup(opts: Partial<DriveStoreOptions> & { wrap?: (inner: FetchLike) =>
 
 const contentWrites = (sim: DriveSimulator) => sim.requests.filter((r) => r.path.startsWith('/upload/'));
 
+// M3b Task 5 reads canEdit from Drive, gives the simulator viewer accounts, and removes this mark.
 remoteProjectStoreContract(() => {
   const { sim, store } = setup();
   return {
@@ -64,8 +65,11 @@ remoteProjectStoreContract(() => {
     removeBehind(remoteId) {
       sim.deleteBehind(remoteId);
     },
+    makeReadOnly() {
+      throw new Error('not implemented (M3b Task 5)');
+    },
   };
-});
+}, { expectedFailures: REMOTE_STORE_CAN_EDIT_CASES });
 
 describe('createDriveStore on the Drive simulator', () => {
   it('stores the project file as <name>.texproj, application/vnd.texproj+zip, appProperties kind and format', async () => {

@@ -1,6 +1,7 @@
 import { detectMainFile, encodeText, normalizePath, type CompilePlan, type Diagnostic, type TextEncoding } from '@core/domain';
-import type { CompileState, Ports, ProjectSession, SaveState, SyncState } from '../index';
+import type { CollabState, CompileState, Ports, ProjectRole, ProjectSession, SaveState, SyncState } from '../index';
 import { CompilerNetworkError } from '../ports/compiler';
+import type { SharePerson, ShareRole } from '../ports/sharing';
 import type { ProjectDocument, VersionInfo } from '../ports/project-document';
 import type { StoredProject } from '../ports/project-store';
 import { runCompile } from './compile-loop';
@@ -14,6 +15,9 @@ export const AUTOSAVE_DEBOUNCE_MS = 1000;
 export const AUTO_VERSION_MS = 600_000;
 
 type Timer = ReturnType<typeof setTimeout>;
+
+const COLLAB_OFF: CollabState = { status: 'off' };
+const notYet = (): Error => new Error('not implemented (M3b Task 2)');
 
 /**
  * The message of the warning a compile gives for a text file holding characters
@@ -169,6 +173,44 @@ class Session implements ProjectSession {
   createVersion(label?: string): VersionInfo {
     this.assertOpen();
     return this.recordVersion(label);
+  }
+
+  // --- collaboration: stubs until M3b Task 2 ---
+
+  getRole(): ProjectRole {
+    return 'editor';
+  }
+
+  getCollabState(): CollabState {
+    return COLLAB_OFF;
+  }
+
+  onCollabState(_listener: (s: CollabState) => void): () => void {
+    return () => {};
+  }
+
+  isShared(): boolean {
+    return false;
+  }
+
+  enableSharing(): Promise<void> {
+    return Promise.reject(notYet());
+  }
+
+  people(): Promise<SharePerson[]> {
+    return Promise.reject(notYet());
+  }
+
+  invite(_email: string, _role: ShareRole): Promise<SharePerson> {
+    return Promise.reject(notYet());
+  }
+
+  setPersonRole(_personId: string, _role: ShareRole): Promise<SharePerson> {
+    return Promise.reject(notYet());
+  }
+
+  removePerson(_personId: string): Promise<void> {
+    return Promise.reject(notYet());
   }
 
   async addBinary(path: string, bytes: Uint8Array): Promise<void> {

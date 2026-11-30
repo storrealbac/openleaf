@@ -17,6 +17,10 @@ function digestInput(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   return copy;
 }
 
+function notYet(): never {
+  throw new Error('not implemented (M3b Task 3)');
+}
+
 /** CryptoPort on WebCrypto (crypto.subtle). */
 export function createWebCrypto(): CryptoPort {
   return {
@@ -26,5 +30,11 @@ export function createWebCrypto(): CryptoPort {
       for (const byte of digest) out += HEX[byte] ?? '';
       return out;
     },
+    randomBytes: () => notYet(),
+    encrypt: async () => notYet(),
+    decrypt: async () => notYet(),
+    deviceKey: async () => notYet(),
+    sign: async () => notYet(),
+    verify: async () => notYet(),
   };
 }

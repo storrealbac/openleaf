@@ -9,6 +9,8 @@ import {
   MemoryProjectStore,
   sha256Hex,
   FakeAuth,
+  FakeSharing,
+  MemoryRelayHub,
   MemoryRemoteStore,
 } from '../testing/index';
 import { createApp } from './create-app';
@@ -32,6 +34,8 @@ function setup() {
     auth: new FakeAuth(),
     remote: new MemoryRemoteStore(),
     newId: () => `id${++n}`,
+    transport: new MemoryRelayHub({ relays: 0 }).transport(),
+    sharing: new FakeSharing(),
     now: () => 1_000 + n,
   };
   return { ports, store, archive, app: createApp(ports) };

@@ -3,6 +3,8 @@ import type { Ports } from '../index';
 import {
   FakeArchive,
   FakeAuth,
+  FakeSharing,
+  MemoryRelayHub,
   FakeCompiler,
   FakeCrypto,
   MemoryProjectDocumentPort,
@@ -27,6 +29,8 @@ function setup() {
     auth: new FakeAuth(),
     remote,
     newId: () => `id${++n}`,
+    transport: new MemoryRelayHub({ relays: 0 }).transport(),
+    sharing: new FakeSharing(),
     now: () => (clock += 10),
   };
   return { ports, compiler, remote, app: createApp(ports) };
@@ -113,7 +117,7 @@ describe('createApp with the remote store', () => {
     const doc = ports.documents.create({ name, mainFile: 'main.tex', engine: 'pdflatex' });
     doc.createText('main.tex', body);
     try {
-      return await encodeProjectFile(ports, { state: doc.encode(), blobs: new Map() }, 0);
+      return await encodeProjectFile(ports, { state: doc.encode(), blobs: new Map(), access: null }, 0);
     } finally {
       doc.destroy();
     }

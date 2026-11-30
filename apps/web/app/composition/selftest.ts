@@ -8,6 +8,7 @@ import { createApp } from '@core/application';
 import { createZipArchive } from '@lib/archive-zip';
 import { createYjsDocuments } from '@lib/collab-yjs';
 import { createWebCrypto } from '@lib/crypto-web';
+import { inertCollab } from './collab-inert';
 import { MemoryStore, ScriptedCompiler, type ScriptedCompilerOptions } from './fakes';
 import { monitorCompiler } from './instrumented';
 import { ASSETS_BASE_URL, inertRemote, sharedCompiler } from './production';
@@ -25,6 +26,7 @@ export function selftestServices(): Services {
     archive: createZipArchive(),
     crypto: createWebCrypto(),
     ...inertRemote(),
+    ...inertCollab(),
     newId,
     now: () => Date.now(),
   });
@@ -40,6 +42,7 @@ export function fakeServices(script: ScriptedCompilerOptions, now: () => number 
     archive: createZipArchive(),
     crypto: createWebCrypto(),
     ...inertRemote(),
+    ...inertCollab(),
     newId,
     now,
   });

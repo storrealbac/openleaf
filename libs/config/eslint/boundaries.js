@@ -4,7 +4,7 @@
 //   packages/application  imports itself and @core/domain
 //   packages/*            import no vendor package (only `vitest`, inside tests and src/testing/)
 //   libs/<x>              import packages/*, itself, and the shared @lib/ui, @lib/i18n, @lib/config;
-//                         never another adapter
+//                         never another adapter; only libs/transport-relay imports packages/relay-core
 //   apps/*, tests/, infra/ import anything
 //
 // Relative imports are resolved against the importing file, so `../../pdf-viewer/src`
@@ -12,6 +12,8 @@
 import { dirname, relative, resolve, sep } from 'node:path';
 
 const SHARED_LIBS = new Set(['ui', 'i18n', 'config']);
+/** Core packages only some adapters may import: the relay's rules are for the relay transport alone. */
+const RESTRICTED_CORE = { 'relay-core': new Set(['transport-relay']) };
 const CORE_ALLOWED = {
   domain: new Set(['domain']),
   application: new Set(['application', 'domain']),
@@ -120,6 +122,10 @@ function violation(from, to, source, rel) {
     return `packages/${from.name} may not import '${source}' (outside packages/).`;
   }
   // from libs/
+  if (to.area === 'packages' && to.name !== null && Object.hasOwn(RESTRICTED_CORE, to.name)) {
+    if (RESTRICTED_CORE[to.name].has(from.name)) return null;
+    return `libs/${from.name} may not import packages/${to.name} ('${source}'). Only libs/${[...RESTRICTED_CORE[to.name]].join(', libs/')} may.`;
+  }
   if (to.area === 'packages' || to.area === 'vendor') return null;
   if (to.area === 'libs') {
     if (to.name === from.name || SHARED_LIBS.has(to.name)) return null;

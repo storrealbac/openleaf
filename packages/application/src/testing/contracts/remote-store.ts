@@ -7,7 +7,12 @@ import {
   type RemoteProjectMeta,
   type RemoteProjectStorePort,
 } from '../../ports/remote-store';
-import { pause, pseudoRandomBytes, utf8 } from './helpers';
+import { pause, pseudoRandomBytes, registrar, utf8, type ContractOptions } from './helpers';
+
+const READ_ONLY = 'canEdit: a file shared with this account as a viewer says canEdit false in list and download';
+
+/** The names of the M3b cases, for `expectedFailures`. */
+export const REMOTE_STORE_CAN_EDIT_CASES: readonly string[] = [READ_ONLY];
 
 /**
  * What the remote store suite needs beyond the port: making the remote fail,
@@ -26,6 +31,8 @@ export interface RemoteStoreHarness {
   writeBehind(remoteId: string, bytes: Uint8Array): void | Promise<void>;
   /** The file is deleted, or access to it removed, outside this store. */
   removeBehind(remoteId: string): void | Promise<void>;
+  /** The file's owner makes this account a viewer of the file, outside this store. */
+  makeReadOnly(remoteId: string): void | Promise<void>;
 }
 
 const ALL_BYTES = Uint8Array.from({ length: 256 }, (_, i) => i);
@@ -42,10 +49,31 @@ async function expectNotFound(store: RemoteProjectStorePort, remoteId: string, r
 /**
  * Registers the RemoteProjectStorePort contract. Every RemoteProjectStorePort
  * adapter must pass it. `factory` is called once per test and must return a
- * harness over an empty remote, already authorised.
+ * harness over an empty remote, already authorised. The M3b cases are named
+ * in REMOTE_STORE_CAN_EDIT_CASES; `options.expectedFailures` marks those an
+ * adapter cannot pass yet.
  */
-export function remoteProjectStoreContract(factory: () => RemoteStoreHarness | Promise<RemoteStoreHarness>): void {
+export function remoteProjectStoreContract(
+  factory: () => RemoteStoreHarness | Promise<RemoteStoreHarness>,
+  options?: ContractOptions,
+): void {
   describe('RemoteProjectStorePort contract', () => {
+    const test = registrar(it, options, REMOTE_STORE_CAN_EDIT_CASES);
+
+    test(READ_ONLY, async () => {
+      const h = await factory();
+      const mine = await h.store.create('Mine.texproj', utf8('mine'));
+      const shared = await h.store.create('Shared.texproj', utf8('shared'));
+      expect(mine.canEdit).toBe(true);
+      await h.makeReadOnly(shared.remoteId);
+      const got = await h.store.download(shared.remoteId);
+      expect(got.meta.canEdit).toBe(false);
+      expect(got.bytes).toEqual(utf8('shared'));
+      const listed = new Map((await h.store.list()).map((m) => [m.remoteId, m.canEdit]));
+      expect(listed).toEqual(new Map([[mine.remoteId, true], [shared.remoteId, false]]));
+      expect((await h.store.download(mine.remoteId)).meta.canEdit).toBe(true);
+    });
+
     it('starts empty', async () => {
       const { store } = await factory();
       expect(await store.list()).toEqual([]);
@@ -60,6 +88,7 @@ export function remoteProjectStoreContract(factory: () => RemoteStoreHarness | P
         modifiedAt: expect.any(Number),
         revision: expect.any(String),
         sizeBytes: 256,
+        canEdit: true,
       });
       expect(meta.remoteId).not.toBe('');
       expect(meta.revision).not.toBe('');

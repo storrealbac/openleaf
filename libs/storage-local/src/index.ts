@@ -159,7 +159,8 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
     const known = knownBlobs.get(id) ?? new Set<string>();
     try {
       const { name, updatedAt, sizeBytes } = project.meta;
-      tx.objectStore(PROJECTS).put({ id, name, updatedAt, sizeBytes } satisfies ProjectMeta);
+      // M3b Task 4 stores remoteId (from project.remote) in this record.
+      tx.objectStore(PROJECTS).put({ id, name, updatedAt, sizeBytes } satisfies Omit<ProjectMeta, 'remoteId'>);
       const contents: ContentsRecord = {
         state: ownBytes(project.state),
         aux: [...project.aux].map(([path, bytes]) => [path, ownBytes(bytes)]),
@@ -224,7 +225,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       const db = await open();
       const records = await request<ProjectMeta[]>(db.transaction(PROJECTS, 'readonly').objectStore(PROJECTS).getAll());
       return records
-        .map(({ id, name, updatedAt, sizeBytes }) => ({ id, name, updatedAt, sizeBytes }))
+        .map(({ id, name, updatedAt, sizeBytes }) => ({ id, name, updatedAt, sizeBytes, remoteId: null })) // M3b Task 4: the stored remoteId
         .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     },
 
@@ -241,12 +242,14 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       knownBlobs.set(id, new Set(blobs.keys()));
       if (!m || !c) return null;
       return {
-        meta: { id: m.id, name: m.name, updatedAt: m.updatedAt, sizeBytes: m.sizeBytes },
+        meta: { id: m.id, name: m.name, updatedAt: m.updatedAt, sizeBytes: m.sizeBytes, remoteId: null }, // M3b Task 4: the stored remoteId
         state: c.state,
         blobs,
         aux: new Map(c.aux),
         prefetch: c.prefetch,
         remote: readRemote(c.remote),
+        // M3b Task 4 stores the access list with the record; until then it is not kept.
+        access: null,
       };
     },
 

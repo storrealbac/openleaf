@@ -63,6 +63,24 @@ describe('import boundaries', () => {
     expect(errors).toHaveLength(1);
   });
 
+  it('passes when libs/transport-relay imports @core/relay-core', async () => {
+    const errors = await boundaryErrors('adapter-imports-relay-core.ts', 'libs/transport-relay/src/fixture.ts');
+    expect(errors).toEqual([]);
+  });
+
+  it('fails when another adapter imports @core/relay-core', async () => {
+    for (const lib of ['storage-gdrive', 'collab-yjs', 'crypto-web']) {
+      const errors = await boundaryErrors('adapter-imports-relay-core.ts', `libs/${lib}/src/fixture.ts`);
+      expect(errors, lib).toHaveLength(1);
+      expect(errors[0]?.message).toContain('relay-core');
+    }
+  });
+
+  it('fails when the application layer imports @core/relay-core', async () => {
+    const errors = await boundaryErrors('adapter-imports-relay-core.ts', 'packages/application/src/fixture.ts');
+    expect(errors).toHaveLength(1);
+  });
+
   it('passes when apps/ imports adapters', async () => {
     const errors = await boundaryErrors('app-imports-adapters.ts', 'apps/web/app/fixture.ts');
     expect(errors).toEqual([]);

@@ -1,4 +1,12 @@
-export interface ProjectMeta { id: string; name: string; updatedAt: number; sizeBytes: number }
+import type { ProjectAccess } from '@core/domain';
+/**
+ * remoteId: the `remote.remoteId` of the project as last saved, or null when it
+ * is not linked, so a listing tells which projects are in Drive without loading
+ * them. The store derives it from `remote` on every save: a caller's
+ * `meta.remoteId` that differs is ignored, `remote` wins. A record saved before
+ * this field existed lists null.
+ */
+export interface ProjectMeta { id: string; name: string; updatedAt: number; sizeBytes: number; remoteId: string | null }
 export interface StoredProject {
   meta: ProjectMeta;
   state: Uint8Array;                              // ProjectDocument.encode()
@@ -7,6 +15,8 @@ export interface StoredProject {
   prefetch: readonly string[];
   /** The Drive file this project is saved to, and what was last synced. Null for a project that only lives on this device. */
   remote: { remoteId: string; revision: string; syncedAt: number; syncedFingerprint: string } | null;
+  /** The project's access list (room, room key, editors' keys), as last read from or written to its file. Null when sharing is off; a record saved before M3b has none, which loads as null. */
+  access: ProjectAccess | null;
 }
 export interface ProjectStorePort {
   list(): Promise<ProjectMeta[]>;                 // newest first

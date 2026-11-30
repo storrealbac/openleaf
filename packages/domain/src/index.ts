@@ -16,3 +16,5 @@ export { parseLatexLog } from './log-parser';
 export { detectEngine, detectMainFile, latexmkrcFor } from './detect';
 export { planImport } from './import-plan';
 export { nextStep, startPlan } from './compile-plan';
+export type { EditorKey, ProjectAccess, RemovedKey } from './access';
+export { PRESENCE_COLORS, mergeAccess, parseAccess, presenceColor } from './access';

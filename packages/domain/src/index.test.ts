@@ -15,6 +15,9 @@ describe('@core/domain public API', () => {
       'latexmkrcFor',
       'startPlan',
       'nextStep',
+      'mergeAccess',
+      'parseAccess',
+      'presenceColor',
     ] as const;
     for (const name of names) expect(typeof domain[name], name).toBe('function');
   });

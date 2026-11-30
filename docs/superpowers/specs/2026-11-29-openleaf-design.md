@@ -478,6 +478,7 @@ Built on branch `m4-parity`, one feature at a time, each with its own plan under
 | Tags, archived and trashed projects, and the personal dictionary | Kept on the device and, when the user gives one more Google permission (the app's own hidden settings folder in Drive, a non-sensitive scope), also in the user's Drive, so they follow the user to another computer. Without the permission they stay on the device |
 | The Drive file picker | The API key gets `https://docs.google.com/*` as an allowed site. You asked me to make that change, and to add the new scope to the consent screen, in the Google Cloud console |
 | Name | Written "Openleaf" |
+| Speed (M5) | Before publishing, only what costs little: the app's code split so each page loads what it shows, and the recipe for an engine build of our own, written and not run. The preamble cache and the starter pack wait until after publishing |
 | Where it is published | `https://openleaf.seba.zip`, a subdomain of a domain you already own. The domain's DNS stays at Porkbun and gets one CNAME record for `openleaf`; the site is hosted in your Cloudflare account. You asked me to create that record in your signed-in Porkbun session |
 | When it is published | Only when everything is built (the visual editor and the chat included). The DNS record is created that same day, after the Cloudflare project exists and has the domain, so that the name never points at a project that is not yours |
 

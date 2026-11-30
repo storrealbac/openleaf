@@ -2,6 +2,7 @@ import * as Y from 'yjs';
 import {
   DifferentProjectError,
   cutAuthor,
+  isSpellLanguage,
   readFileLink,
   sameFileLink,
   type DocEntry,
@@ -24,6 +25,10 @@ import { YjsReview } from './review/review';
  *                       project: random id, the project key (absent in documents
  *                                created before M2; see projectKey)
  *   getMap('settings')  name, mainFile, engine (one key each, so concurrent patches merge)
+ *                       spellLanguage (M4f): absent in a document from before
+ *                       M4f; null or one of SPELL_LANGUAGES. A preference, not
+ *                       content: not in a version, and a restore leaves it.
+ *                       Read back through isSpellLanguage (anything else: null)
  *   getMap('files')     file id -> Y.Map record
  *     record            path: string
  *                       kind: 'text'  + text: Y.Text
@@ -351,6 +356,7 @@ export class YjsProjectDocument implements ProjectDocument {
       if (patch.name !== undefined) this.settings.set('name', patch.name);
       if (patch.mainFile !== undefined) this.settings.set('mainFile', patch.mainFile);
       if (patch.engine !== undefined) this.settings.set('engine', patch.engine);
+      if (patch.spellLanguage !== undefined) this.settings.set('spellLanguage', isSpellLanguage(patch.spellLanguage) ? patch.spellLanguage : null);
     });
   }
 
@@ -935,7 +941,9 @@ function readSettings(map: Y.Map<unknown>): ProjectSettings {
   if (typeof name !== 'string' || typeof mainFile !== 'string' || !ENGINES.includes(engine as EngineKind)) {
     throw new Error('project document has no valid settings');
   }
-  return { name, mainFile, engine: engine as EngineKind };
+  if (!map.has('spellLanguage')) return { name, mainFile, engine: engine as EngineKind };
+  const spellLanguage: unknown = map.get('spellLanguage');
+  return { name, mainFile, engine: engine as EngineKind, spellLanguage: isSpellLanguage(spellLanguage) ? spellLanguage : null };
 }
 
 /** ProjectDocumentPort on one Y.Doc per project. */
@@ -950,6 +958,7 @@ export class YjsDocuments implements ProjectDocumentPort {
       map.set('name', settings.name);
       map.set('mainFile', settings.mainFile);
       map.set('engine', settings.engine);
+      if (settings.spellLanguage !== undefined) map.set('spellLanguage', isSpellLanguage(settings.spellLanguage) ? settings.spellLanguage : null);
     }, API_ORIGIN);
     return new YjsProjectDocument(ydoc);
   }

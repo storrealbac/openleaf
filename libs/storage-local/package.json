@@ -12,7 +12,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@core/application": "workspace:*"
+    "@core/application": "workspace:*",
+    "@core/domain": "workspace:*"
   },
   "devDependencies": {
     "@lib/config": "workspace:*",

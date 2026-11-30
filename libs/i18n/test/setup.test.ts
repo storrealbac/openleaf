@@ -72,8 +72,9 @@ describe('formatters', () => {
     expect(t('compile:status.loadingEngine', { loaded: 12_345_678, total: 30_000_000 })).toBe(
       'LaTeX-Engine wird heruntergeladen: 12,3 MB von 30 MB',
     );
-    expect(initI18n('en').t('projects:list.sizeValue', { size: 2048 })).toBe('2 kB');
-    expect(initI18n('en').t('projects:list.sizeValue', { size: 512 })).toBe('512 byte');
+    // The project list no longer shows a size (M4g), so the small sizes are checked on the engine's line.
+    expect(initI18n('en').t('compile:status.loadingEngineUnknownTotal', { loaded: 2048 })).toBe('Downloading the LaTeX engine: 2 kB');
+    expect(initI18n('en').t('compile:status.loadingEngineUnknownTotal', { loaded: 512 })).toBe('Downloading the LaTeX engine: 512 byte');
   });
 
   it('formats durations as milliseconds below a second and seconds above', () => {

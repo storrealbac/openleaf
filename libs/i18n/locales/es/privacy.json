@@ -31,5 +31,34 @@
   "storage": {
     "title": "Qué se guarda en tu navegador",
     "body": "Tus proyectos y sus archivos, la lista de archivos de TeX Live que usó cada proyecto, el motor y los archivos de paquetes descargados, y tus ajustes, como el idioma de la interfaz. Si borras los datos de este sitio en tu navegador, se elimina todo. Exporta un zip para conservar una copia de un proyecto."
+  },
+  "licenses": {
+    "meta": {
+      "title": "Licencias: $t(common:appName)",
+      "description": "Las licencias y avisos del código y las listas de palabras de otras personas que incluye $t(common:appName)."
+    },
+    "title": "Licencias",
+    "intro": "$t(common:appName) incluye código y listas de palabras escritos por otras personas. Sus licencias piden que sus avisos los acompañen: aquí está cada uno, con el lugar donde está su código fuente. Los avisos se muestran tal como los escribieron sus autores.",
+    "groups": {
+      "spelling": "Motor y diccionarios del corrector ortográfico",
+      "builtIn": "Compilado dentro del motor del corrector",
+      "editor": "Editor"
+    },
+    "fields": {
+      "version": "Versión",
+      "license": "Licencia",
+      "declared": "Según el paquete",
+      "copyright": "Derechos de autor",
+      "source": "Código fuente",
+      "note": "Nota"
+    },
+    "showText": "Mostrar el texto completo",
+    "showTextOf": "de {{name}}",
+    "missing": "El texto del aviso se añadirá antes de la publicación.",
+    "missingSummary": "Aún falta el texto del aviso de estos componentes, y se añadirá antes de la publicación: {{names}}.",
+    "emacs": {
+      "what": "Atajos de teclado de Emacs para el editor: sus órdenes, adaptadas",
+      "note": "Las órdenes se adaptaron del código fuente del paquete; el aviso es el que las acompaña."
+    }
   }
 }

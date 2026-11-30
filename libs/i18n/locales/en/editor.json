@@ -853,5 +853,53 @@
     "noneHere": "No misspelling at the cursor.",
     "replaced": "Replaced with “{{word}}”.",
     "learned": "“{{word}}” added to your words."
+  },
+  "spellcheck": {
+    "title": "Spell check",
+    "enabled": "Check spelling",
+    "enabledHint": "In this browser, for every project. Words are checked on your device and never sent anywhere.",
+    "language": "Language",
+    "languageHint": "The project’s language: changing it changes it for everyone in the project.",
+    "languageViewer": "The project’s language. Only its editors can change it.",
+    "languages": {
+      "en-US": "English (United States)",
+      "en-GB": "English (United Kingdom)",
+      "es": "Spanish",
+      "de": "German",
+      "fr": "French"
+    },
+    "status": {
+      "off": "Spell check is off in this browser.",
+      "loading": "Loading the dictionary ({{language}})…",
+      "loadingProgress": "Loading the dictionary ({{language}})… {{percent, number}}%",
+      "ready": "Checking in {{language}}.",
+      "unavailable": "Spell check could not be loaded in this browser. Editing works as before."
+    },
+    "retry": "Try again",
+    "dismiss": "Hide this note",
+    "myWords": "My words",
+    "myWordsHint": "Words you added with “Add to my words”. Kept in this browser, for every project and language.",
+    "myWordsEmpty": "No words yet. On a marked word, choose “Add to my words”.",
+    "myWordsCount_one": "{{count, number}} word",
+    "myWordsCount_other": "{{count, number}} words",
+    "remove": "Remove “{{word}}” from my words",
+    "removeFailed": "“{{word}}” could not be removed from your words.",
+    "licenses": "Licenses of the spell checker and its dictionaries",
+    "refused": {
+      "full": "“{{word}}” was not added: your list of words is full.",
+      "tooLong": "“{{word}}” was not added: it is too long.",
+      "characters": "“{{word}}” was not added: a word cannot hold spaces or control characters.",
+      "failed": "“{{word}}” could not be added to your words."
+    },
+    "languageFailed": "The spell check language could not be changed.",
+    "palette": {
+      "language": "Spell check language…",
+      "turnOn": "Turn spell check on",
+      "turnOff": "Turn spell check off",
+      "myWords": "My words…"
+    },
+    "menu": {
+      "language": "Spell check language…"
+    }
   }
 }

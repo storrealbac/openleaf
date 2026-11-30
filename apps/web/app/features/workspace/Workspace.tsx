@@ -28,7 +28,7 @@ import {
   buttonVariants,
 } from '@lib/ui';
 import type { TextRange } from '@core/domain';
-import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MessageSquare, MoreHorizontal, Package, Play, Share2, SlidersHorizontal, SunMoon, WholeWord } from 'lucide-react';
+import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MessageSquare, MoreHorizontal, Package, Play, Share2, SlidersHorizontal, SpellCheck, SunMoon, WholeWord } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { usePanelRef } from 'react-resizable-panels';
 import { useTranslation } from 'react-i18next';
@@ -45,7 +45,7 @@ import { LocateModel } from '../compile-tools/locate';
 import { NOTICE_MS, useLocateNotice } from '../compile-tools/LocateNotice';
 import { WordCountDialog } from '../compile-tools/WordCountDialog';
 import { ProjectCompletion } from '../editor-aids/completion';
-import { EditorSettingsDialog } from '../editor-aids/EditorSettingsDialog';
+import type { EditorSettingsFocus } from '../editor-aids/EditorSettingsDialog';
 import { deviceEditorSettings, useEditorSettings, type EditorSettingsStore } from '../editor-aids/settings';
 import { windowShortcut } from '../editor-aids/shortcuts';
 import { signInFromClick, useAuthState, useRole, useSyncOnFocus, useSyncState } from '../drive/hooks';
@@ -55,6 +55,10 @@ import { useFileLinks } from '../references/model';
 import { NewFromZoteroDialog } from '../references/NewFromZoteroDialog';
 import { DraftStore, ReviewFeed, ReviewSelection, type ReviewSnapshot } from '../review/model';
 import { ReviewPanel, useFollowDraft } from '../review/ReviewPanel';
+import { useLatch, useSpellingSwitch } from '../spelling/hooks';
+import { isLatexPath } from '../spelling/language';
+import { ProjectEditorSettings } from '../spelling/ProjectEditorSettings';
+import { ProjectSpellingSource } from '../spelling/source';
 import { CommandPalette } from './CommandPalette';
 import { CompileStatus } from './CompileStatus';
 import { EditorPane, EditorRegistry } from './EditorPane';
@@ -137,6 +141,15 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   const completion = useMemo(() => new ProjectCompletion(session.index), [session]);
   useEffect(() => completion.start(), [completion]);
   const [editorSettingsOpen, setEditorSettingsOpen] = useState(false);
+  const [settingsFocus, setSettingsFocus] = useState<EditorSettingsFocus | null>(null);
+  const openEditorSettings = useCallback((focus: EditorSettingsFocus | null = null) => {
+    setSettingsFocus(focus);
+    setEditorSettingsOpen(true);
+  }, []);
+  // Spell check (M4f): one source for every LaTeX editor of the project; a word "Add to my words" could not keep is said in words.
+  const spellSource = useMemo(() => new ProjectSpellingSource(session.spelling), [session]);
+  useEffect(() => spellSource.start(), [spellSource]);
+  useEffect(() => spellSource.onRefused((word, why) => toast.error(t(`spellcheck.refused.${why}`, { word }))), [spellSource, t]);
   const [symbolsOpen, setSymbolsOpen] = useState(false);
   const [autoCompile, setAutoCompileState] = useState(true);
   const openFiles = useWorkspaceStore((s) => s.openFiles);
@@ -332,6 +345,11 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   const [shareOpen, setShareOpen] = useState(false);
   // Zotero (M4c): the linked files are marked in the tree; "New file from Zotero" is for editors.
   const fileLinks = useFileLinks(session);
+  // The checker loads once this device's switch is on and a LaTeX file is open in an editor that can be typed in (then stays loaded).
+  const latexEditorOpen = !readOnly && openFiles.some((p) => isLatexPath(p) && files.get(p)?.kind === 'text' && !fileLinks.has(p));
+  const latexSeen = useLatch(latexEditorOpen, session);
+  useSpellingSwitch(session, editorSettings.spellCheck && latexSeen);
+  const toggleSpellCheck = useCallback(() => editorSettingsStore.set({ spellCheck: !editorSettingsStore.get().spellCheck }), [editorSettingsStore]);
   const [zoteroOpen, setZoteroOpen] = useState(false);
   // The history takes the place of the editor and the PDF; they stay mounted (and live) behind it.
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -527,7 +545,8 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
             onSaveToDrive={drive && sync.status === 'local-only' ? saveToDrive : null}
             onPrepareSignIn={() => app.auth.prepare()}
             onWordCount={openWordCount}
-            onEditorSettings={() => setEditorSettingsOpen(true)}
+            onEditorSettings={() => openEditorSettings()}
+            onSpellLanguage={() => openEditorSettings('spellLanguage')}
           />
         </div>
       </header>
@@ -535,11 +554,14 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
       <CollabBanner session={session} />
       {collab ? <ShareDialog session={session} name={settings.name} open={shareOpen} onOpenChange={setShareOpen} /> : null}
       <WordCountDialog count={wordCount} onOpenChange={(open) => (open ? null : setWordCount(null))} />
-      <EditorSettingsDialog
+      <ProjectEditorSettings
+        session={session}
+        readOnly={readOnly}
         open={editorSettingsOpen}
         onOpenChange={setEditorSettingsOpen}
         settings={editorSettings}
         onChange={(patch) => editorSettingsStore.set(patch)}
+        focus={settingsFocus}
       />
       {readOnly ? null : <NewFromZoteroDialog session={session} files={files} open={zoteroOpen} onOpenChange={setZoteroOpen} onOpenFile={(path) => openFile(path, true)} />}
 
@@ -585,7 +607,8 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
                   completion={completion}
                   symbolsOpen={symbolsOpen}
                   {...(readOnly ? {} : { onSymbolsOpenChange: setSymbolsOpen })}
-                  onOpenSettings={() => setEditorSettingsOpen(true)}
+                  onOpenSettings={() => openEditorSettings()}
+                  {...(editorSettings.spellCheck ? { spelling: spellSource } : {})}
                 />
               </ResizablePanel>
               <ResizableHandle aria-label={t('panes.resize')} />
@@ -661,6 +684,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
         reviewOpen={reviewOpen !== null}
         readOnly={readOnly}
         symbolsOpen={symbolsOpen}
+        spellCheck={editorSettings.spellCheck}
         actions={{
           recompile,
           setAutoCompile,
@@ -676,7 +700,10 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
             requestAnimationFrame(() => showActiveInPdf());
           },
           wordCount: openWordCount,
-          editorSettings: () => setEditorSettingsOpen(true),
+          editorSettings: () => openEditorSettings(),
+          spellLanguage: () => openEditorSettings('spellLanguage'),
+          toggleSpellCheck,
+          myWords: () => openEditorSettings('myWords'),
           // After the palette closes (it gives the focus back first), so the search field can take it.
           toggleSymbols: () => requestAnimationFrame(() => setSymbolsOpen((open) => !open)),
           setEngine: (engine) => session.document.setSettings({ engine }),
@@ -790,12 +817,14 @@ function MoreMenu({
   onPrepareSignIn,
   onWordCount,
   onEditorSettings,
+  onSpellLanguage,
 }: {
   onPalette(): void;
   onSaveToDrive: (() => void) | null;
   onPrepareSignIn(): void;
   onWordCount(): void;
   onEditorSettings(): void;
+  onSpellLanguage(): void;
 }) {
   const t = useT('editor');
   const { i18n } = useTranslation();
@@ -819,6 +848,10 @@ function MoreMenu({
         <DropdownMenuItem onClick={onEditorSettings} data-action="editor-settings">
           <SlidersHorizontal aria-hidden />
           {t('editorAids.settings.open')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onSpellLanguage} data-action="spell-language">
+          <SpellCheck aria-hidden />
+          {t('spellcheck.menu.language')}
         </DropdownMenuItem>
         {onSaveToDrive ? (
           <DropdownMenuItem onClick={onSaveToDrive} onPointerEnter={onPrepareSignIn} onFocus={onPrepareSignIn}>

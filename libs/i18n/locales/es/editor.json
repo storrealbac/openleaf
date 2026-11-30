@@ -881,5 +881,54 @@
     "noneHere": "No hay ningún error ortográfico en el cursor.",
     "replaced": "Reemplazada por «{{word}}».",
     "learned": "«{{word}}» añadida a tus palabras."
+  },
+  "spellcheck": {
+    "title": "Corrector ortográfico",
+    "enabled": "Revisar la ortografía",
+    "enabledHint": "En este navegador, para todos los proyectos. Las palabras se revisan en tu dispositivo y nunca se envían a ningún sitio.",
+    "language": "Idioma",
+    "languageHint": "Es el idioma del proyecto: si lo cambias, cambia para todas las personas del proyecto.",
+    "languageViewer": "Es el idioma del proyecto. Solo quienes lo editan pueden cambiarlo.",
+    "languages": {
+      "en-US": "Inglés (Estados Unidos)",
+      "en-GB": "Inglés (Reino Unido)",
+      "es": "Español",
+      "de": "Alemán",
+      "fr": "Francés"
+    },
+    "status": {
+      "off": "El corrector ortográfico está desactivado en este navegador.",
+      "loading": "Cargando el diccionario ({{language}})…",
+      "loadingProgress": "Cargando el diccionario ({{language}})… {{percent, number}} %",
+      "ready": "Idioma de la revisión: {{language}}.",
+      "unavailable": "No se pudo cargar el corrector ortográfico en este navegador. Puedes seguir editando como siempre."
+    },
+    "retry": "Reintentar",
+    "dismiss": "Ocultar este aviso",
+    "myWords": "Mis palabras",
+    "myWordsHint": "Las palabras que añadiste con «Añadir a mis palabras». Se guardan en este navegador, para todos los proyectos e idiomas.",
+    "myWordsEmpty": "Aún no hay palabras. En una palabra marcada, elige «Añadir a mis palabras».",
+    "myWordsCount_one": "{{count, number}} palabra",
+    "myWordsCount_many": "{{count, number}} de palabras",
+    "myWordsCount_other": "{{count, number}} palabras",
+    "remove": "Quitar «{{word}}» de mis palabras",
+    "removeFailed": "No se pudo quitar «{{word}}» de tus palabras.",
+    "licenses": "Licencias del corrector ortográfico y sus diccionarios",
+    "refused": {
+      "full": "No se añadió «{{word}}»: tu lista de palabras está llena.",
+      "tooLong": "No se añadió «{{word}}»: es demasiado larga.",
+      "characters": "No se añadió «{{word}}»: una palabra no puede tener espacios ni caracteres de control.",
+      "failed": "No se pudo añadir «{{word}}» a tus palabras."
+    },
+    "languageFailed": "No se pudo cambiar el idioma del corrector ortográfico.",
+    "palette": {
+      "language": "Idioma del corrector ortográfico…",
+      "turnOn": "Activar el corrector ortográfico",
+      "turnOff": "Desactivar el corrector ortográfico",
+      "myWords": "Mis palabras…"
+    },
+    "menu": {
+      "language": "Idioma del corrector ortográfico…"
+    }
   }
 }

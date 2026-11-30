@@ -1,6 +1,31 @@
 import { useT } from '@lib/i18n';
 import { Button } from '@lib/ui';
-import { ArrowRight, Cpu, FileArchive, Infinity as InfinityIcon, MapPin, Scale, Zap } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  BookMarked,
+  ClipboardPaste,
+  Cloud,
+  Cpu,
+  FileArchive,
+  FolderSearch,
+  Heading,
+  HistoryIcon,
+  Infinity as InfinityIcon,
+  Keyboard,
+  LayoutTemplate,
+  MapPin,
+  MessageSquare,
+  MessagesSquare,
+  Scale,
+  Share2,
+  Sigma,
+  SpellCheck,
+  TextCursorInput,
+  Users,
+  WholeWord,
+  Zap,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useLocation, type MetaArgs } from 'react-router';
 import { publicCatalogsOf, publicI18n } from '../features/public/i18n';
@@ -13,14 +38,57 @@ export function meta({ matches }: MetaArgs) {
   return [{ title: t('meta.title') }, { name: 'description', content: t('meta.description') }];
 }
 
-const FEATURES = [
-  { key: 'local', icon: <Cpu aria-hidden /> },
-  { key: 'engines', icon: <InfinityIcon aria-hidden /> },
-  { key: 'errors', icon: <MapPin aria-hidden /> },
-  { key: 'zip', icon: <FileArchive aria-hidden /> },
-  { key: 'autoCompile', icon: <Zap aria-hidden /> },
-  { key: 'free', icon: <Scale aria-hidden /> },
+/**
+ * What the app does, in four groups: each group a heading (`features.groups.<group>` in
+ * landing.json), each item a title and a sentence or two (`features.<key>`). Name only what the
+ * app has, and nothing about data or accounts that the Privacy page does not say.
+ */
+const GROUPS = [
+  {
+    group: 'write',
+    items: [
+      { key: 'visual', icon: <Heading aria-hidden /> },
+      { key: 'paste', icon: <ClipboardPaste aria-hidden /> },
+      { key: 'completion', icon: <TextCursorInput aria-hidden /> },
+      { key: 'symbols', icon: <Sigma aria-hidden /> },
+      { key: 'spelling', icon: <SpellCheck aria-hidden /> },
+      { key: 'keys', icon: <Keyboard aria-hidden /> },
+    ],
+  },
+  {
+    group: 'compile',
+    items: [
+      { key: 'local', icon: <Cpu aria-hidden /> },
+      { key: 'engines', icon: <InfinityIcon aria-hidden /> },
+      { key: 'errors', icon: <MapPin aria-hidden /> },
+      { key: 'autoCompile', icon: <Zap aria-hidden /> },
+      { key: 'syncTex', icon: <ArrowLeftRight aria-hidden /> },
+      { key: 'wordCount', icon: <WholeWord aria-hidden /> },
+    ],
+  },
+  {
+    group: 'together',
+    items: [
+      { key: 'drive', icon: <Cloud aria-hidden /> },
+      { key: 'share', icon: <Share2 aria-hidden /> },
+      { key: 'live', icon: <Users aria-hidden /> },
+      { key: 'review', icon: <MessageSquare aria-hidden /> },
+      { key: 'chat', icon: <MessagesSquare aria-hidden /> },
+      { key: 'history', icon: <HistoryIcon aria-hidden /> },
+    ],
+  },
+  {
+    group: 'organize',
+    items: [
+      { key: 'projects', icon: <FolderSearch aria-hidden /> },
+      { key: 'templates', icon: <LayoutTemplate aria-hidden /> },
+      { key: 'zip', icon: <FileArchive aria-hidden /> },
+      { key: 'zotero', icon: <BookMarked aria-hidden /> },
+    ],
+  },
 ] as const;
+
+const NOTES = ['firstVisit', 'storage', 'account', 'desktop'] as const;
 
 export default function Landing() {
   const t = useT('landing');
@@ -45,23 +113,53 @@ export default function Landing() {
         <Preview />
       </section>
       <section aria-labelledby="features" className="border-t bg-muted/30">
-        <div className="mx-auto max-w-5xl px-4 py-14">
-          <h2 id="features" className="mb-8 text-lg font-semibold">
+        <div className="mx-auto flex max-w-5xl flex-col gap-12 px-4 py-14">
+          <h2 id="features" className="text-lg font-semibold">
             {t('features.title')}
           </h2>
-          <ul className="grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map((f) => (
-              <Feature key={f.key} icon={f.icon} title={t(`features.${f.key}.title`)} body={t(`features.${f.key}.body`)} />
-            ))}
-          </ul>
+          {GROUPS.map(({ group, items }) => (
+            <section key={group} aria-labelledby={`features-${group}`}>
+              <h3 id={`features-${group}`} className="mb-6 text-base font-semibold">
+                {t(`features.groups.${group}`)}
+              </h3>
+              <ul className="grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+                {items.map((f) => (
+                  <Feature key={f.key} icon={f.icon} title={t(`features.${f.key}.title`)} body={t(`features.${f.key}.body`)} />
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
       </section>
-      <section className="mx-auto max-w-5xl px-4 py-12">
-        <ul className="grid gap-4 text-sm text-muted-foreground md:grid-cols-3">
-          <li className="rounded-lg border p-4">{t('notes.firstVisit')}</li>
-          <li className="rounded-lg border p-4">{t('notes.storage')}</li>
-          <li className="rounded-lg border p-4">{t('notes.desktop')}</li>
+      <section aria-labelledby="notes" className="mx-auto max-w-5xl px-4 pt-12">
+        <h2 id="notes" className="mb-6 text-lg font-semibold">
+          {t('notes.title')}
+        </h2>
+        <ul className="grid gap-4 text-sm text-muted-foreground md:grid-cols-2">
+          {NOTES.map((note) => (
+            <li key={note} className="rounded-lg border p-4">
+              {t(`notes.${note}`)}
+            </li>
+          ))}
         </ul>
+      </section>
+      <section aria-labelledby="free" className="mx-auto max-w-5xl px-4 py-12">
+        <div className="flex gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-background text-foreground [&>svg]:size-4">
+            <Scale aria-hidden />
+          </span>
+          <div className="flex flex-col gap-1">
+            <h2 id="free" className="text-lg font-semibold">
+              {t('free.title')}
+            </h2>
+            <p className="max-w-prose text-sm text-muted-foreground">
+              {t('free.body')}{' '}
+              <Link to={pathInLanguage('/licenses', language)} className="text-foreground underline underline-offset-4 hover:no-underline">
+                {t('free.licenses')}
+              </Link>
+            </p>
+          </div>
+        </div>
       </section>
     </main>
   );
@@ -72,7 +170,7 @@ function Feature({ icon, title, body }: { icon: ReactNode; title: string; body: 
     <li className="flex gap-3">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-background text-foreground [&>svg]:size-4">{icon}</span>
       <div className="flex flex-col gap-1">
-        <h3 className="text-sm font-medium">{title}</h3>
+        <h4 className="text-sm font-medium">{title}</h4>
         <p className="text-sm text-muted-foreground">{body}</p>
       </div>
     </li>

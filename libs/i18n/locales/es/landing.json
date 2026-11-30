@@ -1,19 +1,49 @@
 {
   "meta": {
     "title": "$t(common:appName): un editor de LaTeX que funciona en tu navegador",
-    "description": "Escribe LaTeX y compílalo en tu propio equipo, dentro del navegador. Sin iniciar sesión y sin límite de tiempo de compilación. Tus proyectos se quedan en tu navegador."
+    "description": "Escribe LaTeX y compílalo en tu propio equipo, en el navegador. Sin cuenta para empezar. Guarda en tu Google Drive y edita en directo con otros."
   },
   "hero": {
     "title": "Escribe LaTeX en tu navegador",
-    "subtitle": "$t(common:appName) compila tus documentos en tu propio equipo. No hay que iniciar sesión ni hay límite de tiempo de compilación, y tus proyectos se quedan en este navegador.",
+    "subtitle": "$t(common:appName) compila tus documentos en tu propio equipo, sin límite de tiempo de compilación. No necesitas una cuenta para empezar. Inicia sesión con Google solo para guardar en tu Drive y trabajar con otras personas.",
     "start": "Abrir el editor",
     "privacy": "Cómo se tratan tus datos"
   },
   "features": {
     "title": "Qué hace",
+    "groups": {
+      "write": "Escribir",
+      "compile": "Compilar",
+      "together": "Trabajar con otros",
+      "organize": "Organizar"
+    },
+    "visual": {
+      "title": "Código o visual",
+      "body": "Edita el código LaTeX o cambia a un modo visual con los títulos, el texto con formato, las listas y las fórmulas dibujados. Las tablas se pueden editar como una cuadrícula."
+    },
+    "paste": {
+      "title": "Pegar con formato",
+      "body": "En el modo visual, el texto pegado desde un procesador de textos o una página web llega como LaTeX. También puedes pegarlo como texto sin formato."
+    },
+    "completion": {
+      "title": "Autocompletado",
+      "body": "Después de \\ref, \\cite, \\includegraphics o \\input, el editor ofrece las etiquetas, las entradas de bibliografía y los archivos del proyecto."
+    },
+    "symbols": {
+      "title": "Paleta de símbolos",
+      "body": "Busca un símbolo por su nombre o por su comando e insértalo. La paleta indica qué paquete necesita."
+    },
+    "spelling": {
+      "title": "Corrector ortográfico",
+      "body": "Revisa inglés, español, alemán y francés en tu dispositivo. Las palabras de tus documentos no se envían a ningún sitio."
+    },
+    "keys": {
+      "title": "Teclas de Vim y Emacs",
+      "body": "Elige el modo de teclado de Vim o de Emacs, el tamaño de letra y el ajuste de líneas en los ajustes del editor."
+    },
     "local": {
       "title": "Compila en tu equipo",
-      "body": "El motor de LaTeX funciona dentro del navegador. No hay colas ni límite de tiempo, y tus documentos nunca se suben a ningún servidor."
+      "body": "El motor de LaTeX funciona dentro del navegador. No hay colas ni límite de tiempo, y ningún documento se envía a un servidor para compilarlo."
     },
     "engines": {
       "title": "pdfLaTeX, XeLaTeX y LuaLaTeX",
@@ -23,22 +53,69 @@
       "title": "Errores en la línea correcta",
       "body": "Los errores y advertencias de LaTeX se marcan en el código fuente. Haz clic en uno para ir a su línea."
     },
+    "autoCompile": {
+      "title": "El PDF se actualiza mientras escribes",
+      "body": "La compilación automática regenera el PDF cuando dejas de escribir. El modo borrador omite las imágenes, y una compilación puede detenerse en el primer error."
+    },
+    "syncTex": {
+      "title": "Del código al PDF y de vuelta",
+      "body": "Haz doble clic en el PDF para abrir el código en esa línea. «Mostrar en el PDF» busca una línea del código en el PDF."
+    },
+    "wordCount": {
+      "title": "Recuento de palabras",
+      "body": "Cuenta las palabras del texto, de los títulos y de los pies de figura, las fórmulas y las palabras de cada archivo."
+    },
+    "drive": {
+      "title": "Tu propio Google Drive",
+      "body": "Guarda un proyecto en tu Google Drive para tenerlo también allí y abrirlo en otros dispositivos. La aplicación solo puede ver los archivos de Drive que creó o que abriste con ella."
+    },
+    "share": {
+      "title": "Comparte por correo",
+      "body": "Añade personas por su dirección de correo, a través de Google Drive. Los editores pueden cambiar el proyecto; los lectores solo pueden leerlo."
+    },
+    "live": {
+      "title": "Edita en directo",
+      "body": "Escribe a la vez que los demás y ve sus nombres y sus cursores. Las ediciones en directo van cifradas, así que el servidor de retransmisión por el que pasan no puede leerlas."
+    },
+    "review": {
+      "title": "Comentarios y control de cambios",
+      "body": "Comenta una selección y responde. Con el control de cambios activado, cada edición es una sugerencia que un editor acepta o rechaza."
+    },
+    "chat": {
+      "title": "Chat",
+      "body": "Habla con las personas del proyecto. El chat se guarda en el proyecto."
+    },
+    "history": {
+      "title": "Historial",
+      "body": "Recorre las versiones anteriores y compáralas. Pon nombre a una versión y restaura una versión entera o un solo archivo."
+    },
+    "projects": {
+      "title": "Tus proyectos",
+      "body": "Busca tus proyectos por nombre, ponles etiquetas, haz una copia, archívalos o muévelos a la papelera. Las etiquetas son solo tuyas."
+    },
+    "templates": {
+      "title": "Plantillas",
+      "body": "Empieza desde una plantilla: artículos, tesis, artículos para congresos, presentaciones, cartas, currículums, pósteres y más."
+    },
     "zip": {
       "title": "Importa y exporta zips",
       "body": "Importa un proyecto en zip, por ejemplo uno exportado desde Overleaf, y exporta tu proyecto como zip cuando quieras."
     },
-    "autoCompile": {
-      "title": "El PDF se actualiza mientras escribes",
-      "body": "La compilación automática regenera el PDF cuando dejas de escribir, y sigue mostrando el último PDF correcto mientras corriges un error."
-    },
-    "free": {
-      "title": "Software libre",
-      "body": "El código fuente tiene licencia AGPL-3.0."
+    "zotero": {
+      "title": "Referencias de Zotero",
+      "body": "Trae una biblioteca o una colección de Zotero al proyecto como un archivo .bib que sigue vinculado, y actualízalo cuando cambie."
     }
   },
   "notes": {
+    "title": "Conviene saber",
     "firstVisit": "La primera compilación descarga el motor de LaTeX y los archivos de TeX Live que necesita tu documento. Las siguientes los toman de la caché del navegador.",
-    "desktop": "Pensado para navegadores de escritorio. En el teléfono no se pueden compilar documentos.",
-    "storage": "Los proyectos se guardan en este navegador. Si borras los datos del sitio, se eliminan, así que exporta un zip para tener una copia."
+    "storage": "Los proyectos se guardan en este navegador, y también en tu Google Drive si los guardas allí. Si borras los datos del sitio, se eliminan los proyectos que solo están en este navegador, así que exporta un zip o guárdalos en Drive para tener una copia.",
+    "account": "Iniciar sesión con Google es opcional. Solo hace falta para Google Drive, para compartir y para editar en directo.",
+    "desktop": "Pensado para navegadores de escritorio. En el teléfono no se pueden compilar documentos."
+  },
+  "free": {
+    "title": "Software libre",
+    "body": "$t(common:appName) es software libre, con licencia AGPL-3.0.",
+    "licenses": "Lee las licencias de $t(common:appName) y del código que incluye"
   }
 }

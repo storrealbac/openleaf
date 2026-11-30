@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "//": "Node types only for the tests' in-process relay and for the WebSocket, fetch and timer globals the contract suite uses. src/index.ts uses none of them.",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": [
+    "src",
+    "test",
+    "vitest.config.ts"
+  ]
+}

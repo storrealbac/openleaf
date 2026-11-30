@@ -34,3 +34,32 @@ export type { FileScan, LabelEntry } from './latex-index';
 export { MAX_CONTEXT_LENGTH as MAX_LABEL_CONTEXT_LENGTH, MAX_KEY_LENGTH as MAX_LABEL_KEY_LENGTH, MAX_LABELS_PER_FILE, scanLatex } from './latex-index';
 export type { SpellWord } from './spell-text';
 export { MAX_SPELL_WORD_LENGTH, spellWords } from './spell-text';
+export type { ListFilter, ListSort, ListedProject, Organization, Tag } from './project-list';
+export {
+  EMPTY_ORGANIZATION,
+  MAX_ID_LENGTH as MAX_ORGANIZATION_ID_LENGTH,
+  MAX_KEYS_PER_LIST,
+  MAX_LISTED_NAME_LENGTH,
+  MAX_TAGS,
+  MAX_TAGS_PER_PROJECT,
+  MAX_TAG_NAME_LENGTH,
+  TAG_COLORS,
+  compareNames,
+  counts,
+  cutName,
+  foldName,
+  matchesQuery,
+  parseOrganization,
+  projectKey,
+  sameOrganization,
+  tagName,
+  visibleProjects,
+  withKeyMoved,
+  withProjectForgotten,
+  withProjectsArchived,
+  withProjectsTagged,
+  withProjectsTrashed,
+  withTag,
+  withTagChanged,
+  withoutTag,
+} from './project-list';

@@ -48,6 +48,7 @@ remoteProjectStoreContract(() => {
     makeReadOnly: (id) => {
       store.setCanEdit(id, false);
     },
+    shareFromOther: (name, bytes, ownerName) => store.seed(name, bytes, { owner: ownerName }),
   };
 });
 compilerContract(() => new FakeCompiler());

@@ -54,6 +54,7 @@ export {
 } from './fake-sharing';
 export { FakeSpellCheck, type FakeSpellCheckOptions } from './fake-spell-check';
 export { MemoryPersonalWords, MemoryPersonalWordsDevice } from './memory-personal-words';
+export { MemoryOrganization, MemoryOrganizationDevice } from './memory-organization';
 export { onePagePdf } from './pdf';
 export { readStoredZip, writeStoredZip, crc32 } from './zip-format';
 export { adler32, gunzipStored, gzipStored, unzlibStored, zlibStored } from './gzip-format';

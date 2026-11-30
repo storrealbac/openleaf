@@ -35,6 +35,20 @@ const COMPILE_OLD = 'compile: a project saved with no compile field loads with b
 /** The names of the M4d cases, for `expectedFailures`. */
 export const PROJECT_STORE_COMPILE_CASES: readonly string[] = [COMPILE_KEEPS, COMPILE_OLD];
 
+const OWNER_KEEPS = "owner: the link keeps the Drive file's owner (mine, someone else's, unknown) and a later save replaces it";
+const OWNER_OLD = 'owner: a link saved before owner existed loads with owner null';
+const OWNER_LISTED = 'owner: list and load show owner and canEdit taken from the link (null and true when not linked), not from the caller';
+
+/** The names of the M4g cases, for `expectedFailures`. */
+export const PROJECT_STORE_OWNER_CASES: readonly string[] = [OWNER_KEEPS, OWNER_OLD, OWNER_LISTED];
+
+/** The link without owner: the cases before M4g do not look at it. */
+function linkOf(remote: StoredProject['remote'] | undefined): unknown {
+  if (!remote) return remote;
+  const { owner: _owner, ...rest } = remote;
+  return rest;
+}
+
 /** The meta without remoteId: the cases before M3b do not look at it. */
 const plain = (m: ProjectMeta) => ({ id: m.id, name: m.name, updatedAt: m.updatedAt, sizeBytes: m.sizeBytes });
 const listed = async (store: ProjectStorePort) => (await store.list()).map(plain);
@@ -80,7 +94,7 @@ function expectSameProject(actual: StoredProject | null, expected: StoredProject
   expect(new Map(actual.blobs)).toEqual(new Map(expected.blobs));
   expect(new Map(actual.aux)).toEqual(new Map(expected.aux));
   expect([...actual.prefetch]).toEqual([...expected.prefetch]);
-  expect(actual.remote).toEqual(expected.remote);
+  expect(linkOf(actual.remote)).toEqual(linkOf(expected.remote));
   // Compared only when the case sets one, so the cases before M3b hold for an adapter that has no access field yet.
   if (expected.access !== null) expect(actual.access).toEqual(expected.access);
   // The compile choices are compared by the M4d cases only, for the same reason.
@@ -106,7 +120,48 @@ export function projectStoreContract(
       ...PROJECT_STORE_LINK_CASES,
       ...PROJECT_STORE_ROLE_CASES,
       ...PROJECT_STORE_COMPILE_CASES,
+      ...PROJECT_STORE_OWNER_CASES,
     ]);
+
+    test(OWNER_KEEPS, async () => {
+      const store = await factory();
+      const mine: Remote = { ...(LINK as NonNullable<Remote>), owner: { name: 'Ada Lovelace', me: true } };
+      const theirs: Remote = { ...(LINK as NonNullable<Remote>), remoteId: 'drive-file-2', canEdit: false, owner: { name: 'Bob', me: false } };
+      const unknown: Remote = { ...(LINK as NonNullable<Remote>), remoteId: 'drive-file-3', owner: null };
+      await store.save(project('p1', 1, { remote: mine }));
+      await store.save(project('p2', 2, { remote: theirs }));
+      await store.save(project('p3', 3, { remote: unknown }));
+      expect((await store.load('p1'))?.remote).toEqual(mine);
+      expect((await store.load('p2'))?.remote).toEqual(theirs);
+      expect((await store.load('p3'))?.remote).toEqual(unknown);
+      await store.save(project('p2', 4, { remote: { ...(theirs as NonNullable<Remote>), owner: { name: 'Bob B.', me: false } } }));
+      expect((await store.load('p2'))?.remote?.owner).toEqual({ name: 'Bob B.', me: false });
+      // The loaded owner is a copy.
+      const loaded = await store.load('p1');
+      if (loaded?.remote?.owner) loaded.remote.owner.name = 'changed';
+      expect((await store.load('p1'))?.remote?.owner).toEqual({ name: 'Ada Lovelace', me: true });
+    });
+
+    test(OWNER_OLD, async () => {
+      const store = await factory();
+      // What a caller written before M4g passes: a link with no owner field.
+      await store.save(project('p1', 1, { remote: LINK }));
+      expect((await store.load('p1'))?.remote).toEqual({ ...(LINK as NonNullable<Remote>), owner: null });
+      expect((await store.list())[0]?.owner).toBeNull();
+    });
+
+    test(OWNER_LISTED, async () => {
+      const store = await factory();
+      const theirs: Remote = { ...(LINK as NonNullable<Remote>), canEdit: false, owner: { name: 'Bob', me: false } };
+      const linked = project('p1', 1000, { remote: theirs });
+      // A caller that left the meta stale: the store goes by remote.
+      await store.save({ ...linked, meta: { ...linked.meta, owner: { name: 'Stale', me: true }, canEdit: true } });
+      await store.save(project('p2', 2000, { meta: { id: 'p2', name: 'Project p2', updatedAt: 2000, sizeBytes: 1234, remoteId: null, owner: { name: 'Stale', me: false }, canEdit: false } }));
+      const metas = new Map((await store.list()).map((m) => [m.id, [m.owner, m.canEdit]]));
+      expect(metas).toEqual(new Map([['p1', [{ name: 'Bob', me: false }, false]], ['p2', [null, true]]]));
+      expect((await store.load('p1'))?.meta.owner).toEqual({ name: 'Bob', me: false });
+      expect((await store.load('p1'))?.meta.canEdit).toBe(false);
+    });
 
     test(COMPILE_KEEPS, async () => {
       const store = await factory();
@@ -136,7 +191,7 @@ export function projectStoreContract(
       const viewer: Remote = { remoteId: 'drive-file-2', revision: 'rev-3', syncedAt: 1_700_000_000_000, syncedFingerprint: 'd'.repeat(64), canEdit: false };
       await store.save(project('p1', 1, { remote: viewer }));
       await store.save(project('p2', 2, { remote: LINK }));
-      expect((await store.load('p1'))?.remote).toEqual(viewer);
+      expect(linkOf((await store.load('p1'))?.remote)).toEqual(viewer);
       expect((await store.load('p2'))?.remote?.canEdit).toBe(true);
       // An editor again: a later save replaces it.
       await store.save(project('p1', 3, { remote: { ...viewer, canEdit: true } }));
@@ -148,7 +203,7 @@ export function projectStoreContract(
       // What a caller written before canEdit existed passes: a link of four fields.
       const { remoteId, revision, syncedAt, syncedFingerprint } = LINK as NonNullable<Remote>;
       await store.save(project('p1', 1, { remote: { remoteId, revision, syncedAt, syncedFingerprint } as NonNullable<Remote> }));
-      expect((await store.load('p1'))?.remote).toEqual(LINK);
+      expect(linkOf((await store.load('p1'))?.remote)).toEqual(LINK);
     });
 
     test(LINK_SHOWN, async () => {
@@ -237,7 +292,7 @@ export function projectStoreContract(
       await store.save(project('p1', 1, { remote: LINK }));
       const moved: Remote = { remoteId: 'drive-file-1', revision: 'rev-9', syncedAt: 1_700_000_100_000, syncedFingerprint: 'e'.repeat(64), canEdit: true };
       await store.save(project('p1', 2, { remote: moved }));
-      expect((await store.load('p1'))?.remote).toEqual(moved);
+      expect(linkOf((await store.load('p1'))?.remote)).toEqual(moved);
       await store.save(project('p1', 3, { remote: null }));
       expect((await store.load('p1'))?.remote).toBeNull();
     });

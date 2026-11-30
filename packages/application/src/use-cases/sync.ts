@@ -2,7 +2,7 @@ import { fingerprint, mergeAccess, type ProjectAccess } from '@core/domain';
 import type { Ports, RemoteListing, SyncState } from '../index';
 import type { ProjectDocument } from '../ports/project-document';
 import type { StoredProject } from '../ports/project-store';
-import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, type RemoteProjectMeta } from '../ports/remote-store';
+import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../ports/remote-store';
 import { referencedBlobs, storedProject } from './import-export';
 import { decodeProjectFile, encodeProjectFile, projectFileName } from './project-file';
 
@@ -98,6 +98,21 @@ export interface RemoteSyncOptions {
 
 /** Thrown inside a run that a close, link or unlink made obsolete; the run then ends quietly. */
 const STALE = Symbol('stale sync run');
+
+/**
+ * The owner a link keeps (M4g): what the remote's answer says, else what the
+ * link knew before (an answer that does not say never forgets it), else null.
+ */
+export function linkOwner(meta: RemoteProjectMeta, previous: RemoteLink | null): RemoteOwner | null {
+  return ownerOf(meta) ?? ownerOf(previous);
+}
+
+/** This account as the owner of a file it just created, when the remote's answer does not say: its name, else its email. */
+function selfOwner(ports: Pick<Ports, 'auth'>): RemoteOwner {
+  const s = ports.auth.getState();
+  const name = 'account' in s ? (s.account.name !== null && s.account.name !== '' ? s.account.name : s.account.email) : '';
+  return { name, me: true };
+}
 
 function stateFor(error: unknown): SyncState {
   const message = error instanceof Error ? error.message : String(error);
@@ -277,7 +292,7 @@ export class RemoteSync {
     this.clearTakeover();
     this.clearTimer('upload');
     if (link.revision !== revision) {
-      this.link = { remoteId: link.remoteId, revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: link.canEdit };
+      this.link = { remoteId: link.remoteId, revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: link.canEdit, owner: ownerOf(link) };
       void this.host.storeLink({ ...this.link });
     }
     if (!this.running) this.emit({ status: 'synced', at: this.ports.now() });
@@ -465,7 +480,7 @@ export class RemoteSync {
       // The access list changed while uploading: still to be written.
       if (this.access !== access) this.mustUpload = true;
       this.clearTakeover();
-      await this.setLink(gen, { remoteId: link.remoteId, revision: result.meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: result.meta.canEdit });
+      await this.setLink(gen, { remoteId: link.remoteId, revision: result.meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: result.meta.canEdit, owner: linkOwner(result.meta, link) });
       this.host.uploaded?.(result.meta.revision, fp);
       return true;
     } catch (error) {
@@ -513,7 +528,7 @@ export class RemoteSync {
       this.mustUpload = true;
     }
     // The fingerprint is always that of the content at `revision`.
-    await this.setLink(gen, { remoteId: link.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: remoteFp, canEdit: meta.canEdit });
+    await this.setLink(gen, { remoteId: link.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: remoteFp, canEdit: meta.canEdit, owner: linkOwner(meta, link) });
   }
 
   private async remoteMeta(gen: number): Promise<RemoteProjectMeta | null> {
@@ -521,8 +536,20 @@ export class RemoteSync {
     const metas = await this.ports.remote.list();
     this.live(gen);
     const meta = metas.find((m) => m.remoteId === link.remoteId) ?? null;
-    if (meta) this.learnRole(meta.canEdit);
+    if (meta) {
+      this.learnRole(meta.canEdit);
+      this.learnOwner(meta);
+    }
     return meta;
+  }
+
+  /** The listing named an owner the link does not hold yet (a link stored before M4g, or a transfer of ownership): stored at once, like the role. */
+  private learnOwner(meta: RemoteProjectMeta): void {
+    const owner = ownerOf(meta);
+    const known = ownerOf(this.link);
+    if (!this.link || owner === null || (known !== null && known.name === owner.name && known.me === owner.me)) return;
+    this.link = { ...this.link, owner };
+    void this.host.storeLink({ ...this.link });
   }
 
   private learnRole(canEdit: boolean): void {
@@ -578,7 +605,8 @@ export class RemoteSync {
         this.host.accessChanged?.(null);
       }
       this.learnRole(meta.canEdit);
-      await this.setLink(gen, { remoteId: meta.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: meta.canEdit });
+      // This account created the file: it owns it, whatever the answer says or leaves out.
+      await this.setLink(gen, { remoteId: meta.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: meta.canEdit, owner: ownerOf(meta) ?? selfOwner(this.ports) });
       this.subscribeAuth();
       this.finish(this.unsynced() ? { status: 'pending' } : { status: 'synced', at: this.ports.now() });
     } catch (error) {
@@ -840,6 +868,7 @@ async function openRemote(ports: Ports, remoteId: string): Promise<string> {
       syncedFingerprint: syncFingerprint(doc, content.access),
       // Known before any session exists: a viewer's session is a viewer's from its first moment.
       canEdit: meta.canEdit,
+      owner: ownerOf(meta),
     };
     await ports.store.save(storedProject(ports, id, doc, content.blobs, new Map(), [], link, content.access));
     return id;

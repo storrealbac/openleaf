@@ -5,7 +5,8 @@
       "fonts/type1/public/amsfonts/cm/cmr10.pfb",
       "tex/latex/base/article.cls",
       "tex/latex/base/size10.clo",
-      "tex/latex/l3backend/l3backend-pdftex.def"
+      "tex/latex/l3backend/l3backend-pdftex.def",
+      "web2c/cp227.tcx"
     ],
     "xelatex": [
       "dvipdfmx/dvipdfmx.cfg",

@@ -11,6 +11,8 @@ type Extension = ReturnType<typeof editorBinding>;
 import { useWorkspaceStore } from '../../state/workspace';
 import { useTheme } from '../../state/theme';
 import { useDiagnosticMessage } from '../compile-log/messages';
+import { LinkedFileBar } from '../references/LinkedFileBar';
+import { useFileLinks } from '../references/model';
 import type { ReviewSelection } from '../review/model';
 import { TrackingIndicator } from '../review/TrackingIndicator';
 
@@ -116,6 +118,7 @@ export function EditorPane({
   onTurnOffTracking,
   onSelectMark,
   onAddComment,
+  now,
 }: {
   session: ProjectSession;
   registry: EditorRegistry;
@@ -131,6 +134,8 @@ export function EditorPane({
   onSelectMark?(id: string): void;
   /** Comment on the selection of the file at `path` (editors). */
   onAddComment?(path: string, range: TextRange): void;
+  /** The clock of the linked file bar's "refreshed … ago" (stories fix it). */
+  now?: () => number;
 }) {
   const t = useT('editor');
   const openFiles = useWorkspaceStore((s) => s.openFiles);
@@ -143,6 +148,9 @@ export function EditorPane({
   const textFiles = openFiles.filter((p) => files.get(p)?.kind === 'text');
   const message = useDiagnosticMessage();
   const byFile = useMemo(() => diagnosticsByFile(diagnostics, message), [diagnostics, message]);
+  // A file linked to Zotero is replaced as a whole on refresh: read-only while linked, for everyone.
+  const links = useFileLinks(session);
+  const activeLink = active !== null && activeEntry?.kind === 'text' ? links.get(active) : undefined;
 
   return (
     <section aria-label={t('panes.source')} className="flex h-full min-h-0 flex-col bg-background">
@@ -199,6 +207,7 @@ export function EditorPane({
           ) : null}
         </div>
       ) : null}
+      {activeLink && active !== null ? <LinkedFileBar key={active} session={session} path={active} link={activeLink} readOnly={readOnly} now={now} /> : null}
       {tracking && activeEntry?.kind === 'text' ? <TrackingIndicator onTurnOff={readOnly ? null : (onTurnOffTracking ?? null)} /> : null}
       <div className="relative min-h-0 flex-1">
         {textFiles.map((path) => {
@@ -211,7 +220,7 @@ export function EditorPane({
                 reviewMarks={entry.marks}
                 onSelectMark={onSelectMark}
                 onAddComment={onAddComment && !readOnly ? (range) => onAddComment(path, range) : undefined}
-                readOnly={readOnly}
+                readOnly={readOnly || links.has(path)}
                 diagnostics={byFile.get(path) ?? NONE}
                 theme={theme}
                 ariaLabel={t('source.labelWithFile', { path })}

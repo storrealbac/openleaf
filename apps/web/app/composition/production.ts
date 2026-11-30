@@ -3,6 +3,7 @@
 // 1.2 GB once loaded), so every project opened on the page shares one compiler.
 // Google Drive: see drive.ts for the three cases (simulator, client id, none).
 // Collaboration: see collab.ts (relays, Picker settings).
+// Zotero: see references.ts (api.zotero.org, or the simulator in a test build).
 import { createApp, type AuthPort, type CollabTransportPort, type CompilerPort, type RemoteProjectStorePort, type SharingPort } from '@core/application';
 import { FakeAuth, MemoryRemoteStore } from '@core/application/fakes';
 import { createZipArchive } from '@lib/archive-zip';
@@ -13,7 +14,7 @@ import { createDriveSharing, createDriveStore, createGoogleAuth } from '@lib/sto
 import { httpPickerStandIn } from '@lib/storage-gdrive/testing/picker';
 import { createIndexedDbStore } from '@lib/storage-local';
 import { inertSharing, inertTransport } from './collab-inert';
-import { inertReferences } from './references-inert';
+import { restoreOnce, zoteroReferences } from './references';
 import { RELAY_URLS, collabServices, googleSharing, relayTransport } from './collab';
 import { driveServices, driveSimulatorOrigin, installDriveTestHooks, testAccount, testRelays } from './drive';
 import { monitorCompiler } from './instrumented';
@@ -92,6 +93,7 @@ export function productionServices(): Services {
   const { compiler: monitored, monitor } = monitorCompiler(sharedCompiler());
   const store = createIndexedDbStore(PROJECTS_DB_NAME);
   const { auth, remote, sharing, transport, enabled } = remotePorts();
+  const references = zoteroReferences();
   const app = createApp({
     compiler: monitored,
     store,
@@ -102,10 +104,11 @@ export function productionServices(): Services {
     remote,
     transport,
     sharing,
-    references: inertReferences,
+    references,
     newId: () => crypto.randomUUID(),
     now: () => Date.now(),
   });
+  restoreOnce(references);
   services = { app, monitor, assetsBaseUrl: ASSETS_BASE_URL, drive: enabled ? driveServices(store) : null, collab: collabServices(enabled, transport) };
   return services;
 }

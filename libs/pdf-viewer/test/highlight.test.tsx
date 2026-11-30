@@ -126,6 +126,17 @@ describe('highlight: scrolling', () => {
     await tick(100);
     expect(scroller().scrollTop).toBe(0);
     expect(scroller().scrollLeft).toBe(0);
+    // A box in the middle of the view, away from both edges, does not move it either.
+    const box = MIXED.bottom[0];
+    const s = scroller();
+    const p1 = pageEl(1);
+    s.scrollTop = Math.round(p1.offsetTop + p1.offsetHeight * (1 - box.y / MIXED.sizes[0].height) - s.clientHeight / 2);
+    await tick(50);
+    const at = s.scrollTop;
+    await update({ highlight: hl(box) });
+    await tick(100);
+    expect(s.scrollTop).toBe(at);
+    expect(inside(rectOf(onlyMark()), viewRect())).toBe(true);
   });
 
   it('scrolls down only as far as needed, with a margin', async () => {

@@ -950,10 +950,25 @@
       "abstract": "Résumé",
       "abstractEnd": "Fin du résumé",
       "verbatim": "Texte brut",
-      "verbatimEnd": "Fin du texte brut"
+      "verbatimEnd": "Fin du texte brut",
+      "document": "Corps du document",
+      "documentEnd": "Fin du document"
     },
     "visualMode": "Édition visuelle",
-    "sourceMode": "Édition du code"
+    "sourceMode": "Édition du code",
+    "preamble_one": "Préambule : {{count, number}} ligne",
+    "preamble_many": "Préambule : {{count, number}} de lignes",
+    "preamble_other": "Préambule : {{count, number}} lignes",
+    "showPreamble": "Afficher le préambule",
+    "titleBlock": "Bloc de titre",
+    "today": "la date du jour",
+    "thanksLeftOut": "Une note (\\thanks) est omise ici",
+    "caption": "Légende",
+    "image": "Image : {{path}}",
+    "imageMissing": "Absente du projet : {{path}}",
+    "imagePdf": "PDF, sans aperçu : {{path}}",
+    "imageNotShown": "Sans aperçu : {{path}}",
+    "imageFailed": "Impossible à afficher : {{path}}"
   },
   "chat": {
     "open": "Discussion",

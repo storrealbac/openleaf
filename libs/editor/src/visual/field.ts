@@ -67,13 +67,15 @@ function touches(selection: EditorSelection, zone: { from: number; to: number })
 /** The constructs the selection shows as source (none in a read-only editor). */
 function revealedBySelection(state: EditorState, built: Built): Set<number> {
   const out = new Set<number>();
+  // Constructs with their own rule (the folded preamble, title.ts), in every editor.
+  for (const c of built.custom) if (c.revealed?.(state)) out.add(c.id);
   if (state.readOnly) return out;
   const selection = state.selection;
   let last = 0;
   for (const r of selection.ranges) last = Math.max(last, r.to);
   for (const c of built.constructs) {
     if (c.from > last) break;
-    if (!c.reveal) continue;
+    if (!c.reveal || c.revealed) continue;
     if (c.zones ? c.zones.some((z) => touches(selection, z)) : touches(selection, c)) out.add(c.id);
   }
   return out;

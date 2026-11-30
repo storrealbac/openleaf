@@ -1,20 +1,24 @@
 import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { mouseFreeze, visualField } from './field';
+import { figureTheme, imagesFacet, imagesPlugin, type ImagesLoader } from './figures';
 import { visualKeymap } from './keymap';
 import { keepCursorOffMarkers } from './lists';
 import { mathLoaderFacet, mathPlugin, type MathLoader } from './math';
 import { visualTexts, type VisualTexts } from './texts';
 import { visualTheme } from './theme';
+import { preambleState, titleTheme } from './title';
 
 /*
  * The visual mode (M4h): the same LaTeX source, drawn with headings, styled text, lists,
- * chips and typeset formulas wherever the selection is not. See field.ts for the rules and
+ * chips, typeset formulas, the folded preamble, the title block and figures wherever the
+ * selection is not. See field.ts for the rules and
  * NOTICE.md for what was adapted from Overleaf.
  */
 
 export type EditorMode = 'source' | 'visual';
 export type { MathLoader, MathRenderer } from './math';
+export type { ImagesLoader } from './figures';
 export type { VisualTexts } from './texts';
 
 export interface VisualSettings {
@@ -22,6 +26,8 @@ export interface VisualSettings {
   /** Asked for when a formula is first drawn; absent: formulas stay source. */
   math: MathLoader | undefined;
   texts: VisualTexts;
+  /** The project's images for `\includegraphics` (figures.ts); absent: placeholders. */
+  images?: ImagesLoader | undefined;
 }
 
 /** The mode's compartment: nothing in source mode. */
@@ -30,12 +36,17 @@ export function visualExtension(settings: VisualSettings): Extension {
   return [
     visualTexts.of(settings.texts),
     mathLoaderFacet.of(settings.math ?? null),
+    imagesFacet.of(settings.images ?? null),
+    preambleState,
     visualField,
     keepCursorOffMarkers,
     mouseFreeze,
     mathPlugin,
+    imagesPlugin,
     visualKeymap,
     visualTheme,
+    titleTheme,
+    figureTheme,
     EditorView.editorAttributes.of({ class: 'cm-ol-visualMode' }),
   ];
 }

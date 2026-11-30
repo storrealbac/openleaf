@@ -151,6 +151,15 @@ export interface LatexEditorProps {
   math?: MathLoader;
   /** What the toolbar shows as pressed at the selection: called at start and whenever it changes (format.ts). */
   onFormatState?(state: FormatState): void;
+  /**
+   * The project's images in visual mode (visual/figures.ts): given a path relative to the
+   * project root as `\includegraphics` names it (an extension added as LaTeX would), a URL of
+   * that file (a blob: or same-origin URL; anything else is not shown), or null when there is
+   * none or it cannot be shown. Asked once per path, only for images near the visible area of a
+   * shown editor. Absent: placeholders. A new function asks again for every image; the old URLs
+   * stop being used (revoking them is the app's). Changes in place.
+   */
+  images?: (path: string) => Promise<string | null>;
   onReady?(api: EditorApi): void;
 }
 
@@ -265,6 +274,17 @@ function visualTextsFor(t: EditorT): VisualTexts {
     end: (e) => t(`visual.environments.${e}End`),
     visualMode: t('visual.visualMode'),
     sourceMode: t('visual.sourceMode'),
+    preamble: (count) => t('visual.preamble', { count }),
+    showPreamble: t('visual.showPreamble'),
+    titleBlock: t('visual.titleBlock'),
+    today: t('visual.today'),
+    thanksLeftOut: t('visual.thanksLeftOut'),
+    caption: t('visual.caption'),
+    image: (path) => t('visual.image', { path }),
+    imageMissing: (path) => t('visual.imageMissing', { path }),
+    imagePdf: (path) => t('visual.imagePdf', { path }),
+    imageNotShown: (path) => t('visual.imageNotShown', { path }),
+    imageFailed: (path) => t('visual.imageFailed', { path }),
   };
 }
 
@@ -281,6 +301,9 @@ function visualTextsKey(t: EditorT): string {
     ...LABELLED_ENVIRONMENTS.flatMap((e) => [texts.begin(e), texts.end(e)]),
     texts.visualMode,
     texts.sourceMode,
+    ...[1, 2, 5].map((n) => texts.preamble(n)),
+    ...[texts.showPreamble, texts.titleBlock, texts.today, texts.thanksLeftOut, texts.caption],
+    ...[texts.image, texts.imageMissing, texts.imagePdf, texts.imageNotShown, texts.imageFailed].map((f) => f(AUTHOR)),
   ]);
 }
 
@@ -349,6 +372,7 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     mode: latest.current.props.mode ?? 'source',
     math: latest.current.props.math,
     texts: visualTextsFor(latest.current.t),
+    images: latest.current.props.images,
   });
   useLayoutEffect(() => {
     latest.current = { props, readOnly, remoteCursors, phrases, diagnostics, t, commentable, hasBinding: binding !== undefined };
@@ -595,6 +619,17 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     view.dispatch({ effects });
     // visualSettings reads the props and the texts through `latest`; visualKey changes with the language.
   }, [mode, math, visualKey, binding]);
+
+  // The project's images (visual/figures.ts): a new function is asked again for every image.
+  const images = props.images;
+  const shownImages = useRef(images);
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || shownImages.current === images) return;
+    shownImages.current = images;
+    view.dispatch({ effects: compartments.mode.reconfigure(visualExtension(visualSettings())) });
+    // visualSettings reads `images` through `latest`.
+  }, [images, binding]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.ariaLabel.reconfigure(ariaLabelExtension(ariaLabel)) });

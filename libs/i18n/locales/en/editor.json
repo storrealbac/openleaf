@@ -921,10 +921,24 @@
       "abstract": "Abstract",
       "abstractEnd": "End of abstract",
       "verbatim": "Verbatim text",
-      "verbatimEnd": "End of verbatim text"
+      "verbatimEnd": "End of verbatim text",
+      "document": "Document",
+      "documentEnd": "End of document"
     },
     "visualMode": "Visual editing",
-    "sourceMode": "Code editing"
+    "sourceMode": "Code editing",
+    "preamble_one": "Preamble: {{count, number}} line",
+    "preamble_other": "Preamble: {{count, number}} lines",
+    "showPreamble": "Show the preamble",
+    "titleBlock": "Title block",
+    "today": "today’s date",
+    "thanksLeftOut": "A note (\\thanks) is left out here",
+    "caption": "Caption",
+    "image": "Image: {{path}}",
+    "imageMissing": "Not in the project: {{path}}",
+    "imagePdf": "PDF, not previewed: {{path}}",
+    "imageNotShown": "Not previewed: {{path}}",
+    "imageFailed": "Could not be shown: {{path}}"
   },
   "chat": {
     "open": "Chat",

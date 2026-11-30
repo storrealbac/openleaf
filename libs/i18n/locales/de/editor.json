@@ -921,10 +921,24 @@
       "abstract": "Zusammenfassung",
       "abstractEnd": "Ende der Zusammenfassung",
       "verbatim": "Wörtlicher Text",
-      "verbatimEnd": "Ende des wörtlichen Texts"
+      "verbatimEnd": "Ende des wörtlichen Texts",
+      "document": "Dokument",
+      "documentEnd": "Ende des Dokuments"
     },
     "visualMode": "Visuelle Bearbeitung",
-    "sourceMode": "Quelltextbearbeitung"
+    "sourceMode": "Quelltextbearbeitung",
+    "preamble_one": "Präambel: {{count, number}} Zeile",
+    "preamble_other": "Präambel: {{count, number}} Zeilen",
+    "showPreamble": "Präambel anzeigen",
+    "titleBlock": "Titelblock",
+    "today": "heutiges Datum",
+    "thanksLeftOut": "Hier ist eine Anmerkung (\\thanks) ausgelassen",
+    "caption": "Beschriftung",
+    "image": "Bild: {{path}}",
+    "imageMissing": "Nicht im Projekt: {{path}}",
+    "imagePdf": "PDF, keine Vorschau: {{path}}",
+    "imageNotShown": "Keine Vorschau: {{path}}",
+    "imageFailed": "Kann nicht angezeigt werden: {{path}}"
   },
   "chat": {
     "open": "Chat",

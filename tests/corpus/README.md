@@ -34,7 +34,7 @@ bundles do, to separate a version skew from a real fault.
 | `upstream-acmart-sigconf` | lualatex | `macros/latex/contrib/acmart/samples/samples.dtx` (v2.22) | LPPL 1.3+ | expected failure: tree's acmart v2.16 lacks `\correspondingauthor` |
 | `upstream-acmart-sigconf-cls` | lualatex | the same, with `acmart.cls` v2.22 | LPPL 1.3+ | intermittent: the engine runs out of memory on most runs (`intermittentFailure`) |
 | `upstream-beamer-solution` | pdflatex | `macros/latex/contrib/beamer/doc/solutions/conference-talks/conference-ornate-20min.en.tex` (v3.78) | GPL 2 with template permission; FDL / LPPL 1.3c | passes |
-| `upstream-beamer-example` | pdflatex | `macros/latex/contrib/beamer/doc/examples/a-conference-talk/beamerexample-conference-talk.tex` (v3.78) | LPPL / GPL | expected failure: app does not take a Latin-1 `.tex` as text |
+| `upstream-beamer-example` | pdflatex | `macros/latex/contrib/beamer/doc/examples/a-conference-talk/beamerexample-conference-talk.tex` (v3.78) | LPPL / GPL | passes (a Latin-1 `.tex`, read as windows-1252) |
 | `upstream-moderncv` | pdflatex | `macros/latex/contrib/moderncv/template.tex` (v2.6.1) | LPPL 1.3c | expected failure: tree's moderncv v2.5.1 lacks `\postscript` |
 | `upstream-moderncv-cls` | pdflatex | the same, with the v2.6.1 class files | LPPL 1.3c | passes |
 | `upstream-elsarticle` | pdflatex | `macros/latex/contrib/elsarticle/elsarticle-template-num.tex` (3.5) | LPPL 1.3+ | passes |

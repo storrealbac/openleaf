@@ -24,8 +24,13 @@ import { simulatorScopes } from './personal-remote';
 import type { Services } from './services';
 import { spellingPorts } from './spelling';
 
-/** Where manifest.json and the TeX Live tree are served. */
-export const ASSETS_BASE_URL: string = import.meta.env['VITE_ASSETS_BASE_URL'] ?? 'http://localhost:5190/';
+/**
+ * Where manifest.json and the TeX Live tree are served. Only the development server has a
+ * default (the local server of infra/texlive): a build must be told, so that no build carries
+ * a localhost address (infra/release/checks.mjs refuses one). Without it a build asks its own
+ * origin, finds no manifest, and the compile status says so.
+ */
+export const ASSETS_BASE_URL: string = import.meta.env['VITE_ASSETS_BASE_URL'] ?? (import.meta.env.DEV ? 'http://localhost:5190/' : '');
 
 /** IndexedDB database holding the projects. Neutral: no product name in storage identifiers. */
 export const PROJECTS_DB_NAME = 'latex-projects';

@@ -10,7 +10,7 @@ machine in `apps/web/.env.local`. That file is ignored by git (`apps/web/.gitign
 
 | Variable | What it does | Unset |
 |---|---|---|
-| `VITE_ASSETS_BASE_URL` | Where `manifest.json` and the TeX Live tree are served | `http://localhost:5190/` |
+| `VITE_ASSETS_BASE_URL` | Where `manifest.json` and the TeX Live tree are served | `http://localhost:5190/` in the development server; none in a build, which must be given it (the self-test's build is) |
 | `VITE_GOOGLE_CLIENT_ID` | The OAuth client id (type "Web application") of the Google Cloud project, for saving projects to Google Drive | No Drive: every Drive control is hidden, Google's script is never loaded and no request goes to Google |
 | `VITE_RELAY_URLS` | The relays for live collaboration, `wss://` (or `ws://` on this machine) base URLs, comma separated, for example `wss://relay-a.example.com,wss://relay-b.example.com`. Each relay must list the site's origin in its `ALLOWED_ORIGINS` | No collaboration: the Share control, the people present and the live state are hidden, and no socket is ever opened. Collaboration also needs a client id |
 | `VITE_GOOGLE_API_KEY` | The browser API key of the Google Cloud project, for Google Picker only (approving a file that was shared with you) | Shared projects can still be shared and opened from Drive's "Open with"; the join page explains that path instead of offering the chooser |

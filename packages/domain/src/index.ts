@@ -63,3 +63,17 @@ export {
   withTagChanged,
   withoutTag,
 } from './project-list';
+export type { PersonalData } from './personal-data';
+export {
+  EMPTY_PERSONAL_DATA,
+  MAX_SYNCED_WORDS,
+  MAX_SYNCED_WORD_LENGTH,
+  PERSONAL_DATA_FORMAT,
+  isPersonalWord,
+  mergePersonalData,
+  parsePersonalData,
+  personalDataDocument,
+  personalDataFormat,
+  samePersonalData,
+  shareablePersonalData,
+} from './personal-data';

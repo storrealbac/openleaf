@@ -268,27 +268,33 @@ Built on 2026-11-29 on branch `m1-local-editor`, not yet deployed. `pnpm selftes
 | First visit, cold browser to first PDF | 2.2 s locally, 3.2 s with 50 ms of network delay, 27.7 MB received (TeX assets 25.5 MB, app 2.2 MB) |
 | First-visit TeX assets | 25.4 MB Brotli for pdfLaTeX (engine 8.4, core bundle 16.4). TeXlyre's smallest stock bundle alone is 92.8 MB raw |
 | Reopen a project after reload | 1.6 to 1.8 s, no TeX file fetched one at a time |
-| End-to-end tests | 25 of 25 in Chromium, with the real engine. The first 10 also pass in Firefox, which is slower (1.4 min against 50 s) and peaks higher in memory (2.25 GB against 1.66 GB) |
-| Corpus, documents written for the test | 8 of 8 compile, plus one small reproduction of the Biber defect below |
-| Corpus, unmodified upstream samples from CTAN | 6 of 15 compile |
+| End-to-end tests | 28 of 28 in Chromium, with the real engine. The first 10 also pass in Firefox, which is slower (1.4 min against 50 s) and peaks higher in memory (2.25 GB against 1.66 GB) |
+| Corpus, documents written for the test | 9 of 9 compile |
+| Corpus, unmodified upstream samples from CTAN | 10 of 15 compile. It was 7 of 15 when they were first added |
 
-Why the other nine upstream samples fail. Each stays in the corpus as an expected failure with its cause, so the test reports the day it starts passing:
+Three defects the upstream samples exposed, now fixed:
+
+| Defect | Cause found | Fix |
+|---|---|---|
+| Biber wrote an accent macro from a `.bib` file (`J{\"u}rgens`) as a double-encoded combining character, and pdfLaTeX stopped | The XML library inside the compiled Perl was built without UTF-8 strings. Biber reads its macro table and the `.bcf` through it | A small Perl module, loaded before Biber, marks those strings as characters. pdfLaTeX also writes UTF-8 to the `.bcf` |
+| A `.tex` file that was not UTF-8 was stored as binary, so it could not be the main file or be edited | The import rule in the original M1 plan | Each text file carries its encoding (`utf-8` or `windows-1252`) and is written back in it |
+| LuaLaTeX ran out of memory on acmart 2.22 in most runs | The engine's WebAssembly heap was capped at 576 MiB by the build | The ceiling is raised to 2 GiB as the engine loads. A runaway document can now take that much before failing |
+
+Why five upstream samples still fail. Each stays in the corpus as an expected failure with its cause, so the test reports the day it starts passing:
 
 | Cause | Samples | Whose problem |
 |---|---|---|
-| Biber in the browser build writes an accent macro from a `.bib` file (`J{\"u}rgens`) as a double-encoded combining character, and pdfLaTeX stops | cleanthesis, and any real bibliography that uses accent macros | Engine build or how we start Biber. Being fixed |
-| A `.tex` file that is not UTF-8 was stored as binary, so it could not be the main file or be edited | Beamer conference example (Latin-1) | Our import rule. Being fixed by recording each text file's encoding |
-| LuaLaTeX runs out of token memory on acmart 2.22, in 12 of 15 runs | acmart with its current class | Engine or its configuration. Being investigated |
-| Arabic text set with XeLaTeX renders correctly but cannot be extracted from the PDF | arabxetex | `xdvipdfmx` in the engine build, or files it needs. Being investigated |
-| The mirrored TeX Live tree has older packages than CTAN today (acmart 2.16, moderncv 2.5.1, xeCJK 3.9.1) | acmart, moderncv, xeCJK | Same on any yearly TeX Live, Overleaf included. A project that ships its own class works |
+| Arabic text set with XeLaTeX renders correctly but cannot be extracted from the PDF | arabxetex | `xdvipdfmx` does not map glyphs reached through the multiple substitutions the tree's Amiri font uses. Not fixable from the adapter; an upstream fix or another Arabic font would be needed. Not compared against a native TeX Live |
+| The mirrored tree is TeX Live 2026 as frozen at its release, so some packages are older than CTAN today (acmart 2.16, moderncv 2.5.1, xeCJK 3.9.1) | acmart, moderncv, xeCJK | Same on any yearly TeX Live, Overleaf included. A project that ships its own class works |
 | The sample asks for a font family TeX Live does not have | fontspec example | Fails the same on a native TeX Live |
 
 Open after M1:
 
-- "Overleaf-ready" is not yet true for real projects: see the table above. The three causes marked "being fixed" or "being investigated" decide it.
-- An edit made within about a second of closing or reloading the tab can be lost, because the save started at page hide does not reach IndexedDB in time. Being fixed.
-- The end-to-end tests were written after the screens, not before. Seven specs added later did find five bugs.
-- Firefox runs the first 10 end-to-end tests only; the newer 15 and the corpus have not run there.
+- "Overleaf-ready" holds for 10 of 15 upstream samples. The Arabic text extraction defect is the one open engine fault; the other four failures are version or font mismatches that a native TeX Live shares.
+- A save issued at page hide now reaches IndexedDB (reload lost the edit 10 times in 10 before, 0 in 20 after). A browser crash or power cut can still lose up to the one-second autosave delay.
+- A character typed into a Latin-1 file that the encoding cannot hold is written as `?` and reported in a compile warning. There is no "convert to UTF-8" action yet.
+- The end-to-end tests were written after the screens, not before. Specs added later found five bugs.
+- Firefox runs the first 10 end-to-end tests only; the newer 18 and the corpus have not run there, and neither have the Biber and memory fixes.
 - German and French are first drafts awaiting native review.
 - Deployment is configured but unverified: the Workers routing file, the 404 page, and the upload of the core bundle pre-compressed (Cloudflare does not compress `application/octet-stream`).
 - The engine's JavaScript is fetched from the asset origin and evaluated, so a Content Security Policy would need `unsafe-eval`. Decide before deploying whether to serve that JavaScript from the app's own origin instead.

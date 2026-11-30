@@ -109,5 +109,28 @@
     "saving": "Wird in Google Drive gespeichert…",
     "saved": "In Google Drive gespeichert.",
     "saveFailed": "Das Projekt konnte nicht in Google Drive gespeichert werden."
+  },
+  "diff": {
+    "toolbar": "Änderungen",
+    "previous": "Vorherige Änderung",
+    "next": "Nächste Änderung",
+    "showUnchanged": "Unveränderte Zeilen anzeigen",
+    "changes_one": "{{count, number}} Änderung",
+    "changes_other": "{{count, number}} Änderungen",
+    "linesAdded_one": "{{count, number}} Zeile hinzugefügt",
+    "linesAdded_other": "{{count, number}} Zeilen hinzugefügt",
+    "linesRemoved_one": "{{count, number}} Zeile entfernt",
+    "linesRemoved_other": "{{count, number}} Zeilen entfernt",
+    "position": "Änderung {{current, number}} von {{total, number}}",
+    "noChanges": "Keine Änderungen zwischen {{before}} und {{after}}.",
+    "lineEndingsOnly": "Der Text ist gleich. Nur die Zeilenenden unterscheiden sich (Windows und Unix).",
+    "lineEndingsIgnored": "Auch die Zeilenenden unterscheiden sich (Windows und Unix). Sie werden nicht als Änderungen angezeigt.",
+    "newFile": "Neue Datei",
+    "removedFile": "Entfernte Datei",
+    "addedLine": "Hinzugefügte Zeile",
+    "removedLine": "Entfernte Zeile",
+    "unifiedLabel": "Änderungen von {{before}} zu {{after}}",
+    "sideBySideLabel": "Änderungen von {{before}} zu {{after}}, nebeneinander",
+    "unchangedLines": "$ unveränderte Zeilen"
   }
 }

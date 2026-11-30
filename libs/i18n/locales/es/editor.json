@@ -109,5 +109,31 @@
     "saving": "Guardando en Google Drive…",
     "saved": "Guardado en Google Drive.",
     "saveFailed": "No se pudo guardar el proyecto en Google Drive."
+  },
+  "diff": {
+    "toolbar": "Cambios",
+    "previous": "Cambio anterior",
+    "next": "Cambio siguiente",
+    "showUnchanged": "Mostrar líneas sin cambios",
+    "changes_one": "{{count, number}} cambio",
+    "changes_many": "{{count, number}} de cambios",
+    "changes_other": "{{count, number}} cambios",
+    "linesAdded_one": "{{count, number}} línea añadida",
+    "linesAdded_many": "{{count, number}} de líneas añadidas",
+    "linesAdded_other": "{{count, number}} líneas añadidas",
+    "linesRemoved_one": "{{count, number}} línea eliminada",
+    "linesRemoved_many": "{{count, number}} de líneas eliminadas",
+    "linesRemoved_other": "{{count, number}} líneas eliminadas",
+    "position": "Cambio {{current, number}} de {{total, number}}",
+    "noChanges": "No hay cambios entre {{before}} y {{after}}.",
+    "lineEndingsOnly": "El texto es el mismo. Solo cambian los finales de línea (Windows y Unix).",
+    "lineEndingsIgnored": "Los finales de línea también cambian (Windows y Unix). No se muestran como cambios.",
+    "newFile": "Archivo nuevo",
+    "removedFile": "Archivo eliminado",
+    "addedLine": "Línea añadida",
+    "removedLine": "Línea eliminada",
+    "unifiedLabel": "Cambios de {{before}} a {{after}}",
+    "sideBySideLabel": "Cambios de {{before}} a {{after}}, en paralelo",
+    "unchangedLines": "$ líneas sin cambios"
   }
 }

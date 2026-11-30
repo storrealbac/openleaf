@@ -109,5 +109,28 @@
     "saving": "Saving to Google Drive…",
     "saved": "Saved to Google Drive.",
     "saveFailed": "The project could not be saved to Google Drive."
+  },
+  "diff": {
+    "toolbar": "Changes",
+    "previous": "Previous change",
+    "next": "Next change",
+    "showUnchanged": "Show unchanged lines",
+    "changes_one": "{{count, number}} change",
+    "changes_other": "{{count, number}} changes",
+    "linesAdded_one": "{{count, number}} line added",
+    "linesAdded_other": "{{count, number}} lines added",
+    "linesRemoved_one": "{{count, number}} line removed",
+    "linesRemoved_other": "{{count, number}} lines removed",
+    "position": "Change {{current, number}} of {{total, number}}",
+    "noChanges": "No changes between {{before}} and {{after}}.",
+    "lineEndingsOnly": "The text is the same. Only the line endings differ (Windows and Unix).",
+    "lineEndingsIgnored": "The line endings also differ (Windows and Unix). They are not shown as changes.",
+    "newFile": "New file",
+    "removedFile": "Removed file",
+    "addedLine": "Added line",
+    "removedLine": "Removed line",
+    "unifiedLabel": "Changes from {{before}} to {{after}}",
+    "sideBySideLabel": "Changes from {{before}} to {{after}}, side by side",
+    "unchangedLines": "$ unchanged lines"
   }
 }

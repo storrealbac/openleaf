@@ -618,5 +618,17 @@
       "notLinked": "This file was unlinked or removed while it was being refreshed. Nothing was changed.",
       "other": "Something went wrong while talking to Zotero. Try again."
     }
+  },
+  "keyBindings": {
+    "modeLine": "Vim mode",
+    "commandLine": "Vim command line",
+    "modes": {
+      "normal": "Normal mode",
+      "insert": "Insert mode",
+      "visual": "Visual mode",
+      "visualLine": "Visual line mode",
+      "visualBlock": "Visual block mode",
+      "replace": "Replace mode"
+    }
   }
 }

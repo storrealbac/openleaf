@@ -618,5 +618,17 @@
       "notLinked": "Die Verknüpfung dieser Datei wurde während der Aktualisierung gelöst, oder die Datei wurde entfernt. Es wurde nichts geändert.",
       "other": "Bei der Verbindung mit Zotero ist etwas schiefgegangen. Versuche es noch einmal."
     }
+  },
+  "keyBindings": {
+    "modeLine": "Vim-Modus",
+    "commandLine": "Vim-Befehlszeile",
+    "modes": {
+      "normal": "Normalmodus",
+      "insert": "Einfügemodus",
+      "visual": "Visueller Modus",
+      "visualLine": "Visueller Zeilenmodus",
+      "visualBlock": "Visueller Blockmodus",
+      "replace": "Ersetzungsmodus"
+    }
   }
 }

@@ -644,5 +644,17 @@
       "notLinked": "Este archivo se desvinculó o se eliminó mientras se actualizaba. No se cambió nada.",
       "other": "Algo salió mal al comunicarse con Zotero. Inténtalo de nuevo."
     }
+  },
+  "keyBindings": {
+    "modeLine": "Modo de Vim",
+    "commandLine": "Línea de órdenes de Vim",
+    "modes": {
+      "normal": "Modo normal",
+      "insert": "Modo de inserción",
+      "visual": "Modo visual",
+      "visualLine": "Modo visual por líneas",
+      "visualBlock": "Modo visual por bloques",
+      "replace": "Modo de reemplazo"
+    }
   }
 }

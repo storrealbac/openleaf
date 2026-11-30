@@ -644,5 +644,17 @@
       "notLinked": "Ce fichier a été délié ou supprimé pendant son actualisation. Rien n’a été modifié.",
       "other": "Un problème est survenu en communiquant avec Zotero. Réessayez."
     }
+  },
+  "keyBindings": {
+    "modeLine": "Mode Vim",
+    "commandLine": "Ligne de commande de Vim",
+    "modes": {
+      "normal": "Mode normal",
+      "insert": "Mode insertion",
+      "visual": "Mode visuel",
+      "visualLine": "Mode visuel ligne",
+      "visualBlock": "Mode visuel bloc",
+      "replace": "Mode remplacement"
+    }
   }
 }

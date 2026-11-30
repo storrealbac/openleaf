@@ -8,15 +8,23 @@ import {
   ariaLabelExtension,
   compartments,
   editorExtensions,
+  fontSizeExtension,
+  lineWrappingExtension,
   phrasesExtension,
   readOnlyExtension,
   remoteCursorsCompartment,
 } from './extensions';
+import { completionSourceExtension, type CompletionSource } from './completion';
+import { insertText } from './insert';
+import { keyBindingsExtension, type KeyBindings, type KeyBindingTexts } from './key-bindings';
 import type { RemoteCursorSource } from './remote-cursors';
 import { cursorPlace, reveal, showInPdfExtension } from './reveal';
 import { reviewExtension, type ReviewMarksSource, type ReviewOptions, type ReviewTexts } from './review-marks';
 import { editorThemeFor } from './theme';
 
+export type { CompletionItem, CompletionSource } from './completion';
+export type { KeyBindings } from './key-bindings';
+export { keyBindingCollisions } from './key-bindings';
 export type { EditorDiagnostic } from './diagnostics';
 export type { RemoteCursor, RemoteCursorSource } from './remote-cursors';
 export type { ReviewMark, ReviewMarksSource } from './review-marks';
@@ -32,6 +40,14 @@ export interface EditorApi {
   reveal(line: number, column?: number, options?: { focus?: boolean }): void;
   /** Runs "show in PDF" at the cursor, as its shortcut does (for the app's own control); nothing without onShowInPdf. */
   showInPdf(): void;
+  /**
+   * Inserts `text` at the cursor, replacing the selection (at every cursor when there are
+   * several), as one undo step of its own, as typing it would (the same user event, so it is
+   * a tracked edit when track changes is on). The cursor goes `cursorOffset` characters into
+   * the inserted text (clamped to it; its end when not given), so `\frac{}{}` with offset 6
+   * leaves it in the first braces. Does not take the focus. Nothing in a read-only editor.
+   */
+  insert(text: string, opts?: { cursorOffset?: number }): void;
 }
 export interface LatexEditorProps {
   binding?: Extension;          // supplies the document content, for example a Yjs binding
@@ -69,6 +85,17 @@ export interface LatexEditorProps {
    * instead of about two seconds. `Infinity` holds it, for stable screenshots.
    */
   testRevealDurationMs?: number;
+  /**
+   * Where labels, citation keys and file paths are completed from (completion.ts). Without it
+   * only LaTeX commands and environments are completed.
+   */
+  completion?: CompletionSource;
+  /** Vim or Emacs keys instead of CodeMirror's (key-bindings.ts). Changes in place, keeping the text, selection and undo history. */
+  keyBindings?: KeyBindings;
+  /** The text size in CSS pixels, 8 to 48; 14 when not given. Changes in place, keeping the text at the top of the view. */
+  fontSize?: number;
+  /** Long lines wrap at the edge of the editor (the default) or scroll sideways. Changes in place. */
+  lineWrapping?: boolean;
   onReady?(api: EditorApi): void;
 }
 
@@ -125,8 +152,27 @@ function reviewTexts(templates: ReturnType<typeof reviewTemplates>, t: EditorT):
 }
 const NO_PHRASES: Readonly<Record<string, string>> = {};
 
+/** What the Vim and Emacs modes say, in the current language. */
+function keyBindingTexts(t: EditorT): KeyBindingTexts {
+  return {
+    modeLine: t('keyBindings.modeLine'),
+    commandLine: t('keyBindings.commandLine'),
+    modes: {
+      normal: t('keyBindings.modes.normal'),
+      insert: t('keyBindings.modes.insert'),
+      visual: t('keyBindings.modes.visual'),
+      visualLine: t('keyBindings.modes.visualLine'),
+      visualBlock: t('keyBindings.modes.visualBlock'),
+      replace: t('keyBindings.modes.replace'),
+    },
+  };
+}
+
 function apiFor(view: EditorView, revealDurationMs: () => number | undefined, onShowInPdf: () => LatexEditorProps['onShowInPdf']): EditorApi {
   return {
+    insert(text, opts) {
+      insertText(view, text, opts?.cursorOffset);
+    },
     showInPdf() {
       onShowInPdf()?.(cursorPlace(view));
     },
@@ -150,15 +196,18 @@ function apiFor(view: EditorView, revealDurationMs: () => number | undefined, on
  * CodeMirror 6 editor for one LaTeX file. Mount one per open file: `initialText` and
  * `binding` are read when the view is created (a new `binding` recreates the view);
  * `diagnostics`, `readOnly`, `remoteCursors`, `theme`, `ariaLabel`, `phrases`, `reviewMarks`, the
- * review callbacks and `onShowInPdf` update in place. Review texts come from the `editor` catalog of @lib/i18n.
+ * review callbacks, `onShowInPdf`, `completion`, `keyBindings`, `fontSize` and `lineWrapping`
+ * update in place. Review texts and the modes' texts come from the `editor` catalog of @lib/i18n.
  */
 export function LatexEditor(props: LatexEditorProps): JSX.Element {
   const { binding, diagnostics, readOnly = false, remoteCursors, theme, ariaLabel, phrases = NO_PHRASES, reviewMarks } = props;
+  const { completion, keyBindings = 'default', fontSize, lineWrapping = true } = props;
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const t = useT('editor');
   // The texts in the current language as one string: the review is reconfigured when it changes.
   const templatesKey = JSON.stringify(reviewTemplates(t));
+  const keyTextsKey = JSON.stringify(keyBindingTexts(t));
   const commentable = props.onAddComment !== undefined && !readOnly;
   const showsInPdf = props.onShowInPdf !== undefined;
   // Latest props, read when the view is (re)created, without making the view depend on them.
@@ -185,7 +234,19 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     const parent = host.current;
     if (!parent) return;
     const { props: p, readOnly: ro, remoteCursors: rc, phrases: ph } = latest.current;
-    const settings = { readOnly: ro, remoteCursors: rc, theme: p.theme, ariaLabel: p.ariaLabel, phrases: ph, review: reviewOptions(), showInPdf: showInPdf() };
+    const settings = {
+      readOnly: ro,
+      remoteCursors: rc,
+      theme: p.theme,
+      ariaLabel: p.ariaLabel,
+      phrases: ph,
+      review: reviewOptions(),
+      showInPdf: showInPdf(),
+      completion: p.completion,
+      keyBindings: { mode: p.keyBindings ?? 'default', texts: keyBindingTexts(latest.current.t) },
+      fontSize: p.fontSize,
+      lineWrapping: p.lineWrapping ?? true,
+    };
     const reapplyWhenTextArrives = EditorView.updateListener.of((update) => {
       // Diagnostics that arrived before the document (a binding fills it after mount)
       // were clamped to the lines that existed then; place them again once it grows.
@@ -251,6 +312,27 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
   useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.theme.reconfigure(editorThemeFor(theme)) });
   }, [theme]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: compartments.completion.reconfigure(completionSourceExtension(completion)) });
+  }, [completion, binding]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    view?.dispatch({ effects: compartments.keyBindings.reconfigure(keyBindingsExtension({ mode: keyBindings, texts: keyBindingTexts(latest.current.t) })) });
+    // The texts are read through `latest`; keyTextsKey changes with the language.
+  }, [keyBindings, keyTextsKey, binding]);
+
+  // Size and wrapping change the height of the lines: the text at the top of the view stays there.
+  useEffect(() => {
+    const view = viewRef.current;
+    view?.dispatch({ effects: [compartments.fontSize.reconfigure(fontSizeExtension(fontSize)), view.scrollSnapshot()] });
+  }, [fontSize, binding]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    view?.dispatch({ effects: [compartments.lineWrapping.reconfigure(lineWrappingExtension(lineWrapping)), view.scrollSnapshot()] });
+  }, [lineWrapping, binding]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.ariaLabel.reconfigure(ariaLabelExtension(ariaLabel)) });

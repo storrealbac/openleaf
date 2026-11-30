@@ -103,6 +103,13 @@ describe('how a step is launched', () => {
     const e2e = LAYERS.find((l) => l.name === 'e2e');
     const build = e2e?.steps[0];
     expect(build).toMatchObject({ command: 'bun', args: ['run', 'build'], cwd: 'apps/web' });
-    expect(build?.env).toEqual({ VITE_E2E_HOOKS: '1', VITE_GOOGLE_CLIENT_ID: '', VITE_GOOGLE_API_KEY: '', VITE_GOOGLE_APP_ID: '', VITE_RELAY_URLS: '' });
+    expect(build?.env).toEqual({
+      VITE_E2E_HOOKS: '1',
+      VITE_GOOGLE_CLIENT_ID: '',
+      VITE_GOOGLE_API_KEY: '',
+      VITE_GOOGLE_APP_ID: '',
+      VITE_RELAY_URLS: '',
+      VITE_ASSETS_BASE_URL: 'http://localhost:5190/',
+    });
   });
 });

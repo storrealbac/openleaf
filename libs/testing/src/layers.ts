@@ -25,13 +25,25 @@ export interface Step {
  * stand-in); a deployed build never has it. The empty Google settings and relay list keep
  * a developer's own, from a local env file, out of the test build: e2e 10 expects Google
  * and the relay "not configured", and e2e 40 to 52 give each page its relays at run time.
+ * The TeX files' address is stated for the same reason: it is the app's own default
+ * (apps/web/app/composition/production.ts), and a production env file on the computer
+ * (apps/web/.env.production.local, which `vite build` reads) would otherwise send the test
+ * build to the published files, which refuse a localhost page: that failed the whole corpus
+ * layer on 2026-11-30.
  */
 const TEST_BUILD: Step = {
   label: 'build web (test build)',
   command: 'bun',
   args: ['run', 'build'],
   cwd: 'apps/web',
-  env: { VITE_E2E_HOOKS: '1', VITE_GOOGLE_CLIENT_ID: '', VITE_GOOGLE_API_KEY: '', VITE_GOOGLE_APP_ID: '', VITE_RELAY_URLS: '' },
+  env: {
+    VITE_E2E_HOOKS: '1',
+    VITE_GOOGLE_CLIENT_ID: '',
+    VITE_GOOGLE_API_KEY: '',
+    VITE_GOOGLE_APP_ID: '',
+    VITE_RELAY_URLS: '',
+    VITE_ASSETS_BASE_URL: 'http://localhost:5190/',
+  },
 };
 
 export interface Layer {

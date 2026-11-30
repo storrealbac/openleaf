@@ -3,7 +3,7 @@
 Every variable the static site is built with is **public by nature**: Vite writes it into the
 JavaScript that every visitor downloads. None of them may be a secret, and none is. The only
 secrets of the whole release are the Cloudflare and R2 credentials used on the day (Wrangler's
-login, the rclone token), which never reach the repository, the build or a Worker.
+login, the R2 key of the upload), which never reach the repository, the build or a Worker.
 
 Found with `grep -rn "import.meta.env" apps/web/app libs/*/src` on 2026-11-30. The app has no
 committed environment file: values come from the process environment or from

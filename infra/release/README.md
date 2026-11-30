@@ -122,11 +122,13 @@ Pages read on 2026-11-30; the date in brackets is the page's own "modified" date
 - Range requests: "Cloudflare can serve these requests from complete or partial cached files"
   (Default cache behavior). The engine does not send them (`libs/compiler-busytex`); stated for
   completeness.
-- **Not confirmed by the documentation:** what the custom domain answers for a missing object (the
-  engine needs a 404, and the index answers most misses before a request is made); whether a
-  response first cached by a request without an `Origin` header is later served to the site without
-  `Access-Control-Allow-Origin` (the checks always send `Origin`; if it happens, add a response header
-  transform rule on the hostname, or purge); whether reads served from cache count as R2 Class B
+- **Seen on the live bucket on 2026-11-30** (the documentation does not say): a missing object
+  answers 404, and the cache keeps that answer (a second request is a `HIT`); the bucket's answers
+  carry `Vary: Origin` and the cache keeps a separate copy for each `Origin` value, so a response
+  first cached by a request without an `Origin` header is **not** served to the site: the same file
+  asked with no `Origin`, with the site's and with another origin gave three copies, and only the
+  site's carries `Access-Control-Allow-Origin`.
+- **Not confirmed by the documentation:** whether reads served from cache count as R2 Class B
   operations (the pricing page does not say; this plan assumes they do not, and counts the worst case
   where every read reaches R2).
 - `r2.dev` stays off: it "is rate-limited and should only be used for development purposes"
@@ -305,7 +307,7 @@ day). The Cloudflare zone can stay pending meanwhile; a Free zone is removed aft
 ## Part B. The publishing day
 
 Before starting: part A finished (the zone **Active**, mail checked for 72 hours); a computer with
-this repository at the commit to publish, `bun install` done, `rclone` installed, and
+this repository at the commit to publish, `bun install` done, and
 `infra/texlive/vendor/site/` built (`cd infra/texlive && bun run prepare-assets`, about 3.4 GB;
 manifest version `tl2026.1.0-b63c4427d457` as of 2026-11-30). Wrangler is installed in
 `apps/relay`; every `wrangler` command runs as `(cd apps/relay && bun x wrangler …)`, so paths are
@@ -335,22 +337,41 @@ Undo: `(cd apps/relay && bun x wrangler logout)` (and remove the authorization i
 ```
 
 Creates: the empty, private bucket `openleaf-texlive` (no `r2.dev` address). Costs: nothing.
-Undo: `(cd apps/relay && bun x wrangler r2 bucket delete openleaf-texlive)` (once empty:
-`rclone purge r2:openleaf-texlive`).
+Undo: `(cd apps/relay && bun x wrangler r2 bucket delete openleaf-texlive)` (once empty: delete the
+objects in the dashboard, or with an object lifecycle rule).
 
-### 4. Upload the TeX files (the owner creates the token; the organizer runs the upload)
+### 4. Upload the TeX files (the organizer; the owner signed in to the dashboard)
 
-1. The owner: R2 Object Storage, Manage API tokens, Create API token: "Object Read & Write", bucket
-   `openleaf-texlive` only. The owner types the key id and secret into `rclone config` (remote `r2`,
-   provider Cloudflare, endpoint `https://<account-id>.r2.cloudflarestorage.com`); they are not
-   written anywhere else.
-2. The organizer: `BUCKET=openleaf-texlive bash infra/release/proposed/upload-r2.sh` (sets the CORS
-   policy first, then uploads; [`proposed/README.md`](proposed/README.md)).
+1. The CORS policy first, because objects cached before a CORS change keep the old headers until
+   purged: one rule, origin `https://openleaf.seba.zip`, methods GET and HEAD, exposed headers
+   `Content-Length` and `Content-Encoding`, 86,400 seconds (dashboard: the bucket, Settings, CORS
+   Policy; or `wrangler r2 bucket cors set`).
+2. A key for the upload: R2 Object Storage, API Tokens, Create User API token: "Object Read &
+   Write", "Apply to specific buckets only": `openleaf-texlive`, TTL 24 hours. The page shows the
+   Access Key ID and the Secret Access Key once. They go into `~/.config/openleaf/r2-upload.env`
+   (mode 600), as `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, and nowhere else.
+3. The upload, with Node only (no rclone):
 
-Creates: the CORS policy and about 155,975 objects under `tl2026.1.0-b63c4427d457/`, 3.4 GB. Takes:
-hours. Costs: about 163,000 Class A operations, 16% of the month's free million; 3.4 of the free
-10 GB-month. Undo: `rclone purge r2:openleaf-texlive/tl2026.1.0-b63c4427d457`; revoke the token once
-the upload is done.
+   ```sh
+   node infra/release/upload-r2.mjs --dry-run     # what would be sent; contacts nothing
+   node infra/release/upload-r2.mjs               # sends what the bucket does not hold yet
+   node infra/release/upload-r2.mjs --verify      # lists the bucket and compares it with the folder
+   ```
+
+   It stores every object with `Cache-Control: public, max-age=31536000, immutable`, the two
+   `.data` files Brotli-compressed under their own names (`Content-Encoding: br`), checks each
+   answer's ETag against the MD5 of what it sent, and sends `manifest.json` last. Run again, it
+   sends only what is missing. `CONCURRENCY` (default 48) sets the connections at once.
+4. Delete the key (API Tokens, the token's menu, Delete) and the file, once `--verify` passes.
+
+Creates: the CORS policy and 155,969 objects under `tl2026.1.0-b63c4427d457/`, 3.36 GB. Takes: 20
+minutes (2026-11-30: 153,176 objects in 1,141 s with 96 connections, 134 objects a second, from a
+line that uploads about 3 MB/s; with 12 connections it was 19 a second). Costs: about 156,000
+Class A operations, 16% of the month's free million; 3.4 of the free 10 GB-month. Undo: delete the
+objects under the version (dashboard), and the key.
+
+The first plan used rclone ([`proposed/upload-r2.sh`](proposed/upload-r2.sh), never run): rclone was
+not installed on the computer, and the program above needs nothing installed.
 
 ### 5. The TeX files' address and cache (the organizer in the dashboard, with the owner present)
 
@@ -378,11 +399,17 @@ Undo: remove the custom domain (bucket Settings) and the cache rule.
 ### 6. The relay (the organizer, with the owner present)
 
 ```sh
-cp infra/release/proposed/relay.wrangler.jsonc apps/relay/wrangler.jsonc
-(cd apps/relay && bun x wrangler deploy)
-git checkout apps/relay/wrangler.jsonc          # the tests' file back
+cp infra/release/proposed/relay.wrangler.jsonc apps/relay/wrangler.production.jsonc
+(cd apps/relay && bun x wrangler deploy --config wrangler.production.jsonc)
+rm apps/relay/wrangler.production.jsonc          # the tests' wrangler.jsonc is never touched
 curl https://openleaf-relay.seba.zip/health      # expect: ok
 ```
+
+An account that never had a Worker must get its `workers.dev` subdomain first: Wrangler stops with
+"You need a workers.dev subdomain in order to proceed", and opening Workers & Pages in the
+dashboard once creates it. Neither Worker uses it (`workers_dev: false`). The new host name took
+about a minute to answer; a computer that asked for it before it existed keeps the "no such name"
+answer for a while (check with `curl --resolve` or another resolver).
 
 Creates: the Worker `openleaf-relay`, its Durable Object class `Room` (SQLite-backed, the only kind
 on the Free plan), the custom domain `openleaf-relay.seba.zip` with its DNS record and certificate.

@@ -51,5 +51,7 @@ export function createApp(ports: Ports): App {
     listRemoteProjects: () => listRemoteProjects(ports),
 
     openRemoteProject,
+
+    requestRemoteAccess: (remoteId) => ports.sharing.requestAccess(remoteId),
   };
 }

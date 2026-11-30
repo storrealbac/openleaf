@@ -12,6 +12,7 @@ import { createApp, type AuthPort, type RemoteProjectStorePort } from '@core/app
 import { createZipArchive } from '@lib/archive-zip';
 import { createYjsDocuments } from '@lib/collab-yjs';
 import { createWebCrypto } from '@lib/crypto-web';
+import { inertCollab } from './collab-inert';
 import { driveServices } from './drive';
 import { MemoryStore, ScriptedCompiler, type ScriptedCompilerOptions } from './fakes';
 import { monitorCompiler } from './instrumented';
@@ -30,6 +31,7 @@ export function selftestServices(): Services {
     archive: createZipArchive(),
     crypto: createWebCrypto(),
     ...inertRemote(),
+    ...inertCollab(),
     newId,
     now: () => Date.now(),
   });
@@ -52,6 +54,7 @@ export function fakeServices(script: ScriptedCompilerOptions, now: () => number 
     archive: createZipArchive(),
     crypto: createWebCrypto(),
     ...(drive ?? inertRemote()),
+    ...inertCollab(),
     newId,
     now,
   });

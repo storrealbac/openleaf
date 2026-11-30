@@ -2,6 +2,7 @@ import * as Y from 'yjs';
 import {
   DifferentProjectError,
   type DocEntry,
+  type DocumentPresence,
   type ProjectDocument,
   type ProjectDocumentPort,
   type ProjectSettings,
@@ -106,6 +107,10 @@ function readRecord(value: unknown): FileRecord | null {
     return typeof hash === 'string' && typeof size === 'number' ? { kind, path, hash, size } : null;
   }
   return null;
+}
+
+function notYet(): never {
+  throw new Error('not implemented (M3b Task 4)');
 }
 
 export class YjsProjectDocument implements ProjectDocument {
@@ -346,6 +351,32 @@ export class YjsProjectDocument implements ProjectDocument {
       if (current.mainFile !== v.settings.mainFile) this.settings.set('mainFile', v.settings.mainFile);
       if (current.engine !== v.settings.engine) this.settings.set('engine', v.settings.engine);
     }, RESTORE_ORIGIN);
+  }
+
+  // --- updates and presence: stubs until M3b Task 4 ---
+
+  get presence(): DocumentPresence {
+    return notYet();
+  }
+
+  onLocalUpdate(_listener: (update: Uint8Array) => void): () => void {
+    return notYet();
+  }
+
+  applyUpdate(_update: Uint8Array): void {
+    notYet();
+  }
+
+  stateVector(): Uint8Array {
+    return notYet();
+  }
+
+  updateSince(_vector: Uint8Array): Uint8Array {
+    return notYet();
+  }
+
+  lacks(_vector: Uint8Array): boolean {
+    return notYet();
   }
 
   referencedHashes(): ReadonlySet<string> {

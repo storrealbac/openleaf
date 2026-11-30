@@ -1,15 +1,25 @@
+import type { ProjectAccess } from '@core/domain';
 import type { ProjectMeta, ProjectStorePort, StoredProject } from '../ports/project-store';
 
 const copyMap = (m: ReadonlyMap<string, Uint8Array>) => new Map([...m].map(([k, v]) => [k, v.slice()]));
 
+const copyAccess = (a: ProjectAccess): ProjectAccess => ({
+  ...a,
+  editors: a.editors.map((e) => ({ ...e })),
+  removed: a.removed.map((r) => ({ ...r })),
+});
+
 function clone(p: StoredProject): StoredProject {
   return {
-    meta: { ...p.meta },
+    // A record saved before remoteId existed lists null.
+    meta: { ...p.meta, remoteId: p.meta.remoteId ?? null },
     state: p.state.slice(),
     blobs: copyMap(p.blobs),
     aux: copyMap(p.aux),
     prefetch: [...p.prefetch],
     remote: p.remote ? { ...p.remote } : null,
+    // A record saved before M3b has no access field: it loads as null.
+    access: p.access ? copyAccess(p.access) : null,
   };
 }
 
@@ -32,7 +42,10 @@ export class MemoryProjectStore implements ProjectStorePort {
 
   async save(project: StoredProject): Promise<void> {
     this.saves++;
-    this.projects.set(project.meta.id, clone(project));
+    const copy = clone(project);
+    // The store derives remoteId from remote; a caller's meta.remoteId is ignored.
+    copy.meta = { ...copy.meta, remoteId: project.remote?.remoteId ?? null };
+    this.projects.set(project.meta.id, copy);
   }
 
   async remove(id: string): Promise<void> {

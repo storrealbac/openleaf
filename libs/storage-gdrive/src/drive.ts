@@ -327,7 +327,8 @@ function toMeta(op: string, json: Record<string, unknown>): RemoteProjectMeta {
   const modifiedAt = Date.parse(modifiedTime);
   const sizeBytes = Number(size);
   if (!Number.isFinite(modifiedAt) || !Number.isSafeInteger(sizeBytes)) throw new Error(`${op}: Google Drive's answer has an unreadable time or size`);
-  return { remoteId: id, name, modifiedAt, revision: headRevisionId, sizeBytes };
+  // M3b Task 5 reads capabilities.canEdit; until then every file counts as editable.
+  return { remoteId: id, name, modifiedAt, revision: headRevisionId, sizeBytes, canEdit: true };
 }
 
 /** The byte after the `Range: bytes=0-n` of a 308, or 0 when Drive has stored nothing. */

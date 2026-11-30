@@ -8,6 +8,8 @@ import {
   MemoryProjectStore,
   type MemoryProjectDocument,
   FakeAuth,
+  FakeSharing,
+  MemoryRelayHub,
   MemoryRemoteStore,
 } from '../testing/index';
 import { createApp } from './create-app';
@@ -41,6 +43,8 @@ async function open(options: { delayMs?: number; main?: string } = {}): Promise<
     auth: new FakeAuth(),
     remote: new MemoryRemoteStore(),
     newId: () => `p${++n}`,
+    transport: new MemoryRelayHub({ relays: 0 }).transport(),
+    sharing: new FakeSharing(),
     now: () => Date.now(),
   };
   const app = createApp(ports);

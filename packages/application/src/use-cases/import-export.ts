@@ -95,11 +95,13 @@ export function storedProject(
   for (const b of kept.values()) sizeBytes += b.length;
   for (const b of aux.values()) sizeBytes += b.length;
   return {
-    meta: { id, name: doc.getSettings().name, updatedAt: ports.now(), sizeBytes },
+    meta: { id, name: doc.getSettings().name, updatedAt: ports.now(), sizeBytes, remoteId: remote?.remoteId ?? null },
     state,
     blobs: kept,
     aux: new Map(aux),
     prefetch: [...prefetch],
     remote: remote ? { ...remote } : null,
+    // M3b Task 2 threads the access list through; until then nothing has one.
+    access: null,
   };
 }

@@ -4,6 +4,8 @@ import type { ProjectDocument } from '../ports/project-document';
 import {
   FakeArchive,
   FakeAuth,
+  FakeSharing,
+  MemoryRelayHub,
   FakeCompiler,
   FakeCrypto,
   MemoryProjectDocumentPort,
@@ -62,6 +64,8 @@ function makePorts(remote: MemoryRemoteStore, auth: FakeAuth): { ports: Ports; s
     auth,
     remote,
     newId: () => `p${++n}`,
+    transport: new MemoryRelayHub({ relays: 0 }).transport(),
+    sharing: new FakeSharing(),
     now: () => Date.now(),
   };
   return { ports, store, compiler };
@@ -110,7 +114,7 @@ async function otherDeviceFile(h: Harness, change: (d: ProjectDocument) => void)
   const content = await decodeProjectFile(h.ports, f.bytes);
   const theirs = h.ports.documents.decode(content.state);
   change(theirs);
-  const bytes = await encodeProjectFile(h.ports, { state: theirs.encode(), blobs: content.blobs }, Date.now());
+  const bytes = await encodeProjectFile(h.ports, { state: theirs.encode(), blobs: content.blobs, access: null }, Date.now());
   theirs.destroy();
   return bytes;
 }

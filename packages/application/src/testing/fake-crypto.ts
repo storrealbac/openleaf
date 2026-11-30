@@ -1,4 +1,4 @@
-import type { CryptoPort } from '../ports/crypto';
+import { CryptoUnavailableError, DecryptError, type CryptoPort } from '../ports/crypto';
 
 const K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -56,11 +56,216 @@ export function sha256Hex(bytes: Uint8Array): string {
   return Array.from(h, (x) => x.toString(16).padStart(8, '0')).join('');
 }
 
-/** CryptoPort backed by the plain TypeScript SHA-256 above. */
+const encoder = new TextEncoder();
+
+function concat(...parts: readonly Uint8Array[]): Uint8Array {
+  let length = 0;
+  for (const p of parts) length += p.length;
+  const out = new Uint8Array(length);
+  let offset = 0;
+  for (const p of parts) {
+    out.set(p, offset);
+    offset += p.length;
+  }
+  return out;
+}
+
+function u32(n: number): Uint8Array {
+  const out = new Uint8Array(4);
+  new DataView(out.buffer).setUint32(0, n >>> 0);
+  return out;
+}
+
+const toHex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+
+function sha256Bytes(bytes: Uint8Array): Uint8Array {
+  const hex = sha256Hex(bytes);
+  const out = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  return diff === 0;
+}
+
+/** xorshift128 bytes, seeded from 16 bytes. */
+function keystream(seed: Uint8Array, length: number): Uint8Array {
+  const view = new DataView(seed.buffer, seed.byteOffset, 16);
+  let x = view.getUint32(0) || 1;
+  let y = view.getUint32(4) || 2;
+  let z = view.getUint32(8) || 3;
+  let w = view.getUint32(12) || 4;
+  const out = new Uint8Array(length);
+  for (let i = 0; i < length; i += 4) {
+    const t = (x ^ (x << 11)) >>> 0;
+    x = y;
+    y = z;
+    z = w;
+    w = (w ^ (w >>> 19) ^ (t ^ (t >>> 8))) >>> 0;
+    out[i] = w & 0xff;
+    if (i + 1 < length) out[i + 1] = (w >>> 8) & 0xff;
+    if (i + 2 < length) out[i + 2] = (w >>> 16) & 0xff;
+    if (i + 3 < length) out[i + 3] = (w >>> 24) & 0xff;
+  }
+  return out;
+}
+
+const TAG_BYTES = 16;
+
+/** The tag: a hash over key, nonce, associated data (with its length) and ciphertext. */
+function tagOf(key: Uint8Array, nonce: Uint8Array, associated: Uint8Array, body: Uint8Array): Uint8Array {
+  return sha256Bytes(concat(encoder.encode('fake-aead-tag'), key, nonce, u32(associated.length), associated, body)).subarray(0, TAG_BYTES);
+}
+
+/**
+ * Device secrets by public key (hex), for every FakeCrypto in this JavaScript
+ * realm. Module-private, so a test can make a signature only through the
+ * instance that owns the key, as with a real non-extractable key.
+ */
+const secrets = new Map<string, Uint8Array>();
+let instances = 0;
+
+export interface FakeCryptoOptions {
+  /** Seed of randomBytes. Default: different for every instance (an instance counter), so two sessions never draw the same nonces. */
+  seed?: number;
+  /** Names this instance's device key pair. Two instances with the same name share one device key (one device, two tabs). Default: unique per instance. */
+  device?: string;
+  /** Stands in for a browser without AES-GCM or Ed25519: encrypt, decrypt, deviceKey and sign reject with CryptoUnavailableError, verify answers false. */
+  unavailable?: boolean;
+}
+
+/**
+ * CryptoPort for tests. IT GIVES NO SECURITY: the cipher is an xorshift stream
+ * keyed by a SHA-256 of key and nonce, the tag a truncated SHA-256, the
+ * signature a SHA-256 keyed by a secret held in this module. What it does give
+ * is the port's observable behaviour:
+ * - decrypt rejects with DecryptError for another key, nonce or associated
+ *   data, and for any changed, added or removed byte of the ciphertext or tag;
+ * - verify is true only for the public key of the instance that signed and the
+ *   exact bytes signed; it never throws;
+ * - each instance has its own device key unless `device` names a shared one;
+ * - randomBytes is deterministic per seed, and different across instances by default;
+ * - every method settles on microtasks only (no timers), so tests with fake timers do not hang.
+ * SHA-256 is real (FIPS 180-4).
+ *
+ * Inspection: `calls` (sha256Hex), `encryptions`, `decryptions`,
+ * `decryptFailures`, `signatures`, `verifications`, and `nonceReuses` (encrypt
+ * calls that reused a nonce with the same key, which the protocol must never do).
+ */
 export class FakeCrypto implements CryptoPort {
   calls = 0;
+  encryptions = 0;
+  decryptions = 0;
+  decryptFailures = 0;
+  signatures = 0;
+  verifications = 0;
+  nonceReuses = 0;
+
+  private state: number;
+  private readonly secret: Uint8Array;
+  private readonly publicKey: Uint8Array;
+  private readonly unavailable: boolean;
+  private readonly usedNonces = new Set<string>();
+
+  constructor(options: FakeCryptoOptions = {}) {
+    instances++;
+    this.state = (options.seed ?? Math.imul(instances, 0x9e3779b9)) >>> 0 || 1;
+    this.secret = sha256Bytes(encoder.encode(`fake-device-secret:${options.device ?? `device-${instances}`}`));
+    this.publicKey = sha256Bytes(concat(encoder.encode('fake-device-public:'), this.secret));
+    secrets.set(toHex(this.publicKey), this.secret);
+    this.unavailable = options.unavailable ?? false;
+  }
+
   async sha256Hex(bytes: Uint8Array): Promise<string> {
     this.calls++;
     return sha256Hex(bytes);
   }
+
+  randomBytes(length: number): Uint8Array {
+    const out = new Uint8Array(length);
+    let x = this.state;
+    for (let i = 0; i < length; i++) {
+      x ^= x << 13;
+      x >>>= 0;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      x >>>= 0;
+      out[i] = x & 0xff;
+    }
+    this.state = x;
+    return out;
+  }
+
+  async encrypt(key: Uint8Array, nonce: Uint8Array, plaintext: Uint8Array, associated: Uint8Array): Promise<Uint8Array> {
+    this.available();
+    if (key.length !== 32) throw new TypeError(`encrypt: the key must be 32 bytes, not ${key.length}`);
+    if (nonce.length !== 12) throw new TypeError(`encrypt: the nonce must be 12 bytes, not ${nonce.length}`);
+    this.encryptions++;
+    const used = `${toHex(key)}:${toHex(nonce)}`;
+    if (this.usedNonces.has(used)) this.nonceReuses++;
+    this.usedNonces.add(used);
+    const body = this.cipher(key, nonce, plaintext);
+    return concat(body, tagOf(key, nonce, associated, body));
+  }
+
+  async decrypt(key: Uint8Array, nonce: Uint8Array, ciphertext: Uint8Array, associated: Uint8Array): Promise<Uint8Array> {
+    this.available();
+    this.decryptions++;
+    if (key.length !== 32 || nonce.length !== 12 || ciphertext.length < TAG_BYTES) {
+      this.decryptFailures++;
+      throw new DecryptError('decrypt: the key, nonce or ciphertext has the wrong length');
+    }
+    const body = ciphertext.subarray(0, ciphertext.length - TAG_BYTES);
+    const tag = ciphertext.subarray(ciphertext.length - TAG_BYTES);
+    if (!equalBytes(tag, tagOf(key, nonce, associated, body))) {
+      this.decryptFailures++;
+      throw new DecryptError('decrypt: the key, nonce, associated data or ciphertext do not match');
+    }
+    return this.cipher(key, nonce, body);
+  }
+
+  async deviceKey(): Promise<Uint8Array> {
+    this.available();
+    return this.publicKey.slice();
+  }
+
+  async sign(bytes: Uint8Array): Promise<Uint8Array> {
+    this.available();
+    this.signatures++;
+    return signatureOf(this.secret, bytes);
+  }
+
+  async verify(publicKey: Uint8Array, signature: Uint8Array, bytes: Uint8Array): Promise<boolean> {
+    this.verifications++;
+    if (this.unavailable) return false;
+    try {
+      if (publicKey.length !== 32 || signature.length !== 64) return false;
+      const secret = secrets.get(toHex(publicKey));
+      if (!secret) return false;
+      return equalBytes(signature, signatureOf(secret, bytes));
+    } catch {
+      return false;
+    }
+  }
+
+  private cipher(key: Uint8Array, nonce: Uint8Array, input: Uint8Array): Uint8Array {
+    const stream = keystream(sha256Bytes(concat(encoder.encode('fake-aead-stream'), key, nonce)), input.length);
+    const out = new Uint8Array(input.length);
+    for (let i = 0; i < input.length; i++) out[i] = (input[i] ?? 0) ^ (stream[i] ?? 0);
+    return out;
+  }
+
+  private available(): void {
+    if (this.unavailable) throw new CryptoUnavailableError('this browser lacks AES-GCM or Ed25519 (FakeCrypto: unavailable)');
+  }
+}
+
+function signatureOf(secret: Uint8Array, bytes: Uint8Array): Uint8Array {
+  const first = sha256Bytes(concat(encoder.encode('fake-signature:'), secret, bytes));
+  const second = sha256Bytes(concat(first, secret));
+  return concat(first, second);
 }

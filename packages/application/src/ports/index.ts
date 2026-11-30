@@ -1,12 +1,17 @@
 export type { ArchiveEntry, ArchivePort } from './archive';
 export { AuthCancelledError } from './auth';
 export type { Account, AuthPort, AuthState } from './auth';
+export type { CollabTransportPort, RelayStatus, Room, RoomHandlers } from './collab-transport';
 export { CompilerNetworkError } from './compiler';
 export type { CompilerPort, ToolResult, ToolRun } from './compiler';
+export { CryptoUnavailableError, DecryptError } from './crypto';
 export type { CryptoPort } from './crypto';
 export { DifferentProjectError } from './project-document';
 export type {
   DocEntry,
+  DocumentPresence,
+  PresencePeer,
+  PresenceUser,
   ProjectDocument,
   ProjectDocumentPort,
   ProjectSettings,
@@ -17,3 +22,5 @@ export type {
 export type { ProjectMeta, ProjectStorePort, StoredProject } from './project-store';
 export { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError } from './remote-store';
 export type { RemoteProjectMeta, RemoteProjectStorePort } from './remote-store';
+export { SharingDeniedError, SharingUnavailableError } from './sharing';
+export type { SharePerson, ShareRole, SharingPort } from './sharing';

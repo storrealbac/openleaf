@@ -168,6 +168,44 @@ export function authContract(factory: () => AuthHarness | Promise<AuthHarness>):
       expect(h.auth.getState()).toEqual({ status: 'signed-out' });
     });
 
+    it('prepare opens no window, leaves the state as it was, never throws, and may be called many times', async () => {
+      const h = await factory();
+      const states = record(h.auth);
+      expect(() => {
+        h.auth.prepare();
+        h.auth.prepare();
+        h.auth.prepare();
+      }).not.toThrow();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(h.auth.getState()).toEqual({ status: 'signed-out' });
+      expect(h.auth.token()).toBeNull();
+      expect(h.windowsOpened()).toBe(0);
+      expect(states).toEqual([]);
+      h.grantNext(ADA, HOUR);
+      await h.auth.signIn();
+      const before = h.auth.getState();
+      h.auth.prepare();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(h.auth.getState()).toEqual(before);
+      expect(h.windowsOpened()).toBe(1);
+    });
+
+    it('signs in with a prepare before it and without one', async () => {
+      const prepared = await factory();
+      prepared.auth.prepare();
+      await vi.advanceTimersByTimeAsync(1_000);
+      prepared.grantNext(ADA, HOUR);
+      await prepared.auth.signIn();
+      expect(signedIn(prepared.auth).account).toEqual(ADA);
+      expect(prepared.windowsOpened()).toBe(1);
+
+      const cold = await factory();
+      cold.grantNext(GRACE, HOUR);
+      await cold.auth.signIn();
+      expect(signedIn(cold.auth).account).toEqual(GRACE);
+      expect(cold.windowsOpened()).toBe(1);
+    });
+
     it('stops calling a listener once it unsubscribes', async () => {
       const h = await factory();
       const states: AuthState[] = [];

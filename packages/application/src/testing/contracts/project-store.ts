@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ProjectStorePort, StoredProject } from '../../ports/project-store';
+import type { ProjectAccess } from '@core/domain';
+import type { ProjectMeta, ProjectStorePort, StoredProject } from '../../ports/project-store';
 import { pseudoRandomBytes, registrar, utf8, type ContractOptions } from './helpers';
 
 const REMOTE_KEEPS = 'remote: the Drive link is saved and loaded back';
@@ -8,17 +9,52 @@ const REMOTE_CHANGES = 'remote: a later save replaces the link, and null clears 
 /** The names of the M2 cases, for `expectedFailures`. */
 export const PROJECT_STORE_REMOTE_CASES: readonly string[] = [REMOTE_KEEPS, REMOTE_CHANGES];
 
+const ACCESS_KEEPS = 'access: the access list is saved and loaded back, and left out of the listing';
+const ACCESS_CHANGES = 'access: a later save replaces the access list, and null clears it';
+const ACCESS_ABSENT = 'access: a project saved with no access field loads with access null';
+
+/** The names of the M3b cases, for `expectedFailures`. */
+export const PROJECT_STORE_ACCESS_CASES: readonly string[] = [ACCESS_KEEPS, ACCESS_CHANGES, ACCESS_ABSENT];
+
+const LINK_SHOWN = 'link: list and load show the remoteId of a linked project, taken from remote, not from the caller';
+const LINK_CLEARED = 'link: after a save that unlinks the project, list shows remoteId null';
+const LINK_OLD = 'link: a record saved before remoteId existed lists remoteId null';
+
+/** The names of the M3b link cases, for `expectedFailures`. */
+export const PROJECT_STORE_LINK_CASES: readonly string[] = [LINK_SHOWN, LINK_CLEARED, LINK_OLD];
+
+/** The meta without remoteId: the cases before M3b do not look at it. */
+const plain = (m: ProjectMeta) => ({ id: m.id, name: m.name, updatedAt: m.updatedAt, sizeBytes: m.sizeBytes });
+const listed = async (store: ProjectStorePort) => (await store.list()).map(plain);
+
+const key = (c: string): string => `${c.repeat(42)}A`;
+const ACCESS: ProjectAccess = {
+  roomId: 'r'.repeat(32),
+  roomKey: key('k'),
+  epoch: 1,
+  editors: [{ publicKey: key('a'), email: 'ada@example.test', addedAt: 1_700_000_000_000 }],
+  removed: [],
+};
+const ROTATED: ProjectAccess = {
+  roomId: 's'.repeat(32),
+  roomKey: key('m'),
+  epoch: 2,
+  editors: [{ publicKey: key('a'), email: 'ada@example.test', addedAt: 1_700_000_000_000 }],
+  removed: [{ publicKey: key('b'), at: 1_700_000_200_000 }],
+};
+
 type Remote = StoredProject['remote'];
 const LINK: Remote = { remoteId: 'drive-file-1', revision: 'rev-7', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64) };
 
 function project(id: string, updatedAt: number, overrides: Partial<StoredProject> = {}): StoredProject {
   return {
-    meta: { id, name: `Project ${id}`, updatedAt, sizeBytes: 1234 },
+    meta: { id, name: `Project ${id}`, updatedAt, sizeBytes: 1234, remoteId: null },
     state: utf8(`state of ${id}`),
     blobs: new Map([['ab'.repeat(32), pseudoRandomBytes(300, 3)]]),
     aux: new Map([['main.aux', utf8('\\relax\n')]]),
     prefetch: ['tex/latex/base/article.cls', 'fonts/tfm/public/cm/cmr10.tfm'],
     remote: null,
+    access: null,
     ...overrides,
   };
 }
@@ -26,27 +62,100 @@ function project(id: string, updatedAt: number, overrides: Partial<StoredProject
 function expectSameProject(actual: StoredProject | null, expected: StoredProject): void {
   expect(actual).not.toBeNull();
   if (!actual) return;
-  expect(actual.meta).toEqual(expected.meta);
+  expect(plain(actual.meta)).toEqual(plain(expected.meta));
   expect(actual.state).toEqual(expected.state);
   expect(new Map(actual.blobs)).toEqual(new Map(expected.blobs));
   expect(new Map(actual.aux)).toEqual(new Map(expected.aux));
   expect([...actual.prefetch]).toEqual([...expected.prefetch]);
   expect(actual.remote).toEqual(expected.remote);
+  // Compared only when the case sets one, so the cases before M3b hold for an adapter that has no access field yet.
+  if (expected.access !== null) expect(actual.access).toEqual(expected.access);
 }
 
 /**
  * Registers the ProjectStorePort contract. Every ProjectStorePort adapter must
  * pass it. `factory` is called once per test and must return an empty store
  * (for a persistent store, use a fresh database name per call). The M2 cases
- * (the `remote` link) are named in PROJECT_STORE_REMOTE_CASES;
- * `options.expectedFailures` marks those an adapter cannot pass yet.
+ * (the `remote` link) are named in PROJECT_STORE_REMOTE_CASES, the M3b cases
+ * (the `access` list) in PROJECT_STORE_ACCESS_CASES; `options.expectedFailures`
+ * marks those an adapter cannot pass yet.
  */
 export function projectStoreContract(
   factory: () => ProjectStorePort | Promise<ProjectStorePort>,
   options?: ContractOptions,
 ): void {
   describe('ProjectStorePort contract', () => {
-    const test = registrar(it, options, PROJECT_STORE_REMOTE_CASES);
+    const test = registrar(it, options, [...PROJECT_STORE_REMOTE_CASES, ...PROJECT_STORE_ACCESS_CASES, ...PROJECT_STORE_LINK_CASES]);
+
+    test(LINK_SHOWN, async () => {
+      const store = await factory();
+      const linked = project('p1', 1000, { remote: LINK });
+      // A caller that left meta.remoteId stale: the store goes by remote.
+      await store.save({ ...linked, meta: { ...linked.meta, remoteId: 'stale-id' } });
+      await store.save(project('p2', 2000));
+      const ids = new Map((await store.list()).map((m) => [m.id, m.remoteId]));
+      expect(ids).toEqual(new Map([['p1', 'drive-file-1'], ['p2', null]]));
+      expect((await store.load('p1'))?.meta.remoteId).toBe('drive-file-1');
+      expect((await store.load('p2'))?.meta.remoteId).toBeNull();
+    });
+
+    test(LINK_CLEARED, async () => {
+      const store = await factory();
+      await store.save(project('p1', 1, { remote: LINK }));
+      expect((await store.list())[0]?.remoteId).toBe('drive-file-1');
+      await store.save(project('p1', 2, { remote: null, meta: { id: 'p1', name: 'Project p1', updatedAt: 2, sizeBytes: 1234, remoteId: 'drive-file-1' } }));
+      expect((await store.list())[0]?.remoteId).toBeNull();
+      expect((await store.load('p1'))?.meta.remoteId).toBeNull();
+    });
+
+    test(LINK_OLD, async () => {
+      const store = await factory();
+      // What a caller written before M3b passes: a meta with no remoteId, no link.
+      const old = project('p1', 1);
+      const meta: Partial<ProjectMeta> = { ...old.meta };
+      delete meta.remoteId;
+      await store.save({ ...old, meta: meta as ProjectMeta });
+      expect((await store.list())[0]?.remoteId).toBeNull();
+      expect((await store.load('p1'))?.meta.remoteId).toBeNull();
+    });
+
+    test(ACCESS_KEEPS, async () => {
+      const store = await factory();
+      const shared = project('p1', 1000, { access: ROTATED, remote: LINK });
+      await store.save(shared);
+      await store.save(project('p2', 2000));
+      const loaded = await store.load('p1');
+      expectSameProject(loaded, shared);
+      expect(loaded?.access).toEqual(ROTATED);
+      expect((await store.load('p2'))?.access).toBeNull();
+      expect(await listed(store)).toEqual([project('p2', 2000).meta, shared.meta].map(plain));
+      // The loaded list is a copy.
+      const first = loaded?.access?.editors[0];
+      if (first) first.email = 'changed@example.test';
+      expect((await store.load('p1'))?.access).toEqual(ROTATED);
+    });
+
+    test(ACCESS_CHANGES, async () => {
+      const store = await factory();
+      await store.save(project('p1', 1, { access: ACCESS }));
+      expect((await store.load('p1'))?.access).toEqual(ACCESS);
+      await store.save(project('p1', 2, { access: ROTATED }));
+      expect((await store.load('p1'))?.access).toEqual(ROTATED);
+      await store.save(project('p1', 3, { access: null }));
+      expect((await store.load('p1'))?.access).toBeNull();
+    });
+
+    test(ACCESS_ABSENT, async () => {
+      const store = await factory();
+      // What a caller written before M3b passes: no access field at all.
+      const old: Partial<StoredProject> = project('p1', 1);
+      delete old.access;
+      await store.save(old as StoredProject);
+      const loaded = await store.load('p1');
+      expect(loaded).not.toBeNull();
+      expect(loaded?.access).toBeNull();
+      expect(loaded?.state).toEqual(old.state);
+    });
 
     test(REMOTE_KEEPS, async () => {
       const store = await factory();
@@ -56,7 +165,7 @@ export function projectStoreContract(
       expectSameProject(await store.load('p1'), linked);
       expect((await store.load('p2'))?.remote).toBeNull();
       // The link is not part of the listing.
-      expect(await store.list()).toEqual([project('p2', 2000).meta, linked.meta]);
+      expect(await listed(store)).toEqual([project('p2', 2000).meta, linked.meta].map(plain));
     });
 
     test(REMOTE_CHANGES, async () => {
@@ -80,7 +189,7 @@ export function projectStoreContract(
       const p = project('p1', 1000);
       await store.save(p);
       expectSameProject(await store.load('p1'), p);
-      expect(await store.list()).toEqual([p.meta]);
+      expect(await listed(store)).toEqual([p.meta].map(plain));
     });
 
     it('keeps every byte value and empty collections', async () => {
@@ -99,14 +208,14 @@ export function projectStoreContract(
       const store = await factory();
       await store.save(project('p1', 1000));
       const updated = project('p1', 2000, {
-        meta: { id: 'p1', name: 'Renamed', updatedAt: 2000, sizeBytes: 99 },
+        meta: { id: 'p1', name: 'Renamed', updatedAt: 2000, sizeBytes: 99, remoteId: null },
         state: utf8('new state'),
         blobs: new Map([['cd'.repeat(32), utf8('other blob')]]),
         aux: new Map(),
         prefetch: ['tex/latex/tools/array.sty'],
       });
       await store.save(updated);
-      expect(await store.list()).toEqual([updated.meta]);
+      expect(await listed(store)).toEqual([updated.meta].map(plain));
       expectSameProject(await store.load('p1'), updated);
     });
 

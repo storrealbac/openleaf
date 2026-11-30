@@ -132,7 +132,7 @@ export async function decodeProjectFile(
       // Only a labelled version uses it; the version still lists the file, its content was never saved.
       if (found) blobs.set(hash, found.slice());
     }
-    return { state: state.slice(), blobs };
+    return { state: state.slice(), blobs, access: null };
   } finally {
     doc.destroy();
   }

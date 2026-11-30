@@ -10,6 +10,7 @@ import { createBusytexCompiler } from '@lib/compiler-busytex';
 import { createWebCrypto } from '@lib/crypto-web';
 import { createDriveStore, createGoogleAuth } from '@lib/storage-gdrive';
 import { createIndexedDbStore } from '@lib/storage-local';
+import { inertCollab } from './collab-inert';
 import { driveServices, driveSimulatorOrigin, installDriveTestHooks } from './drive';
 import { monitorCompiler } from './instrumented';
 import type { Services } from './services';
@@ -75,6 +76,8 @@ export function productionServices(): Services {
     crypto: createWebCrypto(),
     auth,
     remote,
+    // Live collaboration is not wired yet (M3b Task 6): no relay, and sharing refuses every call.
+    ...inertCollab(),
     newId: () => crypto.randomUUID(),
     now: () => Date.now(),
   });

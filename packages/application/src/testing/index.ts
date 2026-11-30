@@ -5,11 +5,14 @@
 export * from './fakes';
 
 export { compilerContract, type CompilerContractOptions } from './contracts/compiler';
-export { projectStoreContract, PROJECT_STORE_REMOTE_CASES } from './contracts/project-store';
+export { projectStoreContract, PROJECT_STORE_ACCESS_CASES, PROJECT_STORE_LINK_CASES, PROJECT_STORE_REMOTE_CASES } from './contracts/project-store';
 export { projectDocumentContract } from './contracts/project-document';
 export { PROJECT_DOCUMENT_VERSION_CASES } from './contracts/project-document-versions';
+export { PROJECT_DOCUMENT_LIVE_CASES } from './contracts/project-document-live';
 export { archiveContract, type ArchiveContractOptions } from './contracts/archive';
-export { cryptoContract } from './contracts/crypto';
+export { cryptoContract, CRYPTO_COLLAB_CASES } from './contracts/crypto';
 export { authContract, type AuthHarness } from './contracts/auth';
-export { remoteProjectStoreContract, type RemoteStoreHarness } from './contracts/remote-store';
+export { remoteProjectStoreContract, REMOTE_STORE_CAN_EDIT_CASES, type RemoteStoreHarness } from './contracts/remote-store';
+export { collabTransportContract, COLLAB_TRANSPORT_CASES, type CollabTransportHarness } from './contracts/collab-transport';
+export { sharingContract, SHARING_CASES, type SharingHarness } from './contracts/sharing';
 export type { ContractOptions } from './contracts/helpers';

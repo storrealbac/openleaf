@@ -1,13 +1,15 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { Diagnostic } from '@core/domain';
+import type { Diagnostic, ProjectAccess } from '@core/domain';
 import type { ArchivePort } from './ports/archive';
 import type { AuthPort } from './ports/auth';
+import type { CollabTransportPort } from './ports/collab-transport';
 import type { CompilerPort } from './ports/compiler';
 import type { CryptoPort } from './ports/crypto';
 import type { ProjectDocument, ProjectDocumentPort, VersionInfo } from './ports/project-document';
 import type { ProjectMeta, ProjectStorePort } from './ports/project-store';
 import type { RemoteProjectMeta, RemoteProjectStorePort } from './ports/remote-store';
+import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
 
 export * from './ports/index';
 export { createApp } from './use-cases/create-app';
@@ -17,7 +19,7 @@ export { readUnencodable, unencodableMessage } from './use-cases/project-session
 // from here unchanged.
 export { NewerFormatError, NotAProjectFileError, decodeProjectFile, encodeProjectFile } from './use-cases/project-file';
 
-export interface Ports { compiler: CompilerPort; store: ProjectStorePort; documents: ProjectDocumentPort; archive: ArchivePort; crypto: CryptoPort; auth: AuthPort; remote: RemoteProjectStorePort; newId(): string; now(): number }
+export interface Ports { compiler: CompilerPort; store: ProjectStorePort; documents: ProjectDocumentPort; archive: ArchivePort; crypto: CryptoPort; auth: AuthPort; remote: RemoteProjectStorePort; transport: CollabTransportPort; sharing: SharingPort; newId(): string; now(): number }
 export type SyncState =
   | { status: 'local-only' }
   | { status: 'synced'; at: number }
@@ -27,7 +29,19 @@ export type SyncState =
   | { status: 'offline' }
   | { status: 'error'; reason: 'remote-full' | 'remote-gone' | 'other'; message: string };
 export interface RemoteListing { remote: RemoteProjectMeta; localId: string | null }   // localId when the project is already on this device
-export interface ProjectFileContent { state: Uint8Array; blobs: ReadonlyMap<string, Uint8Array> }
+export interface ProjectFileContent {
+  state: Uint8Array;
+  blobs: ReadonlyMap<string, Uint8Array>;
+  access: ProjectAccess | null;      // file `.project/access.json`; absent means null
+}
+export type ProjectRole = 'editor' | 'viewer';   // viewer: the project is linked and its remote file says canEdit false
+export interface CollabPeer { id: string; name: string; color: string; role: ProjectRole; path: string | null }
+export type CollabState =
+  | { status: 'off' }                                              // sharing is not turned on, or no relay is configured
+  | { status: 'connecting' }
+  | { status: 'live'; relaysOpen: number; relayCount: number; peers: readonly CollabPeer[]; saver: 'me' | 'peer' | 'none' }
+  | { status: 'unreachable'; reason: 'no-relay' | 'room-full' }    // editing and Drive saves go on alone
+  | { status: 'access-lost' };                                     // the room moved and this account can no longer read the file
 export interface App {
   readonly auth: AuthPort;
   listRemoteProjects(): Promise<RemoteListing[]>;
@@ -37,6 +51,7 @@ export interface App {
   importZip(name: string, zip: Uint8Array): Promise<{ id: string; skipped: readonly string[] }>;
   removeProject(id: string): Promise<void>;
   openProject(id: string): Promise<ProjectSession>;
+  requestRemoteAccess(remoteId: string): Promise<'granted' | 'cancelled'>;
 }
 export type CompileState =
   | { status: 'idle' }
@@ -68,4 +83,13 @@ export interface ProjectSession {
   unlinkFromRemote(): Promise<void>;    // keeps the local project, forgets the remote file
   syncNow(): Promise<void>;
   createVersion(label?: string): VersionInfo;
+  getRole(): ProjectRole;
+  getCollabState(): CollabState;
+  onCollabState(listener: (s: CollabState) => void): () => void;
+  isShared(): boolean;
+  enableSharing(): Promise<void>;        // linked projects and editors only: makes the room, lists this device's key, uploads now
+  people(): Promise<SharePerson[]>;
+  invite(email: string, role: ShareRole): Promise<SharePerson>;              // turns sharing on first when needed
+  setPersonRole(personId: string, role: ShareRole): Promise<SharePerson>;    // to viewer: also removes their keys and rotates the room
+  removePerson(personId: string): Promise<void>;                             // provider first, then keys out, room rotated, upload now
 }

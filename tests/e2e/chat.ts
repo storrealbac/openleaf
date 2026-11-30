@@ -42,7 +42,12 @@ export const chatMessage = (pane: Locator, text: string): Locator => chatMessage
 export const chatMessageById = (pane: Locator, id: string): Locator => pane.locator(`[data-slot="chat-message"][data-message-id="${id}"]`);
 
 /** The group (author's run of messages) that holds the message with `text`. */
-export const chatGroupOf = (pane: Locator, text: string): Locator => pane.locator('[data-slot="chat-group"]').filter({ has: chatMessage(pane, text) });
+export const chatGroupOf = (pane: Locator, text: string): Locator => {
+  // The inner locator is looked for inside each group, so it must not start at the pane.
+  const page = pane.page();
+  const message = page.locator('[data-slot="chat-message"]').filter({ has: page.locator('[data-slot="chat-text"]', { hasText: text }) });
+  return pane.locator('[data-slot="chat-group"]').filter({ has: message });
+};
 
 /** Opens the chat pane (when it is closed) and returns it. */
 export async function openChat(page: Page): Promise<Locator> {

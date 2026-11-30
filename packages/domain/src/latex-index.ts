@@ -62,21 +62,28 @@
  */
 import { plainBibText } from './bibtex';
 import {
-  BACKSLASH,
   FLOAT_ENVIRONMENTS as FLOATS,
   HEADING_COMMANDS as HEADINGS,
-  LBRACE,
-  LatexText,
   MATH_ENVIRONMENTS as MATH,
-  NL,
-  PERCENT,
-  RBRACE,
-  STAR,
   VERBATIM_ENVIRONMENTS as VERBATIM,
-  isBlank,
-  isLetter,
+  blankAfter,
+  lexMemo,
+  optional,
+  simple,
+  skipSpace,
+  verbEnd,
 } from './latex-lex';
 import { cutText } from './review';
+
+// Character codes and classes, local: in hot loops an imported binding costs a property read under Vitest's transform.
+const NL = 10;
+const BACKSLASH = 92;
+const LBRACE = 123;
+const RBRACE = 125;
+const PERCENT = 37;
+const STAR = 42;
+const isLetter = (c: number): boolean => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+const isBlank = (c: number): boolean => c === 32 || c === 9 || c === 13 || c === 12;
 
 export interface LabelEntry { key: string; line: number; context: string }          // context: the heading, caption or equation text nearby, as plain text, cut to 80 characters
 export interface FileScan { labels: readonly LabelEntry[]; inputs: readonly string[]; bibResources: readonly string[]; packages: readonly string[] }
@@ -156,8 +163,10 @@ interface Label { key: string; line: number; context: string }
 interface Frame { name: string; kind: 'float' | 'math' | 'other'; rowStart: number; lastCaption: string | null; pending: Label[] }
 interface Capture { kind: 'heading' | 'caption'; depth: number; start: number; frame: Frame | null; frames: number; pending: Label[] }
 
-class Scanner extends LatexText {
+class Scanner {
   private i = 0;
+  private readonly n: number;
+  private readonly memo = lexMemo();
   private line = 1;
   private depth = 0;
   private readonly labels: Label[] = [];
@@ -168,9 +177,32 @@ class Scanner extends LatexText {
   private readonly captures: Capture[] = [];
   /** The heading just closed, while nothing but white space, comments and labels followed it. */
   private afterHeading: string | null = null;
-  constructor(s: string) {
-    super(s);
+  constructor(private readonly s: string) {
+    this.n = s.length;
   }
+
+  // --- the shared readers (latex-lex.ts) on this text ---
+
+  private skipSpace(from: number): number {
+    return skipSpace(this.s, from);
+  }
+
+  private blankAfter(at: number): boolean {
+    return blankAfter(this.s, at);
+  }
+
+  private optional(from: number): number {
+    return optional(this.s, from, this.memo);
+  }
+
+  private simple(from: number): { text: string; end: number } | null {
+    return simple(this.s, from);
+  }
+
+  private verbEnd(from: number, lstinline: boolean): number {
+    return verbEnd(this.s, from, lstinline, this.memo);
+  }
+
 
   run(): FileScan {
     const s = this.s;

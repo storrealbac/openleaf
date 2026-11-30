@@ -73,20 +73,7 @@
  * read as text, which holds no word), the text of `\begin{otherlanguage}` (read
  * as text in the project's language).
  */
-import {
-  BACKSLASH,
-  LBRACE,
-  LatexText,
-  MATH_ENVIRONMENTS,
-  NL,
-  PERCENT,
-  RBRACE,
-  RBRACKET,
-  STAR,
-  VERBATIM_ENVIRONMENTS,
-  isBlank,
-  isLetter,
-} from './latex-lex';
+import { MATH_ENVIRONMENTS, VERBATIM_ENVIRONMENTS, blankAfter, lexMemo, optional, simple, skipSpace, verbEnd } from './latex-lex';
 import {
   ENVIRONMENTS,
   HEADER_TEXT,
@@ -207,7 +194,16 @@ const MATH_ENVS: ReadonlySet<string> = (() => {
 /** Commands that make a letter, or put an accent on one: a word touching one is in pieces. */
 const GLUE_WORDS = new Set([...LETTER_MACROS, ...words('l L i j c d b t r k u v H th TH dh DH ng NG dj DJ')]);
 
-// Character codes beyond latex-lex's.
+// Character codes and classes, local: in hot loops an imported binding costs a property read under Vitest's transform.
+const NL = 10;
+const BACKSLASH = 92;
+const LBRACE = 123;
+const RBRACE = 125;
+const RBRACKET = 93;
+const PERCENT = 37;
+const STAR = 42;
+const isLetter = (c: number): boolean => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+const isBlank = (c: number): boolean => c === 32 || c === 9 || c === 13 || c === 12;
 const DOLLAR = 36;
 const APOSTROPHE = 39;
 const QUOTE = 34;
@@ -291,8 +287,10 @@ interface Frame {
   next: number;
 }
 
-class SpellReader extends LatexText {
+class SpellReader {
   private i = 0;
+  private readonly n: number;
+  private readonly memo = lexMemo();
   private readonly out: SpellWord[] = [];
   private readonly stack: Frame[] = [];
   /** `{` past MAX_DEPTH, closed by the next `}`s. */
@@ -310,6 +308,32 @@ class SpellReader extends LatexText {
   private defFailsBefore = -1;
   /** Skipped environments with no `\end` after the place they were last looked for. */
   private readonly unclosed = new Set<string>();
+
+  constructor(private readonly s: string) {
+    this.n = s.length;
+  }
+
+  // --- the shared readers (latex-lex.ts) on this text ---
+
+  private skipSpace(from: number): number {
+    return skipSpace(this.s, from);
+  }
+
+  private blankAfter(at: number): boolean {
+    return blankAfter(this.s, at);
+  }
+
+  private optional(from: number): number {
+    return optional(this.s, from, this.memo);
+  }
+
+  private simple(from: number): { text: string; end: number } | null {
+    return simple(this.s, from);
+  }
+
+  private verbEnd(from: number, lstinline: boolean): number {
+    return verbEnd(this.s, from, lstinline, this.memo);
+  }
 
   run(): SpellWord[] {
     const s = this.s;

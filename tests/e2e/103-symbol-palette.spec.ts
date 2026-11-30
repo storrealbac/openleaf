@@ -2,7 +2,7 @@
 // text; a construct leaves the cursor in its first braces; the project compiles. For a
 // viewer of the same project the palette is absent: no control, no palette command.
 import { expect, test } from '@playwright/test';
-import { ADA, CY, adaOpensSharedProject, browse, closeAll, cursorAtEndOf, e2eOrigin, shareAndJoin, type Browsing } from './collab';
+import { ADA, CY, adaOpensSharedProject, browse, closeAll, cursorAtEndOf, documentText, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { expectCompiledAfter, finishedCompiles } from './compile-tools';
 import { simReset } from './drive';
 import { lineWith, openSymbols, symbolPalette, symbolsButton } from './editor-aids';
@@ -11,7 +11,7 @@ import { startRelays, type Relays } from './relays';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
-The angle is $$.
+The angle is $ $.
 \end{document}
 `;
 
@@ -37,8 +37,9 @@ test('a symbol goes in at the cursor and compiles; a viewer has no palette', asy
     const { page } = ada;
     await expectOutcome(page, 'ok');
 
-    // The cursor between the two dollars.
-    await cursorAtEndOf(page, 'The angle is $$.');
+    // The cursor inside the formula, before its closing dollar. (The formula holds a space:
+    // two dollars with nothing between them would open a displayed formula, which does not compile.)
+    await cursorAtEndOf(page, 'The angle is $ $.');
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('ArrowLeft');
 
@@ -52,7 +53,7 @@ test('a symbol goes in at the cursor and compiles; a viewer has no palette', asy
     // The editor has the focus back, and typing goes on after the symbol.
     await expect(editor(page)).toBeFocused();
     await page.keyboard.type('+1');
-    await expect(lineWith(page, 'The angle is')).toHaveText('The angle is $\\theta+1$.');
+    await expect(lineWith(page, 'The angle is')).toHaveText('The angle is $ \\theta+1$.');
 
     // A construct, from the search field with Enter: the cursor lands in its first braces.
     await palette.getByRole('searchbox', { name: 'Search symbols' }).fill('\\frac');
@@ -60,7 +61,7 @@ test('a symbol goes in at the cursor and compiles; a viewer has no palette', asy
     await page.keyboard.press('Enter');
     await expect(editor(page)).toBeFocused();
     await page.keyboard.type('a');
-    await expect(lineWith(page, 'The angle is')).toHaveText('The angle is $\\theta+1\\frac{a}{}$.');
+    await expect(lineWith(page, 'The angle is')).toHaveText('The angle is $ \\theta+1\\frac{a}{}$.');
 
     await expectCompiledAfter(page, before);
     await expectOutcome(page, 'ok');
@@ -69,7 +70,9 @@ test('a symbol goes in at the cursor and compiles; a viewer has no palette', asy
     // Cy views the same project: no symbol control, no palette command.
     cy = await browse(browser, testInfo, CY, relays);
     await shareAndJoin(ada, cy, file, 'viewer');
-    await expect(editor(cy.page)).toContainText('\\frac{a}{}');
+    // Cy's editor draws Ada's caret label inside the line: read the text without it.
+    const cyPage = cy.page;
+    await expect.poll(() => documentText(cyPage)).toContain('\\frac{a}{}');
     await expect(cy.page.locator('[data-slot="read-only"]')).toBeVisible();
     await expect(symbolsButton(cy.page)).toHaveCount(0);
     await expect(symbolPalette(cy.page)).toHaveCount(0);

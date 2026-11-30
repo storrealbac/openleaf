@@ -60,7 +60,8 @@ export async function closeEditorSettings(page: Page): Promise<void> {
 export async function chooseIn(page: Page, dialog: Locator, select: 'Key bindings' | 'Font size', option: string): Promise<void> {
   await dialog.getByRole('combobox', { name: select, exact: true }).click();
   await page.getByRole('option', { name: option, exact: true }).click();
-  await expect(dialog.getByRole('combobox', { name: select, exact: true })).toHaveText(option);
+  // The trigger's text also holds the glyph of its arrow, which is not shown.
+  await expect(dialog.getByRole('combobox', { name: select, exact: true })).toContainText(option);
 }
 
 /** Sets one of the dialog's switches. */

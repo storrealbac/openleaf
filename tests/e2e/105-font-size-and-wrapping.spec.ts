@@ -85,7 +85,7 @@ test('font size and wrapping change every open editor in place, and survive a re
     await expect(wraps(page, path)).not.toHaveClass(/cm-lineWrapping/);
   }
   const again = await openEditorSettings(page);
-  await expect(again.getByRole('combobox', { name: 'Font size', exact: true })).toHaveText('20 px');
+  await expect(again.getByRole('combobox', { name: 'Font size', exact: true })).toContainText('20 px');
   await expect(again.getByRole('switch', { name: 'Wrap long lines', exact: true })).toHaveAttribute('aria-checked', 'false');
   await closeEditorSettings(page);
 });

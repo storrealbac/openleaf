@@ -1,8 +1,8 @@
-import { fingerprint } from '@core/domain';
+import { fingerprint, mergeAccess, type ProjectAccess } from '@core/domain';
 import type { Ports, RemoteListing, SyncState } from '../index';
 import type { ProjectDocument } from '../ports/project-document';
 import type { StoredProject } from '../ports/project-store';
-import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError } from '../ports/remote-store';
+import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, type RemoteProjectMeta } from '../ports/remote-store';
 import { referencedBlobs, storedProject } from './import-export';
 import { decodeProjectFile, encodeProjectFile, projectFileName } from './project-file';
 
@@ -12,6 +12,10 @@ export const REMOTE_CHECK_MS = 60_000;
 export const MAX_MERGE_ROUNDS = 3;
 /** Delays before each retry after a network failure: 5 s, then 15 s, then 60 s for every later one. */
 export const NETWORK_RETRY_MS: readonly number[] = [5_000, 15_000, 60_000];
+/** A standby editor takes over saving after this long with content still unsaved (M3b). */
+export const TAKEOVER_MS = 30_000;
+/** The access list is re-read from Drive at most this often (M3b). */
+export const ACCESS_REREAD_MS = 10_000;
 
 export type RemoteLink = NonNullable<StoredProject['remote']>;
 type Timer = ReturnType<typeof setTimeout>;
@@ -32,6 +36,24 @@ export function contentFingerprint(doc: ProjectDocument): string {
   return fingerprint(encoder.encode(JSON.stringify([[name, mainFile, engine], files, versions])));
 }
 
+/**
+ * The fingerprint of what a sync writes: the content and, when there is one,
+ * the access list (so a change to the list alone counts as unsynced). With no
+ * access list it equals contentFingerprint, so links stored before M3b stay valid.
+ */
+export function syncFingerprint(doc: ProjectDocument, access: ProjectAccess | null): string {
+  const content = contentFingerprint(doc);
+  if (!access) return content;
+  // mergeAccess of a list with itself gives its canonical form (sorted lists).
+  return fingerprint(encoder.encode(JSON.stringify([content, mergeAccess(access, access)])));
+}
+
+/** True when two access lists say the same thing. */
+export function sameAccess(a: ProjectAccess | null, b: ProjectAccess | null): boolean {
+  if (!a || !b) return a === b;
+  return JSON.stringify(mergeAccess(a, a)) === JSON.stringify(mergeAccess(b, b));
+}
+
 /** What the sync service needs from the session that owns it. */
 export interface SyncHost {
   readonly document: ProjectDocument;
@@ -41,6 +63,21 @@ export interface SyncHost {
   addBlobs(blobs: ReadonlyMap<string, Uint8Array>): void;
   /** Stores the project locally with this link. Resolves when stored; never rejects. */
   storeLink(link: RemoteLink | null): Promise<void>;
+  /** The access list changed through a merge with the remote file, or an unlink. Called before the merged state is stored. */
+  accessChanged?(access: ProjectAccess | null): void;
+  /** A remote answer said whether this account may change the file. */
+  roleKnown?(canEdit: boolean): void;
+  /** This service uploaded content with this fingerprint as this revision. */
+  uploaded?(revision: string, fingerprint: string): void;
+}
+
+export interface RemoteSyncOptions {
+  /** The access list as stored locally. */
+  access?: ProjectAccess | null;
+  /** Whether this account may change the remote file, when already known. */
+  canEdit?: boolean | null;
+  /** false: arms no timer at all (the one last run after a session closed). Default true. */
+  timers?: boolean;
 }
 
 /** Thrown inside a run that a close, link or unlink made obsolete; the run then ends quietly. */
@@ -66,6 +103,17 @@ function stateFor(error: unknown): SyncState {
  * MAX_MERGE_ROUNDS merges. Timers: an upload UPLOAD_DEBOUNCE_MS after the last
  * local save, a check REMOTE_CHECK_MS after the last run, a retry after a
  * network failure. At most one of each exists, and every run start clears them.
+ *
+ * M3b adds:
+ * - the access list, written with every upload as `.project/access.json`,
+ *   merged with mergeAccess at every download, and counted in the fingerprint;
+ * - the role: a remote answer with canEdit false makes this a viewer's
+ *   service, which never uploads (a run that would upload with the role still
+ *   unknown lists the remote first);
+ * - standby: in a room where another editor saves, no document upload; the
+ *   saver's `saved` is recorded without a download when the content matches
+ *   (recordSaved), and content unsaved for TAKEOVER_MS runs one forced sync.
+ *   A change to the access list is uploaded at once, standby or not.
  */
 export class RemoteSync {
   private link: RemoteLink | null;
@@ -83,6 +131,17 @@ export class RemoteSync {
   private merging = false;
   /** The remote file's name as last seen. */
   private remoteName: string | null = null;
+  /** The project's access list as last merged or changed here; written with every upload. */
+  private access: ProjectAccess | null;
+  /** Whether this account may change the remote file; null until a remote answer tells. */
+  private canEdit: boolean | null;
+  /** Another editor in the room saves (M3b rule 7). */
+  private standby = false;
+  /** The next run may upload while standing by (an access change, a takeover). */
+  private forceNext = false;
+  private takeoverTimer: Timer | null = null;
+  private lastAccessRead = -Infinity;
+  private readonly timers: boolean;
 
   private running: Promise<void> | null = null;
   private queued: Promise<void> | null = null;
@@ -100,10 +159,14 @@ export class RemoteSync {
     private readonly ports: Ports,
     private readonly host: SyncHost,
     link: RemoteLink | null,
+    options: RemoteSyncOptions = {},
   ) {
     this.link = link ? { ...link } : null;
+    this.access = options.access ?? null;
+    this.canEdit = options.canEdit ?? null;
+    this.timers = options.timers ?? true;
     // Changes made after the last sync on this device (for example closed before the upload ran).
-    this.mustUpload = this.link !== null && contentFingerprint(host.document) !== this.link.syncedFingerprint;
+    this.mustUpload = this.link !== null && syncFingerprint(host.document, this.access) !== this.link.syncedFingerprint;
     this.state = !this.link ? { status: 'local-only' } : this.mustUpload ? { status: 'pending' } : { status: 'synced', at: this.link.syncedAt };
   }
 
@@ -125,11 +188,88 @@ export class RemoteSync {
     };
   }
 
+  getAccess(): ProjectAccess | null {
+    return this.access;
+  }
+
+  /** Whether this account may change the remote file: null while no remote answer told. */
+  getCanEdit(): boolean | null {
+    return this.canEdit;
+  }
+
+  getLink(): RemoteLink | null {
+    return this.link ? { ...this.link } : null;
+  }
+
+  /** Linked, and something here is not in the remote file yet. */
+  hasUnsynced(): boolean {
+    return this.link !== null && !this.gone && this.unsynced();
+  }
+
+  /**
+   * An access list changed on this device (sharing turned on, a key added, the
+   * room rotated). It is uploaded at once, standby or not (M3b rule 8).
+   * Resolves when that run ended; the state tells how.
+   */
+  setAccess(access: ProjectAccess): Promise<void> {
+    this.access = access;
+    this.mustUpload = true;
+    if (this.state.status === 'synced') this.emit({ status: 'pending' });
+    return this.syncNow(true);
+  }
+
+  /** Re-reads the remote file for its access list (an unknown signer, a moved room): at most once every ACCESS_REREAD_MS unless urgent. */
+  refreshAccess(urgent = false): void {
+    if (!this.canSync()) return;
+    const now = this.ports.now();
+    if (!urgent && now - this.lastAccessRead < ACCESS_REREAD_MS) return;
+    this.lastAccessRead = now;
+    void this.syncNow();
+  }
+
+  /** Standing by (another editor saves) or not. */
+  setStandby(on: boolean): void {
+    if (this.standby === on || this.closed) return;
+    this.standby = on;
+    if (on) {
+      this.clearTimer('upload');
+      if (this.canSync() && this.unsynced()) this.armTakeover();
+      return;
+    }
+    this.clearTakeover();
+    if (this.canSync() && this.unsynced() && !this.running && this.state.status !== 'needs-sign-in' && this.state.status !== 'offline') this.armUpload();
+  }
+
+  isStandby(): boolean {
+    return this.standby;
+  }
+
+  /**
+   * Another editor saved `revision`, holding content with fingerprint `fp`.
+   * When that equals this side's content now, the revision is recorded as
+   * synced, with no download. True when recorded.
+   */
+  recordSaved(revision: string, fp: string): boolean {
+    if (!this.canSync() || this.linking || !this.link) return false;
+    if (fp !== syncFingerprint(this.host.document, this.access)) return false;
+    const link = this.link;
+    this.uploadedSeq = this.changeSeq;
+    this.mustUpload = false;
+    this.clearTakeover();
+    this.clearTimer('upload');
+    if (link.revision !== revision) {
+      this.link = { remoteId: link.remoteId, revision, syncedAt: this.ports.now(), syncedFingerprint: fp };
+      void this.host.storeLink({ ...this.link });
+    }
+    if (!this.running) this.emit({ status: 'synced', at: this.ports.now() });
+    return true;
+  }
+
   /** The document changed by the user (not by a merge). */
   noteChange(): void {
     if (this.closed || this.merging) return;
     this.changeSeq++;
-    if (this.state.status === 'synced') this.emit({ status: 'pending' });
+    if (this.state.status === 'synced' && this.canEdit !== false) this.emit({ status: 'pending' });
   }
 
   /** A local save settled: the upload follows UPLOAD_DEBOUNCE_MS after the last one. */
@@ -137,12 +277,17 @@ export class RemoteSync {
     if (!this.canSync() || this.running || this.linking || !this.unsynced()) return;
     // Signed out: the sign-in resumes the work. Offline: the retry timer owns the next attempt.
     if (this.state.status === 'needs-sign-in' || this.state.status === 'offline') return;
+    if (this.standby) {
+      this.armTakeover();
+      return;
+    }
     this.armUpload();
   }
 
-  /** Runs now (after the run in progress, if any). Never rejects; the state tells how it went. */
-  syncNow(): Promise<void> {
+  /** Runs now (after the run in progress, if any). Never rejects; the state tells how it went. `force`: may upload while standing by. */
+  syncNow(force = false): Promise<void> {
     if (!this.canSync()) return Promise.resolve();
+    if (force) this.forceNext = true;
     this.clearTimer('upload');
     this.clearTimer('retry');
     return this.request();
@@ -170,6 +315,11 @@ export class RemoteSync {
     this.mustUpload = false;
     this.retries = 0;
     this.remoteName = null;
+    this.canEdit = null;
+    if (this.access) {
+      this.access = null;
+      this.host.accessChanged?.(null);
+    }
     this.emit({ status: 'local-only' });
     await this.host.storeLink(null);
   }
@@ -189,8 +339,14 @@ export class RemoteSync {
     return !this.closed && this.link !== null && !this.gone;
   }
 
+  /** Something here is not in the remote file. A viewer has nothing to upload, ever. */
   private unsynced(): boolean {
-    return this.changeSeq !== this.uploadedSeq || this.mustUpload;
+    return this.canEdit !== false && (this.changeSeq !== this.uploadedSeq || this.mustUpload);
+  }
+
+  /** This run uploads what is unsynced: not while standing by, unless forced. */
+  private uploads(force: boolean): boolean {
+    return this.unsynced() && (!this.standby || force);
   }
 
   private request(): Promise<void> {
@@ -220,14 +376,21 @@ export class RemoteSync {
   /** One run. Never rejects. */
   private async run(gen: number): Promise<void> {
     this.clearTimers();
+    const force = this.forceNext;
+    this.forceNext = false;
     this.emit({ status: 'syncing' });
     try {
+      // Before a first upload, a remote answer must tell whether this account may write: a viewer must not try.
+      let checked: RemoteProjectMeta | null | undefined;
+      if (this.canEdit === null && this.uploads(force)) checked = await this.remoteMeta(gen);
       let merges = 0;
       for (;;) {
-        if (this.unsynced()) {
+        if (this.uploads(force)) {
+          checked = undefined;
           if (await this.upload(gen)) break;
         } else {
-          const meta = await this.remoteMeta(gen);
+          const meta = checked !== undefined ? checked : await this.remoteMeta(gen);
+          checked = undefined;
           if (meta && meta.revision === this.current().revision) {
             this.remoteName = meta.name;
             break;
@@ -236,7 +399,7 @@ export class RemoteSync {
         }
         merges++;
         await this.pull(gen);
-        if (!this.unsynced()) break;
+        if (!this.uploads(force)) break;
         if (merges >= MAX_MERGE_ROUNDS) {
           this.finish({
             status: 'error',
@@ -246,7 +409,8 @@ export class RemoteSync {
           return;
         }
       }
-      await this.renameIfNeeded(gen);
+      // The saver (or a lone editor) keeps the file's name; a viewer cannot rename.
+      if (this.canEdit !== false && (!this.standby || force)) await this.renameIfNeeded(gen);
       this.retries = 0;
       this.finish(this.unsynced() ? { status: 'pending' } : { status: 'synced', at: this.ports.now() });
     } catch (error) {
@@ -262,21 +426,27 @@ export class RemoteSync {
     const had = this.mustUpload;
     const state = doc.encode();
     const blobs = referencedBlobs(doc, this.host.blobs);
-    const fp = contentFingerprint(doc);
+    const access = this.access;
+    const fp = syncFingerprint(doc, access);
     this.mustUpload = false;
     try {
-      const bytes = await encodeProjectFile(this.ports, { state, blobs, access: null }, this.ports.now());
+      const bytes = await encodeProjectFile(this.ports, { state, blobs, access }, this.ports.now());
       this.live(gen);
       const link = this.current();
       const result = await this.ports.remote.update(link.remoteId, bytes, link.revision);
       this.live(gen);
       this.remoteName = result.meta.name;
+      this.learnRole(result.meta.canEdit);
       if (!result.saved) {
         this.mustUpload ||= had;
         return false;
       }
       this.uploadedSeq = seq;
+      // The access list changed while uploading: still to be written.
+      if (this.access !== access) this.mustUpload = true;
+      this.clearTakeover();
       await this.setLink(gen, { remoteId: link.remoteId, revision: result.meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp });
+      this.host.uploaded?.(result.meta.revision, fp);
       return true;
     } catch (error) {
       this.mustUpload ||= had;
@@ -294,10 +464,11 @@ export class RemoteSync {
     const theirs = this.ports.documents.decode(content.state);
     let remoteFp: string;
     try {
-      remoteFp = contentFingerprint(theirs);
+      remoteFp = syncFingerprint(theirs, content.access);
     } finally {
       theirs.destroy();
     }
+    this.learnRole(meta.canEdit);
     // Blobs first, so a compile started by the merge finds the new binaries.
     this.host.addBlobs(content.blobs);
     this.merging = true;
@@ -307,7 +478,13 @@ export class RemoteSync {
       this.merging = false;
     }
     this.remoteName = meta.name;
-    if (contentFingerprint(this.host.document) === remoteFp) {
+    const before = this.access;
+    const merged = before && content.access ? mergeAccess(before, content.access) : (before ?? content.access);
+    if (!sameAccess(before, merged)) {
+      this.access = merged;
+      this.host.accessChanged?.(merged);
+    }
+    if (syncFingerprint(this.host.document, this.access) === remoteFp) {
       // The remote now holds everything this side has.
       this.uploadedSeq = this.changeSeq;
       this.mustUpload = false;
@@ -318,11 +495,23 @@ export class RemoteSync {
     await this.setLink(gen, { remoteId: link.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: remoteFp });
   }
 
-  private async remoteMeta(gen: number) {
+  private async remoteMeta(gen: number): Promise<RemoteProjectMeta | null> {
     const link = this.current();
     const metas = await this.ports.remote.list();
     this.live(gen);
-    return metas.find((m) => m.remoteId === link.remoteId) ?? null;
+    const meta = metas.find((m) => m.remoteId === link.remoteId) ?? null;
+    if (meta) this.learnRole(meta.canEdit);
+    return meta;
+  }
+
+  private learnRole(canEdit: boolean): void {
+    if (this.canEdit === canEdit) return;
+    this.canEdit = canEdit;
+    if (!canEdit) {
+      this.clearTimer('upload');
+      this.clearTakeover();
+    }
+    this.host.roleKnown?.(canEdit);
   }
 
   /** The project's name is the authority for the remote file's name. Runs inside a run, so never beside an upload. */
@@ -343,7 +532,9 @@ export class RemoteSync {
     const seq = this.changeSeq;
     const state = doc.encode();
     const blobs = referencedBlobs(doc, this.host.blobs);
-    const fp = contentFingerprint(doc);
+    // A new file starts unshared: an access list belongs to the file it was made for.
+    const hadAccess = this.access !== null;
+    const fp = syncFingerprint(doc, null);
     const name = doc.getSettings().name;
     try {
       const bytes = await encodeProjectFile(this.ports, { state, blobs, access: null }, this.ports.now());
@@ -355,6 +546,11 @@ export class RemoteSync {
       this.mustUpload = false;
       this.retries = 0;
       this.remoteName = meta.name;
+      if (hadAccess) {
+        this.access = null;
+        this.host.accessChanged?.(null);
+      }
+      this.learnRole(meta.canEdit);
       await this.setLink(gen, { remoteId: meta.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp });
       this.subscribeAuth();
       this.finish(this.unsynced() ? { status: 'pending' } : { status: 'synced', at: this.ports.now() });
@@ -375,11 +571,16 @@ export class RemoteSync {
   private finish(state: SyncState): void {
     this.clearTimers();
     this.emit(state);
+    if (state.status === 'error' && state.reason === 'remote-gone') this.gone = true;
+    if (!this.timers) return;
     switch (state.status) {
       case 'synced':
       case 'pending':
         this.armCheck();
-        if (this.unsynced() && !this.queued) this.armUpload();
+        if (this.unsynced() && !this.queued) {
+          if (this.standby) this.armTakeover();
+          else this.armUpload();
+        }
         return;
       case 'offline': {
         this.retries++;
@@ -394,12 +595,8 @@ export class RemoteSync {
         // Waits for the auth port to report signed-in; the core never opens a sign-in window.
         return;
       case 'error':
-        if (state.reason === 'remote-gone') {
-          this.gone = true;
-          return;
-        }
-        // Full storage or another failure: the next check, local save or syncNow tries again.
-        this.armCheck();
+        // Gone: nothing runs until linkToRemote(). Full storage or another failure: the next check, local save or syncNow tries again.
+        if (state.reason !== 'remote-gone') this.armCheck();
         return;
       default:
         return;
@@ -421,10 +618,12 @@ export class RemoteSync {
     this.running = null;
     this.queued = null;
     this.clearTimers();
+    this.clearTakeover();
   }
 
   private armUpload(): void {
     this.clearTimer('upload');
+    if (!this.timers) return;
     this.uploadTimer = setTimeout(() => {
       this.uploadTimer = null;
       void this.request();
@@ -437,6 +636,20 @@ export class RemoteSync {
       this.checkTimer = null;
       void this.request();
     }, REMOTE_CHECK_MS);
+  }
+
+  /** Standing by with content unsaved: one forced sync after TAKEOVER_MS. Later saves do not restart it. */
+  private armTakeover(): void {
+    if (this.takeoverTimer !== null || !this.timers || this.closed) return;
+    this.takeoverTimer = setTimeout(() => {
+      this.takeoverTimer = null;
+      if (this.standby && this.canSync() && this.unsynced()) void this.syncNow(true);
+    }, TAKEOVER_MS);
+  }
+
+  private clearTakeover(): void {
+    if (this.takeoverTimer !== null) clearTimeout(this.takeoverTimer);
+    this.takeoverTimer = null;
   }
 
   private clearTimer(which: 'upload' | 'check' | 'retry'): void {
@@ -472,14 +685,89 @@ export class RemoteSync {
   }
 }
 
+// --- the one last run after close ---
+
+/** What a closing session hands over for its last run. */
+export interface FinalSync {
+  id: string;
+  state: Uint8Array;
+  blobs: ReadonlyMap<string, Uint8Array>;
+  link: RemoteLink;
+  access: ProjectAccess | null;
+  canEdit: boolean | null;
+}
+
+/**
+ * One last sync run for a session that closed with content not yet in the
+ * remote file (an edit made just before leaving). It runs on its own copy of
+ * the document, arms no timer, keeps no listener, and stores what it ends with
+ * by merging into the stored project (so a later local save is never undone).
+ * Never rejects: a failure leaves the work for the next open, as before.
+ */
+export async function runFinalSync(ports: Ports, last: FinalSync): Promise<void> {
+  const doc = ports.documents.decode(last.state);
+  const blobs = new Map(last.blobs);
+  let access = last.access;
+  const sync = new RemoteSync(
+    ports,
+    {
+      document: doc,
+      blobs,
+      addBlobs: (more) => {
+        for (const [hash, bytes] of more) if (!blobs.has(hash)) blobs.set(hash, bytes.slice());
+      },
+      accessChanged: (a) => {
+        access = a;
+      },
+      storeLink: (link) => storeMerged(ports, last.id, doc, blobs, link, access),
+    },
+    last.link,
+    { access: last.access, canEdit: last.canEdit, timers: false },
+  );
+  try {
+    await sync.syncNow(true);
+  } catch {
+    // Swallowed: the next open repairs it.
+  } finally {
+    sync.close();
+    doc.destroy();
+  }
+}
+
+/** Merges a document into the stored project and stores it with this link. Never rejects. */
+async function storeMerged(
+  ports: Ports,
+  id: string,
+  doc: ProjectDocument,
+  blobs: ReadonlyMap<string, Uint8Array>,
+  link: RemoteLink | null,
+  access: ProjectAccess | null,
+): Promise<void> {
+  try {
+    const stored = await ports.store.load(id);
+    if (!stored) return;
+    const merged = ports.documents.decode(stored.state);
+    try {
+      merged.merge(doc.encode());
+      const allBlobs = new Map([...stored.blobs, ...blobs]);
+      const storedAccess = stored.access && access ? mergeAccess(stored.access, access) : (stored.access ?? access);
+      await ports.store.save(storedProject(ports, id, merged, allBlobs, stored.aux, stored.prefetch, link, storedAccess));
+    } finally {
+      merged.destroy();
+    }
+  } catch {
+    // A failed local store: the link stays as it was, and the next sync repairs it.
+  }
+}
+
 // --- projects in the remote store, seen from the app ---
 
 /** Local project ids by the remote file they are linked to; the newest local copy wins. */
 async function localLinks(ports: Pick<Ports, 'store'>): Promise<Map<string, string>> {
   const out = new Map<string, string>();
+  // The listing says which projects are linked: no project is loaded to find out.
   for (const meta of await ports.store.list()) {
-    const stored = await ports.store.load(meta.id);
-    if (stored?.remote && !out.has(stored.remote.remoteId)) out.set(stored.remote.remoteId, meta.id);
+    if (meta.remoteId !== null && !out.has(meta.remoteId)) out.set(meta.remoteId, meta.id);
   }
   return out;
 }
@@ -517,8 +805,8 @@ async function openRemote(ports: Ports, remoteId: string): Promise<string> {
   const doc = ports.documents.decode(content.state);
   try {
     const id = ports.newId();
-    const link: RemoteLink = { remoteId: meta.remoteId, revision: meta.revision, syncedAt: ports.now(), syncedFingerprint: contentFingerprint(doc) };
-    await ports.store.save(storedProject(ports, id, doc, content.blobs, new Map(), [], link));
+    const link: RemoteLink = { remoteId: meta.remoteId, revision: meta.revision, syncedAt: ports.now(), syncedFingerprint: syncFingerprint(doc, content.access) };
+    await ports.store.save(storedProject(ports, id, doc, content.blobs, new Map(), [], link, content.access));
     return id;
   } finally {
     doc.destroy();

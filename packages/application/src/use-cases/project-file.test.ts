@@ -15,6 +15,7 @@ import {
 } from '../testing/index';
 import { createApp } from './create-app';
 import {
+  ACCESS_PATH,
   BLOBS_DIR,
   DOCUMENT_PATH,
   MANIFEST_PATH,
@@ -147,6 +148,41 @@ describe('the project file', () => {
     const blobs = new Map(s.blobs);
     blobs.delete(s.figHash);
     await expect(encodeProjectFile(s.ports, { state: s.doc.encode(), blobs, access: null }, 0)).rejects.toThrow('img/fig.png');
+  });
+});
+
+describe('the access list in the project file', () => {
+  const KEY = (c: string) => c.repeat(42) + 'A';
+  const access = {
+    roomId: 'r'.repeat(32),
+    roomKey: KEY('k'),
+    epoch: 2,
+    editors: [{ publicKey: KEY('e'), email: 'ada@example.test', addedAt: 10 }],
+    removed: [{ publicKey: KEY('x'), at: 5 }],
+  };
+
+  it('is written to .project/access.json and read back', async () => {
+    const s = sample();
+    const bytes = await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access }, 0);
+    const entries = byPath(await s.ports.archive.unzip(bytes));
+    expect(JSON.parse(text(entries.get(ACCESS_PATH)))).toEqual(access);
+    expect((await decodeProjectFile(s.ports, bytes)).access).toEqual(access);
+  });
+
+  it('is absent when sharing is off, and an absent file reads as null', async () => {
+    const s = sample();
+    const bytes = await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access: null }, 0);
+    expect(byPath(await s.ports.archive.unzip(bytes)).has(ACCESS_PATH)).toBe(false);
+    expect((await decodeProjectFile(s.ports, bytes)).access).toBeNull();
+  });
+
+  it('a malformed access.json makes the file not a project file', async () => {
+    const s = sample();
+    const entries = await s.ports.archive.unzip(await encodeProjectFile(s.ports, { state: s.doc.encode(), blobs: s.blobs, access: null }, 0));
+    for (const bad of ['not json', '{}', JSON.stringify({ ...access, epoch: 0 }), JSON.stringify({ ...access, extra: 1 })]) {
+      const zip = await s.ports.archive.zip([...entries, { path: ACCESS_PATH, bytes: utf8(bad) }]);
+      await expect(decodeProjectFile(s.ports, zip)).rejects.toBeInstanceOf(NotAProjectFileError);
+    }
   });
 });
 

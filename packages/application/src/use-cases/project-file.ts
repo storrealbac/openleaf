@@ -1,4 +1,4 @@
-import { encodeText } from '@core/domain';
+import { encodeText, parseAccess, type ProjectAccess } from '@core/domain';
 import type { Ports, ProjectFileContent } from '../index';
 import type { ArchiveEntry } from '../ports/archive';
 import type { ProjectDocument } from '../ports/project-document';
@@ -7,7 +7,8 @@ import type { ProjectDocument } from '../ports/project-document';
  * The project file, format 1 (see the M2 plan, "Contracts"). A zip holding every
  * current file at its own path, `.project/manifest.json`, `.project/document.bin`
  * (the authority) and `.project/blobs/<sha256>` for binaries only a labelled
- * version still uses.
+ * version still uses, and `.project/access.json` (the access list of M3b) when
+ * sharing is on.
  */
 
 /** The zip is not one of our project files (no `.project/document.bin`, or it does not decode). */
@@ -22,6 +23,8 @@ export const META_DIR = '.project/';
 export const MANIFEST_PATH = `${META_DIR}manifest.json`;
 export const DOCUMENT_PATH = `${META_DIR}document.bin`;
 export const BLOBS_DIR = `${META_DIR}blobs/`;
+/** The project's access list (room, room key, editors' keys). Absent when sharing is off. */
+export const ACCESS_PATH = `${META_DIR}access.json`;
 /** The extension of the remote file's name. */
 export const PROJECT_FILE_EXTENSION = '.texproj';
 
@@ -74,6 +77,7 @@ export async function encodeProjectFile(
       savedAt,
     };
     entries.push({ path: MANIFEST_PATH, bytes: encoder.encode(`${JSON.stringify(manifest, null, 2)}\n`) });
+    if (content.access) entries.push({ path: ACCESS_PATH, bytes: encoder.encode(`${JSON.stringify(content.access, null, 2)}\n`) });
     entries.push({ path: DOCUMENT_PATH, bytes: content.state });
     return await ports.archive.zip(entries);
   } finally {
@@ -109,6 +113,9 @@ export async function decodeProjectFile(
     throw new NewerFormatError(`the project file has format ${format}; this version reads format ${PROJECT_FILE_FORMAT} and older`);
   }
 
+  const accessBytes = byPath.get(ACCESS_PATH);
+  const access = accessBytes ? readAccess(accessBytes) : null;
+
   let doc: ProjectDocument;
   try {
     doc = ports.documents.decode(state);
@@ -132,7 +139,7 @@ export async function decodeProjectFile(
       // Only a labelled version uses it; the version still lists the file, its content was never saved.
       if (found) blobs.set(hash, found.slice());
     }
-    return { state: state.slice(), blobs, access: null };
+    return { state: state.slice(), blobs, access };
   } finally {
     doc.destroy();
   }
@@ -170,6 +177,19 @@ function readFormat(bytes: Uint8Array): number {
     throw new NotAProjectFileError(`${MANIFEST_PATH} has no valid format number`);
   }
   return format;
+}
+
+/** The access list; NotAProjectFileError for one that is not valid (parseAccess is strict). */
+function readAccess(bytes: Uint8Array): ProjectAccess {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(decoder.decode(bytes));
+  } catch (error) {
+    throw new NotAProjectFileError(`${ACCESS_PATH} is not JSON: ${messageOf(error)}`);
+  }
+  const access = parseAccess(parsed);
+  if (!access) throw new NotAProjectFileError(`${ACCESS_PATH} is not a valid access list`);
+  return access;
 }
 
 function messageOf(error: unknown): string {

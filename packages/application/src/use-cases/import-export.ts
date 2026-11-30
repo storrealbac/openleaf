@@ -88,6 +88,7 @@ export function storedProject(
   aux: ReadonlyMap<string, Uint8Array>,
   prefetch: readonly string[],
   remote: StoredProject['remote'] = null,
+  access: StoredProject['access'] = null,
 ): StoredProject {
   const state = doc.encode();
   const kept = referencedBlobs(doc, blobs);
@@ -101,7 +102,6 @@ export function storedProject(
     aux: new Map(aux),
     prefetch: [...prefetch],
     remote: remote ? { ...remote } : null,
-    // M3b Task 2 threads the access list through; until then nothing has one.
-    access: null,
+    access: access ? { ...access, editors: access.editors.map((e) => ({ ...e })), removed: access.removed.map((r) => ({ ...r })) } : null,
   };
 }

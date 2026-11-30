@@ -1,3 +1,4 @@
+import { toBase64url, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, CompileState, Ports, ProjectSession, SyncState } from '../index';
 import type { ProjectDocument } from '../ports/project-document';
@@ -17,7 +18,7 @@ import {
 import { createApp } from './create-app';
 import { decodeProjectFile, encodeProjectFile } from './project-file';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
-import { MAX_MERGE_ROUNDS, NETWORK_RETRY_MS, REMOTE_CHECK_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from './sync';
+import { MAX_MERGE_ROUNDS, NETWORK_RETRY_MS, REMOTE_CHECK_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from './sync';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const doc = (title: string) => `\\documentclass{article}\n\\begin{document}\n\\section{${title}}\n\\end{document}\n`;
@@ -615,3 +616,243 @@ describe('other devices', () => {
 function remoteOps(h: Harness): string[] {
   return h.remote.calls.slice(1).map((c) => `${c.op}:${c.outcome}`);
 }
+
+// --- M3b: the access list, the role, and the fixes to M2 ---
+
+const KEY = (c: string) => `${c.repeat(42)}A`;
+const ACCESS: ProjectAccess = {
+  roomId: 'r'.repeat(32),
+  roomKey: KEY('k'),
+  epoch: 1,
+  editors: [{ publicKey: KEY('a'), email: 'ada@example.test', addedAt: 10 }],
+  removed: [],
+};
+
+async function remoteAccess(h: Harness): Promise<ProjectAccess | null> {
+  const f = h.remote.file(h.remoteId);
+  if (!f) throw new Error('no remote file');
+  return (await decodeProjectFile(h.ports, f.bytes)).access;
+}
+
+/** Another device writes the file with this access list (and the content as it is). */
+async function otherDeviceWritesAccess(h: Harness, access: ProjectAccess): Promise<void> {
+  const f = h.remote.file(h.remoteId);
+  if (!f) throw new Error('no remote file');
+  const content = await decodeProjectFile(h.ports, f.bytes);
+  h.remote.writeBehind(h.remoteId, await encodeProjectFile(h.ports, { ...content, access }, Date.now()));
+}
+
+describe('the access list', () => {
+  it('syncFingerprint counts the access list, and equals contentFingerprint without one', () => {
+    const d = new MemoryProjectDocumentPort().create({ name: 'P', mainFile: 'main.tex', engine: 'pdflatex' });
+    expect(syncFingerprint(d, null)).toBe(contentFingerprint(d));
+    expect(syncFingerprint(d, ACCESS)).not.toBe(contentFingerprint(d));
+    expect(syncFingerprint(d, { ...ACCESS, epoch: 2 })).not.toBe(syncFingerprint(d, ACCESS));
+    // The order of the lists does not matter.
+    const two = { ...ACCESS, editors: [...ACCESS.editors, { publicKey: KEY('b'), email: 'b@example.test', addedAt: 3 }] };
+    expect(syncFingerprint(d, { ...two, editors: [...two.editors].reverse() })).toBe(syncFingerprint(d, two));
+  });
+
+  it('enableSharing uploads .project/access.json at once, with this device key listed, and stores it locally', async () => {
+    const auth = new FakeAuth({ signedIn: true });
+    const h = await linked({ auth });
+    expect(h.session.isShared()).toBe(false);
+    await h.session.enableSharing();
+    expect(h.session.isShared()).toBe(true);
+    const access = await remoteAccess(h);
+    expect(access?.epoch).toBe(1);
+    expect(access?.editors.map((e) => e.email)).toEqual(['ada@example.test']);
+    expect(access?.editors[0]?.publicKey).toBe(toBase64url(await h.ports.crypto.deviceKey()));
+    expect((await h.store.load(h.session.id))?.access).toEqual(access);
+    expect(savedUpdates(h.remote)).toHaveLength(1);
+    // No relay configured: collaboration stays off.
+    expect(h.session.getCollabState()).toEqual({ status: 'off' });
+    await h.session.close();
+  });
+
+  it('a remote access list is merged with mergeAccess, stored locally, and written back with the next upload', async () => {
+    const h = await linked();
+    await otherDeviceWritesAccess(h, ACCESS);
+    await h.session.syncNow();
+    expect(h.session.isShared()).toBe(true);
+    await tick(AUTOSAVE_DEBOUNCE_MS);
+    expect((await h.store.load(h.session.id))?.access).toEqual(ACCESS);
+    // Another device adds a key; this one has an edit of its own: both end in the file.
+    const bob = { publicKey: KEY('b'), email: 'bob@example.test', addedAt: 20 };
+    await otherDeviceWritesAccess(h, { ...ACCESS, editors: [...ACCESS.editors, bob] });
+    h.editor.setText('main.tex', doc('Mine'));
+    await tick(EDIT_TO_UPLOAD);
+    const access = await remoteAccess(h);
+    expect(access?.editors.map((e) => e.email).sort()).toEqual(['ada@example.test', 'bob@example.test']);
+    expect((await remoteDoc(h)).readText('main.tex')).toBe(doc('Mine'));
+    expect(h.session.getSyncState().status).toBe('synced');
+    // A rotation elsewhere removed bob; a stale copy that still lists him cannot bring him back.
+    const rotated = { ...ACCESS, epoch: 2, roomId: 's'.repeat(32), removed: [{ publicKey: bob.publicKey, at: 30 }] };
+    await otherDeviceWritesAccess(h, rotated);
+    h.editor.setText('main.tex', doc('Mine again'));
+    await tick(EDIT_TO_UPLOAD);
+    expect((await remoteAccess(h))?.editors.map((e) => e.email)).toEqual(['ada@example.test']);
+    expect((await remoteAccess(h))?.roomId).toBe('s'.repeat(32));
+    await tick(AUTOSAVE_DEBOUNCE_MS);
+    expect((await h.store.load(h.session.id))?.access?.roomId).toBe('s'.repeat(32));
+  });
+
+  it('a project opened from the remote store keeps its access list, and has nothing to upload', async () => {
+    const h = await linked();
+    await otherDeviceWritesAccess(h, ACCESS);
+    const { ports: other } = makePorts(h.remote, new FakeAuth());
+    const app = createApp(other);
+    const id = await app.openRemoteProject(h.remoteId);
+    const session = await app.openProject(id);
+    expect(session.isShared()).toBe(true);
+    await tick(0);
+    expect(savedUpdates(h.remote)).toHaveLength(0);
+    expect(session.getSyncState().status).toBe('synced');
+    await session.close();
+  });
+});
+
+describe('a viewer', () => {
+  it('never uploads: a remote file with canEdit false makes the session a viewer whose changes stay local', async () => {
+    const auth = new FakeAuth({ signedIn: true });
+    const remote = new MemoryRemoteStore();
+    const h = await linked({ auth, remote });
+    await h.session.close();
+    remote.setCanEdit(h.remoteId, false);
+    const again = await h.app.openProject(h.session.id);
+    again.setAutoCompile(false);
+    await tick(0);
+    expect(again.getRole()).toBe('viewer');
+    (again.document as MemoryProjectDocument).setText('main.tex', doc('Viewer edit'));
+    await tick(EDIT_TO_UPLOAD + REMOTE_CHECK_MS);
+    await again.syncNow();
+    await expect(again.enableSharing()).rejects.toThrow();
+    await again.close();
+    await tick(REMOTE_CHECK_MS);
+    expect(updates(remote)).toHaveLength(0);
+    expect(remote.calls.filter((c) => c.op === 'rename')).toHaveLength(0);
+  });
+
+  it('a session with local changes lists the remote before it would upload, and as a viewer does not upload', async () => {
+    const remote = new MemoryRemoteStore();
+    const h = await linked({ remote });
+    h.editor.setText('main.tex', doc('Before'));
+    await h.session.close();
+    remote.setCanEdit(h.remoteId, false);
+    const again = await h.app.openProject(h.session.id);
+    await tick(0);
+    expect(again.getRole()).toBe('viewer');
+    expect(remoteOps(h)).toEqual(['list:ok']);
+    expect(again.getSyncState().status).toBe('synced');
+    await again.close();
+  });
+
+  it('enableSharing refuses a project that is not in Drive', async () => {
+    const { ports } = makePorts(new MemoryRemoteStore(), new FakeAuth({ signedIn: true }));
+    const app = createApp(ports);
+    const session = await app.openProject(await app.createProject('Local'));
+    await expect(session.enableSharing()).rejects.toThrow(/Google Drive/);
+    expect(session.isShared()).toBe(false);
+    await session.close();
+  });
+});
+
+describe('close with content not yet in Drive (fix to M2)', () => {
+  it('with a token, an edit made just before close reaches Drive in one last run, stored locally, with no timer or listener left', async () => {
+    const auth = new FakeAuth({ signedIn: true });
+    const h = await linked({ auth });
+    h.editor.setText('main.tex', doc('Last words'));
+    let closed = false;
+    const closing = h.session.close().then(() => {
+      closed = true;
+    });
+    await tick(0);
+    expect(closed).toBe(true);
+    await closing;
+    await tick(0);
+    expect(savedUpdates(h.remote)).toHaveLength(1);
+    expect((await remoteDoc(h)).readText('main.tex')).toBe(doc('Last words'));
+    const stored = await h.store.load(h.session.id);
+    expect(stored?.remote?.revision).toBe(h.remote.file(h.remoteId)?.meta.revision);
+    // FakeAuth's own token-expiry timer is the only one.
+    expect(vi.getTimerCount()).toBe(1);
+    expect(auth.listenerCount).toBe(0);
+    const again = await h.app.openProject(h.session.id);
+    await tick(0);
+    expect(savedUpdates(h.remote)).toHaveLength(1);
+    expect(again.getSyncState().status).toBe('synced');
+    await again.close();
+  });
+
+  it('the last run merges a remote change and never undoes the local save', async () => {
+    const auth = new FakeAuth({ signedIn: true });
+    const h = await linked({ auth });
+    await otherDeviceWrites(h, (d) => d.createText('b.tex', 'from B\n'));
+    h.editor.setText('main.tex', doc('Mine'));
+    await h.session.close();
+    await tick(0);
+    const remote = await remoteDoc(h);
+    expect(remote.readText('b.tex')).toBe('from B\n');
+    expect(remote.readText('main.tex')).toBe(doc('Mine'));
+    const stored = await storedDoc(h);
+    expect(stored.readText('b.tex')).toBe('from B\n');
+    expect(stored.readText('main.tex')).toBe(doc('Mine'));
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('a failure of the last run is swallowed, and the next open repairs it', async () => {
+    const auth = new FakeAuth({ signedIn: true });
+    const h = await linked({ auth });
+    h.remote.failWith('network');
+    h.editor.setText('main.tex', doc('Offline at close'));
+    await h.session.close();
+    await tick(0);
+    expect(vi.getTimerCount()).toBe(1);
+    h.remote.failWith(null);
+    const again = await h.app.openProject(h.session.id);
+    await tick(0);
+    expect((await remoteDoc(h)).readText('main.tex')).toBe(doc('Offline at close'));
+    await again.close();
+  });
+
+  it('with no token, nothing runs after close (the next open uploads, as before)', async () => {
+    const h = await linked();
+    h.editor.setText('main.tex', doc('No token'));
+    await h.session.close();
+    await tick(REMOTE_CHECK_MS);
+    expect(updates(h.remote)).toHaveLength(0);
+  });
+});
+
+describe('the project list (fixes to M2)', () => {
+  it('renaming a linked project from the list reaches Drive with a token, without opening it again', async () => {
+    const auth = new FakeAuth({ signedIn: true });
+    const h = await linked({ auth });
+    await h.session.close();
+    await tick(0);
+    // What the project list does: open, rename, flush, close.
+    const s = await h.app.openProject(h.session.id);
+    s.document.setSettings({ name: 'Renamed in the list' });
+    await s.flush();
+    await s.close();
+    await tick(0);
+    expect(h.remote.file(h.remoteId)?.meta.name).toBe('Renamed in the list.texproj');
+    expect((await remoteDoc(h)).getSettings().name).toBe('Renamed in the list');
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('listRemoteProjects and openRemoteProject find linked projects from the listing, loading none', async () => {
+    const h = await linked();
+    await h.session.close();
+    let loads = 0;
+    const load = h.store.load.bind(h.store);
+    h.store.load = (id: string) => {
+      loads++;
+      return load(id);
+    };
+    const listing = await h.app.listRemoteProjects();
+    expect(listing.map((l) => l.localId)).toEqual([h.session.id]);
+    expect(await h.app.openRemoteProject(h.remoteId)).toBe(h.session.id);
+    expect(loads).toBe(0);
+  });
+});

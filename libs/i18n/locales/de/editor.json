@@ -77,7 +77,7 @@
     "onLine": "in Zeile",
     "replacedMatches": "$ Treffer ersetzt",
     "replacedMatchOnLine": "Treffer in Zeile $ ersetzt",
-    "goToLine": "Gehe zu Zeile",
+    "goToLine": "Zu Zeile springen",
     "go": "los",
     "diagnostics": "Meldungen",
     "noDiagnostics": "Keine Meldungen",
@@ -114,24 +114,24 @@
   },
   "readOnly": {
     "badge": "Nur ansehen",
-    "detail": "Dieses Projekt wurde mit dir zum Ansehen geteilt. Du siehst jede Änderung sofort, kannst aber den Text nicht bearbeiten, keine Dateien hinzufügen, umbenennen oder löschen und die Einstellungen nicht ändern."
+    "detail": "Dieses Projekt wurde mit Ihnen zum Ansehen geteilt. Sie sehen jede Änderung sofort, können aber den Text nicht bearbeiten, keine Dateien hinzufügen, umbenennen oder löschen und die Einstellungen nicht ändern."
   },
   "share": {
     "open": "Teilen",
     "title": "„{{name}}“ teilen",
-    "description": "Personen, mit denen du dieses Projekt teilst, bearbeiten es live mit dir. Google Drive entscheidet, wer es öffnen darf, und Google schickt jeder Person eine E-Mail.",
+    "description": "Personen, mit denen Sie dieses Projekt teilen, bearbeiten es live mit Ihnen. Google Drive entscheidet, wer es öffnen darf, und Google schickt jeder Person eine E-Mail.",
     "notInDrive": {
-      "body": "Nur ein in Google Drive gespeichertes Projekt kann geteilt werden, weil Drive entscheidet, wer es öffnen darf. Speichere dieses Projekt zuerst in deinem Google Drive.",
+      "body": "Nur ein in Google Drive gespeichertes Projekt kann geteilt werden, weil Drive entscheidet, wer es öffnen darf. Speichern Sie dieses Projekt zuerst in Ihrem Google Drive.",
       "action": "In Google Drive speichern"
     },
     "signedOut": {
-      "body": "Melde dich mit Google an, um zu sehen, mit wem dieses Projekt geteilt ist, und um Personen einzuladen.",
+      "body": "Melden Sie sich mit Google an, um zu sehen, mit wem dieses Projekt geteilt ist, und um Personen einzuladen.",
       "action": "Mit Google anmelden"
     },
-    "offline": "Dieser Browser ist offline. Zum Teilen wird Google Drive gebraucht: Versuche es erneut, sobald du wieder online bist.",
+    "offline": "Dieser Browser ist offline. Zum Teilen wird Google Drive gebraucht: Versuchen Sie es erneut, sobald Sie wieder online sind.",
     "loading": "Personen, mit denen das Projekt geteilt ist, werden geladen…",
     "people": "Personen mit Zugriff",
-    "you": "(du)",
+    "you": "(Sie)",
     "noName": "Ohne Namen",
     "roles": {
       "owner": "Eigentümer",
@@ -149,7 +149,7 @@
       "inviting": "Wird eingeladen…",
       "done": "{{email}} wurde eingeladen. Google schickt eine E-Mail."
     },
-    "viewerNote": "Du kannst dieses Projekt ansehen. Nur der Eigentümer und die Bearbeiter können ändern, mit wem es geteilt ist.",
+    "viewerNote": "Sie können dieses Projekt ansehen. Nur der Eigentümer und die Bearbeiter können ändern, mit wem es geteilt ist.",
     "link": {
       "label": "Link zu diesem Projekt",
       "copy": "Link kopieren",
@@ -162,37 +162,37 @@
       "action": "Entfernen"
     },
     "errors": {
-      "auth": "Die Google-Anmeldung ist abgelaufen. Melde dich erneut an und versuche es noch einmal.",
-      "network": "Google Drive ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
-      "notFound": "Die Datei des Projekts ist nicht mehr in Google Drive, oder du hast keinen Zugriff mehr darauf.",
-      "denied": "Dein Google-Konto darf nicht ändern, mit wem dieses Projekt geteilt ist.",
-      "quota": "Das Freigabelimit von Google Drive ist erreicht. Versuche es später erneut.",
-      "copy": "Der Link konnte nicht kopiert werden. Markiere ihn und kopiere ihn selbst.",
-      "invalidEmail": "Gib eine E-Mail-Adresse ein, etwa name@example.com.",
-      "other": "Das Teilen hat nicht geklappt. Versuche es gleich noch einmal."
+      "auth": "Die Google-Anmeldung ist abgelaufen. Melden Sie sich erneut an und versuchen Sie es noch einmal.",
+      "network": "Google Drive ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
+      "notFound": "Die Datei des Projekts ist nicht mehr in Google Drive, oder Sie haben keinen Zugriff mehr darauf.",
+      "denied": "Ihr Google-Konto darf nicht ändern, mit wem dieses Projekt geteilt ist.",
+      "quota": "Das Freigabelimit von Google Drive ist erreicht. Versuchen Sie es später erneut.",
+      "copy": "Der Link konnte nicht kopiert werden. Markieren und kopieren Sie ihn selbst.",
+      "invalidEmail": "Geben Sie eine E-Mail-Adresse ein, etwa name@example.com.",
+      "other": "Das Teilen hat nicht geklappt. Versuchen Sie es gleich noch einmal."
     }
   },
   "collab": {
     "state": {
       "connecting": "Verbindung wird hergestellt…",
       "connectingDetail": "Die Live-Sitzung dieses Projekts wird betreten.",
-      "live_one": "Live, nur du",
+      "live_one": "Live, nur Sie",
       "live_other": "Live, {{count, number}} Personen",
       "liveDetail_one": "Live-Bearbeitung ist an. Gerade hat niemand sonst das Projekt geöffnet.",
       "liveDetail_other": "Live mit {{count, number}} Personen: Alle sehen die Änderungen, während sie getippt werden.",
       "noRelay": "Allein, neue Verbindung…",
-      "noRelayDetail": "Die Live-Sitzung ist nicht erreichbar. Du kannst weiterarbeiten: Deine Änderungen werden in diesem Browser und in Google Drive gespeichert und erreichen die anderen, sobald die Verbindung zurück ist.",
+      "noRelayDetail": "Die Live-Sitzung ist nicht erreichbar. Sie können weiterarbeiten: Ihre Änderungen werden in diesem Browser und in Google Drive gespeichert und erreichen die anderen, sobald die Verbindung zurück ist.",
       "roomFull": "Raum voll, allein",
-      "roomFullDetail": "Die Live-Sitzung dieses Projekts hat schon so viele Personen, wie sie aufnehmen kann. Du kannst allein weiterarbeiten; deine Änderungen erreichen die anderen über Google Drive.",
+      "roomFullDetail": "Die Live-Sitzung dieses Projekts hat schon so viele Personen, wie sie aufnehmen kann. Sie können allein weiterarbeiten; Ihre Änderungen erreichen die anderen über Google Drive.",
       "accessLost": "Zugriff entzogen",
-      "accessLostDetail": "Dein Zugriff auf dieses Projekt wurde entzogen. Das Projekt bleibt in diesem Browser, aber deine Änderungen erreichen die anderen nicht mehr."
+      "accessLostDetail": "Ihr Zugriff auf dieses Projekt wurde entzogen. Das Projekt bleibt in diesem Browser, aber Ihre Änderungen erreichen die anderen nicht mehr."
     },
     "bannerLabel": "Live-Sitzung",
     "banner": {
-      "accessLost": "Dein Zugriff auf dieses Projekt wurde entzogen. Das Projekt bleibt in diesem Browser, wo du es behalten oder exportieren kannst, aber deine Änderungen erreichen die anderen nicht mehr."
+      "accessLost": "Ihr Zugriff auf dieses Projekt wurde entzogen. Das Projekt bleibt in diesem Browser, wo Sie es behalten oder exportieren können, aber Ihre Änderungen erreichen die anderen nicht mehr."
     },
     "people": {
-      "label": "Hier mit dir: {{names}}",
+      "label": "Hier mit Ihnen: {{names}}",
       "more": "+{{count, number}}",
       "title": "Gerade hier",
       "unnamed": "Jemand",
@@ -325,7 +325,7 @@
     "none": "Keine Kommentare oder Vorschläge in dieser Datei.",
     "noneHere": "Kein Kommentar und kein Vorschlag an der Cursorposition.",
     "addComment": "Auswahl kommentieren",
-    "shortened": "Gekürzt. Die Überprüfungsleiste zeigt den ganzen Text.",
+    "shortened": "Gekürzt. Der Überprüfungsbereich zeigt den ganzen Text.",
     "spaces_one": "ein Leerzeichen",
     "spaces_other": "{{count}} Leerzeichen",
     "lineBreaks_one": "ein Zeilenumbruch",
@@ -337,11 +337,11 @@
     "title": "Überprüfen",
     "close": "Überprüfungsbereich schließen",
     "listLabel": "Kommentare und Vorschläge in {{path}}",
-    "noFile": "Öffne eine Textdatei, um ihre Kommentare und Vorschläge zu sehen.",
+    "noFile": "Öffnen Sie eine Textdatei, um ihre Kommentare und Vorschläge zu sehen.",
     "empty": "Keine Kommentare oder Vorschläge in dieser Datei.",
-    "emptyHint": "Zum Kommentieren markiere Text im Editor und drücke {{shortcut}}, oder nutze die Schaltfläche neben der Markierung.",
+    "emptyHint": "Markieren Sie zum Kommentieren Text im Editor und drücken Sie {{shortcut}}, oder nutzen Sie die Schaltfläche neben der Markierung.",
     "emptyHintViewer": "Kommentare und Vorschläge zu dieser Datei erscheinen hier.",
-    "readOnly": "Du kannst Kommentare und Vorschläge lesen. Nur die Eigentümerin oder der Eigentümer und die Bearbeitenden dieses Projekts können kommentieren, antworten, annehmen oder ablehnen.",
+    "readOnly": "Sie können Kommentare und Vorschläge lesen. Nur Eigentümer und Bearbeiter dieses Projekts können kommentieren, antworten, annehmen oder ablehnen.",
     "anonymous": "Anonym",
     "more": "{{count, number}} weitere anzeigen",
     "count_one": "{{count, number}} offener Kommentar oder Vorschlag",
@@ -388,7 +388,7 @@
       "edited": "bearbeitet",
       "reply": "Antworten",
       "replyTo": "Auf den Kommentar von {{author}} antworten",
-      "replyLabel": "Deine Antwort",
+      "replyLabel": "Ihre Antwort",
       "send": "Antwort senden",
       "resolve": "Erledigt",
       "resolveLabel": "Kommentar von {{author}} als erledigt markieren",
@@ -402,10 +402,10 @@
     },
     "message": {
       "edit": "Bearbeiten",
-      "editLabel": "Deine Nachricht bearbeiten",
-      "editBox": "Deine Nachricht",
+      "editLabel": "Ihre Nachricht bearbeiten",
+      "editBox": "Ihre Nachricht",
       "delete": "Löschen",
-      "deleteLabel": "Deine Nachricht löschen"
+      "deleteLabel": "Ihre Nachricht löschen"
     },
     "change": {
       "insertion": "Einfügung von {{author}}",
@@ -423,7 +423,7 @@
     "newComment": {
       "label": "Neuer Kommentar",
       "post": "Kommentar veröffentlichen",
-      "gone": "Der markierte Text ist nicht mehr da: Er wurde gelöscht. Deine Worte bleiben erhalten. Markiere anderen Text und nutze „$t(editor:reviewMarks.addComment)“, um sie dort anzuhängen, oder brich ab.",
+      "gone": "Der markierte Text ist nicht mehr da: Er wurde gelöscht. Ihre Worte bleiben erhalten. Markieren Sie anderen Text und nutzen Sie „$t(editor:reviewMarks.addComment)“, um sie dort anzuhängen, oder brechen Sie ab.",
       "limit": "Bis zu {{count, number}} Zeichen."
     },
     "announce": {
@@ -431,10 +431,10 @@
       "reply": "{{author}} hat geantwortet: {{text}}"
     },
     "errors": {
-      "readOnly": "Nur die Eigentümerin oder der Eigentümer und die Bearbeitenden dieses Projekts können Kommentare und Vorschläge ändern.",
+      "readOnly": "Nur Eigentümer und Bearbeiter dieses Projekts können Kommentare und Vorschläge ändern.",
       "notOwn": "Nur wer eine Nachricht geschrieben hat, kann sie ändern.",
       "gone": "Dieser Kommentar oder Vorschlag existiert nicht mehr.",
-      "other": "Das hat nicht geklappt. Versuch es noch einmal."
+      "other": "Das hat nicht geklappt. Versuchen Sie es noch einmal."
     }
   },
   "compileTools": {
@@ -493,28 +493,28 @@
   },
   "references": {
     "key": {
-      "what": "Die App liest deine Zotero-Bibliothek mit einem schreibgeschützten API-Schlüssel, den du auf zotero.org erstellst. Sie schreibt nie in Zotero und sendet den Schlüssel nur an Zotero.",
-      "steps": "Gib dem Schlüssel auf der Zotero-Seite für einen neuen Schlüssel einen Namen, setze unter „Personal Library“ das Häkchen bei „Allow library access“ und wähle unter „Default Group Permissions“ die Option „Read Only“, wenn du auch deine Gruppen möchtest. Lass alle Schreibrechte leer, speichere den Schlüssel, kopiere ihn und füge ihn hier ein.",
+      "what": "Die App liest Ihre Zotero-Bibliothek mit einem schreibgeschützten API-Schlüssel, den Sie auf zotero.org erstellen. Die App schreibt nie in Zotero und sendet den Schlüssel nur an Zotero.",
+      "steps": "Geben Sie dem Schlüssel auf der Zotero-Seite für einen neuen Schlüssel einen Namen, setzen Sie unter „Personal Library“ das Häkchen bei „Allow library access“ und wählen Sie unter „Default Group Permissions“ die Option „Read Only“, wenn Sie auch Ihre Gruppen möchten. Lassen Sie alle Schreibrechte leer, speichern Sie den Schlüssel, kopieren Sie ihn und fügen Sie ihn hier ein.",
       "link": "Schlüssel auf zotero.org erstellen",
       "newTab": "(öffnet sich in einem neuen Tab)",
       "label": "Zotero-API-Schlüssel",
       "show": "Schlüssel anzeigen",
       "hide": "Schlüssel verbergen",
       "remember": "Auf diesem Gerät merken",
-      "rememberHint": "Behält den Schlüssel in diesem Browser, bis du ihn vergisst, damit du nach dem Neuladen verbunden bleibst. Aus: Der Schlüssel wird vergessen, wenn du die Seite schließt oder neu lädst.",
+      "rememberHint": "Behält den Schlüssel in diesem Browser, bis Sie ihn vergessen, damit Sie nach dem Neuladen verbunden bleiben. Aus: Der Schlüssel wird vergessen, wenn Sie die Seite schließen oder neu laden.",
       "connect": "Verbinden",
       "connecting": "Schlüssel wird geprüft …"
     },
     "account": {
       "open": "Zotero-Konto",
       "title": "Zotero-Konto",
-      "description": "Verbinde dein Zotero-Konto, um eine Bibliothek oder Sammlung als .bib-Datei in ein Projekt zu holen.",
+      "description": "Verbinden Sie Ihr Zotero-Konto, um eine Bibliothek oder Sammlung als .bib-Datei in ein Projekt zu holen.",
       "connectedAs": "Mit Zotero verbunden als {{name}}",
-      "library": "Der Schlüssel kann deine Bibliothek lesen.",
-      "noLibrary": "Der Schlüssel kann deine eigene Bibliothek nicht lesen.",
-      "groupsAll": "Er kann alle deine Gruppen lesen.",
-      "groupsSome": "Er kann einige deiner Gruppen lesen.",
-      "groupsNone": "Er kann deine Gruppen nicht lesen.",
+      "library": "Der Schlüssel kann Ihre Bibliothek lesen.",
+      "noLibrary": "Der Schlüssel kann Ihre eigene Bibliothek nicht lesen.",
+      "groupsAll": "Er kann alle Ihre Gruppen lesen.",
+      "groupsSome": "Er kann einige Ihrer Gruppen lesen.",
+      "groupsNone": "Er kann Ihre Gruppen nicht lesen.",
       "forget": "Schlüssel vergessen",
       "forgetHint": "Beim Vergessen wird der Schlüssel von dieser Seite und von diesem Gerät entfernt. Verknüpfte Dateien bleiben, wie sie sind.",
       "forgotten": "Der Zotero-Schlüssel wurde auf diesem Gerät vergessen.",
@@ -523,21 +523,21 @@
     "newFile": {
       "open": "Neue Datei aus Zotero",
       "title": "Neue Datei aus Zotero",
-      "description": "Holt eine Zotero-Bibliothek oder -Sammlung als .bib-Datei ins Projekt. Die Datei bleibt mit Zotero verknüpft, sodass du sie später aktualisieren kannst.",
+      "description": "Holt eine Zotero-Bibliothek oder -Sammlung als .bib-Datei ins Projekt. Die Datei bleibt mit Zotero verknüpft, sodass Sie sie später aktualisieren können.",
       "library": "Bibliothek",
       "myLibrary": "Meine Bibliothek",
-      "loadingLibraries": "Deine Bibliotheken werden geladen …",
-      "noLibraries": "Dieser Schlüssel kann keine Bibliothek lesen. Erstelle auf zotero.org einen Schlüssel mit Zugriff auf die Bibliothek.",
+      "loadingLibraries": "Ihre Bibliotheken werden geladen …",
+      "noLibraries": "Dieser Schlüssel kann keine Bibliothek lesen. Erstellen Sie auf zotero.org einen Schlüssel mit Zugriff auf die Bibliothek.",
       "collection": "Sammlung",
       "wholeLibrary": "Die ganze Bibliothek",
       "loadingCollections": "Die Sammlungen werden geladen …",
-      "subcollections": "Eine Sammlung kommt ohne ihre Untersammlungen. Um alles einzuschließen, wähle die ganze Bibliothek.",
+      "subcollections": "Eine Sammlung kommt ohne ihre Untersammlungen. Um alles einzuschließen, wählen Sie die ganze Bibliothek.",
       "format": "Format",
       "formatHint": "BibTeX für \\bibliography und natbib; BibLaTeX für biblatex mit biber.",
       "path": "Dateiname",
-      "pathInvalid": "Gib einen Pfad im Projekt ein, der auf .bib endet, zum Beispiel references.bib.",
-      "pathFolder": "{{path}} ist ein Ordner. Wähle einen Dateinamen.",
-      "pathBinary": "{{path}} ist keine Textdatei. Wähle einen anderen Namen.",
+      "pathInvalid": "Geben Sie einen Pfad im Projekt ein, der auf .bib endet, zum Beispiel references.bib.",
+      "pathFolder": "{{path}} ist ein Ordner. Wählen Sie einen Dateinamen.",
+      "pathBinary": "{{path}} ist keine Textdatei. Wählen Sie einen anderen Namen.",
       "submit": "Literatur abrufen",
       "cancelled": "Abgebrochen. Es wurde keine Datei geschrieben.",
       "linked_one": "{{path}} enthält jetzt {{count, number}} Eintrag aus {{source}}.",
@@ -562,17 +562,17 @@
       "confirm": "Ersetzen"
     },
     "warnings": {
-      "title": "Prüfe diese Zitierschlüssel",
-      "duplicates_one": "{{count, number}} Zitierschlüssel wird von mehr als einem Eintrag benutzt. Ein \\cite damit findet nur einen davon: Gib den anderen in Zotero einen eigenen Schlüssel.",
-      "duplicates_other": "{{count, number}} Zitierschlüssel werden von mehr als einem Eintrag benutzt. Ein \\cite mit einem davon findet nur einen Eintrag: Gib den anderen in Zotero einen eigenen Schlüssel.",
+      "title": "Diese Zitierschlüssel prüfen",
+      "duplicates_one": "{{count, number}} Zitierschlüssel wird von mehr als einem Eintrag benutzt. Ein \\cite damit findet nur einen davon: Geben Sie den anderen in Zotero einen eigenen Schlüssel.",
+      "duplicates_other": "{{count, number}} Zitierschlüssel werden von mehr als einem Eintrag benutzt. Ein \\cite mit einem davon findet nur einen Eintrag: Geben Sie den anderen in Zotero einen eigenen Schlüssel.",
       "duplicatesList": "Mehrfach benutzte Schlüssel",
       "caseDuplicates_one": "{{count, number}} Schlüssel wird auf Arten geschrieben, die sich nur in der Groß- und Kleinschreibung unterscheiden. BibTeX hält sie für einen Schlüssel.",
       "caseDuplicates_other": "{{count, number}} Schlüssel werden auf Arten geschrieben, die sich nur in der Groß- und Kleinschreibung unterscheiden. BibTeX hält jede Gruppe für einen Schlüssel.",
       "caseDuplicatesList": "Schlüssel, die sich nur in der Groß- und Kleinschreibung unterscheiden",
       "more_one": "und {{count, number}} weiterer",
       "more_other": "und {{count, number}} weitere",
-      "generated_one": "{{count, number}} Schlüssel sieht aus, als hätte Zotero ihn aus Autor, Titel und Jahr gebildet. So ein Schlüssel ändert sich, wenn sich der Eintrag ändert, und ein \\cite damit funktioniert dann nicht mehr. Um ihn zu behalten, trage ihn in Zotero im Feld „Citation Key“ des Eintrags ein.",
-      "generated_other": "{{count, number}} Schlüssel sehen aus, als hätte Zotero sie aus Autor, Titel und Jahr gebildet. So ein Schlüssel ändert sich, wenn sich sein Eintrag ändert, und ein \\cite damit funktioniert dann nicht mehr. Um sie zu behalten, trage jeden in Zotero im Feld „Citation Key“ seines Eintrags ein."
+      "generated_one": "{{count, number}} Schlüssel sieht aus, als hätte Zotero ihn aus Autor, Titel und Jahr gebildet. So ein Schlüssel ändert sich, wenn sich der Eintrag ändert, und ein \\cite damit funktioniert dann nicht mehr. Um ihn zu behalten, tragen Sie ihn in Zotero im Feld „Citation Key“ des Eintrags ein.",
+      "generated_other": "{{count, number}} Schlüssel sehen aus, als hätte Zotero sie aus Autor, Titel und Jahr gebildet. So ein Schlüssel ändert sich, wenn sich sein Eintrag ändert, und ein \\cite damit funktioniert dann nicht mehr. Um sie zu behalten, tragen Sie jeden in Zotero im Feld „Citation Key“ seines Eintrags ein."
     },
     "bar": {
       "label": "Mit Zotero verknüpft",
@@ -593,7 +593,7 @@
     },
     "unlink": {
       "title": "Verknüpfung von {{path}} mit Zotero lösen?",
-      "body": "Die Datei bleibt mit ihrem jetzigen Text im Projekt, als normale Datei, die du bearbeiten kannst. Sie wird nicht mehr aus Zotero aktualisiert.",
+      "body": "Die Datei bleibt mit ihrem jetzigen Text im Projekt, als normale Datei, die Sie bearbeiten können. Sie wird nicht mehr aus Zotero aktualisiert.",
       "confirm": "Verknüpfung lösen",
       "done": "{{path}} ist jetzt eine normale Datei."
     },
@@ -601,22 +601,22 @@
       "linked": "Mit Zotero verknüpft"
     },
     "errors": {
-      "keyEmpty": "Füge zuerst deinen Zotero-API-Schlüssel ein.",
-      "keyShape": "Das sieht nicht wie ein Zotero-API-Schlüssel aus, der aus 24 Buchstaben und Ziffern besteht. Kopiere ihn noch einmal von zotero.org.",
-      "wrongKey": "Zotero hat diesen Schlüssel nicht angenommen. Vielleicht ist er falsch kopiert oder widerrufen: Kopiere ihn noch einmal oder erstelle einen neuen Schlüssel.",
-      "noAccess": "Dein Zotero-Schlüssel kann diese Bibliothek nicht lesen. Erstelle einen Schlüssel, der sie lesen kann, oder bitte die Person, der die Gruppe gehört, um Zugriff.",
-      "noKey": "Verbinde deinen eigenen Zotero-Schlüssel, um diese Datei zu aktualisieren. Jede Person aktualisiert mit dem eigenen Schlüssel und dem eigenen Zugriff auf die Bibliothek.",
+      "keyEmpty": "Fügen Sie zuerst Ihren Zotero-API-Schlüssel ein.",
+      "keyShape": "Das sieht nicht wie ein Zotero-API-Schlüssel aus, der aus 24 Buchstaben und Ziffern besteht. Kopieren Sie ihn noch einmal von zotero.org.",
+      "wrongKey": "Zotero hat diesen Schlüssel nicht angenommen. Vielleicht ist er falsch kopiert oder widerrufen: Kopieren Sie ihn noch einmal oder erstellen Sie einen neuen Schlüssel.",
+      "noAccess": "Ihr Zotero-Schlüssel kann diese Bibliothek nicht lesen. Erstellen Sie einen Schlüssel, der sie lesen kann, oder bitten Sie die Person, der die Gruppe gehört, um Zugriff.",
+      "noKey": "Verbinden Sie Ihren eigenen Zotero-Schlüssel, um diese Datei zu aktualisieren. Jede Person aktualisiert mit dem eigenen Schlüssel und dem eigenen Zugriff auf die Bibliothek.",
       "libraryGone": "Diese Bibliothek gibt es in Zotero nicht mehr. Die Datei und ihre Verknüpfung bleiben, wie sie sind.",
-      "collectionGone": "Die Sammlung „{{collection}}“ gibt es in Zotero nicht mehr. Die Datei und ihre Verknüpfung bleiben, wie sie sind: Löse die Verknüpfung, um die Datei zu bearbeiten, oder verknüpfe eine neue Datei mit einer anderen Sammlung.",
-      "busySeconds_one": "Zotero bittet, {{count, number}} Sekunde bis zur nächsten Anfrage zu warten. Versuche es dann noch einmal.",
-      "busySeconds_other": "Zotero bittet, {{count, number}} Sekunden bis zur nächsten Anfrage zu warten. Versuche es dann noch einmal.",
-      "busyMinutes_one": "Zotero bittet, {{count, number}} Minute bis zur nächsten Anfrage zu warten. Versuche es dann noch einmal.",
-      "busyMinutes_other": "Zotero bittet, {{count, number}} Minuten bis zur nächsten Anfrage zu warten. Versuche es dann noch einmal.",
-      "network": "Zotero ist nicht erreichbar. Prüfe deine Verbindung und versuche es noch einmal.",
-      "offline": "Dieser Browser ist offline. Stell eine Internetverbindung her und versuche es noch einmal.",
-      "readOnly": "Du kannst dieses Projekt nur ansehen und deshalb seine Literaturdateien nicht ändern.",
+      "collectionGone": "Die Sammlung „{{collection}}“ gibt es in Zotero nicht mehr. Die Datei und ihre Verknüpfung bleiben, wie sie sind: Lösen Sie die Verknüpfung, um die Datei zu bearbeiten, oder verknüpfen Sie eine neue Datei mit einer anderen Sammlung.",
+      "busySeconds_one": "Zotero bittet, {{count, number}} Sekunde bis zur nächsten Anfrage zu warten. Versuchen Sie es dann noch einmal.",
+      "busySeconds_other": "Zotero bittet, {{count, number}} Sekunden bis zur nächsten Anfrage zu warten. Versuchen Sie es dann noch einmal.",
+      "busyMinutes_one": "Zotero bittet, {{count, number}} Minute bis zur nächsten Anfrage zu warten. Versuchen Sie es dann noch einmal.",
+      "busyMinutes_other": "Zotero bittet, {{count, number}} Minuten bis zur nächsten Anfrage zu warten. Versuchen Sie es dann noch einmal.",
+      "network": "Zotero ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es noch einmal.",
+      "offline": "Dieser Browser ist offline. Stellen Sie eine Internetverbindung her und versuchen Sie es noch einmal.",
+      "readOnly": "Sie können dieses Projekt nur ansehen und deshalb seine Literaturdateien nicht ändern.",
       "notLinked": "Die Verknüpfung dieser Datei wurde während der Aktualisierung gelöst, oder die Datei wurde entfernt. Es wurde nichts geändert.",
-      "other": "Bei der Verbindung mit Zotero ist etwas schiefgegangen. Versuche es noch einmal."
+      "other": "Bei der Verbindung mit Zotero ist etwas schiefgegangen. Versuchen Sie es noch einmal."
     }
   },
   "keyBindings": {
@@ -635,7 +635,7 @@
     "settings": {
       "open": "Editor-Einstellungen",
       "title": "Editor-Einstellungen",
-      "description": "In diesem Browser gespeichert, für jedes Projekt, das du hier öffnest. Sie werden nicht im Projekt gespeichert, und die Personen, mit denen du es teilst, behalten ihre eigenen.",
+      "description": "In diesem Browser gespeichert, für jedes Projekt, das Sie hier öffnen. Die Einstellungen werden nicht im Projekt gespeichert, und die Personen, mit denen Sie es teilen, behalten ihre eigenen.",
       "keyBindings": "Tastenbelegung",
       "keyBindingsHint": "Wie Tasten im Editor den Cursor bewegen und Text bearbeiten.",
       "modes": {
@@ -682,15 +682,15 @@
       "results": "Suchergebnisse",
       "found_one": "{{count, number}} Symbol gefunden.",
       "found_other": "{{count, number}} Symbole gefunden.",
-      "none": "Kein Symbol passt zu „{{query}}“. Versuch es mit dem Namen oder dem LaTeX-Befehl.",
+      "none": "Kein Symbol passt zu „{{query}}“. Versuchen Sie es mit dem Namen oder dem LaTeX-Befehl.",
       "item": "{{name}}, {{command}}",
       "itemNeeds": "{{name}}, {{command}}, braucht das Paket {{package}}",
       "needs": "Braucht {{usepackage}} in der Präambel.",
       "keys": "Pfeiltasten bewegen, Eingabe fügt am Cursor ein.",
       "readOnly": {
-        "viewer": "Du kannst dieses Projekt nur ansehen, daher lassen sich keine Symbole einfügen.",
+        "viewer": "Sie können dieses Projekt nur ansehen, daher lassen sich keine Symbole einfügen.",
         "linked": "Diese Datei ist mit Zotero verknüpft und wird bei jeder Aktualisierung ersetzt, daher lassen sich hier keine Symbole einfügen.",
-        "noFile": "Öffne eine Textdatei, um Symbole einzufügen."
+        "noFile": "Öffnen Sie eine Textdatei, um Symbole einzufügen."
       },
       "names": {
         "alpha": "kleines Alpha",
@@ -852,14 +852,14 @@
     "noneFound": "Keine Rechtschreibfehler im bisher geprüften Text.",
     "noneHere": "Kein Rechtschreibfehler an der Cursorposition.",
     "replaced": "Ersetzt durch „{{word}}“.",
-    "learned": "„{{word}}“ wurde zu deinen Wörtern hinzugefügt."
+    "learned": "„{{word}}“ wurde zu Ihren Wörtern hinzugefügt."
   },
   "spellcheck": {
     "title": "Rechtschreibprüfung",
     "enabled": "Rechtschreibung prüfen",
-    "enabledHint": "In diesem Browser, für jedes Projekt. Wörter werden auf deinem Gerät geprüft und nirgendwohin gesendet.",
+    "enabledHint": "In diesem Browser, für jedes Projekt. Wörter werden auf Ihrem Gerät geprüft und nirgendwohin gesendet.",
     "language": "Sprache",
-    "languageHint": "Die Sprache des Projekts: Wenn du sie änderst, ändert sie sich für alle im Projekt.",
+    "languageHint": "Die Sprache des Projekts: Wenn Sie sie ändern, ändert sie sich für alle im Projekt.",
     "languageViewer": "Die Sprache des Projekts. Nur wer das Projekt bearbeiten darf, kann sie ändern.",
     "languages": {
       "en-US": "Englisch (USA)",
@@ -878,18 +878,18 @@
     "retry": "Erneut versuchen",
     "dismiss": "Diesen Hinweis ausblenden",
     "myWords": "Meine Wörter",
-    "myWordsHint": "Wörter, die du mit „Zu meinen Wörtern hinzufügen“ hinzugefügt hast, für jedes Projekt und jede Sprache. In diesem Browser gespeichert und, wenn du es eingeschaltet hast, auch in deinem Google Drive.",
-    "myWordsEmpty": "Noch keine Wörter. Wähle bei einem markierten Wort „Zu meinen Wörtern hinzufügen“.",
+    "myWordsHint": "Wörter, die Sie mit „Zu meinen Wörtern hinzufügen“ hinzugefügt haben, für jedes Projekt und jede Sprache. In diesem Browser gespeichert und, wenn Sie es eingeschaltet haben, auch in Ihrem Google Drive.",
+    "myWordsEmpty": "Noch keine Wörter. Wählen Sie bei einem markierten Wort „Zu meinen Wörtern hinzufügen“.",
     "myWordsCount_one": "{{count, number}} Wort",
     "myWordsCount_other": "{{count, number}} Wörter",
     "remove": "„{{word}}“ aus meinen Wörtern entfernen",
-    "removeFailed": "„{{word}}“ konnte nicht aus deinen Wörtern entfernt werden.",
+    "removeFailed": "„{{word}}“ konnte nicht aus Ihren Wörtern entfernt werden.",
     "licenses": "Lizenzen der Rechtschreibprüfung und ihrer Wörterbücher",
     "refused": {
-      "full": "„{{word}}“ wurde nicht hinzugefügt: Deine Wortliste ist voll.",
+      "full": "„{{word}}“ wurde nicht hinzugefügt: Ihre Wortliste ist voll.",
       "tooLong": "„{{word}}“ wurde nicht hinzugefügt: Das Wort ist zu lang.",
       "characters": "„{{word}}“ wurde nicht hinzugefügt: Ein Wort darf keine Leerzeichen oder Steuerzeichen enthalten.",
-      "failed": "„{{word}}“ konnte nicht zu deinen Wörtern hinzugefügt werden."
+      "failed": "„{{word}}“ konnte nicht zu Ihren Wörtern hinzugefügt werden."
     },
     "languageFailed": "Die Sprache der Rechtschreibprüfung konnte nicht geändert werden.",
     "palette": {
@@ -1035,8 +1035,8 @@
     "newBelow": "Neue Nachrichten",
     "empty": "Noch keine Nachrichten.",
     "emptyHint": "Alle in diesem Projekt sehen die Nachrichten, die hier geschrieben werden. Sie gehören nicht zum Dokument.",
-    "emptyHintViewer": "Hier erscheinen die Nachrichten der Bearbeitenden dieses Projekts.",
-    "readOnly": "Sie können den Chat lesen. Nur die Eigentümerin oder der Eigentümer und die Bearbeitenden dieses Projekts können darin schreiben.",
+    "emptyHintViewer": "Hier erscheinen die Nachrichten der Bearbeiter dieses Projekts.",
+    "readOnly": "Sie können den Chat lesen. Nur Eigentümer und Bearbeiter dieses Projekts können darin schreiben.",
     "showAll": "Alles anzeigen",
     "showLess": "Weniger anzeigen",
     "announce": "{{author}} schrieb: {{text}}",
@@ -1075,7 +1075,7 @@
       "tooLong": "Eine Nachricht darf höchstens {{max, number}} Zeichen haben; diese hat {{count, number}}.",
       "tooFast": "Sie senden zu schnell Nachrichten. Warten Sie einen Moment und senden Sie dann erneut.",
       "unreadable": "Dieser Chat wurde von einer neueren Version von $t(common:appName) geschrieben; hier kann nichts hineingeschrieben werden.",
-      "readOnly": "Nur die Eigentümerin oder der Eigentümer und die Bearbeitenden dieses Projekts können im Chat schreiben.",
+      "readOnly": "Nur Eigentümer und Bearbeiter dieses Projekts können im Chat schreiben.",
       "notOwn": "Nur wer eine Nachricht geschrieben hat, kann sie bearbeiten.",
       "other": "Das hat nicht geklappt. Versuchen Sie es erneut."
     },

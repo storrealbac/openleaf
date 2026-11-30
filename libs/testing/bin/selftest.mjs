@@ -9,7 +9,7 @@
 import { spawn } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { TURBO_CONCURRENCY, formatTable, selectLayers } from '../src/layers.ts';
+import { TEST_CONCURRENCY, formatTable, selectLayers } from '../src/layers.ts';
 
 const root = resolve(import.meta.dirname, '..', '..', '..');
 
@@ -55,7 +55,7 @@ try {
 const relayTests = {
   label: 'turbo run test --filter=@app/relay --filter=@app/relay-node',
   command: 'bun',
-  args: ['x', 'turbo', 'run', 'test', '--filter=@app/relay', '--filter=@app/relay-node', `--concurrency=${TURBO_CONCURRENCY}`, '--output-logs=errors-only'],
+  args: ['x', 'turbo', 'run', 'test', '--filter=@app/relay', '--filter=@app/relay-node', `--concurrency=${TEST_CONCURRENCY}`, '--output-logs=errors-only'],
 };
 layers = layers.map((layer) => (layer.name === 'adapters' ? { ...layer, steps: [...layer.steps, relayTests] } : layer));
 

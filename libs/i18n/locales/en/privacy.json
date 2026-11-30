@@ -26,7 +26,7 @@
   "sharing": {
     "title": "Sharing and live editing",
     "p1": "To share a project, you save it to your Google Drive and add people by their email address. Google Drive decides who can open it, and Google sends each person an email about it. Editors can change the project; viewers can only read it.",
-    "p2": "People in a shared project see your Google account’s name, or your email address if the account has no name, together with a colour, the file you have open and your cursor, while they are in the project at the same time as you. Your name or email address is also on your comments, versions and chat messages. Your browser makes a signing key that never leaves it; the key’s public half is written into the project’s file with your email address, so that the others can check which changes are yours.",
+    "p2": "People in a shared project see your Google account’s name, or your email address if the account has no name, together with a color, the file you have open and your cursor, while they are in the project at the same time as you. Your name or email address is also on your comments, versions and chat messages. Your browser makes a signing key that never leaves it; the key’s public half is written into the project’s file with your email address, so that the others can check which changes are yours.",
     "p3": "Live editing passes through a relay. Everything sent through it, text, images, cursors, names and chat alike, is encrypted in your browser with the project’s room key, which is kept in the project’s file and never given to the relay, so the relay cannot read it. The relay sees your IP address, a random room code that is not the project’s name, when you connect, and how many encrypted messages you send and how large they are. It stores no message and keeps no log of its own; it holds your IP address only while you are connected, to limit how many connections one address can open. When you remove a person, the project gets a new room and a new key."
   },
   "review": {
@@ -46,7 +46,7 @@
   },
   "personal": {
     "title": "Tags and personal words in your Google Drive",
-    "p1": "Only if you turn on “Keep my tags and my words in my Google Drive”, the app keeps one small settings file in its own hidden folder in your Google Drive, which only this app can read. The file holds your tag names and colours, the Google Drive ids of your projects with their tags and whether they are archived, trashed or left, and your personal spell check words. It holds no project names, no text of any project and no email address. To remove it, turn the switch off, then remove the app’s hidden data in Google Drive’s settings (Manage apps)."
+    "p1": "Only if you turn on “Keep my tags and my words in my Google Drive”, the app keeps one small settings file in its own hidden folder in your Google Drive, which only this app can read. The file holds your tag names and colors, the Google Drive ids of your projects with their tags and whether they are archived, trashed or left, and your personal spell check words. It holds no project names, no text of any project and no email address. To remove it, turn the switch off, then remove the app’s hidden data in Google Drive’s settings (Manage apps)."
   },
   "files": {
     "title": "LaTeX engine and package files",

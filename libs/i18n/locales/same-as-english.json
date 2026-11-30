@@ -34,7 +34,8 @@
     "editor:chat.open",
     "editor:chat.title",
     "editor:visualBar.mode.visual",
-    "landing:features.chat.title"
+    "landing:features.chat.title",
+    "projects:tags.colorLabel"
   ],
   "de": [
     "editor:engine.label",

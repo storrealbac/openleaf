@@ -19,7 +19,10 @@ async function boundaryErrors(fixture, pretendPath) {
   return result.messages.filter((m) => m.ruleId === 'openleaf/boundaries');
 }
 
-describe('import boundaries', () => {
+// The first call loads ESLint, the TypeScript parser and the repository's whole configuration:
+// about 5 s on a busy machine, which is the default limit of a test. Every test here may be
+// that first call, so each gets time for it.
+describe('import boundaries', { timeout: 30_000 }, () => {
   it('fails when packages/ imports @lib/ui', async () => {
     const errors = await boundaryErrors('packages-imports-ui.ts', 'packages/domain/src/fixture.ts');
     expect(errors).toHaveLength(1);

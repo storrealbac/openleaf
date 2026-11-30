@@ -297,7 +297,7 @@ describe('what is drawn, in every form', () => {
       figure: ['Figure', 'End of figure'],
       table: ['Table', 'End of table'],
       quote: ['Quotation', 'End of quotation'],
-      center: ['Centred', 'End of centred text'],
+      center: ['Centered', 'End of centered text'],
       abstract: ['Abstract', 'End of abstract'],
       verbatim: ['Verbatim text', 'End of verbatim text'],
     };

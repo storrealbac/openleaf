@@ -46,13 +46,13 @@ export const ENGLISH_TEXTS: VisualTexts = {
   footnote: (text) => `Footnote: ${text}`,
   formula: (source) => `Formula: ${source}`,
   formulaRejected: 'This formula could not be typeset; its source is shown.',
-  begin: (e) => ({ figure: 'Figure', table: 'Table', quote: 'Quote', center: 'Centred', abstract: 'Abstract', verbatim: 'Verbatim', document: 'Document' })[e],
+  begin: (e) => ({ figure: 'Figure', table: 'Table', quote: 'Quote', center: 'Centered', abstract: 'Abstract', verbatim: 'Verbatim', document: 'Document' })[e],
   end: (e) =>
     ({
       figure: 'End of figure',
       table: 'End of table',
       quote: 'End of quote',
-      center: 'End of centred block',
+      center: 'End of centered block',
       abstract: 'End of abstract',
       verbatim: 'End of verbatim',
       document: 'End of document',

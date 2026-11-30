@@ -32,7 +32,8 @@
     "editor:editorAids.symbols.names.int",
     "privacy:licenses.groups.editor",
     "editor:chat.open",
-    "editor:chat.title"
+    "editor:chat.title",
+    "editor:visualBar.mode.visual"
   ],
   "de": [
     "editor:engine.label",
@@ -53,7 +54,8 @@
     "privacy:licenses.groups.editor",
     "privacy:licenses.fields.version",
     "editor:chat.open",
-    "editor:chat.title"
+    "editor:chat.title",
+    "editor:visualBar.mode.code"
   ],
   "fr": [
     "editor:visual.environments.figure",
@@ -76,6 +78,10 @@
     "projects:templates.items.article.name",
     "projects:templates.items.cv.name",
     "projects:table.actions",
-    "privacy:licenses.fields.version"
+    "privacy:licenses.fields.version",
+    "editor:visualBar.mode.code",
+    "editor:visualBar.heading.section",
+    "editor:visualBar.heading.mixed",
+    "editor:visualBar.commands.cite"
   ]
 }

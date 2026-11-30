@@ -1,5 +1,6 @@
 import type { CompileChoices, PdfBox, ProjectSession, WordCount } from '@core/application';
 import type { Diagnostic, EngineKind } from '@core/domain';
+import type { FormatCommand } from '@lib/editor';
 import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
 import {
   Button,
@@ -63,6 +64,8 @@ import { useLatch, useSpellingSwitch } from '../spelling/hooks';
 import { isLatexPath } from '../spelling/language';
 import { ProjectEditorSettings } from '../spelling/ProjectEditorSettings';
 import { ProjectSpellingSource } from '../spelling/source';
+import { canBeVisual } from '../visual/commands';
+import { appMath, useChatMathLoader, type MathLoading } from '../visual/math';
 import { CommandPalette } from './CommandPalette';
 import { CompileStatus } from './CompileStatus';
 import { EditorPane, EditorRegistry } from './EditorPane';
@@ -109,10 +112,12 @@ export interface WorkspaceProps {
   testNoticeMs?: number;
   /** Where the editor settings are kept: this browser's (the default), or a story's own. */
   editorSettingsStore?: EditorSettingsStore;
+  /** The formula typesetter (visual mode and chat): the page's MathJax, imported on first need, or a story's stand-in. */
+  math?: MathLoading;
 }
 
 /** `/p/:id`: file tree, editor and log, PDF; or the history in place of the editor and PDF. */
-export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoticeMs, editorSettingsStore = deviceEditorSettings }: WorkspaceProps) {
+export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoticeMs, editorSettingsStore = deviceEditorSettings, math = appMath }: WorkspaceProps) {
   const t = useT('editor');
   const { monitor, app, drive, collab } = useServices();
   const navigate = useNavigate();
@@ -442,6 +447,24 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="chat-open"]')?.focus());
   }, []);
   const toggleChat = useCallback(() => (chatOpen ? closeChat() : setChatOpen({ focus: true })), [chatOpen, closeChat]);
+  // The chat typesets its formulas with the same MathJax as the visual mode (loaded once, on first need).
+  const chatMath = useChatMathLoader(math);
+
+  // Visual mode (M4h): this device's choice; the formatting commands act on the shown editor and give it the focus back.
+  const setEditorMode = useCallback((mode: 'source' | 'visual') => editorSettingsStore.set({ mode }), [editorSettingsStore]);
+  const formattable = activeIsText && active !== null && canBeVisual(active) && !readOnly && !fileLinks.has(active);
+  const formatActive = useCallback(
+    (command: FormatCommand) => {
+      // After the palette closes (it gives the focus back first), so the editor keeps it.
+      requestAnimationFrame(() => {
+        const current = store().active;
+        const api = current === null ? null : registry.api(current);
+        api?.format(command);
+        api?.focus();
+      });
+    },
+    [registry, store],
+  );
 
   const texFiles = useMemo(() => [...files].filter(([p, e]) => e.kind === 'text' && /\.tex$/i.test(p)).map(([p]) => p).sort(), [files]);
 
@@ -626,6 +649,8 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
                   {...(readOnly ? {} : { onSymbolsOpenChange: setSymbolsOpen })}
                   onOpenSettings={() => openEditorSettings()}
                   {...(editorSettings.spellCheck ? { spelling: spellSource } : {})}
+                  onEditorModeChange={setEditorMode}
+                  math={math}
                 />
               </ResizablePanel>
               <ResizableHandle aria-label={t('panes.resize')} />
@@ -687,6 +712,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
                   now={now}
                   timeZone={timeZone}
                   focusOnOpen={chatOpen.focus}
+                  math={chatMath}
                 />
               </ResizablePanel>
             </>
@@ -722,6 +748,8 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
         readOnly={readOnly}
         symbolsOpen={symbolsOpen}
         spellCheck={editorSettings.spellCheck}
+        editorMode={editorSettings.mode}
+        formatting={formattable}
         actions={{
           recompile,
           setAutoCompile,
@@ -744,6 +772,8 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
           myWords: () => openEditorSettings('myWords'),
           // After the palette closes (it gives the focus back first), so the search field can take it.
           toggleSymbols: () => requestAnimationFrame(() => setSymbolsOpen((open) => !open)),
+          setEditorMode,
+          format: formatActive,
           setEngine: (engine) => session.document.setSettings({ engine }),
           openFile: (path) => openFile(path, true),
           back: () => void navigate('/projects'),

@@ -1004,5 +1004,55 @@
       "show": "Show the chat",
       "hide": "Hide the chat"
     }
+  },
+  "visualBar": {
+    "mode": {
+      "label": "Editing mode",
+      "code": "Code",
+      "visual": "Visual",
+      "codeHint": "Edit the LaTeX source as it is written",
+      "visualHint": "Edit with headings, styled text, lists and formulas drawn; the source shows where the cursor is",
+      "notLatex": "Only LaTeX files (.tex) can be edited visually: this file stays in code."
+    },
+    "toolbar": "Formatting",
+    "more": "More formatting",
+    "heading": {
+      "label": "Text style",
+      "mixed": "Style",
+      "text": "Normal text",
+      "section": "Section",
+      "subsection": "Subsection",
+      "subsubsection": "Subsubsection",
+      "paragraph": "Paragraph"
+    },
+    "commands": {
+      "bold": "Bold",
+      "italic": "Italic",
+      "itemize": "Bulleted list",
+      "enumerate": "Numbered list",
+      "indent": "Indent list item",
+      "outdent": "Outdent list item",
+      "inlineMath": "Inline formula",
+      "displayMath": "Displayed formula",
+      "link": "Link",
+      "cite": "Citation",
+      "ref": "Cross-reference"
+    },
+    "keyInInsertMode": "{{key}} in insert mode",
+    "palette": {
+      "visual": "Switch to visual editing",
+      "code": "Switch to code editing",
+      "group": "Formatting",
+      "format": "Format: {{command}}",
+      "heading": "Text style: {{level}}"
+    },
+    "math": {
+      "loading": "Loading the formula typesetter…",
+      "failed": "Formulas could not be typeset, so they are shown as their source.",
+      "retry": "Try again",
+      "dismiss": "Hide this note"
+    },
+    "keysInMode": "In {{mode}} mode these formatting keys do what {{mode}} does inside the editor; the toolbar and the command palette still format:",
+    "insertOnly": "only in insert mode"
   }
 }

@@ -1,4 +1,5 @@
-import { keyBindingCollisions } from '@lib/editor';
+import { formatKeys, keyBindingCollisions } from '@lib/editor';
+import { formatCollisionsOf } from '../visual/commands';
 import { useT } from '@lib/i18n';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch } from '@lib/ui';
 import { Keyboard } from 'lucide-react';
@@ -76,6 +77,9 @@ export function EditorSettingsDialog({
   const mode = settings.keyBindings;
   const modeName = t(`editorAids.settings.modes.${mode}`);
   const collisions = collisionsOf(mode, mac);
+  // The formatting keys (M4h) a mode keeps: Vim formats with them in insert mode only, Emacs's Ctrl+B moves back.
+  const formatCollisions = formatCollisionsOf(mode, mac);
+  const total = collisions.length + formatCollisions.length;
   const sizeLabel = (size: number) =>
     size === DEFAULT_EDITOR_SETTINGS.fontSize ? t('editorAids.settings.fontSizeDefault', { size }) : t('editorAids.settings.fontSizeValue', { size });
   return (
@@ -122,12 +126,12 @@ export function EditorSettingsDialog({
             {mode === 'default' ? null : (
               <div
                 data-slot="key-binding-collisions"
-                data-count={collisions.length}
+                data-count={total}
                 className="mt-1 flex flex-col gap-1.5 rounded-md border bg-muted/40 p-2.5 text-sm"
                 role="group"
                 aria-labelledby={ids.collisions}
               >
-                {collisions.length === 0 ? (
+                {total === 0 ? (
                   <p id={ids.collisions}>{t('editorAids.settings.noCollisions', { mode: modeName })}</p>
                 ) : (
                   <>
@@ -142,6 +146,18 @@ export function EditorSettingsDialog({
                           <li key={key} data-key={key} className="flex flex-wrap items-baseline gap-x-2">
                             <kbd className="rounded border bg-background px-1 font-mono text-xs">{keyLabel(key, mac)}</kbd>
                             {action ? <span>{t(`editorAids.shortcuts.${action}`)}</span> : null}
+                          </li>
+                        );
+                      })}
+                      {formatCollisions.map((command) => {
+                        const key = formatKeys[command];
+                        return (
+                          <li key={key} data-key={key} data-format={command} className="flex flex-wrap items-baseline gap-x-2">
+                            <kbd className="rounded border bg-background px-1 font-mono text-xs">{keyLabel(key, mac)}</kbd>
+                            <span>
+                              {t(`visualBar.commands.${command}`)}
+                              {mode === 'vim' ? <span className="text-muted-foreground"> ({t('visualBar.insertOnly')})</span> : null}
+                            </span>
                           </li>
                         );
                       })}

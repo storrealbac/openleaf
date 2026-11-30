@@ -88,6 +88,15 @@ describe('the place of a hidden editor', () => {
     expect(Math.abs(topLine(view) - found)).toBeLessThanOrEqual(1);
   });
 
+  it('ignores a scroll event that arrives while hidden, as a browser might fire when hiding resets the position', async () => {
+    const { view, hide, show, rerender, start } = await scrolledTo(150);
+    await hide();
+    view.scrollDOM.dispatchEvent(new Event('scroll'));
+    await rerender({ fontSize: 24 });
+    await show();
+    expect(Math.abs(topLine(view) - start)).toBeLessThanOrEqual(1);
+  });
+
   it('keeps it when hidden and shown with no change', async () => {
     const { view, hide, show, start } = await scrolledTo(150);
     await hide();

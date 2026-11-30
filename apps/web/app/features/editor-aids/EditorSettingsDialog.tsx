@@ -85,7 +85,7 @@ export function EditorSettingsDialog({
                   if (next) onChange({ keyBindings: next });
                 }}
               >
-                <SelectTrigger size="sm" aria-labelledby={ids.keys} aria-describedby={ids.keysHint} className="w-36" data-slot="key-bindings">
+                <SelectTrigger size="sm" aria-labelledby={ids.keys} aria-describedby={ids.keysHint} className="w-52" data-slot="key-bindings">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -144,7 +144,7 @@ export function EditorSettingsDialog({
                 if (typeof value === 'number' && FONT_SIZES.includes(value)) onChange({ fontSize: value });
               }}
             >
-              <SelectTrigger size="sm" aria-labelledby={ids.size} className="w-36" data-slot="font-size">
+              <SelectTrigger size="sm" aria-labelledby={ids.size} className="w-52" data-slot="font-size">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

@@ -1,6 +1,6 @@
 import { useT } from '@lib/i18n';
 import { Button, Input, cn } from '@lib/ui';
-import { Lock, X } from 'lucide-react';
+import { Lock, Package, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { SYMBOLS } from './symbol-catalog';
 import { SYMBOL_CATEGORIES, commandOf, searchSymbols, type SymbolCategory, type SymbolEntry } from './symbols';
@@ -231,10 +231,9 @@ export function SymbolPalette({
                     <span aria-hidden className={cn('max-w-full truncate font-mono text-[11px]', isActive ? 'text-accent-foreground' : 'text-muted-foreground')}>
                       {commandOf(s)}
                     </span>
+                    {/* A mark only: the package's name is in the item's name and in the line at the foot, where it cannot cover the glyph. */}
                     {'package' in s ? (
-                      <span aria-hidden className={cn('absolute top-0.5 right-1 font-mono text-[10px] leading-none', isActive ? 'text-accent-foreground' : 'text-muted-foreground')}>
-                        {s.package}
-                      </span>
+                      <Package aria-hidden data-slot="symbol-package-mark" className={cn('absolute top-1 right-1 size-3', isActive ? 'text-accent-foreground' : 'text-muted-foreground')} />
                     ) : null}
                   </div>
                 );

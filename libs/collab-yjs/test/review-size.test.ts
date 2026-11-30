@@ -9,7 +9,8 @@ import { SETTINGS, ytext } from './helpers';
 
 // A large review: one file with 2,000 pending suggestions and 200 threads. Reads
 // are measured right after a keystroke (nothing cached for the file), and one
-// tracked keystroke in a bound editor is measured from dispatch to its record.
+// tracked keystroke in a bound editor is measured from dispatch to its record;
+// so are an accept and a reject of a list of 1,000.
 
 const views: EditorView[] = [];
 afterEach(() => {
@@ -74,6 +75,7 @@ describe('review section at size', () => {
     views.push(view);
     const source = reviewMarksSource(doc, 'main.tex');
     const middle = Math.floor(view.state.doc.length / 2);
+    expect(source.marks().length).toBe(2_000 + 200);
 
     const keystroke: number[] = [];
     const marks: number[] = [];
@@ -90,9 +92,11 @@ describe('review section at size', () => {
       start = performance.now();
       source.marks();
       cached.push(performance.now() - start);
+      view.dispatch({ changes: { from: middle, insert: 'x' }, userEvent: 'input.type' });
       start = performance.now();
       doc.review.changes('main.tex');
       changes.push(performance.now() - start);
+      view.dispatch({ changes: { from: middle, insert: 'x' }, userEvent: 'input.type' });
       start = performance.now();
       doc.review.threads('main.tex');
       threads.push(performance.now() - start);
@@ -106,6 +110,13 @@ describe('review section at size', () => {
       source.marks();
       plain.push(performance.now() - start);
     }
+    const ids = doc.review.changes().map((c) => c.id);
+    let start = performance.now();
+    doc.review.accept(ids.slice(0, 1_000));
+    const accept1000 = performance.now() - start;
+    start = performance.now();
+    doc.review.reject(ids.slice(1_000));
+    const reject1000 = performance.now() - start;
     const report = {
       items: [...doc.ydoc.store.clients.values()].reduce((n, s) => n + s.length, 0),
       trackedKeystrokeMs: median(keystroke),
@@ -114,9 +125,10 @@ describe('review section at size', () => {
       changesMs: median(changes),
       threadsMs: median(threads),
       marksAfterPlainKeystrokeMs: median(plain),
+      acceptListOf1000Ms: accept1000,
+      rejectListOf1000Ms: reject1000,
     };
     console.log('review at size (medians of 30):', JSON.stringify(report));
-    expect(source.marks().length).toBeGreaterThanOrEqual(2_000 + 200);
     // Generous bounds: they catch a regression to one walk per anchor, not a slow machine.
     expect(report.trackedKeystrokeMs).toBeLessThan(30);
     expect(report.marksAfterKeystrokeMs).toBeLessThan(30);

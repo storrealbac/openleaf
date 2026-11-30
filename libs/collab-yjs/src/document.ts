@@ -46,6 +46,10 @@ import { YjsReview } from './review/review';
  *                              id is VersionFile.id and fileIds(): it survives
  *                              renames, which is how history tells a rename from
  *                              a removal and an addition
+ *   getMap('review'), getMap('reviewThreads'), getMap('reviewChanges'),
+ *   getMap('reviewRevived')   comments and track changes (M4b; absent in older
+ *                       documents, which read as having none). Layout in
+ *                       review/review.ts
  *
  * Files are keyed by a stable random id, not by path. A rename only rewrites the
  * record's `path`, so the Y.Text, its history and every editor bound to it stay

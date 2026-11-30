@@ -196,6 +196,49 @@ describe('review section, Yjs adapter', () => {
     expect(port.decode(a.encode()).review.threads()[0]?.range).toEqual({ from: 4, to: 13 });
   });
 
+  it('puts a rejected deletion back before text another copy types at its position at the same time', () => {
+    // Yjs orders concurrent insertions with the same neighbours by client id, which is random: try many pairs.
+    for (let i = 0; i < 12; i++) {
+      const a = fresh('abcdef');
+      tracked(a, 'Ada', 1, 2, 2, '');
+      const b = port.decode(a.encode()) as YjsProjectDocument;
+      a.review.reject(a.review.changes()[0]?.id ?? '');
+      edit(b, 2, 0, 'XY');
+      exchange(a, b);
+      for (const d of [a, b]) expect(d.readText('main.tex')).toBe('abcdXYef');
+    }
+  });
+
+  it('lists deletions at one position in the order of their characters', () => {
+    const doc = fresh('Keep one two three four five six end.');
+    const authors = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6'];
+    // Each author deletes the next word at the same place: six deletions at position 5.
+    for (const [i, who] of authors.entries()) {
+      const word = doc.readText('main.tex').slice(5).split(' ')[0] ?? '';
+      tracked(doc, who, i, 5, word.length + 1, '');
+    }
+    expect(doc.readText('main.tex')).toBe('Keep end.');
+    expect(doc.review.changes().map((c) => [c.author, c.kind === 'delete' ? [c.position, c.text] : null])).toEqual([
+      ['A1', [5, 'one ']],
+      ['A2', [5, 'two ']],
+      ['A3', [5, 'three ']],
+      ['A4', [5, 'four ']],
+      ['A5', [5, 'five ']],
+      ['A6', [5, 'six ']],
+    ]);
+  });
+
+  it('merging two copies: a message deleted on one while edited on the other is gone, the thread stays', () => {
+    const a = fresh('The quick brown fox.');
+    const t = a.review.startThread('main.tex', { from: 4, to: 9 }, 'Ada', 1, 'First.');
+    const r = a.review.reply(t.id, 'Bob', 2, 'Second.');
+    const b = port.decode(a.encode());
+    a.review.deleteMessage(t.id, r.id);
+    b.review.editMessage(t.id, r.id, 'Second, edited.');
+    exchange(a, b);
+    for (const d of [a, b]) expect(d.review.threads()[0]?.messages.map((m) => m.text)).toEqual(['First.']);
+  });
+
   it('keeps the order of two deletions at one position whichever is rejected first', () => {
     for (const order of [
       [0, 1],

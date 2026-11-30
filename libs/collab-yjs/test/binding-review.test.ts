@@ -245,6 +245,23 @@ describe('editorBinding with track changes', () => {
     }
   });
 
+  it('undo of a tracked deletion another copy has rejected leaves the text once', async () => {
+    const doc = fresh('The red fox.');
+    const peer = port.decode(doc.encode());
+    const view = open(doc);
+    backspace(view, 4, 8);
+    exchange(doc, peer);
+    peer.review.reject(peer.review.changes()[0]?.id ?? '');
+    exchange(doc, peer);
+    expect(doc.readText('main.tex')).toBe('The red fox.');
+    await undo(view);
+    exchange(doc, peer);
+    for (const d of [doc, peer]) {
+      expect(d.readText('main.tex')).toBe('The red fox.');
+      expect(d.review.changes()).toEqual([]);
+    }
+  });
+
   it('undo of an untracked deletion brings a thread back on the other copies too', async () => {
     const doc = fresh('One two three.', false);
     const t = doc.review.startThread('main.tex', { from: 4, to: 7 }, 'Ada', 1, 'two?');

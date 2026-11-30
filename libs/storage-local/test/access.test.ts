@@ -5,7 +5,7 @@ import { createIndexedDbStore } from '../src/index';
 import { freshDbName } from './databases';
 
 const encoder = new TextEncoder();
-const LINK = { remoteId: 'drive-file-1', revision: 'rev-3', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64), canEdit: true };
+const LINK = { remoteId: 'drive-file-1', revision: 'rev-3', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64), canEdit: true, owner: null };
 /** The link as M2 stored it: no canEdit. */
 const M2_LINK = { remoteId: LINK.remoteId, revision: LINK.revision, syncedAt: LINK.syncedAt, syncedFingerprint: LINK.syncedFingerprint };
 const key = (c: string): string => `${c.repeat(42)}A`;
@@ -81,8 +81,8 @@ describe('createIndexedDbStore: the access list and the listed remoteId (M3b)', 
   it('lists a project linked before M3b with the remoteId of its stored link, and loads it with access null', async () => {
     const store = createIndexedDbStore(await m2Database());
     expect(await store.list()).toEqual([
-      { id: 'linked', name: 'Linked', updatedAt: 2, sizeBytes: 7, remoteId: 'drive-file-1' },
-      { id: 'local', name: 'Local', updatedAt: 1, sizeBytes: 7, remoteId: null },
+      { id: 'linked', name: 'Linked', updatedAt: 2, sizeBytes: 7, remoteId: 'drive-file-1', owner: null, canEdit: true },
+      { id: 'local', name: 'Local', updatedAt: 1, sizeBytes: 7, remoteId: null, owner: null, canEdit: true },
     ]);
     const linked = await store.load('linked');
     expect(linked?.meta.remoteId).toBe('drive-file-1');
@@ -93,13 +93,13 @@ describe('createIndexedDbStore: the access list and the listed remoteId (M3b)', 
     expect((await store.load('local'))?.access).toBeNull();
   });
 
-  it('migrates once, on opening: the listing record itself holds remoteId afterwards', async () => {
+  it('migrates once, on opening: the listing record itself holds remoteId afterwards (and, after the first list, the owner and canEdit of M4g)', async () => {
     const dbName = await m2Database();
     await createIndexedDbStore(dbName).list();
     const db = await rawOpen(dbName, 2);
     try {
       expect(db.version).toBe(2);
-      expect(await read(db, 'projects', 'linked')).toEqual({ id: 'linked', name: 'Linked', updatedAt: 2, sizeBytes: 7, remoteId: 'drive-file-1' });
+      expect(await read(db, 'projects', 'linked')).toEqual({ id: 'linked', name: 'Linked', updatedAt: 2, sizeBytes: 7, remoteId: 'drive-file-1', owner: null, canEdit: true });
       expect(await read(db, 'projects', 'local')).toEqual({ id: 'local', name: 'Local', updatedAt: 1, sizeBytes: 7, remoteId: null });
     } finally {
       db.close();

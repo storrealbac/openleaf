@@ -364,3 +364,56 @@ describe('DriveSimulator: permissions.update and delete', () => {
     expect((await about('ada-token-1')).status).toBe(200);
   });
 });
+
+describe('DriveSimulator: the owner and the trash, by account (M4g)', () => {
+  /** Ada's file, shared with Bob as a writer and picked by him. */
+  function sharedWithBob(): string {
+    const id = adaFile();
+    sim.setRole(id, BOB.email, 'writer');
+    sim.approve(id, BOB.email);
+    return id;
+  }
+  const OWNER_FIELDS = 'id,owners(displayName,me),ownedByMe';
+
+  it('answers owners(displayName,me) and ownedByMe according to who asks, in files.get and files.list', async () => {
+    const id = sharedWithBob();
+    expect(await json(await call(ada, 'GET', `/drive/v3/files/${id}?fields=${OWNER_FIELDS}`))).toEqual({ id, owners: [{ displayName: ADA.name, me: true }], ownedByMe: true });
+    expect(await json(await call(bob, 'GET', `/drive/v3/files/${id}?fields=${OWNER_FIELDS}`))).toEqual({ id, owners: [{ displayName: ADA.name, me: false }], ownedByMe: false });
+    expect((await json(await call(bob, 'GET', `/drive/v3/files?fields=files(${OWNER_FIELDS})`)))['files']).toEqual([{ id, owners: [{ displayName: ADA.name, me: false }], ownedByMe: false }]);
+    // The owner is the account that created the file.
+    const created = await sim.fetch(`${sim.origin}/upload/drive/v3/files?uploadType=media&fields=id,ownedByMe,owners(displayName)`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${bob}`, 'Content-Type': 'application/octet-stream' },
+      body: utf8('b'),
+    });
+    expect(await json(created)).toMatchObject({ ownedByMe: true, owners: [{ displayName: BOB.name }] });
+  });
+
+  it('refuses trashed: true from a writer who is not the owner with 403 insufficientFilePermissions, changing nothing', async () => {
+    const id = sharedWithBob();
+    const res = await call(bob, 'PATCH', `/drive/v3/files/${id}?fields=id`, { trashed: true });
+    expect(res.status).toBe(403);
+    const error = (await json(res))['error'] as { code: number; errors: { reason: string; message: string }[] };
+    expect(error.code).toBe(403);
+    expect(error.errors[0]).toMatchObject({ reason: 'insufficientFilePermissions', message: `The user does not have sufficient permissions for file ${id}.` });
+    expect(sim.file(id)?.trashed).toBe(false);
+    expect((await call(ada, 'PATCH', `/drive/v3/files/${id}?fields=id,trashed`, { trashed: true })).status).toBe(200);
+    expect(sim.file(id)?.trashed).toBe(true);
+  });
+
+  it("leaves a trashed file visible to collaborators, as Drive does (in the owner's trash), and out of a trashed = false listing", async () => {
+    const id = sharedWithBob();
+    expect((await call(ada, 'PATCH', `/drive/v3/files/${id}?fields=id`, { trashed: true })).status).toBe(200);
+    expect(await json(await call(bob, 'GET', `/drive/v3/files/${id}?fields=id,trashed`))).toEqual({ id, trashed: true });
+    expect((await call(bob, 'GET', `/drive/v3/files/${id}?alt=media`)).status).toBe(200);
+    const q = encodeURIComponent('trashed = false');
+    expect((await json(await call(bob, 'GET', `/drive/v3/files?q=${q}&fields=files(id)`)))['files']).toEqual([]);
+    expect((await json(await call(bob, 'GET', '/drive/v3/files?fields=files(id,trashed)')))['files']).toEqual([{ id, trashed: true }]);
+  });
+
+  it('does not implement files.delete (501): the adapter never calls it', async () => {
+    const id = adaFile();
+    expect((await call(ada, 'DELETE', `/drive/v3/files/${id}`)).status).toBe(501);
+    expect(sim.file(id)).not.toBeNull();
+  });
+});

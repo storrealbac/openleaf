@@ -4,6 +4,8 @@ import {
   RemoteNetworkError,
   RemoteNotFoundError,
   RemoteQuotaError,
+  MAX_OWNER_NAME_LENGTH,
+  ownerOf,
   type Account,
 } from '@core/application';
 import { FakeAuth, remoteProjectStoreContract } from '@core/application/testing';
@@ -68,6 +70,15 @@ remoteProjectStoreContract(() => {
       // Ownership moves to Grace, who makes Ada a reader. Ada's grant for the file stays.
       sim.setOwner(remoteId, 'grace@example.test');
       sim.setRole(remoteId, ADA.email, 'reader');
+    },
+    async shareFromOther(name, bytes, ownerName) {
+      // Another account creates the file through the app, shares it with Ada as a writer, and Ada picks it.
+      const other = { email: 'other-owner@example.test', name: ownerName };
+      sim.addAccount(other);
+      const { id } = sim.seedFile({ name, bytes, owner: other.email, mimeType: PROJECT_MIME_TYPE, appProperties: PROJECT_PROPS });
+      sim.setRole(id, ADA.email, 'writer');
+      sim.approve(id, ADA.email);
+      return (await store.download(id)).meta;
     },
   };
 });
@@ -426,5 +437,133 @@ describe('createDriveStore on the Drive simulator', () => {
       }
     }
     expect(auth.token()).toBe(token);
+  });
+});
+
+describe('createDriveStore: the owner and the trash (M4g)', () => {
+  const BOB = { email: 'bob@example.test', name: 'Bob Babbage' };
+
+  /** A file `owner` created through the app and shared with Ada as `role`, picked by Ada. */
+  function sharedWithAda(sim: DriveSimulator, role: 'writer' | 'reader', name = 'Bob.texproj', owner: { email: string; name: string | null } = BOB): string {
+    sim.addAccount(owner);
+    const { id } = sim.seedFile({ name, bytes: utf8('bob'), owner: owner.email, mimeType: PROJECT_MIME_TYPE, appProperties: PROJECT_PROPS });
+    sim.setRole(id, ADA.email, role);
+    sim.approve(id, ADA.email);
+    return id;
+  }
+
+  it('asks every file call for owners(displayName,me) and ownedByMe, and never for an email address', async () => {
+    const urls: string[] = [];
+    const { sim, store } = setup({
+      wrap: (inner) => (input, init) => {
+        urls.push(input);
+        return inner(input, init);
+      },
+    });
+    const meta = await store.create('P.texproj', utf8('p'));
+    await store.create('Big.texproj', bytesOf(SIMPLE_UPLOAD_MAX_BYTES + 1, 40));
+    await store.list();
+    await store.download(meta.remoteId);
+    const next = await store.update(meta.remoteId, utf8('q'), meta.revision);
+    expect(next.saved).toBe(true);
+    await store.rename(meta.remoteId, 'R.texproj');
+    await store.trash(meta.remoteId);
+    const fields = urls.map((u) => new URL(u).searchParams.get('fields')).filter((f): f is string => f !== null);
+    // Every call that reads a File (list, get, both kinds of create, update, rename); the trash's PATCH asks for id only.
+    const fileReads = fields.filter((f) => f !== 'id');
+    expect(fileReads.length).toBeGreaterThanOrEqual(7);
+    for (const f of fileReads) {
+      expect(f).toContain('owners(displayName,me)');
+      expect(f).toContain('ownedByMe');
+    }
+    for (const f of fields) expect(f).not.toMatch(/email/i);
+    expect(sim.requests.every((r) => r.status < 400)).toBe(true);
+  });
+
+  it("maps the owner: mine, someone else's with their name, and null when Drive does not say", async () => {
+    const { sim, store } = setup();
+    const mine = await store.create('Mine.texproj', utf8('m'));
+    expect(mine.owner).toEqual({ name: ADA.name, me: true });
+    const theirs = sharedWithAda(sim, 'reader');
+    const got = await store.download(theirs);
+    expect(got.meta.owner).toEqual({ name: BOB.name, me: false });
+    expect(got.meta.canEdit).toBe(false);
+    // An owner whose account has no display name: Drive leaves displayName out, and the owner is unknown.
+    const nameless = sharedWithAda(sim, 'writer', 'N.texproj', { email: 'nameless@example.test', name: null });
+    expect((await store.download(nameless)).meta.owner).toBeNull();
+    const listed = new Map((await store.list()).map((m) => [m.remoteId, m.owner]));
+    expect(listed).toEqual(new Map([[mine.remoteId, { name: ADA.name, me: true }], [theirs, { name: BOB.name, me: false }], [nameless, null]]));
+  });
+
+  it('cuts a long owner name the way ownerOf does, and keeps it as plain text', async () => {
+    const { sim, store } = setup();
+    const long = `<b>${'x'.repeat(500)}</b>`;
+    const id = sharedWithAda(sim, 'writer', 'L.texproj', { email: 'long@example.test', name: long });
+    const owner = (await store.download(id)).meta.owner;
+    expect(owner?.me).toBe(false);
+    expect(owner?.name).toBe(ownerOf({ owner: { name: long, me: false } })?.name);
+    expect(owner?.name.length).toBeLessThanOrEqual(MAX_OWNER_NAME_LENGTH);
+    expect(owner?.name.startsWith('<b>xxx')).toBe(true);
+  });
+
+  it('trashes with one files.update { trashed: true } and never sends a DELETE', async () => {
+    const { sim, store } = setup();
+    const meta = await store.create('P.texproj', utf8('p'));
+    sim.requests.length = 0;
+    await store.trash(meta.remoteId);
+    expect(sim.requests.map((r) => [r.method, r.path])).toEqual([
+      ['GET', `/drive/v3/files/${meta.remoteId}`],
+      ['PATCH', `/drive/v3/files/${meta.remoteId}`],
+    ]);
+    // Trashed, not deleted: Drive keeps it, restorable for 30 days.
+    expect(sim.file(meta.remoteId)?.trashed).toBe(true);
+  });
+
+  it("a collaborator's trash is refused by Drive (403 insufficientFilePermissions) as RemoteAuthError; the file is unchanged", async () => {
+    const { sim, store } = setup();
+    const id = sharedWithAda(sim, 'writer');
+    sim.requests.length = 0;
+    await expect(store.trash(id)).rejects.toBeInstanceOf(RemoteAuthError);
+    expect(sim.requests.at(-1)).toMatchObject({ method: 'PATCH', status: 403 });
+    expect(sim.file(id)?.trashed).toBe(false);
+    // A reader too.
+    const read = sharedWithAda(sim, 'reader', 'Read.texproj');
+    await expect(store.trash(read)).rejects.toBeInstanceOf(RemoteAuthError);
+    expect(sim.file(read)?.trashed).toBe(false);
+  });
+
+  it('a file already trashed, or deleted for good, is RemoteNotFoundError, with no write sent', async () => {
+    const { sim, store } = setup();
+    const a = await store.create('A.texproj', utf8('a'));
+    const b = await store.create('B.texproj', utf8('b'));
+    await store.trash(a.remoteId);
+    sim.deleteBehind(b.remoteId);
+    sim.requests.length = 0;
+    await expect(store.trash(a.remoteId)).rejects.toBeInstanceOf(RemoteNotFoundError);
+    await expect(store.trash(b.remoteId)).rejects.toBeInstanceOf(RemoteNotFoundError);
+    expect(sim.requests.map((r) => [r.method, r.status])).toEqual([['GET', 200], ['GET', 404]]);
+  });
+
+  it('when the owner trashes a shared file, the collaborator no longer lists it and gets RemoteNotFoundError, though Drive still serves it', async () => {
+    const { sim, store } = setup();
+    const id = sharedWithAda(sim, 'writer');
+    sim.trashBehind(id);
+    expect((await store.list()).map((m) => m.remoteId)).not.toContain(id);
+    await expect(store.download(id)).rejects.toBeInstanceOf(RemoteNotFoundError);
+    // The simulator, as Drive, still answers files.get to the collaborator, with trashed: true.
+    expect(sim.requests.find((r) => r.method === 'GET' && r.path === `/drive/v3/files/${id}`)?.status).toBe(200);
+  });
+
+  it('no call of the adapter ever sends a DELETE', async () => {
+    const { sim, store } = setup();
+    const mine = await store.create('P.texproj', utf8('p'));
+    const theirs = sharedWithAda(sim, 'writer');
+    await store.rename(mine.remoteId, 'Q.texproj');
+    await store.trash(mine.remoteId);
+    await expect(store.trash(theirs)).rejects.toBeInstanceOf(RemoteAuthError);
+    await expect(store.trash(mine.remoteId)).rejects.toBeInstanceOf(RemoteNotFoundError);
+    await expect(store.trash('no-such-file')).rejects.toBeInstanceOf(RemoteNotFoundError);
+    expect(sim.requests.length).toBeGreaterThan(0);
+    expect(sim.requests.filter((r) => r.method === 'DELETE')).toEqual([]);
   });
 });

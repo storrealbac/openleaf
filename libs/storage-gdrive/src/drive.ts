@@ -1,5 +1,5 @@
-import { RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, type AuthPort, type RemoteProjectMeta, type RemoteProjectStorePort } from '@core/application';
-import { DEFAULT_RETRY_DELAYS_MS, RateLimitedError, backoff, driveRequest, readJson, type FetchLike, type HttpContext } from './http';
+import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf, type AuthPort, type RemoteOwner, type RemoteProjectMeta, type RemoteProjectStorePort } from '@core/application';
+import { DEFAULT_RETRY_DELAYS_MS, RateLimitedError, backoff, driveRequest, isRecord, readJson, type FetchLike, type HttpContext } from './http';
 
 /*
  * RemoteProjectStorePort on the Drive v3 REST API over fetch. Every call below was checked against
@@ -26,7 +26,18 @@ export const SIMPLE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
  * capabilities.canEdit: "Whether the current user can edit this file" (false for a reader or a commenter).
  * https://developers.google.com/workspace/drive/api/reference/rest/v3/files
  */
-const FILE_FIELDS = 'id,name,modifiedTime,headRevisionId,size,trashed,capabilities(canEdit)';
+/*
+ * M4g, read 2026-11-30. The owner, for the project list ("Yours" / "Shared with you" and the owner's name):
+ *   owners: "The owner of this file." ownedByMe: "Whether the user owns the file." Neither "is populated for
+ *   items in shared drives" (there the owner is null). https://developers.google.com/workspace/drive/api/reference/rest/v3/files
+ *   User.displayName: "A plain text displayable name for this user"; User.me: "Whether this user is the
+ *   requesting user". https://developers.google.com/workspace/drive/api/reference/rest/v3/User
+ * No emailAddress is asked for: the app shows a name only.
+ * files.list https://developers.google.com/workspace/drive/api/reference/rest/v3/files/list
+ * files.get https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get
+ * files.update https://developers.google.com/workspace/drive/api/reference/rest/v3/files/update
+ */
+const FILE_FIELDS = 'id,name,modifiedTime,headRevisionId,size,trashed,capabilities(canEdit),owners(displayName,me),ownedByMe';
 /** How often download re-reads when the file changes between its metadata and its content. */
 const DOWNLOAD_ATTEMPTS = 3;
 /** Resumable PUT rounds (each a send, or a status query after a failure) before giving up. */
@@ -295,8 +306,19 @@ export function createDriveStore(opts: DriveStoreOptions): RemoteProjectStorePor
     },
 
     /**
-     * files.update with { trashed: true }: the file goes to the user's trash, restorable for 30 days.
-     * https://developers.google.com/workspace/drive/api/guides/delete
+     * files.update (PATCH /drive/v3/files/{id}) with { trashed: true }: the file goes to its owner's trash, from
+     * which Drive removes it after 30 days. Never files.delete, which "permanently deletes a file owned by the
+     * user without moving it to the trash".
+     * https://developers.google.com/workspace/drive/api/guides/delete (read 2026-11-30):
+     *   "Only the file owner can trash a file"; "If you attempt to trash a file you don't own, you receive an
+     *   insufficientFilePermissions error" (403, https://developers.google.com/workspace/drive/api/guides/handle-errors),
+     *   mapped here to RemoteAuthError (elsewhere that reason means "no write access any more": not found);
+     *   collaborators "can still access the file in the owner's trash".
+     * Already gone: files.get answers 404 notFound ("the user doesn't have read access to a file, or the file
+     * doesn't exist"), RemoteNotFoundError. Already trashed: files.get still returns it, with trashed: true
+     * (the guide above), and getMeta answers RemoteNotFoundError before any write is sent. Neither page says
+     * what files.update answers for a file already trashed; the check before it means the adapter never asks.
+     * https://developers.google.com/workspace/drive/api/reference/rest/v3/files/delete (not called)
      */
     async trash(remoteId) {
       await getMeta('trash', remoteId);
@@ -308,6 +330,10 @@ export function createDriveStore(opts: DriveStoreOptions): RemoteProjectStorePor
         body: JSON.stringify({ trashed: true }),
         retryRateLimit: true,
         retryServerErrors: true,
+        mapError: (info) =>
+          info.status === 403 && info.reason === 'insufficientFilePermissions'
+            ? new RemoteAuthError(`trash: only the owner may move this file to the Google Drive trash (${info.status} ${info.reason})`)
+            : null,
       });
     },
   };
@@ -335,7 +361,22 @@ function toMeta(op: string, json: Record<string, unknown>): RemoteProjectMeta {
   const canEdit = typeof capabilities === 'object' && capabilities !== null ? (capabilities as Record<string, unknown>)['canEdit'] : undefined;
   // Never guessed: a file taken as editable that is not would have its saves refused.
   if (typeof canEdit !== 'boolean') throw new Error(`${op}: Google Drive's answer lacks capabilities.canEdit`);
-  return { remoteId: id, name, modifiedAt, revision: headRevisionId, sizeBytes, canEdit };
+  return { remoteId: id, name, modifiedAt, revision: headRevisionId, sizeBytes, canEdit, owner: ownerFrom(json) };
+}
+
+/**
+ * The owner Drive names: `owners[0].displayName`, with `me` from `ownedByMe` (or that user's `me` when
+ * `ownedByMe` is absent). Null when Drive does not say (a shared drive, an answer without the fields, a
+ * user without a display name). The name is another person's text: cut as ownerOf cuts it.
+ */
+function ownerFrom(json: Record<string, unknown>): RemoteOwner | null {
+  const owners = json['owners'];
+  const first: unknown = Array.isArray(owners) ? owners[0] : undefined;
+  if (!isRecord(first)) return null;
+  const name = first['displayName'];
+  const me = typeof json['ownedByMe'] === 'boolean' ? json['ownedByMe'] : first['me'];
+  if (typeof name !== 'string' || name.trim() === '' || typeof me !== 'boolean') return null;
+  return ownerOf({ owner: { name, me } });
 }
 
 /** The byte after the `Range: bytes=0-n` of a 308, or 0 when Drive has stored nothing. */

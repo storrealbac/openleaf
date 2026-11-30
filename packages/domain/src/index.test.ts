@@ -19,6 +19,9 @@ describe('@core/domain public API', () => {
       'parseAccess',
       'presenceColor',
       'fileChanges',
+      'trackEdit',
+      'beforeEdit',
+      'cutText',
     ] as const;
     for (const name of names) expect(typeof domain[name], name).toBe('function');
   });

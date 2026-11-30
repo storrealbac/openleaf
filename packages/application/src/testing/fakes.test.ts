@@ -9,6 +9,7 @@ import {
   MemoryProjectStore,
   MemoryRelayHub,
   MemoryRemoteStore,
+  type MemoryProjectDocument,
   archiveContract,
   authContract,
   collabTransportContract,
@@ -47,7 +48,9 @@ remoteProjectStoreContract(() => {
 });
 compilerContract(() => new FakeCompiler());
 projectStoreContract(() => new MemoryProjectStore());
-projectDocumentContract(() => new MemoryProjectDocumentPort());
+projectDocumentContract(() => new MemoryProjectDocumentPort(), {
+  editText: (doc, path, from, removedLength, inserted) => (doc as MemoryProjectDocument).editText(path, from, removedLength, inserted),
+});
 // The fake reads stored entries only; the real adapter must also read deflated ones.
 archiveContract(() => new FakeArchive(), { deflate: false });
 cryptoContract(() => new FakeCrypto());

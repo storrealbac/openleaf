@@ -3,6 +3,7 @@ import {
   DifferentProjectError,
   cutAuthor,
   type DocEntry,
+  type DocumentReview,
   type ProjectDocument,
   type ProjectDocumentPort,
   type ProjectSettings,
@@ -168,6 +169,8 @@ export class YjsProjectDocument implements ProjectDocument {
   private readonly settings: Y.Map<unknown>;
   private readonly versions: Y.Map<unknown>;
   readonly presence = new YjsPresence();
+  /** M4b Task 2 implements it; until then reads are empty and changes throw. */
+  readonly review: DocumentReview = notImplementedReview();
   private readonly listeners = new Set<Listener>();
   private readonly localListeners = new Set<(update: Uint8Array) => void>();
   /** Mirror of every valid record, so a deleted record's old path is still known. */
@@ -719,6 +722,29 @@ export class YjsProjectDocument implements ProjectDocument {
     if (this.destroyed || (paths.size === 0 && !settings)) return;
     const event = { paths: paths as ReadonlySet<string>, settings };
     for (const listener of [...this.listeners]) listener(event);
+  };
+}
+
+/** The review section before M4b Task 2: no threads, no suggestions, tracking off; every change throws. */
+function notImplementedReview(): DocumentReview {
+  const todo = (): never => {
+    throw new Error('not implemented (M4b Task 2)');
+  };
+  return {
+    threads: () => [],
+    changes: () => [],
+    isTracking: () => false,
+    onChange: () => () => {},
+    startThread: todo,
+    reply: todo,
+    editMessage: todo,
+    deleteMessage: todo,
+    setResolved: todo,
+    deleteThread: todo,
+    setTracking: todo,
+    record: todo,
+    accept: todo,
+    reject: todo,
   };
 }
 

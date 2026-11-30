@@ -21,3 +21,5 @@ export { PRESENCE_COLORS, mergeAccess, parseAccess, presenceColor } from './acce
 export { fromBase64url, toBase64url } from './base64url';
 export type { FileChange, FileState } from './history';
 export { fileChanges } from './history';
+export type { CutFrom, EditBefore, TextEdit, TextRange, TrackOp, TrackedChange } from './review';
+export { MAX_COMMENT_LENGTH, MAX_DELETED_TEXT_LENGTH, MAX_NAME_LENGTH, MAX_QUOTE_LENGTH, beforeEdit, cutText, trackEdit } from './review';

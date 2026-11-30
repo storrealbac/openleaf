@@ -13,9 +13,16 @@ import {
   type VersionFile,
   type VersionInfo,
 } from '../ports/project-document';
+import { derive, editEls, smallestEdit, visibleText, type El } from './memory-anchors';
+import { MemoryReview, fileOfValue, parseReviewValue, type ReviewValue } from './memory-review';
 
-/** `encoding` is absent in states encoded before encodings existed: UTF-8. */
-type Stored = { kind: 'text'; text: string; encoding?: TextEncoding } | { kind: 'binary'; hash: string; size: number };
+/**
+ * `encoding` is absent in states encoded before encodings existed: UTF-8.
+ * `seq` (M4b): the anchored text (memory-anchors.ts), kept once a file has
+ * review records; absent, it is derived from the text and the slot's stamp,
+ * the same on every copy.
+ */
+type Stored = { kind: 'text'; text: string; encoding?: TextEncoding; seq?: El[] } | { kind: 'binary'; hash: string; size: number };
 type Listener = (e: { paths: ReadonlySet<string>; settings: boolean }) => void;
 
 /**
@@ -54,7 +61,16 @@ export const pathId = (path: string): string => `path:${path}`;
 const slotId = (path: string, slot: Slot): string => slot.id ?? pathId(path);
 const fileOfVersion = (path: string, f: StoredVersionFile): VersionFile => ({ ...f, id: f.id ?? pathId(path) }) as VersionFile;
 
-/** State format 2 (format 1, from M1, had only settings and files). */
+/** A review record (memory-review.ts); `v` null: removed, which beats any write. */
+interface ReviewSlot { v: ReviewValue | null; stamp: Stamp }
+
+/** Whether review slot `a` wins over `b`: a removal over a write, else the greater stamp. */
+function beats(a: { v: unknown; stamp: Stamp }, b: { v: unknown; stamp: Stamp }): boolean {
+  if ((a.v === null) !== (b.v === null)) return a.v === null;
+  return newer(a.stamp, b.stamp);
+}
+
+/** State format 2 (format 1, from M1, had only settings and files). `review` (M4b) is absent in states encoded before. */
 interface EncodedV2 {
   v: 2;
   project: string;
@@ -64,6 +80,7 @@ interface EncodedV2 {
   files: [string, Slot][];
   tombstones: [string, Stamp][];
   versions: StoredVersion[];
+  review?: [string, ReviewSlot][];
 }
 
 /**
@@ -79,18 +96,20 @@ interface EncodedUpdate {
   tombstones: [string, Stamp][];
   settings: [SettingsKey, string, Stamp][];
   versions: StoredVersion[];
+  review?: [string, ReviewSlot][];
 }
 
-/** A state vector: the stamp of every slot this copy holds. */
+/** A state vector: the stamp of every slot this copy holds. `review`: key, stamp, 1 for a removal. */
 interface EncodedVector {
   sv: 1;
   paths: [string, Stamp][];
   settings: [SettingsKey, Stamp][];
   versions: [string, Stamp][];
+  review?: [string, Stamp, 0 | 1][];
 }
 
 /** Keys of the slots one local change touched. */
-interface Dirty { paths: Set<string>; settings: Set<SettingsKey>; versions: Set<string> }
+interface Dirty { paths: Set<string>; settings: Set<SettingsKey>; versions: Set<string>; review: Set<string> }
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -147,6 +166,7 @@ function parseUpdate(bytes: Uint8Array): EncodedUpdate {
     throw new Error('not a MemoryProjectDocument update');
   }
   if (!u.tombstones.every(([, s]) => isStamp(s))) throw new Error('not a MemoryProjectDocument update');
+  if ('review' in u && u.review !== undefined && !isReviewSlots(u.review)) throw new Error('not a MemoryProjectDocument update');
   return u as EncodedUpdate;
 }
 
@@ -160,7 +180,24 @@ function parseVector(bytes: Uint8Array): EncodedVector {
     throw new Error('not a MemoryProjectDocument state vector');
   }
   for (const list of [v.paths, v.settings, v.versions]) if (!list.every(([, s]) => isStamp(s))) throw new Error('not a MemoryProjectDocument state vector');
+  if ('review' in v && v.review !== undefined && !(Array.isArray(v.review) && v.review.every((x) => Array.isArray(x) && typeof x[0] === 'string' && isStamp(x[1])))) {
+    throw new Error('not a MemoryProjectDocument state vector');
+  }
   return v as EncodedVector;
+}
+
+const isReviewSlots = (v: unknown): v is [string, ReviewSlot][] =>
+  isPairs(v) && v.every(([, slot]) => typeof slot === 'object' && slot !== null && 'stamp' in slot && isStamp(slot.stamp) && 'v' in slot);
+
+/** Review slots as read from a state or an update: values checked, unreadable ones dropped. */
+function readReviewSlots(list: readonly [string, ReviewSlot][] | undefined): [string, ReviewSlot][] {
+  const out: [string, ReviewSlot][] = [];
+  for (const [key, slot] of list ?? []) {
+    const v = slot.v === null ? null : parseReviewValue(slot.v);
+    if (slot.v !== null && v === null) continue;
+    out.push([key, { v, stamp: slot.stamp }]);
+  }
+  return out;
 }
 
 // --- presence ---
@@ -339,12 +376,19 @@ class MemoryPresence implements DocumentPresence {
  */
 class MemoryProjectDocument implements ProjectDocument {
   readonly presence: MemoryPresence;
+  readonly review: MemoryReview;
   private readonly listeners = new Set<Listener>();
   private readonly localListeners = new Set<(update: Uint8Array) => void>();
   private destroyed = false;
   private readonly actor = uniqueId('actor');
   private versionCount = 0;
   private dirty: Dirty | null = null;
+  /** The last editText of each file (by file id), so record() finds the characters it removed. */
+  private readonly lastEdits = new Map<string, { from: number; removed: string; inserted: string; ids: readonly string[] }>();
+  /** Ids of files erased by the local change in progress; their review records go with them unless written again. */
+  private readonly erased = new Set<string>();
+  private readonly charPrefix = `${uniqueId('e')}.`;
+  private chars = 0;
 
   constructor(
     private readonly project: string,
@@ -355,8 +399,36 @@ class MemoryProjectDocument implements ProjectDocument {
     private readonly tombstones: Map<string, Stamp>,
     private readonly versions: Map<string, StoredVersion>,
     now: () => number,
+    private readonly reviewSlots: Map<string, ReviewSlot> = new Map(),
   ) {
     this.presence = new MemoryPresence(now);
+    this.review = new MemoryReview({
+      textFile: (path) => {
+        const slot = this.files.get(path);
+        return slot && slot.file.kind === 'text' ? { id: slotId(path, slot), els: this.elsOf(slot) } : null;
+      },
+      fileById: (id) => {
+        for (const [path, slot] of this.files) if (slot.file.kind === 'text' && slotId(path, slot) === id) return { path, els: this.elsOf(slot) };
+        return null;
+      },
+      writeEls: (path, els) => {
+        const slot = this.files.get(path);
+        if (!slot || slot.file.kind !== 'text') throw new Error(`no text file at ${path}`);
+        this.write(path, { kind: 'text', text: visibleText(els), encoding: slot.file.encoding ?? 'utf-8', seq: [...els] }, slotId(path, slot));
+      },
+      lastRemoved: (fileId, edit) => {
+        const last = this.lastEdits.get(fileId);
+        return last && last.from === edit.from && last.removed === edit.removed && last.inserted === edit.inserted ? last.ids : null;
+      },
+      read: (key) => this.reviewSlots.get(key)?.v,
+      keys: () => [...this.reviewSlots.keys()],
+      put: (key, value) => this.putReview(key, value),
+      newId: (prefix) => (prefix === 'char' ? this.charId() : uniqueId(prefix)),
+      textChanged: (paths) => {
+        if (paths.length > 0) this.emit(paths, false);
+      },
+      flush: () => this.flushLocal(),
+    });
   }
 
   listFiles(): ReadonlyMap<string, DocEntry> {
@@ -374,17 +446,37 @@ class MemoryProjectDocument implements ProjectDocument {
     return f.text;
   }
 
+  /** Replacing the text of a text file deletes all of it and inserts the new text, as the Yjs adapter does: anchors collapse. */
   createText(path: string, text: string, encoding: TextEncoding = 'utf-8'): void {
-    this.write(path, { kind: 'text', text, encoding }, this.sameKindId(path, 'text'));
+    const id = this.sameKindId(path, 'text');
+    this.write(path, id === undefined ? { kind: 'text', text, encoding } : this.textAfter(path, text, encoding, 'replace'), id);
     this.emit([path], false);
     this.flushLocal();
   }
 
-  /** Test helper standing in for an editor: replace a text file's content. A local change, so onLocalUpdate fires. */
+  /** Test helper standing in for an editor: replace a text file's content (by its smallest replacement). A local change, so onLocalUpdate fires. */
   setText(path: string, text: string): void {
     const f = this.files.get(path)?.file;
     if (!f || f.kind !== 'text') throw new Error(`no text file at ${path}`);
-    this.write(path, { ...f, text }, this.sameKindId(path, 'text'));
+    this.write(path, this.textAfter(path, text, f.encoding ?? 'utf-8', 'smallest'), this.sameKindId(path, 'text'));
+    this.emit([path], false);
+    this.flushLocal();
+  }
+
+  /**
+   * Test helper standing in for an editor: `removedLength` characters at
+   * `from` replaced by `inserted`, as one local change. Review anchors move as
+   * with Yjs; DocumentReview.record() then finds the removed characters.
+   */
+  editText(path: string, from: number, removedLength: number, inserted: string): void {
+    const slot = this.files.get(path);
+    if (!slot || slot.file.kind !== 'text') throw new Error(`no text file at ${path}`);
+    const old = slot.file.text;
+    if (from < 0 || removedLength < 0 || from + removedLength > old.length) throw new Error(`edit outside ${path}`);
+    const id = slotId(path, slot);
+    const { els, removed } = editEls(this.elsOf(slot), from, removedLength, inserted, () => this.charId());
+    this.write(path, { kind: 'text', text: visibleText(els), encoding: slot.file.encoding ?? 'utf-8', seq: els }, id);
+    this.lastEdits.set(id, { from, removed: old.slice(from, from + removedLength), inserted, ids: removed });
     this.emit([path], false);
     this.flushLocal();
   }
@@ -403,7 +495,8 @@ class MemoryProjectDocument implements ProjectDocument {
     for (const [p] of entries) this.erase(p);
     for (const [p, slot] of entries) {
       const next = to + p.slice(from.length);
-      if (slot) this.write(next, slot.file, slotId(p, slot));
+      // The anchored text moves with the file (its derived ids depend on the old stamp).
+      if (slot) this.write(next, this.anchored(slotId(p, slot), slot) ? { ...slot.file, seq: this.elsOf(slot) } as Stored : slot.file, slotId(p, slot));
       touched.push(p, next);
     }
     this.emit(touched, false);
@@ -445,6 +538,7 @@ class MemoryProjectDocument implements ProjectDocument {
       files: [...this.files],
       tombstones: [...this.tombstones],
       versions: [...this.versions.values()],
+      review: [...this.reviewSlots],
     };
     return encoder.encode(JSON.stringify(state));
   }
@@ -454,6 +548,7 @@ class MemoryProjectDocument implements ProjectDocument {
     this.listeners.clear();
     this.localListeners.clear();
     this.presence.destroy();
+    this.review.destroy();
   }
 
   // --- versions ---
@@ -506,7 +601,7 @@ class MemoryProjectDocument implements ProjectDocument {
     for (const [path, wanted] of target) {
       const slot = this.files.get(path);
       if (slot && slotId(path, slot) === wanted.id && sameFile(slot.file, wanted.file)) continue;
-      this.write(path, wanted.file, wanted.id);
+      this.write(path, this.restored(path, wanted.file, wanted.id), wanted.id);
       touched.push(path);
     }
     const patch: Partial<ProjectSettings> = {};
@@ -532,7 +627,7 @@ class MemoryProjectDocument implements ProjectDocument {
     const slot = this.files.get(path);
     // Another file at `path` is replaced: write() overwrites its slot.
     if (!slot || slotId(path, slot) !== vf.id || !sameFile(slot.file, wanted)) {
-      this.write(path, wanted, vf.id);
+      this.write(path, this.restored(path, wanted, vf.id), vf.id);
       touched.push(path);
     }
     if (touched.length > 0) this.emit(touched, false);
@@ -566,6 +661,7 @@ class MemoryProjectDocument implements ProjectDocument {
       tombstones: other.tombstones,
       settings: SETTINGS_KEYS.map((key) => [key, other.settings[key], other.settingsStamps[key]]),
       versions: other.versions,
+      review: other.review ?? [],
     });
   }
 
@@ -588,6 +684,7 @@ class MemoryProjectDocument implements ProjectDocument {
       paths: [...[...this.files].map(([p, s]): [string, Stamp] => [p, s.stamp]), ...this.tombstones],
       settings: SETTINGS_KEYS.map((key): [SettingsKey, Stamp] => [key, this.settingsStamps[key]]),
       versions: [...this.versions.values()].map((v): [string, Stamp] => [v.id, v.labelStamp]),
+      review: [...this.reviewSlots].map(([key, slot]): [string, Stamp, 0 | 1] => [key, slot.stamp, slot.v === null ? 1 : 0]),
     };
     return encoder.encode(JSON.stringify(vector));
   }
@@ -598,7 +695,12 @@ class MemoryProjectDocument implements ProjectDocument {
     const settings = new Map(theirs.settings);
     const versions = new Map(theirs.versions);
     const missing = (mine: Stamp, known: Stamp | undefined): boolean => known === undefined || newer(mine, known);
-    const dirty: Dirty = { paths: new Set(), settings: new Set(), versions: new Set() };
+    const dirty: Dirty = { paths: new Set(), settings: new Set(), versions: new Set(), review: new Set() };
+    const review = new Map((theirs.review ?? []).map(([key, stamp, gone]) => [key, { v: gone === 1 ? null : true, stamp }]));
+    for (const [key, slot] of this.reviewSlots) {
+      const known = review.get(key);
+      if (!known || beats(slot, known)) dirty.review.add(key);
+    }
     for (const [p, s] of this.files) if (missing(s.stamp, paths.get(p))) dirty.paths.add(p);
     for (const [p, s] of this.tombstones) if (missing(s, paths.get(p))) dirty.paths.add(p);
     for (const key of SETTINGS_KEYS) if (missing(this.settingsStamps[key], settings.get(key))) dirty.settings.add(key);
@@ -619,6 +721,10 @@ class MemoryProjectDocument implements ProjectDocument {
     for (const [id, s] of theirs.versions) {
       const mine = this.versions.get(id)?.labelStamp;
       if (!mine || newer(s, mine)) return true;
+    }
+    for (const [key, stamp, gone] of theirs.review ?? []) {
+      const mine = this.reviewSlots.get(key);
+      if (!mine || beats({ v: gone === 1 ? null : true, stamp }, mine)) return true;
     }
     return false;
   }
@@ -677,7 +783,29 @@ class MemoryProjectDocument implements ProjectDocument {
       }
     }
 
+    // Review records: per key, a removal or else the greater stamp; the listeners hear of the files concerned.
+    const reviewPaths = new Set<string>();
+    let reviewChanged = false;
+    const pathOf = (fileId: string | null): string | null => {
+      if (fileId === null) return null;
+      for (const [path, slot] of this.files) if (slotId(path, slot) === fileId) return path;
+      return null;
+    };
+    for (const [key, theirs] of readReviewSlots(other.review)) {
+      const mine = this.reviewSlots.get(key);
+      if (mine && !beats(theirs, mine)) continue;
+      const before = mine?.v ?? null;
+      this.reviewSlots.set(key, { v: theirs.v, stamp: theirs.stamp });
+      if (JSON.stringify(before) === JSON.stringify(theirs.v)) continue;
+      reviewChanged = true;
+      for (const v of [before, theirs.v]) {
+        const path = v ? pathOf(fileOfValue(v, (k) => this.reviewSlots.get(k)?.v)) : null;
+        if (path !== null) reviewPaths.add(path);
+      }
+    }
+
     if (touched.length > 0 || settingsChanged) this.emit(touched, settingsChanged);
+    if (reviewChanged && !this.destroyed) this.review.absorbed(reviewPaths);
   }
 
   private encodeUpdate(dirty: Dirty): Uint8Array {
@@ -689,7 +817,12 @@ class MemoryProjectDocument implements ProjectDocument {
       tombstones: [],
       settings: [],
       versions: [],
+      review: [],
     };
+    for (const key of dirty.review) {
+      const slot = this.reviewSlots.get(key);
+      if (slot) update.review?.push([key, slot]);
+    }
     for (const p of dirty.paths) {
       const slot = this.files.get(p);
       const tomb = this.tombstones.get(p);
@@ -705,16 +838,17 @@ class MemoryProjectDocument implements ProjectDocument {
   }
 
   private touch(): Dirty {
-    this.dirty ??= { paths: new Set(), settings: new Set(), versions: new Set() };
+    this.dirty ??= { paths: new Set(), settings: new Set(), versions: new Set(), review: new Set() };
     return this.dirty;
   }
 
   /** Sends what the local change just made touched to onLocalUpdate, as one update. */
   private flushLocal(): void {
+    this.dropOrphans();
     const dirty = this.dirty;
     this.dirty = null;
     if (!dirty || this.destroyed || this.localListeners.size === 0) return;
-    if (dirty.paths.size === 0 && dirty.settings.size === 0 && dirty.versions.size === 0) return;
+    if (dirty.paths.size === 0 && dirty.settings.size === 0 && dirty.versions.size === 0 && dirty.review.size === 0) return;
     const update = this.encodeUpdate(dirty);
     for (const listener of [...this.localListeners]) listener(update);
   }
@@ -726,15 +860,83 @@ class MemoryProjectDocument implements ProjectDocument {
 
   /** `id`: the file's id; a new one when absent. */
   private write(path: string, file: Stored, id: string = uniqueId('file')): void {
+    const old = this.files.get(path);
+    // Another file this write replaces goes, review records included.
+    if (old && slotId(path, old) !== id) this.erased.add(slotId(path, old));
     this.files.set(path, { file, stamp: this.next(), id });
     this.tombstones.delete(path);
     this.touch().paths.add(path);
+    this.erased.delete(id);
+    this.lastEdits.delete(id);
   }
 
   private erase(path: string): void {
+    const slot = this.files.get(path);
+    if (slot) this.erased.add(slotId(path, slot));
     this.files.delete(path);
     this.tombstones.set(path, this.next());
     this.touch().paths.add(path);
+  }
+
+  // --- review ---
+
+  private putReview(key: string, value: ReviewValue | null): void {
+    this.reviewSlots.set(key, { v: value, stamp: this.next() });
+    this.touch().review.add(key);
+  }
+
+  /** Whether a review record names this file (then its anchored text must be kept). */
+  private hasRecords(fileId: string): boolean {
+    for (const slot of this.reviewSlots.values()) {
+      const v = slot.v;
+      if (v && (v.t === 'thread' || v.t === 'insert' || v.t === 'delete') && v.file === fileId) return true;
+    }
+    return false;
+  }
+
+  private anchored(fileId: string, slot: Slot): boolean {
+    return slot.file.kind === 'text' && (slot.file.seq !== undefined || this.hasRecords(fileId));
+  }
+
+  /** The anchored text of a text slot: kept, or derived from its text and stamp (the same on every copy). */
+  private elsOf(slot: Slot): El[] {
+    if (slot.file.kind !== 'text') return [];
+    if (Array.isArray(slot.file.seq) && visibleText(slot.file.seq) === slot.file.text) return slot.file.seq;
+    return derive(slot.file.text, `~${slot.stamp[0].toString(36)}.`);
+  }
+
+  private charId(): string {
+    return `${this.charPrefix}${(++this.chars).toString(36)}`;
+  }
+
+  /** The stored text a write of `text` at `path` gives: with its anchored text moved along when the file has review records. */
+  private textAfter(path: string, text: string, encoding: TextEncoding, how: 'replace' | 'smallest'): Stored {
+    const slot = this.files.get(path);
+    if (!slot || slot.file.kind !== 'text' || !this.anchored(slotId(path, slot), slot)) return { kind: 'text', text, encoding };
+    const old = slot.file.text;
+    const edit = how === 'replace' ? (old === text ? null : { from: 0, removedLength: old.length, inserted: text }) : smallestEdit(old, text);
+    const seq = edit ? editEls(this.elsOf(slot), edit.from, edit.removedLength, edit.inserted, () => this.charId()).els : this.elsOf(slot);
+    return { kind: 'text', text, encoding, seq };
+  }
+
+  /** A file a restore writes: a text kept in the same file changes by its smallest replacement, so anchors follow where they can. */
+  private restored(path: string, file: Stored, id: string): Stored {
+    const slot = this.files.get(path);
+    if (file.kind !== 'text' || !slot || slot.file.kind !== 'text' || slotId(path, slot) !== id) return file;
+    return this.textAfter(path, file.text, file.encoding ?? 'utf-8', 'smallest');
+  }
+
+  /** The review records of files the local change erased go with them. */
+  private dropOrphans(): void {
+    if (this.erased.size === 0) return;
+    const live = new Set([...this.files].map(([path, slot]) => slotId(path, slot)));
+    const gone = [...this.erased].filter((id) => !live.has(id));
+    this.erased.clear();
+    if (gone.length === 0) return;
+    for (const [key, slot] of [...this.reviewSlots]) {
+      const v = slot.v;
+      if (v && (v.t === 'thread' || v.t === 'insert' || v.t === 'delete') && gone.includes(v.file)) this.putReview(key, null);
+    }
   }
 
   /** The id of the file at `path` when it is of that kind (an edit keeps it); undefined otherwise (a new file). */
@@ -837,6 +1039,7 @@ export class MemoryProjectDocumentPort implements ProjectDocumentPort {
       new Map(s.tombstones),
       new Map(s.versions.map((v) => [v.id, copyVersion(v)])),
       this.now,
+      new Map(readReviewSlots(s.review)),
     );
   }
 }

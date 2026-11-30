@@ -7,7 +7,7 @@ Date: 2026-11-29. Full results are in `spikes/<name>/RESULT.md`. The organizer r
 | Risk | Spike | Verdict | Numbers that matter |
 |---|---|---|---|
 | 1. Compile speed | `engine-bench` | GO | Recompile after a one-character edit: 0.33 s (10-page article), 0.74 s (62-page thesis with Biber), both pdfLaTeX; 1.6 s on LuaLaTeX; 1.2 s for a CJK page on XeLaTeX. Cold first PDF: 3.6 to 6.2 s on pdfLaTeX. At 4x slower CPU: 1.4 s and 3.0 s per edit |
-| 2. Drive sharing | `drive-share` | BLOCKED, waiting on the two-account run | Harness, setup guide and checklist ready. Smoke test 14 of 14 |
+| 2. Drive sharing | `drive-share` | GO, with a design change | Run on 2026-11-29 with two Workspace accounts on different domains: 404 before approval, 200 after one Picker approval, write 200, approval persists after reload, read-only file rejects writes with 403. Picker did not load with Brave Shields on; it worked with them off |
 | 3. Relay | `relay` | GO, with design changes | Every run converged. Failover 0.11 s when a relay dies, 5 s when it freezes. A 200 ms send window projects to 2,305 billable requests per 5-typist room-hour |
 | 4. TeX Live hosting | `texlive-hosting` | GO | Static tree 3.29 GB in 155,957 files. Index 535 KB gzipped. A cold compile fetches 11 to 124 files. R2 cost: $0 per month |
 

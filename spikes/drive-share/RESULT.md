@@ -1,5 +1,32 @@
 # Spike: drive-share
-**Verdict:** BLOCKED (waiting on user)
+**Verdict:** GO, with one design change (the embedded Picker cannot be the only way to approve a file)
+
+## Run of 2026-11-29
+
+Two Google Workspace accounts on different domains, in Brave on Linux, one browser profile with both accounts signed in. A owns the files, B is the collaborator. The compact log is in `results/run-2026-11-29.json`.
+
+| Probe | Expected | Result |
+|---|---|---|
+| 1 to 3: sign in with `drive.file` only, create two files, share them from the app as writer and as reader | works | works; `expires_in` 3599; sharing across the two domains was not blocked |
+| 4: B opens the shared files by id before any approval | 404 | 404 for metadata and content of both; `files.list` returns nothing |
+| 5: B approves in Picker (filtered to the two ids), then reads | 200 | 200 for both files, but only with Brave Shields off. See below |
+| 6: B writes the file shared as writer | 200, new `headRevisionId` | 200; `headRevisionId` changed, `version` 4 to 5 |
+| 7: B reloads, signs in again, reads without Picker | 200 | 200; `files.list` now shows both files. The approval persists |
+| 8: B writes the file shared as reader | 403 | 403, "The user does not have sufficient permissions for this file" |
+
+The five probes of the verdict rule (4 to 8) behaved as expected.
+
+What did not go as expected:
+
+- **With Brave Shields on (Brave's default), Picker did not work.** It showed "Sign in to your Google Account. You must sign in to access this content" inside the Picker, although the app held a valid token for B. After signing in there, the user saw a developer-key error. With Shields off for the page, the same Picker call showed the two files at once. The likely cause is that Brave blocks third-party cookies and trims the referrer for the embedded Picker page, so Picker cannot see the Google session and the key's website restriction cannot be checked. This was not isolated further, and other browsers that block third-party cookies were not tested.
+- **Picker filters, it does not pre-select.** B saw only the two files and still had to click each one and then Select.
+- **A click made by browser automation did not open Google's sign-in window.** Only the user's own click did. Not a product problem, but it means the sign-in step cannot be end-to-end tested without a person.
+
+Consequence for the design: approval through the embedded Picker must be one of two paths. The second is Drive's "Open with" integration, where the user opens the file from Google Drive itself and no embedded Google page is involved. The app should also detect a Picker that cannot load and say what to do.
+
+Not run: probe 9 (token with an empty prompt), probes 10a and 10b (reading a public file with the API key only), probe 11 (revisions and `keepForever`), probes 12a to 12c (whether approving a folder covers its files).
+
+Everything below was written before the run.
 
 ## Question
 

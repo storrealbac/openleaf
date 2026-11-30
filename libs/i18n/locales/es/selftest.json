@@ -18,7 +18,7 @@
     "engineDownload": "Descarga del motor de LaTeX",
     "compile": "Compilación de prueba",
     "packageServer": "Servidor de archivos de TeX Live",
-    "relay": "Relé de colaboración",
+    "relay": "Servidor de retransmisión",
     "google": "Google Drive",
     "collabCrypto": "Cifrado para la edición en directo"
   },
@@ -43,7 +43,7 @@
   "copied": "Resultados copiados",
   "copyHint": "Pega los resultados en un informe de error. Describen este navegador y las comprobaciones, nada de tus proyectos.",
   "notConfigured": {
-    "relay": "Esta versión no tiene ningún relé configurado: la edición en directo está desactivada.",
+    "relay": "Esta versión no tiene ningún servidor de retransmisión configurado: la edición en directo está desactivada.",
     "google": "Esta versión no tiene un ID de cliente de Google: Google Drive está desactivado."
   }
 }

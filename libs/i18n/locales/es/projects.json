@@ -377,7 +377,7 @@
   },
   "personalSync": {
     "title": "Guardar mis etiquetas y mis palabras en mi Google Drive",
-    "what": "Un pequeño archivo de ajustes, oculto, en tu propio Google Drive, para que tus etiquetas, lo que archivaste y tus palabras personales te acompañen a otro ordenador. Google te pedirá un permiso más.",
+    "what": "Un pequeño archivo de ajustes, oculto, en tu propio Google Drive, para que tus etiquetas, lo que archivaste y tus palabras personales te acompañen a otro dispositivo. Google te pedirá un permiso más.",
     "offNote": "Desactivarlo no borra nada, ni aquí ni en Google Drive: este dispositivo solo deja de sincronizar.",
     "tryAgain": "Intentar de nuevo",
     "status": {

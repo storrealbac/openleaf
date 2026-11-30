@@ -7,7 +7,9 @@
     "nameLabel": "Nombre del proyecto",
     "defaultName": "Proyecto sin título",
     "submit": "Crear proyecto",
-    "nameRequired": "Escribe un nombre para el proyecto."
+    "nameRequired": "Escribe un nombre para el proyecto.",
+    "fromTemplate": "Empezar desde una plantilla",
+    "failed": "No se pudo crear el proyecto."
   },
   "import": {
     "button": "Importar zip",
@@ -29,17 +31,14 @@
     }
   },
   "list": {
-    "label": "Tus proyectos",
-    "name": "Nombre",
-    "lastEdited": "Última edición",
-    "size": "Tamaño",
-    "editedAt": "Editado {{when}}",
-    "sizeValue": "{{size, bytes}}",
     "open": "Abrir {{name}}",
     "actions": "Acciones de {{name}}",
     "count_one": "{{count, number}} proyecto",
     "count_many": "{{count, number}} de proyectos",
-    "count_other": "{{count, number}} proyectos"
+    "count_other": "{{count, number}} proyectos",
+    "loading": "Cargando los proyectos…",
+    "showing": "Se muestran {{shown, number}} de {{count, number}}",
+    "showMore": "Mostrar más"
   },
   "empty": {
     "title": "Todavía no hay proyectos",
@@ -49,14 +48,11 @@
     "action": "Cambiar nombre",
     "title": "Cambiar el nombre del proyecto",
     "nameLabel": "Nombre del proyecto",
-    "submit": "Cambiar nombre"
-  },
-  "delete": {
-    "action": "Eliminar",
-    "title": "¿Eliminar {{name}}?",
-    "body": "El proyecto y todos sus archivos se eliminarán de este navegador. Esta acción no se puede deshacer. Si quieres conservar una copia, exporta antes un zip.",
-    "confirm": "Eliminar proyecto",
-    "done": "Se eliminó {{name}}."
+    "submit": "Cambiar nombre",
+    "inDrive": "El nombre nuevo también se aplica al archivo del proyecto en Google Drive.",
+    "readOnly": "Solo puedes ver este proyecto, así que no puedes cambiarle el nombre.",
+    "driveFailed": "No se pudo conectar con Google Drive para traer antes el proyecto. Inténtalo de nuevo cuando tengas conexión.",
+    "failed": "No se pudo cambiar el nombre del proyecto."
   },
   "open": {
     "loading": "Abriendo el proyecto…",
@@ -65,17 +61,11 @@
   },
   "storageNoteDrive": "Los proyectos se guardan en este navegador. Guarda uno en tu Google Drive para tenerlo también allí y abrirlo en otros dispositivos.",
   "drive": {
-    "title": "En tu Google Drive",
-    "subtitle": "Proyectos guardados en tu Drive desde otros dispositivos que aún no están en este navegador.",
     "signInPrompt": "Inicia sesión con Google para ver los proyectos de tu Drive.",
     "signInAgainPrompt": "Google pide que vuelvas a iniciar sesión antes de mostrar tu Drive.",
     "signIn": "Iniciar sesión",
     "loading": "Cargando los proyectos de tu Google Drive…",
-    "failed": "No se pudo acceder a tu Google Drive. Comprueba la conexión y vuelve a intentarlo.",
-    "empty": "Todos los proyectos de tu Google Drive ya están en este navegador.",
-    "listLabel": "Proyectos en tu Google Drive",
     "open": "Abrir {{name}} desde Google Drive",
-    "openShort": "Abrir",
     "notAProject": "{{name}} no es un archivo de proyecto, así que no se abrió.",
     "newerFormat": "{{name}} se guardó en un formato más nuevo. Recarga la página para obtener la última versión y vuelve a intentarlo.",
     "openFailed": "No se pudo abrir {{name}} desde Google Drive.",
@@ -85,7 +75,10 @@
     "linked": "{{name}} está guardado en Google Drive.",
     "linkFailed": "No se pudo guardar {{name}} en Google Drive.",
     "inDrive": "En Google Drive",
-    "localOnly": "Solo en este navegador"
+    "localOnly": "Solo en este navegador",
+    "notHere": "En Google Drive, todavía no en este navegador",
+    "offline": "No se puede conectar con Google Drive, así que solo se muestran los proyectos de este navegador. Comprueba la conexión y vuelve a intentarlo.",
+    "error": "Google Drive no respondió como se esperaba, así que solo se muestran los proyectos de este navegador."
   },
   "join": {
     "title": "Abrir un proyecto compartido",
@@ -168,6 +161,218 @@
         "name": "Artículo en español",
         "description": "Un artículo en español con babel, con una figura, una tabla, una ecuación y bibliografía con biblatex."
       }
-    }
+    },
+    "title": "Empezar desde una plantilla",
+    "subtitle": "Cada plantilla es un documento breve escrito para esta aplicación. Elige una, ponle nombre al proyecto y se abre.",
+    "categoriesLabel": "Categorías",
+    "allCategories": "Todas",
+    "loading": "Cargando las plantillas…",
+    "failed": "No se pudieron cargar las plantillas. Comprueba la conexión y vuelve a intentarlo.",
+    "none": "No hay plantillas aquí.",
+    "listLabel": "Plantillas",
+    "image": "Primera página de la plantilla {{name}}",
+    "uses": "Usa",
+    "free": "Libre para cualquier uso: dedicada al dominio público (CC0).",
+    "use": "Usar esta plantilla",
+    "useNamed": "Usar esta plantilla: {{name}}",
+    "nameTitle": "Proyecto nuevo desde {{name}}",
+    "back": "Volver a las plantillas",
+    "createFailed": "No se pudo crear el proyecto desde esta plantilla."
+  },
+  "names": {
+    "invalid": "El nombre de un proyecto tiene de 1 a {{max}} caracteres y ningún salto de línea."
+  },
+  "copy": {
+    "action": "Hacer una copia",
+    "title": "Hacer una copia",
+    "body": "La copia recibe los mismos archivos, ajustes y archivos vinculados. El historial, los comentarios, las sugerencias, el uso compartido y las etiquetas se quedan con el original, que no cambia.",
+    "nameLabel": "Nombre de la copia",
+    "defaultName": "{{name}} (copia)",
+    "submit": "Hacer la copia",
+    "driveFailed": "No se pudo conectar con Google Drive para leer el proyecto. Inténtalo de nuevo cuando tengas conexión.",
+    "failed": "No se pudo hacer la copia."
+  },
+  "actions": {
+    "download": "Descargar",
+    "downloadZip": "Descargar zip",
+    "archive": "Archivar",
+    "unarchive": "Desarchivar",
+    "trash": "Mover a la papelera",
+    "restore": "Restaurar",
+    "delete": "Eliminar",
+    "leave": "Salir",
+    "deleteOrLeave": "Eliminar o salir"
+  },
+  "lists": {
+    "label": "Listas de proyectos",
+    "all": "Todos los proyectos",
+    "owned": "Tus proyectos",
+    "shared": "Compartidos contigo",
+    "archived": "Proyectos archivados",
+    "trashed": "Proyectos en la papelera"
+  },
+  "tags": {
+    "title": "Etiquetas",
+    "new": "Nueva etiqueta",
+    "none": "Sin etiqueta",
+    "empty": "Todavía no hay etiquetas. Las etiquetas son solo tuyas: nadie más las ve.",
+    "options": "Opciones de la etiqueta {{name}}",
+    "rename": "Cambiar nombre",
+    "recolor": "Cambiar color",
+    "delete": "Eliminar etiqueta",
+    "atLimit": "Tienes {{max, number}} etiquetas, el máximo posible. Elimina una para crear otra.",
+    "atLimitShort": "No se pueden crear más etiquetas",
+    "newTitle": "Nueva etiqueta",
+    "editTitle": "Editar la etiqueta {{name}}",
+    "newApplies_one": "Se añade al proyecto seleccionado.",
+    "newApplies_many": "Se añade a los {{count, number}} de proyectos seleccionados.",
+    "newApplies_other": "Se añade a los {{count, number}} proyectos seleccionados.",
+    "nameLabel": "Nombre de la etiqueta",
+    "nameHint": "De 1 a {{max}} caracteres. Las etiquetas son solo tuyas: no cambian nada del proyecto ni de las personas con quienes se comparte.",
+    "colorLabel": "Color",
+    "colors": {
+      "grey": "Gris",
+      "red": "Rojo",
+      "orange": "Naranja",
+      "yellow": "Amarillo",
+      "green": "Verde",
+      "teal": "Verde azulado",
+      "blue": "Azul",
+      "purple": "Morado",
+      "pink": "Rosa"
+    },
+    "save": "Guardar",
+    "create": "Crear etiqueta",
+    "problems": {
+      "empty": "Escribe un nombre para la etiqueta.",
+      "tooLong": "El nombre de una etiqueta tiene como máximo {{max}} caracteres.",
+      "invalid": "El nombre de una etiqueta no puede tener saltos de línea ni caracteres de control.",
+      "taken": "Ya hay una etiqueta llamada {{name}}. Los nombres se comparan sin distinguir mayúsculas y minúsculas."
+    },
+    "deleteTitle": "¿Eliminar la etiqueta {{name}}?",
+    "deleteBody_one": "La lleva {{count, number}} proyecto. El proyecto se queda; solo se le quita la etiqueta.",
+    "deleteBody_many": "La llevan {{count, number}} de proyectos. Los proyectos se quedan; solo se les quita la etiqueta.",
+    "deleteBody_other": "La llevan {{count, number}} proyectos. Los proyectos se quedan; solo se les quita la etiqueta.",
+    "deleteBodyNone": "Ningún proyecto la lleva.",
+    "deleteConfirm": "Eliminar la etiqueta"
+  },
+  "search": {
+    "label": "Buscar proyectos",
+    "placeholder": "Buscar por nombre…",
+    "clear": "Borrar la búsqueda"
+  },
+  "table": {
+    "selectAll": "Seleccionar todos los proyectos mostrados",
+    "select": "Seleccionar {{name}}",
+    "name": "Nombre",
+    "owner": "Propietario",
+    "updated": "Último cambio",
+    "actions": "Acciones",
+    "viewOnly": "Solo lectura",
+    "tags": "Etiquetas:",
+    "moreTags_one": "{{count, number}} más",
+    "moreTags_many": "{{count, number}} más",
+    "moreTags_other": "{{count, number}} más"
+  },
+  "owner": {
+    "you": "Tú",
+    "unknown": "Otra persona"
+  },
+  "selection": {
+    "label": "Acciones sobre los proyectos seleccionados",
+    "count_one": "{{count, number}} seleccionado",
+    "count_many": "{{count, number}} de seleccionados",
+    "count_other": "{{count, number}} seleccionados",
+    "tags": "Etiquetas",
+    "tagSome": "(algunos)",
+    "tagFull": "(un proyecto tiene {{max, number}} etiquetas)",
+    "newTag": "Nueva etiqueta…",
+    "clear": "Quitar la selección"
+  },
+  "emptyList": {
+    "noMatch": "Ningún proyecto de esta lista tiene «{{query}}» en su nombre.",
+    "tag": "Todavía ningún proyecto tiene la etiqueta {{name}}.",
+    "tagHint": "Selecciona proyectos y añade la etiqueta con Etiquetas.",
+    "untagged": "Todos los proyectos de aquí tienen una etiqueta.",
+    "all": "Todos los proyectos están archivados o en la papelera.",
+    "owned": "Ningún proyecto de aquí es tuyo.",
+    "shared": "No hay proyectos compartidos contigo.",
+    "archived": "No hay proyectos archivados.",
+    "archivedHint": "Archiva un proyecto para sacarlo de tus listas sin eliminarlo.",
+    "trashed": "La papelera está vacía.",
+    "trashedHint": "Los proyectos que mueves a la papelera se quedan aquí hasta que los restauras o los eliminas. Nada se elimina solo."
+  },
+  "done": {
+    "archived_one": "{{count, number}} proyecto archivado.",
+    "archived_many": "{{count, number}} de proyectos archivados.",
+    "archived_other": "{{count, number}} proyectos archivados.",
+    "unarchived_one": "{{count, number}} proyecto sacado del archivo.",
+    "unarchived_many": "{{count, number}} de proyectos sacados del archivo.",
+    "unarchived_other": "{{count, number}} proyectos sacados del archivo.",
+    "trashed_one": "{{count, number}} proyecto movido a la papelera. No se eliminó nada.",
+    "trashed_many": "{{count, number}} de proyectos movidos a la papelera. No se eliminó nada.",
+    "trashed_other": "{{count, number}} proyectos movidos a la papelera. No se eliminó nada.",
+    "restored_one": "{{count, number}} proyecto restaurado.",
+    "restored_many": "{{count, number}} de proyectos restaurados.",
+    "restored_other": "{{count, number}} proyectos restaurados.",
+    "tagged_one": "Se añadió la etiqueta {{name}} a {{count, number}} proyecto.",
+    "tagged_many": "Se añadió la etiqueta {{name}} a {{count, number}} de proyectos.",
+    "tagged_other": "Se añadió la etiqueta {{name}} a {{count, number}} proyectos.",
+    "untagged_one": "Se quitó la etiqueta {{name}} de {{count, number}} proyecto.",
+    "untagged_many": "Se quitó la etiqueta {{name}} de {{count, number}} de proyectos.",
+    "untagged_other": "Se quitó la etiqueta {{name}} de {{count, number}} proyectos.",
+    "tagCreated": "Se creó la etiqueta {{name}}.",
+    "tagChanged": "Se guardó la etiqueta {{name}}.",
+    "tagDeleted": "Se eliminó la etiqueta {{name}}.",
+    "deleted_one": "{{count, number}} proyecto eliminado.",
+    "deleted_many": "{{count, number}} de proyectos eliminados.",
+    "deleted_other": "{{count, number}} proyectos eliminados.",
+    "left_one": "Saliste de {{count, number}} proyecto.",
+    "left_many": "Saliste de {{count, number}} de proyectos.",
+    "left_other": "Saliste de {{count, number}} proyectos."
+  },
+  "organize": {
+    "failed": "No se pudo guardar el cambio en este navegador."
+  },
+  "download": {
+    "preparing_one": "Preparando el zip…",
+    "preparing_many": "Preparando {{count, number}} de zips…",
+    "preparing_other": "Preparando {{count, number}} zips…",
+    "done_one": "Se descargó el zip.",
+    "done_many": "Se descargaron {{count, number}} de zips.",
+    "done_other": "Se descargaron {{count, number}} zips.",
+    "failed": "No se pudo descargar {{name}}."
+  },
+  "remove": {
+    "deleteTitle": "¿Eliminar {{name}}?",
+    "leaveTitle": "¿Salir de {{name}}?",
+    "deleteManyTitle_one": "¿Eliminar {{count, number}} proyecto?",
+    "deleteManyTitle_many": "¿Eliminar {{count, number}} de proyectos?",
+    "deleteManyTitle_other": "¿Eliminar {{count, number}} proyectos?",
+    "leaveManyTitle_one": "¿Salir de {{count, number}} proyecto?",
+    "leaveManyTitle_many": "¿Salir de {{count, number}} de proyectos?",
+    "leaveManyTitle_other": "¿Salir de {{count, number}} proyectos?",
+    "mixedTitle_one": "¿Eliminar o salir de {{count, number}} proyecto?",
+    "mixedTitle_many": "¿Eliminar o salir de {{count, number}} de proyectos?",
+    "mixedTitle_other": "¿Eliminar o salir de {{count, number}} proyectos?",
+    "deleteConfirm": "Eliminar",
+    "leaveConfirm": "Salir",
+    "mixedConfirm": "Eliminar y salir",
+    "driveOne": "Su archivo va a la papelera de Google Drive, donde Drive lo guarda 30 días, y las personas con quienes se comparte lo pierden cuando Drive lo borra. También se quita de este navegador.",
+    "drive_one": "{{count, number}} es tuyo y está en tu Google Drive: su archivo va a la papelera de Google Drive, donde Drive lo guarda 30 días, y las personas con quienes se comparte lo pierden cuando Drive lo borra.",
+    "drive_many": "{{count, number}} de proyectos son tuyos y están en tu Google Drive: sus archivos van a la papelera de Google Drive, donde Drive los guarda 30 días, y las personas con quienes se comparten los pierden cuando Drive los borra.",
+    "drive_other": "{{count, number}} son tuyos y están en tu Google Drive: sus archivos van a la papelera de Google Drive, donde Drive los guarda 30 días, y las personas con quienes se comparten los pierden cuando Drive los borra.",
+    "localOne": "Solo está en este navegador: se quita de este navegador y no se puede recuperar. Descarga antes un zip si quieres conservar una copia.",
+    "local_one": "{{count, number}} solo está en este navegador: se quita de este navegador y no se puede recuperar.",
+    "local_many": "{{count, number}} de proyectos solo están en este navegador: se quitan de este navegador y no se pueden recuperar.",
+    "local_other": "{{count, number}} solo están en este navegador: se quitan de este navegador y no se pueden recuperar.",
+    "leaveOne": "Pertenece a otra persona: sale de esta lista y de este navegador. Nada cambia para su propietario y no se envía nada a Google Drive.",
+    "leave_one": "{{count, number}} pertenece a otra persona: sale de esta lista y de este navegador. Nada cambia para su propietario.",
+    "leave_many": "{{count, number}} de proyectos pertenecen a otras personas: salen de esta lista y de este navegador. Nada cambia para sus propietarios.",
+    "leave_other": "{{count, number}} pertenecen a otras personas: salen de esta lista y de este navegador. Nada cambia para sus propietarios.",
+    "listLabel": "Los proyectos afectados",
+    "offlineFailed": "No se pudo conectar con Google Drive, así que {{name}} no se eliminó. No se quitó nada.",
+    "refused": "Google Drive no aceptó mover {{name}} a su papelera, así que no se quitó nada. Vuelve a iniciar sesión o comprueba que el proyecto es tuyo.",
+    "failed": "No se pudo quitar {{name}}. Inténtalo de nuevo."
   }
 }

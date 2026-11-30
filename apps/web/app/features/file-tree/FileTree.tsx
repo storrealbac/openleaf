@@ -1,5 +1,5 @@
 import type { DocEntry, ProjectSession } from '@core/application';
-import { decodeUtf8Strict, isTextPath, normalizePath } from '@core/domain';
+import { decodeTextFile, isTextPath, normalizePath } from '@core/domain';
 import { useT } from '@lib/i18n';
 import {
   AlertDialog,
@@ -72,14 +72,14 @@ type DialogState =
 
 const IMAGE = /\.(png|jpe?g|gif|svg|webp|bmp|pdf|eps)$/i;
 
-/** Uploads files into a folder: text files that are valid UTF-8 as text, others as binaries. */
+/** Uploads files into a folder: text files as text (UTF-8, or windows-1252 as on import), others as binaries. */
 export async function addFiles(session: ProjectSession, folder: string, list: readonly File[]): Promise<number> {
   let added = 0;
   for (const file of list) {
     const path = normalizePath(joinPath(folder, file.name));
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const text = isTextPath(path) ? decodeUtf8Strict(bytes) : null;
-    if (text !== null) session.document.createText(path, text);
+    const text = isTextPath(path) ? decodeTextFile(bytes) : null;
+    if (text !== null) session.document.createText(path, text.text, text.encoding);
     else await session.addBinary(path, bytes);
     added++;
   }

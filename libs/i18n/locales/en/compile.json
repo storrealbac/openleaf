@@ -43,7 +43,9 @@
     "location": "{{file}}, line {{line}}",
     "locationNoLine": "{{file}}",
     "locationUnknown": "Location unknown",
-    "goTo": "Go to {{file}}, line {{line}}"
+    "goTo": "Go to {{file}}, line {{line}}",
+    "unencodable_one": "{{count, number}} character cannot be written in {{encoding}}, the encoding of this file, and was replaced with “?”.",
+    "unencodable_other": "{{count, number}} characters cannot be written in {{encoding}}, the encoding of this file, and were replaced with “?”."
   },
   "severity": {
     "error": "Error",

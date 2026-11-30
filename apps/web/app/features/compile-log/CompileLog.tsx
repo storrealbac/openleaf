@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, CircleAlert, Copy, Info, TriangleAlert } from '
 import { useMemo } from 'react';
 import { toast } from 'sonner';
 import type { LogTab } from '../../state/workspace';
+import { useDiagnosticMessage } from './messages';
 
 export interface CompileLogProps {
   /** The latest finished compile's diagnostics and raw log; null before the first. */
@@ -133,6 +134,7 @@ export function CompileLog({ diagnostics, log, open, tab, onOpenChange, onTabCha
 
 function DiagnosticRow({ diagnostic: d, onJump }: { diagnostic: Diagnostic; onJump(d: Diagnostic): void }) {
   const t = useT('compile');
+  const message = useDiagnosticMessage();
   const location =
     d.file === null
       ? t('log.locationUnknown')
@@ -144,7 +146,7 @@ function DiagnosticRow({ diagnostic: d, onJump }: { diagnostic: Diagnostic; onJu
       <SeverityIcon severity={d.severity} className="mt-0.5 size-3.5 shrink-0" />
       <span className="sr-only">{t(`severity.${d.severity}`)}</span>
       <span className="min-w-0 flex-1">
-        <span className="block font-mono text-xs break-words">{d.message}</span>
+        <span className="block font-mono text-xs break-words">{message(d)}</span>
         <span className="block text-xs text-muted-foreground">{location}</span>
       </span>
     </>

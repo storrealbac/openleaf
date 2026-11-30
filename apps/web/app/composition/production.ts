@@ -13,6 +13,7 @@ import { createDriveSharing, createDriveStore, createGoogleAuth } from '@lib/sto
 import { httpPickerStandIn } from '@lib/storage-gdrive/testing/picker';
 import { createIndexedDbStore } from '@lib/storage-local';
 import { inertSharing, inertTransport } from './collab-inert';
+import { inertReferences } from './references-inert';
 import { RELAY_URLS, collabServices, googleSharing, relayTransport } from './collab';
 import { driveServices, driveSimulatorOrigin, installDriveTestHooks, testAccount, testRelays } from './drive';
 import { monitorCompiler } from './instrumented';
@@ -101,6 +102,7 @@ export function productionServices(): Services {
     remote,
     transport,
     sharing,
+    references: inertReferences,
     newId: () => crypto.randomUUID(),
     now: () => Date.now(),
   });

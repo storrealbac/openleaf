@@ -28,6 +28,8 @@ export function createApp(ports: Ports): App {
   return {
     auth: ports.auth,
 
+    references: ports.references,
+
     listProjects: () => ports.store.list(),
 
     async createProject(name) {

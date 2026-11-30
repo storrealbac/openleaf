@@ -14,6 +14,7 @@ import {
   MemoryRemoteStore,
   type MemoryProjectDocument,
   type RemoteFailure,
+  FakeReferenceSource,
 } from '../testing/index';
 import { createApp } from './create-app';
 import { decodeProjectFile, encodeProjectFile } from './project-file';
@@ -67,6 +68,7 @@ function makePorts(remote: MemoryRemoteStore, auth: FakeAuth): { ports: Ports; s
     newId: () => `p${++n}`,
     transport: new MemoryRelayHub({ relays: 0 }).transport(),
     sharing: new FakeSharing(),
+    references: new FakeReferenceSource(),
     now: () => Date.now(),
   };
   return { ports, store, compiler };

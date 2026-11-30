@@ -12,6 +12,7 @@ import {
   MemoryProjectStore,
   MemoryRemoteStore,
   sha256Hex,
+  FakeReferenceSource,
 } from '../testing/index';
 import { createApp } from './create-app';
 import {
@@ -259,6 +260,7 @@ describe('refusals', () => {
       newId: () => `id${++n}`,
       transport: new MemoryRelayHub({ relays: 0 }).transport(),
       sharing: new FakeSharing(),
+      references: new FakeReferenceSource(),
       now: () => 1_000,
     };
     const app = createApp(ports);

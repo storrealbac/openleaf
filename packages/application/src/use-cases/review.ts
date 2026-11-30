@@ -31,6 +31,9 @@ import { ReadOnlyProjectError } from './history';
 /** Editing or deleting a message someone else wrote. */
 export class NotOwnMessageError extends Error {}
 
+/** A thread, message or suggestion id that is not there: never was, or a collaborator just removed it. Nothing changed. */
+export class ReviewItemGoneError extends Error {}
+
 /** The author a session writes when no account is signed in. Stored as this text; a view may show it translated. */
 export const SIGNED_OUT_AUTHOR = 'Anonymous';
 
@@ -86,6 +89,7 @@ export class SessionReview implements ProjectReview {
 
   reply(threadId: string, text: string): CommentMessage {
     this.editorsOnly();
+    this.thread(threadId);
     return this.host.document.review.reply(threadId, this.author(), this.host.now(), text);
   }
 
@@ -103,11 +107,13 @@ export class SessionReview implements ProjectReview {
 
   setResolved(threadId: string, resolved: boolean): void {
     this.editorsOnly();
+    this.thread(threadId);
     this.host.document.review.setResolved(threadId, resolved);
   }
 
   deleteThread(threadId: string): void {
     this.editorsOnly();
+    this.thread(threadId);
     this.host.document.review.deleteThread(threadId);
   }
 
@@ -118,11 +124,13 @@ export class SessionReview implements ProjectReview {
 
   accept(changeId: string): void {
     this.editorsOnly();
+    this.change(changeId);
     this.host.document.review.accept(changeId);
   }
 
   reject(changeId: string): void {
     this.editorsOnly();
+    this.change(changeId);
     this.host.document.review.reject(changeId);
   }
 
@@ -147,7 +155,7 @@ export class SessionReview implements ProjectReview {
   }
 
   /** The author this session writes, cut as the document stores it. */
-  private author(): string {
+  author(): string {
     return cutText(this.host.account() ?? SIGNED_OUT_AUTHOR, MAX_NAME_LENGTH);
   }
 
@@ -161,10 +169,19 @@ export class SessionReview implements ProjectReview {
     if (this.host.role() === 'viewer') throw new ReadOnlyProjectError('a viewer cannot comment, review or change the track-changes switch');
   }
 
-  private ownOnly(threadId: string, messageId: string): void {
+  private thread(threadId: string): CommentThread {
     const thread = this.threads().find((t) => t.id === threadId);
-    const message = thread?.messages.find((m) => m.id === messageId);
-    if (!message) throw new Error(`no message ${messageId} in thread ${threadId}`);
+    if (!thread) throw new ReviewItemGoneError(`no thread ${threadId}`);
+    return thread;
+  }
+
+  private change(changeId: string): void {
+    if (!this.changes().some((c) => c.id === changeId)) throw new ReviewItemGoneError(`no suggestion ${changeId}`);
+  }
+
+  private ownOnly(threadId: string, messageId: string): void {
+    const message = this.thread(threadId).messages.find((m) => m.id === messageId);
+    if (!message) throw new ReviewItemGoneError(`no message ${messageId} in thread ${threadId}`);
     if (message.author !== this.author()) throw new NotOwnMessageError('only the author of a message can edit or delete it');
   }
 }

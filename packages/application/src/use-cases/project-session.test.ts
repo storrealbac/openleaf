@@ -11,6 +11,7 @@ import {
   FakeSharing,
   MemoryRelayHub,
   MemoryRemoteStore,
+  FakeReferenceSource,
 } from '../testing/index';
 import { createApp } from './create-app';
 import { AUTO_VERSION_MS, AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS, readUnencodable, unencodableMessage } from './project-session';
@@ -45,6 +46,7 @@ async function open(options: { delayMs?: number; main?: string } = {}): Promise<
     newId: () => `p${++n}`,
     transport: new MemoryRelayHub({ relays: 0 }).transport(),
     sharing: new FakeSharing(),
+    references: new FakeReferenceSource(),
     now: () => Date.now(),
   };
   const app = createApp(ports);

@@ -15,6 +15,7 @@ import {
   MemoryRelayHub,
   MemoryRemoteStore,
   type MemoryProjectDocument,
+  FakeReferenceSource,
 } from '../testing/index';
 import { createApp } from './create-app';
 import { BEFORE_RESTORE_LABEL } from './history';
@@ -48,6 +49,7 @@ function device(remote: MemoryRemoteStore, account: Account | null = { email: 'a
     remote,
     transport: new MemoryRelayHub({ relays: 0 }).transport(),
     sharing: new FakeSharing(),
+    references: new FakeReferenceSource(),
     newId: () => `p${++n}`,
     now: () => Date.now(),
   };

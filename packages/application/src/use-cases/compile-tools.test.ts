@@ -16,6 +16,7 @@ import {
   MemoryRemoteStore,
   gzipStored,
   type MemoryProjectDocument,
+  FakeReferenceSource,
 } from '../testing/index';
 import { createApp } from './create-app';
 import { LOCATE_SLICE_LINES, projectPaths } from './locate';
@@ -90,6 +91,7 @@ async function open(options: { store?: ProjectStorePort; delayMs?: number } = {}
     newId: () => `p${++n}`,
     transport: new MemoryRelayHub({ relays: 0 }).transport(),
     sharing: new FakeSharing(),
+    references: new FakeReferenceSource(),
     now: () => Date.now(),
   };
   const app = createApp(ports);

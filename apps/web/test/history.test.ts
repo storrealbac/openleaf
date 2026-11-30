@@ -7,6 +7,7 @@ import {
   FakeAuth,
   FakeCompiler,
   FakeCrypto,
+  FakeReferenceSource,
   FakeSharing,
   MemoryProjectDocumentPort,
   MemoryProjectStore,
@@ -35,6 +36,7 @@ async function openSession(): Promise<ProjectSession> {
     remote: new MemoryRemoteStore({ auth }),
     transport: new MemoryRelayHub({ relays: 0 }).transport(),
     sharing: new FakeSharing(),
+    references: new FakeReferenceSource(),
     newId: () => `p${++n}`,
     now: () => NOW,
   };

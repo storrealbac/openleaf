@@ -9,6 +9,7 @@
 // The end-to-end runs use production.ts itself, pointed at the Drive simulator
 // (see drive.ts), so that they test the real IndexedDB store and Drive adapter.
 import { createApp, type AuthPort, type RemoteProjectStorePort } from '@core/application';
+import { FakeReferenceSource } from '@core/application/fakes';
 import { createZipArchive } from '@lib/archive-zip';
 import { createYjsDocuments } from '@lib/collab-yjs';
 import { createWebCrypto } from '@lib/crypto-web';
@@ -17,6 +18,7 @@ import { driveServices } from './drive';
 import { MemoryStore, ScriptedCompiler, type ScriptedCompilerOptions } from './fakes';
 import { monitorCompiler } from './instrumented';
 import { ASSETS_BASE_URL, inertRemote, sharedCompiler } from './production';
+import { inertReferences } from './references-inert';
 import type { Services } from './services';
 
 let counter = 0;
@@ -32,6 +34,7 @@ export function selftestServices(): Services {
     crypto: createWebCrypto(),
     ...inertRemote(),
     ...inertCollab(),
+    references: inertReferences,
     newId,
     now: () => Date.now(),
   });
@@ -55,6 +58,7 @@ export function fakeServices(script: ScriptedCompilerOptions, now: () => number 
     crypto: createWebCrypto(),
     ...(drive ?? inertRemote()),
     ...inertCollab(),
+    references: new FakeReferenceSource(),
     newId,
     now,
   });

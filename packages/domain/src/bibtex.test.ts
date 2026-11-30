@@ -199,6 +199,8 @@ describe('plainBibText', () => {
   it('turns a field value into plain text', () => {
     expect(plainBibText('{\\"U}ber {\\em} \\textbf{fett}')).toBe('Über \\em fett');
     expect(plainBibText('\\{literal braces\\}')).toBe('{literal braces}');
+    // What Zotero's export writes for \, ^ and ~ in a title.
+    expect(plainBibText('a\\textbackslash{}b\\textasciicircum{}c\\textasciitilde{}d')).toBe('a\\b^c~d');
   });
 });
 

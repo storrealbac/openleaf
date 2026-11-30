@@ -18,4 +18,6 @@ export { authContract, type AuthHarness } from './contracts/auth';
 export { remoteProjectStoreContract, REMOTE_STORE_CAN_EDIT_CASES, type RemoteStoreHarness } from './contracts/remote-store';
 export { collabTransportContract, COLLAB_TRANSPORT_CASES, type CollabTransportHarness } from './contracts/collab-transport';
 export { sharingContract, SHARING_CASES, type SharingHarness } from './contracts/sharing';
+export { referenceSourceContract, REFERENCE_SOURCE_CASES, type ReferenceSourceHarness } from './contracts/reference-source';
+export { fakeReferenceHarness } from './fake-reference-harness';
 export type { ContractOptions } from './contracts/helpers';

@@ -55,3 +55,15 @@ export {
 export { onePagePdf } from './pdf';
 export { readStoredZip, writeStoredZip, crc32 } from './zip-format';
 export { adler32, gunzipStored, gzipStored, unzlibStored, zlibStored } from './gzip-format';
+export {
+  FAKE_REFERENCE_COLLECTIONS,
+  FAKE_REFERENCE_KEYS,
+  FAKE_REFERENCE_LIBRARIES,
+  FakeReferenceDevice,
+  FakeReferenceService,
+  FakeReferenceSource,
+  bibText,
+  type FakeReferenceItem,
+  type FakeReferenceSourceOptions,
+  type FakeRequest,
+} from './fake-reference-source';

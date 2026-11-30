@@ -445,6 +445,7 @@ const ACCENTS = table({
 const LETTERS = table({
   ss: 'ß', o: 'ø', O: 'Ø', ae: 'æ', AE: 'Æ', oe: 'œ', OE: 'Œ', aa: 'å', AA: 'Å', l: 'ł', L: 'Ł', i: 'ı', j: 'ȷ',
   '&': '&', '%': '%', '$': '$', '#': '#', _: '_', '{': '{', '}': '}', ' ': ' ',
+  textbackslash: '\\', textasciicircum: '^', textasciitilde: '~', textendash: '–', textemdash: '—', textquoteright: '’', textquoteleft: '‘',
 });
 /** Formatting commands whose argument is the text (what Zotero's export writes for rich text). */
 const FORMATTING = new Set(['textit', 'textbf', 'textsc', 'textsuperscript', 'textsubscript', 'emph', 'textup', 'textsl', 'textrm', 'textsf', 'texttt', 'textnormal', 'mkbibquote', 'mkbibemph', 'enquote', 'nocase']);

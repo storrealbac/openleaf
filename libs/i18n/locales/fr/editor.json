@@ -677,8 +677,8 @@
       "fontSizeDefault": "{{size, number}} px (par défaut)",
       "lineWrapping": "Renvoyer les longues lignes à la ligne",
       "lineWrappingHint": "Sinon, les longues lignes défilent horizontalement.",
-      "completion": "Proposer les étiquettes, les citations et les fichiers",
-      "completionHint": "Après \\ref{, \\cite{, \\includegraphics{ et les commandes semblables, depuis tout le projet. Les commandes LaTeX sont toujours proposées."
+      "completion": "Suggérer pendant la frappe",
+      "completionHint": "Ouvre pendant la frappe la liste des commandes LaTeX, des étiquettes, des citations et des fichiers de tout le projet. Désactivé, Ctrl+Espace l’ouvre (Alt+/ en mode Emacs)."
     },
     "shortcuts": {
       "compile": "Compiler",

@@ -21,7 +21,7 @@ export interface EditorSettings {
   /** CSS pixels; one of FONT_SIZES. */
   fontSize: number;
   lineWrapping: boolean;
-  /** Labels, citation keys and file paths from the project (LaTeX commands are always completed). */
+  /** The completion list (LaTeX commands, and labels, citation keys and files from the project) opens as the user types; when false, only on request (Ctrl+Space). */
   completion: boolean;
 }
 

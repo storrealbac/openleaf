@@ -2,7 +2,7 @@ import type { DocEntry } from '@core/application';
 import type { EngineKind } from '@core/domain';
 import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@lib/ui';
-import { ArrowLeft, Cpu, Download, FilePlus, FileText, Languages, ListTree, MessageSquare, Moon, Package, Play, Sun, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRightToLine, Cpu, Download, FilePlus, FileText, Languages, ListTree, MessageSquare, Moon, Package, Play, Sun, Upload, WholeWord } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTheme, useThemeStore } from '../../state/theme';
 
@@ -18,6 +18,9 @@ export interface PaletteActions {
   showLog(): void;
   /** Shows or hides the review panel. */
   toggleReview(): void;
+  /** "Show in PDF" at the cursor of the file shown. */
+  showInPdf(): void;
+  wordCount(): void;
   setEngine(engine: EngineKind): void;
   openFile(path: string): void;
   back(): void;
@@ -94,6 +97,14 @@ export function CommandPalette({
           <CommandItem onSelect={run(actions.showLog)}>
             <ListTree aria-hidden />
             {t('palette.commands.showLog')}
+          </CommandItem>
+          <CommandItem onSelect={run(actions.showInPdf)}>
+            <ArrowRightToLine aria-hidden />
+            {t('compileTools.palette.showInPdf')}
+          </CommandItem>
+          <CommandItem onSelect={run(actions.wordCount)}>
+            <WholeWord aria-hidden />
+            {t('compileTools.palette.wordCount')}
           </CommandItem>
           <CommandItem onSelect={run(actions.toggleReview)}>
             <MessageSquare aria-hidden />

@@ -13,13 +13,26 @@ import {
   remoteCursorsCompartment,
 } from './extensions';
 import type { RemoteCursorSource } from './remote-cursors';
+import { cursorPlace, reveal, showInPdfExtension } from './reveal';
 import { reviewExtension, type ReviewMarksSource, type ReviewOptions, type ReviewTexts } from './review-marks';
 import { editorThemeFor } from './theme';
 
 export type { EditorDiagnostic } from './diagnostics';
 export type { RemoteCursor, RemoteCursorSource } from './remote-cursors';
 export type { ReviewMark, ReviewMarksSource } from './review-marks';
-export interface EditorApi { revealLine(line: number): void; focus(): void }
+export { showInPdfKey } from './reveal';
+export interface EditorApi {
+  revealLine(line: number): void;
+  focus(): void;
+  /**
+   * Scrolls to `line` (1-based, clamped to the text), puts the cursor at `column` (0-based,
+   * clamped to the line; its start when not given) and marks the line briefly (a ring, not a
+   * colour alone; see reveal.ts). Takes the focus only with `{ focus: true }`.
+   */
+  reveal(line: number, column?: number, options?: { focus?: boolean }): void;
+  /** Runs "show in PDF" at the cursor, as its shortcut does (for the app's own control); nothing without onShowInPdf. */
+  showInPdf(): void;
+}
 export interface LatexEditorProps {
   binding?: Extension;          // supplies the document content, for example a Yjs binding
   initialText?: string;         // used when there is no binding
@@ -45,6 +58,17 @@ export interface LatexEditorProps {
    * Neither is offered without this prop or in a read-only editor.
    */
   onAddComment?(range: TextRange): void;
+  /**
+   * The user asked where the cursor's line is in the PDF (the shortcut showInPdfKey,
+   * Mod-Alt-Enter). Line 1-based, column 0-based. Offered in a read-only editor too.
+   * Not offered without this prop.
+   */
+  onShowInPdf?(place: { line: number; column: number }): void;
+  /**
+   * For tests and stories only: how long a revealed line stays marked, in milliseconds,
+   * instead of about two seconds. `Infinity` holds it, for stable screenshots.
+   */
+  testRevealDurationMs?: number;
   onReady?(api: EditorApi): void;
 }
 
@@ -101,8 +125,15 @@ function reviewTexts(templates: ReturnType<typeof reviewTemplates>, t: EditorT):
 }
 const NO_PHRASES: Readonly<Record<string, string>> = {};
 
-function apiFor(view: EditorView): EditorApi {
+function apiFor(view: EditorView, revealDurationMs: () => number | undefined, onShowInPdf: () => LatexEditorProps['onShowInPdf']): EditorApi {
   return {
+    showInPdf() {
+      onShowInPdf()?.(cursorPlace(view));
+    },
+    reveal(line, column, options) {
+      const durationMs = revealDurationMs();
+      reveal(view, line, column, { focus: options?.focus === true, ...(durationMs === undefined ? {} : { durationMs }) });
+    },
     revealLine(line) {
       const doc = view.state.doc;
       const number = Math.min(Math.max(Math.trunc(line) || 1, 1), doc.lines);
@@ -118,8 +149,8 @@ function apiFor(view: EditorView): EditorApi {
 /**
  * CodeMirror 6 editor for one LaTeX file. Mount one per open file: `initialText` and
  * `binding` are read when the view is created (a new `binding` recreates the view);
- * `diagnostics`, `readOnly`, `remoteCursors`, `theme`, `ariaLabel`, `phrases`, `reviewMarks` and the
- * review callbacks update in place. Review texts come from the `editor` catalog of @lib/i18n.
+ * `diagnostics`, `readOnly`, `remoteCursors`, `theme`, `ariaLabel`, `phrases`, `reviewMarks`, the
+ * review callbacks and `onShowInPdf` update in place. Review texts come from the `editor` catalog of @lib/i18n.
  */
 export function LatexEditor(props: LatexEditorProps): JSX.Element {
   const { binding, diagnostics, readOnly = false, remoteCursors, theme, ariaLabel, phrases = NO_PHRASES, reviewMarks } = props;
@@ -129,6 +160,7 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
   // The texts in the current language as one string: the review is reconfigured when it changes.
   const templatesKey = JSON.stringify(reviewTemplates(t));
   const commentable = props.onAddComment !== undefined && !readOnly;
+  const showsInPdf = props.onShowInPdf !== undefined;
   // Latest props, read when the view is (re)created, without making the view depend on them.
   // Declared before the effect that creates the view, so it runs first.
   const latest = useRef({ props, readOnly, remoteCursors, phrases, diagnostics, t, commentable, hasBinding: binding !== undefined });
@@ -145,12 +177,15 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     selectMark: (id) => latest.current.props.onSelectMark?.(id),
     addComment: (range) => latest.current.props.onAddComment?.(range),
   });
+  /** The "show in PDF" callback: reads the prop when called, so a new function on every render reconfigures nothing. */
+  const showInPdf = (): ((place: { line: number; column: number }) => void) | null =>
+    latest.current.props.onShowInPdf ? (place) => latest.current.props.onShowInPdf?.(place) : null;
 
   useLayoutEffect(() => {
     const parent = host.current;
     if (!parent) return;
     const { props: p, readOnly: ro, remoteCursors: rc, phrases: ph } = latest.current;
-    const settings = { readOnly: ro, remoteCursors: rc, theme: p.theme, ariaLabel: p.ariaLabel, phrases: ph, review: reviewOptions() };
+    const settings = { readOnly: ro, remoteCursors: rc, theme: p.theme, ariaLabel: p.ariaLabel, phrases: ph, review: reviewOptions(), showInPdf: showInPdf() };
     const reapplyWhenTextArrives = EditorView.updateListener.of((update) => {
       // Diagnostics that arrived before the document (a binding fills it after mount)
       // were clamped to the lines that existed then; place them again once it grows.
@@ -168,7 +203,13 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     const view = new EditorView({ state, parent });
     viewRef.current = view;
     applyDiagnostics(view);
-    p.onReady?.(apiFor(view));
+    p.onReady?.(
+      apiFor(
+        view,
+        () => latest.current.props.testRevealDurationMs,
+        () => latest.current.props.onShowInPdf,
+      ),
+    );
     return () => {
       viewRef.current = null;
       view.destroy();
@@ -201,6 +242,11 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     viewRef.current?.dispatch({ effects: compartments.review.reconfigure(reviewExtension(reviewOptions())) });
     // reviewOptions reads the values listed here through `latest`.
   }, [templatesKey, reviewMarks, commentable, binding]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: compartments.showInPdf.reconfigure(showInPdfExtension(showInPdf())) });
+    // showInPdf reads the prop through `latest`; only whether it is given matters here.
+  }, [showsInPdf, binding]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.theme.reconfigure(editorThemeFor(theme)) });

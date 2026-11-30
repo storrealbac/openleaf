@@ -16,6 +16,7 @@ import type { Range } from '@codemirror/state';
 import { Decoration, type WidgetType } from '@codemirror/view';
 import type { EditorState } from '@codemirror/state';
 import type { SyntaxNode, Tree } from '@lezer/common';
+import { figureWalker } from './figures';
 import { MathWidget, mathStatus, type MathRenderer } from './math';
 import {
   FORMULA_NAME_LENGTH,
@@ -27,6 +28,7 @@ import {
   type LabelledEnvironment,
   type VisualTexts,
 } from './texts';
+import { titleWalker } from './title';
 import { ChipWidget, EnvironmentLabelWidget, ItemMarkerWidget, LineBreakWidget, TildeWidget } from './widgets';
 
 /** One thing the visual mode draws: what it hides, what it styles, and where the selection shows its source. */
@@ -45,6 +47,8 @@ export interface Construct {
   styles: Range<Decoration>[];
   /** A list marker: the cursor is kept out of it (lists.ts). */
   marker?: boolean;
+  /** Instead of the selection rule, in every editor (read-only too): shown as source now (the folded preamble, title.ts). */
+  revealed?: (state: EditorState) => boolean;
 }
 
 export interface Formula { tex: string; display: boolean }
@@ -60,6 +64,20 @@ export interface Built {
   formulas: Formula[];
   /** The text has formulas (drawn or not): the renderer is worth asking for. */
   hasFormulas: boolean;
+  /** The constructs with their own rule (`revealed`). */
+  custom: Construct[];
+}
+
+/** What title.ts and figures.ts use to make their constructs, as the rest of this walk does. */
+export interface BuildKit {
+  state: EditorState;
+  tree: Tree;
+  texts: VisualTexts;
+  construct(from: number, to: number, opts?: { zones?: { from: number; to: number }[] }): Construct;
+  hide(c: Construct, from: number, to: number, widget?: WidgetType, block?: boolean): void;
+  style(c: Construct, from: number, to: number, cls: string, attributes?: Record<string, string>): void;
+  braced(arg: SyntaxNode | null | undefined): { open: SyntaxNode; close: SyntaxNode; from: number; to: number } | null;
+  aloneOnLine(node: { from: number; to: number }): boolean;
 }
 
 /** Definitions longer than this in all are cut (whole definitions only). */
@@ -308,7 +326,7 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
       { from: endLine.from, to: endLine.to },
     ];
     const c = construct(beginLine.from, endLine.to, { zones });
-    hide(c, beginLine.from, beginLine.to, new EnvironmentLabelWidget(texts.begin(name), 'begin'), true);
+    hide(c, beginLine.from, beginLine.to, new EnvironmentLabelWidget(texts.begin(name), 'begin', name === 'abstract'), true);
     hide(c, endLine.from, endLine.to, new EnvironmentLabelWidget(texts.end(name), 'end'), true);
   };
 
@@ -421,6 +439,10 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
     else formula(node, slice(node.from, node.to), true);
   };
 
+  const kit: BuildKit = { state, tree, texts, construct, hide, style, braced, aloneOnLine };
+  const titles = titleWalker(kit);
+  const figures = figureWalker(kit);
+
   tree.iterate({
     enter(ref) {
       const type = ref.type;
@@ -490,6 +512,19 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
         case 'EquationArrayEnvironment':
           mathEnvironment(ref.node);
           return false;
+        case 'Title':
+        case 'Author':
+        case 'Date':
+        case 'Affil':
+        case 'Affiliation':
+        case 'Maketitle':
+          titles.enter(ref.node);
+          return undefined;
+        case 'IncludeGraphics':
+        case 'Caption':
+        case 'Centering':
+          figures.enter(ref.node);
+          return undefined;
         default:
           break;
       }
@@ -528,5 +563,5 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
   }
 
   const constructs = byId.filter((c) => c.hidden.length > 0 || c.styles.length > 0).sort((a, b) => a.from - b.from || b.to - a.to);
-  return { constructs, byId, macros, formulas, hasFormulas: pendingFormulas.length > 0 };
+  return { constructs, byId, macros, formulas, hasFormulas: pendingFormulas.length > 0, custom: constructs.filter((c) => c.revealed) };
 }

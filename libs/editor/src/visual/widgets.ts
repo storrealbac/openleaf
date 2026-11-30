@@ -45,22 +45,24 @@ export class ChipWidget extends WidgetType {
   }
 }
 
-/** The begin or end line of a labelled environment: a quiet line of its own. */
+/** The begin or end line of a labelled environment: a quiet line of its own (the abstract's begin line: a heading). */
 export class EnvironmentLabelWidget extends WidgetType {
   constructor(
     readonly text: string,
     readonly edge: 'begin' | 'end',
+    readonly heading = false,
   ) {
     super();
   }
 
   override eq(other: EnvironmentLabelWidget): boolean {
-    return other.text === this.text && other.edge === this.edge;
+    return other.text === this.text && other.edge === this.edge && other.heading === this.heading;
   }
 
   toDOM(): HTMLElement {
     const dom = document.createElement('div');
     dom.className = `cm-ol-visual-envLabel cm-ol-visual-env-${this.edge}`;
+    if (this.heading) dom.classList.add('cm-ol-visual-envHeading');
     dom.textContent = this.text;
     return dom;
   }

@@ -5,7 +5,8 @@ import { LatexEditor, type MathLoader, type MathRenderer, type RemoteCursor, typ
 /*
  * The visual mode (M4h, Task 2): each construct with the cursor outside it (drawn) and inside
  * it (its source shown), a document with everything, a read-only one, and one with review
- * marks and a collaborator. Formulas come from a stand-in renderer (the app supplies MathJax):
+ * marks and a collaborator. Part 2 (Task 6): the folded preamble, the title block, figures
+ * with images from a stand-in `images` (PNGs drawn on a canvas). Formulas come from a stand-in renderer (the app supplies MathJax):
  * a serif italic rendering of the source, deterministic for screenshots. No animation anywhere.
  */
 
@@ -216,3 +217,110 @@ export const ReviewAndCollaborator: Story = {
     await cursorAt()({ canvasElement });
   },
 };
+
+// --- Part 2 (Task 6): the preamble, the title block and figures ---
+
+const FRONT = String.raw`% !TEX program = pdflatex
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\newcommand{\R}{\mathbb{R}}
+\title{A Study of \textbf{Visual} Editing\thanks{Written for the stories.}}
+\author{Ada Lovelace \and Charles Babbage \\ Analytical Engine Society}
+\date{\today}
+\begin{document}
+\maketitle
+\begin{abstract}
+We look at a document drawn as it will be printed, while its source stays the same.
+\end{abstract}
+\section{Introduction}
+The body of the text.
+\end{document}`;
+
+/** The preamble folded, the title block, the abstract's heading. */
+export const FrontMatter: Story = outside(FRONT);
+/** The cursor in the preamble: it is open. */
+export const FrontMatterPreambleOpen: Story = inside(FRONT, (t) => at(t, '\\usepackage{graphicx}', 3));
+/** The cursor on \maketitle: its source. */
+export const FrontMatterCursorOnMaketitle: Story = inside(FRONT, (t) => at(t, '\\maketitle', 2));
+/** Read-only: everything drawn (the preamble folded), wherever the cursor is. */
+export const FrontMatterReadOnly: Story = { args: { initialText: FRONT, readOnly: true }, play: cursorAt((t) => at(t, '\\usepackage', 3)) };
+
+/** A PNG drawn on a canvas (a sky, a sun, a hill), as a blob: URL, as the app gives one. Deterministic. */
+function drawnImage(width: number, height: number, sky: string, ground: string): Promise<string | null> {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) return Promise.resolve(null);
+  context.fillStyle = sky;
+  context.fillRect(0, 0, width, height);
+  context.fillStyle = '#f59f00';
+  context.beginPath();
+  context.arc(width * 0.75, height * 0.3, height * 0.12, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = ground;
+  context.beginPath();
+  context.moveTo(0, height);
+  context.quadraticCurveTo(width * 0.4, height * 0.35, width, height * 0.8);
+  context.lineTo(width, height);
+  context.fill();
+  return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob ? URL.createObjectURL(blob) : null), 'image/png'));
+}
+
+const storyImages = new Map<string, Promise<string | null>>();
+/** A stand-in for the app's `images`: two pictures; every other path is missing. */
+const images = (path: string): Promise<string | null> => {
+  const known = storyImages.get(path);
+  if (known) return known;
+  let made: Promise<string | null> = Promise.resolve(null);
+  if (path === 'figures/landscape.png') made = drawnImage(640, 360, '#a5d8ff', '#2b8a3e');
+  else if (path === 'figures/square.jpg') made = drawnImage(300, 300, '#ffe8cc', '#5c940d');
+  storyImages.set(path, made);
+  return made;
+};
+
+const FIGURES = String.raw`\begin{figure}[h]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/landscape.png}
+\caption{A landscape, at 0.8 of the text's width.}
+\label{fig:landscape}
+\end{figure}
+\begin{figure}[h]
+\includegraphics[width=0.3\linewidth]{figures/square}
+\caption{A square found without its extension, not centred.}
+\end{figure}`;
+
+/** Waits until the figures' images have loaded (two seconds at most), then puts the cursor. */
+function imagesLoaded(pos?: (text: string) => number) {
+  return async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    for (let i = 0; i < 200; i++) {
+      const imgs = [...canvasElement.querySelectorAll<HTMLImageElement>('.cm-ol-visual-figure img')];
+      if (imgs.length > 0 && imgs.every((img) => img.complete && img.naturalWidth > 0)) break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    await cursorAt(pos)({ canvasElement });
+  };
+}
+
+/** Two figures: their images, captions, a hidden \centering and a label's chip. */
+export const Figures: Story = { args: { initialText: `${FIGURES}\n\nThe cursor is here.`, images }, play: imagesLoaded() };
+/** The cursor on an \includegraphics line: its source. */
+export const FiguresCursorOnImage: Story = { args: { initialText: `${FIGURES}\n\nend`, images }, play: imagesLoaded((t) => at(t, '\\includegraphics', 3)) };
+/** Images that have not arrived yet: their place is held. */
+export const FiguresLoading: Story = { args: { initialText: `${FIGURES}\n\nend`, images: () => new Promise<string | null>(() => undefined) }, play: cursorAt() };
+/** What is shown instead of an image: a PDF, a type not previewed, a missing file; and an option left as source. */
+export const FiguresPlaceholders: Story = {
+  args: {
+    initialText: String.raw`\includegraphics{figures/plot.pdf}
+\includegraphics{figures/diagram.eps}
+\includegraphics{figures/missing.png}
+\includegraphics[angle=90]{figures/landscape.png}
+
+end`,
+    images,
+  },
+  play: cursorAt(),
+};
+/** Read-only: figures and captions drawn wherever the cursor is. */
+export const FiguresReadOnly: Story = { args: { initialText: `${FIGURES}\n\nend`, images, readOnly: true }, play: imagesLoaded((t) => at(t, 'A landscape', 3)) };

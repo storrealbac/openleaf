@@ -59,6 +59,9 @@ export const visualTheme = EditorView.baseTheme({
   '.cm-ol-visual-envLabel': { fontSize: '0.8em', letterSpacing: '0.04em', textTransform: 'uppercase', padding: '0 0 0 2px', fontFamily: sans },
   '&light .cm-ol-visual-envLabel': { color: light.mutedForeground },
   '&dark .cm-ol-visual-envLabel': { color: dark.mutedForeground },
+  '.cm-ol-visual-envLabel.cm-ol-visual-envHeading': { fontSize: '1em', fontWeight: '700', letterSpacing: 'normal', textTransform: 'none', textAlign: 'center', padding: '0.4em 0 0.1em' },
+  '&light .cm-ol-visual-envHeading': { color: light.foreground },
+  '&dark .cm-ol-visual-envHeading': { color: dark.foreground },
   '.cm-ol-visual-item': {
     display: 'inline-block',
     boxSizing: 'border-box',

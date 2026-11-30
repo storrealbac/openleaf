@@ -109,6 +109,8 @@ describe('Yjs history: restoreVersionFile', () => {
     text.insert(4, 'slow');
     const peer = port.decode(doc.encode());
     const peerText = ytext(peer, 'main.tex');
+    // In the middle of the part the restore leaves alone: a rewrite of the whole text would move it to the end.
+    peerText.insert('The slow brown'.length, ' big');
     peerText.insert(peerText.length, ' jumps');
 
     doc.restoreVersionFile(v1.id, 'main.tex');
@@ -116,8 +118,8 @@ describe('Yjs history: restoreVersionFile', () => {
     expect(doc.readText('main.tex')).toBe('The quick brown fox');
     doc.merge(peer.encode());
     peer.merge(doc.encode());
-    expect(doc.readText('main.tex')).toBe('The quick brown fox jumps');
-    expect(peer.readText('main.tex')).toBe('The quick brown fox jumps');
+    expect(doc.readText('main.tex')).toBe('The quick brown big fox jumps');
+    expect(peer.readText('main.tex')).toBe('The quick brown big fox jumps');
   });
 
   it('keeps the record and its Y.Text when moving a file back, so a bound editor keeps working', () => {

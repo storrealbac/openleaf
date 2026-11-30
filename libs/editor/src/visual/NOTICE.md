@@ -36,3 +36,10 @@ The toolbar's commands live in `libs/editor/src/` (they work in source mode too)
 | `../format-tree.ts` | `utils/tree-operations/ancestors.ts` | A new check, `wrappable`, written here |
 
 Overleaf's tests of the toggle (`test/frontend/features/source-editor/commands/ranges.test.ts`) are ported in `libs/editor/test/format-toggle.test.tsx`.
+
+Two pure models in `packages/domain/src/` were also adapted at the same commit, and say so at their top:
+
+| File | Overleaf file | What changed |
+|---|---|---|
+| `packages/domain/src/tabular.ts` | `components/table-generator/utils.ts` | Taken: the logic of the column-specification reader, how borders are assigned to columns, cell positions as trimmed content, and the rule that a `\multicolumn` specification is one column. The body scanner and every edit are written here |
+| `packages/domain/src/rich-paste.ts` | `extensions/visual/paste-html.ts` | Taken: the mapping from HTML to LaTeX, style over tag, the escaping of characters in addresses, filler cells for a row span, the list indent. The writer, the limits and the safety handling are written here |

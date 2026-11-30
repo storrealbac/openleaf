@@ -1,4 +1,4 @@
-import type { ProjectMeta, ProjectStorePort, StoredProject } from '@core/application';
+import { ownerOf, type ProjectMeta, type ProjectStorePort, type RemoteOwner, type StoredProject } from '@core/application';
 import { parseAccess } from '@core/domain';
 
 /**
@@ -22,6 +22,16 @@ import { parseAccess } from '@core/domain';
  * - `blobs`: one record per binary file content, key `[projectId, sha256Hex]`, value the bytes.
  *   Scoped per project, so removing a project is one key-range delete, and a
  *   content-addressed blob a project already has is never written again.
+ * M4g: the link in `contents.remote` also keeps `owner` ({ name, me } or null); a
+ * link saved before M4g has none and loads with owner null. The listing record
+ * also holds `owner` and `canEdit`, derived from the link on every save (null and
+ * true without one), never from the caller's meta. No version step: a listing
+ * record saved before M4g lacks them; for one with no link they are null and
+ * true; for a linked one, `list()` reads the link from `contents` and writes the
+ * two fields into the listing record, once (see `repairLinks`), so an old
+ * viewer's project lists canEdit false. Code from before M4g reads the new
+ * records and ignores the extra fields (a save from it drops them again, and the
+ * next `list()` repairs them).
  * Every save and remove is a single transaction over all three stores; a save is
  * followed by a second, blobs-only transaction that only repairs (see below).
  */
@@ -53,8 +63,11 @@ function readCompile(value: unknown): CompileChoices {
   return { stopOnFirstError: record['stopOnFirstError'] === true, draft: record['draft'] === true };
 }
 
-/** What `projects` holds: the meta, with `remoteId` absent in records written before version 2. */
-type MetaRecord = Omit<ProjectMeta, 'remoteId'> & { remoteId?: unknown };
+/**
+ * What `projects` holds: the meta, with `remoteId` absent in records written before version 2, and `owner`
+ * and `canEdit` absent in records written before M4g.
+ */
+type MetaRecord = Omit<ProjectMeta, 'remoteId' | 'owner' | 'canEdit'> & { remoteId?: unknown; owner?: unknown; canEdit?: unknown };
 
 /** The stored link, or null when there is none or it is not well formed. */
 function readRemote(value: unknown): RemoteLink {
@@ -64,7 +77,22 @@ function readRemote(value: unknown): RemoteLink {
     return null;
   }
   // A link saved before canEdit existed was made by an editor (M2 had no viewers): true.
-  return { remoteId, revision, syncedAt, syncedFingerprint, canEdit: typeof canEdit === 'boolean' ? canEdit : true };
+  // A link saved before owner existed (M4g), or with one that is not well formed, loads with owner null.
+  return { remoteId, revision, syncedAt, syncedFingerprint, canEdit: typeof canEdit === 'boolean' ? canEdit : true, owner: ownerOf(value as { owner?: unknown }) };
+}
+
+/** What the listing shows of a link: derived from it alone, never from the caller's meta. */
+function linkFields(remote: RemoteLink): { remoteId: string | null; owner: RemoteOwner | null; canEdit: boolean } {
+  return { remoteId: remote?.remoteId ?? null, owner: remote?.owner ? { ...remote.owner } : null, canEdit: remote?.canEdit ?? true };
+}
+
+/** The listed meta of a record; null when a linked record from before M4g has not been repaired yet. */
+function listedMeta(record: MetaRecord): ProjectMeta | null {
+  const { id, name, updatedAt, sizeBytes } = record;
+  const remoteId = typeof record.remoteId === 'string' ? record.remoteId : null;
+  if (remoteId === null) return { id, name, updatedAt, sizeBytes, remoteId, owner: null, canEdit: true };
+  if (typeof record.canEdit !== 'boolean') return null;
+  return { id, name, updatedAt, sizeBytes, remoteId, owner: ownerOf(record), canEdit: record.canEdit };
 }
 
 /**
@@ -126,6 +154,38 @@ function addRemoteIds(tx: IDBTransaction): void {
     };
     c.continue();
   };
+}
+
+/**
+ * Listing records of linked projects saved before M4g lack `owner` and `canEdit`. Reads each one's link
+ * from `contents` and writes both into the listing record, in one readwrite transaction (so a save from
+ * another tab is either before it, and then the record already has them, or after it). Resolves with
+ * the repaired metas, by id, once committed.
+ */
+function repairLinks(db: IDBDatabase, ids: readonly string[]): Promise<Map<string, ProjectMeta>> {
+  const tx = db.transaction([PROJECTS, CONTENTS], 'readwrite');
+  const out = new Map<string, ProjectMeta>();
+  const done = completion(tx, () => null);
+  const projects = tx.objectStore(PROJECTS);
+  const contents = tx.objectStore(CONTENTS);
+  for (const id of ids) {
+    const meta = projects.get(id);
+    const content = contents.get(id);
+    content.onsuccess = () => {
+      const record = meta.result as MetaRecord | undefined;
+      if (!record) return;
+      const already = listedMeta(record);
+      if (already) {
+        out.set(id, already);
+        return;
+      }
+      const fields = linkFields(readRemote((content.result as ContentsRecord | undefined)?.remote));
+      const { id: key, name, updatedAt, sizeBytes } = record;
+      projects.put({ ...record, ...fields });
+      out.set(id, { id: key, name, updatedAt, sizeBytes, ...fields });
+    };
+  }
+  return done.then(() => out);
 }
 
 /** Settles when the transaction commits; rejects with its error when it aborts. */
@@ -212,9 +272,9 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
     const known = knownBlobs.get(id) ?? new Set<string>();
     try {
       const { name, updatedAt, sizeBytes } = project.meta;
-      // remoteId comes from the link being saved, never from the caller's meta.
-      const remoteId = project.remote?.remoteId ?? null;
-      tx.objectStore(PROJECTS).put({ id, name, updatedAt, sizeBytes, remoteId } satisfies ProjectMeta);
+      // remoteId, owner and canEdit come from the link being saved, never from the caller's meta.
+      const link = project.remote ? { ...project.remote, owner: ownerOf(project.remote) } : null;
+      tx.objectStore(PROJECTS).put({ id, name, updatedAt, sizeBytes, ...linkFields(link) } satisfies ProjectMeta);
       const contents: ContentsRecord = {
         state: ownBytes(project.state),
         aux: [...project.aux].map(([path, bytes]) => [path, ownBytes(bytes)]),
@@ -226,6 +286,8 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
               syncedAt: project.remote.syncedAt,
               syncedFingerprint: project.remote.syncedFingerprint,
               canEdit: project.remote.canEdit,
+              // A caller from before M4g passes none: stored as null.
+              owner: link?.owner ?? null,
             }
           : null,
         // Structured-cloned by put, so later changes to the caller's object do not reach the store.
@@ -283,8 +345,17 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
     async list(): Promise<ProjectMeta[]> {
       const db = await open();
       const records = await request<MetaRecord[]>(db.transaction(PROJECTS, 'readonly').objectStore(PROJECTS).getAll());
+      const metas = records.map(listedMeta);
+      const stale = records.filter((_, i) => metas[i] === null).map((r) => r.id);
+      const repaired = stale.length > 0 ? await repairLinks(db, stale).catch(() => new Map<string, ProjectMeta>()) : new Map<string, ProjectMeta>();
       return records
-        .map(({ id, name, updatedAt, sizeBytes, remoteId }) => ({ id, name, updatedAt, sizeBytes, remoteId: typeof remoteId === 'string' ? remoteId : null }))
+        .map((r, i) => {
+          const meta = metas[i] ?? repaired.get(r.id);
+          if (meta) return meta;
+          // The repair failed or the record went meanwhile: what the listing record says, owner unknown.
+          const { id, name, updatedAt, sizeBytes } = r;
+          return { id, name, updatedAt, sizeBytes, remoteId: typeof r.remoteId === 'string' ? r.remoteId : null, owner: null, canEdit: true };
+        })
         .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     },
 
@@ -302,7 +373,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       if (!m || !c) return null;
       const remote = readRemote(c.remote);
       return {
-        meta: { id: m.id, name: m.name, updatedAt: m.updatedAt, sizeBytes: m.sizeBytes, remoteId: remote?.remoteId ?? null },
+        meta: { id: m.id, name: m.name, updatedAt: m.updatedAt, sizeBytes: m.sizeBytes, ...linkFields(remote) },
         state: c.state,
         blobs,
         aux: new Map(c.aux),

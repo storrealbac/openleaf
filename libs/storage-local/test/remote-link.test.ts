@@ -4,7 +4,7 @@ import { createIndexedDbStore } from '../src/index';
 import { freshDbName } from './databases';
 
 const encoder = new TextEncoder();
-const LINK = { remoteId: 'drive-file-1', revision: 'rev-3', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64), canEdit: true };
+const LINK = { remoteId: 'drive-file-1', revision: 'rev-3', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64), canEdit: true, owner: null };
 const HASH_A = 'a'.repeat(64);
 
 function project(id: string, updatedAt: number, overrides: Partial<StoredProject> = {}): StoredProject {
@@ -63,7 +63,7 @@ describe('createIndexedDbStore: the remote link (M2)', () => {
     expect(loaded?.remote).toBeNull();
     expect(loaded?.state).toEqual(encoder.encode('m1 state'));
     expect(loaded?.blobs.get(HASH_A)).toEqual(encoder.encode('image'));
-    expect(await store.list()).toEqual([{ id: 'old', name: 'Old project', updatedAt: 5, sizeBytes: 7, remoteId: null }]);
+    expect(await store.list()).toEqual([{ id: 'old', name: 'Old project', updatedAt: 5, sizeBytes: 7, remoteId: null, owner: null, canEdit: true }]);
 
     // Linking it later is an ordinary save.
     expect(loaded).not.toBeNull();
@@ -122,18 +122,30 @@ describe('createIndexedDbStore: the remote link (M2)', () => {
       commits.push(this);
       commit.call(this);
     };
-    const moved = { ...LINK, revision: 'rev-4', syncedAt: LINK.syncedAt + 1 };
+    const { put } = proto;
+    const puts: [string, unknown][] = [];
+    proto.put = function (this: IDBObjectStore, ...args: Parameters<typeof put>) {
+      puts.push([this.name, args[0]]);
+      return put.apply(this, args);
+    };
+    // M4g: the owner travels with the link, and the caller's stale meta is ignored.
+    const moved = { ...LINK, revision: 'rev-4', syncedAt: LINK.syncedAt + 1, canEdit: false, owner: { name: 'Bob', me: false } };
+    const stale = project('p', 2, { remote: moved });
     let saved: Promise<void>;
     try {
-      saved = store.save(project('p', 2, { remote: moved }));
+      saved = store.save({ ...stale, meta: { ...stale.meta, remoteId: 'stale', owner: { name: 'Stale', me: true }, canEdit: true } });
       // Synchronously, before any task or microtask runs.
       expect(reads).toEqual([]);
       expect(commits).toHaveLength(1);
+      // The listing record already carries what the link says, written in that same synchronous step.
+      expect(puts.find(([name]) => name === 'projects')?.[1]).toEqual({ id: 'p', name: 'Project p', updatedAt: 2, sizeBytes: 10, remoteId: 'drive-file-1', owner: { name: 'Bob', me: false }, canEdit: false });
+      expect((puts.find(([name]) => name === 'contents')?.[1] as { remote: unknown }).remote).toEqual(moved);
     } finally {
-      Object.assign(proto, { getAllKeys, getAll, get });
+      Object.assign(proto, { getAllKeys, getAll, get, put });
       IDBTransaction.prototype.commit = commit;
     }
     await saved;
     expect((await store.load('p'))?.remote).toEqual(moved);
+    expect((await store.list())[0]).toMatchObject({ remoteId: 'drive-file-1', owner: { name: 'Bob', me: false }, canEdit: false });
   });
 });

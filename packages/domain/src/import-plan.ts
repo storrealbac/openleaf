@@ -1,7 +1,7 @@
 import { detectEngine, detectMainFile } from './detect';
 import { InvalidPathError, isTextPath, normalizePath } from './paths';
-import { decodeUtf8Strict } from './text';
-import type { ImportPlan } from './types';
+import { decodeTextFile } from './text';
+import type { ImportPlan, TextEncoding } from './types';
 
 /** File names that operating systems leave behind; never part of a project. */
 const JUNK_NAMES = new Set(['.ds_store', 'thumbs.db', 'desktop.ini']);
@@ -16,8 +16,9 @@ function isJunk(path: string): boolean {
 
 /**
  * Plans an import from zip entries: normalizes paths, drops junk, strips one
- * common top-level folder, and splits texts (text extension and valid UTF-8)
- * from binaries (everything else, bytes kept exactly). `skipped` lists the
+ * common top-level folder, and splits texts (a text extension, and valid UTF-8
+ * or printable windows-1252: see decodeTextFile) from binaries (everything
+ * else, bytes kept exactly). `encodings` names the texts that are not UTF-8. `skipped` lists the
  * entries left out, by their path as given.
  */
 export function planImport(entries: readonly { path: string; bytes: Uint8Array }[]): ImportPlan {
@@ -38,6 +39,7 @@ export function planImport(entries: readonly { path: string; bytes: Uint8Array }
 
   const root = commonRoot(kept.map((k) => k.path));
   const texts = new Map<string, string>();
+  const encodings = new Map<string, TextEncoding>();
   const binaries = new Map<string, Uint8Array>();
   for (const { raw, path: full, bytes } of kept) {
     const path = root ? full.slice(root.length + 1) : full;
@@ -45,13 +47,17 @@ export function planImport(entries: readonly { path: string; bytes: Uint8Array }
       skipped.push(raw);
       continue;
     }
-    const text = isTextPath(path) ? decodeUtf8Strict(bytes) : null;
-    if (text !== null) texts.set(path, text);
-    else binaries.set(path, bytes.slice());
+    const decoded = isTextPath(path) ? decodeTextFile(bytes) : null;
+    if (decoded === null) {
+      binaries.set(path, bytes.slice());
+      continue;
+    }
+    texts.set(path, decoded.text);
+    if (decoded.encoding !== 'utf-8') encodings.set(path, decoded.encoding);
   }
 
   const mainFile = detectMainFile(texts);
-  return { texts, binaries, mainFile, engine: detectEngine(texts, mainFile ?? ''), skipped };
+  return { texts, encodings, binaries, mainFile, engine: detectEngine(texts, mainFile ?? ''), skipped };
 }
 
 /** The first folder every path sits in, or null. */

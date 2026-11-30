@@ -7,10 +7,11 @@ export type {
   ImportPlan,
   RunObservation,
   Severity,
+  TextEncoding,
   Tool,
 } from './types';
 export { InvalidPathError, isTextPath, normalizePath } from './paths';
-export { decodeUtf8Strict, fingerprint } from './text';
+export { decodeText, decodeTextFile, decodeUtf8Strict, encodeText, fingerprint } from './text';
 export { parseLatexLog } from './log-parser';
 export { detectEngine, detectMainFile, latexmkrcFor } from './detect';
 export { planImport } from './import-plan';

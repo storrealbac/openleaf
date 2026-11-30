@@ -1,0 +1,9 @@
+{
+  "engine": "pdflatex",
+  "mainFile": "conference-ornate-20min.en.tex",
+  "minPages": 5,
+  "mustContain": [
+    "Title As It Is In the Proceedings",
+    "Make Titles Informative"
+  ]
+}

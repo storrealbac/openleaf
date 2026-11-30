@@ -1,0 +1,6 @@
+{
+  "engine": "pdflatex",
+  "mainFile": "sample-handout.tex",
+  "minPages": 5,
+  "mustContain": ["An Example of the Usage of the Tufte-Handout Style", "Inspired by Edward R. Tufte!", "Beautiful Evidence"]
+}

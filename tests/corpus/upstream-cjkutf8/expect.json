@@ -1,0 +1,13 @@
+{
+  "engine": "pdflatex",
+  "mainFile": "CJKutf8.tex",
+  "minPages": 2,
+  "mustContain": [
+    "This FAQ list was made to summarize",
+    "Dieses FAQ wurde erstellt",
+    "本常问问答集",
+    "本常問問答集",
+    "よくある質問とその答を集め",
+    "Этот список был составлен"
+  ]
+}

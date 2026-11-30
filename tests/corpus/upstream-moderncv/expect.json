@@ -1,0 +1,11 @@
+{
+  "engine": "pdflatex",
+  "mainFile": "template.tex",
+  "minPages": 4,
+  "mustContain": [
+    "John Doe",
+    "Résumé title",
+    "Job title, Employer, City"
+  ],
+  "expectedFailure": "Version skew between CTAN and the tree: template.tex is moderncv v2.6.1 (2026-06-24) and calls \\postscript (line 281), which the tree's moderncv v2.5.1 (2026-01-31) does not define: '! Undefined control sequence. l.281 \\postscript'. Passes with the v2.6.1 class bundled (upstream-moderncv-cls)."
+}

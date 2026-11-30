@@ -1,5 +1,5 @@
-import { StateEffect } from '@codemirror/state';
-import { EditorView, ViewPlugin } from '@codemirror/view';
+import type { StateEffect } from '@codemirror/state';
+import { ViewPlugin } from '@codemirror/view';
 
 /*
  * The place of an editor that is hidden (an ancestor with display: none, as the app hides

@@ -1,10 +1,11 @@
 import { undo } from '@codemirror/commands';
-import type { Transaction} from '@codemirror/state';
-import { EditorSelection, EditorState, StateEffect, type Extension } from '@codemirror/state';
-import { EditorView, ViewPlugin } from '@codemirror/view';
+import { completionStatus, startCompletion } from '@codemirror/autocomplete';
+import type { Transaction } from '@codemirror/state';
+import { Annotation, EditorSelection, EditorState, StateEffect, type Extension } from '@codemirror/state';
+import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import type { RemoteCursorSource, ReviewMarksSource } from '../src/index';
+import type { CompletionSource, RemoteCursorSource, ReviewMarksSource } from '../src/index';
 import { frames, mount, viewOf } from './mount';
 
 function lines(count: number, long = false): string {
@@ -123,7 +124,7 @@ function recorder(): { extension: Extension; seen: Transaction[] } {
 }
 
 describe('EditorApi.insert', () => {
-  it('inserts at the cursor, replacing the selection, as a typed insertion', async () => {
+  it('inserts at the cursor, replacing the selection, as the user’s input but not as typing', async () => {
     const r = recorder();
     const { view, api } = await mount({ initialText: 'a b c' });
     view.dispatch({ selection: { anchor: 2, head: 3 } });
@@ -132,7 +133,52 @@ describe('EditorApi.insert', () => {
     expect(view.state.doc.toString()).toBe('a \\alpha c');
     expect(view.state.selection.main.head).toBe(8);
     expect(r.seen).toHaveLength(1);
-    expect(r.seen[0]?.isUserEvent('input.type')).toBe(true);
+    // The user's input, but not typing: typing would open the completion list.
+    expect(r.seen[0]?.isUserEvent('input')).toBe(true);
+    expect(r.seen[0]?.isUserEvent('input.type')).toBe(false);
+  });
+
+  it('never opens a completion list, and closes one that is open', async () => {
+    const completion: CompletionSource = { labels: () => [{ label: 'sec:intro' }], citations: () => [], files: () => [] };
+    const { view, api } = await mount({ initialText: 'x ', completion });
+    view.dispatch({ selection: { anchor: 2 } });
+    view.focus();
+    api().insert('\\alpha');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(completionStatus(view.state)).toBeNull();
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: '\\ref{}' }, selection: { anchor: 5 } });
+    startCompletion(view);
+    await vi.waitFor(() => expect(completionStatus(view.state)).toBe('active'));
+    api().insert('\\beta');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(completionStatus(view.state)).toBeNull();
+  });
+
+  it('is the user’s edit for a collaboration binding, recorded and tracked as typing is', async () => {
+    // As @lib/collab-yjs's binding decides: every change that does not come from the shared
+    // text (its own annotation) is the user's, written to the shared text and, while track
+    // changes is on, recorded as a suggestion.
+    const fromShared = Annotation.define<true>();
+    const written: { text: string; tracked: boolean }[] = [];
+    const binding = ViewPlugin.define((view) => {
+      queueMicrotask(() => view.dispatch({ changes: { from: 0, insert: 'x = ' }, annotations: fromShared.of(true) }));
+      return {
+        update(u: ViewUpdate) {
+          if (!u.docChanged || u.transactions[0]?.annotation(fromShared)) return;
+          u.changes.iterChanges((_a, _b, _c, _d, inserted) => written.push({ text: inserted.toString(), tracked: !u.startState.readOnly }));
+        },
+      };
+    });
+    const { view, api, textbox } = await mount({ binding });
+    await vi.waitFor(() => expect(view.state.doc.toString()).toBe('x = '));
+    await textbox.click();
+    view.dispatch({ selection: { anchor: 4 } });
+    await userEvent.keyboard('y');
+    api().insert('\\frac{}{}', { cursorOffset: 6 });
+    expect(written).toEqual([
+      { text: 'y', tracked: true },
+      { text: '\\frac{}{}', tracked: true },
+    ]);
   });
 
   it('places the cursor cursorOffset characters into the text, clamped', async () => {

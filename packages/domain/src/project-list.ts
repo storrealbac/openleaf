@@ -25,8 +25,14 @@ export interface Organization {
   tagged: Readonly<Record<string, readonly string[]>>;   // project key -> tag ids
   archived: readonly string[];                           // project keys
   trashed: readonly string[];
+  /**
+   * Keys of projects this person left (someone else's, still shared with them in Drive): hidden from every list and
+   * tag, so the next Drive listing does not bring them back. `remote:` keys only. Opening the project again on purpose
+   * (share link, "Open with", the picker) takes the key out (withProjectRejoined).
+   */
+  left: readonly string[];
 }
-export const EMPTY_ORGANIZATION: Organization = Object.freeze({ tags: Object.freeze([]), tagged: Object.freeze({}), archived: Object.freeze([]), trashed: Object.freeze([]) });
+export const EMPTY_ORGANIZATION: Organization = Object.freeze({ tags: Object.freeze([]), tagged: Object.freeze({}), archived: Object.freeze([]), trashed: Object.freeze([]), left: Object.freeze([]) });
 export type ListFilter = { list: 'all' | 'owned' | 'shared' | 'archived' | 'trashed' } | { tag: string } | { tag: null };   // tag null: the projects with no tag
 export type ListSort = { by: 'name' | 'owner' | 'updated'; descending: boolean };
 
@@ -36,7 +42,7 @@ export const MAX_TAG_NAME_LENGTH = 50;
 export const MAX_TAGS = 200;
 /** At most this many tags on one project. An edit that would pass it, for any project it names, changes nothing. */
 export const MAX_TAGS_PER_PROJECT = 50;
-/** At most this many keys in `tagged`, in `archived` and in `trashed` each. An edit that would pass it changes nothing. */
+/** At most this many keys in `tagged`, in `archived`, in `trashed` and in `left` each. An edit that would pass it changes nothing. */
 export const MAX_KEYS_PER_LIST = 5_000;
 /** A key or a tag id longer than this, or empty, is not one: edits ignore it and parseOrganization drops it. */
 export const MAX_ID_LENGTH = 1_024;
@@ -143,10 +149,10 @@ export function compareNames(a: string, b: string): number {
 
 // --- lists ---
 
-interface Flags { archived: ReadonlySet<string>; trashed: ReadonlySet<string>; tagIds: ReadonlySet<string> }
+interface Flags { archived: ReadonlySet<string>; trashed: ReadonlySet<string>; left: ReadonlySet<string>; tagIds: ReadonlySet<string> }
 
 function flagsOf(o: Organization): Flags {
-  return { archived: new Set(o.archived), trashed: new Set(o.trashed), tagIds: new Set(o.tags.map((t) => t.id)) };
+  return { archived: new Set(o.archived), trashed: new Set(o.trashed), left: new Set(o.left), tagIds: new Set(o.tags.map((t) => t.id)) };
 }
 
 /** The tag ids on a key (own properties only: a key such as `__proto__` is just a key). */
@@ -212,7 +218,7 @@ export function visibleProjects(projects: readonly ListedProject[], organization
   const q = foldName(view.query);
   const out: Decorated[] = [];
   for (const p of projects) {
-    if (!inFilter(p, organization, f, view.filter)) continue;
+    if (f.left.has(p.key) || !inFilter(p, organization, f, view.filter)) continue;
     const name = foldName(p.name);
     if (q !== '' && !name.includes(q)) continue;
     out.push({ p, name, owner: foldName(p.owner?.name ?? ''), mine: isMine(p) });
@@ -221,12 +227,13 @@ export function visibleProjects(projects: readonly ListedProject[], organization
   return out.map((d) => d.p);
 }
 
-/** How many projects each list and each tag (of the organization) holds, counted as visibleProjects lists them with no query. */
+/** How many projects each list and each tag (of the organization) holds, counted as visibleProjects lists them with no query (a left project in none). */
 export function counts(projects: readonly ListedProject[], organization: Organization): { all: number; owned: number; shared: number; archived: number; trashed: number; byTag: Readonly<Record<string, number>>; untagged: number } {
   const f = flagsOf(organization);
   const byTag = new Map<string, number>(organization.tags.map((t) => [t.id, 0]));
   let all = 0, owned = 0, archived = 0, trashed = 0, untagged = 0;
   for (const p of projects) {
+    if (f.left.has(p.key)) continue;
     if (f.trashed.has(p.key)) {
       trashed++;
       continue;
@@ -374,6 +381,24 @@ export function withProjectForgotten(o: Organization, key: string): Organization
 }
 
 /**
+ * This person left someone else's project: its key goes into `left` (so a later Drive listing that still holds the
+ * file does not list it) and out of tags, archived and trashed. Only a `remote:` key (a device-only project is
+ * deleted, not left); unchanged for any other key, a key already left, or `left` at MAX_KEYS_PER_LIST.
+ */
+export function withProjectLeft(o: Organization, key: string): Organization {
+  const left = o.left;
+  if (!isId(key) || !key.startsWith('remote:') || key === 'remote:' || left.includes(key) || left.length >= MAX_KEYS_PER_LIST) return o;
+  return { ...withProjectForgotten(o, key), left: [...left, key] };
+}
+
+/** The project was opened again on purpose (share link, "Open with", the picker): it is listed again. Not left: unchanged. */
+export function withProjectRejoined(o: Organization, key: string): Organization {
+  const left = o.left;
+  if (!left.includes(key)) return o;
+  return { ...o, left: left.filter((k) => k !== key) };
+}
+
+/**
  * A device-only project was saved to Drive: what was kept under `from` is kept
  * under `to`. Tags join those `to` already has (another device may have tagged
  * it), at most MAX_TAGS_PER_PROJECT, in their order; when `from` is archived
@@ -398,7 +423,7 @@ export function withKeyMoved(o: Organization, from: string, to: string): Organiz
     if (fromTrashed) trashed.push(to);
     else archived.push(to);
   }
-  return { tags: o.tags, tagged: Object.fromEntries(entries), archived, trashed };
+  return { tags: o.tags, tagged: Object.fromEntries(entries), archived, trashed, left: o.left };
 }
 
 /**
@@ -409,7 +434,8 @@ export function withKeyMoved(o: Organization, from: string, to: string): Organiz
  * MAX_TAGS. `tagged` keeps known tag ids only, each once, at most
  * MAX_TAGS_PER_PROJECT per key and MAX_KEYS_PER_LIST keys; a key left with
  * none is dropped. `archived` and `trashed`: keys once each, at most
- * MAX_KEYS_PER_LIST; a key in both stays trashed only.
+ * MAX_KEYS_PER_LIST; a key in both stays trashed only. `left`: `remote:` keys once
+ * each, at most MAX_KEYS_PER_LIST (a record from before it existed: empty).
  */
 export function parseOrganization(json: unknown): Organization {
   if (typeof json !== 'object' || json === null || Array.isArray(json)) return EMPTY_ORGANIZATION;
@@ -440,13 +466,14 @@ export function parseOrganization(json: unknown): Organization {
   const trashed = keys(v.trashed);
   const inTrash = new Set(trashed);
   const archived = keys(v.archived).filter((k) => !inTrash.has(k));
-  return { tags, tagged: Object.fromEntries(tagged), archived, trashed };
+  const left = keys(v.left).filter((k) => k.startsWith('remote:') && k !== 'remote:');
+  return { tags, tagged: Object.fromEntries(tagged), archived, trashed, left };
 }
 
 /** True when two organizations say the same thing (for a store that skips a write that changes nothing). */
 export function sameOrganization(a: Organization, b: Organization): boolean {
   if (a === b) return true;
-  if (!sameList(a.archived, b.archived) || !sameList(a.trashed, b.trashed) || a.tags.length !== b.tags.length) return false;
+  if (!sameList(a.archived, b.archived) || !sameList(a.trashed, b.trashed) || !sameList(a.left, b.left) || a.tags.length !== b.tags.length) return false;
   if (!a.tags.every((t, i) => { const u = b.tags[i]; return u !== undefined && u.id === t.id && u.name === t.name && u.color === t.color; })) return false;
   const ka = Object.keys(a.tagged);
   const kb = Object.keys(b.tagged);

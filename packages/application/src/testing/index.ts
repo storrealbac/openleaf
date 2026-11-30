@@ -27,3 +27,4 @@ export { personalWordsContract, PERSONAL_WORDS_CASES, type PersonalWordsHarness 
 export { organizationContract, ORGANIZATION_CASES, type OrganizationHarness } from './contracts/organization';
 export { chatDocumentContract, CHAT_DOCUMENT_CASES } from './contracts/chat-document';
 export type { ContractOptions } from './contracts/helpers';
+export { personalRemoteContract, personalSyncStoreContract, PERSONAL_REMOTE_CASES, PERSONAL_SYNC_STORE_CASES, type PersonalRemoteHarness, type PersonalSyncStoreHarness } from './contracts/personal-remote';

@@ -71,3 +71,5 @@ export {
   type FakeReferenceSourceOptions,
   type FakeRequest,
 } from './fake-reference-source';
+export { FakePersonalCloud, FakePersonalRemote, type FakePersonalRemoteOptions, type PersonalRemoteOp } from './fake-personal-remote';
+export { MemoryPersonalSyncStore } from './memory-personal-sync-store';

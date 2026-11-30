@@ -77,6 +77,23 @@
  *   https://developers.google.com/workspace/drive/api/guides/handle-errors
  *   Not documented, chosen here: changing or removing the owner's permission is 403
  *   insufficientFilePermissions; permissions.list for a reader is 403 insufficientFilePermissions.
+ *
+ * The application data folder (M4g, Task 6), read 2026-11-30:
+ * - "Store application-specific data", https://developers.google.com/workspace/drive/api/guides/appdata :
+ *   the scope `https://www.googleapis.com/auth/drive.appdata`; create with `appDataFolder` in `parents`; list with
+ *   `spaces=appDataFolder`; its files are hidden from the user and from other apps; they cannot be shared, trashed or
+ *   moved to another space, each failing with reason `notSupportedForAppDataFolderFiles` ("Method not supported for
+ *   files within the Application Data folder." / "Files within the Application Data folder cannot be trashed.").
+ * - files.list `spaces`: "drive" and "appDataFolder", comma-separated.
+ *   https://developers.google.com/workspace/drive/api/reference/rest/v3/files/list
+ * - Without the scope: the guide does not say. Google APIs answer a token that lacks a needed scope with 403
+ *   "Request had insufficient authentication scopes." (reason insufficientPermissions); the simulator does that for
+ *   every request that touches the folder (listing it, or any call on one of its files), so a test sees a request
+ *   sent too early.
+ * Here each file is in one space, 'drive' or 'appDataFolder'. An appDataFolder file belongs to its creator's
+ * account and this app only (no drive.file grant, no permissions); `spaces=drive` (the default) never lists it.
+ * A token carries drive.file, plus the scopes it was issued with (issueToken, addToken) or given by `consent`;
+ * an account may decline a scope (`declineScope`), and then `consent` refuses it, as a user who unticks it does.
  */
 
 export interface SimAccount {
@@ -122,6 +139,8 @@ export interface SimRequestRecord {
   bodyBytes: number;
   /** Whether an Authorization header was present. */
   authorized: boolean;
+  /** The `spaces` query parameter, or null (M4g: a test checks no request reached appDataFolder too early). */
+  spaces: string | null;
   status: number;
   /** performance.now() when it was answered. */
   at: number;
@@ -145,8 +164,16 @@ export interface SimFileSnapshot {
   /** The accounts (lower case) for which the app holds a grant for this file. */
   grantedTo: string[];
   writersCanShare: boolean;
+  /** 'appDataFolder' for a file in the app's hidden folder (M4g). */
+  space: SimSpace;
   bytes: Uint8Array;
 }
+
+/** Where a file lives: the user's Drive, or the app's hidden application data folder. */
+export type SimSpace = 'drive' | 'appDataFolder';
+/** The scope of the application data folder. https://developers.google.com/workspace/drive/api/guides/appdata */
+export const SIM_APPDATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+const SIM_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 /** An injected error answer, for rate limits, server errors or any other status. */
 export interface SimFailure {
@@ -191,6 +218,8 @@ export interface DriveSimulatorOptions {
   storageLimitBytes?: number;
   /** Largest media part of a multipart or media upload. Default 5 MiB, Google's documented limit. */
   simpleUploadLimitBytes?: number;
+  /** Accounts that decline the drive.appdata scope whenever asked (M4g). Survives `reset()`. */
+  decliningAccounts?: readonly string[];
 }
 
 export const SIM_DEFAULT_ORIGIN = 'https://drive.simulator.test';
@@ -219,6 +248,7 @@ interface FileRecord {
   /** Lower-case addresses of the accounts for which the app may see this file (drive.file). */
   grants: Set<string>;
   writersCanShare: boolean;
+  space: SimSpace;
   /** Creation order, the last tiebreak when sorting. */
   seq: number;
 }
@@ -708,6 +738,13 @@ export class DriveSimulator {
   private tokensRejected = false;
   private storageFull = false;
   private interruptAfter: number | null = null;
+  /** Scopes beyond drive.file each token carries (M4g). */
+  private readonly tokenScopes = new Map<string, Set<string>>();
+  /** `email<newline>scope` pairs an account declines; those from the options survive reset(). */
+  private readonly baseDeclines: ReadonlySet<string>;
+  private declines = new Set<string>();
+  /** The token of the request being answered (handle is synchronous). */
+  private requestToken = '';
 
   constructor(options: DriveSimulatorOptions = {}) {
     this.origin = (options.origin ?? SIM_DEFAULT_ORIGIN).replace(/\/+$/, '');
@@ -717,6 +754,8 @@ export class DriveSimulator {
     this.storageLimitBytes = options.storageLimitBytes ?? Number.POSITIVE_INFINITY;
     this.simpleUploadLimit = options.simpleUploadLimitBytes ?? SIMPLE_UPLOAD_LIMIT;
     this.baseTokenAccounts = (options.tokenAccounts ?? []).map(checkTokenAccount);
+    this.baseDeclines = new Set((options.decliningAccounts ?? []).map((email) => declineKey(email, SIM_APPDATA_SCOPE)));
+    this.declines = new Set(this.baseDeclines);
     this.resetAccounts();
   }
 
@@ -770,6 +809,7 @@ export class DriveSimulator {
       contentRange: req.headers['content-range'] ?? null,
       bodyBytes: req.body.length,
       authorized: req.headers['authorization'] !== undefined,
+      spaces: url.searchParams.get('spaces'),
       status: res.status,
       at: typeof performance !== 'undefined' ? performance.now() : this.now(),
     });
@@ -778,17 +818,59 @@ export class DriveSimulator {
 
   // ---------------------------------------------------------------- tokens and accounts
 
-  /** A new token for `account`, valid `lifetimeMs` (default 3,600,000, as Google's). */
-  issueToken(account: SimAccount = this.defaultAccount, lifetimeMs = 3_600_000): string {
+  /** A new token for `account`, valid `lifetimeMs` (default 3,600,000, as Google's), carrying drive.file and `scopes`. */
+  issueToken(account: SimAccount = this.defaultAccount, lifetimeMs = 3_600_000, scopes: readonly string[] = []): string {
     const token = `sim-token-${++this.counter}-${Math.random().toString(36).slice(2, 12)}`;
-    this.addToken(token, account, lifetimeMs);
+    this.addToken(token, account, lifetimeMs, scopes);
     return token;
   }
 
-  /** Accepts `token` for `account` from now on; `lifetimeMs` null means it never expires. */
-  addToken(token: string, account: SimAccount = this.defaultAccount, lifetimeMs: number | null = null): void {
+  /** Accepts `token` for `account` from now on; `lifetimeMs` null means it never expires. It carries drive.file and `scopes`. */
+  addToken(token: string, account: SimAccount = this.defaultAccount, lifetimeMs: number | null = null, scopes: readonly string[] = []): void {
     this.addAccount(account);
     this.tokens.set(token, { email: account.email, expiresAt: lifetimeMs === null ? null : this.now() + lifetimeMs });
+    this.setTokenScopes(token, scopes);
+  }
+
+  /** The scopes `token` carries beyond drive.file become exactly `scopes` (prefix and pattern tokens too). */
+  setTokenScopes(token: string, scopes: readonly string[]): void {
+    const extra = new Set(scopes.filter((scope) => scope !== SIM_FILE_SCOPE && scope !== ''));
+    if (extra.size > 0) this.tokenScopes.set(token, extra);
+    else this.tokenScopes.delete(token);
+  }
+
+  /** Whether `token` is accepted and carries `scope` (drive.file: every accepted token). */
+  tokenHasScope(token: string, scope: string): boolean {
+    if (this.accountOfToken(token) === null) return false;
+    return scope === SIM_FILE_SCOPE || this.tokenScopes.get(token)?.has(scope) === true;
+  }
+
+  /** The account declines `scope` (default drive.appdata) whenever asked from now on (on), or no longer (off). Until `reset()`. */
+  declineScope(email: string, on = true, scope: string = SIM_APPDATA_SCOPE): void {
+    if (on) this.declines.add(declineKey(email, scope));
+    else this.declines.delete(declineKey(email, scope));
+  }
+
+  /** Whether the account declines `scope`. */
+  declinesScope(email: string, scope: string = SIM_APPDATA_SCOPE): boolean {
+    return this.declines.has(declineKey(email, scope));
+  }
+
+  /**
+   * The user of `token`'s account answers a consent window for `scope`: unless the account declines it, the token
+   * carries it from now on. What a Google Identity Services stand-in calls before it answers the page.
+   */
+  consent(token: string, scope: string = SIM_APPDATA_SCOPE): 'granted' | 'declined' | 'bad-token' {
+    const email = this.accountOfToken(token);
+    if (email === null) return 'bad-token';
+    if (this.declinesScope(email, scope)) return 'declined';
+    this.setTokenScopes(token, [...(this.tokenScopes.get(token) ?? []), scope]);
+    return 'granted';
+  }
+
+  /** The files in the application data folder of `email`, oldest first (M4g). */
+  appDataFiles(email: string): SimFileSnapshot[] {
+    return [...this.files.values()].filter((f) => f.space === 'appDataFolder' && lower(f.owner) === lower(email)).sort((a, b) => a.seq - b.seq).map(snapshot);
   }
 
   /** Makes an account known (its display name shows in permissions and owners). */
@@ -884,6 +966,8 @@ export class DriveSimulator {
     this.storageFull = false;
     this.interruptAfter = null;
     this.requests.length = 0;
+    this.tokenScopes.clear();
+    this.declines = new Set(this.baseDeclines);
   }
 
   // ---------------------------------------------------------------- changes behind the app's back
@@ -899,12 +983,15 @@ export class DriveSimulator {
     appGranted?: boolean;
     /** Further accounts the app holds a grant for (they still need a permission to see the file). */
     grantedTo?: readonly string[];
+    /** 'appDataFolder': a file another device of the app put in the owner's hidden folder (M4g). */
+    space?: SimSpace;
   }): SimFileSnapshot {
     const f = this.newFile(spec.owner ?? this.defaultAccount.email, {
       name: spec.name,
       mimeType: spec.mimeType ?? 'application/octet-stream',
       appProperties: { ...(spec.appProperties ?? {}) },
     }, spec.bytes.slice());
+    if (spec.space === 'appDataFolder') f.space = 'appDataFolder';
     if (spec.appGranted === false) f.grants.clear();
     for (const email of spec.grantedTo ?? []) f.grants.add(lower(email));
     return snapshot(f);
@@ -1039,6 +1126,10 @@ export class DriveSimulator {
     if (perms) {
       const id = decodeURIComponent(perms[1] as string);
       const pid = perms[2] === undefined ? null : decodeURIComponent(perms[2]);
+      // Files in the application data folder cannot be shared (M4g).
+      if (this.files.get(id)?.space === 'appDataFolder' && this.visible(this.files.get(id) as FileRecord, email)) {
+        throw new HttpError(403, 'notSupportedForAppDataFolderFiles', 'Method not supported for files within the Application Data folder.');
+      }
       if (pid === null) {
         if (req.method === 'GET') return this.permissionsList(email, id, q);
         if (req.method === 'POST') return this.permissionsCreate(email, id, req, q);
@@ -1085,6 +1176,7 @@ export class DriveSimulator {
     if (!m) throw invalid();
     const email = this.accountOfToken(m[1] as string);
     if (email === null) throw invalid();
+    this.requestToken = m[1] as string;
     return email;
   }
 
@@ -1117,9 +1209,10 @@ export class DriveSimulator {
       if (!m) throw badRequest('Invalid Value', 'pageToken');
       offset = Number(m[1]);
     }
-    const spaces = q.get('spaces');
-    if (spaces !== null && spaces !== 'drive') throw badRequest('Invalid Value', 'spaces');
-    const matching = [...this.files.values()].filter((f) => this.visible(f, email) && predicate(f)).sort(compare);
+    const spaces = new Set((q.get('spaces') ?? 'drive').split(',').map((x) => x.trim()));
+    for (const space of spaces) if (space !== 'drive' && space !== 'appDataFolder') throw badRequest('Invalid Value', 'spaces');
+    if (spaces.has('appDataFolder')) this.requireAppData();
+    const matching = [...this.files.values()].filter((f) => spaces.has(f.space) && this.visible(f, email) && predicate(f)).sort(compare);
     const page = matching.slice(offset, offset + pageSize);
     const body: Record<string, unknown> = { kind: 'drive#fileList', incompleteSearch: false, files: page.map((f) => this.resource(f, email)) };
     if (offset + pageSize < matching.length) body['nextPageToken'] = `o${offset + pageSize}`;
@@ -1248,6 +1341,8 @@ export class DriveSimulator {
     const fields = q.get('fields');
     validateSelection(parseFields(fields ?? DEFAULT_FILE_FIELDS), FILE_SCHEMA);
     const changes = checkWritable(patch);
+    if (f.space === 'appDataFolder' && changes.trashed !== undefined) throw new HttpError(403, 'notSupportedForAppDataFolderFiles', 'Files within the Application Data folder cannot be trashed.');
+    if (changes.parents !== undefined) throw notSupportedInAppData(f.space, 'moving a file');
     const role = f.access.get(lower(email));
     if (role !== 'owner' && role !== 'writer') throw insufficientPermissions(id);
     if (changes.trashed !== undefined && role !== 'owner') throw insufficientPermissions(id);
@@ -1264,12 +1359,15 @@ export class DriveSimulator {
       const { metadata, mediaType, media } = parseMultipart(req.body, req.headers['content-type']);
       this.checkSimpleSize(media.length);
       const changes = checkWritable(metadata);
+      const space = spaceOf(changes);
+      if (space === 'appDataFolder') this.requireAppData();
       this.checkQuota(email, media.length, 0);
       const f = this.newFile(email, {
         name: changes.name ?? 'Untitled',
         mimeType: changes.mimeType ?? mediaType,
         appProperties: mergeProperties({}, changes.appProperties),
       }, media.slice());
+      f.space = space;
       if (changes.trashed) f.trashed = true;
       return json(200, select(this.resource(f, email), fields, DEFAULT_FILE_FIELDS, FILE_SCHEMA));
     }
@@ -1298,6 +1396,7 @@ export class DriveSimulator {
     if (uploadType === 'multipart') {
       const parsed = parseMultipart(req.body, req.headers['content-type']);
       changes = checkWritable(parsed.metadata);
+      if (changes.parents !== undefined) throw notSupportedInAppData(f.space, 'moving a file');
       media = parsed.media;
     } else {
       media = req.body;
@@ -1316,7 +1415,9 @@ export class DriveSimulator {
         throw badRequest('A resumable session with metadata needs Content-Type application/json.');
       }
       metadata = parseJsonObject(req.body);
-      checkWritable(metadata);
+      const changes = checkWritable(metadata);
+      if (f && changes.parents !== undefined) throw notSupportedInAppData(f.space, 'moving a file');
+      if (!f && spaceOf(changes) === 'appDataFolder') this.requireAppData();
     }
     const lengthHeader = req.headers['x-upload-content-length'];
     let declaredLength: number | null = null;
@@ -1405,6 +1506,7 @@ export class DriveSimulator {
         mimeType: changes.mimeType ?? s.mediaType ?? 'application/octet-stream',
         appProperties: mergeProperties({}, changes.appProperties),
       }, bytes);
+      s.done.space = spaceOf(changes);
     } else {
       const f = this.writableFile(s.email, s.fileId as string);
       this.checkQuota(s.email, bytes.length, f.bytes.length);
@@ -1424,13 +1526,23 @@ export class DriveSimulator {
 
   private visible(f: FileRecord, email: string): boolean {
     const key = lower(email);
+    // The hidden folder is its owner's and this app's: no drive.file grant, no sharing.
+    if (f.space === 'appDataFolder') return lower(f.owner) === key;
     return f.grants.has(key) && f.access.has(key);
   }
 
   private visibleFile(email: string, id: string): FileRecord {
     const f = this.files.get(id);
     if (!f || !this.visible(f, email)) throw notFound(id);
+    if (f.space === 'appDataFolder') this.requireAppData();
     return f;
+  }
+
+  /** The request's token must carry drive.appdata, else 403 as Google answers a token without a needed scope. */
+  private requireAppData(): void {
+    if (!this.tokenHasScope(this.requestToken, SIM_APPDATA_SCOPE)) {
+      throw new HttpError(403, 'insufficientPermissions', 'Request had insufficient authentication scopes.');
+    }
   }
 
   private writableFile(email: string, id: string): FileRecord {
@@ -1519,6 +1631,7 @@ export class DriveSimulator {
       access: new Map([[lower(owner), 'owner']]),
       grants: new Set([lower(owner)]),
       writersCanShare: true,
+      space: 'drive',
       seq,
     };
     this.files.set(f.id, f);
@@ -1558,6 +1671,8 @@ interface Changes {
   mimeType?: string;
   appProperties?: Record<string, string | null>;
   trashed?: boolean;
+  /** Only ['appDataFolder'] is simulated (M4g). */
+  parents?: string[];
 }
 
 const READ_ONLY_FIELDS = new Set(['kind', 'id', 'size', 'headRevisionId', 'version', 'createdTime', 'md5Checksum', 'explicitlyTrashed']);
@@ -1573,6 +1688,10 @@ function checkWritable(meta: Record<string, unknown>): Changes {
     } else if (key === 'trashed') {
       if (typeof value !== 'boolean') throw badRequest('Invalid value for trashed.');
       out.trashed = value;
+    } else if (key === 'parents') {
+      if (!Array.isArray(value) || !value.every((x) => typeof x === 'string')) throw badRequest('Invalid value for parents.');
+      if (value.length !== 1 || value[0] !== 'appDataFolder') throw notSimulated('parents other than [appDataFolder]');
+      out.parents = value as string[];
     } else if (key === 'appProperties') {
       if (typeof value !== 'object' || value === null || Array.isArray(value)) throw badRequest('Invalid value for appProperties.');
       const props: Record<string, string | null> = {};
@@ -1632,6 +1751,7 @@ function snapshot(f: FileRecord): SimFileSnapshot {
     appGranted: f.grants.has(lower(f.owner)),
     grantedTo: [...f.grants],
     writersCanShare: f.writersCanShare,
+    space: f.space,
     bytes: f.bytes.slice(),
   };
 }
@@ -1658,6 +1778,20 @@ function errorResponse(e: HttpError): SimHttpResponse {
   if (e.location !== undefined) item['location'] = e.location;
   if (e.locationType !== undefined) item['locationType'] = e.locationType;
   return json(e.status, { error: { code: e.status, message: e.message, errors: [item] } });
+}
+
+/** The space a created file goes to, from its `parents`. */
+function spaceOf(changes: Changes): SimSpace {
+  return changes.parents?.[0] === 'appDataFolder' ? 'appDataFolder' : 'drive';
+}
+
+/** A call the application data folder refuses (moving one of its files); elsewhere not simulated. */
+function notSupportedInAppData(space: SimSpace, what: string): HttpError {
+  return space === 'appDataFolder' ? new HttpError(403, 'notSupportedForAppDataFolderFiles', 'Method not supported for files within the Application Data folder.') : notSimulated(what);
+}
+
+function declineKey(email: string, scope: string): string {
+  return `${lower(email)} ${scope}`;
 }
 
 function insufficientPermissions(id: string, message = `The user does not have sufficient permissions for file ${id}.`): HttpError {

@@ -15,6 +15,8 @@ import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
 import type { PersonalWordsPort } from './ports/personal-words';
 import type { OrganizationPort } from './ports/organization';
 import type { SpellCheckPort, SpellLanguage } from './ports/spell-check';
+import type { PersonalRemotePort } from './ports/personal-remote';
+import type { PersonalSyncStorePort } from './ports/personal-sync-store';
 
 export * from './ports/index';
 // The domain's types that the session's interfaces use, for the UI.
@@ -56,6 +58,12 @@ export interface Ports {
    * ChatDocument of @core/application/fakes, whose bytes the Yjs chat will not read (an empty chat there).
    */
   chats?: ChatDocumentFactory;
+  /**
+   * M4g Task 6. Optional until the composition passes them: without `personalRemote` the personal sync is always
+   * 'off' and turnOn does nothing; without `personalSyncStore` the choice and the base last as long as the app.
+   */
+  personalRemote?: PersonalRemotePort;
+  personalSyncStore?: PersonalSyncStorePort;
 }
 export type SyncState =
   | { status: 'local-only' }
@@ -133,6 +141,8 @@ export interface App {
   removeProject(id: string): Promise<void>;
   openProject(id: string): Promise<ProjectSession>;
   requestRemoteAccess(remoteId: string): Promise<'granted' | 'cancelled'>;
+  /** M4g Task 6: this person's tags, archive, trash, left projects and personal words, kept in their Google Drive too. */
+  readonly personalSync: PersonalSync;
 }
 export type CompileState =
   | { status: 'idle' }
@@ -326,4 +336,25 @@ export interface ProjectSession {
   invite(email: string, role: ShareRole): Promise<SharePerson>;              // turns sharing on first when needed
   setPersonRole(personId: string, role: ShareRole): Promise<SharePerson>;    // to viewer: also removes their keys and rotates the room
   removePerson(personId: string): Promise<void>;                             // provider first, then keys out, room rotated, upload now
+}
+/**
+ * One person's own data (the organization of the project list and the personal words) kept in the app's hidden folder
+ * in their Google Drive and merged with this device's (M4g, Task 6). See use-cases/personal-sync.ts.
+ *
+ * - off: this device does not sync (its choice, remembered on the device).
+ * - syncing: a sync runs (or is about to, right after sign-in).
+ * - synced: the last sync succeeded, at syncedAt.
+ * - offline: signed out, the sign-in expired, or Drive unreachable: the device keeps working; the next chance syncs.
+ * - declined: the permission was declined (or taken back); nothing asks again until turnOn().
+ * - error: reason 'newer-app' (Drive holds a document of a newer version of the app: left alone, not overwritten),
+ *   'remote-full' (Drive is full), 'other' (also: turnOn's window could not open).
+ * The same object while nothing changed (for useSyncExternalStore).
+ */
+export type PersonalSyncStatus = 'off' | 'syncing' | 'synced' | 'offline' | 'declined' | 'error';
+export interface PersonalSyncState { status: PersonalSyncStatus; syncedAt: number | null; reason?: 'newer-app' | 'remote-full' | 'other' }
+export interface PersonalSync {
+  state(): PersonalSyncState;
+  onChange(listener: () => void): () => void;
+  turnOn(): Promise<void>;    // from a user's action: asks for the permission, then merges and writes. Never rejects
+  turnOff(): void;            // this device stops syncing; nothing is deleted anywhere
 }

@@ -424,5 +424,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
 export { createIndexedDbPersonalWords, PERSONAL_WORDS_DB } from './personal-words';
 // M4g: one person's arrangement of the project list, in a database of its own.
 export { ORGANIZATION_DB, createIndexedDbOrganization } from './organization';
+// M4g Task 6: the sync of one person's own data with their Drive (on/off, the base of the last sync), in a database of its own.
+export { PERSONAL_SYNC_DB, createIndexedDbPersonalSyncStore } from './personal-sync';
 // M4i: this device's chat read marks, in a database of their own beside the projects'.
 export { readMarksDbName } from './read-marks';

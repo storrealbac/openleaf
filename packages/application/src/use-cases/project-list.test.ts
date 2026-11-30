@@ -10,6 +10,7 @@ import {
   withProjectsTagged,
   withProjectsTrashed,
   withTag,
+  type ListFilter,
   type ListedProject,
   type ProjectAccess,
 } from '@core/domain';
@@ -526,6 +527,30 @@ describe('deleteOrLeave', () => {
     expect(await d.store.load(id)).toBeNull();
     expect(remote.file(theirs.remoteId)?.trashed).toBe(false);
     expect((await d.organization.load()).trashed).toEqual([]);
+  });
+
+  it('a left project stays out of every list after a new Drive listing that still holds it, and comes back when opened again', async () => {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const theirs = remote.seed('Theirs.texproj', await projectFile('Theirs', { 'main.tex': tex('t') }), { owner: 'Bob' });
+    await d.app.openRemoteProject(theirs.remoteId);
+    const key = `remote:${theirs.remoteId}`;
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    await d.app.projects.load();
+    expect(await d.app.projects.deleteOrLeave(key)).toBe('left');
+    expect((await d.organization.load()).left).toEqual([key]);
+    // Drive still lists it (it is still shared with this account).
+    const after = await d.app.projects.load();
+    expect(after.projects.some((p) => p.key === key)).toBe(true);
+    for (const filter of [{ list: 'all' }, { list: 'shared' }, { list: 'trashed' }, { list: 'archived' }, { tag: null }] as ListFilter[]) {
+      expect(visibleProjects(after.projects, after.organization, { filter, sort: { by: 'name', descending: false }, query: '' }).map((p) => p.key)).not.toContain(key);
+    }
+    expect(counts(after.projects, after.organization).shared).toBe(0);
+    // Opened again on purpose (share link, "Open with", the picker): listed again.
+    await d.app.openRemoteProject(theirs.remoteId);
+    expect((await d.organization.load()).left).toEqual([]);
+    const back = await d.app.projects.load();
+    expect(visibleProjects(back.projects, back.organization, { filter: { list: 'shared' }, sort: { by: 'name', descending: false }, query: '' }).map((p) => p.key)).toEqual([key]);
   });
 
   it('works without a load first, from what the device knows: the stored owner decides, offline too', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { organizationContract } from '@core/application/testing';
-import { EMPTY_ORGANIZATION, TAG_COLORS, withProjectsArchived, withTag } from '@core/domain';
+import { EMPTY_ORGANIZATION, TAG_COLORS, withProjectLeft, withProjectsArchived, withTag } from '@core/domain';
 import { ORGANIZATION_DB, createIndexedDbOrganization } from '../src/organization';
 import { freshDbName } from './databases';
 
@@ -46,6 +46,17 @@ organizationContract(() => {
 });
 
 describe('createIndexedDbOrganization', () => {
+  it('left projects: stored and read back; a record from before left existed loads with none left', async () => {
+    const dbName = freshDbName();
+    await plant(dbName, { tags: [], tagged: {}, archived: ['remote:x'], trashed: [] });
+    const port = createIndexedDbOrganization(dbName);
+    expect((await port.load()).left).toEqual([]);
+    const next = await port.update((o) => withProjectLeft(o, 'remote:x'));
+    expect(next.left).toEqual(['remote:x']);
+    expect(next.archived).toEqual([]);
+    expect(await createIndexedDbOrganization(dbName).load()).toEqual(next);
+  });
+
   it('does not destroy a record it cannot read: load leaves it as it was', async () => {
     const dbName = freshDbName();
     const junk = { tags: 'not a list', from: 'a later version', extra: [1, 2, 3] };

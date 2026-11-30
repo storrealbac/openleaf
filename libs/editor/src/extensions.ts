@@ -21,6 +21,7 @@ import {
 } from '@codemirror/view';
 import { latex } from 'codemirror-lang-latex';
 import { completionExtension, completionSourceExtension, type CompletionSource } from './completion';
+import { keepPlaceWhenHidden } from './keep-place';
 import { keyBindingsExtension, type KeyBindingsSettings } from './key-bindings';
 import { remoteCursorsExtension, type RemoteCursorSource } from './remote-cursors';
 import { revealExtension, showInPdfExtension } from './reveal';
@@ -204,6 +205,7 @@ export function editorExtensions(settings: DynamicSettings, binding: Extension |
     compartments.review.of(reviewExtension(settings.review)),
     compartments.showInPdf.of(showInPdfExtension(settings.showInPdf)),
     revealExtension,
+    keepPlaceWhenHidden,
     // A contenteditable element is already in the tab order; the explicit tabindex lets
     // tools that only count tabindex (axe's scrollable-region-focusable) see that the
     // scrolling area has keyboard access.

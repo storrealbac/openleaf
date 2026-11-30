@@ -63,3 +63,7 @@ export {
   withTagChanged,
   withoutTag,
 } from './project-list';
+export type { SourceChange, Tabular, TabularCell, TabularColumn, TabularEdit, TabularRow, TabularUnsupported } from './tabular';
+export { MAX_SPEC_ITEMS, MAX_TABULAR_COLUMNS, MAX_TABULAR_ROWS, editTabular, parseTabular } from './tabular';
+export type { RichNode, RichPasteResult } from './rich-paste';
+export { MAX_PASTE_DEPTH, MAX_PASTE_ITEMS, MAX_PASTE_TEXT, escapeLatex, richToLatex } from './rich-paste';

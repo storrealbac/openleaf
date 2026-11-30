@@ -23,6 +23,7 @@ import { SessionHistory } from './history';
 import { SessionReview } from './review';
 import { SessionReferences } from './references';
 import { SessionLocate } from './locate';
+import { SessionIndex } from './project-index';
 import { runCompile } from './compile-loop';
 import { exportEntries, referencedBlobs, storedProject } from './import-export';
 import { RemoteSync, runFinalSync, syncFingerprint, type FinalSync, type RemoteLink } from './sync';
@@ -164,6 +165,7 @@ class Session implements ProjectSession {
   readonly review: SessionReview;
   readonly locate: SessionLocate;
   readonly references: SessionReferences;
+  readonly index: SessionIndex;
 
   constructor(
     private readonly ports: Ports,
@@ -252,6 +254,14 @@ class Session implements ProjectSession {
       author: () => this.review.author(),
       now: () => ports.now(),
       assertOpen: () => this.assertOpen(),
+    });
+    // The project index (M4e): built in tasks after the editor opens, then one file at a time after a pause (project-index.ts).
+    this.index = new SessionIndex({
+      document,
+      references: this.references,
+      schedule: (task) => {
+        setTimeout(task, 0);
+      },
     });
     this.unsubscribe = document.onChange((e) => {
       if (e.paths.size === 0 && !e.settings) return;
@@ -648,6 +658,7 @@ class Session implements ProjectSession {
     this.history.close();
     this.review.close();
     this.references.close();
+    this.index.close();
     this.locate.close();
     this.unsubscribeReview();
     // The remote never delays close: the sync stops its timers and listeners and drops a run in flight.

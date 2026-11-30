@@ -1,6 +1,6 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { BibEntry, BibKeyReport, Diagnostic, FileChange, PdfBox, ProjectAccess, TextRange, WordCount } from '@core/domain';
+import type { BibEntry, BibKeyReport, Diagnostic, FileChange, LabelEntry, PdfBox, ProjectAccess, TextRange, WordCount } from '@core/domain';
 import type { ArchivePort } from './ports/archive';
 import type { AuthPort } from './ports/auth';
 import type { CollabTransportPort } from './ports/collab-transport';
@@ -14,7 +14,7 @@ import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
 
 export * from './ports/index';
 // The domain's types that the session's interfaces use, for the UI.
-export type { BibEntry, BibKeyReport, PdfBox, WordCount } from '@core/domain';
+export type { BibEntry, BibKeyReport, FileScan, LabelEntry, PdfBox, WordCount } from '@core/domain';
 export { createApp } from './use-cases/create-app';
 // How the session maps the engine's SyncTeX input names to project paths (for tests on real engine output).
 export { projectPaths } from './use-cases/locate';
@@ -161,6 +161,25 @@ export interface ProjectLocate {
   toPdf(path: string, line: number, column?: number): PdfBox | null;       // path: a project file
   toSource(page: number, x: number, y: number): { path: string; line: number; column: number | null } | null;   // null also when the place is in a file outside the project (a class or package file)
 }
+/**
+ * The project index (M4e): every label, bibliography entry and file of the
+ * project, for completion. Read from memory; kept current by scanning only the
+ * file that changed, after a pause. See use-cases/project-index.ts.
+ *
+ * Each list is the same array object while nothing changed (for
+ * useSyncExternalStore), and never throws. Keys and contexts are text other
+ * people wrote: plain text only, already cut (scanLatex in @core/domain).
+ */
+export interface IndexedLabel extends LabelEntry { path: string }
+export interface ProjectIndex {
+  labels(): readonly IndexedLabel[];                                   // every text file, in file then line order
+  citations(): readonly (BibEntry & { path: string })[];               // the same data as references.entries()
+  files(): readonly { path: string; kind: 'text' | 'binary' }[];
+  duplicateLabels(): readonly string[];
+  onChange(listener: () => void): () => void;                          // after a pause in the edits, here or from a collaborator
+  /** The first build is done (until then the lists hold what is known so far); onChange fires once when it is. */
+  ready(): boolean;
+}
 /** How this device compiles this project (M4d). Both false by default: a compile goes on past errors, and reads images. */
 export interface CompileChoices { stopOnFirstError: boolean; draft: boolean }
 export interface ProjectSession {
@@ -170,6 +189,7 @@ export interface ProjectSession {
   readonly review: ProjectReview;
   readonly locate: ProjectLocate;
   readonly references: ProjectReferences;
+  readonly index: ProjectIndex;
   /** The project's words, from its main file through \input and \include, with texcount's rules (@core/domain countWords). */
   wordCount(): WordCount;
   getCompileChoices(): CompileChoices;

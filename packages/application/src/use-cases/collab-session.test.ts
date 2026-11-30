@@ -44,6 +44,7 @@ import {
 import { createApp } from './create-app';
 import { decodeProjectFile } from './project-file';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
+import { INDEX_DEBOUNCE_MS, type SessionIndex } from './project-index';
 import { TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from './sync';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -1336,6 +1337,34 @@ describe('references in a room (M4c)', () => {
     await expect(v.session.references.link('x.bib', thesis, { library: 'Ada', collection: null })).rejects.toBeInstanceOf(ReadOnlyProjectError);
     expect(() => v.session.references.unlink('refs.bib')).toThrow(ReadOnlyProjectError);
     expect(w.references.requests).toBe(before);
+    await closeAll(w);
+  });
+});
+
+describe('project index (M4e)', () => {
+  const scans = (b: Browser) => Object.fromEntries((b.session.index as SessionIndex).scanCounts());
+
+  it('a label a collaborator types is offered here after the pause, without a compile; only that file is scanned, once', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    editor(a).createText('chapters/one.tex', '\\section{Habitat}\n');
+    editor(a).createText('chapters/two.tex', 'two\n');
+    await tick(SEND_WINDOW_MS + INDEX_DEBOUNCE_MS + 500);
+    const before = scans(a);
+    const runs = a.compiler.runs.length;
+    let heard = 0;
+    a.session.index.onChange(() => heard++);
+    // B types, a keystroke at a time.
+    const text = '\\label{sec:habitat}';
+    for (const ch of text) {
+      editor(b).editText('chapters/one.tex', b.session.document.readText('chapters/one.tex').length, 0, ch);
+      await tick(50);
+    }
+    await tick(SEND_WINDOW_MS + INDEX_DEBOUNCE_MS + 100);
+    expect(a.session.index.labels()).toEqual([{ path: 'chapters/one.tex', key: 'sec:habitat', line: 2, context: 'Habitat' }]);
+    expect(heard).toBe(1);
+    expect(scans(a)).toEqual({ ...before, 'chapters/one.tex': (before['chapters/one.tex'] ?? 0) + 1 });
+    expect(a.compiler.runs.length).toBe(runs);
     await closeAll(w);
   });
 });

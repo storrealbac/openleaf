@@ -3,7 +3,7 @@
   "category": "bibliography",
   "engine": "pdflatex",
   "mainFile": "main.tex",
-  "pages": 2,
+  "pages": 1,
   "uses": [
     "article",
     "biblatex",

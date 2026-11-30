@@ -24,6 +24,10 @@
  *     de                                 45 ms   16.0 MB   ~320,000        49 ms
  *     fr                                 58 ms   16.0 MB   ~550,000        18 ms
  *
+ *   German compounds cost more (test/bench/compounds.measure.ts, hunspell-wasm): one check of
+ *   Berufserfahrung 2 ms, Donaudampfschifffahrtsgesellschaft 7 ms; one suggest for
+ *   Donaudampfschifffahrt 100 ms. The stems above are mostly short words.
+ *
  *   Both pass Review Focus 1 (Lebenslauf, Muttersprache, Berufserfahrung, Vorschau, finden, gehen
  *   right; Lebenslaauf wrong, with Lebenslauf first among its suggestions).
  *   Why hunspell-wasm: its ES module glue runs unchanged in a module worker. hunspell-asm's `module`

@@ -1,0 +1,26 @@
+// PROPOSED replacement for apps/relay/wrangler.jsonc on the day of publishing (not applied:
+// existing deploy files are not edited in place). Changes against the current file, each with
+// its reason, are listed in infra/release/proposed/README.md:
+//   1. ALLOWED_ORIGINS: the production origin only, written in the file.
+//   2. workers_dev: true and preview_urls: false, stated.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "openleaf-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  "send_metrics": false,
+  "observability": { "enabled": false },
+  // Served at https://openleaf-relay.<account-subdomain>.workers.dev (wss:// for rooms): seba.zip's
+  // DNS is not on Cloudflare, so the relay cannot have a custom domain.
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    // The site only. The localhost origins of the development file would let any local build use
+    // the production relay's daily quota.
+    "ALLOWED_ORIGINS": "https://openleaf.seba.zip"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOM", "class_name": "Room" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

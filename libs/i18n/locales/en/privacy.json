@@ -38,11 +38,15 @@
       "description": "The licenses and notices of the code and word lists by others that $t(common:appName) ships."
     },
     "title": "Licenses",
-    "intro": "$t(common:appName) ships code and word lists written by others. Their licenses ask that their notices go with them: here is each one, with where its source is. The notices are shown as their authors wrote them.",
+    "intro": "$t(common:appName) ships code and word lists written by others, and its TeX engine and TeX Live files come from others too. Their licenses ask that their notices go with them: here is each one, with where its source is. The notices are shown as their authors wrote them.",
     "groups": {
+      "app": "$t(common:appName) itself",
+      "editor": "Editor",
+      "pdf": "PDF viewer",
+      "tex": "TeX engine and TeX Live",
       "spelling": "Spell check engine and dictionaries",
       "builtIn": "Compiled into the spell check engine",
-      "editor": "Editor"
+      "other": "Everything else"
     },
     "fields": {
       "version": "Version",
@@ -50,7 +54,8 @@
       "declared": "As the package declares it",
       "copyright": "Copyright",
       "source": "Source",
-      "note": "Note"
+      "note": "Note",
+      "links": "License documentation"
     },
     "showText": "Show the full text",
     "showTextOf": "of {{name}}",
@@ -59,6 +64,34 @@
     "emacs": {
       "what": "Emacs key bindings for the editor: its commands, adapted",
       "note": "The commands are adapted from the package’s source; the notice is the one kept with them."
+    },
+    "source": {
+      "offer": "$t(common:appName) is free software under the GNU Affero General Public License, version 3. Its complete source code, with every change made to the code listed on this page, is at",
+      "missing": "The source will be linked here.",
+      "footer": "Source code"
+    },
+    "noCopyright": "Not stated in its license file.",
+    "sharedText": "Its license text is shown once, below:",
+    "texts": {
+      "title": "License texts used by several components",
+      "intro": "Each of these texts is shown once. Their copyright lines are left out: each component’s own copyright line is listed with it above.",
+      "name": "{{license}}",
+      "nameNth": "{{license}}, text {{ordinal}} of {{of}}",
+      "usedBy_one": "Used by {{names}}.",
+      "usedBy_other": "Used by {{count, number}} components: {{names}}.",
+      "withoutCopyright": "The text, without copyright lines"
+    },
+    "app": {
+      "what": "This site: the editor, its public pages, and its own code that runs the TeX engine and the spell check",
+      "note": "Offered under the AGPL so that everyone who uses it over the network can get its source: see the address above."
+    },
+    "texlive": {
+      "what": "The TeX and font files the engine fetches while it compiles: about 156,000 files from TeX Live 2026, served from a host of their own and not part of this site’s code. Each of TeX Live’s roughly 4,000 packages has its own free license, stated in the package.",
+      "note": "They are not listed one by one here: TeX Live’s pages explain its licensing, and each package’s CTAN page names its license."
+    },
+    "templates": {
+      "what": "The templates of the gallery, written for $t(common:appName)",
+      "note": "Dedicated to the public domain under CC0 1.0. The classes and packages they load come from TeX Live."
     }
   }
 }

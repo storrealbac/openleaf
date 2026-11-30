@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Serves build/client the way the production host will (Cloudflare static assets,
 // see wrangler.jsonc): static files; the rewrites in public/_redirects (the editor's
-// pages get __spa-fallback.html, status 200); anything else 404.html, status 404.
+// pages get __spa-fallback.html, status 200); anything else 404.html, status 404; and the
+// response headers of build/client/_headers when there is one (written only for a release).
 // Usage: node scripts/serve-build.mjs [--port 5201]
 import { createReadStream, readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -53,9 +54,55 @@ async function fileFor(urlPath) {
   return { path: join(root, '404.html'), status: 404 };
 }
 
+/**
+ * build/client/_headers, when the release step wrote one (infra/release/make-headers.mjs; the
+ * normal and test builds have none, and then nothing changes). The host's rules, as Cloudflare
+ * documents them: a path or a pattern with one `*`, rules in file order, a header set twice
+ * joined with ", ", and `! Name` removing what an earlier rule set.
+ * https://developers.cloudflare.com/pages/configuration/headers/
+ */
+const headerRules = (() => {
+  let text;
+  try {
+    text = readFileSync(join(root, '_headers'), 'utf8');
+  } catch {
+    return [];
+  }
+  const rules = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    if (!/^\s/.test(line)) {
+      rules.push({ pattern: line.trim(), set: [], detach: [] });
+      continue;
+    }
+    const rule = rules.at(-1);
+    const trimmed = line.trim();
+    if (!rule) continue;
+    if (trimmed.startsWith('! ')) rule.detach.push(trimmed.slice(2).trim().toLowerCase());
+    else {
+      const colon = trimmed.indexOf(':');
+      if (colon > 0) rule.set.push([trimmed.slice(0, colon).trim().toLowerCase(), trimmed.slice(colon + 1).trim()]);
+    }
+  }
+  return rules;
+})();
+
+function headersFor(urlPath) {
+  const out = {};
+  for (const rule of headerRules) {
+    const star = rule.pattern.indexOf('*');
+    const match = star < 0 ? urlPath === rule.pattern : urlPath.startsWith(rule.pattern.slice(0, star)) && urlPath.endsWith(rule.pattern.slice(star + 1));
+    if (!match) continue;
+    for (const name of rule.detach) delete out[name];
+    for (const [name, value] of rule.set) out[name] = out[name] ? `${out[name]}, ${value}` : value;
+  }
+  return out;
+}
+
 createServer(async (req, res) => {
-  const { path, status } = await fileFor(new URL(req.url ?? '/', 'http://localhost').pathname);
-  res.writeHead(status, { 'content-type': types[extname(path)] ?? 'application/octet-stream' });
+  const urlPath = new URL(req.url ?? '/', 'http://localhost').pathname;
+  const { path, status } = await fileFor(urlPath);
+  res.writeHead(status, { ...headersFor(urlPath), 'content-type': types[extname(path)] ?? 'application/octet-stream' });
   createReadStream(path).pipe(res);
 }).listen(port, '127.0.0.1', () => {
   console.log(`serving ${root} on http://127.0.0.1:${port}`);

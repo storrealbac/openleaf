@@ -38,11 +38,15 @@
       "description": "Die Lizenzen und Hinweise des Codes und der Wortlisten anderer, die $t(common:appName) mitliefert."
     },
     "title": "Lizenzen",
-    "intro": "$t(common:appName) liefert Code und Wortlisten mit, die andere geschrieben haben. Ihre Lizenzen verlangen, dass ihre Hinweise sie begleiten: Hier steht jeder davon, mit dem Ort seines Quellcodes. Die Hinweise erscheinen so, wie ihre Autoren sie geschrieben haben.",
+    "intro": "$t(common:appName) liefert Code und Wortlisten mit, die andere geschrieben haben, und auch die TeX-Engine und die Dateien von TeX Live stammen von anderen. Ihre Lizenzen verlangen, dass ihre Hinweise sie begleiten: Hier steht jeder davon, mit dem Ort seines Quellcodes. Die Hinweise erscheinen so, wie ihre Autoren sie geschrieben haben.",
     "groups": {
+      "app": "$t(common:appName) selbst",
+      "editor": "Editor",
+      "pdf": "PDF-Ansicht",
+      "tex": "TeX-Engine und TeX Live",
       "spelling": "Engine und Wörterbücher der Rechtschreibprüfung",
       "builtIn": "In die Engine der Rechtschreibprüfung kompiliert",
-      "editor": "Editor"
+      "other": "Alles Weitere"
     },
     "fields": {
       "version": "Version",
@@ -50,7 +54,8 @@
       "declared": "Laut Paket",
       "copyright": "Urheberrecht",
       "source": "Quellcode",
-      "note": "Hinweis"
+      "note": "Hinweis",
+      "links": "Lizenzdokumentation"
     },
     "showText": "Vollständigen Text anzeigen",
     "showTextOf": "von {{name}}",
@@ -59,6 +64,34 @@
     "emacs": {
       "what": "Emacs-Tastenbelegung für den Editor: ihre Befehle, angepasst",
       "note": "Die Befehle sind aus dem Quellcode des Pakets übernommen und angepasst; der Hinweis ist der, der bei ihnen steht."
+    },
+    "source": {
+      "offer": "$t(common:appName) ist freie Software unter der GNU Affero General Public License, Version 3. Der vollständige Quellcode, mit jeder Änderung am hier aufgeführten Code, liegt unter",
+      "missing": "Hier wird der Quellcode verlinkt.",
+      "footer": "Quellcode"
+    },
+    "noCopyright": "In der Lizenzdatei nicht angegeben.",
+    "sharedText": "Der Lizenztext steht einmal, weiter unten:",
+    "texts": {
+      "title": "Lizenztexte, die mehrere Komponenten verwenden",
+      "intro": "Jeder dieser Texte steht nur einmal da, ohne seine Urheberrechtszeilen: Die eigene Zeile jeder Komponente steht oben bei ihr.",
+      "name": "{{license}}",
+      "nameNth": "{{license}}, Text {{ordinal}} von {{of}}",
+      "usedBy_one": "Verwendet von {{names}}.",
+      "usedBy_other": "Verwendet von {{count, number}} Komponenten: {{names}}.",
+      "withoutCopyright": "Der Text, ohne Urheberrechtszeilen"
+    },
+    "app": {
+      "what": "Diese Website: der Editor, die öffentlichen Seiten und der eigene Code, der die TeX-Engine und die Rechtschreibprüfung betreibt",
+      "note": "Unter der AGPL angeboten, damit alle, die sie über das Netz nutzen, ihren Quellcode bekommen können: siehe die Adresse oben."
+    },
+    "texlive": {
+      "what": "Die TeX- und Schriftdateien, die die Engine beim Kompilieren lädt: rund 156.000 Dateien aus TeX Live 2026, von einem eigenen Server ausgeliefert und nicht Teil des Codes dieser Website. Jedes der rund 4.000 Pakete von TeX Live hat seine eigene freie Lizenz, die im Paket steht.",
+      "note": "Sie sind hier nicht einzeln aufgeführt: Die Seiten von TeX Live erklären die Lizenzen, und die CTAN-Seite jedes Pakets nennt seine."
+    },
+    "templates": {
+      "what": "Die Vorlagen der Galerie, für $t(common:appName) geschrieben",
+      "note": "Mit CC0 1.0 gemeinfrei gestellt. Die Klassen und Pakete, die sie laden, stammen aus TeX Live."
     }
   }
 }

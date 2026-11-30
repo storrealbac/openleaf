@@ -1,15 +1,16 @@
 import { useLoaderData, type MetaArgs } from 'react-router';
 import { publicCatalogsOf, publicI18n } from '../features/public/i18n';
-import { licenseEntries, missingNotices, type LicenseEntry } from '../features/spelling/licenses';
+import { licensePage, type LicensesData } from '../features/spelling/licenses';
 import { LicensesPage } from '../features/spelling/LicensesPage';
+import { SOURCE_REPOSITORY_URL } from '../features/spelling/source-repository';
 
 /**
  * Runs at build time only (the page is prerendered, react-router.config.ts): the notice
  * texts, read from their files by features/spelling/licenses.ts, reach the browser in the
  * page's HTML and its data file, not in the JavaScript bundle.
  */
-export function loader(): { entries: LicenseEntry[]; missing: readonly string[] } {
-  return { entries: licenseEntries(), missing: missingNotices };
+export function loader(): LicensesData {
+  return licensePage();
 }
 
 export function meta({ matches }: MetaArgs) {
@@ -20,6 +21,6 @@ export function meta({ matches }: MetaArgs) {
 }
 
 export default function Licenses() {
-  const { entries, missing } = useLoaderData<typeof loader>();
-  return <LicensesPage entries={entries} missing={missing} />;
+  const { entries, texts, missing } = useLoaderData<typeof loader>();
+  return <LicensesPage entries={entries} texts={texts} missing={missing} sourceUrl={SOURCE_REPOSITORY_URL} />;
 }

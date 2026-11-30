@@ -18,7 +18,10 @@ import { describe, expect, it } from 'vitest';
 import { lazySpellCheck } from '../app/composition/spelling';
 import { DEFAULT_EDITOR_SETTINGS, parseEditorSettings } from '../app/features/editor-aids/settings';
 import { isLatexPath, spellLanguageFor } from '../app/features/spelling/language';
-import { emacsEntry, licenseEntries, missingNotices } from '../app/features/spelling/licenses';
+import { COMPONENTS } from '../app/features/spelling/components';
+import { emacsEntry, isCopyrightLine, LICENSE_GROUPS, licenseEntries, licensePage, textKey } from '../app/features/spelling/licenses';
+import { sourceRepositoryUrlFrom } from '../app/features/spelling/source-repository';
+import thirdParty from '../app/features/spelling/third-party.generated.json';
 import { percentOf } from '../app/features/spelling/SpellingSettings';
 import { ProjectSpellingSource, refusalOf } from '../app/features/spelling/source';
 import { MISSING_NOTICES, SPELL_LICENSES } from '../../../libs/spell-hunspell/src/licenses';
@@ -226,9 +229,66 @@ describe("the device's switch", () => {
 describe('the Licenses page', () => {
   const entries = licenseEntries();
 
-  it('lists every entry of the adapter, then the Emacs key bindings', () => {
-    expect(entries.map((e) => e.name)).toEqual([...SPELL_LICENSES.map((l) => l.package), '@replit/codemirror-emacs']);
+  it('lists every entry of the adapter in its order, the Emacs key bindings, the components and the npm packages, grouped', () => {
+    const spell = entries.filter((e) => e.group === 'spelling' || e.group === 'builtIn');
+    expect(spell.map((e) => e.name)).toEqual(SPELL_LICENSES.filter((l) => l.kind === 'package').map((l) => l.package).concat(SPELL_LICENSES.filter((l) => l.kind === 'built-in').map((l) => l.package)));
+    expect(entries.filter((e) => e.name === '@replit/codemirror-emacs')).toHaveLength(1);
+    for (const c of COMPONENTS) expect(entries.some((e) => e.id === c.id)).toBe(true);
+    const npm = thirdParty.packages.filter((p) => !p.ownEntry);
+    for (const p of npm) expect(entries.some((e) => e.name === p.name && e.version === p.version)).toBe(true);
+    expect(entries).toHaveLength(COMPONENTS.length + 1 + npm.length + SPELL_LICENSES.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
+    const groups = entries.map((e) => LICENSE_GROUPS.indexOf(e.group));
+    expect(groups).toEqual([...groups].sort((a, b) => a - b));
+    expect(entries[0]?.name).toBe('Openleaf');
+  });
+
+  it('shows the app’s own licence, the AGPL text of the repository', () => {
+    const app = entries.find((e) => e.textKey === 'app');
+    expect(app?.notices?.[0]?.text).toBe(readFileSync(join(root, 'LICENSE'), 'utf8'));
+  });
+
+  it('reads each npm package’s licence file out of node_modules, as it is', () => {
+    for (const p of thirdParty.packages.filter((x) => !x.ownEntry && x.files.length > 0)) {
+      const entry = entries.find((e) => e.name === p.name && e.version === p.version);
+      expect(entry?.notices?.map((n) => n.text)).toEqual(p.files.map((f) => readFileSync(join(root, f.path), 'utf8')));
+    }
+  });
+
+  it('shows a text several entries share once, without its copyright lines, and keeps each entry’s own line', () => {
+    const page = licensePage(entries);
+    const react = page.entries.find((e) => e.name === 'react');
+    const ref = react?.notices?.[0];
+    expect(ref?.text).toBeNull();
+    const shared = page.texts.find((t) => t.id === ref?.textId);
+    expect(shared?.usedBy).toContain('react');
+    expect(shared?.usedBy.length).toBeGreaterThan(10);
+    expect(shared?.text.split('\n').some((l) => isCopyrightLine(l))).toBe(false);
+    expect(react?.copyright).toMatch(/Meta Platforms/);
+    // Every shared text is used at least twice, and no two have the same key.
+    const refs = page.entries.flatMap((e) => e.notices ?? []).map((n) => n.textId);
+    for (const t of page.texts) expect(refs.filter((id) => id === t.id).length).toBeGreaterThanOrEqual(2);
+    expect(new Set(page.texts.map((t) => textKey(t.text))).size).toBe(page.texts.length);
+    // A text used once stays with its entry.
+    const inline = page.entries.flatMap((e) => e.notices ?? []).filter((n) => n.text !== null);
+    for (const n of inline) expect(page.texts.some((t) => t.id === n.textId)).toBe(false);
+  });
+
+  it('tells copyright lines from licence text', () => {
+    expect(isCopyrightLine('Copyright (c) 2019 Paul Henschel')).toBe(true);
+    expect(isCopyrightLine(' * Copyright 2024 Mozilla Foundation')).toBe(true);
+    expect(isCopyrightLine('Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>')).toBe(false);
+    expect(isCopyrightLine('copyright license to reproduce, prepare Derivative Works of,')).toBe(false);
+    expect(isCopyrightLine('The above copyright notice and this permission notice shall be included in')).toBe(false);
+    expect(textKey('MIT\n\nCopyright (c) 1 A\n\nPermission  is\ngranted')).toBe(textKey('MIT\nCopyright 2020 B\nPermission is granted'));
+  });
+
+  it('accepts only an https address as the source repository', () => {
+    expect(sourceRepositoryUrlFrom('https://example.org/a/b/')).toBe('https://example.org/a/b');
+    expect(sourceRepositoryUrlFrom('http://example.org/a')).toBeNull();
+    expect(sourceRepositoryUrlFrom('')).toBeNull();
+    expect(sourceRepositoryUrlFrom(undefined)).toBeNull();
+    expect(sourceRepositoryUrlFrom('https://user:pw@example.org/')).toBeNull();
   });
 
   it("shows each notice exactly as the adapter's file holds it", () => {
@@ -241,14 +301,17 @@ describe('the Licenses page', () => {
       expect(entry?.notices?.map((n) => n.file)).toEqual(license.notices);
       for (const notice of entry?.notices ?? []) {
         expect(notice.text).toBe(readFileSync(join(root, 'libs', 'spell-hunspell', notice.file), 'utf8'));
-        expect(notice.text.length).toBeGreaterThan(100);
+        expect(notice.text?.length).toBeGreaterThan(100);
       }
     }
   });
 
   it('says honestly which notices are still missing', () => {
-    expect(missingNotices).toEqual(MISSING_NOTICES);
-    expect(entries.filter((e) => e.notices === null).map((e) => e.name)).toEqual([...MISSING_NOTICES]);
+    const { missing } = licensePage(entries);
+    expect(missing).toEqual(entries.filter((e) => e.notices === null).map((e) => e.name));
+    for (const name of MISSING_NOTICES) expect(missing).toContain(name);
+    for (const c of COMPONENTS.filter((x) => x.notices === null)) expect(missing).toContain(c.name);
+    for (const p of thirdParty.packages.filter((x) => !x.ownEntry && x.files.length === 0)) expect(missing).toContain(p.name);
   });
 
   it('reads the Emacs MIT notice out of the file that keeps it', () => {

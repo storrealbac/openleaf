@@ -38,11 +38,15 @@
       "description": "Las licencias y avisos del código y las listas de palabras de otras personas que incluye $t(common:appName)."
     },
     "title": "Licencias",
-    "intro": "$t(common:appName) incluye código y listas de palabras escritos por otras personas. Sus licencias piden que sus avisos los acompañen: aquí está cada uno, con el lugar donde está su código fuente. Los avisos se muestran tal como los escribieron sus autores.",
+    "intro": "$t(common:appName) incluye código y listas de palabras escritos por otras personas, y su motor de TeX y los archivos de TeX Live también son obra de otros. Sus licencias piden que sus avisos los acompañen: aquí está cada uno, con el lugar donde está su código fuente. Los avisos se muestran tal como los escribieron sus autores.",
     "groups": {
+      "app": "$t(common:appName)",
+      "editor": "Editor",
+      "pdf": "Visor de PDF",
+      "tex": "Motor de TeX y TeX Live",
       "spelling": "Motor y diccionarios del corrector ortográfico",
       "builtIn": "Compilado dentro del motor del corrector",
-      "editor": "Editor"
+      "other": "Todo lo demás"
     },
     "fields": {
       "version": "Versión",
@@ -50,7 +54,8 @@
       "declared": "Según el paquete",
       "copyright": "Derechos de autor",
       "source": "Código fuente",
-      "note": "Nota"
+      "note": "Nota",
+      "links": "Documentación de la licencia"
     },
     "showText": "Mostrar el texto completo",
     "showTextOf": "de {{name}}",
@@ -59,6 +64,34 @@
     "emacs": {
       "what": "Atajos de teclado de Emacs para el editor: sus órdenes, adaptadas",
       "note": "Las órdenes se adaptaron del código fuente del paquete; el aviso es el que las acompaña."
+    },
+    "source": {
+      "offer": "$t(common:appName) es software libre bajo la Licencia Pública General Affero de GNU, versión 3. Su código fuente completo, con cada cambio hecho al código que se lista en esta página, está en",
+      "missing": "Aquí se enlazará el código fuente.",
+      "footer": "Código fuente"
+    },
+    "noCopyright": "Su archivo de licencia no lo indica.",
+    "sharedText": "Su texto de licencia se muestra una sola vez, más abajo:",
+    "texts": {
+      "title": "Textos de licencia que usan varios componentes",
+      "intro": "Cada uno de estos textos se muestra una sola vez, sin sus líneas de derechos de autor: la línea propia de cada componente aparece con él, más arriba.",
+      "name": "{{license}}",
+      "nameNth": "{{license}}, texto {{ordinal}} de {{of}}",
+      "usedBy_one": "Lo usa {{names}}.",
+      "usedBy_other": "Lo usan {{count, number}} componentes: {{names}}.",
+      "withoutCopyright": "El texto, sin las líneas de derechos de autor"
+    },
+    "app": {
+      "what": "Este sitio: el editor, sus páginas públicas y su propio código, que hace funcionar el motor de TeX y el corrector",
+      "note": "Se ofrece bajo la AGPL para que cualquiera que lo use a través de la red pueda obtener su código fuente: está en la dirección de arriba."
+    },
+    "texlive": {
+      "what": "Los archivos de TeX y de fuentes que el motor descarga al compilar: unos 156 000 archivos de TeX Live 2026, servidos desde un servidor propio y que no forman parte del código de este sitio. Cada uno de los cerca de 4000 paquetes de TeX Live tiene su propia licencia libre, indicada en el paquete.",
+      "note": "No se listan uno por uno: las páginas de TeX Live explican sus licencias, y la página de cada paquete en CTAN nombra la suya."
+    },
+    "templates": {
+      "what": "Las plantillas de la galería, escritas para $t(common:appName)",
+      "note": "Dedicadas al dominio público con CC0 1.0. Las clases y paquetes que cargan vienen de TeX Live."
     }
   }
 }

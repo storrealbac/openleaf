@@ -9,7 +9,6 @@
     "common:tools.makeindex",
     "compile:log.locationNoLine",
     "editor:panes.pdf",
-    "projects:list.sizeValue",
     "selftest:checks.webassembly",
     "selftest:checks.crypto",
     "selftest:checks.google",
@@ -35,7 +34,11 @@
     "editor:engine.label",
     "editor:palette.groups.engine",
     "privacy:hosting.title",
-    "projects:list.name",
+    "projects:table.name",
+    "projects:table.tags",
+    "projects:tags.title",
+    "projects:tags.colors.orange",
+    "projects:selection.tags",
     "selftest:table.details",
     "common:sync.offline",
     "editor:collab.people.inFile",
@@ -62,6 +65,7 @@
     "projects:templates.categories.article",
     "projects:templates.categories.bibliography",
     "projects:templates.items.article.name",
-    "projects:templates.items.cv.name"
+    "projects:templates.items.cv.name",
+    "projects:table.actions"
   ]
 }

@@ -12,7 +12,7 @@ import { createBusytexCompiler } from '@lib/compiler-busytex';
 import { createWebCrypto } from '@lib/crypto-web';
 import { createDriveSharing, createDriveStore, createGoogleAuth } from '@lib/storage-gdrive';
 import { httpPickerStandIn } from '@lib/storage-gdrive/testing/picker';
-import { createIndexedDbStore } from '@lib/storage-local';
+import { createIndexedDbOrganization, createIndexedDbStore } from '@lib/storage-local';
 import { inertSharing, inertTransport } from './collab-inert';
 import { restoreOnce, zoteroReferences } from './references';
 import { RELAY_URLS, collabServices, googleSharing, relayTransport } from './collab';
@@ -107,6 +107,7 @@ export function productionServices(): Services {
     references,
     newId: () => crypto.randomUUID(),
     now: () => Date.now(),
+    organization: createIndexedDbOrganization(),
   });
   restoreOnce(references);
   services = { app, monitor, assetsBaseUrl: ASSETS_BASE_URL, drive: enabled ? driveServices(store) : null, collab: collabServices(enabled, transport) };

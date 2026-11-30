@@ -7,7 +7,10 @@
     "nameLabel": "Project name",
     "defaultName": "Untitled project",
     "submit": "Create project",
-    "nameRequired": "Enter a name for the project."
+    "nameRequired": "Enter a name for the project.",
+    "blank": "Blank project",
+    "fromTemplate": "From a template…",
+    "failed": "The project could not be created."
   },
   "import": {
     "button": "Import zip",
@@ -28,16 +31,13 @@
     }
   },
   "list": {
-    "label": "Your projects",
-    "name": "Name",
-    "lastEdited": "Last edited",
-    "size": "Size",
-    "editedAt": "Edited {{when}}",
-    "sizeValue": "{{size, bytes}}",
     "open": "Open {{name}}",
     "actions": "Actions for {{name}}",
     "count_one": "{{count, number}} project",
-    "count_other": "{{count, number}} projects"
+    "count_other": "{{count, number}} projects",
+    "loading": "Loading the projects…",
+    "showing": "Showing {{shown, number}} of {{count, number}}",
+    "showMore": "Show more"
   },
   "empty": {
     "title": "No projects yet",
@@ -47,14 +47,11 @@
     "action": "Rename",
     "title": "Rename project",
     "nameLabel": "Project name",
-    "submit": "Rename"
-  },
-  "delete": {
-    "action": "Delete",
-    "title": "Delete {{name}}?",
-    "body": "The project and all its files will be removed from this browser. This cannot be undone. Export a zip first if you want to keep a copy.",
-    "confirm": "Delete project",
-    "done": "{{name}} was deleted."
+    "submit": "Rename",
+    "inDrive": "The new name also goes to the project’s file in Google Drive.",
+    "readOnly": "You can only view this project, so you cannot rename it.",
+    "driveFailed": "Google Drive could not be reached to fetch the project first. Try again when you are online.",
+    "failed": "The project could not be renamed."
   },
   "open": {
     "loading": "Opening the project…",
@@ -63,17 +60,11 @@
   },
   "storageNoteDrive": "Projects are saved in this browser. Save one to your Google Drive to keep it there too and open it on other devices.",
   "drive": {
-    "title": "In your Google Drive",
-    "subtitle": "Projects saved to your Drive from other devices that are not in this browser yet.",
     "signInPrompt": "Sign in with Google to see the projects in your Drive.",
     "signInAgainPrompt": "Google asks you to sign in again before your Drive can be listed.",
     "signIn": "Sign in",
     "loading": "Loading your Google Drive projects…",
-    "failed": "Your Google Drive could not be reached. Check the connection, then try again.",
-    "empty": "Every project in your Google Drive is already in this browser.",
-    "listLabel": "Projects in your Google Drive",
     "open": "Open {{name}} from Google Drive",
-    "openShort": "Open",
     "notAProject": "{{name}} is not a project file, so it was not opened.",
     "newerFormat": "{{name}} was saved in a newer format. Reload the page to get the latest version, then try again.",
     "openFailed": "{{name}} could not be opened from Google Drive.",
@@ -83,7 +74,10 @@
     "linked": "{{name}} is saved to Google Drive.",
     "linkFailed": "{{name}} could not be saved to Google Drive.",
     "inDrive": "In Google Drive",
-    "localOnly": "In this browser only"
+    "localOnly": "In this browser only",
+    "notHere": "In Google Drive, not in this browser yet",
+    "offline": "Google Drive cannot be reached, so only the projects in this browser are listed. Check the connection, then try again.",
+    "error": "Google Drive did not answer as expected, so only the projects in this browser are listed."
   },
   "join": {
     "title": "Open a shared project",
@@ -166,6 +160,198 @@
         "name": "Article in Spanish",
         "description": "An article in Spanish with babel, with a figure, a table, an equation and a biblatex bibliography."
       }
-    }
+    },
+    "title": "Start from a template",
+    "subtitle": "Each template is a small document written for this app. Choose one, name your project, and it opens.",
+    "categoriesLabel": "Categories",
+    "allCategories": "All",
+    "loading": "Loading the templates…",
+    "failed": "The templates could not be loaded. Check the connection, then try again.",
+    "none": "No templates here.",
+    "listLabel": "Templates",
+    "image": "First page of the {{name}} template",
+    "uses": "Uses",
+    "free": "Free to use for anything: dedicated to the public domain (CC0).",
+    "use": "Use this template",
+    "useNamed": "Use the {{name}} template",
+    "nameTitle": "New project from {{name}}",
+    "back": "Back to templates",
+    "createFailed": "The project could not be created from this template."
+  },
+  "names": {
+    "invalid": "A project name has 1 to {{max}} characters and no line breaks."
+  },
+  "copy": {
+    "action": "Make a copy",
+    "title": "Make a copy",
+    "body": "The copy gets the same files, settings and linked files. Its history, comments, suggestions, sharing and tags stay with the original, which does not change.",
+    "nameLabel": "Name of the copy",
+    "defaultName": "{{name}} (copy)",
+    "submit": "Make the copy",
+    "driveFailed": "Google Drive could not be reached to read the project. Try again when you are online.",
+    "failed": "The copy could not be made."
+  },
+  "actions": {
+    "download": "Download",
+    "downloadZip": "Download zip",
+    "archive": "Archive",
+    "unarchive": "Unarchive",
+    "trash": "Move to trash",
+    "restore": "Restore",
+    "delete": "Delete",
+    "leave": "Leave",
+    "deleteOrLeave": "Delete or leave"
+  },
+  "lists": {
+    "label": "Project lists",
+    "all": "All projects",
+    "owned": "Your projects",
+    "shared": "Shared with you",
+    "archived": "Archived projects",
+    "trashed": "Trashed projects"
+  },
+  "tags": {
+    "title": "Tags",
+    "new": "New tag",
+    "none": "No tag",
+    "empty": "No tags yet. Tags are yours alone: nobody else sees them.",
+    "options": "Options for the tag {{name}}",
+    "rename": "Rename",
+    "recolor": "Change colour",
+    "delete": "Delete tag",
+    "atLimit": "You have {{max, number}} tags, the most there can be. Delete one to make another.",
+    "atLimitShort": "No more tags can be made",
+    "newTitle": "New tag",
+    "editTitle": "Edit the tag {{name}}",
+    "newApplies_one": "It is added to the selected project.",
+    "newApplies_other": "It is added to the {{count, number}} selected projects.",
+    "nameLabel": "Tag name",
+    "nameHint": "1 to {{max}} characters. Tags are yours alone: they change nothing for the project or for the people it is shared with.",
+    "colorLabel": "Colour",
+    "colors": {
+      "grey": "Grey",
+      "red": "Red",
+      "orange": "Orange",
+      "yellow": "Yellow",
+      "green": "Green",
+      "teal": "Teal",
+      "blue": "Blue",
+      "purple": "Purple",
+      "pink": "Pink"
+    },
+    "save": "Save",
+    "create": "Create tag",
+    "problems": {
+      "empty": "Enter a name for the tag.",
+      "tooLong": "A tag name is at most {{max}} characters.",
+      "invalid": "A tag name cannot hold line breaks or control characters.",
+      "taken": "There is already a tag named {{name}}. Tag names are compared without regard to case."
+    },
+    "deleteTitle": "Delete the tag {{name}}?",
+    "deleteBody_one": "{{count, number}} project carries it. The project stays; only the tag is taken off it.",
+    "deleteBody_other": "{{count, number}} projects carry it. The projects stay; only the tag is taken off them.",
+    "deleteBodyNone": "No project carries it.",
+    "deleteConfirm": "Delete the tag"
+  },
+  "search": {
+    "label": "Search projects",
+    "placeholder": "Search by name…",
+    "clear": "Clear search"
+  },
+  "table": {
+    "selectAll": "Select all projects shown",
+    "select": "Select {{name}}",
+    "name": "Name",
+    "owner": "Owner",
+    "updated": "Last change",
+    "actions": "Actions",
+    "viewOnly": "View only",
+    "tags": "Tags:",
+    "moreTags_one": "+{{count, number}} more",
+    "moreTags_other": "+{{count, number}} more"
+  },
+  "owner": {
+    "you": "You",
+    "unknown": "Someone else"
+  },
+  "selection": {
+    "label": "Actions on the selected projects",
+    "count_one": "{{count, number}} selected",
+    "count_other": "{{count, number}} selected",
+    "tags": "Tags",
+    "tagSome": "(some)",
+    "tagFull": "(a project has {{max, number}} tags)",
+    "newTag": "New tag…",
+    "clear": "Clear selection"
+  },
+  "emptyList": {
+    "noMatch": "No project in this list has “{{query}}” in its name.",
+    "tag": "No project has the tag {{name}} yet.",
+    "tagHint": "Select projects, then add the tag with Tags.",
+    "untagged": "Every project here has a tag.",
+    "all": "Every project is archived or in the trash.",
+    "owned": "No project here is yours.",
+    "shared": "No project is shared with you.",
+    "archived": "No archived projects.",
+    "archivedHint": "Archive a project to take it out of your lists without deleting it.",
+    "trashed": "The trash is empty.",
+    "trashedHint": "Projects you move to the trash stay here until you restore them or delete them. Nothing is deleted on its own."
+  },
+  "done": {
+    "archived_one": "{{count, number}} project archived.",
+    "archived_other": "{{count, number}} projects archived.",
+    "unarchived_one": "{{count, number}} project taken out of the archive.",
+    "unarchived_other": "{{count, number}} projects taken out of the archive.",
+    "trashed_one": "{{count, number}} project moved to the trash. Nothing was deleted.",
+    "trashed_other": "{{count, number}} projects moved to the trash. Nothing was deleted.",
+    "restored_one": "{{count, number}} project restored.",
+    "restored_other": "{{count, number}} projects restored.",
+    "tagged_one": "The tag {{name}} was added to {{count, number}} project.",
+    "tagged_other": "The tag {{name}} was added to {{count, number}} projects.",
+    "untagged_one": "The tag {{name}} was taken off {{count, number}} project.",
+    "untagged_other": "The tag {{name}} was taken off {{count, number}} projects.",
+    "tagCreated": "The tag {{name}} was created.",
+    "tagChanged": "The tag {{name}} was saved.",
+    "tagDeleted": "The tag {{name}} was deleted.",
+    "deleted_one": "{{count, number}} project deleted.",
+    "deleted_other": "{{count, number}} projects deleted.",
+    "left_one": "You left {{count, number}} project.",
+    "left_other": "You left {{count, number}} projects."
+  },
+  "organize": {
+    "failed": "The change could not be saved in this browser."
+  },
+  "download": {
+    "preparing_one": "Preparing the zip…",
+    "preparing_other": "Preparing {{count, number}} zips…",
+    "done_one": "The zip was downloaded.",
+    "done_other": "{{count, number}} zips were downloaded.",
+    "failed": "{{name}} could not be downloaded."
+  },
+  "remove": {
+    "deleteTitle": "Delete {{name}}?",
+    "leaveTitle": "Leave {{name}}?",
+    "deleteManyTitle_one": "Delete {{count, number}} project?",
+    "deleteManyTitle_other": "Delete {{count, number}} projects?",
+    "leaveManyTitle_one": "Leave {{count, number}} project?",
+    "leaveManyTitle_other": "Leave {{count, number}} projects?",
+    "mixedTitle_one": "Delete or leave {{count, number}} project?",
+    "mixedTitle_other": "Delete or leave {{count, number}} projects?",
+    "deleteConfirm": "Delete",
+    "leaveConfirm": "Leave",
+    "mixedConfirm": "Delete and leave",
+    "driveOne": "Its file goes to Google Drive’s trash, where Drive keeps it for 30 days, and the people it is shared with lose it when Drive removes it. It is also removed from this browser.",
+    "drive_one": "{{count, number}} is yours and in your Google Drive: its file goes to Google Drive’s trash, where Drive keeps it for 30 days, and the people it is shared with lose it when Drive removes it.",
+    "drive_other": "{{count, number}} are yours and in your Google Drive: their files go to Google Drive’s trash, where Drive keeps them for 30 days, and the people they are shared with lose them when Drive removes them.",
+    "localOne": "It is only in this browser: it is removed from this browser and cannot be brought back. Download a zip first if you want to keep a copy.",
+    "local_one": "{{count, number}} is only in this browser: it is removed from this browser and cannot be brought back.",
+    "local_other": "{{count, number}} are only in this browser: they are removed from this browser and cannot be brought back.",
+    "leaveOne": "It belongs to someone else: it leaves this list and this browser. Nothing changes for its owner, and nothing is sent to Google Drive.",
+    "leave_one": "{{count, number}} belongs to someone else: it leaves this list and this browser. Nothing changes for its owner.",
+    "leave_other": "{{count, number}} belong to someone else: they leave this list and this browser. Nothing changes for their owners.",
+    "listLabel": "The projects concerned",
+    "offlineFailed": "Google Drive could not be reached, so {{name}} was not deleted. Nothing was removed.",
+    "refused": "Google Drive refused to move {{name}} to its trash, so nothing was removed. Sign in again, or check that the project is yours.",
+    "failed": "{{name}} could not be removed. Try again."
   }
 }

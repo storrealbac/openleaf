@@ -2,7 +2,7 @@ import type { DocEntry } from '@core/application';
 import type { EngineKind } from '@core/domain';
 import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@lib/ui';
-import { ArrowLeft, ArrowRightToLine, BookA, Cpu, Download, FilePlus, FileText, Languages, ListTree, MessageSquare, Moon, Package, Play, Sigma, SlidersHorizontal, SpellCheck, Sun, Upload, WholeWord } from 'lucide-react';
+import { ArrowLeft, ArrowRightToLine, BookA, Cpu, Download, FilePlus, FileText, Languages, ListTree, MessageSquare, MessagesSquare, Moon, Package, Play, Sigma, SlidersHorizontal, SpellCheck, Sun, Upload, WholeWord } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTheme, useThemeStore } from '../../state/theme';
 
@@ -18,6 +18,8 @@ export interface PaletteActions {
   showLog(): void;
   /** Shows or hides the review panel. */
   toggleReview(): void;
+  /** Shows or hides the chat pane. */
+  toggleChat(): void;
   /** "Show in PDF" at the cursor of the file shown. */
   showInPdf(): void;
   wordCount(): void;
@@ -45,6 +47,7 @@ export function CommandPalette({
   engine,
   hasPdf,
   reviewOpen = false,
+  chatOpen = false,
   readOnly = false,
   symbolsOpen = false,
   spellCheck = true,
@@ -58,6 +61,8 @@ export function CommandPalette({
   hasPdf: boolean;
   /** The review panel is shown: the command hides it. */
   reviewOpen?: boolean;
+  /** The chat pane is shown: the command hides it. */
+  chatOpen?: boolean;
   /** A viewer: no command that changes the project. */
   readOnly?: boolean;
   /** The symbol palette is shown: the command hides it. Not offered to a viewer. */
@@ -147,6 +152,10 @@ export function CommandPalette({
           <CommandItem onSelect={run(actions.toggleReview)}>
             <MessageSquare aria-hidden />
             {reviewOpen ? t('palette.commands.hideReview') : t('palette.commands.showReview')}
+          </CommandItem>
+          <CommandItem onSelect={run(actions.toggleChat)}>
+            <MessagesSquare aria-hidden />
+            {chatOpen ? t('chat.palette.hide') : t('chat.palette.show')}
           </CommandItem>
           {theme === 'dark' ? (
             <CommandItem onSelect={run(() => setTheme('light'))}>

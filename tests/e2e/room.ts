@@ -90,6 +90,7 @@ export async function rawRoomSocket(relayUrl: string, roomId: string, origin: st
 const WIRE_VERSION = 1;
 const SIGNATURE_LABEL = 'room-message-signature-v1';
 const TYPE_UPDATE = 1;
+const TYPE_CHAT_UPDATE = 9;
 const enc = new TextEncoder();
 
 function u32(n: number): Uint8Array {
@@ -120,12 +121,13 @@ function fromBase64url(text: string): Uint8Array {
  * key for its room and epoch, so every member can decrypt it. `signed`: signed
  * with a fresh Ed25519 key that no access list holds (as a viewer's own device
  * key would be); otherwise unsigned. Either way no member may apply it.
+ * `kind` 'chat-update' carries a change of the chat document (M4i), with the same body.
  */
-export async function forgedUpdateFrame(access: Access, update: Uint8Array, signed: boolean): Promise<Uint8Array> {
+export async function forgedUpdateFrame(access: Access, update: Uint8Array, signed: boolean, kind: 'update' | 'chat-update' = 'update'): Promise<Uint8Array> {
   const subtle = webcrypto.subtle;
   const body = concat(u32(1), new Uint8Array(16), u32(1), u32(update.length), update);
   const sender = webcrypto.getRandomValues(new Uint8Array(16));
-  const header = concat(Uint8Array.of(TYPE_UPDATE, signed ? 1 : 0), sender, u32(1), u16(0), u16(1), u32(body.length), body);
+  const header = concat(Uint8Array.of(kind === 'chat-update' ? TYPE_CHAT_UPDATE : TYPE_UPDATE, signed ? 1 : 0), sender, u32(1), u16(0), u16(1), u32(body.length), body);
   let plain = header;
   if (signed) {
     const pair = (await subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])) as unknown as CryptoKeyPair;

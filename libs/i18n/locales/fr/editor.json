@@ -954,5 +954,73 @@
     },
     "visualMode": "Édition visuelle",
     "sourceMode": "Édition du code"
+  },
+  "chat": {
+    "open": "Discussion",
+    "openUnread_one": "Discussion, {{count, number}} message non lu",
+    "openUnread_many": "Discussion, {{count, number}} de messages non lus",
+    "openUnread_other": "Discussion, {{count, number}} messages non lus",
+    "title": "Discussion",
+    "close": "Fermer la discussion",
+    "listLabel": "Messages de la discussion",
+    "anonymous": "Anonyme",
+    "today": "Aujourd’hui",
+    "yesterday": "Hier",
+    "edited": "modifié",
+    "earlier_one": "Afficher {{count, number}} message précédent",
+    "earlier_many": "Afficher {{count, number}} de messages précédents",
+    "earlier_other": "Afficher {{count, number}} messages précédents",
+    "newBelow": "Nouveaux messages",
+    "empty": "Aucun message pour l’instant.",
+    "emptyHint": "Toutes les personnes de ce projet voient les messages écrits ici. Ils ne font pas partie du document.",
+    "emptyHintViewer": "Les messages des éditeurs de ce projet apparaîtront ici.",
+    "readOnly": "Vous pouvez lire la discussion. Seuls le propriétaire et les éditeurs de ce projet peuvent y écrire.",
+    "showAll": "Tout afficher",
+    "showLess": "Afficher moins",
+    "announce": "{{author}} a écrit : {{text}}",
+    "connection": {
+      "alone": "Ce projet n’est pas partagé. Les messages sont conservés avec le projet, sur cet appareil et dans son fichier.",
+      "waiting": "Pas de connexion avec les autres pour le moment. Les messages que vous envoyez sont conservés et envoyés au retour de la connexion.",
+      "waitingViewer": "Pas de connexion avec les autres pour le moment. Les nouveaux messages apparaîtront au retour de la connexion."
+    },
+    "unreadable": {
+      "title": "Cette discussion ne peut pas être affichée ici",
+      "body": "Elle a été écrite par une version plus récente de $t(common:appName). Elle est conservée telle quelle ; ouvrez le projet dans la version plus récente pour la lire."
+    },
+    "composer": {
+      "label": "Message à toutes les personnes du projet",
+      "placeholder": "Écrire un message…",
+      "hint": "Entrée envoie. Maj+Entrée commence une nouvelle ligne.",
+      "send": "Envoyer le message",
+      "count": "{{count, number}} caractères sur {{max, number}}",
+      "over_one": "{{count, number}} caractère au-delà de la limite de {{max, number}}",
+      "over_many": "{{count, number}} de caractères au-delà de la limite de {{max, number}}",
+      "over_other": "{{count, number}} caractères au-delà de la limite de {{max, number}}"
+    },
+    "message": {
+      "editLabel": "Modifier votre message envoyé à {{time}}",
+      "deleteOwnLabel": "Supprimer votre message envoyé à {{time}}",
+      "deleteLabel": "Supprimer le message de {{author}} envoyé à {{time}}",
+      "editBox": "Votre message"
+    },
+    "delete": {
+      "title": "Supprimer ce message ?",
+      "bodyOwn": "Votre message sera supprimé pour toutes les personnes de ce projet. Cette action est irréversible.",
+      "body": "Le message de {{author}} sera supprimé pour toutes les personnes de ce projet. Cette action est irréversible.",
+      "confirm": "Supprimer le message"
+    },
+    "refused": {
+      "empty": "Écrivez d’abord quelque chose.",
+      "tooLong": "Un message peut compter au plus {{max, number}} caractères ; celui-ci en compte {{count, number}}.",
+      "tooFast": "Vous envoyez des messages trop vite. Attendez un instant, puis renvoyez.",
+      "unreadable": "Cette discussion a été écrite par une version plus récente de $t(common:appName) ; on ne peut rien y écrire ici.",
+      "readOnly": "Seuls le propriétaire et les éditeurs de ce projet peuvent écrire dans la discussion.",
+      "notOwn": "Seule la personne qui a écrit un message peut le modifier.",
+      "other": "Cela n’a pas fonctionné. Réessayez."
+    },
+    "palette": {
+      "show": "Afficher la discussion",
+      "hide": "Masquer la discussion"
+    }
   }
 }

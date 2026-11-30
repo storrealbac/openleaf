@@ -954,5 +954,73 @@
     },
     "visualMode": "Edición visual",
     "sourceMode": "Edición del código"
+  },
+  "chat": {
+    "open": "Chat",
+    "openUnread_one": "Chat, {{count, number}} mensaje sin leer",
+    "openUnread_many": "Chat, {{count, number}} de mensajes sin leer",
+    "openUnread_other": "Chat, {{count, number}} mensajes sin leer",
+    "title": "Chat",
+    "close": "Cerrar el chat",
+    "listLabel": "Mensajes del chat",
+    "anonymous": "Anónimo",
+    "today": "Hoy",
+    "yesterday": "Ayer",
+    "edited": "editado",
+    "earlier_one": "Mostrar {{count, number}} mensaje anterior",
+    "earlier_many": "Mostrar {{count, number}} de mensajes anteriores",
+    "earlier_other": "Mostrar {{count, number}} mensajes anteriores",
+    "newBelow": "Mensajes nuevos",
+    "empty": "Todavía no hay mensajes.",
+    "emptyHint": "Todas las personas de este proyecto ven los mensajes que se escriben aquí. No forman parte del documento.",
+    "emptyHintViewer": "Aquí aparecerán los mensajes de los editores de este proyecto.",
+    "readOnly": "Puedes leer el chat. Solo el propietario y los editores de este proyecto pueden escribir en él.",
+    "showAll": "Mostrar todo",
+    "showLess": "Mostrar menos",
+    "announce": "{{author}} escribió: {{text}}",
+    "connection": {
+      "alone": "Este proyecto no está compartido. Los mensajes se guardan con el proyecto, en este dispositivo y en su archivo.",
+      "waiting": "Ahora mismo no hay conexión con los demás. Los mensajes que envíes se guardan y se envían cuando vuelva la conexión.",
+      "waitingViewer": "Ahora mismo no hay conexión con los demás. Los mensajes nuevos aparecerán cuando vuelva la conexión."
+    },
+    "unreadable": {
+      "title": "Este chat no se puede mostrar aquí",
+      "body": "Lo escribió una versión más reciente de $t(common:appName). Se conserva tal cual; abre el proyecto en la versión más reciente para leerlo."
+    },
+    "composer": {
+      "label": "Mensaje para todas las personas del proyecto",
+      "placeholder": "Escribe un mensaje…",
+      "hint": "Intro envía. Mayús+Intro empieza una línea nueva.",
+      "send": "Enviar mensaje",
+      "count": "{{count, number}} de {{max, number}} caracteres",
+      "over_one": "{{count, number}} carácter por encima del límite de {{max, number}}",
+      "over_many": "{{count, number}} de caracteres por encima del límite de {{max, number}}",
+      "over_other": "{{count, number}} caracteres por encima del límite de {{max, number}}"
+    },
+    "message": {
+      "editLabel": "Editar tu mensaje enviado a las {{time}}",
+      "deleteOwnLabel": "Eliminar tu mensaje enviado a las {{time}}",
+      "deleteLabel": "Eliminar el mensaje de {{author}} enviado a las {{time}}",
+      "editBox": "Tu mensaje"
+    },
+    "delete": {
+      "title": "¿Eliminar este mensaje?",
+      "bodyOwn": "Tu mensaje se eliminará para todas las personas de este proyecto. No se puede deshacer.",
+      "body": "El mensaje de {{author}} se eliminará para todas las personas de este proyecto. No se puede deshacer.",
+      "confirm": "Eliminar mensaje"
+    },
+    "refused": {
+      "empty": "Escribe algo primero.",
+      "tooLong": "Un mensaje puede tener como máximo {{max, number}} caracteres; este tiene {{count, number}}.",
+      "tooFast": "Estás enviando mensajes demasiado rápido. Espera un momento y vuelve a enviarlo.",
+      "unreadable": "Este chat lo escribió una versión más reciente de $t(common:appName); aquí no se puede escribir en él.",
+      "readOnly": "Solo el propietario y los editores de este proyecto pueden escribir en el chat.",
+      "notOwn": "Solo quien escribió un mensaje puede editarlo.",
+      "other": "No se pudo hacer. Inténtalo de nuevo."
+    },
+    "palette": {
+      "show": "Mostrar el chat",
+      "hide": "Ocultar el chat"
+    }
   }
 }

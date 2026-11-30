@@ -29,7 +29,9 @@
     "editor:collab.people.editor",
     "editor:editorAids.symbols.names.breve",
     "editor:editorAids.symbols.names.int",
-    "privacy:licenses.groups.editor"
+    "privacy:licenses.groups.editor",
+    "editor:chat.open",
+    "editor:chat.title"
   ],
   "de": [
     "editor:engine.label",
@@ -48,7 +50,9 @@
     "editor:references.newFile.format",
     "editor:editorAids.settings.modes.default",
     "privacy:licenses.groups.editor",
-    "privacy:licenses.fields.version"
+    "privacy:licenses.fields.version",
+    "editor:chat.open",
+    "editor:chat.title"
   ],
   "fr": [
     "editor:visual.environments.figure",

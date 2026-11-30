@@ -37,6 +37,10 @@ import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
 import { useThemeStore, type ThemeChoice } from '../../state/theme';
 import { useWorkspaceStore } from '../../state/workspace';
+import { ChatButton } from '../chat/ChatButton';
+import { ChatPane } from '../chat/ChatPane';
+import { chatConnection, useChatUnread, useOnline } from '../chat/hooks';
+import { titleWithUnread } from '../chat/model';
 import { CollabBanner, CollabStatus } from '../collab/CollabStatus';
 import { ShareDialog } from '../collab/ShareDialog';
 import { CompileLog } from '../compile-log/CompileLog';
@@ -48,7 +52,7 @@ import { ProjectCompletion } from '../editor-aids/completion';
 import type { EditorSettingsFocus } from '../editor-aids/EditorSettingsDialog';
 import { deviceEditorSettings, useEditorSettings, type EditorSettingsStore } from '../editor-aids/settings';
 import { windowShortcut } from '../editor-aids/shortcuts';
-import { signInFromClick, useAuthState, useRole, useSyncOnFocus, useSyncState } from '../drive/hooks';
+import { signInFromClick, useAuthState, useCollabState, useRole, useSyncOnFocus, useSyncState } from '../drive/hooks';
 import { FileTree, type TreeCommands } from '../file-tree/FileTree';
 import { HistoryView } from '../history/HistoryView';
 import { useFileLinks } from '../references/model';
@@ -114,11 +118,12 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   const navigate = useNavigate();
   const files = useFiles(session.document);
   const settings = useSettings(session.document);
-  // The tab title follows the project name, also when it is renamed here.
+  // The tab title follows the project name, also when it is renamed here; unread chat messages come first ("(3) ").
   const appName = t('common:appName');
+  const chatUnread = useChatUnread(session.chat);
   useEffect(() => {
-    document.title = `${settings.name} · ${appName}`;
-  }, [settings.name, appName]);
+    document.title = titleWithUnread(`${settings.name} · ${appName}`, chatUnread);
+  }, [settings.name, appName, chatUnread]);
   const state = useCompileState(session);
   const stats = useCompileStats(session, monitor);
   const compiles = useFinishedCompiles(session);
@@ -130,7 +135,9 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
     [session],
   );
   // Read on every render; the account's state is subscribed to so a sign-in or sign-out draws again.
-  useAuthState(app.auth);
+  const auth = useAuthState(app.auth);
+  // The chat's author id of this account: its email in lower case ('' signed out), as the session writes it.
+  const chatMe = 'account' in auth ? auth.account.email.toLowerCase() : '';
   const me = session.review.author();
   const registry = useMemo(
     () => new EditorRegistry(session, collab !== null, { selection, author: () => session.review.author(), now: clock }),
@@ -427,6 +434,15 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
     }
   }, [session, feed, t]);
 
+  // Chat (M4i): the pane beside the editor; its unread count is on its button and in the title.
+  const [chatOpen, setChatOpen] = useState<{ focus: boolean } | null>(null);
+  const chatConnectionState = chatConnection(useCollabState(session), useOnline());
+  const closeChat = useCallback(() => {
+    setChatOpen(null);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="chat-open"]')?.focus());
+  }, []);
+  const toggleChat = useCallback(() => (chatOpen ? closeChat() : setChatOpen({ focus: true })), [chatOpen, closeChat]);
+
   const texFiles = useMemo(() => [...files].filter(([p, e]) => e.kind === 'text' && /\.tex$/i.test(p)).map(([p]) => p).sort(), [files]);
 
   return (
@@ -518,6 +534,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
             <MessageSquare aria-hidden />
             <span className="sr-only 2xl:not-sr-only">{t('review.open')}</span>
           </Button>
+          <ChatButton open={chatOpen !== null} unread={chatUnread} onClick={toggleChat} />
           <Button
             variant={historyOpen ? 'secondary' : 'ghost'}
             size="sm"
@@ -655,6 +672,25 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
               </ResizablePanel>
             </>
           ) : null}
+          {chatOpen ? (
+            <>
+              <ResizableHandle aria-label={t('panes.resize')} />
+              <ResizablePanel id="chat" defaultSize="24%" minSize="16%" maxSize="40%">
+                <ChatPane
+                  key={session.id}
+                  chat={session.chat}
+                  me={chatMe}
+                  readOnly={readOnly}
+                  connection={chatConnectionState}
+                  onClose={closeChat}
+                  active={!historyOpen}
+                  now={now}
+                  timeZone={timeZone}
+                  focusOnOpen={chatOpen.focus}
+                />
+              </ResizablePanel>
+            </>
+          ) : null}
           <ResizableHandle aria-label={t('panes.resize')} />
           <ResizablePanel id="pdf" defaultSize="42%" minSize="20%">
             <PdfPane
@@ -682,6 +718,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
         engine={settings.engine}
         hasPdf={pdf !== null}
         reviewOpen={reviewOpen !== null}
+        chatOpen={chatOpen !== null}
         readOnly={readOnly}
         symbolsOpen={symbolsOpen}
         spellCheck={editorSettings.spellCheck}
@@ -694,6 +731,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
           uploadFiles: () => treeCommands.current?.upload(),
           showLog: () => setLogOpen(true),
           toggleReview: () => (reviewOpen ? closeReview() : setReviewOpen({ focus: true })),
+          toggleChat,
           // The history hides the PDF: back to the PDF first, then the jump, once it is drawn again.
           showInPdf: () => {
             if (historyOpen) setHistoryOpen(false);

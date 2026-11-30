@@ -1,4 +1,4 @@
-import { NotOwnMessageError, ReadOnlyProjectError, ReviewItemGoneError, SIGNED_OUT_AUTHOR, type ProjectDocument, type ProjectReview } from '@core/application';
+import { NotOwnMessageError, ReadOnlyProjectError, ReviewItemGoneError, SIGNED_OUT_AUTHOR, type ProjectReview } from '@core/application';
 import { MAX_COMMENT_LENGTH, presenceColor } from '@core/domain';
 import { useT } from '@lib/i18n';
 import {
@@ -830,23 +830,5 @@ function ChangeItem({ view, selected, readOnly, actions, labels }: ItemProps & {
   );
 }
 
-/** Keeps the comment being written on its text while the file changes (here or from a collaborator). */
-export function useFollowDraft(drafts: DraftStore, document: ProjectDocument): void {
-  useEffect(
-    () =>
-      document.onChange((e) => {
-        const d = drafts.get();
-        if (!d || !e.paths.has(d.path)) return;
-        drafts.follow(textOf(document, d.path));
-      }),
-    [drafts, document],
-  );
-}
-
-function textOf(document: ProjectDocument, path: string): string | null {
-  try {
-    return document.listFiles().get(path)?.kind === 'text' ? document.readText(path) : null;
-  } catch {
-    return null;
-  }
-}
+// In its own module so that the workspace can use it without loading this panel (apps/web/CODE-SPLITTING.md).
+export { useFollowDraft } from './follow-draft';

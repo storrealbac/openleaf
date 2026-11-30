@@ -38,35 +38,43 @@ import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
 import { useThemeStore, type ThemeChoice } from '../../state/theme';
 import { useWorkspaceStore } from '../../state/workspace';
+// The parts opened later load then (apps/web/CODE-SPLITTING.md): same names and props as the features' own.
+import {
+  ChatPane,
+  CommandPalette,
+  HistoryView,
+  NewFromZoteroDialog,
+  ProjectEditorSettings,
+  ReviewPanel,
+  ShareDialog,
+  WordCountDialog,
+  historyPart,
+  preloadMoreMenu,
+  reviewPart,
+  sharePart,
+} from '../../lazy/workspace';
 import { ChatButton } from '../chat/ChatButton';
-import { ChatPane } from '../chat/ChatPane';
 import { chatConnection, useChatUnread, useOnline } from '../chat/hooks';
 import { titleWithUnread } from '../chat/model';
 import { CollabBanner, CollabStatus } from '../collab/CollabStatus';
-import { ShareDialog } from '../collab/ShareDialog';
 import { CompileLog } from '../compile-log/CompileLog';
 import { CompileChoicesMenu } from '../compile-tools/CompileChoicesMenu';
 import { LocateModel } from '../compile-tools/locate';
 import { NOTICE_MS, useLocateNotice } from '../compile-tools/LocateNotice';
-import { WordCountDialog } from '../compile-tools/WordCountDialog';
 import { ProjectCompletion } from '../editor-aids/completion';
 import type { EditorSettingsFocus } from '../editor-aids/EditorSettingsDialog';
 import { deviceEditorSettings, useEditorSettings, type EditorSettingsStore } from '../editor-aids/settings';
 import { windowShortcut } from '../editor-aids/shortcuts';
 import { signInFromClick, useAuthState, useCollabState, useRole, useSyncOnFocus, useSyncState } from '../drive/hooks';
 import { FileTree, type TreeCommands } from '../file-tree/FileTree';
-import { HistoryView } from '../history/HistoryView';
 import { useFileLinks } from '../references/model';
-import { NewFromZoteroDialog } from '../references/NewFromZoteroDialog';
+import { useFollowDraft } from '../review/follow-draft';
 import { DraftStore, ReviewFeed, ReviewSelection, type ReviewSnapshot } from '../review/model';
-import { ReviewPanel, useFollowDraft } from '../review/ReviewPanel';
 import { useLatch, useSpellingSwitch } from '../spelling/hooks';
 import { isLatexPath } from '../spelling/language';
-import { ProjectEditorSettings } from '../spelling/ProjectEditorSettings';
 import { ProjectSpellingSource } from '../spelling/source';
 import { canBeVisual } from '../visual/commands';
 import { appMath, useChatMathLoader, type MathLoading } from '../visual/math';
-import { CommandPalette } from './CommandPalette';
 import { CompileStatus } from './CompileStatus';
 import { EditorPane, EditorRegistry } from './EditorPane';
 import { useCompileState, useCompileStats, useFiles, useFinishedCompiles, useSettings } from './hooks';
@@ -552,6 +560,8 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
             aria-pressed={reviewOpen !== null}
             title={t('review.open')}
             data-slot="review-open"
+            onPointerEnter={reviewPart.preload}
+            onFocus={reviewPart.preload}
             onClick={() => (reviewOpen ? closeReview() : setReviewOpen({ focus: true }))}
           >
             <MessageSquare aria-hidden />
@@ -564,6 +574,8 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
             aria-pressed={historyOpen}
             title={t('history.open')}
             data-slot="history-open"
+            onPointerEnter={historyPart.preload}
+            onFocus={historyPart.preload}
             onClick={() => (historyOpen ? closeHistory() : setHistoryOpen(true))}
           >
             <HistoryIcon aria-hidden />
@@ -572,7 +584,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
           </Button>
           {collab ? (
             <Tooltip>
-              <TooltipTrigger render={<Button variant="outline" size="sm" onClick={() => setShareOpen(true)} data-slot="share-open" />}>
+              <TooltipTrigger render={<Button variant="outline" size="sm" onClick={() => setShareOpen(true)} onPointerEnter={sharePart.preload} onFocus={sharePart.preload} data-slot="share-open" />}>
                 <Share2 aria-hidden />
                 {/* Icon only below 1,536 px: the bar is full at 1,280 px with the live state and the people in it. */}
                 <span className="sr-only 2xl:not-sr-only">{t('share.open')}</span>
@@ -900,7 +912,19 @@ function MoreMenu({
   const setChoice = useThemeStore((s) => s.setChoice);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" data-slot="more-menu" aria-label={t('common:actions.more')} title={t('common:actions.more')} />}>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            data-slot="more-menu"
+            aria-label={t('common:actions.more')}
+            title={t('common:actions.more')}
+            onPointerEnter={preloadMoreMenu}
+            onFocus={preloadMoreMenu}
+          />
+        }
+      >
         <MoreHorizontal aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">

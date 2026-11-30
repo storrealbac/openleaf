@@ -1,23 +1,12 @@
 import { LanguageSwitcher, useT } from '@lib/i18n';
 import { cn } from '@lib/ui';
-import { Leaf } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link, NavLink } from 'react-router';
+import { NavLink } from 'react-router';
 import { AccountControl } from '../drive/AccountControl';
+import { Brand } from './Brand';
 import { ThemeMenu } from './ThemeMenu';
 
-/** The product mark and name, linking home. */
-export function Brand({ to = '/' }: { to?: string }) {
-  const t = useT();
-  return (
-    <Link to={to} className="flex items-center gap-2 rounded-md px-1 text-sm font-semibold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-      <span className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
-        <Leaf className="size-3.5" aria-hidden />
-      </span>
-      {t('appName')}
-    </Link>
-  );
-}
+export { Brand };
 
 const navLink = ({ isActive }: { isActive: boolean }) =>
   cn(

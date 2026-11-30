@@ -34,7 +34,8 @@ import { PersonalSyncSetting } from '../personal-sync/PersonalSyncSetting';
 import { prepareSignIn, signInFromClick } from '../drive/hooks';
 import { AppHeader } from '../settings/AppHeader';
 import { httpTemplateCatalog, type TemplateCatalog } from '../templates/catalog';
-import { TemplateGallery } from '../templates/TemplateGallery';
+// The gallery loads when first opened (apps/web/CODE-SPLITTING.md).
+import { TemplateGallery } from '../../lazy/projects';
 import { DriveNotice } from './DriveNotice';
 import { ALL, DEFAULT_SORT, PAGE_SIZE, downloadName, freshColor, listActions, listOf, nextSort, removalKinds, sameFilter } from './model';
 import { CopyProjectDialog, ImportReportDialog, NewProjectDialog, RemoveDialog, RenameProjectDialog, type ImportReport } from './ProjectDialogs';

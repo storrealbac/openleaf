@@ -45,12 +45,14 @@ const turbo = (task: string, filters: readonly string[]): Step => ({
 export const LAYERS: readonly Layer[] = [
   {
     name: 'static',
-    what: 'types, import rules, untranslated strings, missing translations',
+    what: 'types, import rules, untranslated strings, missing translations, bundle size',
     steps: [
       turbo('typecheck', []),
       { label: 'tsc tests/', command: 'pnpm', args: ['exec', 'tsc', '-p', 'tests/tsconfig.json'] },
       { label: 'eslint', command: 'pnpm', args: ['exec', 'eslint', '--max-warnings', '0', '.'] },
       { label: 'i18n check', command: 'pnpm', args: ['--filter', '@lib/i18n', 'check'] },
+      // The last build of apps/web, if there is one (the e2e layer makes it): what each page loads, against bundle-budgets.json.
+      { label: 'bundle size', command: 'node', args: ['libs/testing/bin/bundle-size.mjs'] },
     ],
   },
   {

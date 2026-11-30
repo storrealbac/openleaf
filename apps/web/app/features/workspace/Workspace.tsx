@@ -228,10 +228,10 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
   const [shareOpen, setShareOpen] = useState(false);
   // The history takes the place of the editor and the PDF; they stay mounted (and live) behind it.
   const [historyOpen, setHistoryOpen] = useState(false);
-  const historyButton = useRef<HTMLButtonElement>(null);
   const closeHistory = useCallback(() => {
     setHistoryOpen(false);
-    requestAnimationFrame(() => historyButton.current?.focus());
+    // Back to the control that opened it (found by its slot: the tooltip trigger owns the element's ref).
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="history-open"]')?.focus());
   }, []);
   useWarnBeforeUnload(drive !== null && !readOnly && hasChangesNotInDrive(save, sync));
   const saveToDrive = useCallback(() => {
@@ -327,25 +327,19 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
             </TooltipTrigger>
             <TooltipContent>{t('exportZip')}</TooltipContent>
           </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  ref={historyButton}
-                  variant={historyOpen ? 'secondary' : 'ghost'}
-                  size="sm"
-                  aria-pressed={historyOpen}
-                  data-slot="history-open"
-                  onClick={() => (historyOpen ? closeHistory() : setHistoryOpen(true))}
-                />
-              }
-            >
-              <HistoryIcon aria-hidden />
-              {/* Icon only below 1,536 px, like Share: the bar is full at 1,280 px. */}
-              <span className="sr-only 2xl:not-sr-only">{t('history.open')}</span>
-            </TooltipTrigger>
-            <TooltipContent>{t('history.open')}</TooltipContent>
-          </Tooltip>
+          {/* A toggle: pressed while the history is shown. A title, like Recompile, so its slot stays its own. */}
+          <Button
+            variant={historyOpen ? 'secondary' : 'ghost'}
+            size="sm"
+            aria-pressed={historyOpen}
+            title={t('history.open')}
+            data-slot="history-open"
+            onClick={() => (historyOpen ? closeHistory() : setHistoryOpen(true))}
+          >
+            <HistoryIcon aria-hidden />
+            {/* Icon only below 1,536 px, like Share: the bar is full at 1,280 px. */}
+            <span className="sr-only 2xl:not-sr-only">{t('history.open')}</span>
+          </Button>
           {collab ? (
             <Tooltip>
               <TooltipTrigger render={<Button variant="outline" size="sm" onClick={() => setShareOpen(true)} data-slot="share-open" />}>

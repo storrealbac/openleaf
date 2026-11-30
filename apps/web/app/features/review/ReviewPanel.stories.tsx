@@ -80,7 +80,7 @@ async function project(build: Build = () => {}, text = MAIN): Promise<Loaded> {
   session.setAutoCompile(false);
   session.document.createText(PATH, text);
   await build(session.document, tools(session.document));
-  const feed = new ReviewFeed(session.review, session.document, () => ADA);
+  const feed = new ReviewFeed(session.review, session.document, () => session.review.author());
   feed.setPath(PATH);
   return { session, feed, selection: new ReviewSelection(), drafts: new DraftStore() };
 }
@@ -119,7 +119,7 @@ const meta = {
             selection={selection}
             drafts={drafts}
             readOnly={readOnly ?? false}
-            me={ADA}
+            me={session.review.author()}
             onClose={noop}
             now={() => STORY_NOW}
             timeZone="UTC"

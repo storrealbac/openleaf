@@ -3,7 +3,7 @@
 // to the editors, and the range of a comment being written. The screen itself is
 // tested as stories and end to end (tests/e2e/70 to 79).
 import type { Ports, ProjectSession } from '@core/application';
-import { SIGNED_OUT_AUTHOR, createApp } from '@core/application';
+import { createApp } from '@core/application';
 import {
   FakeArchive,
   FakeAuth,
@@ -26,7 +26,6 @@ import {
   followDraft,
   mapRange,
   preview,
-  reviewAuthor,
   sections,
   when,
   type ChangeView,
@@ -301,12 +300,5 @@ describe('texts and dates', () => {
     expect(when(NOW - 3600_000, NOW, 'de', 'UTC')).toEqual({ kind: 'today', text: '11:00' });
     expect(when(NOW - 24 * 3600_000, NOW, 'en', 'UTC').kind).toBe('yesterday');
     expect(when(NOW - 5 * 24 * 3600_000, NOW, 'en', 'UTC')).toEqual({ kind: 'date', text: 'Nov 24, 2026, 12:00 PM' });
-  });
-
-  it('writes under the account’s name, else its email, else the signed-out word', () => {
-    expect(reviewAuthor({ status: 'signed-in', account: { email: 'a@example.test', name: ADA }, expiresAt: 0 })).toBe(ADA);
-    expect(reviewAuthor({ status: 'expired', account: { email: 'a@example.test', name: null } })).toBe('a@example.test');
-    expect(reviewAuthor({ status: 'signed-out' })).toBe(SIGNED_OUT_AUTHOR);
-    expect(reviewAuthor({ status: 'signed-in', account: { email: 'a@example.test', name: 'x'.repeat(500) }, expiresAt: 0 })).toHaveLength(200);
   });
 });

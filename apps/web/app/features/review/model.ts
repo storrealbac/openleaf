@@ -3,8 +3,8 @@
 // tree, the selection shared by the panel and the editor, and the range of a
 // comment being written. The screen is ReviewPanel.tsx; it is tested as stories
 // and end to end (tests/e2e/70 to 79), this file by apps/web/test/review.test.ts.
-import { MAX_NAME_LENGTH, cutText, type TextRange } from '@core/domain';
-import { SIGNED_OUT_AUTHOR, type AuthState, type CommentMessage, type CommentThread, type FileTrackedChange, type ProjectReview } from '@core/application';
+import type { TextRange } from '@core/domain';
+import type { CommentMessage, CommentThread, FileTrackedChange, ProjectReview } from '@core/application';
 import type { ReviewMark, ReviewMarksSource } from '@lib/editor';
 
 /** Items drawn at first, and added per "Show more". */
@@ -13,12 +13,6 @@ export const PAGE_SIZE = 50;
 export const MESSAGE_PREVIEW = 600;
 /** A suggestion's text longer than this is cut, with a way to read all of it. */
 export const CHANGE_PREVIEW = 300;
-
-/** The name this device writes review records under: the session's rule (account name, else email, else SIGNED_OUT_AUTHOR), cut as stored. */
-export function reviewAuthor(state: AuthState): string {
-  const account = 'account' in state ? (state.account.name !== null && state.account.name !== '' ? state.account.name : state.account.email) : null;
-  return cutText(account ?? SIGNED_OUT_AUTHOR, MAX_NAME_LENGTH);
-}
 
 // ---------------------------------------------------------------------------
 // What the panel shows

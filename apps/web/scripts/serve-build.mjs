@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Serves build/client the way the production host will (Cloudflare static assets,
 // see wrangler.jsonc): static files; the rewrites in public/_redirects (the editor's
-// pages get __spa-fallback.html, status 200); anything else 404.html, status 404; and the
+// pages get __spa-fallback.html, status 200, through its address /__spa-fallback: the host
+// redirects a rewrite that names the .html file); anything else 404.html, status 404; and the
 // response headers of build/client/_headers when there is one (written only for a release).
 // Usage: node scripts/serve-build.mjs [--port 5201]
 import { createReadStream, readFileSync } from 'node:fs';
@@ -26,7 +27,7 @@ const types = {
   '.zip': 'application/zip',
 };
 
-/** `/p/*  /__spa-fallback.html  200` lines: a path, or a prefix ending in `*`. */
+/** `/p/*  /__spa-fallback  200` lines: a path, or a prefix ending in `*`. */
 const rewrites = readFileSync(join(root, '_redirects'), 'utf8')
   .split('\n')
   .map((line) => line.trim().split(/\s+/))
@@ -43,14 +44,20 @@ function rewriteOf(urlPath) {
 
 async function fileFor(urlPath) {
   const clean = normalize(decodeURIComponent(urlPath)).replace(/^(\.\.[/\\])+/, '');
-  const candidates = [join(root, clean), join(root, clean, 'index.html')];
+  const candidates = [join(root, clean), join(root, clean, 'index.html'), join(root, `${clean}.html`)];
   for (const candidate of candidates) {
     if (!candidate.startsWith(root)) continue;
     const info = await stat(candidate).catch(() => null);
     if (info?.isFile()) return { path: candidate, status: 200 };
   }
   const rewrite = rewriteOf(urlPath);
-  if (rewrite) return { path: join(root, rewrite.to), status: rewrite.status };
+  if (rewrite) {
+    // As the host does (seen on Cloudflare on 2026-11-30, with html_handling "auto-trailing-slash"):
+    // a page is served at its address without ".html", and a rewrite that names "/page.html" is
+    // answered with a redirect to "/page", which changes the address the app then reads.
+    if (rewrite.to.endsWith('.html')) return { redirect: rewrite.to.slice(0, -'.html'.length) };
+    return { path: join(root, `${rewrite.to}.html`), status: rewrite.status };
+  }
   return { path: join(root, '404.html'), status: 404 };
 }
 
@@ -101,7 +108,11 @@ function headersFor(urlPath) {
 
 createServer(async (req, res) => {
   const urlPath = new URL(req.url ?? '/', 'http://localhost').pathname;
-  const { path, status } = await fileFor(urlPath);
+  const { path, status, redirect } = await fileFor(urlPath);
+  if (redirect) {
+    res.writeHead(307, { location: redirect }).end();
+    return;
+  }
   res.writeHead(status, { ...headersFor(urlPath), 'content-type': types[extname(path)] ?? 'application/octet-stream' });
   createReadStream(path).pipe(res);
 }).listen(port, '127.0.0.1', () => {

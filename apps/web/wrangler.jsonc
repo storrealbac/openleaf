@@ -4,7 +4,8 @@
 // Build first: cd apps/web && bun run build. The public pages are prerendered
 // HTML files (/, /privacy, /es, /es/privacy, ...). The editor's pages (/projects,
 // /p/:id, /selftest, /join, /open) are served build/client/__spa-fallback.html through the
-// rewrites in public/_redirects; "single-page-application" would serve
+// rewrites in public/_redirects (which name its address, /__spa-fallback: a rewrite that names
+// the .html file is answered with a redirect); "single-page-application" would serve
 // /index.html instead, which is the English landing page. Any other missing path
 // gets build/client/404.html (status 404), the SPA shell written by
 // scripts/write-404.mjs: the app boots there and shows its "not found" page.

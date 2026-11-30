@@ -88,10 +88,11 @@ Pages read on 2026-11-30; the date in brackets is the page's own "modified" date
   `/folder` to `/folder/` with a 307
   ([HTML handling](https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/), [2026-04-23]);
   `not_found_handling: 404-page` serves `404.html` with status 404. That matches
-  `apps/web/scripts/serve-build.mjs`. **Not confirmed by the documentation:** whether a `_redirects`
-  rewrite whose target is `/__spa-fallback.html` is served as is or first redirected to
-  `/__spa-fallback` by the HTML handling, and whether `_headers` applies to the `404.html` response.
-  The first checks test both (part B, step 11).
+  `apps/web/scripts/serve-build.mjs`. **Seen on the live site on 2026-11-30** (the documentation does
+  not say): a `_redirects` rewrite whose target is `/__spa-fallback.html` is answered with a 307 to
+  `/__spa-fallback` by the HTML handling, so the app's pages lost their address; the rules name
+  `/__spa-fallback` since then, and the local server answers the same way. `_headers` does apply
+  to the `404.html` response.
 - Configuration: [`proposed/web.wrangler.jsonc`](proposed/web.wrangler.jsonc).
 
 ### The TeX files: R2 on its custom domain `openleaf-tex.seba.zip`, cached, no Worker

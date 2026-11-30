@@ -49,6 +49,15 @@ try {
   process.exit(2);
 }
 
+// The two relays run the relay contract suite in a real runtime (workerd, and Node with
+// real sockets), so they run with the adapters. relay-core itself runs in the core layer.
+const relayTests = {
+  label: 'turbo run test --filter=@app/relay --filter=@app/relay-node',
+  command: 'pnpm',
+  args: ['exec', 'turbo', 'run', 'test', '--filter=@app/relay', '--filter=@app/relay-node', '--output-logs=errors-only'],
+};
+layers = layers.map((layer) => (layer.name === 'adapters' ? { ...layer, steps: [...layer.steps, relayTests] } : layer));
+
 const results = [];
 for (const layer of layers) {
   console.log(`\n=== ${layer.name}: ${layer.what}`);

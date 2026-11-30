@@ -190,3 +190,9 @@ export function themeFollowingDarkClass(): Extension {
     highlight(v),
   ];
 }
+
+/**
+ * The editor's palettes as declared (colours as `var(--token, fallback)`, the fallback being
+ * the kit's own value), for checks such as the diff's contrast test. Not for styling.
+ */
+export const editorPalettes: Readonly<Record<'light' | 'dark', Readonly<Palette>>> = { light, dark };

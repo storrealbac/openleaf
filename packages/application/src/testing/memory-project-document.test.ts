@@ -1,6 +1,7 @@
 // The fake's own old formats, beside the shared contract (fakes.test.ts): a
 // state encoded before M4a has no authors and no file ids.
 import { describe, expect, it } from 'vitest';
+import { MAX_COMMENT_LENGTH, MAX_DELETED_TEXT_LENGTH, MAX_NAME_LENGTH, MAX_QUOTE_LENGTH, beforeEdit } from '@core/domain';
 import { MemoryProjectDocumentPort, pathId } from './memory-project-document';
 
 const SETTINGS = { name: 'Old', mainFile: 'main.tex', engine: 'pdflatex' } as const;
@@ -55,5 +56,115 @@ describe('MemoryProjectDocument, states from before M4a', () => {
     expect(read.listVersions()[0]?.author).toHaveLength(200);
     if (first) first.author = { name: 'not text' };
     expect(port.decode(new TextEncoder().encode(JSON.stringify(parsed))).listVersions()[0]?.author).toBeNull();
+  });
+});
+
+// --- M4b: the review section ---
+
+type Json = Record<string, unknown> & { review?: [string, { v: Record<string, unknown> | null; stamp: unknown }][] };
+const asJson = (state: Uint8Array): Json => JSON.parse(new TextDecoder().decode(state)) as Json;
+const fromJson = (json: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(json));
+
+describe('MemoryProjectDocument, review section', () => {
+  it('a state from before M4b has none: no threads, no suggestions, tracking off; and works on', () => {
+    const port = new MemoryProjectDocumentPort();
+    const doc = port.create(SETTINGS);
+    doc.createText('main.tex', 'The text.');
+    const json = asJson(doc.encode());
+    delete json.review;
+    const old = port.decode(fromJson(json));
+    expect([old.review.threads(), old.review.changes(), old.review.isTracking()]).toEqual([[], [], false]);
+    const t = old.review.startThread('main.tex', { from: 4, to: 8 }, 'Ada', 1, 'text?');
+    expect(port.decode(old.encode()).review.threads()).toEqual([t]);
+    // An update from before M4b has no review list either.
+    const update = asJson(old.updateSince(doc.stateVector()));
+    delete update.review;
+    expect(() => doc.applyUpdate(fromJson(update))).not.toThrow();
+  });
+
+  it("cuts names, texts, quotes and kept text read from another copy's state", () => {
+    const port = new MemoryProjectDocumentPort();
+    const doc = port.create(SETTINGS);
+    doc.createText('main.tex', 'The quick brown fox.');
+    doc.review.startThread('main.tex', { from: 4, to: 9 }, 'Ada', 1, 'quick?');
+    doc.editText('main.tex', 10, 6, '');
+    doc.review.record('main.tex', { from: 10, removed: 'brown ', inserted: '' }, 'Bob', 2);
+    const json = asJson(doc.encode());
+    for (const [, slot] of json.review ?? []) {
+      const v = slot.v;
+      if (!v) continue;
+      if ('author' in v) v.author = 'A'.repeat(MAX_NAME_LENGTH * 2);
+      if (v.t === 'message') v.text = 'T'.repeat(MAX_COMMENT_LENGTH * 2);
+      if (v.t === 'thread') v.quote = 'Q'.repeat(MAX_QUOTE_LENGTH * 2);
+      if (v.t === 'delete') v.text = 'D'.repeat(MAX_DELETED_TEXT_LENGTH + 10);
+    }
+    const read = port.decode(fromJson(json));
+    const [thread] = read.review.threads();
+    expect(thread?.quote).toHaveLength(MAX_QUOTE_LENGTH);
+    expect(thread?.messages[0]?.author).toHaveLength(MAX_NAME_LENGTH);
+    expect(thread?.messages[0]?.text).toHaveLength(MAX_COMMENT_LENGTH);
+    const [change] = read.review.changes();
+    expect(change?.author).toHaveLength(MAX_NAME_LENGTH);
+    expect(change?.kind === 'delete' ? change.text : '').toHaveLength(MAX_DELETED_TEXT_LENGTH);
+  });
+
+  it('skips review records it cannot read', () => {
+    const port = new MemoryProjectDocumentPort();
+    const doc = port.create(SETTINGS);
+    doc.createText('main.tex', 'The quick brown fox.');
+    const keep = doc.review.startThread('main.tex', { from: 0, to: 3 }, 'Ada', 1, 'The?');
+    const json = asJson(doc.encode());
+    json.review?.push(['t:bad', { v: { t: 'thread', file: 42 }, stamp: [99, 'x'] }], ['m:bad:1', { v: { t: 'message', thread: 'bad', text: null }, stamp: [99, 'x'] }]);
+    json.review?.push(['c:bad', { v: { t: 'delete', file: 'f', els: 'nope' }, stamp: [99, 'x'] }], ['tracking', { v: { t: 'tracking', on: 'yes' }, stamp: [99, 'x'] }]);
+    const read = port.decode(fromJson(json));
+    expect(read.review.threads()).toEqual([keep]);
+    expect(read.review.changes()).toEqual([]);
+    expect(read.review.isTracking()).toBe(false);
+  });
+});
+
+// The property of review.property.test.ts (@core/domain), through the fake's own
+// anchors and its port: random tracked edits by two authors; rejecting every
+// suggestion gives the original text back, accepting every one keeps the text as edited.
+describe('MemoryProjectDocument, tracked edits at random (seed 4242, 150 runs)', () => {
+  it('rejecting every suggestion gives the original; accepting every one gives the edited text', () => {
+    let seed = 4242;
+    const rand = (): number => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      return seed / 4294967296;
+    };
+    const int = (n: number): number => Math.floor(rand() * n);
+    const word = (max: number): string => Array.from({ length: 1 + int(max) }, () => 'ab c.'.charAt(int(5))).join('');
+    const port = new MemoryProjectDocumentPort();
+    for (let run = 0; run < 150; run++) {
+      const original = int(4) === 0 ? '' : word(10);
+      const doc = port.create(SETTINGS);
+      doc.createText('main.tex', original);
+      const steps: string[] = [];
+      for (let i = 0, n = 1 + int(14); i < n; i++) {
+        const text = doc.readText('main.tex');
+        const author = int(2) === 0 ? 'Ada' : 'Bob';
+        const from = int(text.length + 1);
+        const removed = text.length > from && int(2) === 0 ? 1 + int(Math.min(4, text.length - from)) : 0;
+        const inserted = removed === 0 || int(3) === 0 ? word(3) : '';
+        steps.push(`m.edit(${JSON.stringify(author)}, ${from}, ${removed}, ${JSON.stringify(inserted)});`);
+        const before = beforeEdit(doc.review.changes('main.tex'), from, removed);
+        doc.editText('main.tex', from, removed, inserted);
+        doc.review.record('main.tex', { from, removed: text.slice(from, from + removed), inserted, before }, author, i);
+      }
+      const edited = doc.readText('main.tex');
+      const why = `run ${run}; as a ReviewModel case:\nconst m = new ReviewModel(${JSON.stringify(original)});\n${steps.join('\n')}`;
+      for (const mode of ['reject', 'accept'] as const) {
+        const copy = port.decode(doc.encode());
+        for (let guard = 0; guard < 200 && copy.review.changes().length > 0; guard++) {
+          const pending = copy.review.changes();
+          const pick = pending[int(pending.length)]?.id ?? '';
+          if (mode === 'reject') copy.review.reject(pick);
+          else copy.review.accept(pick);
+        }
+        expect(copy.review.changes(), why).toEqual([]);
+        expect(copy.readText('main.tex'), `${mode}: ${why}`).toBe(mode === 'reject' ? original : edited);
+      }
+    }
   });
 });

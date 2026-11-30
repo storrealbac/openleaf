@@ -1,4 +1,5 @@
-import type { EngineKind, TextEncoding } from '@core/domain';
+import type { EngineKind, TextEdit, TextEncoding, TextRange, TrackedChange } from '@core/domain';
+export type { CutFrom, EditBefore, TextEdit, TextRange, TrackedChange, TrackOp } from '@core/domain';
 /** A text file's `encoding` is how it is written out (compile, export); documents saved before encodings existed hold UTF-8. */
 export type DocEntry = { kind: 'text'; encoding: TextEncoding } | { kind: 'binary'; hash: string; size: number };
 export interface ProjectSettings { name: string; mainFile: string; engine: EngineKind }
@@ -36,7 +37,83 @@ export interface DocumentPresence {
   peers(): readonly PresencePeer[];                                  // the others; one that sent nothing for 30 s is gone
   onPeers(listener: (peers: readonly PresencePeer[]) => void): () => void;
 }
+/*
+ * Comments and track changes (M4b): DocumentReview, the review section of a
+ * project document.
+ *
+ * Review data is not text: listFiles, readText, versions and export are
+ * unchanged by it, and the document's onChange does not fire for a comment, a
+ * thread change, the switch, record() or accept() (nothing to compile). It
+ * fires for reject(), which changes the text. Every change through this
+ * interface is a local change: onLocalUpdate passes it on, and another copy
+ * gets it through applyUpdate or merge, which fire review.onChange.
+ *
+ * Anchors. A thread's range and a suggestion follow the text as people type
+ * (relative positions in the Yjs adapter; see trackEdit in @core/domain for
+ * exactly how). Text typed strictly inside a range belongs to it; text typed at
+ * its start or end does not (an insertion grows only through record()). A
+ * thread whose text is all deleted reads `range: null` (detached) and keeps its
+ * quote; it reads attached again if the text comes back (a rejected deletion).
+ * An insertion whose text is all deleted is not listed. Threads and suggestions
+ * of a file follow it through a rename and go with it when it is removed.
+ *
+ * Limits, applied where data enters and again where it is read from another
+ * copy: names (authors) MAX_NAME_LENGTH, comment texts MAX_COMMENT_LENGTH,
+ * quotes MAX_QUOTE_LENGTH, a deletion's kept text MAX_DELETED_TEXT_LENGTH (from
+ * @core/domain), each cut with cutText (never inside a surrogate pair). Stored
+ * as given otherwise; shown as plain text only.
+ *
+ * Merging two copies:
+ *   - two replies to one thread at once: both are there, in time order (`at`,
+ *     then id);
+ *   - one resolves while the other replies: resolved, with the reply;
+ *   - concurrent setResolved: the later write wins;
+ *   - one deletes a thread while the other replies: the thread is gone, reply
+ *     included (a deletion is deliberate; in Yjs the reply goes into the deleted
+ *     thread's subtree). The same for a message: a deletion beats an edit;
+ *   - one deletes the last message (so the thread) while the other replies: as
+ *     above, the thread is gone;
+ *   - one accepts while the other rejects one suggestion: the suggestion is gone
+ *     on both, and the rejection's text change stands (an accept changes no
+ *     text), so the text ends the same on both sides: as rejected;
+ *   - the tracking switch: the later write wins.
+ * Old documents have no review section: no threads, no suggestions, tracking off.
+ */
+export interface CommentMessage { id: string; author: string; at: number; text: string; edited: boolean }
+export interface CommentThread {
+  id: string; path: string;
+  range: TextRange | null;          // null: the text it was on is gone
+  quote: string;                    // the text it was started on, cut to 200 characters
+  resolved: boolean;
+  messages: readonly CommentMessage[];   // oldest first; never empty
+}
+export type FileTrackedChange = TrackedChange & { path: string };
+export interface DocumentReview {
+  threads(path?: string): readonly CommentThread[];            // in text order, detached ones last
+  /** Throws for a path that is no text file, or a range that is empty or outside the text. */
+  startThread(path: string, range: TextRange, author: string, at: number, text: string): CommentThread;
+  reply(threadId: string, author: string, at: number, text: string): CommentMessage;
+  editMessage(threadId: string, messageId: string, text: string): void;
+  deleteMessage(threadId: string, messageId: string): void;     // the last message left: the thread goes too
+  setResolved(threadId: string, resolved: boolean): void;
+  deleteThread(threadId: string): void;
+  isTracking(): boolean;
+  setTracking(on: boolean): void;
+  changes(path?: string): readonly FileTrackedChange[];         // in text order (by path, then position; deletions at one position in the order of their characters)
+  /**
+   * Records a local edit that the editor has just made to the text, with the rules of trackEdit. Does not change the text.
+   * Records whatever the switch says (the caller, an editor binding, checks isTracking). `edit.before` must be read with
+   * beforeEdit(changes(path), ...) before the edit was applied, whenever it removed text.
+   */
+  record(path: string, edit: TextEdit, author: string, at: number): void;
+  /** A list: all of them in one change (one update for collaborators, one step for undo). */
+  accept(changeId: string | readonly string[]): void;   // the suggestion goes; the text stays as it is
+  reject(changeId: string | readonly string[]): void;   // an insertion's text is removed; a deletion's text is put back. Not recorded as a suggestion
+  onChange(listener: (e: { paths: ReadonlySet<string> }) => void): () => void;   // threads, suggestions or the switch changed (paths: the files concerned; empty for the switch), here or from another copy. Not fired by ranges merely moving with the text: the document's onChange tells that
+}
+// Unknown ids throw, before anything changes (for a list too).
 export interface ProjectDocument {
+  readonly review: DocumentReview;
   listFiles(): ReadonlyMap<string, DocEntry>;
   readText(path: string): string;
   /** Creates the file, or replaces its text and encoding. `encoding` defaults to 'utf-8'. */

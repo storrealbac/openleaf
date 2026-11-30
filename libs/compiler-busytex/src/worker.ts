@@ -14,7 +14,7 @@
 // those lookups from TreeClient: the index, the files in memory, or a
 // synchronous GET of the file's place in the static tree.
 import type { FailureKind, FromWorker, RunReply, RunRequest, ToWorker, WorkerConfig } from './protocol';
-import { patchBusytexSource } from './engine-patch';
+import { patchBusytexSource, wasmMemoryPatchStream } from './engine-patch';
 import { BIBER_PERL_ARGS, BIBER_PERL_DIR, BIBER_PERL_MODULE, BIBER_UTF8_MODULE } from './biber-utf8';
 import { REMOTE_DIR, TreeClient, TreeFetchError, extensionAlias, type TexEngine } from './tree-client';
 
@@ -156,7 +156,7 @@ function installFetch(config: WorkerConfig): void {
       return res;
     }
     if (!loaded.has(url) || !res.body) return res;
-    const counted = res.body.pipeThrough(
+    let body = res.body.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, controller) {
           loaded.set(url, (loaded.get(url) ?? 0) + chunk.byteLength);
@@ -165,7 +165,13 @@ function installFetch(config: WorkerConfig): void {
         },
       }),
     );
-    return new Response(counted, { status: res.status, statusText: res.statusText, headers: res.headers });
+    const headers = new Headers(res.headers);
+    if (url === config.busytexWasm) {
+      // A higher heap ceiling (engine-patch.ts); the patch can change the length by a byte.
+      body = body.pipeThrough(wasmMemoryPatchStream());
+      headers.delete('content-length');
+    }
+    return new Response(body, { status: res.status, statusText: res.statusText, headers });
   };
 }
 let stopProgress = (): void => {};

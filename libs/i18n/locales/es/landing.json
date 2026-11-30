@@ -4,10 +4,16 @@
     "description": "Escribe LaTeX y compílalo en tu propio equipo, en el navegador. Sin cuenta para empezar. Guarda en tu Google Drive y edita en directo con otros."
   },
   "hero": {
+    "eyebrow": "Software libre · sin cuenta",
     "title": "Escribe LaTeX en tu navegador",
     "subtitle": "$t(common:appName) compila tus documentos en tu propio equipo, sin límite de tiempo de compilación. No necesitas una cuenta para empezar. Inicia sesión con Google solo para guardar en tu Drive y trabajar con otras personas.",
     "start": "Abrir el editor",
-    "privacy": "Cómo se tratan tus datos"
+    "privacy": "Cómo se tratan tus datos",
+    "points": {
+      "noAccount": "Sin cuenta para empezar",
+      "local": "Compila en tu equipo",
+      "noLimit": "Sin límite de tiempo de compilación"
+    }
   },
   "features": {
     "title": "Qué hace",
@@ -112,6 +118,10 @@
     "storage": "Los proyectos se guardan en este navegador, y también en tu Google Drive si los guardas allí. Si borras los datos del sitio, se eliminan los proyectos que solo están en este navegador, así que exporta un zip o guárdalos en Drive para tener una copia.",
     "account": "Iniciar sesión con Google es opcional. Solo hace falta para Google Drive, para compartir y para editar en directo.",
     "desktop": "Pensado para navegadores de escritorio. En el teléfono no se pueden compilar documentos."
+  },
+  "cta": {
+    "title": "Empieza a escribir en segundos",
+    "body": "Abre el editor, elige una plantilla o importa un zip, y tu PDF se genera aquí mismo, en el navegador."
   },
   "free": {
     "title": "Software libre",

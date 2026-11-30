@@ -4,10 +4,16 @@
     "description": "Rédigez en LaTeX et compilez sur votre ordinateur, dans le navigateur. Sans compte pour commencer. Enregistrez dans Google Drive, éditez en direct à plusieurs."
   },
   "hero": {
+    "eyebrow": "Logiciel libre · sans compte",
     "title": "Rédigez en LaTeX dans votre navigateur",
     "subtitle": "$t(common:appName) compile vos documents sur votre propre ordinateur, sans limite de temps de compilation. Aucun compte n’est nécessaire pour commencer. Connectez-vous avec Google seulement pour enregistrer dans votre Drive et travailler à plusieurs.",
     "start": "Ouvrir l’éditeur",
-    "privacy": "Comment vos données sont traitées"
+    "privacy": "Comment vos données sont traitées",
+    "points": {
+      "noAccount": "Aucun compte pour commencer",
+      "local": "Compile sur votre appareil",
+      "noLimit": "Aucune limite de temps de compilation"
+    }
   },
   "features": {
     "title": "Ce qu’il fait",
@@ -112,6 +118,10 @@
     "storage": "Les projets sont enregistrés dans ce navigateur, et aussi dans votre Google Drive si vous les y enregistrez. Effacer les données du site supprime les projets qui n’existent que dans ce navigateur : exportez donc un zip ou enregistrez dans Drive pour en garder une copie.",
     "account": "La connexion avec Google est facultative. Elle ne sert qu’à Google Drive, au partage et à l’édition en direct.",
     "desktop": "Conçu pour les navigateurs d’ordinateur. Les téléphones ne peuvent pas compiler de documents."
+  },
+  "cta": {
+    "title": "Commencez à écrire en quelques secondes",
+    "body": "Ouvrez l’éditeur, choisissez un modèle ou importez un zip, et votre PDF se construit ici même, dans le navigateur."
   },
   "free": {
     "title": "Logiciel libre",

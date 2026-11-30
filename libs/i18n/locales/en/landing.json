@@ -4,10 +4,16 @@
     "description": "Write LaTeX and compile it on your own computer, in the browser. No account needed to start. Save to your Google Drive and edit live with others."
   },
   "hero": {
+    "eyebrow": "Free software · no account needed",
     "title": "Write LaTeX in your browser",
     "subtitle": "$t(common:appName) compiles your documents on your own computer, with no compile time limit. You need no account to start. Sign in with Google only to save to your Drive and to work with others.",
     "start": "Open the editor",
-    "privacy": "How your data is handled"
+    "privacy": "How your data is handled",
+    "points": {
+      "noAccount": "No account to start",
+      "local": "Compiles on your device",
+      "noLimit": "No compile time limit"
+    }
   },
   "features": {
     "title": "What it does",
@@ -112,6 +118,10 @@
     "storage": "Projects are saved in this browser, and also in your Google Drive if you save them there. Clearing the site’s data deletes the projects that are only in this browser, so export a zip or save to Drive to keep a copy.",
     "account": "Signing in with Google is optional. It is needed only for Google Drive, sharing and live editing.",
     "desktop": "Made for desktop browsers. Phones cannot compile documents."
+  },
+  "cta": {
+    "title": "Start writing in seconds",
+    "body": "Open the editor, pick a template or import a zip, and your PDF builds right here in the browser."
   },
   "free": {
     "title": "Free software",

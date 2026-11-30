@@ -4,10 +4,16 @@
     "description": "LaTeX schreiben und auf dem eigenen Computer kompilieren, im Browser. Ohne Konto loslegen. In Google Drive speichern und live mit anderen bearbeiten."
   },
   "hero": {
+    "eyebrow": "Freie Software · kein Konto nötig",
     "title": "LaTeX schreiben, direkt im Browser",
     "subtitle": "$t(common:appName) kompiliert Ihre Dokumente auf Ihrem eigenen Computer, ohne Zeitlimit beim Kompilieren. Zum Loslegen brauchen Sie kein Konto. Mit Google melden Sie sich nur an, um in Ihrem Drive zu speichern und mit anderen zu arbeiten.",
     "start": "Editor öffnen",
-    "privacy": "Wie mit Ihren Daten umgegangen wird"
+    "privacy": "Wie mit Ihren Daten umgegangen wird",
+    "points": {
+      "noAccount": "Kein Konto zum Start",
+      "local": "Kompiliert auf deinem Gerät",
+      "noLimit": "Kein Zeitlimit beim Kompilieren"
+    }
   },
   "features": {
     "title": "Was es kann",
@@ -112,6 +118,10 @@
     "storage": "Projekte werden in diesem Browser gespeichert und, wenn Sie sie dort speichern, auch in Ihrem Google Drive. Wenn Sie die Website-Daten löschen, sind die Projekte weg, die nur in diesem Browser liegen. Exportieren Sie daher eine ZIP-Datei oder speichern Sie in Drive, um eine Kopie zu behalten.",
     "account": "Die Anmeldung mit Google ist freiwillig. Sie wird nur für Google Drive, zum Teilen und für die Live-Bearbeitung gebraucht.",
     "desktop": "Für Desktop-Browser gemacht. Auf Smartphones lassen sich keine Dokumente kompilieren."
+  },
+  "cta": {
+    "title": "In Sekunden losschreiben",
+    "body": "Öffne den Editor, wähle eine Vorlage oder importiere ein Zip, und dein PDF entsteht direkt hier im Browser."
   },
   "free": {
     "title": "Freie Software",

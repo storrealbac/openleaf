@@ -1053,6 +1053,7 @@
     "openUnread_one": "Chat, {{count, number}} mensaje sin leer",
     "openUnread_many": "Chat, {{count, number}} de mensajes sin leer",
     "openUnread_other": "Chat, {{count, number}} mensajes sin leer",
+    "openUnreadOver": "Chat, más de {{limit}} mensajes sin leer",
     "title": "Chat",
     "close": "Cerrar el chat",
     "listLabel": "Mensajes del chat",

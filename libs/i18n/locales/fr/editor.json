@@ -1053,6 +1053,7 @@
     "openUnread_one": "Discussion, {{count, number}} message non lu",
     "openUnread_many": "Discussion, {{count, number}} de messages non lus",
     "openUnread_other": "Discussion, {{count, number}} messages non lus",
+    "openUnreadOver": "Discussion, plus de {{limit}} messages non lus",
     "title": "Discussion",
     "close": "Fermer la discussion",
     "listLabel": "Messages de la discussion",

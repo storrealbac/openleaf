@@ -100,6 +100,9 @@ export const FoldedNarrow: Story = {
     });
     if (item) await userEvent.click(item);
     await expect(args.onFormat).toHaveBeenCalledWith({ kind: 'outdent' });
+    // The menu has gone before the picture and the accessibility check: while it closes, its
+    // focus guards are still in the page.
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[role="menu"]')).toBeNull());
   },
 };
 

@@ -1,16 +1,18 @@
 import { useT } from '@lib/i18n';
 import { Button } from '@lib/ui';
 import { MessagesSquare } from 'lucide-react';
-import { badgeText } from './model';
+import { BADGE_LIMIT, badgeText } from './model';
 
 /**
  * The top bar's chat toggle: pressed while the pane is shown, with this device's
  * unread count on it. The count is in the button's name too ("Chat, 3 unread
  * messages"), so assistive technology says it; the badge itself is not read.
+ * The name says what the badge shows: above the badge's limit it is "more than 99",
+ * so that the text on the button is always part of its name.
  */
 export function ChatButton({ open, unread, onClick }: { open: boolean; unread: number; onClick(): void }) {
   const t = useT('editor');
-  const label = unread > 0 ? t('chat.openUnread', { count: unread }) : t('chat.open');
+  const label = unread > BADGE_LIMIT ? t('chat.openUnreadOver', { limit: BADGE_LIMIT }) : unread > 0 ? t('chat.openUnread', { count: unread }) : t('chat.open');
   return (
     <Button
       variant={open ? 'secondary' : 'ghost'}

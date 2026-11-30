@@ -1,7 +1,7 @@
 import type { SpellLanguage, SpellingState } from '@core/application';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { expect, within } from 'storybook/test';
+import { expect, waitFor, within } from 'storybook/test';
 import { EditorSettingsDialog, type EditorSettingsFocus } from '../editor-aids/EditorSettingsDialog';
 import { DEFAULT_EDITOR_SETTINGS } from '../editor-aids/settings';
 import { withApp } from '../story-support';
@@ -121,7 +121,8 @@ export const LanguageForAnEditor: Story = {
     const part = await section(canvasElement);
     const select = part.querySelector('[data-slot="spell-language"]');
     await expect(select).not.toHaveAttribute('data-disabled');
-    await expect(select).toHaveFocus();
+    // The focus is given after the section is drawn.
+    await waitFor(() => expect(select).toHaveFocus());
   },
 };
 

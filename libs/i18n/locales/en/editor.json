@@ -1022,6 +1022,7 @@
     "open": "Chat",
     "openUnread_one": "Chat, {{count, number}} unread message",
     "openUnread_other": "Chat, {{count, number}} unread messages",
+    "openUnreadOver": "Chat, more than {{limit}} unread messages",
     "title": "Chat",
     "close": "Close the chat",
     "listLabel": "Chat messages",

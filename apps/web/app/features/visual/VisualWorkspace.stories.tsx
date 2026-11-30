@@ -162,7 +162,11 @@ export const CursorInBold: Story = {
     const doc = await drawn(canvasElement);
     const bold = shown(doc)?.querySelector<HTMLElement>('.cm-ol-visual-bold');
     if (!bold) throw new Error('no bold word');
-    await userEvent.click(bold);
+    // A click with its place: the editor reads where the pointer is, and a click without
+    // coordinates is a click at the page's corner, which is the start of the document.
+    const box = bold.getBoundingClientRect();
+    const coords = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+    await userEvent.pointer([{ target: bold, coords, keys: '[MouseLeft]' }]);
     await waitFor(() => expect(shown(doc)?.textContent).toContain('\\textbf{small}'));
     await waitFor(() => expect(doc.querySelector('[data-slot="format-toolbar"] [data-command="bold"]')).toHaveAttribute('aria-pressed', 'true'));
   },

@@ -64,7 +64,9 @@ export const OneUnread: Story = {
 export const ManyUnread: Story = {
   args: { open: false, unread: 150 },
   play: async ({ canvasElement }) => {
-    await expect(button(canvasElement)).toHaveAccessibleName(/\b150\b/);
+    // The name says what the badge shows ("more than 99"), so the text on the button is part of its name.
+    await expect(button(canvasElement)).toHaveAccessibleName(/\b99\b/);
+    await expect(button(canvasElement)).not.toHaveAccessibleName(/150/);
     await expect(badge(canvasElement)).toHaveTextContent('99+');
   },
 };

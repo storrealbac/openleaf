@@ -192,9 +192,12 @@ export function titleWithUnread(title: string, unread: number): string {
   return unread > 0 ? `(${unread > 99 ? '99+' : unread}) ${title}` : title;
 }
 
+/** The highest unread count shown as a number; above it the badge and the button's name say "more than". */
+export const BADGE_LIMIT = 99;
+
 /** The count on the top bar's button: up to 99, then "99+". */
 export function badgeText(unread: number): string {
-  return unread > 99 ? '99+' : String(unread);
+  return unread > BADGE_LIMIT ? `${BADGE_LIMIT}+` : String(unread);
 }
 
 /** The counter under the text box: shown near the limit, and by how much a text is over it. */

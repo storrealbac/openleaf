@@ -1,3 +1,4 @@
+import { readEngine, type EngineReading } from './engine';
 import type { EngineKind } from './types';
 
 const DOCUMENTCLASS = /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*([^}\s]+)\s*\}/;
@@ -5,8 +6,12 @@ const DOCUMENTCLASS_ANY = /\\documentclass(?![A-Za-z])/;
 /** Classes whose documents are parts of a larger one, ranked after real main files. */
 const PART_CLASSES = new Set(['subfiles', 'standalone']);
 const XELATEX_PACKAGES = new Set(['fontspec', 'xecjk', 'polyglossia', 'ctex']);
-const LUALATEX_PACKAGES = new Set(['luacode', 'luatextra', 'luaotfload']);
-const PROGRAMS: Record<string, EngineKind> = { pdflatex: 'pdflatex', xelatex: 'xelatex', lualatex: 'lualatex' };
+/** Packages that only LuaTeX loads: a project using them asks for LuaLaTeX. */
+const LUATEX_PACKAGES = new Set(['luacode', 'luatextra', 'luaotfload']);
+const PDFLATEX = readEngine('pdflatex');
+const XELATEX = readEngine('xelatex');
+/** What a document that needs LuaTeX (\directlua, luacode) asks for: read like `% !TEX program = lualatex`. */
+const ASKS_FOR_LUALATEX = readEngine('lualatex');
 
 /** Removes `%` comments, keeping `\%`. */
 export function stripTexComments(text: string): string {
@@ -56,9 +61,13 @@ export function detectMainFile(texts: ReadonlyMap<string, string>): string | nul
 
 /**
  * Precedence: latexmkrc, then `% !TEX program = ...` in the main file, then the
- * packages the main file and its \input files load, else pdflatex.
+ * packages the main file and its \input files load, else pdflatex. Every engine
+ * name goes through readEngine: a project that asks for LuaLaTeX (by any of
+ * its names, by `$pdf_mode = 4`, or by needing LuaTeX: \directlua, luacode)
+ * reads as XeLaTeX with `replaced` set. A name readEngine does not know is
+ * ignored, as before, and detection goes on to the next source.
  */
-export function detectEngine(texts: ReadonlyMap<string, string>, mainFile: string): EngineKind {
+export function detectEngine(texts: ReadonlyMap<string, string>, mainFile: string): EngineReading {
   const rc = texts.get('latexmkrc') ?? texts.get('.latexmkrc');
   if (rc !== undefined) {
     const fromRc = engineFromLatexmkrc(rc);
@@ -66,17 +75,17 @@ export function detectEngine(texts: ReadonlyMap<string, string>, mainFile: strin
   }
 
   const main = texts.get(mainFile);
-  if (main === undefined) return 'pdflatex';
+  if (main === undefined) return PDFLATEX;
 
   const magic = /^\s*%\s*!\s*TEX\s+(?:TS-)?program\s*=\s*([A-Za-z]+)/im.exec(main);
-  const program = magic ? PROGRAMS[(magic[1] ?? '').toLowerCase()] : undefined;
+  const program = magic ? readEngine(magic[1] ?? '') : null;
   if (program) return program;
 
   const source = collectSources(texts, mainFile);
-  if (/\\directlua\b/.test(source) || usesPackage(source, LUALATEX_PACKAGES)) return 'lualatex';
-  if (usesPackage(source, XELATEX_PACKAGES)) return 'xelatex';
-  if (/^ctex/i.test(DOCUMENTCLASS.exec(source)?.[1] ?? '')) return 'xelatex';
-  return 'pdflatex';
+  if (/\\directlua\b/.test(source) || usesPackage(source, LUATEX_PACKAGES)) return ASKS_FOR_LUALATEX;
+  if (usesPackage(source, XELATEX_PACKAGES)) return XELATEX;
+  if (/^ctex/i.test(DOCUMENTCLASS.exec(source)?.[1] ?? '')) return XELATEX;
+  return PDFLATEX;
 }
 
 /** null for pdflatex. */
@@ -84,25 +93,24 @@ export function latexmkrcFor(engine: EngineKind): string | null {
   switch (engine) {
     case 'pdflatex':
       return null;
-    case 'lualatex':
-      return '# Written by Openleaf: compile with LuaLaTeX.\n$pdf_mode = 4;\n';
     case 'xelatex':
       return '# Written by Openleaf: compile with XeLaTeX.\n$pdf_mode = 5;\n';
   }
 }
 
-function engineFromLatexmkrc(rc: string): EngineKind | null {
+function engineFromLatexmkrc(rc: string): EngineReading | null {
   const body = rc
     .split('\n')
     .map((l) => l.replace(/#.*$/, ''))
     .join('\n');
   const modes = [...body.matchAll(/\$pdf_mode\s*=\s*(\d+)/g)];
   const mode = modes.at(-1)?.[1];
-  if (mode === '4') return 'lualatex';
-  if (mode === '5') return 'xelatex';
-  if (mode === '1') return 'pdflatex';
-  const cmd = [...body.matchAll(/\$pdflatex\s*=\s*['"]\s*([A-Za-z]+)/g)].at(-1)?.[1]?.toLowerCase();
-  return cmd ? PROGRAMS[cmd] ?? null : null;
+  // $pdf_mode 4 is latexmk's LuaLaTeX mode.
+  if (mode === '4') return ASKS_FOR_LUALATEX;
+  if (mode === '5') return XELATEX;
+  if (mode === '1') return PDFLATEX;
+  const cmd = [...body.matchAll(/\$pdflatex\s*=\s*['"]\s*([A-Za-z]+)/g)].at(-1)?.[1];
+  return cmd ? readEngine(cmd) : null;
 }
 
 /** The main file and every file it \input s or \include s, comments removed. */

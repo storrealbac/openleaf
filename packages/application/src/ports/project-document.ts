@@ -1,4 +1,4 @@
-import type { EngineKind, TextEdit, TextEncoding, TextRange, TrackedChange } from '@core/domain';
+import type { EngineSetting, TextEdit, TextEncoding, TextRange, TrackedChange } from '@core/domain';
 import type { BibFormat } from './reference-source';
 import type { SpellLanguage } from './spell-check';
 export type { CutFrom, EditBefore, TextEdit, TextRange, TrackedChange, TrackOp } from '@core/domain';
@@ -8,8 +8,14 @@ export type DocEntry = { kind: 'text'; encoding: TextEncoding } | { kind: 'binar
  * `spellLanguage` (M4f): the project's spell check language; null or absent: the language the app was opened in. Absent in a
  * project saved before M4f and in an adapter that does not store it yet: readers treat absent as null. Every copy of the
  * project shares it (it syncs like the other settings). A version does not differ by it alone and restoring a version leaves it.
+ *
+ * `engine` is what the project asks for, as stored: an engine Openleaf offers, or `'lualatex'` (LUALATEX_SETTING) for a
+ * project saved when Openleaf offered LuaLaTeX or imported from files that ask for it. Adapters keep it as it is (reading
+ * never rewrites it; `setSettings` with an engine replaces it); readEngine (@core/domain) gives the engine a compile uses.
+ * An adapter reads any name readEngine knows (every spelling of LuaTeX as 'lualatex'); a stored value it does not know
+ * makes the settings invalid, as before.
  */
-export interface ProjectSettings { name: string; mainFile: string; engine: EngineKind; spellLanguage?: SpellLanguage | null }
+export interface ProjectSettings { name: string; mainFile: string; engine: EngineSetting; spellLanguage?: SpellLanguage | null }
 export interface VersionInfo { id: string; at: number; label: string | null; author: string | null }   // author: the name its recorder gave; null for versions recorded before this plan
 /**
  * `id` stays the same for one file across renames, so a rename can be told from

@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 
 export const TEMPLATE_CATEGORIES = ['article', 'report', 'presentation', 'letter', 'cv', 'poster', 'assignment', 'bibliography'] as const;
-export const TEMPLATE_ENGINES = ['pdflatex', 'xelatex', 'lualatex'] as const;
+export const TEMPLATE_ENGINES = ['pdflatex', 'xelatex'] as const;
 
 export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
 export type TemplateEngine = (typeof TEMPLATE_ENGINES)[number];

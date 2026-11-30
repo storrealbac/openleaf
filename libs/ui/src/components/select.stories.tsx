@@ -8,7 +8,6 @@ type Story = StoryObj<typeof meta>;
 const engines = [
   { label: 'pdfLaTeX', value: 'pdflatex' },
   { label: 'XeLaTeX', value: 'xelatex' },
-  { label: 'LuaLaTeX', value: 'lualatex' },
 ];
 export const Engine: Story = {
   render: () => (

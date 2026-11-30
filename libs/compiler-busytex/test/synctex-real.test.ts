@@ -10,7 +10,7 @@ import { ASSETS, files } from './support';
 import { readSynctex } from './real-output';
 
 const TIMEOUT = 300_000;
-const ENGINES = ['pdflatex', 'xelatex', 'lualatex'] as const;
+const ENGINES = ['pdflatex', 'xelatex'] as const;
 
 const PROJECT = {
   'main.tex': [
@@ -102,7 +102,7 @@ describe('SyncTeX data from the real engine', () => {
   // An \input file that ends inside a paragraph: TeX breaks that paragraph into lines back in the
   // file that did the \input and tags the line's box there; the records inside still say the \input
   // file, and pdfToSource answers with them (packages/domain/src/synctex-inputs.test.ts has the
-  // same case, and its mirrors, on all three engines).
+  // same case, and its mirrors, on both engines).
   it(
     'pdflatex: a click on text at the end of an \\input file whose paragraph ends in the parent maps to the \\input file',
     async () => {

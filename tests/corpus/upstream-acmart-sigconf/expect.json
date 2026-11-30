@@ -1,5 +1,5 @@
 {
-  "engine": "lualatex",
+  "engine": "xelatex",
   "mainFile": "sigconf.tex",
   "minPages": 6,
   "mustContain": [
@@ -7,5 +7,5 @@
     "Ben Trovato",
     "ACM Reference Format"
   ],
-  "expectedFailure": "Version skew between CTAN and the tree: the sample is acmart v2.22 (2026-11-24) and calls \\correspondingauthor (line 198), which the tree's acmart.cls v2.16 (2025/08/27) does not define: '! Undefined control sequence. l.198 \\correspondingauthor'. Passes with the v2.22 class bundled (upstream-acmart-sigconf-cls)."
+  "expectedFailure": "Version skew between CTAN and the tree: the sample is acmart v2.22 (2026-11-24) and calls \\correspondingauthor (line 198), which the tree's acmart.cls v2.16 (2025/08/27) does not define: '! Undefined control sequence. l.198 \\correspondingauthor'. The error is the engine's own, whatever the engine: compiled with LuaLaTeX until Openleaf stopped offering it, with XeLaTeX since. When it passes, minPages and mustContain were set on LuaLaTeX and are to be confirmed on XeLaTeX by that first passing run."
 }

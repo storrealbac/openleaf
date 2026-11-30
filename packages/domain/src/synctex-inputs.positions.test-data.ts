@@ -5,7 +5,7 @@
 // from its characters' offset in the item (item x + width * (offset of the
 // word's middle character) / (item length)); every such word has at least four
 // letters, wide enough for the estimate to fall inside it. `y` is the item's
-// baseline. Pages are A4 (841.89 pt high) on all three engines.
+// baseline. Pages are A4 (841.89 pt high) on both engines.
 
 export interface InputWord {
   word: string;
@@ -18,7 +18,6 @@ export interface InputWord {
 export const INPUTS_PAGE_HEIGHTS: Readonly<Record<string, readonly number[]>> = {
   pdflatex: [841.89],
   xelatex: [841.89],
-  lualatex: [841.89],
 };
 
 const item = (x: number, width: number, text: string, word: string): number => {
@@ -27,7 +26,7 @@ const item = (x: number, width: number, text: string, word: string): number => {
   return x + (width * (at + word.length / 2)) / text.length;
 };
 
-/** The same for all three engines: their items differ by under 0.03 pt. */
+/** The same for both engines: their items differ by under 0.03 pt. */
 const BETA = 'Betamain before Iotainline words';
 const ETA = 'Etamain words then Kappainline second words.';
 const EPS = 'Epsilondeep text two levels down.';

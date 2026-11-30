@@ -69,7 +69,7 @@ export function nextStep(plan: CompilePlan, last: RunObservation | null): { step
 
   const base = plan.mainFile.replace(/\.[^./]*$/, '');
   const aux = auxPrints(last.files);
-  const isEngine = last.tool === plan.engine || last.tool === 'pdflatex' || last.tool === 'xelatex' || last.tool === 'lualatex';
+  const isEngine = last.tool === plan.engine || last.tool === 'pdflatex' || last.tool === 'xelatex';
   let next: Memory = { ...memory, aux };
 
   if (isEngine) {

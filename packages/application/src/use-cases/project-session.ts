@@ -5,6 +5,7 @@ import {
   mergeAccess,
   normalizePath,
   presenceColor,
+  readEngine,
   toBase64url,
   type CompilePlan,
   type Diagnostic,
@@ -92,6 +93,25 @@ function unencodableWarning(path: string, text: string, encoding: TextEncoding, 
   const lines = text.split('\n');
   const index = lines.findIndex((line) => encodeText(line, encoding).unencodable > 0);
   return { severity: 'warning', file: path, line: index >= 0 ? index + 1 : null, message: unencodableMessage(count, encoding) };
+}
+
+/**
+ * The message of the note a compile gives for a project that asks for
+ * LuaLaTeX (readEngine: replaced), which Openleaf does not offer. English, like
+ * unencodableMessage; the UI recognises it with isEngineReplacedMessage() and
+ * shows it translated.
+ */
+export const ENGINE_REPLACED_MESSAGE =
+  'This project asks for LuaLaTeX, which Openleaf does not offer, so it is compiled with XeLaTeX instead. Code written for LuaLaTeX only (\\directlua, luacode) stops with an error.';
+
+/** Whether a diagnostic's message is the note of ENGINE_REPLACED_MESSAGE. */
+export function isEngineReplacedMessage(message: string): boolean {
+  return message === ENGINE_REPLACED_MESSAGE;
+}
+
+/** A warning on no file and no line: a note about the whole project, not an error (the error count leaves it out). */
+function engineReplacedWarning(): Diagnostic {
+  return { severity: 'warning', file: null, line: null, message: ENGINE_REPLACED_MESSAGE };
 }
 
 /** The settings a compile depends on (all but the spell check language). */
@@ -798,6 +818,8 @@ class Session implements ProjectSession {
 
   private async compileOnce(): Promise<void> {
     const settings = this.document.getSettings();
+    // A project that asks for LuaLaTeX is compiled with XeLaTeX; the stored setting is only read, never rewritten here.
+    const { engine, replaced } = readEngine(settings.engine);
     const files = this.document.listFiles();
     const texts = new Map<string, string>();
     const sources = new Map<string, Uint8Array>();
@@ -843,7 +865,7 @@ class Session implements ProjectSession {
 
     const out = await runCompile({
       compiler: this.ports.compiler,
-      engine: settings.engine,
+      engine,
       mainFile,
       sources,
       aux: this.aux,
@@ -866,8 +888,9 @@ class Session implements ProjectSession {
     this.pdf = out.state.pdf;
     this.synctex = out.state.synctex;
     this.emit(
-      warnings.length > 0 && out.state.status === 'done'
-        ? { ...out.state, diagnostics: [...out.state.diagnostics, ...warnings] }
+      // The note that the engine was replaced: once per compile (not per pass), before LaTeX's own messages.
+      (replaced || warnings.length > 0) && out.state.status === 'done'
+        ? { ...out.state, diagnostics: [...(replaced ? [engineReplacedWarning()] : []), ...out.state.diagnostics, ...warnings] }
         : out.state,
     );
     // After the result is shown: the SyncTeX data is read in later tasks (locate.ts).

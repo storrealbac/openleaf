@@ -57,7 +57,7 @@ export function planImport(entries: readonly { path: string; bytes: Uint8Array }
   }
 
   const mainFile = detectMainFile(texts);
-  return { texts, encodings, binaries, mainFile, engine: detectEngine(texts, mainFile ?? ''), skipped };
+  return { texts, encodings, binaries, mainFile, engine: detectEngine(texts, mainFile ?? '').setting, skipped };
 }
 
 /** The first folder every path sits in, or null. */

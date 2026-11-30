@@ -1,4 +1,4 @@
-// Logs for the log parser tests. Hand-written, modelled on real pdfTeX/LuaTeX
+// Logs for the log parser tests. Hand-written, modelled on real pdfTeX
 // output from TeX Live 2026 (the spike recorded only a two-line excerpt of the
 // `broken` project: `! Undefined control sequence.` / `l.12 \thisMacroIsUndefined`).
 // Line wrapping at 79 columns is reproduced where it matters. Real logs from the
@@ -185,7 +185,7 @@ Output written on main.pdf (3 pages, 98765 bytes).
 `;
 
 /** -file-line-error style, with a missing package (fatal) and a LaTeX error. */
-export const FILE_LINE_ERROR = String.raw`This is LuaHBTeX, Version 1.22.0 (TeX Live 2026)
+export const FILE_LINE_ERROR = String.raw`This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026)
  restricted system commands enabled.
 (./main.tex
 LaTeX2e <2025-11-01>

@@ -46,7 +46,7 @@
       "body": "The LaTeX engine runs inside the browser. There is no queue and no time limit, and no document is sent to a server to be compiled."
     },
     "engines": {
-      "title": "pdfLaTeX, XeLaTeX and LuaLaTeX",
+      "title": "pdfLaTeX and XeLaTeX",
       "body": "Choose the engine for each project. BibTeX, Biber and MakeIndex run when your document needs them."
     },
     "errors": {

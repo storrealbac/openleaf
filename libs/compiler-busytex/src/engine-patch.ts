@@ -3,20 +3,20 @@
 //
 // 1. Fetched files keep their own names. The engine saves a file its lookup
 //    hook fetched as `/tmp/texlive_remote/<format>_<name>` and hands that path
-//    to kpathsea. LuaTeX names a TFM font after the file it read, so `cmr10`
-//    became the font `3_cmr10`, which no font map lists: any LuaLaTeX document
-//    with math stopped with "font 3_cmr10 at 600 not found". The patch saves
-//    the file as `/tmp/texlive_remote/<format>/<name>` instead.
+//    to kpathsea. An engine that names a TFM font after the file it read then
+//    makes `cmr10` the font `3_cmr10`, which no font map lists ("font 3_cmr10
+//    at 600 not found"; found with LuaTeX, which Openleaf no longer runs). The
+//    patch saves the file as `/tmp/texlive_remote/<format>/<name>` instead,
+//    which tree-client.ts (remotePath) and the extension aliases rely on.
 //
 // 2. A larger heap ceiling. The build caps its WebAssembly memory at 576 MiB
 //    (9216 pages, in the wasm memory section and in getHeapMax of busytex.js).
-//    LuaLaTeX with acmart 2.22 (tagging, luamml, Libertine) needs about that
-//    much at its peak: when an allocation would cross the cap, malloc returns
-//    NULL and LuaTeX stops with "TeX capacity exceeded, sorry [token memory
-//    size=1648299]" (it could not grow its token array by a fifth), or the
-//    engine aborts mid-page. The peak varies a little from run to run, so the
-//    same document passed some runs and failed others. Both places now allow
-//    ENGINE_MAX_MEMORY; the heap still grows only as a run needs it.
+//    A large document can need about that much at its peak (it was measured
+//    with acmart 2.22 on LuaTeX, which Openleaf no longer runs): when an
+//    allocation would cross the cap, malloc returns NULL and the engine stops
+//    with "TeX capacity exceeded" or aborts mid-page, on some runs and not
+//    others. Both places now allow ENGINE_MAX_MEMORY; the heap still grows only
+//    as a run needs it.
 
 /** New heap ceiling: 2 GiB less one page, the most the engine's 32-bit JavaScript glue addresses. */
 export const ENGINE_MAX_MEMORY = 2 ** 31 - 65536;

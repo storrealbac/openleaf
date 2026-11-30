@@ -1,6 +1,6 @@
 // Captures real SyncTeX data through this adapter into the domain's SyncTeX
 // fixtures (packages/domain/src/synctex.real.test-data.ts), so the parser is
-// tested against what the three engines write, not against hand-written data.
+// tested against what both engines write, not against hand-written data.
 //   pnpm --filter @lib/compiler-busytex exec vitest run --config scripts/gen.config.ts capture-synctex
 // (with TEX_ASSETS_DIR pointing at a built asset site). One engine pass per
 // engine from a clean state. The PDFs go to build/synctex-capture/ (not
@@ -12,7 +12,7 @@ import type { TexAssetManifest } from '../src/index';
 import { createBusytexCompiler } from '../src/index';
 import { ASSETS, files } from '../test/support';
 
-const ENGINES = ['pdflatex', 'xelatex', 'lualatex'] as const;
+const ENGINES = ['pdflatex', 'xelatex'] as const;
 
 /** A paragraph long enough to run over a page break of the small page below, on one source line. */
 const LONG = Array.from({ length: 34 }, (_, i) => `Longline${i + 1} keeps going across the page.`).join(' ');

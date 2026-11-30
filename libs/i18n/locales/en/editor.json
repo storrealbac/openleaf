@@ -17,7 +17,7 @@
   },
   "engine": {
     "label": "Engine",
-    "hint": "The program that turns the LaTeX source into a PDF. XeLaTeX and LuaLaTeX handle Unicode text and OpenType fonts directly."
+    "hint": "The program that turns the LaTeX source into a PDF. XeLaTeX handles Unicode text and OpenType fonts directly."
   },
   "mainFile": {
     "label": "Main file",

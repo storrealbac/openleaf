@@ -1,6 +1,0 @@
-{
-  "engine": "lualatex",
-  "mainFile": "shaper-demo.tex",
-  "minPages": 1,
-  "mustContain": ["لیمئے"]
-}

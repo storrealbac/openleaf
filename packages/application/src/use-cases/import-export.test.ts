@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import type { Ports } from '../index';
+import { describe, expect, it, vi } from 'vitest';
+import type { CompileState, Ports } from '../index';
+import { ENGINE_REPLACED_MESSAGE, isEngineReplacedMessage } from '../index';
 import type { ArchiveEntry } from '../ports/archive';
 import {
   FakeArchive,
@@ -86,6 +87,41 @@ describe('importZip', () => {
     await session.close();
     expect(states).toEqual(['no-main-file']);
   });
+
+  it.each(['lualatex', 'luatex', 'luahbtex', 'lualatex-dev'])(
+    'imports a project whose main file asks for %s: the request is stored, and it compiles with XeLaTeX with one note',
+    async (program) => {
+      const { app, archive, ports, store } = setup();
+      const main = `% !TEX program = ${program}\n\\documentclass{article}\n\\begin{document}\nHello from Lua.\n\\end{document}\n`;
+      const { id } = await app.importZip('Lua', await archive.zip([{ path: 'main.tex', bytes: utf8(main) }]));
+      const stored = await store.load(id);
+      const doc = ports.documents.decode(stored?.state ?? new Uint8Array());
+      expect(doc.getSettings().engine).toBe('lualatex');
+
+      const session = await app.openProject(id);
+      const done: Extract<CompileState, { status: 'done' }>[] = [];
+      session.onCompileState((s) => {
+        if (s.status === 'done') done.push(s);
+      });
+      session.compileNow();
+      await vi.waitFor(() => expect(done).toHaveLength(1));
+      await session.close();
+      const compiler = ports.compiler as FakeCompiler;
+      expect(compiler.runs[0]?.tool).toBe('xelatex');
+      expect(done[0]?.outcome).toBe('ok');
+      expect(done[0]?.diagnostics.filter((d) => isEngineReplacedMessage(d.message))).toEqual([
+        { severity: 'warning', file: null, line: null, message: ENGINE_REPLACED_MESSAGE },
+      ]);
+    },
+  );
+
+  it('keeps today\'s reading of a magic comment that names no engine: ignored', async () => {
+    const { app, archive, ports, store } = setup();
+    const main = '% !TEX program = context\n\\documentclass{article}\\begin{document}x\\end{document}';
+    const { id } = await app.importZip('Other', await archive.zip([{ path: 'main.tex', bytes: utf8(main) }]));
+    const doc = ports.documents.decode((await store.load(id))?.state ?? new Uint8Array());
+    expect(doc.getSettings().engine).toBe('pdflatex');
+  });
 });
 
 describe('exportZip', () => {
@@ -140,11 +176,22 @@ describe('exportZip', () => {
 
   it('follows an engine changed after import', async () => {
     const { app, archive } = setup();
+    const id = await app.createProject('Xe');
+    const session = await app.openProject(id);
+    session.document.setSettings({ engine: 'xelatex' });
+    const entries = byPath(await archive.unzip(await session.exportZip()));
+    expect(text(entries.get('latexmkrc'))).toContain('$pdf_mode = 5;');
+    await session.close();
+  });
+
+  it('exports a project that asks for LuaLaTeX as it is compiled: with XeLaTeX', async () => {
+    const { app, archive } = setup();
     const id = await app.createProject('Lua');
     const session = await app.openProject(id);
     session.document.setSettings({ engine: 'lualatex' });
     const entries = byPath(await archive.unzip(await session.exportZip()));
-    expect(text(entries.get('latexmkrc'))).toContain('$pdf_mode = 4;');
+    expect(text(entries.get('latexmkrc'))).toContain('$pdf_mode = 5;');
+    expect(session.document.getSettings().engine).toBe('lualatex');
     await session.close();
   });
 

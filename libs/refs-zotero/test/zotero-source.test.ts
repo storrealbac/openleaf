@@ -522,6 +522,19 @@ describe('export', () => {
     await expect(source.export(h.refs.library())).rejects.toBeInstanceOf(ReferenceNetworkError);
   });
 
+  it('reports the page that failed, not the abort it caused in the pages still running', async () => {
+    const h = createZoteroHarness({ userItems: 900 });
+    const failing: typeof fetch = async (input, init) => {
+      if (new URL(String(input)).searchParams.get('start') === '200') return new Response('Collection not found', { status: 404 });
+      return h.sim.fetch(input, init);
+    };
+    const source = h.make({ fetch: failing });
+    await source.connect(h.keys.good, { remember: false });
+    h.script.slow(40);
+    const error = await rejection(source.export(h.refs.library()));
+    expect(error).toBeInstanceOf(ReferenceNotFoundError);
+  });
+
   it('maps 500 to ReferenceNetworkError and an unexpected 400 to a plain Error', async () => {
     const h = createZoteroHarness();
     await h.connected();

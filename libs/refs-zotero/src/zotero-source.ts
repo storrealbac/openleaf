@@ -255,35 +255,39 @@ class ZoteroSource implements ReferenceSourcePort {
       const version = libraryVersion(first);
       const total = count(first.headers.get('Total-Results'));
       const pages: string[] = [await bodyText(op, first)];
+      // Progress counts entries: Total-Results says how many each page holds. Without it, pages of 100.
       let done = total === null ? PAGE_SIZE : Math.min(PAGE_SIZE, total);
-      onProgress?.(total === null ? pages.length * PAGE_SIZE : done, total);
+      onProgress?.(done, total);
       const next = nextLink(first);
       if (next !== null) {
         if (!this.client.sameOrigin(next)) throw refusedLink();
         const urls = total !== null ? pageUrls(next, total) : null;
-        if (urls) {
+        if (urls && total !== null) {
           // Every page at once, the client keeping at most 4 in flight; joined in page order.
           let changed = false;
-          const results = await Promise.allSettled(
+          // The first failure is the one reported: the others are mostly the abort it caused.
+          let firstError: { error: unknown } | null = null;
+          await Promise.allSettled(
             urls.map(async (url, i) => {
-              const res = await zoteroGet(this.client, op, url);
-              if (libraryVersion(res) !== version) {
-                changed = true;
-                pass.abort(new Error('the library changed'));
-                return;
+              try {
+                const res = await zoteroGet(this.client, op, url);
+                if (libraryVersion(res) !== version) {
+                  changed = true;
+                  pass.abort(new Error('the library changed'));
+                  return;
+                }
+                pages[i + 1] = await bodyText(op, res);
+                done += Math.min(PAGE_SIZE, total - PAGE_SIZE * (i + 1));
+                onProgress?.(done, total);
+              } catch (error) {
+                firstError ??= { error };
+                pass.abort(new Error('another page failed'));
               }
-              pages[i + 1] = await bodyText(op, res);
-              done += Math.min(PAGE_SIZE, (total ?? 0) - PAGE_SIZE * (i + 1));
-              onProgress?.(done, total);
-            }).map((p) => p.catch((error: unknown) => {
-              pass.abort(new Error('another page failed'));
-              throw error;
-            })),
+            }),
           );
           if (parent.signal.aborted) throw abortError(parent);
           if (changed) return 'changed';
-          const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
-          if (failed) throw failed.reason;
+          if (firstError !== null) throw (firstError as { error: unknown }).error;
         } else {
           // No Total-Results: follow rel="next" one page at a time.
           for (let url: string | null = next; url !== null; ) {
@@ -292,7 +296,8 @@ class ZoteroSource implements ReferenceSourcePort {
             const res = await zoteroGet(this.client, op, url);
             if (libraryVersion(res) !== version) return 'changed';
             pages.push(await bodyText(op, res));
-            onProgress?.(pages.length * PAGE_SIZE, null);
+            done += PAGE_SIZE;
+            onProgress?.(done, null);
             url = nextLink(res);
           }
         }

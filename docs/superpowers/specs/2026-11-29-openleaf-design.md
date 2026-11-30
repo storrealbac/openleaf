@@ -478,6 +478,13 @@ Built on branch `m4-parity`, one feature at a time, each with its own plan under
 | Tags, archived and trashed projects, and the personal dictionary | Kept on the device and, when the user gives one more Google permission (the app's own hidden settings folder in Drive, a non-sensitive scope), also in the user's Drive, so they follow the user to another computer. Without the permission they stay on the device |
 | The Drive file picker | The API key gets `https://docs.google.com/*` as an allowed site. You asked me to make that change, and to add the new scope to the consent screen, in the Google Cloud console |
 | Name | Written "Openleaf" |
+| Speed (M5) | Before publishing, only what costs little: the app's code split so each page loads what it shows, and the recipe for an engine build of our own, written and not run. The preamble cache and the starter pack wait until after publishing |
+| Source code | The app links to `https://github.com/storrealbac/openleaf` as its source (the licence asks for it). The repository itself stays unpublished for now: you publish it later, when the code is less green. Nothing is pushed until you say so |
+| Licence texts | I may download the licence texts that no installed package ships, from each project's own repository, recording where each came from |
+| The app's copyright line | "Copyright (C) 2026 Sebastián Torrealba and the Openleaf contributors" |
+| Bun | Bun replaces pnpm for installing and for running the project's own scripts and local servers; the test tools (Playwright, Vitest) keep using Node underneath. Done after everything written so far is tested and green under pnpm, then the whole self-test is run again on Bun to compare |
+| Where it is published | `https://openleaf.seba.zip`, a subdomain of a domain you already own, hosted in your Cloudflare account. First decision (morning): the domain's DNS stays at Porkbun with one CNAME record. **Changed the same afternoon: the domain's name servers move to Cloudflare**, because the TeX files could otherwise only be served through a Worker with a daily request limit (about 1,000 first visits a day on the free plan). With the zone at Cloudflare the TeX files get an address of their own with Cloudflare's cache. The move touches the whole domain, mail included, so it is done with you present, after every existing record has been copied and checked |
+| When it is published | Only when everything is built (the visual editor and the chat included). The DNS record is created that same day, after the Cloudflare project exists and has the domain, so that the name never points at a project that is not yours |
 
 Three Overleaf behaviors that cannot be copied one to one:
 
@@ -488,7 +495,7 @@ Three Overleaf behaviors that cannot be copied one to one:
 ## Steps only you can do
 
 1. The name: on 2026-11-30 you chose the spelling "Openleaf". It is still close to "Overleaf", and a rename after the domain and Google verification costs a restart of both, so confirm it once more before step 2.
-2. Buy a domain and put it on Cloudflare (about $10 per year, the one cost free tiers do not cover). Spike 4 needs it; a domain you already own works, and a subdomain of one is enough.
+2. The domain: decided on 2026-11-30. The site will be `https://openleaf.seba.zip`, and the domain's name servers move from Porkbun to Cloudflare (see "Your decisions of 2026-11-30"). Nothing to buy. On the day of publishing: the zone is added in Cloudflare with every existing record copied and checked (mail first), you change the name servers at Porkbun, and the Google API key and the OAuth client get the new address, which I will ask you about.
 3. Create the Cloudflare account and R2 bucket (may ask for a card even on the free tier).
 4. Done on 2026-11-29: the Google Cloud project exists under the owner's own domain organization, with the Drive and Picker APIs on, a consent screen in External and Testing mode with the `drive.file` scope, two test users, a web OAuth client for `http://localhost:5173` and a restricted API key. Still to do there before launch: add the production origin to the OAuth client, a key restricted to the production origin, and brand verification.
 
@@ -546,6 +553,8 @@ Fan-out per milestone (final split is set in each milestone's plan):
 | M2 | 3: `libs/storage-gdrive`, `libs/collab-yjs` with the project file format and history, project list UI in `apps/web` |
 | M3 | 3: `packages/relay-core` + `apps/relay` + `apps/relay-node`, `libs/transport-relay` + `libs/crypto-web`, share/join UI in `apps/web` |
 | M4 | 1 to 3 per feature, features in table order |
+
+- Amended 2026-11-30, after the owner's computer ran out of memory and froze while a story test run and three agents' own tests ran together: on this machine at most one thing runs tests at any moment. Agents write code and tests without running them (their own package's type check and lint only), in as many parallel agents as the work allows, and the organizer runs every test alone, one suite at a time, when no agent is working, sending failures back to the agent that wrote the code. The story layer is run with a limited number of browsers.
 
 ## After approval
 

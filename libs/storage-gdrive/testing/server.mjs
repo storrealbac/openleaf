@@ -167,7 +167,8 @@ function main() {
       sendJson(res, 500, { error: String(error instanceof Error ? error.message : error) });
     }
   });
-  server.listen(port, () => {
+  // This machine only: the control endpoints and open CORS must not be reachable from the network.
+  server.listen(port, 'localhost', () => {
     process.stdout.write(`drive simulator listening on http://localhost:${port}\n`);
   });
   const stop = () => server.close(() => process.exit(0));

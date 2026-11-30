@@ -92,7 +92,8 @@ export class AppPersonalSync implements PersonalSync {
   private requestFailed = false;
   private syncing = false;
   private running: Promise<void> | null = null;
-  private again = false;
+  /** A request that came during a run: none, one that may be the echo of the run's own device write, or a full one. */
+  private again: 'none' | 'echo' | 'full' = 'none';
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private pullTimer: ReturnType<typeof setTimeout> | null = null;
   /** What the last sync left on the device, for the echo check. */
@@ -241,7 +242,8 @@ export class AppPersonalSync implements PersonalSync {
 
   private trigger(checkEcho: boolean): Promise<void> {
     if (this.running) {
-      if (!checkEcho) this.again = true;
+      if (!checkEcho) this.again = 'full';
+      else if (this.again === 'none') this.again = 'echo';
       return this.running;
     }
     this.running = this.loop(checkEcho).finally(() => {
@@ -254,10 +256,10 @@ export class AppPersonalSync implements PersonalSync {
   private async loop(checkEcho: boolean): Promise<void> {
     let echo = checkEcho;
     do {
-      this.again = false;
+      this.again = 'none';
       await this.syncOnce(echo);
-      echo = false;
-    } while (this.again && this.record.choice === 'on');
+      echo = this.again === 'echo';
+    } while (this.again !== 'none' && this.record.choice === 'on');
     this.armPull();
   }
 

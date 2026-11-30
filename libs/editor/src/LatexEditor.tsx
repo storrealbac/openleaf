@@ -38,6 +38,7 @@ import {
 import { SpellingMenu, type SpellingMenuTexts } from './SpellingMenu';
 import { editorThemeFor } from './theme';
 import { visualExtension, type EditorMode, type MathLoader, type VisualSettings } from './visual/index';
+import { tableTextsFrom, tableTextsSample } from './visual/table/texts';
 import { LABELLED_ENVIRONMENTS, type VisualTexts } from './visual/texts';
 
 export type { EditorMode, MathLoader, MathRenderer } from './visual/index';
@@ -285,6 +286,7 @@ function visualTextsFor(t: EditorT): VisualTexts {
     imagePdf: (path) => t('visual.imagePdf', { path }),
     imageNotShown: (path) => t('visual.imageNotShown', { path }),
     imageFailed: (path) => t('visual.imageFailed', { path }),
+    table: tableTextsFrom((key, vars) => String(t(key as never, vars as never))),
   };
 }
 
@@ -304,6 +306,7 @@ function visualTextsKey(t: EditorT): string {
     ...[1, 2, 5].map((n) => texts.preamble(n)),
     ...[texts.showPreamble, texts.titleBlock, texts.today, texts.thanksLeftOut, texts.caption],
     ...[texts.image, texts.imageMissing, texts.imagePdf, texts.imageNotShown, texts.imageFailed].map((f) => f(AUTHOR)),
+    ...(texts.table ? tableTextsSample(texts.table) : []),
   ]);
 }
 

@@ -58,7 +58,11 @@
  *   memory, and rejects what was waiting. A worker that dies rejects its pending calls and every
  *   later one; the next open() makes a new worker.
  * - No WebAssembly or no Worker, a file that cannot be fetched, a dictionary Hunspell refuses:
- *   open() rejects with SpellUnavailableError.
+ *   open() rejects with SpellUnavailableError. So does a file whose bytes are not what it should be
+ *   (src/validate.ts): the single-page host answers a hashed file that a deploy removed with
+ *   index.html and status 200, and that page never reaches Hunspell.
+ * - Suggestions use the plain apostrophe the caller writes: the French `.aff` turns ' into ’ on
+ *   output, so ’ and ʼ are made ' (a duplicate this makes is dropped, the order kept).
  * - `signal`: aborting an open terminates its worker and rejects with the signal's reason; aborting
  *   a check or a suggest rejects that call with the reason (its answer, when it comes, is dropped);
  *   later calls work. Answers come back in the order of the words given; calls are answered in the
@@ -73,7 +77,7 @@ import { MAX_SUGGESTIONS } from './engine';
 import type { FromWorker, ToWorker } from './protocol';
 
 export { assetsFor, type SpellAssets } from './assets';
-export { SPELL_LICENSES, type SpellLicense } from './licenses';
+export { MISSING_NOTICES, SPELL_LICENSES, type SpellLicense } from './licenses';
 
 export interface HunspellSpellCheckOptions {
   /** The files of a language. Default: the ones this package puts in the build. */

@@ -7,6 +7,7 @@ import createModule from 'hunspell-wasm/wasm/hunspell.js';
 import type { SpellAssets } from './assets';
 import { HunspellEngine, type HunspellModule } from './engine';
 import type { FromWorker, ToWorker } from './protocol';
+import { isAff, isDic, isWasm } from './validate';
 
 const post = (message: FromWorker): void => self.postMessage(message);
 
@@ -63,11 +64,15 @@ async function fetchAll(urls: readonly string[]): Promise<Uint8Array[]> {
 
 async function load(assets: SpellAssets): Promise<void> {
   if (typeof WebAssembly !== 'object') throw new Error('this browser has no WebAssembly');
-  const [wasm, aff, dic] = await fetchAll([assets.wasm, assets.aff, assets.dic]);
+  const [wasm, aff, dic] = (await fetchAll([assets.wasm, assets.aff, assets.dic])) as [Uint8Array, Uint8Array, Uint8Array];
+  // A page answered with status 200 for a file that is gone (a deploy since this tab opened).
+  if (!isWasm(wasm)) throw new Error('the engine file is not WebAssembly');
+  if (!isAff(aff)) throw new Error('the .aff file is not an affix file');
+  if (!isDic(dic)) throw new Error('the .dic file does not start with its word count');
   const create = createModule as (moduleArg: object) => Promise<unknown>;
   // print/printErr: Hunspell's warnings about an affix file go nowhere rather than to the console.
   const m = (await create({ wasmBinary: wasm, print: () => undefined, printErr: () => undefined })) as HunspellModule;
-  engine = new HunspellEngine(m, aff as Uint8Array, dic as Uint8Array);
+  engine = new HunspellEngine(m, aff, dic);
 }
 
 /** Every answer is computed from strings only; a failure answers the call, never the worker. */

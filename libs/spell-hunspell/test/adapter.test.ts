@@ -48,6 +48,18 @@ describe('the Hunspell adapter', () => {
     }
   });
 
+  it("French suggestions use the plain apostrophe the caller writes, never ’, once each", async () => {
+    const fr = await createHunspellSpellCheck().open('fr');
+    open.push(fr);
+    for (const typo of ["l'hommee", "l'homem", "qu'ill", "l'éte", "d'accordd"]) {
+      const list = await fr.suggest(typo);
+      expect(list.some((w) => /[’ʼ]/.test(w)), `${typo}: ${list.join(' | ')}`).toBe(false);
+      expect(new Set(list).size).toBe(list.length);
+      expect(list.length).toBeLessThanOrEqual(8);
+    }
+    expect(await fr.suggest("l'hommee")).toContain("l'homme");
+  });
+
   it('answers overlapping calls each in the order of its words', async () => {
     const en = await createHunspellSpellCheck().open('en-US');
     open.push(en);

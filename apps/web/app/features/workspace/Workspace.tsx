@@ -444,7 +444,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
               if (typeof value === 'string') session.document.setSettings({ mainFile: value });
             }}
           >
-            <SelectTrigger size="sm" aria-label={t('mainFile.label')} title={t('mainFile.hint')} className="max-w-40 min-w-24 font-mono text-xs">
+            <SelectTrigger size="sm" aria-label={t('mainFile.label')} title={t('mainFile.hint')} className="max-w-40 min-w-28 font-mono text-xs [&>span]:truncate">
               <SelectValue placeholder={t('mainFile.none')} />
             </SelectTrigger>
             <SelectContent>

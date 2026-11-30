@@ -326,56 +326,55 @@ export function ShareDialogView(props: ShareDialogViewProps) {
   const unnamed = t('share.noName');
   const removeName = confirmRemove ? displayName(confirmRemove.name ?? confirmRemove.email, unnamed) : '';
   return (
-    <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-lg" data-stage={stage} closeLabel={t('common:actions.close')}>
-          <DialogHeader>
-            <DialogTitle>{t('share.title', { name })}</DialogTitle>
-            <DialogDescription>{t('share.description')}</DialogDescription>
-          </DialogHeader>
-          {error ? <ErrorLine error={error} /> : null}
-          {stage === 'not-in-drive' ? (
-            <Notice icon={<CloudUpload aria-hidden />} text={t('share.notInDrive.body')}>
-              <Button onClick={props.onSaveToDrive} onPointerEnter={props.onPrepareSignIn} onFocus={props.onPrepareSignIn} disabled={props.saving}>
-                {props.saving ? <LoaderCircle className="animate-spin" aria-hidden /> : <CloudUpload aria-hidden />}
-                {props.saving ? t('drive.saving') : t('share.notInDrive.action')}
-              </Button>
-            </Notice>
-          ) : stage === 'signed-out' ? (
-            <Notice icon={<LogIn aria-hidden />} text={t('share.signedOut.body')}>
-              <Button onClick={props.onSignIn} onPointerEnter={props.onPrepareSignIn} onFocus={props.onPrepareSignIn}>
-                <LogIn aria-hidden />
-                {t('share.signedOut.action')}
-              </Button>
-            </Notice>
-          ) : stage === 'offline' ? (
-            <Notice icon={<WifiOff aria-hidden />} text={t('share.offline')}>
-              <Button variant="outline" onClick={props.onRetry}>
-                {t('common:actions.retry')}
-              </Button>
-            </Notice>
-          ) : (
-            <Ready {...props} />
-          )}
-        </DialogContent>
-      </Dialog>
-      <AlertDialog open={confirmRemove !== null} onOpenChange={(o) => (o ? null : props.onCancelRemove())}>
-        {confirmRemove ? (
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{t('share.confirm.title', { name: removeName })}</AlertDialogTitle>
-              <AlertDialogDescription>{t('share.confirm.body', { name: removeName })}</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>{t('common:actions.cancel')}</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={props.onConfirmRemove}>
-                {t('share.confirm.action')}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        ) : null}
-      </AlertDialog>
-    </>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg" data-stage={stage} closeLabel={t('common:actions.close')}>
+        <DialogHeader>
+          <DialogTitle>{t('share.title', { name })}</DialogTitle>
+          <DialogDescription>{t('share.description')}</DialogDescription>
+        </DialogHeader>
+        {error ? <ErrorLine error={error} /> : null}
+        {stage === 'not-in-drive' ? (
+          <Notice icon={<CloudUpload aria-hidden />} text={t('share.notInDrive.body')}>
+            <Button onClick={props.onSaveToDrive} onPointerEnter={props.onPrepareSignIn} onFocus={props.onPrepareSignIn} disabled={props.saving}>
+              {props.saving ? <LoaderCircle className="animate-spin" aria-hidden /> : <CloudUpload aria-hidden />}
+              {props.saving ? t('drive.saving') : t('share.notInDrive.action')}
+            </Button>
+          </Notice>
+        ) : stage === 'signed-out' ? (
+          <Notice icon={<LogIn aria-hidden />} text={t('share.signedOut.body')}>
+            <Button onClick={props.onSignIn} onPointerEnter={props.onPrepareSignIn} onFocus={props.onPrepareSignIn}>
+              <LogIn aria-hidden />
+              {t('share.signedOut.action')}
+            </Button>
+          </Notice>
+        ) : stage === 'offline' ? (
+          <Notice icon={<WifiOff aria-hidden />} text={t('share.offline')}>
+            <Button variant="outline" onClick={props.onRetry}>
+              {t('common:actions.retry')}
+            </Button>
+          </Notice>
+        ) : (
+          <Ready {...props} />
+        )}
+        {/* Nested in the Share dialog, so that dialog does not make the confirmation inert (both are modal). */}
+        <AlertDialog open={confirmRemove !== null} onOpenChange={(o) => (o ? null : props.onCancelRemove())}>
+          {confirmRemove ? (
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t('share.confirm.title', { name: removeName })}</AlertDialogTitle>
+                <AlertDialogDescription>{t('share.confirm.body', { name: removeName })}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t('common:actions.cancel')}</AlertDialogCancel>
+                <AlertDialogAction variant="destructive" onClick={props.onConfirmRemove}>
+                  {t('share.confirm.action')}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          ) : null}
+        </AlertDialog>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -452,7 +451,7 @@ function Ready(props: ShareDialogViewProps) {
           </div>
         </form>
       ) : (
-        <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">{t('share.viewerNote')}</p>
+        <p className="rounded-md border bg-background px-3 py-2 text-sm text-foreground">{t('share.viewerNote')}</p>
       )}
 
       <section aria-labelledby={`${linkId}-people`} className="flex min-w-0 flex-col gap-2">

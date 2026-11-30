@@ -60,13 +60,14 @@ export function PeoplePresent({ peers, onOpenFile }: { peers: readonly CollabPee
                   data-slot="people-present"
                   data-count={people.length}
                   data-editors={people.filter((p) => p.role === 'editor').length}
-                  aria-label={t('collab.people.label', { names })}
                   className="h-7 shrink-0 gap-0 px-1"
                 />
               }
             />
           }
         >
+          {/* The name is this whole sentence, said in full; the initials and "+n" are hidden from assistive technology. */}
+          <span className="sr-only">{t('collab.people.label', { names })}</span>
           {shownAvatars.map((p, i) => (
             <Avatar key={p.id} name={p.shown} color={p.color} className={i > 0 ? '-ms-1.5' : undefined} />
           ))}

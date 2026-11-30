@@ -1,12 +1,11 @@
 {
   "engine": "pdflatex",
   "mainFile": "my-thesis.tex",
-  "minPages": 50,
+  "minPages": 52,
   "mustContain": [
     "The Clean Thesis Style",
     "Ricardo Langner",
     "[Jür00",
     "A Classic Thesis Style by André Miede"
-  ],
-  "expectedFailure": "Biber bug in the browser build: a LaTeX accent in the .bib (Author = {Manuela J{\\\"u}rgens}) comes out of Biber as 'u' plus a combining diaeresis, U+0308, written double-encoded (bytes C3 8C C2 88 instead of CC 88), so the .bbl holds U+00CC U+0088 and pdfLaTeX stops at \\printbibliography (line 93) with '! LaTeX Error: Unicode character ^^c2^^88 (U+0088) not set up for use with LaTeX.' Reduced case: biber-latex-accents."
+  ]
 }

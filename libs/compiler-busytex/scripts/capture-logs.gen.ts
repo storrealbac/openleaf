@@ -28,6 +28,10 @@ const CASES: Record<string, Record<string, string>> = {
   'missing-package': {
     'main.tex': '\\documentclass{article}\n\\usepackage{nosuchpackage}\n\\begin{document}\nHello.\n\\end{document}\n',
   },
+  // \input{chapters/missing} on line 5 of main.tex: an emergency stop, its l.5 after "! Emergency stop.".
+  'missing-input': {
+    'main.tex': '\\documentclass{article}\n\\begin{document}\nA first page.\n\\clearpage\n\\input{chapters/missing}\nAfter.\n\\end{document}\n',
+  },
   // \ref{sec:nowhere} on line 4.
   'undefined-reference': {
     'main.tex': '\\documentclass{article}\n\\begin{document}\nHello.\nSee section~\\ref{sec:nowhere}.\n\\end{document}\n',

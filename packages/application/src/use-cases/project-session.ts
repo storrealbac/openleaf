@@ -814,7 +814,7 @@ class Session implements ProjectSession {
     log: string,
     diagnostics: Extract<CompileState, { status: 'done' }>['diagnostics'] = [],
   ): CompileState {
-    return { status: 'done', outcome, pdf: this.pdf, synctex: this.synctex, diagnostics, log, passes: 0, ms: 0 };
+    return { status: 'done', outcome, pdf: this.pdf, pdfFresh: false, synctex: this.synctex, diagnostics, log, passes: 0, ms: 0 };
   }
 
   private emit(state: CompileState): void {

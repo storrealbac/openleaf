@@ -8,7 +8,7 @@
 import { pdfPageHeights, parseSynctex, type SynctexIndex } from '@core/domain';
 // eslint-disable-next-line openleaf/boundaries -- test only: the real gunzip and inflate on real engine output (see above)
 import { createZipArchive } from '../../archive-zip/src/index';
-import { projectPaths } from '../../../packages/application/src/use-cases/locate';
+import { projectPaths } from '@core/application';
 
 export const archive = createZipArchive();
 

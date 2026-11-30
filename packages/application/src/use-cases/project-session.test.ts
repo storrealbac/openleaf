@@ -217,6 +217,25 @@ describe('ProjectSession compile outcomes', () => {
     expect(h.compiler.warmUpCalls).toBe(0);
   });
 
+  it('says whether the PDF shown is this compile\'s own (pdfFresh), for every outcome', async () => {
+    const h = await open({ main: doc('Good') });
+    expect(await compileAndWait(h)).toMatchObject({ outcome: 'ok', pdfFresh: true });
+    h.compiler.failNetwork();
+    const net = await compileAndWait(h);
+    expect(net).toMatchObject({ outcome: 'network-error', pdfFresh: false });
+    expect(text(net.pdf)).toContain('(Good) Tj');
+    h.editor.setText('main.tex', 'no preamble any more');
+    const none = await compileAndWait(h);
+    expect(none).toMatchObject({ outcome: 'no-main-file', pdfFresh: false });
+    expect(text(none.pdf)).toContain('(Good) Tj');
+  });
+
+  it('a compile that fails before running anything has no fresh PDF either', async () => {
+    const h = await open({ main: doc('Good') });
+    h.compiler.warmUp = () => Promise.reject(new Error('no WebAssembly'));
+    expect(await compileAndWait(h)).toMatchObject({ outcome: 'latex-error', pdf: null, pdfFresh: false });
+  });
+
   it('compiles another file with \\documentclass when the configured main file has none', async () => {
     const h = await open({ main: 'not a document' });
     h.editor.createText('paper.tex', doc('Paper'));

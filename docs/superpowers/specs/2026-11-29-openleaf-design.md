@@ -1,10 +1,10 @@
-# OpenLeaf: design and roadmap
+# Openleaf: design and roadmap
 
-Status: approved 2026-11-29. Updated the same day with the M0 spike results and the M1 results (see "M0 results" and "M1 results"). "OpenLeaf" is a working name (see "Steps only you can do").
+Status: approved 2026-11-29. Updated the same day with the M0 spike results and the M1 results (see "M0 results" and "M1 results"). The name is written "Openleaf" (your decision of 2026-11-30; see "Steps only you can do").
 
 ## Context
 
-Overleaf's free plan limits compile time and collaborators, and paywalls history and sync. OpenLeaf is a public, open-source alternative with the same features, but fast and free, because the expensive parts move off our servers:
+Overleaf's free plan limits compile time and collaborators, and paywalls history and sync. Openleaf is a public, open-source alternative with the same features, but fast and free, because the expensive parts move off our servers:
 
 - LaTeX compiles inside the user's browser (WebAssembly), so there is no compile timeout and no compile server to pay for.
 - Projects live in each user's own Google Drive. We store no user content.
@@ -444,13 +444,13 @@ Built on branch `m4-parity`, one feature at a time, each with its own plan under
 - A fetch writes once: the file changes when everything has arrived, as one change that collaborators receive. A cancelled or failed fetch leaves the project as it was, with no file. 2,500 entries arrive in pages with a moving count.
 - After a fetch the citation keys are checked, and three things are reported: a key used by more than one entry, keys that differ only in capital letters (BibTeX takes them for one), and keys that look made up by Zotero from author, title and year (such a key changes when its entry changes, which breaks the `\cite` that uses it).
 - A collection deleted in Zotero: "Refresh" says so, and the file and its link stay.
-- **Mendeley is not built.** It could work with no server of ours, but only through a sign-in flow that the current security guidance advises against and that asks the user to sign in again every hour, and Mendeley's terms forbid products "that may compete with Mendeley" in broad words. I recommend leaving it out; the question is still open with you.
+- **Mendeley is not built.** It could work with no server of ours, but only through a sign-in flow that the current security guidance advises against and that asks the user to sign in again every hour, and Mendeley's terms forbid products "that may compete with Mendeley" in broad words. On 2026-11-30 you decided not to build it.
 - Open: a collection comes without its subcollections (the dialog says so; the whole library has everything). The bar names the account, not whether the library is personal or a group's. A "not found" does not say whether the library or the collection is gone. There is no command palette entry for the Zotero dialogs. The privacy page, when written, must mention the remembered key. If a Content Security Policy is added, it must allow `https://api.zotero.org`.
 
 **Row 4, compile tools** (plan `2026-11-30-m4d-compile-tools.md`), built 2026-11-30. `pnpm selftest --full` with rows 3 and 4 passed five of its six layers (stories 1,710 of 1,710; corpus 24, the same documents passing and the same five failing as before the change of default below) and 80 of 82 end-to-end tests. After the two fixes listed below the end-to-end layer was run again whole, 82 of 82, and the stories again, 1,710 of 1,710.
 
 - What it does: a double click on the PDF opens the source at the line that set that text, in whichever file it is (tested through `\input` three levels deep). "Show in PDF" on a source line scrolls the PDF to the right page and rings the text. When nothing matches, a short note says so and nothing moves. The Recompile control has two choices, "stop at the first error" and "draft", and the PDF pane says so while either is on. A word count dialog gives the words of the text, of headings, of captions and footnotes, the number of formulas, the words per file, and the `\input` files it could not find.
-- **Changed default: a compile now goes on past errors** and shows the PDF it could make, with the errors listed, as Overleaf does. Before, the engine stopped at the first error and the last good PDF stayed; that is now the "stop at the first error" choice. The PDF pane tells the three cases apart: a fresh PDF, a fresh PDF made in spite of errors, and an older PDF kept because the compile made none. Say so if you prefer the old default.
+- **Changed default: a compile now goes on past errors** and shows the PDF it could make, with the errors listed, as Overleaf does. Before, the engine stopped at the first error and the last good PDF stayed; that is now the "stop at the first error" choice. The PDF pane tells the three cases apart: a fresh PDF, a fresh PDF made in spite of errors, and an older PDF kept because the compile made none. On 2026-11-30 you confirmed this default.
 - The two choices belong to this device and this project. They survive a reload, are not written into the shared document, and do not change a collaborator's compile.
 - Draft mode leaves the images out and keeps their boxes, through the graphics package's own draft switch, so the page breaks stay where they are. Measured with pdfLaTeX on a 16 MB image: 729 ms normal, 237 ms draft. A document that loads no graphics package compiles exactly as before.
 - The jump in both directions is a parser of SyncTeX data in the domain, tested on data from the three engines made by this project's own engine. A source line that set nothing answers with the nearest of the next three lines that did, so a click on a `\section` or `\begin` line still lands. A compile result is shown before its SyncTeX data is read; the jump is available a moment later.
@@ -467,6 +467,18 @@ Built on branch `m4-parity`, one feature at a time, each with its own plan under
 - Found on the way and fixed, each with a test: `Ctrl+Enter` compiled but also put a blank line into the document (so since M1); a jump to a line made while a file opens was undone by the editor's own start-up; an editor in a hidden tab lost its place when the font size changed; `Ctrl+Shift+K` opened the command palette as well as deleting a line; inserting a symbol opened the completion list over it. The Emacs package loses all its keys when built with this project's bundler: they are bound again in our code, with the package's MIT notice.
 - Open: Vim's own messages are in English, and its `:w` saves nothing (saving is automatic). Emacs `M-y` does nothing while collaborating. Vim's block cursor keeps the package's red. German search does not match "ss" to "ß". Some German and French strings are first drafts. The palette's row of groups is cut off at narrow widths.
 
+**Your decisions of 2026-11-30** (asked as questions with options):
+
+| Topic | Decision |
+|---|---|
+| Mendeley | Not built. Zotero only |
+| A compile with an error | Goes on and shows the PDF it could make, as now. "Stop at the first error" stays a choice |
+| GitHub sync (row 9) | Not built |
+| Spell check | On by default |
+| Tags, archived and trashed projects, and the personal dictionary | Kept on the device and, when the user gives one more Google permission (the app's own hidden settings folder in Drive, a non-sensitive scope), also in the user's Drive, so they follow the user to another computer. Without the permission they stay on the device |
+| The Drive file picker | The API key gets `https://docs.google.com/*` as an allowed site. You asked me to make that change, and to add the new scope to the consent screen, in the Google Cloud console |
+| Name | Written "Openleaf" |
+
 Three Overleaf behaviors that cannot be copied one to one:
 
 - Anonymous link editing. Every editor needs a Google account, because access is Drive sharing. Anonymous read-only viewing of a link-shared project is likely possible (public Drive files can be read with an API key); verify when built.
@@ -475,7 +487,7 @@ Three Overleaf behaviors that cannot be copied one to one:
 
 ## Steps only you can do
 
-1. Confirm or change the name. "OpenLeaf" is close to "Overleaf", and a rename after the domain and Google verification costs a restart of both. Due before step 2.
+1. The name: on 2026-11-30 you chose the spelling "Openleaf". It is still close to "Overleaf", and a rename after the domain and Google verification costs a restart of both, so confirm it once more before step 2.
 2. Buy a domain and put it on Cloudflare (about $10 per year, the one cost free tiers do not cover). Spike 4 needs it; a domain you already own works, and a subdomain of one is enough.
 3. Create the Cloudflare account and R2 bucket (may ask for a card even on the free tier).
 4. Done on 2026-11-29: the Google Cloud project exists under the owner's own domain organization, with the Drive and Picker APIs on, a consent screen in External and Testing mode with the `drive.file` scope, two test users, a web OAuth client for `http://localhost:5173` and a restricted API key. Still to do there before launch: add the production origin to the OAuth client, a key restricted to the production origin, and brand verification.

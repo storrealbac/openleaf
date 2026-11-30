@@ -7,34 +7,69 @@
   "scope": "Cette page décrit la version actuelle de $t(common:appName). Si une version ultérieure traite les données autrement, cette page sera modifiée avant la sortie de cette version.",
   "summary": {
     "title": "En bref",
-    "documents": "Vos documents ne quittent jamais votre navigateur.",
-    "account": "Il n’y a ni compte ni connexion.",
-    "files": "Pour compiler, le navigateur télécharge des fichiers de paquets LaTeX depuis notre serveur de fichiers : ce serveur voit donc quels fichiers votre navigateur demande."
+    "local": "Vos projets restent dans ce navigateur et sont compilés sur votre appareil. Un projet ne va dans Google Drive que si vous l’y enregistrez, dans votre propre Drive.",
+    "google": "La connexion avec Google est facultative : elle ne sert qu’à Google Drive, au partage et à l’édition en direct. L’application ne voit que les fichiers Drive qu’elle a créés ou que vous avez ouverts avec elle.",
+    "relay": "Les modifications en direct, les curseurs et le chat passent par un serveur relais, chiffrés avec une clé que ce serveur n’a pas : il ne peut donc pas les lire. Il voit votre adresse IP, un code de salle aléatoire, ainsi que le moment et la quantité des envois.",
+    "tracking": "Il n’y a aucun code de mesure d’audience, de publicité ou de pistage. En dehors des serveurs de ce site, l’application ne contacte que Google, quand vous l’utilisez, et Zotero, si vous le connectez."
   },
   "documents": {
     "title": "Vos documents",
-    "body": "Les projets, leurs fichiers et leurs PDF sont stockés dans ce navigateur, sur votre appareil (dans le stockage IndexedDB du navigateur). La compilation a lieu elle aussi sur votre appareil : le moteur LaTeX fonctionne dans le navigateur. Nous ne recevons jamais vos documents ni vos PDF."
+    "p1": "Les projets et leurs fichiers sont stockés dans ce navigateur, sur votre appareil (dans le stockage IndexedDB du navigateur). La compilation a lieu elle aussi sur votre appareil : le moteur LaTeX fonctionne dans le navigateur et y produit le PDF. Aucun document n’est envoyé à un serveur pour être compilé.",
+    "p2": "Un projet ne quitte ce navigateur que si vous l’enregistrez dans votre Google Drive, si vous le modifiez en direct avec d’autres personnes (chiffré, voir plus bas) ou si vous l’exportez ou le téléchargez vous-même."
   },
-  "files": {
-    "title": "Moteur LaTeX et fichiers de paquets",
-    "body": "Pour compiler, le navigateur télécharge le moteur LaTeX et les fichiers TeX Live dont votre document a besoin, comme des paquets, des classes et des polices, depuis le serveur de fichiers de $t(common:appName). Ce serveur voit quels fichiers votre navigateur demande et, comme tout site web, votre adresse IP et des informations sur votre navigateur. Il ne reçoit pas vos documents.",
-    "cache": "Les fichiers téléchargés sont conservés dans le cache du navigateur, et chaque projet retient les fichiers qu’il a utilisés : les compilations suivantes demandent donc moins de fichiers au serveur."
+  "google": {
+    "title": "Connexion Google et Google Drive",
+    "p1": "La connexion avec Google est facultative. Elle ne sert qu’à enregistrer des projets dans votre Google Drive, à les partager, à les modifier en direct avec d’autres personnes et à garder vos étiquettes et vos mots dans votre Drive. Le script de connexion de Google n’est chargé que lorsque vous atteignez un bouton de connexion avec le pointeur ou le clavier, ou que vous appuyez dessus.",
+    "p2": "À la connexion, l’application demande à Google une seule autorisation : utiliser uniquement les fichiers Google Drive que cette application a créés ou que vous avez ouverts avec elle. Elle ne voit pas vos autres fichiers. Elle lit aussi dans Google Drive le nom et l’adresse e-mail de votre compte, pour afficher qui est connecté et pour vous présenter aux personnes avec qui vous partagez. Si vous activez « Garder mes étiquettes et mes mots dans mon Google Drive », elle demande une autorisation de plus, pour son propre dossier caché dans votre Drive (voir plus bas).",
+    "p3": "Google donne à l’application un jeton valable environ une heure. L’application le garde uniquement dans la mémoire de la page ouverte : il n’est jamais enregistré dans le navigateur et n’est envoyé qu’à Google. Quand il expire, ou après un rechargement de la page, vous vous reconnectez. La déconnexion oublie le jeton mais ne retire pas l’autorisation, que vous pouvez supprimer dans les paramètres de votre compte Google. Ce que vous gardez dans Google Drive relève des règles de confidentialité de Google."
   },
-  "account": {
-    "title": "Pas de compte",
-    "body": "Il n’y a ni connexion ni compte utilisateur. Le site ne contient aucun code de mesure d’audience, de publicité ou de pistage."
+  "sharing": {
+    "title": "Partage et édition en direct",
+    "p1": "Pour partager un projet, vous l’enregistrez dans votre Google Drive et ajoutez des personnes par leur adresse e-mail. Google Drive décide qui peut l’ouvrir, et Google envoie un e-mail à chaque personne pour la prévenir. Les éditeurs peuvent modifier le projet ; les lecteurs peuvent seulement le lire.",
+    "p2": "Les personnes d’un projet partagé voient le nom de votre compte Google, ou votre adresse e-mail si le compte n’a pas de nom, ainsi qu’une couleur, le fichier que vous avez ouvert et votre curseur, tant qu’elles sont dans le projet en même temps que vous. Votre nom ou votre adresse e-mail figure aussi sur vos commentaires, vos versions et vos messages de chat. Votre navigateur crée une clé de signature qui ne le quitte jamais ; sa partie publique est écrite dans le fichier du projet avec votre adresse e-mail, pour que les autres puissent vérifier quelles modifications viennent de vous.",
+    "p3": "L’édition en direct passe par un serveur relais. Tout ce qui y transite, texte, images, curseurs, noms et chat compris, est chiffré dans votre navigateur avec la clé de salle du projet, qui est conservée dans le fichier du projet et jamais remise au serveur relais : il ne peut donc rien en lire. Il voit votre adresse IP, un code de salle aléatoire qui n’est pas le nom du projet, le moment où vous vous connectez, ainsi que le nombre et la taille des messages chiffrés que vous envoyez. Il n’enregistre aucun message et ne tient aucun journal propre ; il ne garde votre adresse IP que pendant votre connexion, pour limiter le nombre de connexions qu’une même adresse peut ouvrir. Quand vous retirez une personne, le projet reçoit une nouvelle salle et une nouvelle clé."
   },
-  "hosting": {
-    "title": "Hébergement",
-    "body": "Le site et le serveur de fichiers fonctionnent chez un hébergeur, qui traite chaque requête (adresse IP, heure et adresse demandée) afin de la servir."
+  "review": {
+    "title": "Commentaires, suivi des modifications, chat et historique",
+    "p1": "Les commentaires, les modifications suivies, le chat et l’historique du projet sont stockés dans le projet lui-même : dans ce navigateur et, quand le projet est dans Google Drive, dans son fichier là-bas. Ils suivent le projet partout où il va, et toute personne qui peut ouvrir le projet peut les lire.",
+    "p2": "L’historique conserve les versions antérieures du texte : un texte supprimé ensuite peut donc encore y être lu. Un export zip ne contient ni les commentaires, ni le chat, ni l’historique. L’endroit où vous en êtes dans la lecture du chat n’est conservé que sur cet appareil."
   },
-  "storage": {
-    "title": "Ce qui est stocké dans votre navigateur",
-    "body": "Vos projets et leurs fichiers, la liste des fichiers TeX Live utilisés par chaque projet, le moteur et les fichiers de paquets téléchargés, ainsi que vos réglages, comme la langue de l’interface. Effacer les données de ce site dans votre navigateur supprime tout cela. Exportez un zip pour garder une copie d’un projet."
+  "references": {
+    "title": "Références de Zotero",
+    "p1": "Pour lier des références de Zotero, vous collez une clé d’API Zotero. L’application ne l’envoie qu’à Zotero (api.zotero.org) et ne l’écrit jamais dans un projet ni dans Google Drive. La clé n’est conservée après la fermeture de la page que si vous cochez « Mémoriser sur cet appareil », et alors uniquement dans ce navigateur ; « Oublier la clé » la supprime.",
+    "p2": "Zotero n’est contacté qu’après que vous avez connecté une clé et, tant que la clé est mémorisée, une fois à chaque démarrage de l’application. Un fichier lié enregistre les noms de la bibliothèque et de la collection dont il provient, ainsi que la personne qui l’a actualisé en dernier, et les collaborateurs peuvent le voir."
+  },
+  "spelling": {
+    "title": "Correcteur orthographique",
+    "p1": "La vérification orthographique se fait sur votre appareil. Le correcteur et ses dictionnaires sont téléchargés depuis ce site, et les mots de vos documents ne sont envoyés nulle part.",
+    "p2": "Les mots que vous ajoutez avec « Ajouter à mes mots » sont conservés dans ce navigateur pour tous vos projets, pas dans les projets eux-mêmes, et aussi dans votre Google Drive si vous l’avez activé (voir la section suivante)."
   },
   "personal": {
     "title": "Étiquettes et mots personnels dans votre Google Drive",
-    "body": "Seulement si vous activez « Garder mes étiquettes et mes mots dans mon Google Drive », l’application conserve un petit fichier de réglages dans son propre dossier caché de votre Google Drive, que seule cette application peut lire. Le fichier contient les noms et couleurs de vos étiquettes, les identifiants Google Drive de vos projets avec leurs étiquettes et le fait qu’ils soient archivés, dans la corbeille ou quittés, ainsi que vos mots personnels du correcteur orthographique. Il ne contient aucun nom de projet, aucun texte d’un projet et aucune adresse e-mail. Pour le supprimer, désactivez l’interrupteur, puis supprimez les données cachées de l’application dans les paramètres de Google Drive (Gérer les applications)."
+    "p1": "Seulement si vous activez « Garder mes étiquettes et mes mots dans mon Google Drive », l’application conserve un petit fichier de réglages dans son propre dossier caché de votre Google Drive, que seule cette application peut lire. Le fichier contient les noms et couleurs de vos étiquettes, les identifiants Google Drive de vos projets avec leurs étiquettes et le fait qu’ils soient archivés, dans la corbeille ou quittés, ainsi que vos mots personnels du correcteur orthographique. Il ne contient aucun nom de projet, aucun texte d’un projet et aucune adresse e-mail. Pour le supprimer, désactivez l’interrupteur, puis supprimez les données cachées de l’application dans les paramètres de Google Drive (Gérer les applications)."
+  },
+  "files": {
+    "title": "Moteur LaTeX et fichiers de paquets",
+    "p1": "Pour compiler, le navigateur télécharge le moteur LaTeX et les fichiers TeX Live dont votre document a besoin, comme des paquets, des classes et des polices, depuis le serveur de fichiers de $t(common:appName). Ce serveur voit quels fichiers votre navigateur demande et, comme tout site web, votre adresse IP et des informations sur votre navigateur. Il ne reçoit pas vos documents.",
+    "p2": "Les fichiers téléchargés sont conservés dans le cache du navigateur, et chaque projet retient les fichiers qu’il a utilisés : les compilations suivantes demandent donc moins de fichiers au serveur."
+  },
+  "storage": {
+    "title": "Ce qui est stocké dans votre navigateur",
+    "p1": "Vos projets avec leurs fichiers, commentaires, chat et historique ; pour les projets dans Google Drive, le lien vers le fichier et le nom de son propriétaire, et pour les projets partagés, la clé de salle ; le moteur TeX et les fichiers TeX Live téléchargés pour compiler, ainsi que la liste des fichiers utilisés par chaque projet ; vos étiquettes, vos projets archivés et ceux dans la corbeille, et vos mots personnels ; où vous en êtes dans la lecture de chaque chat ; la clé de signature de ce navigateur ; votre clé Zotero, seulement si vous avez demandé à la mémoriser ; si vous gardez vos étiquettes et vos mots dans Google Drive, le compte auquel ils appartiennent ; et vos réglages, comme la langue, le thème et les options de l’éditeur.",
+    "p2": "Le jeton de connexion Google n’est jamais enregistré. Effacer les données de ce site dans votre navigateur supprime tout cela, mais pas les fichiers de projet dans votre Google Drive. Exportez un zip pour garder une copie d’un projet qui n’existe que dans ce navigateur."
+  },
+  "hosting": {
+    "title": "Hébergement",
+    "p1": "Le site, son serveur de fichiers et le serveur relais fonctionnent chez un hébergeur, qui traite chaque requête (adresse IP, heure, adresse demandée et informations sur le navigateur) afin de la servir."
+  },
+  "services": {
+    "title": "Autres services",
+    "p1": "En dehors de ce site et de ses propres serveurs, l’application ne contacte que ces services :",
+    "list": {
+      "google": "Google : quand vous atteignez un bouton de connexion ou appuyez dessus, et pendant que votre session est ouverte, pour Google Drive et, quand vous ouvrez un projet partagé avec vous, pour le sélecteur de fichiers de Google.",
+      "zotero": "Zotero : seulement après que vous avez connecté une clé Zotero."
+    },
+    "p2": "Tout le reste de ce que charge l’application, comme le moteur TeX et ses fichiers, les dictionnaires du correcteur, les polices des formules et les modèles de projets, vient de ce site et de son serveur de fichiers. Le site ne contient aucun code de mesure d’audience, de publicité ou de pistage."
   },
   "licenses": {
     "meta": {

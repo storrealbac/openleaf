@@ -179,7 +179,8 @@ Ports live in `packages/application/ports`. Each has one adapter at first, excep
 ### Collaboration
 
 - Share: the owner adds people with Drive sharing (`permissions.create`) and sends the project link, which carries the Drive file id.
-- Join: the collaborator opens the link and signs in. Google Picker opens showing only that file (Picker can filter by file id but cannot pre-select), the collaborator clicks it and then Select, once. The app then loads the project and reads the room id and key from it.
+- Join: the collaborator opens the link and signs in. Google Picker opens showing only that file (Picker can filter by file id but cannot pre-select), the collaborator clicks it and then Select, once. The app then loads the project and reads the room id and key from it. The approval persists: after a reload and a new sign-in the file opens with no Picker.
+- Join, second path: the embedded Picker did not load in Brave with its default Shields (it asked to sign in again, then reported a developer-key error), and worked with Shields off. Browsers that block third-party cookies are likely to behave the same. So the Picker cannot be the only way in: the app also registers with Drive's "Open with", where the collaborator opens the file from Google Drive itself and no embedded Google page is involved. When the Picker cannot load, the app says so and points to that path.
 - Live sync: Yjs updates and cursors, AES-GCM encrypted with the room key, broadcast by the relay. Peers sync with each other through it; the relay never merges or stores. Sends are batched over a 200 to 250 ms window (or an adaptive one); shorter windows do not reduce message count at normal typing speed. Updates over 256 KiB are split into chunks, each signed.
 - Late join: only one peer answers a newcomer's sync request, the elected Drive saver. With every peer answering, a 1 MB document cost the joiner 3.1 MB.
 - Edit rights: each editor's browser creates a signing key pair and writes the public key into the project file in Drive. Peers drop any content update whose signature does not match a listed key, and learn new keys only by re-reading the file from Drive. Sync requests and cursor positions are accepted from anyone holding the room key, so viewers see live changes but cannot make any.
@@ -241,7 +242,7 @@ Measured on 2026-11-29. Details, method and the full list of design changes are 
 | Risk | Verdict | Result |
 |---|---|---|
 | 1. Compile speed | GO | Recompile after a one-character edit: 0.33 s (10-page article) and 0.74 s (62-page thesis with Biber) on pdfLaTeX, 1.6 s on LuaLaTeX, 1.2 s for a CJK page on XeLaTeX. Cold first PDF 3.6 to 6.2 s on pdfLaTeX. At 4x slower CPU: 1.4 s and 3.0 s. Works in Firefox, needs no cross-origin isolation headers |
-| 2. Drive sharing | Waiting on the two-account run | Harness and checklist ready in `spikes/drive-share/` |
+| 2. Drive sharing | GO, with the second join path now in "Collaboration" | Run with two Workspace accounts on different domains. Before approval the collaborator gets 404 and an empty file list. After one Picker approval: read 200, write 200 with a new revision, and the approval survives a reload. A file shared as reader rejects writes with 403. Sharing from the app works under `drive.file`. The Picker failed with Brave Shields on. Not run: token renewal with an empty prompt, public read with the API key, revisions, and folder approval |
 | 3. Relay | GO, with the changes now in "Collaboration" | Every run converged. A 200 ms send window projects to 2,305 billable requests per 5-typist room-hour, an estimated 28 to 43 fully active room-hours per day on the free plan. Real billing is unmeasured until a deployed run |
 | 4. TeX Live hosting | GO | The engine compiles from a plain static tree plus a client-side index. Tree 3.29 GB, R2 cost $0 per month. Latency on real R2 is unmeasured until the bucket and domain exist |
 | 7. Phones | Decided | Each tab uses 0.9 to 1.4 GB of extra memory. Desktop first; phones will not compile |
@@ -326,9 +327,9 @@ Three Overleaf behaviors that cannot be copied one to one:
 ## Steps only you can do
 
 1. Confirm or change the name. "OpenLeaf" is close to "Overleaf", and a rename after the domain and Google verification costs a restart of both. Due before step 2.
-2. Buy a domain and put it on Cloudflare (about $10 per year, the one cost free tiers do not cover). Spike 4 needs it; a domain you already own works for the spike.
+2. Buy a domain and put it on Cloudflare (about $10 per year, the one cost free tiers do not cover). Spike 4 needs it; a domain you already own works, and a subdomain of one is enough.
 3. Create the Cloudflare account and R2 bucket (may ask for a card even on the free tier).
-4. Create the Google Cloud project: OAuth client, Drive API, Picker API.
+4. Done on 2026-11-29: the Google Cloud project exists under the owner's own domain organization, with the Drive and Picker APIs on, a consent screen in External and Testing mode with the `drive.file` scope, two test users, a web OAuth client for `http://localhost:5173` and a restricted API key. Still to do there before launch: add the production origin to the OAuth client, a key restricted to the production origin, and brand verification.
 
 ## Self-test
 

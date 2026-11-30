@@ -590,6 +590,8 @@ export interface CollabHost {
   rereadAccess(urgent: boolean): void;
   /** The state, the peers or the saver changed. */
   changed(): void;
+  /** A peer's updates were applied to the document (one may carry only a version or a label, which fires no onChange). */
+  applied?(): void;
 }
 
 interface EditorInfo {
@@ -1301,6 +1303,7 @@ export class CollabSession {
     if (m.seq > 0) this.track(from, signer, m.seq);
     if (m.replyTo === this.sessionId) this.answered();
     this.checkBlobs();
+    this.host.applied?.();
   }
 
   /** Sequence numbers: a gap is acted on after GAP_MS (rule 3). */

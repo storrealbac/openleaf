@@ -104,7 +104,7 @@ export function liveCases(test: (name: string, fn: () => Promise<void>) => void,
     for (const u of updates) b.applyUpdate(u);
     expect(snapshot(b)).toEqual(snapshot(a));
     expect(b.readText('main.tex')).toBe('hello');
-    expect(b.listVersions()).toEqual([{ id: expect.any(String), at: 1000, label: 'draft 2' }]);
+    expect(b.listVersions()).toEqual([{ id: expect.any(String), at: 1000, label: 'draft 2', author: null }]);
   });
 
   test(L.anyOrder, async () => {

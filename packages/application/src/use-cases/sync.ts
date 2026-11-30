@@ -69,6 +69,8 @@ export interface SyncHost {
   roleKnown?(canEdit: boolean): void;
   /** This service uploaded content with this fingerprint as this revision. */
   uploaded?(revision: string, fingerprint: string): void;
+  /** The remote file was merged into the document (versions and labels may have come with it). */
+  merged?(): void;
 }
 
 export interface RemoteSyncOptions {
@@ -481,6 +483,7 @@ export class RemoteSync {
     } finally {
       this.merging = false;
     }
+    this.host.merged?.();
     this.remoteName = meta.name;
     const before = this.access;
     const merged = before && content.access ? mergeAccess(before, content.access) : (before ?? content.access);

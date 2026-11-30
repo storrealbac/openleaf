@@ -74,7 +74,7 @@ describe('Yjs document size with history', () => {
     const copy = new YjsDocuments().decode(doc.encode());
     const first = copy.listVersions()[0];
     expect(first).toBeDefined();
-    if (first) expect(copy.readVersion(first.id).files.get('refs.bib')).toEqual({ kind: 'text', text: '@book{x, title={X}}\n', encoding: 'utf-8' });
+    if (first) expect(copy.readVersion(first.id).files.get('refs.bib')).toEqual({ kind: 'text', id: expect.any(String), text: '@book{x, title={X}}\n', encoding: 'utf-8' });
     // A loose bound so a gross regression fails; the recorded numbers are the result.
     expect(sizes.encodedWithVersions).toBeLessThan(5_000_000);
   });

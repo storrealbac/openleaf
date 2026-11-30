@@ -17,6 +17,7 @@ import type { SharePerson, ShareRole } from '../ports/sharing';
 import type { ProjectDocument, VersionInfo } from '../ports/project-document';
 import type { StoredProject } from '../ports/project-store';
 import { CollabSession } from './collab';
+import { SessionHistory } from './history';
 import { runCompile } from './compile-loop';
 import { exportEntries, referencedBlobs, storedProject } from './import-export';
 import { RemoteSync, runFinalSync, syncFingerprint, type FinalSync, type RemoteLink } from './sync';
@@ -145,6 +146,7 @@ class Session implements ProjectSession {
   private closed = false;
   private closing: Promise<void> | null = null;
   private readonly unsubscribe: () => void;
+  readonly history: SessionHistory;
 
   constructor(
     private readonly ports: Ports,
@@ -165,6 +167,7 @@ class Session implements ProjectSession {
           for (const [hash, bytes] of blobs) if (!this.blobs.has(hash)) this.blobs.set(hash, bytes.slice());
         },
         storeLink: (link) => this.storeLink(link),
+        merged: () => this.history.check(),
         accessChanged: (access) => this.accessChanged(access),
         roleKnown: () => this.collabChanged(),
         uploaded: (revision, fp) => this.uploaded(revision, fp),
@@ -190,6 +193,7 @@ class Session implements ProjectSession {
           },
           rereadAccess: (urgent) => this.sync.refreshAccess(urgent),
           changed: () => this.collabChanged(),
+          applied: () => this.remoteApplied(),
         },
       );
       this.authOff = ports.auth.onState(() => {
@@ -197,6 +201,17 @@ class Session implements ProjectSession {
         this.collabChanged();
       });
     }
+    this.history = new SessionHistory({
+      document,
+      role: () => this.getRole(),
+      hasBlob: (hash) => this.blobs.has(hash),
+      recordVersion: (label) => this.recordVersion(label),
+      labelled: () => {
+        this.markDirty();
+        this.sync.noteChange();
+      },
+      assertOpen: () => this.assertOpen(),
+    });
     this.unsubscribe = document.onChange((e) => {
       if (e.paths.size === 0 && !e.settings) return;
       this.markDirty();
@@ -555,6 +570,7 @@ class Session implements ProjectSession {
     const versions = this.makesVersions();
     const saverOrAlone = !this.collab || !this.collab.isJoined() || !this.collab.knowsPeer() || this.collab.saver() === 'me';
     this.closed = true;
+    this.history.close();
     // The remote never delays close: the sync stops its timers and listeners and drops a run in flight.
     this.sync.close();
     this.authOff?.();
@@ -739,10 +755,28 @@ class Session implements ProjectSession {
     }, AUTO_VERSION_MS);
   }
 
+  /**
+   * Peers' updates were applied. A version or a label among them (say, a name
+   * given on another device) is saved here and, by the saver, uploaded, even
+   * when no file changed; and the history tells its listeners.
+   */
+  private remoteApplied(): void {
+    if (this.closed || !this.history.check()) return;
+    this.markDirty();
+    this.sync.noteChange();
+  }
+
+  /** Who records a version: the account's name, or its email; nobody when signed out. */
+  private author(): string | undefined {
+    const s = this.ports.auth.getState();
+    if (!('account' in s)) return undefined;
+    return s.account.name !== null && s.account.name !== '' ? s.account.name : s.account.email;
+  }
+
   /** Records a version now; a new one is saved locally and uploaded like any change. */
   private recordVersion(label?: string): VersionInfo {
     const last = this.document.listVersions().at(-1)?.id;
-    const version = this.document.createVersion(this.ports.now(), label);
+    const version = this.document.createVersion(this.ports.now(), label, this.author());
     this.changedSinceVersion = false;
     if (this.versionTimer !== null) clearTimeout(this.versionTimer);
     this.versionTimer = null;
@@ -750,6 +784,7 @@ class Session implements ProjectSession {
       this.markDirty();
       this.sync.noteChange();
     }
+    this.history.check();
     return version;
   }
 

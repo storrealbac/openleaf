@@ -450,5 +450,143 @@
       "gone": "Ce commentaire ou cette suggestion n’existe plus.",
       "other": "Cela n’a pas fonctionné. Réessayez."
     }
+  },
+  "references": {
+    "key": {
+      "what": "L’application lit votre bibliothèque Zotero avec une clé d’API en lecture seule que vous créez sur zotero.org. Elle n’écrit jamais dans Zotero et n’envoie la clé qu’à Zotero.",
+      "steps": "Sur la page de Zotero pour une nouvelle clé, donnez-lui un nom, cochez « Allow library access » sous Personal Library, et choisissez « Read Only » sous Default Group Permissions si vous voulez aussi vos groupes. Laissez décochés tous les droits d’écriture, enregistrez la clé, puis copiez-la et collez-la ici.",
+      "link": "Créer une clé sur zotero.org",
+      "newTab": "(s’ouvre dans un nouvel onglet)",
+      "label": "Clé d’API Zotero",
+      "show": "Afficher la clé",
+      "hide": "Masquer la clé",
+      "remember": "Mémoriser sur cet appareil",
+      "rememberHint": "Garde la clé dans ce navigateur jusqu’à ce que vous l’oubliiez, pour rester connecté après un rechargement. Désactivé : la clé est oubliée quand vous fermez ou rechargez la page.",
+      "connect": "Se connecter",
+      "connecting": "Vérification de la clé…"
+    },
+    "account": {
+      "open": "Compte Zotero",
+      "title": "Compte Zotero",
+      "description": "Connectez votre compte Zotero pour mettre une bibliothèque ou une collection dans un projet sous forme de fichier .bib.",
+      "connectedAs": "Connecté à Zotero en tant que {{name}}",
+      "library": "La clé peut lire votre bibliothèque.",
+      "noLibrary": "La clé ne peut pas lire votre propre bibliothèque.",
+      "groupsAll": "Elle peut lire tous vos groupes.",
+      "groupsSome": "Elle peut lire certains de vos groupes.",
+      "groupsNone": "Elle ne peut pas lire vos groupes.",
+      "forget": "Oublier la clé",
+      "forgetHint": "Oublier la clé la retire de cette page et de cet appareil. Les fichiers liés restent tels quels.",
+      "forgotten": "La clé Zotero a été oubliée sur cet appareil.",
+      "done": "Terminé"
+    },
+    "newFile": {
+      "open": "Nouveau fichier depuis Zotero",
+      "title": "Nouveau fichier depuis Zotero",
+      "description": "Met une bibliothèque ou une collection Zotero dans le projet sous forme de fichier .bib. Le fichier reste lié à Zotero : vous pourrez l’actualiser plus tard.",
+      "library": "Bibliothèque",
+      "myLibrary": "Ma bibliothèque",
+      "loadingLibraries": "Chargement de vos bibliothèques…",
+      "noLibraries": "Cette clé ne peut lire aucune bibliothèque. Créez sur zotero.org une clé qui a accès à la bibliothèque.",
+      "collection": "Collection",
+      "wholeLibrary": "Toute la bibliothèque",
+      "loadingCollections": "Chargement des collections…",
+      "subcollections": "Une collection arrive sans ses sous-collections. Pour tout inclure, choisissez toute la bibliothèque.",
+      "format": "Format",
+      "formatHint": "BibTeX pour \\bibliography et natbib ; BibLaTeX pour biblatex avec biber.",
+      "path": "Nom du fichier",
+      "pathInvalid": "Saisissez un chemin dans le projet qui se termine par .bib, par exemple references.bib.",
+      "pathFolder": "{{path}} est un dossier. Choisissez un nom de fichier.",
+      "pathBinary": "{{path}} n’est pas un fichier texte. Choisissez un autre nom.",
+      "submit": "Récupérer les références",
+      "cancelled": "Annulé. Aucun fichier n’a été écrit.",
+      "linked_one": "{{path}} contient maintenant {{count, number}} entrée de {{source}}.",
+      "linked_many": "{{path}} contient maintenant {{count, number}} entrées de {{source}}.",
+      "linked_other": "{{path}} contient maintenant {{count, number}} entrées de {{source}}.",
+      "openFile": "Ouvrir {{path}}"
+    },
+    "formats": {
+      "bibtex": "BibTeX",
+      "biblatex": "BibLaTeX"
+    },
+    "progress": {
+      "fetching": "Récupération des références depuis Zotero…",
+      "of_one": "{{done, number}} sur {{count, number}} entrée",
+      "of_many": "{{done, number}} sur {{count, number}} entrées",
+      "of_other": "{{done, number}} sur {{count, number}} entrées",
+      "soFar_one": "{{count, number}} entrée pour l’instant",
+      "soFar_many": "{{count, number}} entrées pour l’instant",
+      "soFar_other": "{{count, number}} entrées pour l’instant",
+      "nothingYet": "Le fichier est écrit une seule fois, quand tout est arrivé. Annuler laisse le projet tel quel."
+    },
+    "replace": {
+      "title": "Remplacer {{path}} ?",
+      "body": "{{path}} existe déjà. Son texte sera remplacé par les références de Zotero, et le fichier sera lié à Zotero.",
+      "confirm": "Remplacer"
+    },
+    "warnings": {
+      "title": "Vérifiez ces clés de citation",
+      "duplicates_one": "{{count, number}} clé de citation est utilisée par plusieurs entrées. Un \\cite avec cette clé n’en trouve qu’une : donnez aux autres leur propre clé dans Zotero.",
+      "duplicates_many": "{{count, number}} clés de citation sont utilisées par plusieurs entrées. Un \\cite avec l’une d’elles ne trouve qu’une entrée : donnez aux autres leur propre clé dans Zotero.",
+      "duplicates_other": "{{count, number}} clés de citation sont utilisées par plusieurs entrées. Un \\cite avec l’une d’elles ne trouve qu’une entrée : donnez aux autres leur propre clé dans Zotero.",
+      "duplicatesList": "Clés utilisées plusieurs fois",
+      "caseDuplicates_one": "{{count, number}} clé s’écrit de façons qui ne diffèrent que par les majuscules. BibTeX les prend pour une seule clé.",
+      "caseDuplicates_many": "{{count, number}} clés s’écrivent de façons qui ne diffèrent que par les majuscules. BibTeX prend chaque groupe pour une seule clé.",
+      "caseDuplicates_other": "{{count, number}} clés s’écrivent de façons qui ne diffèrent que par les majuscules. BibTeX prend chaque groupe pour une seule clé.",
+      "caseDuplicatesList": "Clés qui ne diffèrent que par les majuscules",
+      "more_one": "et {{count, number}} autre",
+      "more_many": "et {{count, number}} autres",
+      "more_other": "et {{count, number}} autres",
+      "generated_one": "{{count, number}} clé semble fabriquée par Zotero à partir de l’auteur, du titre et de l’année. Une telle clé change quand l’entrée change, et un \\cite qui l’utilise ne fonctionne alors plus. Pour la garder, saisissez-la dans le champ Citation Key de l’entrée dans Zotero.",
+      "generated_many": "{{count, number}} clés semblent fabriquées par Zotero à partir de l’auteur, du titre et de l’année. Une telle clé change quand son entrée change, et un \\cite qui l’utilise ne fonctionne alors plus. Pour les garder, saisissez chacune dans le champ Citation Key de son entrée dans Zotero.",
+      "generated_other": "{{count, number}} clés semblent fabriquées par Zotero à partir de l’auteur, du titre et de l’année. Une telle clé change quand son entrée change, et un \\cite qui l’utilise ne fonctionne alors plus. Pour les garder, saisissez chacune dans le champ Citation Key de son entrée dans Zotero."
+    },
+    "bar": {
+      "label": "Lié à Zotero",
+      "source": "De la bibliothèque Zotero « {{library}} »",
+      "sourceCollection": "De la collection Zotero « {{collection}} » dans « {{library}} »",
+      "refreshed": "Actualisé {{when}} par {{name}}",
+      "anonymous": "une personne non connectée",
+      "readOnly": "En lecture seule tant qu’il est lié",
+      "refresh": "Actualiser",
+      "refreshing": "Actualisation…",
+      "unlink": "Délier",
+      "unchanged": "Rien n’a changé dans Zotero depuis la dernière actualisation. Le fichier n’a pas été touché.",
+      "cancelled": "Actualisation annulée. Le fichier n’a pas changé.",
+      "updated_one": "Actualisé depuis Zotero : {{count, number}} entrée.",
+      "updated_many": "Actualisé depuis Zotero : {{count, number}} entrées.",
+      "updated_other": "Actualisé depuis Zotero : {{count, number}} entrées.",
+      "connect": "Connecter votre clé Zotero",
+      "dismiss": "Masquer"
+    },
+    "unlink": {
+      "title": "Délier {{path}} de Zotero ?",
+      "body": "Le fichier reste dans le projet avec son texte actuel, comme un fichier ordinaire que vous pouvez modifier. Il ne sera plus actualisé depuis Zotero.",
+      "confirm": "Délier",
+      "done": "{{path}} est maintenant un fichier ordinaire."
+    },
+    "tree": {
+      "linked": "Lié à Zotero"
+    },
+    "errors": {
+      "keyEmpty": "Collez d’abord votre clé d’API Zotero.",
+      "keyShape": "Cela ne ressemble pas à une clé d’API Zotero, qui compte 24 lettres et chiffres. Copiez-la à nouveau depuis zotero.org.",
+      "wrongKey": "Zotero n’a pas accepté cette clé. Elle est peut-être mal copiée ou révoquée : copiez-la à nouveau, ou créez une nouvelle clé.",
+      "noAccess": "Votre clé Zotero ne peut pas lire cette bibliothèque. Créez une clé qui peut la lire, ou demandez l’accès à la personne propriétaire du groupe.",
+      "noKey": "Connectez votre propre clé Zotero pour actualiser ce fichier. Chacun actualise avec sa propre clé et son propre accès à la bibliothèque.",
+      "libraryGone": "Cette bibliothèque n’existe plus dans Zotero. Le fichier et son lien restent tels quels.",
+      "collectionGone": "La collection « {{collection}} » n’existe plus dans Zotero. Le fichier et son lien restent tels quels : déliez le fichier pour le modifier, ou liez un nouveau fichier à une autre collection.",
+      "busySeconds_one": "Zotero demande d’attendre {{count, number}} seconde avant la prochaine requête. Réessayez ensuite.",
+      "busySeconds_many": "Zotero demande d’attendre {{count, number}} secondes avant la prochaine requête. Réessayez ensuite.",
+      "busySeconds_other": "Zotero demande d’attendre {{count, number}} secondes avant la prochaine requête. Réessayez ensuite.",
+      "busyMinutes_one": "Zotero demande d’attendre {{count, number}} minute avant la prochaine requête. Réessayez ensuite.",
+      "busyMinutes_many": "Zotero demande d’attendre {{count, number}} minutes avant la prochaine requête. Réessayez ensuite.",
+      "busyMinutes_other": "Zotero demande d’attendre {{count, number}} minutes avant la prochaine requête. Réessayez ensuite.",
+      "network": "Zotero est injoignable. Vérifiez votre connexion et réessayez.",
+      "offline": "Ce navigateur est hors ligne. Connectez-vous à Internet et réessayez.",
+      "readOnly": "Vous pouvez seulement consulter ce projet : vous ne pouvez pas modifier ses fichiers de références.",
+      "notLinked": "Ce fichier a été délié ou supprimé pendant son actualisation. Rien n’a été modifié.",
+      "other": "Un problème est survenu en communiquant avec Zotero. Réessayez."
+    }
   }
 }

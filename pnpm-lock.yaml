@@ -185,6 +185,9 @@ importers:
       '@lib/pdf-viewer':
         specifier: workspace:*
         version: link:../../libs/pdf-viewer
+      '@lib/refs-zotero':
+        specifier: workspace:*
+        version: link:../../libs/refs-zotero
       '@lib/storage-gdrive':
         specifier: workspace:*
         version: link:../../libs/storage-gdrive

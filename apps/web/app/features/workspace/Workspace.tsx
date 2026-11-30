@@ -43,6 +43,8 @@ import { CompileLog } from '../compile-log/CompileLog';
 import { signInFromClick, useAuthState, useRole, useSyncOnFocus, useSyncState } from '../drive/hooks';
 import { FileTree, type TreeCommands } from '../file-tree/FileTree';
 import { HistoryView } from '../history/HistoryView';
+import { useFileLinks } from '../references/model';
+import { NewFromZoteroDialog } from '../references/NewFromZoteroDialog';
 import { DraftStore, ReviewFeed, ReviewSelection, type ReviewSnapshot } from '../review/model';
 import { ReviewPanel, useFollowDraft } from '../review/ReviewPanel';
 import { CommandPalette } from './CommandPalette';
@@ -249,6 +251,9 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
   const role = useRole(session);
   const readOnly = role === 'viewer';
   const [shareOpen, setShareOpen] = useState(false);
+  // Zotero (M4c): the linked files are marked in the tree; "New file from Zotero" is for editors.
+  const fileLinks = useFileLinks(session);
+  const [zoteroOpen, setZoteroOpen] = useState(false);
   // The history takes the place of the editor and the PDF; they stay mounted (and live) behind it.
   const [historyOpen, setHistoryOpen] = useState(false);
   const closeHistory = useCallback(() => {
@@ -447,6 +452,7 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
       <SyncBanner session={session} />
       <CollabBanner session={session} />
       {collab ? <ShareDialog session={session} name={settings.name} open={shareOpen} onOpenChange={setShareOpen} /> : null}
+      {readOnly ? null : <NewFromZoteroDialog session={session} files={files} open={zoteroOpen} onOpenChange={setZoteroOpen} onOpenFile={(path) => openFile(path, true)} />}
 
       {historyOpen ? (
         <HistoryView history={session.history} document={session.document} readOnly={readOnly} onClose={closeHistory} now={now} timeZone={timeZone} />
@@ -461,6 +467,8 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
               readOnly={readOnly}
               mainFile={settings.mainFile}
               reviewCounts={reviewCounts}
+              links={fileLinks}
+              onNewFromZotero={readOnly ? undefined : () => setZoteroOpen(true)}
               onOpen={openFile}
               onBeforeRename={(from, to) => registry.renamed(from, to)}
               commandsRef={treeCommands}
@@ -480,6 +488,7 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
                   onTurnOffTracking={turnOffTracking}
                   onSelectMark={onSelectMark}
                   onAddComment={onAddComment}
+                  now={now}
                 />
               </ResizablePanel>
               <ResizableHandle aria-label={t('panes.resize')} />

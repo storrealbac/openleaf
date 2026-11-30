@@ -1,4 +1,4 @@
-import { StateEffect, StateField, type Extension } from '@codemirror/state';
+import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, keymap, type Command, type DecorationSet } from '@codemirror/view';
 import { reviewColours } from './review-colours';
 
@@ -53,6 +53,18 @@ const revealTheme = EditorView.baseTheme({
   '&light .cm-line.cm-revealedLine': { outlineColor: light.activeRing, backgroundColor: light.active },
   '&dark .cm-line.cm-revealedLine': { outlineColor: dark.activeRing, backgroundColor: dark.active },
 });
+
+/** The start of the line marked by reveal() now, or null (the visual mode shows the source of what it hides there). */
+export function revealedLineStart(state: EditorState): number | null {
+  const set = state.field(revealField, false);
+  if (!set || set.size === 0) return null;
+  let start: number | null = null;
+  set.between(0, state.doc.length, (from) => {
+    start = from;
+    return false;
+  });
+  return start;
+}
 
 /** Always installed: the field that draws a revealed line, and its look. */
 export const revealExtension: Extension = [revealField, revealTheme];

@@ -1,4 +1,4 @@
-import { StateEffect, StateField, type Extension, type Range, type Text } from '@codemirror/state';
+import { Facet, StateEffect, StateField, type Extension, type Range, type Text } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet } from '@codemirror/view';
 
 /** Another person's cursor in this file: positions in the editor's current text. */
@@ -90,17 +90,21 @@ class CaretWidget extends WidgetType {
 
 const setCursors = StateEffect.define<readonly RemoteCursor[]>();
 
-interface Drawn { cursors: readonly RemoteCursor[]; decorations: DecorationSet }
+type CaretPlace = (pos: number) => { pos: number; side: -1 | 1 };
+
+/**
+ * Where a caret at a position can be seen when something hides text: the visual mode gives the
+ * nearer edge of a hidden range, and the side to draw it on. Absent: the position itself.
+ */
+export const visibleCaretPlace = Facet.define<CaretPlace, CaretPlace | null>({ combine: (values) => values.at(-1) ?? null });
 
 /** The cursors last read from the source, cleaned, and mapped through every change since. */
-const cursorsField = StateField.define<Drawn>({
-  create: () => ({ cursors: [], decorations: Decoration.none }),
-  update(drawn, tr) {
-    let next = drawn.cursors;
-    let changed = false;
+const cursorsField = StateField.define<readonly RemoteCursor[]>({
+  create: () => [],
+  update(cursors, tr) {
+    let next = cursors;
     if (tr.docChanged && next.length > 0) {
       next = next.map((c) => ({ ...c, anchor: tr.changes.mapPos(c.anchor), head: tr.changes.mapPos(c.head) }));
-      changed = true;
     }
     for (const e of tr.effects) {
       if (!e.is(setCursors)) continue;
@@ -109,14 +113,15 @@ const cursorsField = StateField.define<Drawn>({
       next = e.value
         .filter((c) => valid(c.anchor) && valid(c.head))
         .map((c) => ({ id: String(c.id), name: cleanName(String(c.name)), color: cleanColor(String(c.color)), anchor: c.anchor, head: c.head }));
-      changed = true;
     }
-    return changed ? { cursors: next, decorations: decorationsFor(next, tr.newDoc) } : drawn;
+    return next;
   },
-  provide: (field) => EditorView.decorations.from(field, (drawn) => drawn.decorations),
+  // A caret never reveals hidden text: where text is hidden it is drawn at the nearer visible edge.
+  provide: (field) =>
+    EditorView.decorations.compute([field, visibleCaretPlace], (state) => decorationsFor(state.field(field), state.doc, state.facet(visibleCaretPlace))),
 });
 
-function decorationsFor(cursors: readonly RemoteCursor[], doc: Text): DecorationSet {
+function decorationsFor(cursors: readonly RemoteCursor[], doc: Text, place: CaretPlace | null): DecorationSet {
   if (cursors.length === 0) return Decoration.none;
   const ranges: Range<Decoration>[] = [];
   for (const c of cursors) {
@@ -125,9 +130,10 @@ function decorationsFor(cursors: readonly RemoteCursor[], doc: Text): Decoration
     if (from < to) {
       ranges.push(Decoration.mark({ class: 'cm-remoteSelection', attributes: { style: `background-color: ${c.color}${SELECTION_ALPHA}` } }).range(from, to));
     }
+    const at = place ? place(c.head) : { pos: c.head, side: 1 as const };
     // On the first line there is no room above the caret for the name.
-    const below = doc.lineAt(c.head).number === 1;
-    ranges.push(Decoration.widget({ widget: new CaretWidget(c.name, c.color, below), side: 1 }).range(c.head));
+    const below = doc.lineAt(at.pos).number === 1;
+    ranges.push(Decoration.widget({ widget: new CaretWidget(c.name, c.color, below), side: at.side }).range(at.pos));
   }
   return Decoration.set(ranges, true);
 }

@@ -19,7 +19,8 @@ import {
   type ViewUpdate,
   Decoration,
 } from '@codemirror/view';
-import { latex } from 'codemirror-lang-latex';
+import { latexSupport } from './visual/groups';
+import { visualExtension, type VisualSettings } from './visual/index';
 import { completionExtension, completionSourceExtension, type CompletionSource } from './completion';
 import { keepPlaceWhenHidden } from './keep-place';
 import { keyBindingsExtension, type KeyBindingsSettings } from './key-bindings';
@@ -46,6 +47,8 @@ export interface DynamicSettings {
   lineWrapping: boolean;
   /** The spell check (spelling.ts): null without a source or in a read-only editor. */
   spelling: SpellingConfig | null;
+  /** Source or visual mode (visual/). */
+  visual: VisualSettings;
 }
 
 export const compartments = {
@@ -62,6 +65,7 @@ export const compartments = {
   review: new Compartment(),
   showInPdf: new Compartment(),
   spelling: new Compartment(),
+  mode: new Compartment(),
 };
 
 /**
@@ -173,6 +177,8 @@ export function editorExtensions(settings: DynamicSettings, binding: Extension |
     appShortcutsLeftToTheApp,
     // Before the editor's keymaps: its keys take Shift-F10 and the context menu key only on a misspelling.
     compartments.spelling.of(spellingExtension(settings.spelling)),
+    // The visual mode: its keys (lists) come after Vim's and Emacs's and before CodeMirror's.
+    compartments.mode.of(visualExtension(settings.visual)),
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
@@ -193,7 +199,8 @@ export function editorExtensions(settings: DynamicSettings, binding: Extension |
     // linter source would replace them on every edit. Its hover tooltips are off: their
     // text is English only. Its autocompletion is replaced by completionExtension, which
     // keeps its commands and environments and adds labels, keys and files (completion.ts).
-    latex({ enableLinting: false, enableTooltips: false, enableAutocomplete: false }),
+    // With the node groups the visual mode reads (visual/groups.ts), in both modes.
+    latexSupport({ enableLinting: false, enableTooltips: false, enableAutocomplete: false }),
     compartments.completeWhileTyping.of(completionExtension(settings.completeWhileTyping)),
     compartments.completion.of(completionSourceExtension(settings.completion)),
     ownHistory ? history() : [],

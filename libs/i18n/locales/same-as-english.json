@@ -48,6 +48,7 @@
     "privacy:licenses.fields.version"
   ],
   "fr": [
+    "editor:visual.environments.figure",
     "compile:log.summary.infos_one",
     "compile:log.summary.infos_other",
     "editor:codemirror.diagnostics",

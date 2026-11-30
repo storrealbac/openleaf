@@ -12,10 +12,19 @@ export function freshDbName(): string {
 function deleteDatabase(name: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.deleteDatabase(name);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error ?? new Error(`could not delete ${name}`));
-    // The adapter closes every connection after use, so this only fires if it does not.
-    request.onblocked = () => reject(new Error(`deleting ${name} was blocked by an open connection`));
+    // "blocked" is not final: it fires when a connection is still closing (the adapter closes
+    // each one after use, but a close completes only when its transactions have), and the
+    // delete goes on once it has closed. Only a connection left open for good is a failure,
+    // and that shows as a delete that never succeeds.
+    const stuck = setTimeout(() => reject(new Error(`deleting ${name} is still blocked after 5 s: a connection was left open`)), 5000);
+    request.onsuccess = () => {
+      clearTimeout(stuck);
+      resolve();
+    };
+    request.onerror = () => {
+      clearTimeout(stuck);
+      reject(request.error ?? new Error(`could not delete ${name}`));
+    };
   });
 }
 

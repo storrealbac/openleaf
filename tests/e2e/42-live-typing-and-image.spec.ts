@@ -58,8 +58,14 @@ test('typing shows in the other context within 2 s, and an added image compiles 
     // The upload showed the image; back to main.tex to use it.
     await fileRow(ada.page, 'main.tex').click();
     await cursorAtEndOf(ada.page, 'Typed by Bob.');
+    // The image and the sentence are paragraphs of their own: on one line with the text before
+    // them, TeX broke the sentence in two and the PDF's text no longer held it in one piece.
     await ada.page.keyboard.press('Enter');
-    await ada.page.keyboard.type('\\includegraphics[width=1cm]{dot.png} A gannet in the picture.');
+    await ada.page.keyboard.press('Enter');
+    await ada.page.keyboard.type('\\includegraphics[width=1cm]{dot.png}');
+    await ada.page.keyboard.press('Enter');
+    await ada.page.keyboard.press('Enter');
+    await ada.page.keyboard.type('A gannet in the picture.');
     await expect(editor(bob.page)).toContainText('A gannet in the picture.', { timeout: LIVE_TIMEOUT });
     await expect(fileRow(bob.page, 'dot.png')).toBeVisible({ timeout: LIVE_TIMEOUT });
     // Bob compiles with it (auto-compile). Its PDF has the new line, and the compile is clean:

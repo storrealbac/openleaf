@@ -76,7 +76,7 @@ export function parsePersonalData(json: unknown): PersonalData {
 /** The document for `data`: plain JSON-ready data, with the format number. Call it on shareable data. */
 export function personalDataDocument(data: PersonalData): { format: number; organization: Organization; words: readonly string[] } {
   const o = data.organization;
-  return { format: PERSONAL_DATA_FORMAT, organization: { tags: o.tags.map((t) => ({ ...t })), tagged: Object.fromEntries(Object.entries(o.tagged).map(([k, ids]) => [k, [...ids]])), archived: [...o.archived], trashed: [...o.trashed] }, words: [...data.words] };
+  return { format: PERSONAL_DATA_FORMAT, organization: { tags: o.tags.map((t) => ({ ...t })), tagged: Object.fromEntries(Object.entries(o.tagged).map(([k, ids]) => [k, [...ids]])), archived: [...o.archived], trashed: [...o.trashed], left: [...o.left] }, words: [...data.words] };
 }
 
 const isShared = (key: string): boolean => key.startsWith(SHARED_KEY_PREFIX) && key.length > SHARED_KEY_PREFIX.length;
@@ -85,8 +85,8 @@ const isShared = (key: string): boolean => key.startsWith(SHARED_KEY_PREFIX) && 
 export function shareablePersonalData(data: PersonalData): PersonalData {
   const o = data.organization;
   const tagged = Object.entries(o.tagged).filter(([k]) => isShared(k));
-  if (tagged.length === Object.keys(o.tagged).length && o.archived.every(isShared) && o.trashed.every(isShared)) return data;
-  return { organization: { tags: o.tags, tagged: Object.fromEntries(tagged), archived: o.archived.filter(isShared), trashed: o.trashed.filter(isShared) }, words: data.words };
+  if (tagged.length === Object.keys(o.tagged).length && o.archived.every(isShared) && o.trashed.every(isShared) && o.left.every(isShared)) return data;
+  return { organization: { tags: o.tags, tagged: Object.fromEntries(tagged), archived: o.archived.filter(isShared), trashed: o.trashed.filter(isShared), left: o.left.filter(isShared) }, words: data.words };
 }
 
 /** True when two values say the same thing. */
@@ -167,6 +167,12 @@ function flagOf(o: { archived: ReadonlySet<string>; trashed: ReadonlySet<string>
  * side that changed the state since the base wins; both changed it to
  * different states: Drive's. Order: Drive's then the device's; at most
  * MAX_KEYS_PER_LIST each, the first in that order.
+ *
+ * Left (projects this person left). A set merged as the words are: a key in
+ * the base stays left only if both sides still have it (rejoined on one side
+ * wins over unchanged on the other); a key not in it is left if either side
+ * left it. A key left in the result is taken out of tagged, archived and
+ * trashed (as withProjectLeft does). Order: Drive's then the device's.
  *
  * Words. A word in the base stays only if both sides still have it; a word not
  * in it is in the result if either side added it. Sorted by code unit; at most
@@ -287,11 +293,19 @@ function mergeOrganization(base: Organization, device: Organization, drive: Orga
     return union(driveList, deviceList).filter((k) => set.has(k)).slice(0, MAX_KEYS_PER_LIST);
   };
 
+  // 5. Left: a set, three ways; a left key leaves every other part.
+  const bl = new Set(base.left);
+  const dl = new Set(device.left);
+  const rl = new Set(drive.left);
+  const left = union(drive.left, device.left).filter((k) => (bl.has(k) ? dl.has(k) && rl.has(k) : dl.has(k) || rl.has(k)));
+  const gone = new Set(left);
+
   // Through parseOrganization: the result is exactly what a store would read back.
   return parseOrganization({
     tags: finalTags,
-    tagged: Object.fromEntries(taggedEntries),
-    archived: ordered(archived, drive.archived, device.archived),
-    trashed: ordered(trashed, drive.trashed, device.trashed),
+    tagged: Object.fromEntries(taggedEntries.filter(([k]) => !gone.has(k))),
+    archived: ordered(archived, drive.archived, device.archived).filter((k) => !gone.has(k)),
+    trashed: ordered(trashed, drive.trashed, device.trashed).filter((k) => !gone.has(k)),
+    left: left.slice(0, MAX_KEYS_PER_LIST),
   });
 }

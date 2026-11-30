@@ -79,6 +79,8 @@ export {
   withTag,
   withTagChanged,
   withoutTag,
+  withProjectLeft,
+  withProjectRejoined,
 } from './project-list';
 export type { PersonalData } from './personal-data';
 export {

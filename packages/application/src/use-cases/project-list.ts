@@ -7,6 +7,8 @@ import {
   sameOrganization,
   withKeyMoved,
   withProjectForgotten,
+  withProjectLeft,
+  withProjectRejoined,
   type ListedProject,
   type Organization,
 } from '@core/domain';
@@ -106,6 +108,19 @@ export async function moveProjectKey(ports: Ports, localId: string, remoteId: st
     await organizationOf(ports).update((o) => (mentions(o, from) ? withKeyMoved(o, from, `remote:${remoteId}`) : o));
   } catch {
     // Repaired by the next load().
+  }
+}
+
+/**
+ * A Drive project was opened on purpose (its share link, "Open with" from Drive, the picker): if this person had left
+ * it, it is listed again. Never rejects (a failure leaves it hidden; opening it again tries again).
+ */
+export async function rejoinProject(ports: Ports, remoteId: string): Promise<void> {
+  const key = `remote:${remoteId}`;
+  try {
+    await organizationOf(ports).update((o) => withProjectRejoined(o, key));
+  } catch {
+    // Opening it again repairs it.
   }
 }
 
@@ -282,8 +297,9 @@ export class AppProjectList implements ProjectList {
       }
     }
     for (const id of onDevice) await this.ports.store.remove(id);
-    // Forgotten only after the rest succeeded.
-    await organizations.update((o) => withProjectForgotten(o, key));
+    // Forgotten only after the rest succeeded. A project left is remembered as left (it is still shared with this
+    // account in Drive, so the next listing would bring it back); one deleted is forgotten.
+    await organizations.update((o) => (mine ? withProjectForgotten(o, key) : withProjectLeft(o, key)));
     this.last.delete(key);
     this.emit();
     return mine ? 'deleted' : 'left';

@@ -84,12 +84,26 @@ export interface GoogleAuth extends AuthPort {
    * left as it was.
    */
   grantScope(scope: string): Promise<void>;
+  /**
+   * M4g Task 6. Whether the current token carries `scope` (as Google's answer listed it; an answer without `scope`
+   * counts as carrying what was asked for). False when signed out or expired.
+   */
+  hasScope(scope: string): boolean;
+  /**
+   * M4g Task 6. On: every later signIn() asks for `scope` too, in the same window, as an optional extra (a user who
+   * unticks it is still signed in, without it), and grantScope keeps it in the token it asks for. Off: stops. Opens
+   * nothing by itself. Google's token lasts an hour and a sign-in asks only for what it names
+   * (include_granted_scopes false), so without this an extra scope would last one token.
+   */
+  askAtSignIn(scope: string, on: boolean): void;
 }
 
 interface Session {
   token: string;
   account: Account;
   expiresAt: number;
+  /** The scopes this token carries. */
+  scopes: ReadonlySet<string>;
 }
 
 export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
@@ -109,6 +123,8 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
   let settleWindow: ((outcome: WindowOutcome) => void) | null = null;
   /** Bumped by signOut() and by each signIn(), so an older window's answer is dropped. */
   let generation = 0;
+  /** Extra scopes asked for with every sign-in (askAtSignIn). */
+  const kept = new Set<string>();
 
   function current(): AuthState {
     if (signingIn) return { status: 'signing-in' };
@@ -196,7 +212,7 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
   }
 
   /** Opens the window and checks its answer: a token that carries every scope in `required`. */
-  async function askForToken(op: string, google: GoogleIdentity, overrides: GoogleTokenRequestOverrides, required: readonly string[]): Promise<{ token: string; expiresIn: number; receivedAt: number }> {
+  async function askForToken(op: string, google: GoogleIdentity, overrides: GoogleTokenRequestOverrides, required: readonly string[]): Promise<{ token: string; expiresIn: number; receivedAt: number; scopes: ReadonlySet<string> }> {
     const outcome = await openWindow(google, overrides);
     const receivedAt = Date.now();
     if (outcome.kind === 'window-error') {
@@ -222,22 +238,27 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
         throw new AuthCancelledError(scope === DRIVE_FILE_SCOPE ? `${op}: access to the app's Google Drive files was not granted` : `${op}: the extra permission was not granted`);
       }
     }
-    return { token, expiresIn, receivedAt };
+    // What the token carries: as Google listed it (google.accounts.oauth2.hasGrantedAllScopes reads the same field,
+    // https://developers.google.com/identity/oauth2/web/reference/js-reference), else what was asked for.
+    const scopes = new Set(granted ?? (overrides.scope ?? DRIVE_FILE_SCOPE).split(/\s+/));
+    return { token, expiresIn, receivedAt, scopes };
   }
 
   async function run(gen: number, hint: Account | null): Promise<void> {
     const google = await loadOnce();
     if (gen !== generation) throw new AuthCancelledError('signIn: replaced by a later sign-in or a sign-out');
     // An account already known: skip the account chooser, and let Google skip consent it already has.
-    const { token, expiresIn, receivedAt } = await askForToken('signIn', google, hint ? { prompt: '', login_hint: hint.email } : { prompt: 'select_account' }, [DRIVE_FILE_SCOPE]);
+    // Kept extra scopes (askAtSignIn) are asked for in the same window, but only drive.file is required.
+    const extra = kept.size > 0 ? { scope: [DRIVE_FILE_SCOPE, ...kept].join(' '), include_granted_scopes: false } : {};
+    const { token, expiresIn, receivedAt, scopes } = await askForToken('signIn', google, hint ? { ...extra, prompt: '', login_hint: hint.email } : { ...extra, prompt: 'select_account' }, [DRIVE_FILE_SCOPE]);
     const account = await fetchAccount(token);
     if (gen !== generation) throw new AuthCancelledError('signIn: replaced by a later sign-in or a sign-out');
-    startSession(token, account, receivedAt + expiresIn * 1000);
+    startSession(token, account, receivedAt + expiresIn * 1000, scopes);
   }
 
-  function startSession(token: string, account: Account, expiresAt: number): void {
+  function startSession(token: string, account: Account, expiresAt: number, scopes: ReadonlySet<string>): void {
     clearExpiryTimer();
-    session = { token, account, expiresAt };
+    session = { token, account, expiresAt, scopes };
     expiredAccount = null;
     expiryTimer = setTimeout(() => {
       expiryTimer = null;
@@ -292,13 +313,25 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
       const gen = generation;
       const google = await loadOnce();
       if (gen !== generation) throw new AuthCancelledError('grantScope: replaced by a sign-in or a sign-out');
-      // include_granted_scopes false, as at sign-in: the token carries exactly these two scopes.
-      const scopes = [DRIVE_FILE_SCOPE, scope];
-      const answer = await askForToken('grantScope', google, { scope: scopes.join(' '), include_granted_scopes: false, prompt: '', login_hint: current.account.email }, scopes);
+      // include_granted_scopes false, as at sign-in: the token carries exactly drive.file, the kept extra scopes
+      // (askAtSignIn, so that adding one scope does not drop another) and this one. Required: drive.file and this one.
+      const scopes = [...new Set([DRIVE_FILE_SCOPE, ...kept, scope])];
+      const answer = await askForToken('grantScope', google, { scope: scopes.join(' '), include_granted_scopes: false, prompt: '', login_hint: current.account.email }, [DRIVE_FILE_SCOPE, scope]);
       const account = await fetchAccount(answer.token);
       if (gen !== generation) throw new AuthCancelledError('grantScope: replaced by a sign-in or a sign-out');
-      startSession(answer.token, account, answer.receivedAt + answer.expiresIn * 1000);
+      startSession(answer.token, account, answer.receivedAt + answer.expiresIn * 1000, answer.scopes);
       publish();
+    },
+
+    hasScope(scope) {
+      checkExpiry();
+      return !signingIn && session !== null && session.scopes.has(scope);
+    },
+
+    askAtSignIn(scope, on) {
+      if (scope === DRIVE_FILE_SCOPE) return;
+      if (on) kept.add(scope);
+      else kept.delete(scope);
     },
 
     async signOut() {

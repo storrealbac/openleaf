@@ -661,6 +661,9 @@ importers:
       '@core/application':
         specifier: workspace:*
         version: link:../../packages/application
+      '@core/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
     devDependencies:
       '@lib/config':
         specifier: workspace:*

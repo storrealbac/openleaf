@@ -98,7 +98,7 @@ async function run<T>(name: string, mode: IDBTransactionMode, body: (store: IDBO
 function plain(o: Organization): Organization {
   const tagged: Record<string, readonly string[]> = {};
   for (const [key, ids] of Object.entries(o.tagged)) Object.defineProperty(tagged, key, { value: [...ids], enumerable: true, writable: true, configurable: true });
-  return { tags: o.tags.map((t) => ({ id: t.id, name: t.name, color: t.color })), tagged, archived: [...o.archived], trashed: [...o.trashed] };
+  return { tags: o.tags.map((t) => ({ id: t.id, name: t.name, color: t.color })), tagged, archived: [...o.archived], trashed: [...o.trashed], left: [...o.left] };
 }
 
 /** The other tabs, told by BroadcastChannel, or by the storage event where there is none. */

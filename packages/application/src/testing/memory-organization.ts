@@ -29,7 +29,7 @@ export class MemoryOrganizationDevice {
 
   write(o: Organization): void {
     // Stored as plain data, never the caller's object.
-    this.record = JSON.parse(JSON.stringify({ tags: o.tags, tagged: o.tagged, archived: o.archived, trashed: o.trashed })) as unknown;
+    this.record = JSON.parse(JSON.stringify({ tags: o.tags, tagged: o.tagged, archived: o.archived, trashed: o.trashed, left: o.left })) as unknown;
     this.writes++;
     for (const tab of [...this.tabs]) queueMicrotask(() => tab.notify());
   }

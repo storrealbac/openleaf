@@ -21,6 +21,8 @@ import {
   withTag,
   withTagChanged,
   withoutTag,
+  withProjectLeft,
+  withProjectRejoined,
   type ListFilter,
   type ListSort,
   type ListedProject,
@@ -456,5 +458,46 @@ describe('500 projects and 20 tags (Review Focus 4)', () => {
     };
     console.log('500 projects, 20 tags, ms per call:', JSON.stringify(results));
     for (const ms of Object.values(results)) expect(ms).toBeLessThan(50);
+  });
+});
+
+describe('left projects (someone else\'s project this person left)', () => {
+  it('withProjectLeft: the key goes into left and out of tags, archived and trashed; only remote: keys; once', () => {
+    const { o } = fixture();
+    const left = withProjectLeft(o, 'remote:c');
+    expect(left.left).toEqual(['remote:c']);
+    expect(Object.hasOwn(left.tagged, 'remote:c')).toBe(false);
+    const archivedLeft = withProjectLeft(o, 'remote:d');
+    expect(archivedLeft.archived).toEqual([]);
+    expect(archivedLeft.left).toEqual(['remote:d']);
+    expect(withProjectLeft(left, 'remote:c')).toBe(left);
+    expect(withProjectLeft(o, 'local:a')).toBe(o);
+    expect(withProjectLeft(o, 'remote:')).toBe(o);
+  });
+
+  it('a left project is in no list and under no tag, even when a new Drive listing still holds it', () => {
+    const { projects, o } = fixture();
+    const left = withProjectLeft(o, 'remote:c');
+    for (const filter of [{ list: 'all' }, { list: 'owned' }, { list: 'shared' }, { list: 'archived' }, { list: 'trashed' }, { tag: 't1' }, { tag: 't2' }, { tag: null }] as ListFilter[]) {
+      expect(keysOf(visibleProjects(projects, left, view(filter))), JSON.stringify(filter)).not.toContain('remote:c');
+    }
+    const c = counts(projects, left);
+    expect(c.shared).toBe(0);
+    expect(c.all).toBe(2);
+    expect(c.byTag['t2']).toBe(0);
+  });
+
+  it('withProjectRejoined: opened again on purpose, it is listed again; not left: unchanged', () => {
+    const { projects, o } = fixture();
+    const back = withProjectRejoined(withProjectLeft(o, 'remote:c'), 'remote:c');
+    expect(back.left).toEqual([]);
+    expect(keysOf(visibleProjects(projects, back, view({ list: 'shared' })))).toEqual(['remote:c']);
+    expect(withProjectRejoined(o, 'remote:c')).toBe(o);
+  });
+
+  it('an old record without left loads with an empty list; parseOrganization keeps remote: keys only, once', () => {
+    expect(parseOrganization({ tags: [], tagged: {}, archived: ['remote:x'], trashed: [] }).left).toEqual([]);
+    expect(parseOrganization({ left: ['remote:x', 'remote:x', 'local:y', 'remote:', 7] }).left).toEqual(['remote:x']);
+    expect(sameOrganization(EMPTY_ORGANIZATION, { ...EMPTY_ORGANIZATION, left: ['remote:x'] })).toBe(false);
   });
 });

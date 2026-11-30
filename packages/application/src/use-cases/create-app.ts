@@ -1,7 +1,8 @@
 import type { App, Ports } from '../index';
 import { importZip, storedProject } from './import-export';
 import { openSession } from './project-session';
-import { AppProjectList } from './project-list';
+import { AppProjectList, rejoinProject } from './project-list';
+import { AppPersonalSync } from './personal-sync';
 import { listRemoteProjects, remoteProjectOpener } from './sync';
 
 /** Characters LaTeX treats specially, and how to write them as text. */
@@ -54,9 +55,12 @@ export function createApp(ports: Ports): App {
 
     listRemoteProjects: () => listRemoteProjects(ports),
 
-    openRemoteProject: (remoteId) => changing(openRemoteProject(remoteId)),
+    // Opened on purpose (share link, "Open with", the picker): a project this person had left is listed again.
+    openRemoteProject: (remoteId) => changing(openRemoteProject(remoteId).then(async (id) => (await rejoinProject(ports, remoteId), id))),
 
     requestRemoteAccess: (remoteId) => ports.sharing.requestAccess(remoteId),
+
+    personalSync: new AppPersonalSync(ports),
   };
 }
 

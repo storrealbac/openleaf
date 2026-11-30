@@ -40,9 +40,13 @@ export function googleStandIn(sim: DriveSimulator) {
               // Promise.then, not setTimeout: the auth suite fakes timers.
               void Promise.resolve().then(() => {
                 if (script.kind === 'grant') {
-                  const token = sim.issueToken(script.account, script.lifetimeMs);
+                  // Unscripted scope: what was asked for, less what the simulator's account declines (as a user who
+                  // unticks it on the granular consent screen); drive.file is never declined here.
+                  const asked = (overrides?.scope ?? config.scope).split(/\s+/).filter((s) => s !== '');
+                  const scope = script.scope ?? asked.filter((s) => s === DRIVE_FILE_SCOPE || !sim.declinesScope(script.account.email, s)).join(' ');
+                  const token = sim.issueToken(script.account, script.lifetimeMs, scope.split(/\s+/));
                   issuedTokens.push(token);
-                  config.callback({ access_token: token, expires_in: script.lifetimeMs / 1000, scope: script.scope ?? DRIVE_FILE_SCOPE, token_type: 'Bearer' });
+                  config.callback({ access_token: token, expires_in: script.lifetimeMs / 1000, scope, token_type: 'Bearer' });
                 } else if (script.kind === 'cancel') {
                   config.error_callback?.({ type: 'popup_closed' });
                 } else if (script.kind === 'deny') {

@@ -11,6 +11,8 @@ import {
   withTag,
   withTagChanged,
   withoutTag,
+  withProjectLeft,
+  withProjectRejoined,
   type Organization,
 } from './project-list';
 import {
@@ -44,7 +46,6 @@ const BASE = pd(baseOrg(), ['alpha']);
 
 /** Applies an edit to the base's organization. */
 const edit = (change: (o: Organization) => Organization, words: readonly string[] = BASE.words): PersonalData => pd(change(BASE.organization), words);
-const tagNamed = (d: PersonalData, name: string) => d.organization.tags.find((t) => t.name === name);
 
 describe('mergePersonalData: tags', () => {
   it('a tag added on one side is kept; added on both sides (other names) both are, Drive\'s first', () => {
@@ -195,6 +196,42 @@ describe('mergePersonalData: projects', () => {
   });
 });
 
+describe('mergePersonalData: left projects', () => {
+  it('left on one side is left after the merge (and out of tags and archive); on both, once', () => {
+    const left = edit((o) => withProjectLeft(o, 'remote:A'));
+    for (const result of [mergePersonalData(BASE, left, BASE), mergePersonalData(BASE, BASE, left), mergePersonalData(BASE, left, left)]) {
+      expect(result.organization.left).toEqual(['remote:A']);
+      expect(result.organization.tagged).toEqual({});
+    }
+    const leftArchived = edit((o) => withProjectLeft(o, 'remote:Z'));
+    expect(mergePersonalData(BASE, leftArchived, BASE).organization.archived).toEqual([]);
+  });
+
+  it('left here while tagged there: left wins, the tag stays but not on that project', () => {
+    const left = edit((o) => withProjectLeft(o, 'remote:B'));
+    const tagged = edit((o) => withProjectsTagged(o, ['remote:B'], 't1', true));
+    const result = mergePersonalData(BASE, left, tagged).organization;
+    expect(result.left).toEqual(['remote:B']);
+    expect(result.tagged).toEqual({ 'remote:A': ['t1'] });
+  });
+
+  it('rejoined on one side wins over unchanged on the other; rejoined on both, too', () => {
+    const base = edit((o) => withProjectLeft(o, 'remote:Q'));
+    const rejoined = pd(withProjectRejoined(base.organization, 'remote:Q'), base.words);
+    expect(mergePersonalData(base, rejoined, base).organization.left).toEqual([]);
+    expect(mergePersonalData(base, base, rejoined).organization.left).toEqual([]);
+    expect(mergePersonalData(base, rejoined, rejoined).organization.left).toEqual([]);
+    expect(mergePersonalData(base, base, base).organization.left).toEqual(['remote:Q']);
+  });
+
+  it('an old base or document without left reads as none left', () => {
+    const old = { organization: { tags: [], tagged: {}, archived: [], trashed: [] }, words: [] };
+    expect(parsePersonalData(old).organization.left).toEqual([]);
+    const left = edit((o) => withProjectLeft(o, 'remote:B'));
+    expect(mergePersonalData(old as unknown as PersonalData, left, old as unknown as PersonalData).organization.left).toEqual(['remote:B']);
+  });
+});
+
 describe('mergePersonalData: words', () => {
   it('a word added on one side is kept; on both, once; sorted by code unit', () => {
     expect(mergePersonalData(BASE, pd(BASE.organization, ['alpha', 'zeta']), BASE).words).toEqual(['alpha', 'zeta']);
@@ -269,7 +306,7 @@ describe('parsePersonalData and the document', () => {
   it('anything that is not an object is empty; unknown fields are dropped; parseOrganization reads the organization', () => {
     for (const junk of [null, undefined, 3, 'text', [1, 2], true]) expect(parsePersonalData(junk)).toEqual(EMPTY_PERSONAL_DATA);
     const parsed = parsePersonalData({ format: 1, email: 'ada@example.test', names: { 'remote:A': 'Secret thesis' }, organization: { tags: [{ id: 't1', name: 'Kept', color: RED }, { id: 't1', name: 'Again', color: RED }], tagged: { 'remote:A': ['t1', 'nope'] }, archived: [], trashed: [] }, words: [] });
-    expect(parsed).toEqual({ organization: { tags: [{ id: 't1', name: 'Kept', color: RED }], tagged: { 'remote:A': ['t1'] }, archived: [], trashed: [] }, words: [] });
+    expect(parsed).toEqual({ organization: { tags: [{ id: 't1', name: 'Kept', color: RED }], tagged: { 'remote:A': ['t1'] }, archived: [], trashed: [], left: [] }, words: [] });
     expect(Object.keys(parsed).sort()).toEqual(['organization', 'words']);
   });
 
@@ -333,7 +370,10 @@ function randomEdit(d: Device, rand: () => number, counter: { n: number }): void
   const o = d.data.organization;
   const tagId = o.tags.length > 0 ? any(o.tags).id : null;
   const words = new Set(d.data.words);
-  switch (Math.floor(rand() * 10)) {
+  switch (Math.floor(rand() * 11)) {
+    case 10:
+      d.data = pd(rand() < 0.6 ? withProjectLeft(o, any(KEYS)) : withProjectRejoined(o, any(KEYS)), d.data.words);
+      break;
     case 0:
       d.data = pd(withTag(o, { name: any(NAMES), color: any(TAG_COLORS) }, `${d.name}-${++counter.n}`), d.data.words);
       break;
@@ -384,8 +424,12 @@ function sync(d: Device, drive: { data: PersonalData }): void {
   for (const t of dev.organization.tags) {
     if (!base.organization.tags.some((b) => b.id === t.id)) expect(idOf(t.id), msg).toBeDefined();
   }
-  // Projects tagged on the device since the base.
+  // Projects left on the device since the base.
+  const left = new Set(merged.organization.left);
+  for (const key of dev.organization.left) if (!base.organization.left.includes(key)) expect(left.has(key), msg).toBe(true);
+  // Projects tagged on the device since the base (unless left: a left project leaves its tags).
   for (const [key, ids] of Object.entries(dev.organization.tagged)) {
+    if (left.has(key)) continue;
     for (const id of ids) {
       if ((base.organization.tagged[key] ?? []).includes(id)) continue;
       const to = idOf(id);
@@ -395,6 +439,7 @@ function sync(d: Device, drive: { data: PersonalData }): void {
   }
   // Archive and trash changed on the device, where Drive left them as in the base.
   for (const key of KEYS) {
+    if (left.has(key)) continue;
     const was = flagOf(base.organization, key);
     const mine = flagOf(dev.organization, key);
     if (mine !== was && flagOf(drive.data.organization, key) === was) expect(flagOf(merged.organization, key), msg).toBe(mine);

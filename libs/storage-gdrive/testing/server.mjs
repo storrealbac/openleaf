@@ -12,6 +12,7 @@
 //                               browser context its own account: a context whose fake sign-in issues
 //                               ada-token-1, ada-token-2, ... is Ada; one issuing bob-token-N is Bob.
 //   --account <email>[=<name>]  the default account (default ada@example.test=Ada Lovelace)
+//   --declines <email>          this account declines the drive.appdata scope whenever asked (repeatable; M4g)
 //
 // Two or three accounts, for M3b's end-to-end tests:
 //   node libs/storage-gdrive/testing/server.mjs 5206 \
@@ -56,6 +57,14 @@
 //   POST /__sim/picker/approve            {"token","fileId"}: what the Picker stand-in calls with the page's
 //                                         token; answers {"result":"granted"|"no-access"|"bad-token"}
 //   GET  /__sim/notifications             the emails Google would have sent for new permissions
+// The application data folder (M4g, Task 6):
+//   POST /__sim/tokens                    also takes "scopes": [..] (beyond drive.file) the token carries
+//   POST /__sim/consent                   {"token","scope"?}: the user answers a consent window for the scope
+//                                         (default drive.appdata); answers {"result":"granted"|"declined"|"bad-token"}
+//                                         and, when granted, the token carries it from then on. What a Google
+//                                         Identity Services stand-in calls before answering the page.
+//   POST /__sim/declines                  {"email","on"?,"scope"?}: the account declines (or no longer declines) it
+//   GET  /__sim/appdata/<email>           the files in that account's hidden folder, oldest first, with content as text
 import { createServer } from 'node:http';
 import { DriveSimulator, SIM_DEFAULT_ACCOUNT } from './simulator.ts';
 
@@ -77,6 +86,7 @@ function parseArgs(argv) {
   const tokenAccounts = [];
   let pattern = null;
   let account = SIM_DEFAULT_ACCOUNT;
+  const declines = [];
   for (let i = 0; i < rest.length; i++) {
     const flag = rest[i];
     const value = rest[i + 1];
@@ -91,6 +101,8 @@ function parseArgs(argv) {
       tokenAccounts.push({ prefix, account: { email, name: name || null } });
     } else if (flag === '--token-pattern') {
       pattern = new RegExp(value);
+    } else if (flag === '--declines') {
+      declines.push(value);
     } else if (flag === '--account') {
       const [email, name] = value.split('=');
       account = { email, name: name || null };
@@ -98,7 +110,7 @@ function parseArgs(argv) {
       throw new Error(`unknown option ${flag}`);
     }
   }
-  return { port, tokens, tokenAccounts, pattern, account };
+  return { port, tokens, tokenAccounts, pattern, account, declines };
 }
 
 function readBody(req) {
@@ -129,10 +141,27 @@ function control(sim, method, path, body, res, accountFor) {
   if (path === '/__sim/health') return send(res, 200, { 'content-type': 'text/plain' }, new TextEncoder().encode('ok'));
   if (method === 'POST' && path === '/__sim/reset') return sim.reset(), ok();
   if (method === 'POST' && path === '/__sim/tokens') {
-    const { token, email, name, lifetimeMs } = parseJson(body);
+    const { token, email, name, lifetimeMs, scopes } = parseJson(body);
     if (typeof token !== 'string' || token === '') return sendJson(res, 400, { error: 'token is required' });
-    sim.addToken(token, accountFor(email, name), typeof lifetimeMs === 'number' ? lifetimeMs : null);
+    sim.addToken(token, accountFor(email, name), typeof lifetimeMs === 'number' ? lifetimeMs : null, Array.isArray(scopes) ? scopes.filter((x) => typeof x === 'string') : []);
     return ok();
+  }
+  if (method === 'POST' && path === '/__sim/consent') {
+    const { token, scope } = parseJson(body);
+    if (typeof token !== 'string' || token === '') return sendJson(res, 400, { error: 'token is required' });
+    return sendJson(res, 200, { result: typeof scope === 'string' && scope !== '' ? sim.consent(token, scope) : sim.consent(token) });
+  }
+  if (method === 'POST' && path === '/__sim/declines') {
+    const { email, on, scope } = parseJson(body);
+    if (typeof email !== 'string' || email === '') return sendJson(res, 400, { error: 'email is required' });
+    if (typeof scope === 'string' && scope !== '') sim.declineScope(email, on !== false, scope);
+    else sim.declineScope(email, on !== false);
+    return ok();
+  }
+  const appdata = /^\/__sim\/appdata\/([^/]+)$/.exec(path);
+  if (method === 'GET' && appdata) {
+    const files = sim.appDataFiles(decodeURIComponent(appdata[1]));
+    return sendJson(res, 200, files.map(({ bytes, ...meta }) => ({ ...meta, text: new TextDecoder().decode(bytes) })));
   }
   if (method === 'POST' && path === '/__sim/reject-tokens') return sim.rejectTokens(parseJson(body).on !== false), ok();
   if (method === 'POST' && path === '/__sim/down') return sim.setDown(parseJson(body).on !== false), ok();
@@ -215,8 +244,8 @@ function strip({ bytes: _bytes, ...meta }) {
 }
 
 function main() {
-  const { port, tokens, tokenAccounts, pattern, account } = parseArgs(process.argv.slice(2));
-  const sim = new DriveSimulator({ origin: `http://localhost:${port}`, defaultAccount: account, tokenAccounts, ...(pattern ? { acceptTokenPattern: pattern } : {}) });
+  const { port, tokens, tokenAccounts, pattern, account, declines } = parseArgs(process.argv.slice(2));
+  const sim = new DriveSimulator({ origin: `http://localhost:${port}`, defaultAccount: account, tokenAccounts, decliningAccounts: declines, ...(pattern ? { acceptTokenPattern: pattern } : {}) });
   const accountFor = (email, name) => (typeof email === 'string' && email !== '' ? { email, name: typeof name === 'string' ? name : null } : account);
   for (const { token, email } of tokens) sim.addToken(token, accountFor(email, null));
 

@@ -145,7 +145,7 @@ export function organizationContract(factory: () => OrganizationHarness | Promis
       }
       const h = await factory();
       await h.plant({ tags: [{ id: 't1', name: 'Kept', color: RED }, { id: 't2', name: '', color: RED }], tagged: { 'local:a': ['t1', 't2'] }, archived: ['local:z', 5], trashed: [] });
-      expect(await h.organization.load()).toEqual({ tags: [{ id: 't1', name: 'Kept', color: RED }], tagged: { 'local:a': ['t1'] }, archived: ['local:z'], trashed: [] });
+      expect(await h.organization.load()).toEqual({ tags: [{ id: 't1', name: 'Kept', color: RED }], tagged: { 'local:a': ['t1'] }, archived: ['local:z'], trashed: [], left: [] });
       // And an update starts from what was read.
       const next = await h.organization.update((o) => withProjectsTrashed(o, ['local:z'], true));
       expect(next.archived).toEqual([]);

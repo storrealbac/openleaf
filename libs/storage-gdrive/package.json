@@ -15,7 +15,8 @@
     "simulator": "node testing/server.mjs 5206"
   },
   "dependencies": {
-    "@core/application": "workspace:*"
+    "@core/application": "workspace:*",
+    "@core/domain": "workspace:*"
   },
   "devDependencies": {
     "@lib/config": "workspace:*",

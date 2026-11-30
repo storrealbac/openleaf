@@ -51,3 +51,7 @@ export { SPELL_LANGUAGES, SpellUnavailableError, isSpellLanguage } from './spell
 export type { SpellCheckPort, SpellChecker, SpellLanguage } from './spell-check';
 export { MAX_PERSONAL_WORDS, MAX_PERSONAL_WORD_LENGTH, PersonalWordError, personalWordProblem } from './personal-words';
 export type { PersonalWordsPort } from './personal-words';
+export { PersonalAccessError, PersonalDataNewerError } from './personal-remote';
+export type { PersonalRemotePort } from './personal-remote';
+export { EMPTY_PERSONAL_SYNC_RECORD, parsePersonalSyncRecord } from './personal-sync-store';
+export type { PersonalSyncChoice, PersonalSyncRecord, PersonalSyncStorePort } from './personal-sync-store';

@@ -550,6 +550,9 @@ importers:
 
   libs/pdf-viewer:
     dependencies:
+      '@core/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@lib/ui':
         specifier: workspace:*
         version: link:../ui

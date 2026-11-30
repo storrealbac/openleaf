@@ -1,6 +1,7 @@
 // The imperative core of the PDF viewer: layout, lazy rendering, zoom, and the
 // flicker-free document swap. PdfViewer.tsx owns the toolbar and hands this
 // class two elements: the scroll container and the host the pages go in.
+import type { PdfBox } from '@core/domain';
 import type { PageViewport, PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { loadDocument, type LoadedDocument } from './documents';
 import { RenderQueue, type RenderJob } from './render-queue';
@@ -19,6 +20,33 @@ const RENDER_AHEAD = 1;
 const KEEP = 3;
 /** Upper bound on canvas pixels per page; beyond it the output scale drops below the device pixel ratio. */
 const MAX_CANVAS_PIXELS = 2 ** 25;
+
+/**
+ * The mark drawn over a highlighted box. Pages are white in both themes (the
+ * viewer does not invert them), so one set of colors serves light and dark:
+ * the outline (#1d4ed8) has a contrast of 6.7:1 against the white page, the
+ * fill is light enough to read the text under it, and a thin white halo keeps
+ * the outline visible over dark figures. The shape, not the color, is the cue.
+ */
+export const HIGHLIGHT = {
+  /** How long the mark stays, counted from when its page is drawn. */
+  durationMs: 2000,
+  /** The fade at the end; none when the user asks for reduced motion. */
+  fadeMs: 250,
+  /** CSS pixels added on each side of the box, so the outline sits around the text, not on it. */
+  padPx: 3,
+  /** Space kept between a box scrolled into view and the edge of the view, in CSS pixels. */
+  marginPx: 32,
+  outline: '#1d4ed8',
+  outlineWidthPx: 2,
+  fill: 'rgba(29, 78, 216, 0.12)',
+  halo: '#ffffff',
+} as const;
+
+export interface HighlightRequest {
+  box: PdfBox;
+  token: number;
+}
 
 export interface ViewerState {
   hasDocument: boolean;
@@ -52,6 +80,15 @@ interface Slot {
   failedKey: string | null;
 }
 
+/** A highlight bound to the document it was asked for; `el` is set once it is drawn. */
+interface Highlight {
+  readonly box: PdfBox;
+  readonly doc: DocView;
+  readonly durationMs: number;
+  el: HTMLDivElement | null;
+  timer: ReturnType<typeof setTimeout> | undefined;
+}
+
 interface Layout {
   /** CSS pixels per PDF point. */
   k: number;
@@ -73,6 +110,8 @@ class DocView {
   slots: Slot[] = [];
   layout: Layout = { k: 0, tops: [], widths: [], heights: [] };
   doc: PDFDocumentProxy | null = null;
+  /** Called after page `index` is drawn. */
+  onRendered: ((index: number) => void) | null = null;
   #destroyed = false;
 
   constructor(
@@ -90,6 +129,8 @@ class DocView {
       width: 'max-content',
       minWidth: '100%',
       boxSizing: 'border-box',
+      // No text layer: a double click (locate) must not select text around the pages.
+      userSelect: 'none',
     });
   }
 
@@ -107,7 +148,7 @@ class DocView {
       el.dataset['slot'] = 'pdf-page';
       el.dataset['page'] = String(index + 1);
       el.className = 'bg-white shadow-sm ring-1 ring-black/10 dark:ring-white/10';
-      Object.assign(el.style, { flex: 'none', overflow: 'hidden', background: '#fff' });
+      Object.assign(el.style, { flex: 'none', position: 'relative', overflow: 'hidden', background: '#fff' });
       return { index, page, base: page.getViewport({ scale: 1 }), el, canvas: null, renderedKey: null, failedKey: null };
     });
     this.root.replaceChildren(...this.slots.map((s) => s.el));
@@ -215,11 +256,17 @@ class DocView {
           return;
         }
         // The old canvas (if any) is replaced in the same task: no blank frame.
-        if (slot.canvas) releaseCanvas(slot.canvas);
-        slot.el.replaceChildren(canvas);
+        // Only the canvas: a highlight mark on the page stays.
+        if (slot.canvas) {
+          releaseCanvas(slot.canvas);
+          slot.canvas.replaceWith(canvas);
+        } else {
+          slot.el.prepend(canvas);
+        }
         slot.canvas = canvas;
         slot.renderedKey = key;
         slot.el.dataset['rendered'] = '';
+        this.onRendered?.(index);
       },
     };
   }
@@ -253,6 +300,24 @@ function releaseCanvas(canvas: HTMLCanvasElement): void {
   canvas.height = 0;
 }
 
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * How far to scroll along one axis so that [start, end) (relative to the view,
+ * whose length is `size`) is in view: 0 when it already is; else only as far as
+ * needed, leaving `margin`. An extent longer than the view counts as in view
+ * when its start is; else its start is brought to `margin` from the edge.
+ */
+function scrollDelta(start: number, end: number, size: number, margin: number): number {
+  if (end - start > size - 2 * margin) return start >= 0 && start <= size - margin ? 0 : start - margin;
+  if (start >= 0 && end <= size) return 0;
+  return start < 0 ? start - margin : end - (size - margin);
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.byteLength !== b.byteLength) return false;
   for (let i = 0; i < a.byteLength; i += 1) if (a[i] !== b[i]) return false;
@@ -264,6 +329,14 @@ export class ViewerController {
   readonly #host: HTMLElement;
   readonly #onState: (s: ViewerState) => void;
   readonly #onClick: (p: PointClick) => void;
+  readonly #onLocate: ((p: PointClick) => void) | null;
+  readonly #canLocate: () => boolean;
+  readonly #onHighlight: (page: number | null) => void;
+  #highlight: Highlight | null = null;
+  /** Token of the last highlight asked for; the same token again is not shown again. */
+  #token: number | null = null;
+  /** When a locate key was handled, to swallow the context menu the same key opens. */
+  #locateKeyAt = -Infinity;
   #current: DocView | null = null;
   #pending: DocView | null = null;
   #zoom: ZoomMode = { kind: 'fit-width' };
@@ -272,14 +345,36 @@ export class ViewerController {
   readonly #resizeObserver: ResizeObserver;
   readonly #abort = new AbortController();
 
-  constructor(options: { scroller: HTMLElement; host: HTMLElement; onState(s: ViewerState): void; onClick(p: PointClick): void }) {
+  constructor(options: {
+    scroller: HTMLElement;
+    host: HTMLElement;
+    onState(s: ViewerState): void;
+    onClick(p: PointClick): void;
+    onLocate?: ((p: PointClick) => void) | undefined;
+    /** Whether locating is on now; when it is not (or there is no `onLocate`), double clicks and the locate keys do nothing. */
+    canLocate?: (() => boolean) | undefined;
+    /** The page a highlight was just shown on, or null when no highlight is shown any more. */
+    onHighlight?: ((page: number | null) => void) | undefined;
+  }) {
     this.#scroller = options.scroller;
     this.#host = options.host;
     this.#onState = options.onState;
     this.#onClick = options.onClick;
+    this.#onLocate = options.onLocate ?? null;
+    this.#canLocate = options.canLocate ?? (() => true);
+    this.#onHighlight = options.onHighlight ?? (() => undefined);
     const signal = this.#abort.signal;
     this.#scroller.addEventListener('scroll', () => this.#schedule(), { passive: true, signal });
     this.#host.addEventListener('click', (e) => this.#click(e), { signal });
+    this.#host.addEventListener('dblclick', (e) => this.#doubleClick(e), { signal });
+    this.#scroller.addEventListener('keydown', (e) => this.#keydown(e), { signal });
+    this.#scroller.addEventListener(
+      'contextmenu',
+      (e) => {
+        if (performance.now() - this.#locateKeyAt < 1000) e.preventDefault();
+      },
+      { signal },
+    );
     this.#resizeObserver = new ResizeObserver(() => this.#relayout('top'));
     this.#resizeObserver.observe(this.#scroller);
     this.#emit();
@@ -288,6 +383,7 @@ export class ViewerController {
   /** Shows `bytes`. The current document stays on screen until the new one's visible pages are drawn. */
   setPdf(bytes: Uint8Array | null): void {
     if (bytes === null) {
+      this.#clearHighlight();
       this.#dropPending();
       this.#current?.destroy();
       this.#current = null;
@@ -309,6 +405,43 @@ export class ViewerController {
     void this.#prepare(view);
   }
 
+  /**
+   * Shows `request` once per token: scrolls its box into view (only as far as
+   * needed) and marks it for `durationMs` (Infinity holds it). The box belongs
+   * to the newest document given to `setPdf`: if that one is still being
+   * prepared, the mark waits for it to be swapped in, and is dropped if another
+   * document replaces it first. A mark on screen goes away with its document.
+   * `null` removes the mark at once. Never moves the focus.
+   */
+  setHighlight(request: HighlightRequest | null, durationMs: number = HIGHLIGHT.durationMs): void {
+    if (request === null) {
+      this.#token = null;
+      this.#clearHighlight();
+      return;
+    }
+    if (request.token === this.#token) return;
+    this.#token = request.token;
+    this.#clearHighlight();
+    const doc = this.#pending ?? this.#current;
+    if (!doc) return;
+    this.#highlight = { box: { ...request.box }, doc, durationMs, el: null, timer: undefined };
+    if (doc === this.#current) this.#showHighlight();
+  }
+
+  /** Reports, through `onLocate`, the PDF point at the center of the view (clamped to the page there). */
+  locateCenter(): void {
+    const view = this.#current;
+    if (!view || !this.#onLocate || !this.#canLocate() || view.slots.length === 0) return;
+    const s = this.#scroller;
+    const r = s.getBoundingClientRect();
+    const cx = r.left + s.clientLeft + s.clientWidth / 2;
+    const cy = r.top + s.clientTop + s.clientHeight / 2;
+    const slot = view.slots[view.anchorAt(s.scrollTop + s.clientHeight / 2).index];
+    if (!slot) return;
+    const rect = slot.el.getBoundingClientRect();
+    this.#onLocate(this.#pointIn(slot, rect, clamp(cx, rect.left, rect.right), clamp(cy, rect.top, rect.bottom)));
+  }
+
   zoomIn(): void {
     const z = this.#currentZoom();
     this.#setZoom(ZOOM_STEPS.find((s) => s > z * 1.001) ?? MAX_ZOOM);
@@ -328,6 +461,7 @@ export class ViewerController {
     this.#abort.abort();
     this.#resizeObserver.disconnect();
     cancelAnimationFrame(this.#frame);
+    this.#clearHighlight();
     this.#dropPending();
     this.#current?.destroy();
     this.#current = null;
@@ -418,6 +552,7 @@ export class ViewerController {
   }
 
   #dropPending(): void {
+    if (this.#pending && this.#highlight?.doc === this.#pending) this.#clearHighlight();
     this.#pending?.destroy();
     this.#pending = null;
   }
@@ -480,18 +615,142 @@ export class ViewerController {
     this.#scroller.scrollTop = target.scrollTop;
     this.#scroller.scrollLeft = target.scrollLeft;
     old?.destroy();
+    view.onRendered = (index) => this.#pageDrawn(view, index);
     this.#update();
+    // A mark on the old document went with it; one waiting for this document is shown now.
+    if (this.#highlight?.doc === view) this.#showHighlight();
+    else this.#clearHighlight();
+  }
+
+  /** Draws the highlight bound to the current document, scrolls it into view and announces it. */
+  #showHighlight(): void {
+    const h = this.#highlight;
+    const view = this.#current;
+    if (!h || !view || h.doc !== view || h.el) return;
+    const slot = view.slots[h.box.page - 1];
+    if (!slot) {
+      this.#highlight = null;
+      return;
+    }
+    const { base } = slot;
+    // Two opposite corners through the page's transform (rotation, MediaBox origin, y flip).
+    const [x1, y1] = base.convertToViewportPoint(h.box.x, h.box.y) as [number, number];
+    const [x2, y2] = base.convertToViewportPoint(h.box.x + h.box.width, h.box.y + h.box.height) as [number, number];
+    const left = clamp(Math.min(x1, x2), 0, base.width);
+    const right = clamp(Math.max(x1, x2), 0, base.width);
+    const top = clamp(Math.min(y1, y2), 0, base.height);
+    const bottom = clamp(Math.max(y1, y2), 0, base.height);
+    const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+    const pad = HIGHLIGHT.padPx;
+    const el = document.createElement('div');
+    el.dataset['slot'] = 'pdf-highlight';
+    el.dataset['state'] = 'shown';
+    el.setAttribute('aria-hidden', 'true');
+    // Positioned in fractions of the page, so it follows every zoom with no work.
+    Object.assign(el.style, {
+      position: 'absolute',
+      left: `calc(${pct(left, base.width)} - ${pad}px)`,
+      top: `calc(${pct(top, base.height)} - ${pad}px)`,
+      width: `calc(${pct(right - left, base.width)} + ${2 * pad}px)`,
+      height: `calc(${pct(bottom - top, base.height)} + ${2 * pad}px)`,
+      boxSizing: 'border-box',
+      border: `${HIGHLIGHT.outlineWidthPx}px solid ${HIGHLIGHT.outline}`,
+      borderRadius: '2px',
+      background: HIGHLIGHT.fill,
+      boxShadow: `0 0 0 1px ${HIGHLIGHT.halo}, inset 0 0 0 1px ${HIGHLIGHT.halo}`,
+      pointerEvents: 'none',
+      opacity: '1',
+    });
+    slot.el.append(el);
+    h.el = el;
+    this.#scrollIntoView(el);
+    this.#update();
+    this.#onHighlight(h.box.page);
+    if (slot.canvas) this.#startTimer(h);
+  }
+
+  #pageDrawn(view: DocView, index: number): void {
+    const h = this.#highlight;
+    if (h?.el && h.doc === view && h.box.page - 1 === index && h.timer === undefined) this.#startTimer(h);
+  }
+
+  #startTimer(h: Highlight): void {
+    if (h.timer !== undefined || !Number.isFinite(h.durationMs)) return;
+    h.timer = setTimeout(() => {
+      if (this.#highlight !== h || !h.el) return;
+      if (prefersReducedMotion()) {
+        this.#clearHighlight();
+        return;
+      }
+      const el = h.el;
+      el.dataset['state'] = 'fading';
+      el.style.transition = `opacity ${HIGHLIGHT.fadeMs}ms ease-out`;
+      void el.offsetWidth; // start the transition from the shown state
+      el.style.opacity = '0';
+      h.timer = setTimeout(() => {
+        if (this.#highlight === h) this.#clearHighlight();
+      }, HIGHLIGHT.fadeMs);
+    }, Math.max(0, h.durationMs));
+  }
+
+  #clearHighlight(): void {
+    const h = this.#highlight;
+    if (!h) return;
+    this.#highlight = null;
+    clearTimeout(h.timer);
+    if (h.el) {
+      h.el.remove();
+      this.#onHighlight(null);
+    }
+  }
+
+  /** Scrolls the least distance that brings `el` into view, with a margin; not at all if it is in view. */
+  #scrollIntoView(el: HTMLElement): void {
+    const s = this.#scroller;
+    const view = s.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const top = view.top + s.clientTop;
+    const left = view.left + s.clientLeft;
+    const dy = scrollDelta(r.top - top, r.bottom - top, s.clientHeight, Math.min(HIGHLIGHT.marginPx, s.clientHeight / 4));
+    const dx = scrollDelta(r.left - left, r.right - left, s.clientWidth, Math.min(HIGHLIGHT.marginPx, s.clientWidth / 4));
+    if (dy !== 0) s.scrollTop += dy;
+    if (dx !== 0) s.scrollLeft += dx;
   }
 
   #click(event: MouseEvent): void {
+    const p = this.#pointOf(event);
+    if (p) this.#onClick(p);
+  }
+
+  #doubleClick(event: MouseEvent): void {
+    if (!this.#onLocate || !this.#canLocate()) return;
+    const p = this.#pointOf(event);
+    if (p) this.#onLocate(p);
+  }
+
+  /** Shift+F10 or the context-menu key on the focused pages locates the center of the view. */
+  #keydown(event: KeyboardEvent): void {
+    if (!this.#onLocate || !this.#canLocate() || event.defaultPrevented) return;
+    const isLocateKey = event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey);
+    if (!isLocateKey || !this.#current) return;
+    event.preventDefault();
+    this.#locateKeyAt = performance.now();
+    this.locateCenter();
+  }
+
+  /** The PDF point under a mouse event on a page, or null when it is not on a page. */
+  #pointOf(event: MouseEvent): PointClick | null {
     const view = this.#current;
     const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-slot="pdf-page"]') : null;
-    if (!view || !target) return;
+    if (!view || !target) return null;
     const slot = view.slots[Number(target.dataset['page']) - 1];
-    if (!slot) return;
-    const rect = target.getBoundingClientRect();
+    if (!slot) return null;
+    return this.#pointIn(slot, target.getBoundingClientRect(), event.clientX, event.clientY);
+  }
+
+  #pointIn(slot: Slot, rect: DOMRect, clientX: number, clientY: number): PointClick {
     const viewport = slot.base.clone({ scale: rect.width / slot.base.width });
-    const [x, y] = viewport.convertToPdfPoint(event.clientX - rect.left, event.clientY - rect.top) as [number, number];
-    this.#onClick({ page: slot.index + 1, x, y });
+    const [x, y] = viewport.convertToPdfPoint(clientX - rect.left, clientY - rect.top) as [number, number];
+    return { page: slot.index + 1, x, y };
   }
 }

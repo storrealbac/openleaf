@@ -114,4 +114,26 @@ writeFileSync(
   path.join(outDir, 'landscape.pdf'),
   buildPdf([{ width: 842, height: 595, content: [fill([200, 230, 200]), rect(0, 0, 842, 595), fill([0, 0, 0]), rect(700, 100, 10, 10)].join('\n') }]),
 );
+// Three pages of different sizes on white, with black boxes near the top and the
+// bottom of each, and a paragraph-sized gray box on page 3: the targets of the
+// highlight and locate tests. Keep in sync with MIXED in test/fixtures.ts.
+const mixed = [
+  { width: 612, height: 792, boxes: [[60, 740, 80, 20], [400, 20, 100, 15]] },
+  { width: 842, height: 595, boxes: [[700, 560, 60, 20], [50, 10, 120, 20]] },
+  { width: 420, height: 595, boxes: [[30, 560, 40, 16], [300, 12, 60, 14]], paragraph: [40, 120, 340, 300] },
+];
+writeFileSync(
+  path.join(outDir, 'mixed.pdf'),
+  buildPdf(
+    mixed.map((p) => ({
+      width: p.width,
+      height: p.height,
+      content: [
+        ...(p.paragraph ? [fill([150, 150, 150]), rect(...p.paragraph)] : []),
+        fill([0, 0, 0]),
+        ...p.boxes.map((b) => rect(...b)),
+      ].join('\n'),
+    })),
+  ),
+);
 console.log(`fixtures written to ${outDir}`);

@@ -2,7 +2,6 @@ import { EditorView } from '@codemirror/view';
 import { initI18n } from '@lib/i18n/bundled';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, expect } from 'vitest';
-import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { LatexEditor, type EditorApi, type LatexEditorProps } from '../src/index';
 
@@ -43,7 +42,7 @@ export async function mount(props: Partial<LatexEditorProps> = {}, size: { heigh
   );
   const screen = await render(tree({}));
   unmounts.push(() => screen.unmount());
-  const textbox = page.getByRole('textbox', { name: LABEL });
+  const textbox = screen.locator.getByRole('textbox', { name: LABEL });
   await expect.element(textbox).toBeInTheDocument();
   const view = viewOf(screen.container);
   return {

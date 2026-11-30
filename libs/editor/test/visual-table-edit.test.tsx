@@ -397,6 +397,10 @@ describe('the toolbar', () => {
     gridOf(view).select({ row: 0, column: 0 });
     await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
     expect(document.activeElement).toBe(buttonOf(view, 'rowAbove'));
+    // The selection is kept while the focus is in the toolbar: its buttons stay usable.
+    await frames();
+    expect(buttonOf(view, 'rowAbove').getAttribute('aria-disabled')).toBeNull();
+    expect(cellOf(view, 0, 0)?.getAttribute('aria-selected')).toBe('true');
     await userEvent.keyboard('{ArrowRight}');
     expect(document.activeElement).toBe(buttonOf(view, 'rowBelow'));
     expect(buttonOf(view, 'rowBelow').tabIndex).toBe(0);

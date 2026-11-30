@@ -48,7 +48,8 @@ describe('review marks and comments', () => {
     const { view } = await visual(HEADING, { reviewMarks: marks([{ kind: 'delete', id: 'd', from: pos, to: pos, text: 'old ', author: 'Ada', color: '#d9480f' }]) });
     await expect.poll(() => view.contentDOM.querySelector('.cm-review-deletion') !== null).toBe(true);
     expect(isHidden(view, 0, 9)).toBe(true);
-    expect(view.contentDOM.querySelector('.cm-review-deletion')?.textContent).toBe('old ');
+    // The mark shows a preview of the removed text, without the space at its end.
+    expect(view.contentDOM.querySelector('.cm-review-deletion')?.textContent).toBe('old');
   });
 
   it('a tracked deletion inside the hidden markup of a heading shows the heading as source', async () => {
@@ -56,7 +57,8 @@ describe('review marks and comments', () => {
     const { view } = await visual(HEADING, { reviewMarks: marks([{ kind: 'delete', id: 'd', from: pos, to: pos, text: 'sub', author: 'Ada', color: '#d9480f' }]) });
     await expect.poll(() => view.contentDOM.querySelector('.cm-review-deletion') !== null).toBe(true);
     expect(isHidden(view, 0, 9)).toBe(false);
-    expect(drawnText(view)).toContain('\\section{');
+    // The removed "sub" is drawn inside the command's name, so the source reads \ + sub + section{…}.
+    expect(drawnText(view)).toContain('section{Results and more}');
   });
 
   it('a tracked insertion of markup (\\textbf{ and }) is shown as source until accepted', async () => {
@@ -141,6 +143,8 @@ describe('completion', () => {
     startCompletion(view);
     await expect.poll(() => completionStatus(view.state)).toBe('active');
     expect(currentCompletions(view.state).map((c) => c.label)).toContain('knuth84');
+    // CodeMirror ignores Enter for 75 ms after a list opens (interactionDelay).
+    await new Promise((r) => setTimeout(r, 120));
     await userEvent.keyboard('{Enter}');
     expect(view.state.doc.toString()).toContain('\\cite{knuth84}');
     await cursor(view, at(view, '\\ref{') + 5);
@@ -220,7 +224,9 @@ describe('Vim and Emacs', () => {
     await cursor(view, at(view, 'six') + 1);
     await userEvent.keyboard('{Enter}');
     expect(view.state.doc.toString()).toBe(TEXT);
+    // Vim's Enter moved the cursor down to the next line, "seven"; A appends there.
+    expect(view.state.doc.lineAt(view.state.selection.main.head).text).toContain('seven');
     await userEvent.keyboard('A{Enter}new{Escape}');
-    expect(view.state.doc.toString()).toContain('\\item six\n  \\item new');
+    expect(view.state.doc.toString()).toContain('\\item seven\n  \\item new');
   });
 });

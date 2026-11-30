@@ -156,7 +156,7 @@ export class Grid {
     this.dom.addEventListener('mousedown', (e) => this.mouseDown(e));
     this.dom.addEventListener('mousemove', (e) => this.mouseMove(e));
     this.dom.addEventListener('keydown', (e) => this.keyDown(e));
-    this.dom.addEventListener('focusout', () => this.focusOut());
+    this.dom.addEventListener('focusout', (e) => this.focusOut(e));
     this.dom.addEventListener('focusin', (e) => this.focusIn(e));
   }
 
@@ -871,8 +871,14 @@ export class Grid {
     this.paint();
   }
 
-  /** The focus left the widget: its selection goes (the toolbar hides with it). */
-  private focusOut(): void {
+  /**
+   * The focus left the widget: its selection goes (the toolbar hides with it). A move inside the
+   * widget keeps it: the event names where the focus goes (Shift-Tab from a cell to the toolbar,
+   * a click on a button), and at that moment the document's active element is not yet the new one.
+   */
+  private focusOut(event: FocusEvent): void {
+    const to = event.relatedTarget;
+    if (to instanceof Node && this.dom.contains(to)) return;
     queueMicrotask(() => {
       if (this.quiet || this.destroyed) return;
       const active = document.activeElement;

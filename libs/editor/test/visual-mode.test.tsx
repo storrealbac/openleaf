@@ -72,7 +72,8 @@ describe('the selection shows the source', () => {
   it('shows the source of a construct a selection starts or ends in, not of one it wholly covers', async () => {
     const { view } = await visual('a \\emph{x} b \\emph{y} c \\emph{z} d');
     const y = at(view, '\\emph{y}');
-    view.dispatch({ selection: { anchor: y + 7, head: at(view, ' d') } });
+    // The head is past the space after \emph{z}: a selection end touching a construct's edge shows it too.
+    view.dispatch({ selection: { anchor: y + 7, head: at(view, ' d') + 1 } });
     await frames();
     expect(isHidden(view, y, y + 8)).toBe(false);
     const z = at(view, '\\emph{z}');

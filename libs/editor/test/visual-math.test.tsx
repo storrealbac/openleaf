@@ -129,7 +129,8 @@ describe('formulas', () => {
     await settle();
     expect(math.loads()).toBe(0);
     await rerender({ mode: 'source', math: math.loader });
-    view.dispatch({ changes: { from: 0, insert: '$x$ ' } });
+    // The cursor goes to the end: at the start it would touch the formula, which is then shown as source.
+    view.dispatch({ changes: { from: 0, insert: '$x$ ' }, selection: { anchor: 'no formula here'.length + 4 } });
     await settle();
     expect(math.loads()).toBe(0);
     await rerender({ mode: 'visual', math: undefined });

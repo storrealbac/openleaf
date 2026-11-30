@@ -177,11 +177,35 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
     if (to <= from) return;
     c.styles.push(Decoration.mark({ class: cls, attributes, inclusive: true }).range(from, to));
   };
-  const define = (node: SyntaxNode) => {
-    const text = slice(node.from, node.to);
+  const define = (node: SyntaxNode, text: string = slice(node.from, node.to)) => {
     if (definitionsLength + text.length + 1 > MAX_MACROS_LENGTH) return;
     definitions.push(text);
     definitionsLength += text.length + 1;
+  };
+  /**
+   * `\DeclareMathOperator`, with or without its star, and its two braced arguments, read from
+   * the text: the tree ends the command at the star, so the starred form's arguments are not in
+   * its node. Null when the two arguments are not both there and balanced.
+   */
+  const mathOperator = (from: number): string | null => {
+    const text = slice(from, Math.min(doc.length, from + 2000));
+    const head = /^\\DeclareMathOperator\*?[ \t]*/.exec(text);
+    if (!head) return null;
+    let i = head[0].length;
+    for (let n = 0; n < 2; n++) {
+      if (text[i] !== '{') return null;
+      let depth = 0;
+      let closed = false;
+      for (; i < text.length && !closed; i++) {
+        const ch = text[i];
+        if (ch === '\\') i++;
+        else if (ch === '{') depth++;
+        else if (ch === '}' && --depth === 0) closed = true;
+      }
+      if (!closed) return null;
+      if (n === 0) while (text[i] === ' ' || text[i] === '\t') i++;
+    }
+    return text.slice(0, i);
   };
   /** The node alone on its line (white space around it allowed). */
   const aloneOnLine = (node: { from: number; to: number }) => {
@@ -464,7 +488,8 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
         case 'UnknownCommand': {
           const ctrl = ref.node.firstChild;
           if (ctrl && /^\\DeclareMathOperator\*?$/.test(slice(ctrl.from, ctrl.to).trim())) {
-            define(ref.node);
+            const source = mathOperator(ctrl.from);
+            if (source !== null) define(ref.node, source);
             return false;
           }
           return undefined;

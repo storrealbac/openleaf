@@ -223,6 +223,36 @@ function fragmentOf(doc: Document): DocumentFragment | null {
   return range.cloneContents();
 }
 
+/** More open tags left unclosed than this, and the HTML is not parsed: see `nestsTooDeep`. */
+export const MAX_OPEN_TAGS = 2_000;
+const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+const isLetter = (code: number) => (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+const isNameChar = (code: number) => isLetter(code) || (code >= 48 && code <= 57) || code === 45 || code === 58;
+
+/**
+ * Whether the HTML leaves more than MAX_OPEN_TAGS tags open at once, counted in one pass over
+ * the string before any parsing. The browser's own parser takes time that grows with the
+ * square of the number of unclosed tags (measured in Chromium: 50,000 unclosed `<div>` take 3 s,
+ * 200,000 about 45 s, with the page frozen), and no real document nests thousands deep, so such
+ * a clipboard is pasted as its plain text. An estimate on purpose: void elements are not
+ * counted, an end tag closes one open tag whatever its name.
+ */
+export function nestsTooDeep(html: string): boolean {
+  let depth = 0;
+  for (let i = html.indexOf('<'); i >= 0; ) {
+    const closing = html.charCodeAt(i + 1) === 47;
+    const start = i + (closing ? 2 : 1);
+    let end = start;
+    if (isLetter(html.charCodeAt(start))) while (end < html.length && isNameChar(html.charCodeAt(end))) end++;
+    if (end > start && !VOID_TAGS.has(html.slice(start, end).toLowerCase())) {
+      if (closing) depth = depth > 0 ? depth - 1 : 0;
+      else if (++depth > MAX_OPEN_TAGS) return true;
+    }
+    i = html.indexOf('<', Math.max(end, i + 1));
+  }
+  return false;
+}
+
 /** Clipboard types that mark HTML from VS Code: code, not formatted text. */
 const VS_CODE_TYPES = ['vscode-editor-data', 'application/vnd.code.copymetadata'];
 
@@ -237,7 +267,8 @@ export interface FormattedPaste {
  * text, unchanged). Ordinary when, in this order:
  *  1. there is no `text/html`, or it is empty or only white space;
  *  2. the HTML comes from VS Code (its own clipboard types);
- *  3. the HTML is longer than MAX_PASTE_HTML characters;
+ *  3. the HTML is longer than MAX_PASTE_HTML characters, or leaves more than MAX_OPEN_TAGS tags
+ *     open at once (`nestsTooDeep`: the browser's parser would freeze the page on it);
  *  4. the HTML is a CodeMirror editor's drawing (an element of class `cm-line`, `cm-content`
  *     or `cm-editor`): text copied out of this editor, which then is its source;
  *  5. all of its text is in one `pre` or `code` element (code, e.g. LaTeX from a web page);
@@ -252,7 +283,7 @@ export function formattedPaste(data: Pick<DataTransfer, 'types' | 'getData'>, in
   if (!types.includes('text/html')) return null;
   if (VS_CODE_TYPES.some((t) => types.includes(t))) return null;
   const html = data.getData('text/html');
-  if (html.trim() === '' || html.length > MAX_PASTE_HTML) return null;
+  if (html.trim() === '' || html.length > MAX_PASTE_HTML || nestsTooDeep(html)) return null;
   try {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     if (doc.querySelector('.cm-line, .cm-content, .cm-editor')) return null;
@@ -565,13 +596,19 @@ const pasteKeymap: readonly KeyBinding[] = [
   { key: visualPasteKeys.dismiss, run: dismiss },
 ];
 
-const pasteHandlers = EditorView.domEventHandlers({
+/**
+ * Mod-Shift-v marks the paste the browser makes for it as plain; any other key ends the mark.
+ * An observer, not a handler: a key that a keymap takes (an arrow, Enter) never reaches the
+ * handlers after it, and must end the mark all the same.
+ */
+const pasteKeyObserver = EditorView.domEventObservers({
   keydown(event, view) {
-    // Mod-Shift-v marks the paste the browser makes for it as plain; any other key ends the mark.
     if (isPlainKey(event)) plainUntil.set(view, Date.now() + PLAIN_KEY_LAPSE_MS);
     else if (!MODIFIER_KEYS.has(event.key)) plainUntil.delete(view);
-    return false;
   },
+});
+
+const pasteHandlers = EditorView.domEventHandlers({
   paste(event, view) {
     const until = plainUntil.get(view);
     plainUntil.delete(view);
@@ -627,5 +664,5 @@ const pasteTheme = EditorView.baseTheme({
 
 /** The visual mode's paste (index.ts installs it only in visual mode). */
 export function visualPaste(texts: PasteTexts | undefined): Extension {
-  return [pasteTexts.of(texts ?? ENGLISH_PASTE_TEXTS), pastedField, keymap.of(pasteKeymap), pasteHandlers, pasteTheme];
+  return [pasteTexts.of(texts ?? ENGLISH_PASTE_TEXTS), pastedField, keymap.of(pasteKeymap), pasteKeyObserver, pasteHandlers, pasteTheme];
 }

@@ -46,6 +46,7 @@ async function visual(text: string, props: Parameters<typeof mount>[0] = {}) {
   return m;
 }
 
+/** The preamble's own fold is drawn. (An open preamble still draws what is inside it, such as a bold word of the title, so "nothing hidden in it" is not the question.) */
 const folded = (view: Parameters<typeof hiddenRanges>[0], fold = FOLD) => hiddenRanges(view).some((r) => r.from === fold.from && r.to === fold.to);
 
 describe('the preamble', () => {
@@ -83,7 +84,7 @@ describe('the preamble', () => {
     const { view } = await visual(DOC);
     for (const pos of [FOLD.from, at(view, '\\usepackage') + 3, FOLD.to]) {
       await cursor(view, pos);
-      expect(isHidden(view, FOLD.from, FOLD.to), `cursor at ${pos}`).toBe(false);
+      expect(folded(view), `cursor at ${pos}`).toBe(false);
       expect(drawnText(view)).toContain('\\usepackage{graphicx}');
     }
     await cursor(view, at(view, 'Body text'));
@@ -96,7 +97,7 @@ describe('the preamble', () => {
     if (!button) throw new Error('no preamble button');
     await userEvent.click(button);
     await frames();
-    expect(isHidden(view, FOLD.from, FOLD.to)).toBe(false);
+    expect(folded(view)).toBe(false);
     expect(view.state.selection.main.head).toBe(FOLD.from);
     expect(view.state.doc.toString()).toBe(DOC);
   });
@@ -108,7 +109,7 @@ describe('the preamble', () => {
     button.focus();
     await userEvent.keyboard('{Enter}');
     await frames();
-    expect(isHidden(view, FOLD.from, FOLD.to)).toBe(false);
+    expect(folded(view)).toBe(false);
     // Enter opened it; it inserted no line break.
     expect(view.state.doc.toString()).toBe(DOC);
   });
@@ -121,31 +122,37 @@ describe('the preamble', () => {
     expect(folded(view)).toBe(true);
     await userEvent.keyboard('{ArrowUp}');
     await frames();
-    // One move: at an edge of the folded range, never on a line inside it.
-    expect([FOLD.from, FOLD.to]).toContain(view.state.selection.main.head);
-    expect(isHidden(view, FOLD.from, FOLD.to)).toBe(false);
+    // One move takes the cursor over the folded line to the line above it, never onto a line
+    // inside it, and the preamble stays folded (it opens on a click, on Enter on its line, or
+    // when the cursor is put in it; see the tests above).
+    expect(view.state.selection.main.head).toBeLessThan(FOLD.from);
+    expect(folded(view)).toBe(true);
+    await userEvent.keyboard('{ArrowDown}');
+    await frames();
+    expect(view.state.selection.main.head).toBeGreaterThan(FOLD.to);
+    expect(folded(view)).toBe(true);
     await cursor(view, below);
     expect(folded(view)).toBe(true);
     await userEvent.keyboard('{Backspace}');
     await frames();
     expect(view.state.doc.toString()).toBe(DOC);
     expect(view.state.selection.main.head).toBe(FOLD.to);
-    expect(isHidden(view, FOLD.from, FOLD.to)).toBe(false);
+    expect(folded(view)).toBe(false);
   });
 
   it('opens for a comment, a tracked change, a diagnostic or the revealed line inside it (read-only too)', async () => {
     const pos = DOC.indexOf('graphicx');
     const comment = await visual(DOC, { readOnly: true, reviewMarks: marks([{ kind: 'comment', id: 'c', from: pos, to: pos + 8, author: 'Ada', color: '#d9480f' }]) });
-    await expect.poll(() => isHidden(comment.view, FOLD.from, FOLD.to)).toBe(false);
+    await expect.poll(() => folded(comment.view)).toBe(false);
     const insertion = await visual(DOC, { reviewMarks: marks([{ kind: 'insert', id: 'i', from: pos, to: pos + 8, author: 'Ada', color: '#d9480f' }]) });
-    await expect.poll(() => isHidden(insertion.view, FOLD.from, FOLD.to)).toBe(false);
+    await expect.poll(() => folded(insertion.view)).toBe(false);
     // Line 3 is \usepackage.
     const diagnostic = await visual(DOC, { diagnostics: [{ line: 3, severity: 'error', message: 'File not found' }] });
-    await expect.poll(() => isHidden(diagnostic.view, FOLD.from, FOLD.to)).toBe(false);
+    await expect.poll(() => folded(diagnostic.view)).toBe(false);
     const revealed = await visual(DOC, { readOnly: true });
     expect(folded(revealed.view)).toBe(true);
     reveal(revealed.view, 4, undefined, { durationMs: Infinity });
-    await expect.poll(() => isHidden(revealed.view, FOLD.from, FOLD.to)).toBe(false);
+    await expect.poll(() => folded(revealed.view)).toBe(false);
   });
 
   it('a collaborator’s cursor in it does not open it', async () => {
@@ -165,7 +172,7 @@ describe('the preamble', () => {
     if (!button) throw new Error('no preamble button');
     await userEvent.click(button);
     await frames();
-    expect(isHidden(view, FOLD.from, FOLD.to)).toBe(false);
+    expect(folded(view)).toBe(false);
     await cursor(view, at(view, 'Body text'));
     expect(folded(view)).toBe(true);
     expect(view.state.doc.toString()).toBe(DOC);
@@ -248,7 +255,7 @@ describe('the title block', () => {
     await userEvent.click(part);
     await frames();
     expect(view.state.selection.main.head).toBe(DOC.indexOf(command) + command.length);
-    expect(isHidden(view, FOLD.from, FOLD.to)).toBe(false);
+    expect(folded(view)).toBe(false);
     expect(view.state.doc.toString()).toBe(DOC);
   });
 
@@ -261,7 +268,7 @@ describe('the title block', () => {
     await userEvent.click(authors);
     await frames();
     expect(view.state.selection.main.head).toBe(DOC.indexOf('\\author{') + 8);
-    expect(isHidden(view, FOLD.from, FOLD.to)).toBe(false);
+    expect(folded(view)).toBe(false);
   });
 
   it('no \\date is today’s date, as in LaTeX; an empty \\date is no date', async () => {

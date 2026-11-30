@@ -4,7 +4,7 @@ import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import type { LatexEditorProps } from '../src/index';
-import { MAX_PASTE_HTML } from '../src/visual/paste';
+import { MAX_OPEN_TAGS, MAX_PASTE_HTML, nestsTooDeep } from '../src/visual/paste';
 import { frames, mount } from './mount';
 
 /*
@@ -555,7 +555,8 @@ describe('the keys with Vim and Emacs', () => {
 describe('hostile content', () => {
   const probe = () => (window as unknown as { __pasteProbe?: string }).__pasteProbe;
   const requests = () => performance.getEntriesByType('resource').filter((e) => e.name.includes('paste-probe'));
-  const active = () => document.querySelectorAll('script, img, iframe, object, embed, link, video, audio, [onerror], [onload], [href^="javascript:"]').length;
+  // CodeMirror's own empty <img class="cm-widgetBuffer"> beside an inline widget is not content.
+  const active = () => document.querySelectorAll('script, img:not(.cm-widgetBuffer), iframe, object, embed, link, video, audio, [onerror], [onload], [href^="javascript:"]').length;
 
   afterEach(() => {
     delete (window as unknown as { __pasteProbe?: string }).__pasteProbe;
@@ -565,7 +566,7 @@ describe('hostile content', () => {
     const { view } = await editor('|');
     const before = active();
     const html =
-      '<p>Hi <script>window.__pasteProbe = "script"</script>' +
+      '<p><b>Hi</b> <script>window.__pasteProbe = "script"</script>' +
       '<img src="https://paste-probe.invalid/a.png" onerror="window.__pasteProbe = \'onerror\'">' +
       '<a href="javascript:window.__pasteProbe=\'link\'">click</a>' +
       '<iframe src="/paste-probe-frame.html" onload="window.__pasteProbe = \'iframe\'"></iframe>' +
@@ -575,24 +576,52 @@ describe('hostile content', () => {
       '<video src="/paste-probe.mp4" autoplay></video><object data="/paste-probe.swf"></object></p>' +
       '<body onload="window.__pasteProbe = \'body\'" background="/paste-probe-body.png">';
     paste(view, { 'text/html': html, 'text/plain': 'Hi click' });
-    expect(doc(view)).toBe('Hi click');
+    // The bold word makes it a formatted paste, so what was left out is announced.
+    expect(doc(view)).toBe('\\textbf{Hi} click');
+    // Read at once: CodeMirror empties its announcement 200 ms after making it.
+    const said = announced(view);
     await new Promise((r) => setTimeout(r, 300));
     await frames();
     expect(probe()).toBeUndefined();
     expect(requests()).toEqual([]);
     expect(active()).toBe(before);
-    expect(announced(view)).toContain('Images were left out.');
-    expect(announced(view)).toContain('Scripts were left out.');
+    expect(view.contentDOM.querySelector('script, iframe, object, embed, link, video, audio, a, [onerror], [onload]')).toBeNull();
+    expect(said).toContain('Images were left out.');
+    expect(said).toContain('Scripts were left out.');
   });
 
-  it('a megabyte of nested <div>s: bounded, only escaped text', async () => {
+  it('a megabyte of nested <div>s is never given to the parser (it would freeze the page): the plain text is pasted, at once', async () => {
     const { view } = await editor('|');
     const html = `${'<div>'.repeat(200_000)}<p>deep</p><p>& done {}</p>`;
     expect(html.length).toBeGreaterThan(1_000_000);
+    expect(nestsTooDeep(html)).toBe(true);
+    const before = active();
+    const start = performance.now();
+    paste(view, { 'text/html': html, 'text/plain': 'deep\n& done {}' });
+    expect(performance.now() - start).toBeLessThan(2_000);
+    // CodeMirror's ordinary paste: the clipboard's plain text, as it is.
+    expect(doc(view)).toBe('deep\n& done {}');
+    expect(control(view)).toBeNull();
+    expect(active()).toBe(before);
+  });
+
+  it('nesting under the limit is converted: bounded, only escaped text', async () => {
+    const { view } = await editor('|');
+    const html = `${'<div>'.repeat(MAX_OPEN_TAGS - 10)}<p>deep</p><p>& done {}</p>`;
+    expect(nestsTooDeep(html)).toBe(false);
     const before = active();
     paste(view, { 'text/html': html, 'text/plain': 'deep\n& done {}' });
     expect(doc(view)).toBe('deep\n\n\\& done \\{\\}');
     expect(active()).toBe(before);
+  });
+
+  it('counts open tags in one pass: closed tags, void elements and text do not add up; unclosed ones do', () => {
+    expect(nestsTooDeep('<p>a</p>'.repeat(50_000))).toBe(false);
+    expect(nestsTooDeep('<br><img src="x"><hr>'.repeat(50_000))).toBe(false);
+    expect(nestsTooDeep('a < b and c > d '.repeat(50_000))).toBe(false);
+    expect(nestsTooDeep('<b>'.repeat(MAX_OPEN_TAGS))).toBe(false);
+    expect(nestsTooDeep('<b>'.repeat(MAX_OPEN_TAGS + 1))).toBe(true);
+    expect(nestsTooDeep('<'.repeat(500_000))).toBe(false);
   });
 
   it('an href with braces, a backslash or a percent cannot write a command', async () => {

@@ -60,11 +60,15 @@ describe('markers', () => {
     expect(drawnText(view)).toContain('Term text');
   });
 
-  it('shows the \\begin line’s source when the cursor is on it', async () => {
+  it('shows the list’s \\begin and \\end lines as source when the cursor is on either, and hides both when it leaves', async () => {
     const { view } = await list('\\begin{itemize}\n\\item a\n\\end{itemize}\nz');
+    expect(drawnText(view)).not.toContain('\\begin{itemize}');
+    expect(drawnText(view)).not.toContain('\\end{itemize}');
     await cursor(view, 3);
     expect(drawnText(view)).toContain('\\begin{itemize}');
-    expect(drawnText(view)).not.toContain('\\end{itemize}');
+    expect(drawnText(view)).toContain('\\end{itemize}');
+    await cursor(view, view.state.doc.length);
+    expect(drawnText(view)).not.toContain('\\begin{itemize}');
   });
 
   it('keeps the cursor after a marker: a click, Home, and Left from the item’s start', async () => {
@@ -92,7 +96,7 @@ describe('Enter', () => {
 
   it('numbers the new item', async () => {
     const { view } = await list('\\begin{enumerate}\n\\item a\n\\end{enumerate}\nz');
-    await cursor(view, at(view, 'a') + 1);
+    await cursor(view, at(view, 'item a') + 6);
     await userEvent.keyboard('{Enter}b');
     expect(view.state.doc.toString()).toBe('\\begin{enumerate}\n\\item a\n\\item b\n\\end{enumerate}\nz');
     await cursor(view, view.state.doc.length);
@@ -109,7 +113,7 @@ describe('Enter', () => {
   it('on an empty last item of a nested list continues the list around it', async () => {
     const text = '\\begin{itemize}\n  \\item a\n  \\begin{itemize}\n    \\item b\n  \\end{itemize}\n\\end{itemize}\nz';
     const { view } = await list(text);
-    await cursor(view, at(view, 'b') + 1);
+    await cursor(view, at(view, 'item b') + 6);
     await userEvent.keyboard('{Enter}{Enter}c');
     expect(view.state.doc.toString()).toBe('\\begin{itemize}\n  \\item a\n  \\begin{itemize}\n    \\item b\n  \\end{itemize}\n  \\item c\n\\end{itemize}\nz');
   });
@@ -150,13 +154,13 @@ describe('Tab and Shift-Tab', () => {
   it('Tab at an item’s start nests it under the item before; Shift-Tab brings it back', async () => {
     const text = '\\begin{itemize}\n  \\item a\n  \\item b\n\\end{itemize}\nz';
     const { view } = await list(text);
-    await cursor(view, at(view, 'b'));
+    await cursor(view, at(view, 'item b') + 5);
     await userEvent.keyboard('{Tab}');
     expect(view.state.doc.toString()).toBe('\\begin{itemize}\n  \\item a\n  \\begin{itemize}\n    \\item b\n  \\end{itemize}\n\\end{itemize}\nz');
-    expect(view.state.selection.main.head).toBe(at(view, 'b'));
+    expect(view.state.selection.main.head).toBe(at(view, 'item b') + 5);
     await cursor(view, view.state.doc.length);
     expect(markers(view.contentDOM)).toEqual(['•', '–']);
-    await cursor(view, at(view, 'b'));
+    await cursor(view, at(view, 'item b') + 5);
     await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
     expect(view.state.doc.toString()).toBe(text);
   });
@@ -229,7 +233,7 @@ describe('in a read-only editor', () => {
   it('Enter, Tab and Backspace change nothing', async () => {
     const text = '\\begin{itemize}\n\\item a\n\\item b\n\\end{itemize}\nz';
     const { view } = await list(text, { readOnly: true });
-    await cursor(view, at(view, 'b'));
+    await cursor(view, at(view, 'item b') + 5);
     await userEvent.keyboard('{Enter}{Tab}{Backspace}{Shift>}{Tab}{/Shift}');
     expect(view.state.doc.toString()).toBe(text);
   });

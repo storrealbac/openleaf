@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectStorePort, StoredProject } from '../../ports/project-store';
-import { pseudoRandomBytes, utf8 } from './helpers';
+import { pseudoRandomBytes, registrar, utf8, type ContractOptions } from './helpers';
+
+const REMOTE_KEEPS = 'remote: the Drive link is saved and loaded back';
+const REMOTE_CHANGES = 'remote: a later save replaces the link, and null clears it';
+
+/** The names of the M2 cases, for `expectedFailures`. */
+export const PROJECT_STORE_REMOTE_CASES: readonly string[] = [REMOTE_KEEPS, REMOTE_CHANGES];
+
+type Remote = StoredProject['remote'];
+const LINK: Remote = { remoteId: 'drive-file-1', revision: 'rev-7', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64) };
 
 function project(id: string, updatedAt: number, overrides: Partial<StoredProject> = {}): StoredProject {
   return {
@@ -9,6 +18,7 @@ function project(id: string, updatedAt: number, overrides: Partial<StoredProject
     blobs: new Map([['ab'.repeat(32), pseudoRandomBytes(300, 3)]]),
     aux: new Map([['main.aux', utf8('\\relax\n')]]),
     prefetch: ['tex/latex/base/article.cls', 'fonts/tfm/public/cm/cmr10.tfm'],
+    remote: null,
     ...overrides,
   };
 }
@@ -21,15 +31,44 @@ function expectSameProject(actual: StoredProject | null, expected: StoredProject
   expect(new Map(actual.blobs)).toEqual(new Map(expected.blobs));
   expect(new Map(actual.aux)).toEqual(new Map(expected.aux));
   expect([...actual.prefetch]).toEqual([...expected.prefetch]);
+  expect(actual.remote).toEqual(expected.remote);
 }
 
 /**
  * Registers the ProjectStorePort contract. Every ProjectStorePort adapter must
  * pass it. `factory` is called once per test and must return an empty store
- * (for a persistent store, use a fresh database name per call).
+ * (for a persistent store, use a fresh database name per call). The M2 cases
+ * (the `remote` link) are named in PROJECT_STORE_REMOTE_CASES;
+ * `options.expectedFailures` marks those an adapter cannot pass yet.
  */
-export function projectStoreContract(factory: () => ProjectStorePort | Promise<ProjectStorePort>): void {
+export function projectStoreContract(
+  factory: () => ProjectStorePort | Promise<ProjectStorePort>,
+  options?: ContractOptions,
+): void {
   describe('ProjectStorePort contract', () => {
+    const test = registrar(it, options, PROJECT_STORE_REMOTE_CASES);
+
+    test(REMOTE_KEEPS, async () => {
+      const store = await factory();
+      const linked = project('p1', 1000, { remote: LINK });
+      await store.save(linked);
+      await store.save(project('p2', 2000));
+      expectSameProject(await store.load('p1'), linked);
+      expect((await store.load('p2'))?.remote).toBeNull();
+      // The link is not part of the listing.
+      expect(await store.list()).toEqual([project('p2', 2000).meta, linked.meta]);
+    });
+
+    test(REMOTE_CHANGES, async () => {
+      const store = await factory();
+      await store.save(project('p1', 1, { remote: LINK }));
+      const moved: Remote = { remoteId: 'drive-file-1', revision: 'rev-9', syncedAt: 1_700_000_100_000, syncedFingerprint: 'e'.repeat(64) };
+      await store.save(project('p1', 2, { remote: moved }));
+      expect((await store.load('p1'))?.remote).toEqual(moved);
+      await store.save(project('p1', 3, { remote: null }));
+      expect((await store.load('p1'))?.remote).toBeNull();
+    });
+
     it('starts empty', async () => {
       const store = await factory();
       expect(await store.list()).toEqual([]);

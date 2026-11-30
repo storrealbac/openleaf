@@ -9,6 +9,7 @@ function clone(p: StoredProject): StoredProject {
     blobs: copyMap(p.blobs),
     aux: copyMap(p.aux),
     prefetch: [...p.prefetch],
+    remote: p.remote ? { ...p.remote } : null,
   };
 }
 

@@ -8,6 +8,8 @@ import {
   MemoryProjectDocumentPort,
   MemoryProjectStore,
   sha256Hex,
+  FakeAuth,
+  MemoryRemoteStore,
 } from '../testing/index';
 import { createApp } from './create-app';
 
@@ -27,6 +29,8 @@ function setup() {
     documents: new MemoryProjectDocumentPort(),
     archive,
     crypto: new FakeCrypto(),
+    auth: new FakeAuth(),
+    remote: new MemoryRemoteStore(),
     newId: () => `id${++n}`,
     now: () => 1_000 + n,
   };

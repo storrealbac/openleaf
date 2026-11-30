@@ -2,17 +2,36 @@
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
 import type { Diagnostic } from '@core/domain';
 import type { ArchivePort } from './ports/archive';
+import type { AuthPort } from './ports/auth';
 import type { CompilerPort } from './ports/compiler';
 import type { CryptoPort } from './ports/crypto';
-import type { ProjectDocument, ProjectDocumentPort } from './ports/project-document';
+import type { ProjectDocument, ProjectDocumentPort, VersionInfo } from './ports/project-document';
 import type { ProjectMeta, ProjectStorePort } from './ports/project-store';
+import type { RemoteProjectMeta, RemoteProjectStorePort } from './ports/remote-store';
 
 export * from './ports/index';
 export { createApp } from './use-cases/create-app';
 export { readUnencodable, unencodableMessage } from './use-cases/project-session';
+// The project file (format 1). The error classes live beside the functions, to
+// keep this module free of value imports in both directions; they are exported
+// from here unchanged.
+export { NewerFormatError, NotAProjectFileError, decodeProjectFile, encodeProjectFile } from './use-cases/project-file';
 
-export interface Ports { compiler: CompilerPort; store: ProjectStorePort; documents: ProjectDocumentPort; archive: ArchivePort; crypto: CryptoPort; newId(): string; now(): number }
+export interface Ports { compiler: CompilerPort; store: ProjectStorePort; documents: ProjectDocumentPort; archive: ArchivePort; crypto: CryptoPort; auth: AuthPort; remote: RemoteProjectStorePort; newId(): string; now(): number }
+export type SyncState =
+  | { status: 'local-only' }
+  | { status: 'synced'; at: number }
+  | { status: 'pending' }          // local changes not uploaded yet
+  | { status: 'syncing' }
+  | { status: 'needs-sign-in' }
+  | { status: 'offline' }
+  | { status: 'error'; reason: 'remote-full' | 'remote-gone' | 'other'; message: string };
+export interface RemoteListing { remote: RemoteProjectMeta; localId: string | null }   // localId when the project is already on this device
+export interface ProjectFileContent { state: Uint8Array; blobs: ReadonlyMap<string, Uint8Array> }
 export interface App {
+  readonly auth: AuthPort;
+  listRemoteProjects(): Promise<RemoteListing[]>;
+  openRemoteProject(remoteId: string): Promise<string>;   // downloads it, stores it linked, returns the local id
   listProjects(): Promise<ProjectMeta[]>;
   createProject(name: string): Promise<string>;                       // blank project with a main.tex
   importZip(name: string, zip: Uint8Array): Promise<{ id: string; skipped: readonly string[] }>;
@@ -43,4 +62,10 @@ export interface ProjectSession {
   compileNow(): void;
   flush(): Promise<void>;
   close(): Promise<void>;
+  getSyncState(): SyncState;
+  onSyncState(listener: (s: SyncState) => void): () => void;
+  linkToRemote(): Promise<void>;        // first upload: creates the remote file
+  unlinkFromRemote(): Promise<void>;    // keeps the local project, forgets the remote file
+  syncNow(): Promise<void>;
+  createVersion(label?: string): VersionInfo;
 }

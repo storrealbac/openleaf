@@ -7,6 +7,8 @@ import {
   MemoryProjectDocumentPort,
   MemoryProjectStore,
   type MemoryProjectDocument,
+  FakeAuth,
+  MemoryRemoteStore,
 } from '../testing/index';
 import { createApp } from './create-app';
 import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS, readUnencodable, unencodableMessage } from './project-session';
@@ -36,6 +38,8 @@ async function open(options: { delayMs?: number; main?: string } = {}): Promise<
     documents: new MemoryProjectDocumentPort(),
     archive: new FakeArchive(),
     crypto: new FakeCrypto(),
+    auth: new FakeAuth(),
+    remote: new MemoryRemoteStore(),
     newId: () => `p${++n}`,
     now: () => Date.now(),
   };

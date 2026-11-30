@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectDocument, ProjectDocumentPort, ProjectSettings } from '../../ports/project-document';
+import { registrar, type ContractOptions } from './helpers';
+import { PROJECT_DOCUMENT_VERSION_CASES, versionAndMergeCases } from './project-document-versions';
 
 const SETTINGS: ProjectSettings = { name: 'Thesis', mainFile: 'main.tex', engine: 'pdflatex' };
 const HASH_A = 'a'.repeat(64);
@@ -32,10 +34,13 @@ function snapshot(doc: ProjectDocument) {
 /**
  * Registers the ProjectDocumentPort contract. Every ProjectDocumentPort adapter
  * must pass it. `factory` is called at least once per test; documents encoded by
- * one port instance must decode in another.
+ * one port instance must decode in another. The M2 cases (versions and merge)
+ * are named in PROJECT_DOCUMENT_VERSION_CASES; `options.expectedFailures` marks
+ * those an adapter cannot pass yet.
  */
 export function projectDocumentContract(
   factory: () => ProjectDocumentPort | Promise<ProjectDocumentPort>,
+  options?: ContractOptions,
 ): void {
   describe('ProjectDocumentPort contract', () => {
     it('creates an empty document with the given settings', async () => {
@@ -271,6 +276,10 @@ export function projectDocumentContract(
       doc.createText('b.tex', 'b');
       expect(port.decode(doc.encode()).readText('b.tex')).toBe('b');
       expect(() => doc.destroy()).not.toThrow();
+    });
+
+    describe('versions and merge', () => {
+      versionAndMergeCases(registrar(it, options, PROJECT_DOCUMENT_VERSION_CASES), factory);
     });
   });
 }

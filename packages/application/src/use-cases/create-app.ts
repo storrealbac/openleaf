@@ -24,6 +24,8 @@ export function blankMainTex(name: string): string {
 
 export function createApp(ports: Ports): App {
   return {
+    auth: ports.auth,
+
     listProjects: () => ports.store.list(),
 
     async createProject(name) {
@@ -43,5 +45,10 @@ export function createApp(ports: Ports): App {
     removeProject: (id) => ports.store.remove(id),
 
     openProject: (id) => openSession(ports, id),
+
+    // M2 Task 1 stubs; M2 Task 2 implements them.
+    listRemoteProjects: () => Promise.reject(new Error('listRemoteProjects: not implemented (M2 Task 2)')),
+
+    openRemoteProject: () => Promise.reject(new Error('openRemoteProject: not implemented (M2 Task 2)')),
   };
 }

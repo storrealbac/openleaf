@@ -1,7 +1,7 @@
 import { detectMainFile, encodeText, normalizePath, type CompilePlan, type Diagnostic, type TextEncoding } from '@core/domain';
-import type { CompileState, Ports, ProjectSession, SaveState } from '../index';
+import type { CompileState, Ports, ProjectSession, SaveState, SyncState } from '../index';
 import { CompilerNetworkError } from '../ports/compiler';
-import type { ProjectDocument } from '../ports/project-document';
+import type { ProjectDocument, VersionInfo } from '../ports/project-document';
 import type { StoredProject } from '../ports/project-store';
 import { runCompile } from './compile-loop';
 import { exportEntries, storedProject } from './import-export';
@@ -51,6 +51,10 @@ class Session implements ProjectSession {
   private readonly blobs: Map<string, Uint8Array>;
   private aux: ReadonlyMap<string, Uint8Array>;
   private prefetch: readonly string[];
+  /** Kept as loaded and written back unchanged, so saving never drops a Drive link. M2 Task 2 owns it. */
+  private readonly remote: StoredProject['remote'];
+  private syncState: SyncState;
+  private readonly syncListeners = new Set<(s: SyncState) => void>();
   private plan: CompilePlan | undefined;
   private pdf: Uint8Array | null = null;
   private synctex: Uint8Array | null = null;
@@ -84,6 +88,8 @@ class Session implements ProjectSession {
     this.blobs = new Map(stored.blobs);
     this.aux = new Map(stored.aux);
     this.prefetch = [...stored.prefetch];
+    this.remote = stored.remote ? { ...stored.remote } : null;
+    this.syncState = this.remote ? { status: 'synced', at: this.remote.syncedAt } : { status: 'local-only' };
     this.unsubscribe = document.onChange((e) => {
       if (e.paths.size === 0 && !e.settings) return;
       this.markDirty();
@@ -111,6 +117,35 @@ class Session implements ProjectSession {
     return () => {
       this.saveListeners.delete(listener);
     };
+  }
+
+  // --- Drive sync and versions: M2 Task 1 stubs, implemented by M2 Task 2 ---
+
+  getSyncState(): SyncState {
+    return this.syncState;
+  }
+
+  onSyncState(listener: (s: SyncState) => void): () => void {
+    this.syncListeners.add(listener);
+    return () => {
+      this.syncListeners.delete(listener);
+    };
+  }
+
+  linkToRemote(): Promise<void> {
+    return Promise.reject(new Error('linkToRemote: not implemented (M2 Task 2)'));
+  }
+
+  unlinkFromRemote(): Promise<void> {
+    return Promise.reject(new Error('unlinkFromRemote: not implemented (M2 Task 2)'));
+  }
+
+  syncNow(): Promise<void> {
+    return Promise.reject(new Error('syncNow: not implemented (M2 Task 2)'));
+  }
+
+  createVersion(_label?: string): VersionInfo {
+    throw new Error('createVersion: not implemented (M2 Task 2)');
   }
 
   async addBinary(path: string, bytes: Uint8Array): Promise<void> {
@@ -172,6 +207,7 @@ class Session implements ProjectSession {
     this.closed = true;
     this.listeners.clear();
     this.saveListeners.clear();
+    this.syncListeners.clear();
     this.unsubscribe();
     if (this.compileTimer !== null) clearTimeout(this.compileTimer);
     this.compileTimer = null;
@@ -337,7 +373,7 @@ class Session implements ProjectSession {
     this.emitSave({ status: 'saving' });
     let stored: Promise<void>;
     try {
-      stored = this.ports.store.save(storedProject(this.ports, this.id, this.document, this.blobs, this.aux, this.prefetch));
+      stored = this.ports.store.save(storedProject(this.ports, this.id, this.document, this.blobs, this.aux, this.prefetch, this.remote));
     } catch (error) {
       stored = Promise.reject(error);
     }

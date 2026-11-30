@@ -228,8 +228,23 @@ describe('locate', () => {
     expect(changes).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the data of the last good compile when a compile fails, without reading it again', async () => {
+  it('by default reads the data of a compile that went on past its errors, as its PDF is shown', async () => {
     const h = await withChapter();
+    writeSynctex(h, () => synctexOf());
+    await compileAndWait(h);
+    const gunzips = h.archive.gunzipCalls;
+    h.editor.setText('main.tex', '\\documentclass{article}\n\\begin{document}\n\\undefinedthing\n\\end{document}\n');
+    const failed = await compileAndWait(h);
+    expect(failed.outcome).toBe('latex-error');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.archive.gunzipCalls).toBeGreaterThan(gunzips);
+    expect(h.session.locate.available()).toBe(true);
+  });
+
+  it('with stop on the first error keeps the data of the last good compile when a compile fails, without reading it again', async () => {
+    const h = await withChapter();
+    h.session.setCompileChoices({ stopOnFirstError: true });
+    await vi.advanceTimersByTimeAsync(5000);
     writeSynctex(h, () => synctexOf());
     await compileAndWait(h);
     const gunzips = h.archive.gunzipCalls;

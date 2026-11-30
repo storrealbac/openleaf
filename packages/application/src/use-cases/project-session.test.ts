@@ -233,8 +233,25 @@ describe('ProjectSession compile outcomes', () => {
     expect(text(retried.pdf)).toContain('(Net) Tj');
   });
 
-  it('keeps the previous PDF on a LaTeX error, points at the line, and recovers', async () => {
+  it('by default shows the PDF of a compile that went on past its errors, points at the line, and recovers', async () => {
     const h = await open({ main: doc('Good') });
+    const good = await compileAndWait(h);
+    h.editor.setText('main.tex', doc('Bad', '\\undefinedCommand'));
+    const bad = await compileAndWait(h);
+    expect(bad.outcome).toBe('latex-error');
+    expect(bad.pdf).not.toBe(good.pdf);
+    expect(text(bad.pdf)).toContain('(Bad) Tj');
+    expect(bad.diagnostics).toContainEqual(expect.objectContaining({ severity: 'error', file: 'main.tex', line: 4 }));
+    h.editor.setText('main.tex', doc('Fixed'));
+    const fixed = await compileAndWait(h);
+    expect(fixed.outcome).toBe('ok');
+    expect(text(fixed.pdf)).toContain('(Fixed) Tj');
+  });
+
+  it('with stop on the first error keeps the previous PDF on a LaTeX error, points at the line, and recovers', async () => {
+    const h = await open({ main: doc('Good') });
+    h.session.setCompileChoices({ stopOnFirstError: true });
+    await vi.advanceTimersByTimeAsync(5000);
     const good = await compileAndWait(h);
     h.editor.setText('main.tex', doc('Bad', '\\undefinedCommand'));
     const bad = await compileAndWait(h);

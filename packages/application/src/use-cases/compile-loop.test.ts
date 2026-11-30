@@ -1,10 +1,23 @@
 import { startPlan } from '@core/domain';
 import { describe, expect, it } from 'vitest';
 import { FakeCompiler } from '../testing/index';
+import type { ToolResult } from '../ports/compiler';
 import { runCompile, type CompileInput } from './compile-loop';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const text = (b: Uint8Array | null | undefined) => (b ? new TextDecoder().decode(b) : '');
+
+/** An engine run's result with these log lines and outputs (text files). */
+function engineResult(exitCode: number, log: readonly string[], outputs: Record<string, string>): ToolResult {
+  return {
+    exitCode,
+    log: `${log.join('\n')}\n`,
+    outputs: new Map(Object.entries(outputs).map(([path, body]) => [path, utf8(body)])),
+    fetchedTexFiles: [],
+    treeFetches: 0,
+    ms: 1,
+  };
+}
 const MAIN = '\\documentclass{article}\n\\begin{document}\n\\section{Hello}\n\\end{document}\n';
 
 function input(compiler: FakeCompiler, over: Partial<CompileInput> = {}): CompileInput {
@@ -82,26 +95,179 @@ describe('runCompile', () => {
     expect(out?.state.outcome).toBe('ok');
   });
 
-  it('keeps the previous PDF on a LaTeX error and points at the line', async () => {
-    const compiler = new FakeCompiler();
-    const broken = '\\documentclass{article}\n\\begin{document}\n\\undefinedMacro\n\\end{document}\n';
-    const out = await runCompile(
-      input(compiler, { sources: new Map([['main.tex', utf8(broken)]]), previousPdf: utf8('good'), previousSynctex: utf8('st') }),
-    );
-    expect(out?.state).toMatchObject({ status: 'done', outcome: 'latex-error', passes: 1 });
-    expect(text(out?.state.pdf)).toBe('good');
-    expect(text(out?.state.synctex)).toBe('st');
-    expect(out?.state.diagnostics).toEqual([expect.objectContaining({ severity: 'error', file: 'main.tex', line: 3 })]);
+  describe('by default, going on past errors', () => {
+    it('shows the PDF the run wrote, says there were errors, and lists the error with its line', async () => {
+      const compiler = new FakeCompiler();
+      const broken = '\\documentclass{article}\n\\begin{document}\n\\undefinedMacro\n\\section{After}\n\\end{document}\n';
+      const out = await runCompile(
+        input(compiler, { sources: new Map([['main.tex', utf8(broken)]]), previousPdf: utf8('good'), previousSynctex: utf8('st') }),
+      );
+      expect(out?.state).toMatchObject({ status: 'done', outcome: 'latex-error' });
+      expect(text(out?.state.pdf)).toContain('(After) Tj');
+      // The new PDF never shows with the SyncTeX data of another one: this run wrote none.
+      expect(out?.state.synctex).toBeNull();
+      expect(out?.state.diagnostics).toEqual([expect.objectContaining({ severity: 'error', file: 'main.tex', line: 3 })]);
+    });
+
+    it('shows the SyncTeX data of the run that wrote the PDF', async () => {
+      const compiler = new FakeCompiler().setHandler(() =>
+        engineResult(1, ['(./main.tex', '! Undefined control sequence.', 'l.3 \\foo', ')'], { 'main.pdf': 'recovered', 'main.synctex.gz': 'its synctex', 'main.aux': '\\relax' }),
+      );
+      const out = await runCompile(input(compiler, { previousPdf: utf8('good'), previousSynctex: utf8('old synctex') }));
+      expect(text(out?.state.pdf)).toBe('recovered');
+      expect(text(out?.state.synctex)).toBe('its synctex');
+    });
+
+    it('lists each of several errors, with its own line', async () => {
+      const lines = ['(./main.tex'];
+      for (const n of [3, 7, 12]) lines.push('! Undefined control sequence.', `l.${n} \\foo${n}`, '');
+      lines.push(')');
+      const compiler = new FakeCompiler().setHandler(() => engineResult(1, lines, { 'main.pdf': 'recovered', 'main.aux': '\\relax' }));
+      const out = await runCompile(input(compiler));
+      expect(out?.state.diagnostics.map((d) => [d.file, d.line])).toEqual([['main.tex', 3], ['main.tex', 7], ['main.tex', 12]]);
+    });
+
+    it('lists thousands of errors, each with its line, in bounded time', async () => {
+      const lines = ['(./main.tex'];
+      for (let n = 1; n <= 5000; n++) lines.push('! Undefined control sequence.', `l.${n + 10} \\nosuch${n}`, '', 'x'.repeat(60));
+      lines.push(')');
+      const compiler = new FakeCompiler().setHandler(() => engineResult(1, lines, { 'main.pdf': 'recovered', 'main.aux': '\\relax' }));
+      const started = performance.now();
+      const out = await runCompile(input(compiler));
+      const ms = performance.now() - started;
+      const errors = out?.state.diagnostics.filter((d) => d.severity === 'error') ?? [];
+      expect(errors).toHaveLength(5000);
+      expect(errors.every((d, i) => d.line === i + 11 && d.file === 'main.tex')).toBe(true);
+      expect(ms).toBeLessThan(3000);
+    });
+
+    it('reruns while the aux files change and runs the helpers, as for a document without errors', async () => {
+      const compiler = new FakeCompiler();
+      const main = '\\documentclass{article}\n\\begin{document}\n\\undefinedMacro\n\\cite{k}\\bibliographystyle{plain}\\bibliography{refs}\n\\end{document}\n';
+      const out = await runCompile(input(compiler, { sources: new Map([['main.tex', utf8(main)], ['refs.bib', utf8('@book{k, title={T}}')]]) }));
+      expect(compiler.runs.map((r) => r.tool)).toEqual(['pdflatex', 'bibtex', 'pdflatex']);
+      expect(out?.state).toMatchObject({ outcome: 'latex-error', passes: 2 });
+    });
+
+    it('carries the aux files and plan of a compile that went on past its errors', async () => {
+      const compiler = new FakeCompiler();
+      const broken = '\\documentclass{article}\n\\begin{document}\n\\undefinedMacro\n\\end{document}\n';
+      const first = await runCompile(input(compiler, { sources: new Map([['main.tex', utf8(broken)]]) }));
+      expect(text(first?.aux.get('main.aux'))).toContain('\\relax');
+      compiler.runs.length = 0;
+      await runCompile(input(compiler, { sources: new Map([['main.tex', utf8(broken)]]), aux: first?.aux, plan: first?.plan }));
+      // The aux files are those of last time: one pass.
+      expect(compiler.runs).toHaveLength(1);
+      expect(compiler.runs[0]?.files.get('main.aux')).toEqual(first?.aux.get('main.aux'));
+    });
+
+    for (const [kind, fatal] of [
+      ['an emergency stop (a missing \\input file)', ["! LaTeX Error: File `missing.tex' not found.", '', '! Emergency stop.', '<read *> ', '*** (cannot \\read from terminal in nonstop modes)']],
+      ["TeX's limit of 100 errors in a paragraph", ['! Undefined control sequence.', 'l.40 \\foo', '(That makes 100 errors; please try again.)']],
+      ['a fatal error', ['! TeX capacity exceeded, sorry [main memory size=5000000].', '!  ==> Fatal error occurred, no output PDF file produced!']],
+      ['a document with no \\end', ['! Emergency stop.', '<*> main.tex', '*** (job aborted, no legal \\end found)']],
+    ] as const) {
+      it(`keeps the last good PDF, aux files and plan after ${kind}, even when the run wrote part of a PDF`, async () => {
+        const compiler = new FakeCompiler().setHandler(() =>
+          engineResult(1, ['(./main.tex', ...fatal, ')'], { 'main.pdf': 'partial', 'main.synctex.gz': 'partial', 'main.aux': '\\relax % half' }),
+        );
+        const prevAux = new Map([['main.aux', utf8('\\relax\n')]]);
+        const plan = startPlan('pdflatex', 'main.tex');
+        const out = await runCompile(input(compiler, { previousPdf: utf8('good'), previousSynctex: utf8('st'), aux: prevAux, plan }));
+        expect(out?.state.outcome).toBe('latex-error');
+        expect(text(out?.state.pdf)).toBe('good');
+        expect(text(out?.state.synctex)).toBe('st');
+        expect(out?.aux).toEqual(prevAux);
+        expect(out?.plan).toBe(plan);
+        expect(compiler.runs).toHaveLength(1);
+        expect(out?.state.diagnostics.some((d) => d.severity === 'error')).toBe(true);
+      });
+    }
+
+    it('keeps the last good PDF when the run with errors wrote no PDF', async () => {
+      const compiler = new FakeCompiler().setHandler(() =>
+        engineResult(1, ['(./main.tex', '! Undefined control sequence.', 'l.3 \\foo', ')', 'No pages of output.'], { 'main.aux': '\\relax' }),
+      );
+      const prevAux = new Map([['main.aux', utf8('\\relax\n')]]);
+      const out = await runCompile(input(compiler, { previousPdf: utf8('good'), previousSynctex: utf8('st'), aux: prevAux }));
+      expect(text(out?.state.pdf)).toBe('good');
+      expect(text(out?.state.synctex)).toBe('st');
+      expect(out?.aux).toEqual(prevAux);
+    });
+
+    it('heals aux files carried from a compile with errors: the run writes clean ones and the compile reruns on them', async () => {
+      // A heading with an error left \foo in main.toc; the source is fixed now.
+      const compiler = new FakeCompiler().enqueue(
+        engineResult(1, ['(./main.tex (./main.toc', '! Undefined control sequence.', 'l.1 \\contentsline {section}{\\foo}', ')', ')'], {
+          'main.pdf': 'with the toc error',
+          'main.toc': '\\contentsline {section}{Fixed}',
+        }),
+        engineResult(0, ['(./main.tex (./main.toc)', ')'], { 'main.pdf': 'clean' }),
+      );
+      const out = await runCompile(input(compiler, { aux: new Map([['main.toc', utf8('\\contentsline {section}{\\foo}')]]) }));
+      expect(compiler.runs).toHaveLength(2);
+      expect(out?.state.outcome).toBe('ok');
+      expect(text(out?.state.pdf)).toBe('clean');
+    });
   });
 
-  it('does not carry aux files or plan memory out of a failed compile', async () => {
-    const compiler = new FakeCompiler();
-    const broken = '\\documentclass{article}\n\\undefinedMacro\n';
-    const prevAux = new Map([['main.aux', utf8('\\relax\n')]]);
-    const plan = startPlan('pdflatex', 'main.tex');
-    const out = await runCompile(input(compiler, { sources: new Map([['main.tex', utf8(broken)]]), aux: prevAux, plan }));
-    expect(out?.aux).toEqual(prevAux);
-    expect(out?.plan).toBe(plan);
+  describe('with stop on the first error (haltOnError)', () => {
+    const halt = { haltOnError: true, draft: false };
+
+    it('keeps the previous PDF on a LaTeX error and points at the line', async () => {
+      const compiler = new FakeCompiler();
+      const broken = '\\documentclass{article}\n\\begin{document}\n\\undefinedMacro\n\\end{document}\n';
+      const out = await runCompile(
+        input(compiler, { sources: new Map([['main.tex', utf8(broken)]]), previousPdf: utf8('good'), previousSynctex: utf8('st'), options: halt }),
+      );
+      expect(out?.state).toMatchObject({ status: 'done', outcome: 'latex-error', passes: 1 });
+      expect(text(out?.state.pdf)).toBe('good');
+      expect(text(out?.state.synctex)).toBe('st');
+      expect(out?.state.diagnostics).toEqual([expect.objectContaining({ severity: 'error', file: 'main.tex', line: 3 })]);
+    });
+
+    it('does not carry aux files or plan memory out of a failed compile', async () => {
+      const compiler = new FakeCompiler();
+      const broken = '\\documentclass{article}\n\\undefinedMacro\n';
+      const prevAux = new Map([['main.aux', utf8('\\relax\n')]]);
+      const plan = startPlan('pdflatex', 'main.tex');
+      const out = await runCompile(input(compiler, { sources: new Map([['main.tex', utf8(broken)]]), aux: prevAux, plan, options: halt }));
+      expect(out?.aux).toEqual(prevAux);
+      expect(out?.plan).toBe(plan);
+    });
+
+    it('keeps the last good PDF even when the halted run wrote a PDF', async () => {
+      const compiler = new FakeCompiler().setHandler(() => engineResult(1, ['(./main.tex', '! Undefined control sequence.', 'l.3 \\foo', ')'], { 'main.pdf': 'partial' }));
+      const out = await runCompile(input(compiler, { options: halt, previousPdf: utf8('good') }));
+      expect(text(out?.state.pdf)).toBe('good');
+    });
+
+    it('compiles once more without the carried aux files when the first error is in one of them', async () => {
+      const compiler = new FakeCompiler().enqueue(
+        engineResult(1, ['(./main.tex (./main.toc', '! Undefined control sequence.', 'l.1 \\contentsline {section}{\\foo}', '!  ==> Fatal error occurred, no output PDF file produced!'], {}),
+        engineResult(0, ['(./main.tex', ')'], { 'main.pdf': 'clean', 'main.toc': '\\contentsline {section}{Fixed}' }),
+        engineResult(0, ['(./main.tex (./main.toc)', ')'], { 'main.pdf': 'clean' }),
+      );
+      const prevAux = new Map([['main.toc', utf8('\\contentsline {section}{\\foo}')], ['main.aux', utf8('\\relax')]]);
+      const out = await runCompile(input(compiler, { aux: prevAux, plan: startPlan('pdflatex', 'main.tex'), options: halt, previousPdf: utf8('good') }));
+      expect(compiler.runs).toHaveLength(3);
+      expect(compiler.runs[1]?.files.has('main.toc')).toBe(false);
+      expect(compiler.runs[1]?.files.has('main.aux')).toBe(false);
+      expect(out?.state.outcome).toBe('ok');
+      expect(text(out?.state.pdf)).toBe('clean');
+      expect(text(out?.aux.get('main.toc'))).toContain('Fixed');
+    });
+
+    it('does not compile again when the first error is in a project file', async () => {
+      const compiler = new FakeCompiler().setHandler(() =>
+        engineResult(1, ['(./main.tex', '! Undefined control sequence.', 'l.3 \\foo', '!  ==> Fatal error occurred, no output PDF file produced!'], {}),
+      );
+      const prevAux = new Map([['main.toc', utf8('\\contentsline {section}{A}')]]);
+      const out = await runCompile(input(compiler, { aux: prevAux, options: halt, previousPdf: utf8('good') }));
+      expect(compiler.runs).toHaveLength(1);
+      expect(text(out?.state.pdf)).toBe('good');
+      expect(out?.aux).toEqual(prevAux);
+    });
   });
 
   it('reports a network error distinctly and keeps the previous PDF', async () => {

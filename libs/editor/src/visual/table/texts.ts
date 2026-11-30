@@ -57,7 +57,7 @@ const ACTIONS: Readonly<Record<TableAction, [string, string]>> = {
   deleteRow: ['Delete row', 'Delete the selected rows'],
   deleteColumn: ['Delete column', 'Delete the selected columns'],
   alignLeft: ['Left', 'Align the selected columns left'],
-  alignCenter: ['Centre', 'Centre the selected columns'],
+  alignCenter: ['Center', 'Center the selected columns'],
   alignRight: ['Right', 'Align the selected columns right'],
   bordersOn: ['Borders', 'Draw borders around and between the selected rows and columns'],
   bordersOff: ['No borders', 'Remove the borders around and between the selected rows and columns'],

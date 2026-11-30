@@ -11,7 +11,7 @@ import {
   MemoryRemoteStore,
 } from '../testing/index';
 import { createApp } from './create-app';
-import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS, readUnencodable, unencodableMessage } from './project-session';
+import { AUTO_VERSION_MS, AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS, readUnencodable, unencodableMessage } from './project-session';
 
 const text = (b: Uint8Array | null | undefined) => (b ? new TextDecoder().decode(b) : '');
 const doc = (title: string, body = '') =>
@@ -663,5 +663,128 @@ describe('ProjectSession close', () => {
     const h = await open();
     await h.session.close();
     await expect(h.session.addBinary('x.png', Uint8Array.from([1]))).rejects.toThrow();
+  });
+});
+
+describe('ProjectSession versions', () => {
+  async function storedVersions(h: Harness) {
+    const stored = await h.store.load(h.session.id);
+    return h.ports.documents.decode(stored?.state ?? new Uint8Array()).listVersions();
+  }
+
+  it('makes an automatic version at most every 600,000 ms, and only when something changed', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    await vi.advanceTimersByTimeAsync(AUTO_VERSION_MS * 2);
+    expect(h.session.document.listVersions()).toHaveLength(0);
+
+    h.editor.setText('main.tex', doc('First'));
+    await vi.advanceTimersByTimeAsync(AUTO_VERSION_MS - 1);
+    expect(h.session.document.listVersions()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.session.document.listVersions()).toHaveLength(1);
+    // Saved like any change.
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect(await storedVersions(h)).toHaveLength(1);
+
+    // Nothing changed since: no version, however long it stays open.
+    await vi.advanceTimersByTimeAsync(AUTO_VERSION_MS * 3);
+    expect(h.session.document.listVersions()).toHaveLength(1);
+
+    // Edits every 100 s for 20 minutes: two versions, 600 s apart.
+    for (let i = 0; i < 12; i++) {
+      h.editor.setText('main.tex', doc(`Edit ${i}`));
+      await vi.advanceTimersByTimeAsync(100_000);
+    }
+    const versions = h.session.document.listVersions();
+    expect(versions).toHaveLength(3);
+    for (let i = 1; i < versions.length; i++) {
+      expect((versions[i]?.at ?? 0) - (versions[i - 1]?.at ?? 0)).toBeGreaterThanOrEqual(AUTO_VERSION_MS);
+    }
+    expect(versions.every((v) => v.label === null)).toBe(true);
+    await h.session.close();
+  });
+
+  it('close() makes a version when there are changes since the last one, and none otherwise', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    h.editor.setText('main.tex', doc('Closing'));
+    await h.session.close();
+    const versions = await storedVersions(h);
+    expect(versions).toHaveLength(1);
+    expect(versions[0]?.label).toBeNull();
+
+    const again = await createApp(h.ports).openProject(h.session.id);
+    await again.close();
+    expect(await storedVersions(h)).toHaveLength(1);
+  });
+
+  it('close() makes no second version when the automatic one already holds every change', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    h.editor.setText('main.tex', doc('Once'));
+    await vi.advanceTimersByTimeAsync(AUTO_VERSION_MS);
+    expect(h.session.document.listVersions()).toHaveLength(1);
+    await h.session.close();
+    expect(await storedVersions(h)).toHaveLength(1);
+  });
+
+  it("createVersion('draft 1') is labelled and saved; with no label and no change it returns the last version", async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    h.editor.setText('main.tex', doc('Draft'));
+    const v = h.session.createVersion('draft 1');
+    expect(v.label).toBe('draft 1');
+    expect(v.at).toBe(Date.now());
+    expect(h.session.document.listVersions()).toEqual([v]);
+    expect(h.session.createVersion()).toEqual(v);
+    await h.session.flush();
+    expect(await storedVersions(h)).toEqual([v]);
+    // The labelled version counts as the last one: no automatic version follows without a change.
+    await vi.advanceTimersByTimeAsync(AUTO_VERSION_MS * 2);
+    expect(h.session.document.listVersions()).toHaveLength(1);
+    await h.session.close();
+    expect(await storedVersions(h)).toHaveLength(1);
+  });
+
+  it('createVersion throws after close', async () => {
+    const h = await open();
+    await h.session.close();
+    expect(() => h.session.createVersion('late')).toThrow();
+  });
+
+  it('saving keeps the blobs in referencedHashes() and drops the rest', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    const bytes = (seed: number) => Uint8Array.from({ length: 64 }, (_, i) => (i * seed + 3) % 256);
+    const hashOf = (path: string) => {
+      const e = h.session.document.listFiles().get(path);
+      return e?.kind === 'binary' ? e.hash : '';
+    };
+    await h.session.addBinary('labelled.png', bytes(3));
+    const labelled = hashOf('labelled.png');
+    h.session.createVersion('with the figure');
+    h.session.document.remove('labelled.png');
+
+    await h.session.addBinary('unlabelled.png', bytes(5));
+    const unlabelled = hashOf('unlabelled.png');
+    h.session.createVersion();
+    h.session.document.remove('unlabelled.png');
+
+    await h.session.addBinary('gone.png', bytes(7));
+    const gone = hashOf('gone.png');
+    h.session.document.remove('gone.png');
+
+    await h.session.addBinary('current.png', bytes(9));
+    const current = hashOf('current.png');
+
+    await h.session.flush();
+    const stored = await h.store.load(h.session.id);
+    const kept = new Set(stored?.blobs.keys());
+    expect(kept).toEqual(new Set(h.session.document.referencedHashes()));
+    expect(kept).toEqual(new Set([labelled, current]));
+    expect(kept.has(unlabelled)).toBe(false);
+    expect(kept.has(gone)).toBe(false);
+    expect(stored?.blobs.get(labelled)).toEqual(bytes(3));
   });
 });

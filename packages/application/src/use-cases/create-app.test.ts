@@ -10,11 +10,14 @@ import {
   MemoryRemoteStore,
 } from '../testing/index';
 import { blankMainTex, createApp } from './create-app';
+import { encodeProjectFile } from './project-file';
+import { contentFingerprint } from './sync';
 
 function setup() {
   let n = 0;
   let clock = 100;
   const compiler = new FakeCompiler();
+  const remote = new MemoryRemoteStore();
   const ports: Ports = {
     compiler,
     store: new MemoryProjectStore(),
@@ -22,11 +25,11 @@ function setup() {
     archive: new FakeArchive(),
     crypto: new FakeCrypto(),
     auth: new FakeAuth(),
-    remote: new MemoryRemoteStore(),
+    remote,
     newId: () => `id${++n}`,
     now: () => (clock += 10),
   };
-  return { ports, compiler, app: createApp(ports) };
+  return { ports, compiler, remote, app: createApp(ports) };
 }
 
 beforeEach(() => {
@@ -101,5 +104,72 @@ describe('createApp', () => {
     await s1.close();
     await s2.close();
     expect(compiler.disposed).toBe(false);
+  });
+});
+
+describe('createApp with the remote store', () => {
+  /** A project file made on another device. */
+  async function projectFile(ports: Ports, name: string, body: string): Promise<Uint8Array> {
+    const doc = ports.documents.create({ name, mainFile: 'main.tex', engine: 'pdflatex' });
+    doc.createText('main.tex', body);
+    try {
+      return await encodeProjectFile(ports, { state: doc.encode(), blobs: new Map() }, 0);
+    } finally {
+      doc.destroy();
+    }
+  }
+
+  it('listRemoteProjects marks the projects already on this device', async () => {
+    const { app, remote } = setup();
+    const session = await app.openProject(await app.createProject('Here'));
+    await session.linkToRemote();
+    await session.close();
+    const { ports } = setup();
+    const other = remote.seed('Elsewhere.texproj', await projectFile(ports, 'Elsewhere', 'other'));
+    const listing = await app.listRemoteProjects();
+    expect(listing).toHaveLength(2);
+    const here = listing.find((l) => l.remote.name === 'Here.texproj');
+    expect(here?.localId).toBe(session.id);
+    expect(listing.find((l) => l.remote.remoteId === other.remoteId)?.localId).toBeNull();
+  });
+
+  it('openRemoteProject downloads the file and stores the project linked to it', async () => {
+    const { app, remote, ports } = setup();
+    const meta = remote.seed('Elsewhere.texproj', await projectFile(ports, 'Elsewhere', 'from the other device'));
+    const id = await app.openRemoteProject(meta.remoteId);
+    const stored = await ports.store.load(id);
+    expect(stored?.remote).toMatchObject({ remoteId: meta.remoteId, revision: meta.revision });
+    const doc = ports.documents.decode(stored?.state ?? new Uint8Array());
+    expect(doc.readText('main.tex')).toBe('from the other device');
+    expect(stored?.remote?.syncedFingerprint).toBe(contentFingerprint(doc));
+    expect((await app.listProjects()).map((p) => p.name)).toEqual(['Elsewhere']);
+    expect((await app.listRemoteProjects())[0]?.localId).toBe(id);
+
+    const session = await app.openProject(id);
+    expect(session.getSyncState().status).not.toBe('local-only');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(session.getSyncState().status).toBe('synced');
+    await session.close();
+  });
+
+  it('opening the same remote project again does not download it twice', async () => {
+    const { app, remote, ports } = setup();
+    const meta = remote.seed('Once.texproj', await projectFile(ports, 'Once', 'once'));
+    const id = await app.openRemoteProject(meta.remoteId);
+    expect(await app.openRemoteProject(meta.remoteId)).toBe(id);
+    const twice = remote.seed('Twice.texproj', await projectFile(ports, 'Twice', 'twice'));
+    const [a, b] = await Promise.all([app.openRemoteProject(twice.remoteId), app.openRemoteProject(twice.remoteId)]);
+    expect(a).toBe(b);
+    const downloads = remote.calls.filter((c) => c.op === 'download');
+    expect(downloads.map((c) => c.remoteId)).toEqual([meta.remoteId, twice.remoteId]);
+    expect(await app.listProjects()).toHaveLength(2);
+  });
+
+  it('openRemoteProject rejects with the store\'s error and stores nothing when the download fails', async () => {
+    const { app, remote, ports } = setup();
+    const meta = remote.seed('Away.texproj', await projectFile(ports, 'Away', 'x'));
+    remote.failNext('network');
+    await expect(app.openRemoteProject(meta.remoteId)).rejects.toThrow();
+    expect(await app.listProjects()).toEqual([]);
   });
 });

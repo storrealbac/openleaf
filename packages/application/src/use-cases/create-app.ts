@@ -1,6 +1,7 @@
 import type { App, Ports } from '../index';
 import { importZip, storedProject } from './import-export';
 import { openSession } from './project-session';
+import { listRemoteProjects, remoteProjectOpener } from './sync';
 
 /** Characters LaTeX treats specially, and how to write them as text. */
 const LATEX_ESCAPES: Record<string, string> = {
@@ -23,6 +24,7 @@ export function blankMainTex(name: string): string {
 }
 
 export function createApp(ports: Ports): App {
+  const openRemoteProject = remoteProjectOpener(ports);
   return {
     auth: ports.auth,
 
@@ -46,9 +48,8 @@ export function createApp(ports: Ports): App {
 
     openProject: (id) => openSession(ports, id),
 
-    // M2 Task 1 stubs; M2 Task 2 implements them.
-    listRemoteProjects: () => Promise.reject(new Error('listRemoteProjects: not implemented (M2 Task 2)')),
+    listRemoteProjects: () => listRemoteProjects(ports),
 
-    openRemoteProject: () => Promise.reject(new Error('openRemoteProject: not implemented (M2 Task 2)')),
+    openRemoteProject,
   };
 }

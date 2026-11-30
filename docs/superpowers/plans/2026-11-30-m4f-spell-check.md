@@ -42,6 +42,7 @@ Everything in the "Global Constraints" of the M1, M2, M3b, M4a, M4d and M4e plan
 - Nothing is downloaded until spell check is on and a `.tex` file is open, and then only the engine (once) and the dictionary of the language in use. It happens after the editor is shown, never in its way.
 - Typing never waits for the spell checker. Words are found after a pause, checked in the worker, and a result that arrives for text that has since changed is dropped or moved with the text, never drawn in the wrong place.
 - Marks are local. They are not written into the document, do not sync, and are not in an export.
+- Decided by the user on 2026-11-30: spell check is on by default, and the personal words follow the user between computers through the same Drive settings document as the dashboard's tags (plan `2026-11-30-m4g-dashboard.md`, Task 6). This plan keeps them on the device behind `PersonalWordsPort`; that task adds the sync on top of it.
 - A word is never checked in pieces. A word interrupted by a command or a brace (`caf\'e`, `hy\-phen`, `\"{o}`) is skipped.
 - Licenses: no dictionary that is non-commercial or GPL-2.0-only. Each dictionary and the engine ship with their notice next to the file, and the app shows every notice on a "Licenses" page.
 - If WebAssembly, the engine or a dictionary cannot be loaded, the editor works as before, without marks, and says so once, quietly.

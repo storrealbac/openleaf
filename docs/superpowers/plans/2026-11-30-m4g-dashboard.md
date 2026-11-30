@@ -37,7 +37,7 @@ tests/e2e/120- to 128-                                                          
 Everything in the "Global Constraints" of the M1, M2, M3b, M4a, M4d and M4e plans still holds (agents run the tests of the packages they own, single-run, one at a time; the organizer runs Storybook, Playwright and the corpus). In addition:
 
 - Tags, "archived" and "trashed" are one person's own. They never change a project, its Drive file or what a collaborator sees, and no request to Drive is made for them.
-- No new Google permission. The store is on the device; the port is shaped so that a second adapter can later keep the same record in the user's own Drive (that needs one more permission, which is the user's decision, not this plan's).
+- The store is on the device, and it works with no new Google permission. On 2026-11-30 the user decided that it also follows them between computers: with one more permission (`drive.appdata`, a non-sensitive scope, asked for from a user's action the first time it is wanted) the same record is kept in the app's own hidden folder in the user's Drive and merged with the device's (Task 6). Declined, or signed out: the device's store alone, and the screen says so.
 - Nothing here deletes a Drive file for good. "Delete" moves the file to Drive's trash, from which Drive itself removes it after 30 days, and only for a project this account owns. For someone else's project the action is "Leave": this device forgets it, and Drive is not touched.
 - Names of projects, tags and owners come from other people: shown as plain text only, cut to a sane length.
 - The list stays fast with 500 projects: one Drive listing per visit, search and sort in memory, and no project's content is read to draw the list.
@@ -170,6 +170,44 @@ export interface TemplateRecord {
   127. A project from the presentation template compiles and shows its title; every template's card opens.
   128. With the keyboard only: select a row, tag it and archive it. German at 1024 px fits.
 - [ ] **Step 5:** `tsc`, ESLint, translation check. Commit. The organizer runs the story and end-to-end layers.
+
+### Task 6: Personal data in the user's Drive (one agent, after Tasks 1 and 2 and after the personal words of the spell check plan)
+
+Decided by the user on 2026-11-30: tags, archived, trashed and the spell check's personal words follow the user between computers.
+
+Contracts:
+
+```ts
+// packages/domain/src/personal-data.ts
+export interface PersonalData { organization: Organization; words: readonly string[] }
+export const EMPTY_PERSONAL_DATA: PersonalData;
+export function mergePersonalData(base: PersonalData, device: PersonalData, drive: PersonalData): PersonalData;
+//   Three-way, by content: what either side added since the base is kept; what either side removed since the base is removed, unless the
+//   other side changed it; a tag renamed or recoloured on both sides takes the Drive's value. Never throws on data it does not know.
+export function parsePersonalData(json: unknown): PersonalData;      // tolerant: anything it cannot read becomes empty or is dropped, with the limits of tags and words applied
+
+// packages/application/src/ports/personal-remote.ts
+export interface PersonalRemotePort {                                // one small JSON document in the app's own hidden folder in the user's Drive
+  granted(): boolean;                                                // the extra permission was given in this session
+  request(): Promise<'granted' | 'declined'>;                        // asks Google for it. Only ever called from a user's action
+  read(): Promise<{ data: PersonalData; revision: string } | null>;  // null: nothing saved yet
+  write(data: PersonalData, expectedRevision: string | null): Promise<{ saved: boolean; revision: string }>;   // saved false: someone wrote first; read again
+}
+
+// packages/application/src/index.ts
+export interface PersonalSync {
+  state(): { status: 'off' | 'syncing' | 'synced' | 'offline' | 'declined' | 'error'; syncedAt: number | null };
+  onChange(listener: () => void): () => void;
+  turnOn(): Promise<void>;    // from a user's action: asks for the permission, then merges and writes
+  turnOff(): void;            // this device stops syncing; nothing is deleted anywhere
+}
+// App gains:   readonly personalSync: PersonalSync
+```
+
+- [ ] **Step 1 (`packages/`):** `mergePersonalData` with a test per case and a randomized test (two devices make random changes offline, then sync in a random order: both end equal, and nothing either added is lost). `PersonalSync`: after sign-in when it is on, and a moment after each change of the organization or the words, it reads Drive's document, merges it with the device's against the base kept from the last sync, writes the result to both, and retries from the read when Drive's revision moved. Offline or signed out: nothing is lost and the next chance syncs. Never more than one sync at a time. `FakePersonalRemote` and its contract suite.
+- [ ] **Step 2 (`libs/storage-gdrive`, `libs/storage-local`):** the port on Drive's application data folder (`spaces=appDataFolder`, one file found by name, written with a revision check), the incremental permission request through Google Identity Services, and the simulator's support for both, with an account that declines. Read Drive's current guide for the application data folder and the token model's guide for adding a scope, and put the URLs beside the code. The base of the last sync kept on the device. No request to that folder is ever made before the permission was given (asserted).
+- [ ] **Step 3 (`apps/web`):** in the dashboard and in the editor settings, one switch "Keep my tags and my words in my Google Drive" with what it means in one sentence, the state, and what happens when it is off. Stories. End-to-end tests against the simulator: 129a. two browsers of one account end with the same tags, archive and words after each changes something; 129b. a declined permission leaves everything working on the device and says so; 129c. two devices change the same tag offline and neither change is lost.
+- [ ] **Step 4:** The consent screen of the Google Cloud project needs the scope added before a real account can give it (the user asked the organizer to add it). The privacy page says what is kept in that folder.
 
 ### Task 5: Integrate and report (organizer)
 

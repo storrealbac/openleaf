@@ -542,7 +542,7 @@ export function plainBibText(value: string): string {
     i = j;
     if (s.charCodeAt(i) === LBRACE) out += ' ';
   }
-  return out.replace(/[\s ]+/g, ' ').trim();
+  return out.replace(/\s+/g, ' ').trim();
 }
 
 /**

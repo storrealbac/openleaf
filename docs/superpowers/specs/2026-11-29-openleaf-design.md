@@ -596,6 +596,42 @@ Built on branch `m4-parity`, one feature at a time, each with its own plan under
 | Google Cloud console, done 2026-11-30 | With your yes for these two changes: `https://openleaf.seba.zip` is an authorized JavaScript origin of the OAuth client and an allowed site of the API key. The app stays in Testing: only listed test users can sign in |
 | Bun's version | You asked me to upgrade it myself: 1.3.11 to 1.4.5 with `bun upgrade` (the old binary is kept as `~/.bun/bin/bun-1.3.11`) |
 
+### Published, 2026-11-30
+
+The site is live at `https://openleaf.seba.zip` since the evening of 2026-11-30, by your word that evening ("demosle", then "reintenta" and "listo" for R2). Everything runs in your Cloudflare account, on the Free plan.
+
+| Part | Where | What it is |
+|---|---|---|
+| The site | `https://openleaf.seba.zip` | Worker `openleaf-web`, static files only (346 files, 23 MB) |
+| The TeX files | `https://openleaf-tex.seba.zip/tl2026.1.0-b63c4427d457/` | R2 bucket `openleaf-texlive` (155,969 objects, 3.36 GB of the free 10 GB) on its custom domain, behind Cloudflare's cache |
+| The relay | `wss://openleaf-relay.seba.zip` | Worker `openleaf-relay` with one Durable Object class; it accepts the site's origin only |
+
+How the day went, in the order of `infra/release/README.md` part B:
+
+- R2: I could not turn it on (the Cloudflare connection I use has no billing permission, and your browser was signed out of the dashboard); you turned it on yourself.
+- The bucket, its CORS rule, the custom domain, the cache rule and Smart Tiered Cache: made through the Cloudflare API.
+- The upload: rclone was not on the computer, so I wrote `infra/release/upload-r2.mjs` (Node only). It used an R2 key limited to that bucket, made for 24 hours in your dashboard; its secret went from the page to a file through the clipboard and never through this conversation. 153,176 objects in 19 minutes, none failed; the bucket was then compared with the folder object by object. The key was deleted afterwards and checked to be refused.
+- The relay and the site: deployed with Wrangler. Cloudflare asked for a `workers.dev` subdomain first and made one by itself (`sebastian-torrealba.workers.dev`); neither Worker uses it.
+
+What the first builds and the live site showed, each fixed the same evening:
+
+| Found | Cause | Fix |
+|---|---|---|
+| Share, then "Save to Google Drive", ended in "Application Error" (you reported it from the live site) | During a project's first upload the sync state says "syncing" before the Drive file exists; the dialog took that for "in Drive" and asked who the file is shared with, and that call threw instead of rejecting | The session says whether its file exists (`isLinked`); the dialog shows "not in Drive", with the button busy, until it does; the call rejects. A core test, a unit test and e2e 151, which was seen to fail without the fix |
+| `/projects`, `/p/<id>`, `/selftest`, `/join` and `/open` were redirected to `/__spa-fallback` | Cloudflare answers a rewrite to an `.html` file with a redirect to its address without `.html` (the plan had this as "not confirmed") | The rules name `/__spa-fallback`; the local server that stands in for the host in the tests now answers the same way |
+| Cloudflare added its Web Analytics script to every page, against the Privacy page's "no analytics code" | A new zone has it on by itself, although the setting read "off" | Set off explicitly, with network error reports; plain `http://` now redirects to `https://`. The live check fails if the script comes back |
+| The first production build carried `http://localhost:5190/` | It was the fallback of the TeX files' address | Only the development server has that default now |
+| 30 of 35 corpus documents failed in the last self-test run | My own doing: I wrote the production settings file while the run was going, and the corpus layer's build read the published address from it | The self-test's build states its own address. Run again alone: 35 of 35 |
+
+Tested: the whole self-test on the tree with three engines and the new licence entries (static, core, adapters, components, the 126 end-to-end tests; the corpus layer on its second run, as said above), and `node infra/release/live-check.mjs` against the live site with the policy enforced: 32 of 32 (every public page in its language, the offer of source, `/selftest`, a new project compiled on pdfLaTeX, XeLaTeX and LuaLaTeX, the TeX files with their CORS and Brotli headers, no policy violation and no error in the console). Not run again after the last three fixes: the whole self-test in one piece.
+
+Open after publishing:
+
+- The checks that need your account, on the live site: sign in with Google, save to Drive and reload, share with a second account (it must be a test user while the app is in Testing), "Open with" from Drive, Zotero with your key. The policy is enforced now; it allows Google's sign-in and Picker addresses as `infra/release/headers.md` lists them, and only your own sign-in can prove it.
+- The source link. The Licenses page and the footer point to `https://github.com/storrealbac/openleaf`, which is private: a visitor gets "not found". The AGPL's offer of source is not met until the repository is public; that is your decision.
+- Mail for `seba.zip` after the name server move: the checks at 1, 6, 24 and 72 hours.
+- The day after: the relay's and R2's usage against `infra/release/limits.md`.
+
 Three Overleaf behaviors that cannot be copied one to one:
 
 - Anonymous link editing. Every editor needs a Google account, because access is Drive sharing. Anonymous read-only viewing of a link-shared project is likely possible (public Drive files can be read with an API key); verify when built.

@@ -1,0 +1,88 @@
+% A conference poster with the tikzposter class: title, two columns of
+% blocks, a figure, a table, an equation and a list of references, on one
+% A0 page.
+%
+% Written for the OpenLeaf template gallery and dedicated to the public domain
+% under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): use,
+% change and share it with no conditions. You may delete this notice.
+%
+% !TEX program = pdflatex
+
+% Paper: a0paper, a1paper or a2paper; portrait or landscape. The font size
+% (20pt to 25pt) is the size of the body text.
+\documentclass[25pt,a0paper,portrait]{tikzposter}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}       % scalable fonts for the large sizes of a poster
+\usepackage{amsmath}
+\usepackage{booktabs}
+
+% The look: Default, Rays, Basic, Simple, Envelope, Wave, Board, Autumn,
+% Desert. Colours can be changed with \usecolorstyle.
+\usetheme{Default}
+
+\title{The Title of Your Poster}
+\author{First Author, Second Author}
+\institute{Department, University, City}
+
+\begin{document}
+
+\maketitle
+
+% Two columns; the numbers are fractions of the width and add up to 1.
+\begin{columns}
+  \column{0.5}
+
+  \block{Introduction}{
+    Say in two or three sentences what question the poster answers and why
+    it matters. People read a poster from a few steps away, so keep the text
+    short and the letters large.
+  }
+
+  \block{Method}{
+    Describe what you did in a few lines or a short list.
+    \begin{itemize}
+      \item The data or the material you used.
+      \item What you measured, and how.
+    \end{itemize}
+    A numbered equation:
+    \begin{equation}
+      \bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i
+    \end{equation}
+  }
+
+  \column{0.5}
+
+  \block{Results}{
+    Show the main result as a picture. Replace \texttt{figures/chart.png}
+    with your own image.
+    \begin{tikzfigure}[A caption says what the figure shows.]
+      \includegraphics[width=0.8\linewidth]{figures/chart.png}
+    \end{tikzfigure}
+    \vspace{1em}
+    \begin{center}
+      \begin{tabular}{lrr}
+        \toprule
+        Case & Value & Change \\
+        \midrule
+        First  & 12.0 & -- \\
+        Second & 15.5 & +29\,\% \\
+        \bottomrule
+      \end{tabular}
+    \end{center}
+  }
+
+  \block{Conclusions}{
+    State the one thing a visitor should remember, then what comes next.
+  }
+
+\end{columns}
+
+\block{References}{
+  \small
+  [1] A.~Author. \emph{The Title of a Book}. Publisher, 2020.\\
+  [2] B.~Writer and C.~Person. The title of a journal article.
+  \emph{Journal of Examples}, 12(3):45--67, 2022.
+}
+
+\end{document}

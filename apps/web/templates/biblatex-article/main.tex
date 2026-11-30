@@ -1,0 +1,79 @@
+% An article whose references are managed with biblatex and Biber: the
+% citation commands, a bibliography file with several kinds of entries, and
+% the printed bibliography.
+%
+% Written for the OpenLeaf template gallery and dedicated to the public domain
+% under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): use,
+% change and share it with no conditions. You may delete this notice.
+%
+% !TEX program = pdflatex
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage{csquotes}     % biblatex uses it for quotation marks
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs}
+
+% The citation style: authoryear (Author 2020), numeric [1], alphabetic
+% [Aut20], or authortitle. Biber reads references.bib and sorts the list.
+\usepackage[backend=biber,style=authoryear,maxcitenames=2]{biblatex}
+\addbibresource{references.bib}
+
+\usepackage{hyperref}     % citations become links; keep it last
+
+\title{An Article with a Bibliography}
+\author{Your Name}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This template shows how to cite with biblatex. Put every work you cite in
+\texttt{references.bib}, cite it by its key, and the list at the end is made
+for you.
+\end{abstract}
+
+\section{Citing}
+
+A citation in brackets goes at the end of a claim, as
+here~\parencite{example:book}. When the author is part of the sentence, write
+that \textcite{example:article} found something. A page number goes in square
+brackets~\parencite[23]{example:book}, and several works can be cited
+together~\parencite{example:article, example:chapter}.
+
+\section{The commands}
+
+Table~\ref{tab:commands} lists the commands used most often. Each one takes
+one or more keys from \texttt{references.bib}.
+
+\begin{table}[ht]
+  \centering
+  \caption{Common citation commands.}
+  \label{tab:commands}
+  \begin{tabular}{ll}
+    \toprule
+    Command & Use \\
+    \midrule
+    \verb|\parencite{key}| & a citation in brackets \\
+    \verb|\textcite{key}|  & the author's name in the sentence \\
+    \verb|\cite{key}|      & a bare citation \\
+    \verb|\nocite{key}|    & listed but not cited in the text \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{The bibliography file}
+
+Each entry in \texttt{references.bib} has a type, such as \texttt{book},
+\texttt{article}, \texttt{incollection} or \texttt{online}, and a key you
+choose. Copy an entry and change its fields to add a new work; works you
+never cite are left out of the list~\parencite{example:online}.
+
+\printbibliography
+
+\end{document}

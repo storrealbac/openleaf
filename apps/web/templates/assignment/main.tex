@@ -1,0 +1,115 @@
+% A homework or problem set: a header with the course and your name,
+% numbered problems, parts (a), (b), (c), and a solution after each problem.
+%
+% Written for the OpenLeaf template gallery and dedicated to the public domain
+% under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): use,
+% change and share it with no conditions. You may delete this notice.
+%
+% !TEX program = pdflatex
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{enumitem}      % parts labelled (a), (b), (c)
+\usepackage{booktabs}
+\usepackage{fancyhdr}      % the header on every page
+
+% ---- Change these.
+\newcommand{\course}{Course Name and Code}
+\newcommand{\assignment}{Homework 1}
+\newcommand{\student}{Your Name}
+\newcommand{\duedate}{Due: 1 March 2026}
+
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\course}
+\rhead{\student}
+\cfoot{\thepage}
+
+% Problems are numbered 1, 2, 3 ...; a solution ends with a small square.
+\theoremstyle{definition}
+\newtheorem{problem}{Problem}
+\newenvironment{solution}{\begin{proof}[Solution]}{\end{proof}}
+
+\setlist[enumerate,1]{label=(\alph*)}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries \assignment\par}
+  \vspace{0.5ex}
+  {\large \course\par}
+  \vspace{0.5ex}
+  \student \quad\textbullet\quad \duedate
+\end{center}
+
+\begin{problem}
+Solve the equation $x^2 - 5x + 6 = 0$.
+\end{problem}
+
+\begin{solution}
+Write each step on its own line and align the lines at the equals sign:
+\begin{align*}
+  x^2 - 5x + 6 &= 0 \\
+  (x - 2)(x - 3) &= 0 \\
+  x &= 2 \quad\text{or}\quad x = 3 .
+\end{align*}
+\end{solution}
+
+\begin{problem}
+Let $n$ be a whole number.
+\begin{enumerate}
+  \item Show that $n^2 + n$ is even.
+  \item Find all $n$ for which $n^2 + n = 12$.
+\end{enumerate}
+\end{problem}
+
+\begin{solution}
+\begin{enumerate}
+  \item Since $n^2 + n = n(n+1)$ is the product of two consecutive whole
+    numbers, one of which is even, the product is even.
+  \item From $n(n+1) = 12$ we get $n = 3$ or $n = -4$.
+\end{enumerate}
+\end{solution}
+
+\begin{problem}
+Give the first values of $2^k$ in a table, and their sum.
+\end{problem}
+
+\begin{solution}
+Table~\ref{tab:powers} lists them. Their sum is $1 + 2 + 4 + 8 = 15 = 2^4 - 1$.
+\begin{table}[ht]
+  \centering
+  \caption{Powers of two.}
+  \label{tab:powers}
+  \begin{tabular}{cc}
+    \toprule
+    $k$ & $2^k$ \\
+    \midrule
+    0 & 1 \\
+    1 & 2 \\
+    2 & 4 \\
+    3 & 8 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\end{solution}
+
+\begin{problem}
+Prove that $\sum_{k=0}^{m-1} 2^k = 2^m - 1$ for every $m \geq 1$.
+\end{problem}
+
+\begin{solution}
+By induction on $m$. For $m = 1$ both sides are $1$. If the formula holds for
+$m$, then
+\[
+  \sum_{k=0}^{m} 2^k = (2^m - 1) + 2^m = 2^{m+1} - 1 ,
+\]
+so it holds for $m + 1$.
+\end{solution}
+
+\end{document}

@@ -1,0 +1,99 @@
+% Un artículo en español: título, resumen, secciones, una figura, una tabla,
+% una ecuación y una bibliografía con biblatex y Biber. babel pone en español
+% los nombres («Resumen», «Figura», «Tabla»), la fecha y la división de
+% palabras.
+%
+% Escrita para la galería de plantillas de OpenLeaf y dedicada al dominio
+% público con CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/):
+% úsala, cámbiala y compártela sin ninguna condición. Puedes borrar este aviso.
+%
+% !TEX program = pdflatex
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}      % letras con tilde y la eñe
+\usepackage{lmodern}
+% es-tabla: «Tabla» en lugar de «Cuadro»; es-noshorthands: sin atajos de
+% teclado propios del español, que a veces chocan con otros paquetes.
+\usepackage[spanish,es-tabla,es-noshorthands]{babel}
+\usepackage{csquotes}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[backend=biber,style=numeric]{biblatex}
+\addbibresource{referencias.bib}
+\usepackage{hyperref}         % enlaces en el PDF; déjalo al final
+
+% Cambia el título, los autores y la fecha.
+\title{El título de tu artículo}
+\author{Nombre Apellido\thanks{Departamento, Universidad, \texttt{nombre@example.org}}}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+El resumen cuenta en pocas frases de qué trata el artículo, qué se hizo y qué
+se encontró. Muchos lectores solo leen esta parte, así que conviene que sea
+breve y clara.
+\end{abstract}
+
+\section{Introducción}
+\label{sec:introduccion}
+
+Explica cuál es el problema y por qué importa. Cita los trabajos en los que
+te apoyas con la clave que tienen en \texttt{referencias.bib}, por
+ejemplo~\cite{ejemplo:libro}. Termina con una frase sobre lo que aporta el
+artículo.
+
+\section{Método}
+\label{sec:metodo}
+
+Describe lo que hiciste con el detalle suficiente para que otra persona pueda
+repetirlo. Numera las ecuaciones a las que te refieras, como la
+ecuación~\eqref{eq:media}:
+\begin{equation}
+  \bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i .
+  \label{eq:media}
+\end{equation}
+
+\section{Resultados}
+\label{sec:resultados}
+
+Presenta lo que encontraste. La figura~\ref{fig:grafico} es una imagen de la
+carpeta \texttt{figures}: cámbiala por la tuya (PNG, JPG o PDF). La
+tabla~\ref{tab:resultados} es un ejemplo de tabla.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.6\textwidth]{figures/chart.png}
+  \caption{El pie de figura dice qué muestra la figura.}
+  \label{fig:grafico}
+\end{figure}
+
+\begin{table}[ht]
+  \centering
+  \caption{El título de la tabla va encima de ella.}
+  \label{tab:resultados}
+  \begin{tabular}{lrr}
+    \toprule
+    Caso & Valor & Cambio (\%) \\
+    \midrule
+    Primero & 12,0 & -- \\
+    Segundo & 15,5 & 29 \\
+    Tercero & 14,1 & 18 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusiones}
+\label{sec:conclusiones}
+
+Resume en dos o tres frases lo principal. Compara con trabajos
+anteriores~\cite{ejemplo:articulo} y di qué queda por hacer.
+
+\printbibliography[title={Referencias}]
+
+\end{document}

@@ -111,5 +111,63 @@
     "opened": "Le projet est ouvert.",
     "unavailable": "Google Drive n’est pas configuré dans cette version : les projets partagés ne peuvent pas être ouverts ici.",
     "back": "Aller à vos projets"
+  },
+  "templates": {
+    "categories": {
+      "article": "Articles",
+      "report": "Rapports et thèses",
+      "presentation": "Présentations",
+      "letter": "Lettres",
+      "cv": "CV",
+      "poster": "Posters scientifiques",
+      "assignment": "Devoirs",
+      "bibliography": "Bibliographies"
+    },
+    "items": {
+      "article": {
+        "name": "Article",
+        "description": "Un article court avec résumé, figure, tableau, équation et bibliographie BibTeX."
+      },
+      "thesis": {
+        "name": "Thèse ou rapport",
+        "description": "Un rapport avec page de titre, pages liminaires, chapitres dans des fichiers séparés et bibliographie biblatex, prêt à devenir une thèse."
+      },
+      "ieee-conference": {
+        "name": "Article de conférence IEEE",
+        "description": "Un article de conférence sur deux colonnes avec la classe IEEEtran, avec tableaux et références au style IEEE."
+      },
+      "acm-conference": {
+        "name": "Article de conférence ACM",
+        "description": "Un article de conférence sur deux colonnes avec la classe acmart au format sigconf, avec concepts CCS et format de références ACM."
+      },
+      "presentation": {
+        "name": "Présentation",
+        "description": "Des diapositives beamer : page de titre, plan, listes, deux colonnes, blocs, une figure et un tableau."
+      },
+      "letter": {
+        "name": "Lettre formelle",
+        "description": "Une lettre avec la classe scrlttr2 de KOMA-Script, l’expéditeur et le destinataire placés pour une enveloppe à fenêtre."
+      },
+      "cv": {
+        "name": "CV",
+        "description": "Un CV d’une page avec la classe moderncv : formation, expérience, compétences, langues et centres d’intérêt."
+      },
+      "poster": {
+        "name": "Poster scientifique",
+        "description": "Un poster de conférence au format A0 avec la classe tikzposter, en deux colonnes de blocs."
+      },
+      "assignment": {
+        "name": "Devoir",
+        "description": "Une feuille d’exercices avec des problèmes numérotés, des questions (a), (b), (c) et une solution après chaque problème."
+      },
+      "biblatex-article": {
+        "name": "Article avec biblatex",
+        "description": "Un article qui montre comment citer avec biblatex et Biber, avec plusieurs types d’entrées bibliographiques."
+      },
+      "spanish-article": {
+        "name": "Article en espagnol",
+        "description": "Un article en espagnol avec babel, avec figure, tableau, équation et bibliographie biblatex."
+      }
+    }
   }
 }

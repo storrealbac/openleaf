@@ -1,0 +1,12 @@
+{
+  "id": "acm-conference",
+  "category": "article",
+  "engine": "pdflatex",
+  "mainFile": "main.tex",
+  "pages": 2,
+  "uses": [
+    "acmart",
+    "graphicx",
+    "booktabs"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "acm-conference": { "mustContain": ["The Title of Your Paper", "ACM Reference Format"] },
+  "article": { "mustContain": ["The Title of Your Article", "References"] },
+  "assignment": { "mustContain": ["Homework 1", "Problem 4"] },
+  "biblatex-article": { "mustContain": ["An Article with a Bibliography", "Common citation commands", "Writer"] },
+  "cv": { "mustContain": ["Education", "Job Title"] },
+  "ieee-conference": { "mustContain": ["The Title of Your Conference Paper", "Second Author"] },
+  "letter": { "mustContain": ["The Subject of the Letter", "Dear Ms Recipient"] },
+  "poster": { "mustContain": ["The Title of Your Poster", "Conclusions"] },
+  "presentation": { "mustContain": ["The Title of Your Talk", "A Slide with Two Columns"] },
+  "spanish-article": { "mustContain": ["El título de tu artículo", "Resumen", "Referencias"] },
+  "thesis": { "mustContain": ["The Title of Your Thesis", "Contents", "Bibliography"] }
+}

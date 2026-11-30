@@ -5,8 +5,9 @@
   "type": "module",
   "license": "AGPL-3.0-only",
   "scripts": {
-    "dev": "react-router dev",
-    "build": "react-router build && node scripts/write-404.mjs",
+    "dev": "node scripts/templates.ts && react-router dev",
+    "build": "node scripts/templates.ts && react-router build && node scripts/write-404.mjs",
+    "templates": "node scripts/templates.ts",
     "preview": "node scripts/serve-build.mjs --port 5201",
     "test": "vitest run",
     "typecheck": "react-router typegen && tsc -p tsconfig.json"

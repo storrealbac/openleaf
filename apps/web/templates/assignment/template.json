@@ -1,0 +1,13 @@
+{
+  "id": "assignment",
+  "category": "assignment",
+  "engine": "pdflatex",
+  "mainFile": "main.tex",
+  "pages": 2,
+  "uses": [
+    "article",
+    "amsthm",
+    "enumitem",
+    "fancyhdr"
+  ]
+}

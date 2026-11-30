@@ -58,6 +58,10 @@
     "editor:editorAids.symbols.names.cup",
     "editor:editorAids.symbols.names.nabla",
     "editor:editorAids.symbols.names.tilde",
-    "editor:editorAids.symbols.names.frac"
+    "editor:editorAids.symbols.names.frac",
+    "projects:templates.categories.article",
+    "projects:templates.categories.bibliography",
+    "projects:templates.items.article.name",
+    "projects:templates.items.cv.name"
   ]
 }

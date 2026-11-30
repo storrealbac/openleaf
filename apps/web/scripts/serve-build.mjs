@@ -22,6 +22,7 @@ const types = {
   '.ico': 'image/x-icon',
   '.wasm': 'application/wasm',
   '.woff2': 'font/woff2',
+  '.zip': 'application/zip',
 };
 
 /** `/p/*  /__spa-fallback.html  200` lines: a path, or a prefix ending in `*`. */

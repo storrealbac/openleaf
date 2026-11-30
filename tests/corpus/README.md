@@ -16,6 +16,17 @@ known failure) passes when it compiles and is an expected failure when it
 fails that known way; any other failure fails. Run with
 `pnpm selftest --full` (Playwright project `corpus`).
 
+## Gallery templates (`template-<id>`)
+
+The templates of the app's gallery live in `apps/web/templates/<id>/`, not
+here: the spec turns each one into a corpus document named `template-<id>`,
+built from that folder by `apps/web/scripts/templates.ts` (the same zip the
+app serves at `/templates/<id>.zip`). Engine and main file come from the
+template's `template.json`, and the PDF must have exactly its `pages`. The
+strings each PDF must contain are in `templates.json` here, one entry per
+template; a template without an entry fails. To write the gallery's card
+images, see `tests/tools/template-previews.mjs`.
+
 To look at one document by hand (PDF, log, screenshot), serve the build on
 port 5201 and run `node tests/tools/compile-folder.mjs tests/corpus/<folder> <out-dir>`.
 

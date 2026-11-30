@@ -1,11 +1,15 @@
 // The template corpus: each folder here is imported as a zip through the projects
 // page, compiled with the real engine, and its PDF checked against expect.json
 // (at least `minPages` pages, every `mustContain` string in pdftotext's output).
+// The templates of the gallery (apps/web/templates/<id>/) are corpus documents too,
+// named `template-<id>`: the zip the app ships, the engine and main file of its
+// template.json, exactly its `pages`, and the strings of tests/corpus/templates.json.
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { COMPILE_TIMEOUT, downloadPdf, pdfPages, pdfText, status } from '../e2e/helpers';
 import { writeZip, type Entry } from '../e2e/zip';
+import { readTemplates, zipFiles } from '../../apps/web/scripts/templates';
 
 interface Expectation {
   engine: 'pdflatex' | 'xelatex' | 'lualatex';
@@ -20,6 +24,8 @@ interface Expectation {
    * failure; any other failure still fails the test, and a pass passes.
    */
   intermittentFailure?: { reason: string; logMatches: string[] };
+  /** Set for a template: the PDF must have exactly this many pages. */
+  pages?: number;
 }
 
 /** Opens the log panel's raw tab and returns the log text, or '' when there is none. */
@@ -45,15 +51,40 @@ function filesOf(dir: string, root = dir): Entry[] {
 }
 
 const corpus = import.meta.dirname;
-const documents = readdirSync(corpus).filter((d) => statSync(join(corpus, d)).isDirectory());
 
-for (const name of documents) {
+interface CorpusDocument {
+  name: string;
+  expected: () => Expectation;
+  zip: () => Buffer;
+}
+
+const folders: CorpusDocument[] = readdirSync(corpus)
+  .filter((d) => statSync(join(corpus, d)).isDirectory())
+  .map((name) => ({
+    name,
+    expected: () => JSON.parse(readFileSync(join(corpus, name, 'expect.json'), 'utf8')) as Expectation,
+    zip: () => writeZip(filesOf(join(corpus, name))),
+  }));
+
+/** What each template's PDF must contain, by template id. */
+const templateText = JSON.parse(readFileSync(join(corpus, 'templates.json'), 'utf8')) as Record<string, { mustContain: string[] } | undefined>;
+const templates: CorpusDocument[] = readTemplates().map(({ record, files }) => ({
+  name: `template-${record.id}`,
+  expected: () => {
+    const text = templateText[record.id];
+    if (!text) throw new Error(`tests/corpus/templates.json has no entry for the template ${record.id}`);
+    return { engine: record.engine, mainFile: record.mainFile, minPages: record.pages, pages: record.pages, mustContain: text.mustContain };
+  },
+  zip: () => Buffer.from(zipFiles(files)),
+}));
+
+for (const { name, expected: expectation, zip } of [...folders, ...templates]) {
   test(name, async ({ page }, testInfo) => {
-    const expected = JSON.parse(readFileSync(join(corpus, name, 'expect.json'), 'utf8')) as Expectation;
+    const expected = expectation();
     // A known failure stays in the corpus and must keep failing until its cause is fixed.
     test.fail(expected.expectedFailure !== undefined, expected.expectedFailure);
     await page.goto('/projects');
-    await page.getByTestId('import-zip-input').setInputFiles({ name: `${name}.zip`, mimeType: 'application/zip', buffer: writeZip(filesOf(join(corpus, name))) });
+    await page.getByTestId('import-zip-input').setInputFiles({ name: `${name}.zip`, mimeType: 'application/zip', buffer: zip() });
     await page.waitForURL(/\/p\//);
 
     const engine = page.getByRole('combobox', { name: 'Engine' });
@@ -87,6 +118,7 @@ for (const name of documents) {
     const pdf = await downloadPdf(page);
     await testInfo.attach(`${name}.pdf`, { body: pdf, contentType: 'application/pdf' });
     expect(pdfPages(pdf)).toBeGreaterThanOrEqual(expected.minPages);
+    if (expected.pages !== undefined) expect(pdfPages(pdf), 'pages').toBe(expected.pages);
     const text = pdfText(pdf);
     for (const needle of expected.mustContain) expect(text, needle).toContain(needle);
     await page.screenshot({ path: testInfo.outputPath(`${name}.png`) });

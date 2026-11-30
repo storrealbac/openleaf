@@ -1,0 +1,67 @@
+% A formal letter with the scrlttr2 class of KOMA-Script: sender, recipient,
+% date, subject, opening, body, closing, enclosures. The address field fits a
+% window envelope (DIN layout, A4).
+%
+% Written for the OpenLeaf template gallery and dedicated to the public domain
+% under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): use,
+% change and share it with no conditions. You may delete this notice.
+%
+% !TEX program = pdflatex
+
+% For a US letter page and address layout use: paper=letter, and add the
+% option UScommercial9 in place of DIN at the end of the list.
+\documentclass[
+  paper=a4,
+  fontsize=11pt,
+  parskip=half,        % a half line between paragraphs, no indent
+  fromalign=right,     % the sender's details on the right
+  fromphone=true,
+  fromemail=true,
+  enlargefirstpage=true,
+  DIN
+]{scrlttr2}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+
+% ---- The sender: change these once and reuse them for every letter.
+\setkomavar{fromname}{Your Name}
+\setkomavar{fromaddress}{Your Street 1\\12345 Your Town}
+\setkomavar{fromphone}{+00 123 456 789}
+\setkomavar{fromemail}{you@example.org}
+\setkomavar{signature}{Your Name}
+
+% ---- This letter.
+\setkomavar{subject}{The Subject of the Letter}
+\setkomavar{place}{Your Town}
+\setkomavar{date}{\today}
+
+\begin{document}
+
+% The recipient's address, one line per \\.
+\begin{letter}{%
+  Ms Recipient\\
+  Organisation\\
+  Their Street 2\\
+  54321 Their Town}
+
+\opening{Dear Ms Recipient,}
+
+Say in the first paragraph why you are writing. A reader who stops here
+should already know what you want.
+
+Give the details in one or two short paragraphs: what happened, what you have
+already done and what you need from the reader.
+
+End with the next step you expect, such as a reply by a given date, and say
+how you can be reached.
+
+\closing{Yours sincerely,}
+
+% Optional lines after the signature. Delete the ones you do not need.
+\encl{A copy of the invoice}
+\cc{A colleague}
+
+\end{letter}
+
+\end{document}

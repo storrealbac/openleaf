@@ -1,0 +1,133 @@
+% A conference paper in the IEEE two-column layout (IEEEtran class): title
+% block with authors, abstract, keywords, sections, a figure, a table, an
+% equation and references made with BibTeX in the IEEE style.
+%
+% Written for the OpenLeaf template gallery and dedicated to the public domain
+% under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): use,
+% change and share it with no conditions. You may delete this notice.
+% Check the call for papers of your conference: it may ask for other options.
+%
+% !TEX program = pdflatex
+
+\documentclass[conference]{IEEEtran}
+
+\usepackage{cite}       % sorts and compresses citation numbers: [1]--[3]
+\usepackage{amsmath}
+\usepackage{graphicx}
+
+\begin{document}
+
+\title{The Title of Your Conference Paper}
+
+% One \IEEEauthorblockN (name) and \IEEEauthorblockA (affiliation) per
+% author; separate the authors with \and.
+\author{%
+  \IEEEauthorblockN{First Author}
+  \IEEEauthorblockA{Department, University\\
+    City, Country\\
+    first@example.org}
+  \and
+  \IEEEauthorblockN{Second Author}
+  \IEEEauthorblockA{Company\\
+    City, Country\\
+    second@example.org}
+}
+
+\maketitle
+
+\begin{abstract}
+The abstract states the problem, the approach and the main result in one
+paragraph. Most conferences limit it to about 150 to 250 words.
+\end{abstract}
+
+\begin{IEEEkeywords}
+first keyword, second keyword, third keyword
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:introduction}
+
+Say what problem the paper solves and why it matters. Cite earlier work by the
+keys of \texttt{references.bib}~\cite{example:book,example:article}. End with a
+list of what the paper contributes:
+\begin{itemize}
+  \item the first contribution, in one line;
+  \item the second contribution, in one line;
+  \item the code and data, if you share them.
+\end{itemize}
+Close the section with one sentence on how the rest of the paper is organised.
+
+\section{Related Work}
+\label{sec:related}
+
+Group earlier work by approach and say how yours differs from each
+group~\cite{example:conference}.
+
+\section{Method}
+\label{sec:method}
+
+Describe the method so that someone else could build it. Number the equations
+you refer to, such as~\eqref{eq:loss}:
+\begin{equation}
+  L(\theta) = \frac{1}{n} \sum_{i=1}^{n} \bigl(y_i - f_\theta(x_i)\bigr)^2 .
+  \label{eq:loss}
+\end{equation}
+Define every symbol right after the equation that first uses it: here $n$ is
+the number of examples, $x_i$ an input, $y_i$ its label and $f_\theta$ the
+model with parameters $\theta$.
+
+\subsection{A Subsection}
+
+Split a long section into subsections. IEEE numbers them with capital letters,
+as in Section~\ref{sec:method}-A.
+
+\section{Experiments}
+\label{sec:experiments}
+
+Say which data you used, what you compared against and how you measured.
+Fig.~\ref{fig:chart} shows an image from the \texttt{figures} folder; replace
+it with your own.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/chart.png}
+  \caption{A caption says what the figure shows.}
+  \label{fig:chart}
+\end{figure}
+
+\section{Results}
+\label{sec:results}
+
+Report the results and what they mean. Table~\ref{tab:results} shows a table
+in the IEEE style, with its caption above it. Say which differences matter and
+why, and where the method does worse than the others.
+
+\begin{table}[t]
+  \centering
+  \caption{Results on Three Data Sets}
+  \label{tab:results}
+  \begin{tabular}{|l|c|c|}
+    \hline
+    Method & Accuracy (\%) & Time (s) \\
+    \hline
+    Baseline & 81.2 & 12 \\
+    Ours     & 86.5 & 9 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Sum up what the paper showed and name one or two next steps.
+
+\section*{Acknowledgment}
+
+Thank the people and the funding that helped. IEEE spells this heading
+without an ``e'' after the ``g''.
+
+% The references come from references.bib, in the IEEE style.
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

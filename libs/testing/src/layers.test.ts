@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { formatTable, selectLayers } from './layers';
+import { formatTable, LAYERS, selectLayers, STORY_PROJECTS, TURBO_CONCURRENCY } from './layers';
 
 describe('selectLayers', () => {
   it('runs every layer but the corpus by default, in order', () => {
@@ -39,5 +40,32 @@ describe('formatTable', () => {
       'static      PASS    1.2 s',
       'components  FAIL    0.1 s     failed: storybook tests',
     ]);
+  });
+});
+
+describe('what a layer may run at once', () => {
+  it('runs each browser project of the stories alone, one after the other', () => {
+    const layer = LAYERS.find((l) => l.name === 'components');
+    expect(STORY_PROJECTS).toHaveLength(10);
+    expect(layer?.steps.map((s) => s.args.slice(-3))).toEqual(STORY_PROJECTS.map((p) => ['--project', p, '--maxWorkers=2']));
+    // Never the whole layer in one command: that starts the ten browsers together.
+    for (const step of layer?.steps ?? []) expect(step.args).toContain('--project');
+  });
+
+  it('names the projects that the Storybook test configuration defines', () => {
+    const config = readFileSync(new URL('../../../apps/storybook/vitest.config.ts', import.meta.url), 'utf8');
+    expect(config).toContain('`storybook-${theme}`');
+    expect(config).toContain('`feature-${locale}-${theme}`');
+    expect(config).toContain("const themes: Theme[] = ['light', 'dark'];");
+    expect(config).toContain("const locales: Locale[] = ['en', 'es', 'de', 'fr'];");
+    expect(STORY_PROJECTS.slice(0, 2)).toEqual(['storybook-light', 'storybook-dark']);
+    expect(STORY_PROJECTS.slice(2)).toEqual(['en', 'es', 'de', 'fr'].flatMap((l) => [`feature-${l}-light`, `feature-${l}-dark`]));
+  });
+
+  it('gives Turborepo a limit on every run', () => {
+    expect(TURBO_CONCURRENCY).toMatch(/^[1-9]\d*$/);
+    const turboSteps = LAYERS.flatMap((l) => l.steps).filter((s) => s.args.includes('turbo'));
+    expect(turboSteps.length).toBeGreaterThan(0);
+    for (const step of turboSteps) expect(step.args).toContain(`--concurrency=${TURBO_CONCURRENCY}`);
   });
 });

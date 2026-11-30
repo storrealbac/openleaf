@@ -853,7 +853,7 @@ function ProjectName({ session, name, readOnly }: { session: ProjectSession; nam
   };
   if (readOnly) {
     return (
-      <h1 className="h-7 max-w-64 min-w-0 truncate px-2 text-sm leading-7 font-medium" title={name}>
+      <h1 className="h-7 max-w-64 min-w-24 shrink-[1000] truncate px-2 text-sm leading-7 font-medium" title={name}>
         {name}
       </h1>
     );
@@ -884,7 +884,9 @@ function ProjectName({ session, name, readOnly }: { session: ProjectSession; nam
         setValue(name);
         setEditing(true);
       }}
-      className="h-7 max-w-64 min-w-0 truncate rounded-md px-2 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+      // The name gives way first when the bar is full (it is cut with an ellipsis and its title
+      // holds it whole): the controls on the right are never pushed out of the window.
+      className="h-7 max-w-64 min-w-24 shrink-[1000] truncate rounded-md px-2 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <h1 className="truncate">{name}</h1>
     </button>

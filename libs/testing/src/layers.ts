@@ -36,10 +36,35 @@ export interface Layer {
   fullOnly?: boolean;
 }
 
+/**
+ * How many tasks Turborepo runs at once. Two unless SELFTEST_CONCURRENCY says otherwise: a type
+ * check or a library's browser tests take about a gigabyte each, and Turborepo's default of ten
+ * at once has run a 15 GB machine out of memory.
+ */
+export const TURBO_CONCURRENCY: string = /^[1-9]\d*$/.test(process.env['SELFTEST_CONCURRENCY'] ?? '') ? (process.env['SELFTEST_CONCURRENCY'] as string) : '2';
+
 const turbo = (task: string, filters: readonly string[]): Step => ({
   label: `turbo run ${task} ${filters.join(' ')}`,
   command: 'pnpm',
-  args: ['exec', 'turbo', 'run', task, ...filters.map((f) => `--filter=${f}`), '--output-logs=errors-only'],
+  args: ['exec', 'turbo', 'run', task, ...filters.map((f) => `--filter=${f}`), `--concurrency=${TURBO_CONCURRENCY}`, '--output-logs=errors-only'],
+});
+
+/**
+ * The browser projects of apps/storybook/vitest.config.ts, by name: the library stories in two
+ * themes, then the app's screens in four languages and two themes. The story layer runs them one
+ * after the other: started together (`vitest run` with no project) they are ten browsers at
+ * once, which ran a 15 GB machine out of memory twice; `--maxWorkers` does not limit them.
+ */
+export const STORY_PROJECTS: readonly string[] = [
+  'storybook-light',
+  'storybook-dark',
+  ...['en', 'es', 'de', 'fr'].flatMap((locale) => ['light', 'dark'].map((theme) => `feature-${locale}-${theme}`)),
+];
+
+const stories = (project: string): Step => ({
+  label: `stories: ${project}`,
+  command: 'pnpm',
+  args: ['--filter', '@app/storybook', 'exec', 'vitest', 'run', '--project', project, '--maxWorkers=2'],
 });
 
 export const LAYERS: readonly Layer[] = [
@@ -68,7 +93,7 @@ export const LAYERS: readonly Layer[] = [
   {
     name: 'components',
     what: 'every story, light and dark: render, accessibility, screenshot',
-    steps: [{ label: 'storybook tests', command: 'pnpm', args: ['--filter', '@app/storybook', 'test'] }],
+    steps: STORY_PROJECTS.map(stories),
   },
   {
     name: 'e2e',

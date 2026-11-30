@@ -34,6 +34,9 @@ test('reach the toolbar, apply a heading level and bold, and return to the text,
   await page.keyboard.press('Enter');
   const section = page.getByRole('option', { name: 'Section', exact: true });
   await expect(section).toBeVisible();
+  // The list opens with the current style highlighted; only then does one Down reach "Section"
+  // (a key pressed before that highlights the first item instead).
+  await expect(page.getByRole('option', { name: 'Normal text', exact: true })).toHaveAttribute('data-highlighted', '');
   await page.keyboard.press('ArrowDown');
   await expect(section).toHaveAttribute('data-highlighted', '');
   await page.keyboard.press('Enter');

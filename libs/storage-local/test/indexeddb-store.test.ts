@@ -168,8 +168,10 @@ describe('createIndexedDbStore', () => {
     const dbName = freshDbName();
     await createIndexedDbStore(dbName).save(project('p', 1, { blobs: new Map([[HASH_A, encoder.encode('a')]]) }));
     await createIndexedDbStore(dbName).save(project('p', 2, { blobs: new Map([[HASH_B, encoder.encode('b')]]) }));
-    expect([...((await createIndexedDbStore(dbName).load('p'))?.blobs.keys() ?? [])]).toEqual([HASH_B]);
+    // countRecords first: its connection closes only once its transaction ends, and a
+    // connection still open when the test's cleanup deletes the database blocks it.
     expect(await countRecords(dbName, 'blobs')).toBe(1);
+    expect([...((await createIndexedDbStore(dbName).load('p'))?.blobs.keys() ?? [])]).toEqual([HASH_B]);
   });
 
   it('lists newest first, with metadata only', async () => {

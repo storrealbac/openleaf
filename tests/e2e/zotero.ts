@@ -171,7 +171,16 @@ export async function linkCollection(page: Page, opts: { key: string; collection
 
 /** The visible editor's text, line by line. */
 export async function visibleText(page: Page): Promise<string> {
-  return page.locator('[data-editor-path]:not([hidden]) .cm-content').evaluate((el) => [...el.querySelectorAll('.cm-line')].map((line) => line.textContent ?? '').join('\n'));
+  // Another person's caret is drawn inside the line with their name: it is not the file's text.
+  return page.locator('[data-editor-path]:not([hidden]) .cm-content').evaluate((el) =>
+    [...el.querySelectorAll('.cm-line')]
+      .map((line) => {
+        const copy = line.cloneNode(true) as HTMLElement;
+        for (const extra of copy.querySelectorAll('.cm-remoteCaret, .cm-review-deletion')) extra.remove();
+        return copy.textContent ?? '';
+      })
+      .join('\n'),
+  );
 }
 
 /** Everything this origin keeps in IndexedDB's key database, localStorage and sessionStorage, as text. */

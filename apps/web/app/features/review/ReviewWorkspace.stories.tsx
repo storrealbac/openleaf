@@ -26,7 +26,7 @@ const sampleUrl = new URL('../workspace/fixtures/sample.pdf', import.meta.url);
  * and a suggestion in main.tex and one comment in the chapter; `viewer` makes
  * this account a viewer of it; `tracking` turns the project's switch on.
  */
-async function open(options: { tracking?: boolean; viewer?: boolean } = {}): Promise<{ services: Services; session: ProjectSession }> {
+async function open(options: { tracking?: boolean; viewer?: boolean; resolved?: boolean } = {}): Promise<{ services: Services; session: ProjectSession }> {
   const pdf = new Uint8Array(await (await fetch(sampleUrl)).arrayBuffer());
   const drive = storyDrive();
   const services = fakeServices({ runs: [{ kind: 'ok', pdf, ms: 412 }] }, () => STORY_NOW, drive);
@@ -43,6 +43,10 @@ async function open(options: { tracking?: boolean; viewer?: boolean } = {}): Pro
   doc.review.startThread('main.tex', at('main.tex', 'mostly nocturnal'), GRACE, STORY_NOW - HOUR, 'Crepuscular is the usual word.');
   doc.review.record('main.tex', { from: at('main.tex', 'the state of ').from, removed: '', inserted: 'the state of ' }, GRACE, STORY_NOW - 30 * 60_000);
   doc.review.startThread('chapters/diet.tex', at('chapters/diet.tex', 'bark'), GRACE, STORY_NOW - 3 * HOUR, 'Bark? Source?');
+  if (options.resolved) {
+    const done = doc.review.startThread('main.tex', at('main.tex', 'rest in the shade'), GRACE, STORY_NOW - 4 * HOUR, 'Under shrubs, mostly.');
+    doc.review.setResolved(done.id, true);
+  }
   if (options.tracking) doc.review.setTracking(true);
   await new Promise<void>((resolve) => {
     const off = session.onCompileState((s) => {
@@ -127,5 +131,32 @@ export const Viewer: Story = {
     await userEvent.click(toggle);
     await waitFor(() => expect(q(canvasElement, '[data-slot="review-read-only"]')).not.toBeNull());
     await expect(q(canvasElement, '[data-slot="review-accept"]')).toBeNull();
+  },
+};
+
+/** Reopening a thread from the folded Resolved list draws its mark again in the editor, with no edit. */
+export const ReopenDrawsMark: Story = {
+  loaders: [() => open({ resolved: true })],
+  play: async ({ canvasElement }) => {
+    await editorReady(canvasElement);
+    const markOf = (id: string) => [...canvasElement.ownerDocument.querySelectorAll<HTMLElement>('[data-editor-path="main.tex"] [data-review-ids]')].filter((el) => (el.dataset['reviewIds'] ?? '').split(' ').includes(id));
+    const toggle = q(canvasElement, '[data-slot="review-open"]');
+    if (!toggle) throw new Error('no Review control');
+    await userEvent.click(toggle);
+    const fold = await waitFor(() => {
+      const el = q(canvasElement, '[data-slot="review-resolved-toggle"]');
+      if (!el) throw new Error('no Resolved section');
+      return el;
+    });
+    await userEvent.click(fold);
+    const item = q(canvasElement, '[data-slot="review-thread"][data-resolved="true"]');
+    const id = item?.dataset['reviewId'];
+    if (!item || !id) throw new Error('no resolved thread');
+    // Resolved: not drawn.
+    await expect(markOf(id)).toHaveLength(0);
+    const reopen = item.querySelector<HTMLElement>('[data-slot="review-reopen"]');
+    if (!reopen) throw new Error('no Reopen');
+    await userEvent.click(reopen);
+    await waitFor(() => expect(markOf(id).length).toBeGreaterThan(0));
   },
 };

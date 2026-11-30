@@ -538,6 +538,7 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
         autoCompile={autoCompile}
         engine={settings.engine}
         hasPdf={pdf !== null}
+        reviewOpen={reviewOpen !== null}
         readOnly={readOnly}
         actions={{
           recompile,
@@ -547,6 +548,7 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
           newFile: () => treeCommands.current?.newFile(),
           uploadFiles: () => treeCommands.current?.upload(),
           showLog: () => setLogOpen(true),
+          toggleReview: () => (reviewOpen ? closeReview() : setReviewOpen({ focus: true })),
           setEngine: (engine) => session.document.setSettings({ engine }),
           openFile: (path) => openFile(path, true),
           back: () => void navigate('/projects'),

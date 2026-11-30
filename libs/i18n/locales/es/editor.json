@@ -52,6 +52,8 @@
       "newFile": "Nuevo archivo",
       "uploadFiles": "Subir archivos",
       "showLog": "Mostrar el registro",
+      "showReview": "Mostrar el panel de revisión",
+      "hideReview": "Ocultar el panel de revisión",
       "useEngine": "Compilar con {{engine}}",
       "openFile": "Abrir {{path}}",
       "useLightTheme": "Usar tema claro",

@@ -2,7 +2,7 @@ import type { DocEntry } from '@core/application';
 import type { EngineKind } from '@core/domain';
 import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@lib/ui';
-import { ArrowLeft, Cpu, Download, FilePlus, FileText, Languages, ListTree, Moon, Package, Play, Sun, Upload } from 'lucide-react';
+import { ArrowLeft, Cpu, Download, FilePlus, FileText, Languages, ListTree, MessageSquare, Moon, Package, Play, Sun, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTheme, useThemeStore } from '../../state/theme';
 
@@ -16,6 +16,8 @@ export interface PaletteActions {
   newFile(): void;
   uploadFiles(): void;
   showLog(): void;
+  /** Shows or hides the review panel. */
+  toggleReview(): void;
   setEngine(engine: EngineKind): void;
   openFile(path: string): void;
   back(): void;
@@ -29,6 +31,7 @@ export function CommandPalette({
   autoCompile,
   engine,
   hasPdf,
+  reviewOpen = false,
   readOnly = false,
   actions,
 }: {
@@ -38,6 +41,8 @@ export function CommandPalette({
   autoCompile: boolean;
   engine: EngineKind;
   hasPdf: boolean;
+  /** The review panel is shown: the command hides it. */
+  reviewOpen?: boolean;
   /** A viewer: no command that changes the project. */
   readOnly?: boolean;
   actions: PaletteActions;
@@ -89,6 +94,10 @@ export function CommandPalette({
           <CommandItem onSelect={run(actions.showLog)}>
             <ListTree aria-hidden />
             {t('palette.commands.showLog')}
+          </CommandItem>
+          <CommandItem onSelect={run(actions.toggleReview)}>
+            <MessageSquare aria-hidden />
+            {reviewOpen ? t('palette.commands.hideReview') : t('palette.commands.showReview')}
           </CommandItem>
           {theme === 'dark' ? (
             <CommandItem onSelect={run(() => setTheme('light'))}>

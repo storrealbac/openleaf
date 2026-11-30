@@ -9,7 +9,8 @@
 // never counts `devDependencies`, and it skips the few runtime-listed packages that are build
 // tools or run only while the public pages are prerendered (NOT_SHIPPED, each with its reason).
 // Each package is found the way Node finds it (pnpm's links under node_modules), and its
-// name@version is checked against pnpm-lock.yaml.
+// name@version is checked against pnpm-lock.yaml. A package that ships no licence file gets the
+// text listed in DOWNLOADED (kept in infra/release/licenses/, with its URL and SHA-256), if any.
 //
 // It writes three files, all text, all regenerated whole on every run:
 //   - apps/web/app/features/spelling/third-party.generated.json: the packages, their declared
@@ -61,6 +62,20 @@ const REVIEWED: Readonly<Record<string, string>> = {
   'texlyre-busytex': 'AGPL-3.0-or-later: as above. Its JavaScript is not imported by the app; the engine the app loads is the WebAssembly build of the same project, listed with the TeX engine',
 };
 
+/**
+ * Packages that ship no licence file, by name@version: the text downloaded from the project's own
+ * repository (the owner's decision of 2026-11-30: text files only, each with its URL and SHA-256),
+ * kept in infra/release/licenses/. Used only while the package itself has no licence file.
+ */
+const DOWNLOADED: Readonly<Record<string, { path: string; url: string; sha256: string }>> = {
+  'react-remove-scroll-bar@2.3.8': {
+    path: 'infra/release/licenses/react-remove-scroll-bar/LICENSE',
+    // The repository has no tag for 2.3.8; the LICENSE file was added after 2.3.7 by this commit and is unchanged since.
+    url: 'https://raw.githubusercontent.com/theKashey/react-remove-scroll-bar/7301c160fda44cb8cf2b9fdfde61efad35736196/LICENSE',
+    sha256: 'a79aae0c0f21990d9d963bb3c5a79cdcea9a46f8523ba55c58d7fe776b6ebc84',
+  },
+};
+
 /** Shown by entries of their own on the page (licenses.ts), so not again among the npm packages. */
 const OWN_ENTRY: Readonly<Record<string, string>> = {
   'hunspell-wasm': 'spell check (SPELL_LICENSES)',
@@ -70,6 +85,8 @@ const OWN_ENTRY: Readonly<Record<string, string>> = {
   'dictionary-es': 'spell check (SPELL_LICENSES)',
   'dictionary-fr': 'spell check (SPELL_LICENSES)',
   '@replit/codemirror-emacs': 'editor (emacsEntry: the adapted commands and their MIT notice)',
+  '@mathjax/src': 'formulas (libs/math MATH_LICENSES)',
+  '@mathjax/mathjax-newcm-font': 'formulas (libs/math MATH_LICENSES: its Apache-2.0 text and the fonts’ GUST Font License)',
 };
 
 type Group = 'editor' | 'pdf' | 'tex' | 'spelling' | 'other';
@@ -111,6 +128,8 @@ interface ShippedPackage {
   /** The conclusion of a person's look at a licence outside ALLOWED. */
   reviewed: string | null;
   cssOnly: string | null;
+  /** Where its licence text was downloaded from (DOWNLOADED), when the package ships none. */
+  downloaded: string | null;
   /** First workspace package or npm package that pulled it in. */
   via: string;
   inLockfile: boolean;
@@ -288,12 +307,17 @@ function main(): void {
     const version = pkg.version ?? '0.0.0';
     const key = `${name}@${version}`;
     if (shipped.has(key)) continue;
-    const files = noticeFiles(dir);
+    const own = noticeFiles(dir);
+    const fetched = own.length === 0 ? DOWNLOADED[key] : undefined;
+    if (fetched && !existsSync(join(ROOT, fetched.path))) throw new Error(`${key}: ${fetched.path} is missing`);
+    const files: NoticeFile[] = fetched ? [{ path: fetched.path, kind: 'license' }] : own;
     const first = files.find((f) => f.kind === 'license');
     const license = declaredLicense(pkg);
     const reviewed = SPELL_REVIEWED.has(name);
     let attention: string | null = null;
-    if (files.length === 0) attention = 'no licence or notice file in the package';
+    // A package with an entry of its own gets its texts there (OWN_ENTRY), not from node_modules.
+    if (OWN_ENTRY[name]) attention = null;
+    else if (files.length === 0) attention = 'no licence or notice file in the package';
     else if (!first) attention = 'a notice file but no licence file';
     if (!reviewed && !REVIEWED[name] && !licenseAllowed(license)) attention = [attention, `licence ${license ?? '(none declared)'} is not in the allowed list`].filter(Boolean).join('; ');
     shipped.set(key, {
@@ -308,6 +332,7 @@ function main(): void {
       ownEntry: OWN_ENTRY[name] ?? null,
       reviewed: REVIEWED[name] ?? null,
       cssOnly: CSS_ONLY[name] ?? null,
+      downloaded: fetched ? `The package ships no licence file; its text was downloaded on 2026-11-30 from ${fetched.url} (sha256 ${fetched.sha256}).` : null,
       via,
       inLockfile: lock.has(key),
       attention,
@@ -373,6 +398,10 @@ function main(): void {
     '## Looked at and accepted',
     '',
     ...packages.filter((p) => p.reviewed).map((p) => `- \`${p.name}@${p.version}\`: ${p.reviewed}.`),
+    '',
+    '## Licence texts downloaded (the package ships none)',
+    '',
+    ...(packages.some((p) => p.downloaded) ? packages.filter((p) => p.downloaded).map((p) => `- \`${p.name}@${p.version}\`: \`${p.files[0]?.path ?? ''}\`. ${p.downloaded}`) : ['Nothing.']),
     '',
     '## Not counted',
     '',

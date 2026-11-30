@@ -1,16 +1,17 @@
 # Third-party notices: report
 
 Written by `node apps/web/scripts/notices.ts` (do not edit by hand; run it again after any change to
-`pnpm-lock.yaml`). Lockfile SHA-256: `8b7dc8d471e636c7b055fae78cfffb5a6f0e34a1645b904eabd8581faba34ebe`.
+`pnpm-lock.yaml`). Lockfile SHA-256: `8c58201c7881a15131d993c8de84d16c0a5499b9dc0952e02d1335078b9a0cba`.
 
-Packages that ship: **89** (7 of them shown by entries of their own on the page).
+Packages that ship: **107** (9 of them shown by entries of their own on the page).
 
 ## Licences declared
 
 | Licence | Packages |
 |---|---:|
-| `MIT` | 77 |
-| `Apache-2.0` | 2 |
+| `MIT` | 82 |
+| `BlueOak-1.0.0` | 8 |
+| `Apache-2.0` | 7 |
 | `AGPL-3.0-or-later` | 2 |
 | `(MIT AND BSD)` | 2 |
 | `(GPL-2.0 OR GPL-3.0)` | 1 |
@@ -22,14 +23,16 @@ Packages that ship: **89** (7 of them shown by entries of their own on the page)
 
 ## Needs a look
 
-| Package | Licence | Why | Pulled in by |
-|---|---|---|---|
-| `react-remove-scroll-bar@2.3.8` | `MIT` | no licence or notice file in the package | react-remove-scroll |
+Nothing.
 
 ## Looked at and accepted
 
 - `codemirror-lang-latex@0.6.2`: AGPL-3.0-or-later: compatible with the app’s AGPL-3.0-only (the design chose it knowing this); its text is the AGPL-3.0 text the app ships anyway.
 - `texlyre-busytex@1.4.1`: AGPL-3.0-or-later: as above. Its JavaScript is not imported by the app; the engine the app loads is the WebAssembly build of the same project, listed with the TeX engine.
+
+## Licence texts downloaded (the package ships none)
+
+- `react-remove-scroll-bar@2.3.8`: `infra/release/licenses/react-remove-scroll-bar/LICENSE`. The package ships no licence file; its text was downloaded on 2026-11-30 from https://raw.githubusercontent.com/theKashey/react-remove-scroll-bar/7301c160fda44cb8cf2b9fdfde61efad35736196/LICENSE (sha256 a79aae0c0f21990d9d963bb3c5a79cdcea9a46f8523ba55c58d7fe776b6ebc84).
 
 ## Not counted
 

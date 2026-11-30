@@ -1,14 +1,46 @@
 # Publishing Openleaf at https://openleaf.seba.zip
 
-Prepared on 2026-11-30. **Nothing here has been run.** No account was created, nothing was
-deployed or uploaded, and no DNS record was changed. Every command below is for a person to run on
-the day of publishing, in this order. Each step says who runs it, what it creates, what it costs,
-and how to undo it.
+Prepared on 2026-11-30, rewritten the same day for the owner's four decisions (below). **Nothing
+here has been run.** No account was created, nothing was deployed or uploaded, and no DNS record
+was changed. Every command is for a person to run, in this order. Each step says who runs it, what it
+creates, what it costs, and how to undo it.
 
-- **the owner**: the owner of the Cloudflare account, the domain `seba.zip` and the Google Cloud
-  project, alone (passwords, payment details and tokens are only theirs).
+- **the owner**: the owner of the Cloudflare account, the domain `seba.zip`, its Google Workspace
+  organization and the Google Cloud project, alone (passwords, payment details and tokens are only
+  theirs).
 - **the organizer, with the owner present**: the organizer types, the owner watches and approves
-  anything that signs in or spends.
+  anything that signs in, spends or changes DNS.
+
+## Still open for the owner
+
+1. **The Content Security Policy on the first deployment:** enforced, or
+   `Content-Security-Policy-Report-Only` while the first checks run (then enforced the same day)?
+   This plan assumes report-only for one deployment, then enforced ([`headers.md`](headers.md)).
+2. **Development origins on the production OAuth client and API key:** keep
+   `http://localhost:5200` on them, or create a separate development client?
+3. **The registrar's parking wildcard** (`*.seba.zip`, which today sends `openleaf.seba.zip` and
+   any unknown name to the registrar's parking page): this plan does **not** copy it into
+   Cloudflare (part A, step 4). Confirm, or name the hostnames that should keep resolving.
+4. **What the inventory finds that this plan cannot know** (part A, step 1): any record that is not
+   mail, verification or parking (a website on the apex or `www`, another service), any web or mail
+   forwarding the registrar provides from its own name servers (it stops when the name servers
+   change), and whether DNSSEC is on. Each needs a decision before the name server change.
+5. **When to move the name servers:** a weekday morning with the owner reachable for the next two
+   days; at least 24 hours after DNSSEC is turned off, if it was on (part A, step 3).
+
+## The owner's decisions of 2026-11-30 that this plan rests on
+
+1. The name servers of `seba.zip` move to Cloudflare (free plan), the whole zone, done with the
+   owner present after every existing record has been copied and checked. The first plan's single
+   CNAME at the registrar is withdrawn.
+2. The app's source link is `https://github.com/storrealbac/openleaf`. It is the default of
+   `VITE_SOURCE_REPOSITORY_URL` (`apps/web/app/features/spelling/source-repository.ts`); the owner
+   publishes the repository. The site says "source code" with the address and never calls the
+   repository public.
+3. The app's copyright line: `Copyright (C) 2026 Sebastián Torrealba and the Openleaf contributors`
+   (the Licenses page's entry for the app, `apps/web/app/features/spelling/components.ts`).
+4. Missing licence texts may be downloaded from each project's own repository: done, see
+   [`notices.md`](notices.md).
 
 The other files of this folder:
 
@@ -18,332 +50,438 @@ The other files of this folder:
 | [`headers.md`](headers.md), [`_headers.template`](_headers.template), [`make-headers.mjs`](make-headers.mjs) | The response headers the site needs: Content Security Policy, COOP, caching; the script fills the template from the build's variables |
 | [`limits.md`](limits.md) | The free-tier limits that matter, against what this app needs, with the sums |
 | [`checks.mjs`](checks.mjs) | Checks the repository and a finished build before upload; prints what fails, exits non-zero |
-| [`notices.md`](notices.md), [`notices-report.md`](notices-report.md), [`licenses/`](licenses/) | Third-party notices: what the Licenses page shows, what is still missing |
-| [`texlive-worker/`](texlive-worker/) | Draft of the Worker that serves the TeX files from R2 (step 7) |
-| [`proposed/`](proposed/) | Proposed versions of existing deploy files, each with the reason for every change |
+| [`notices.md`](notices.md), [`notices-report.md`](notices-report.md), [`licenses/`](licenses/) | Third-party notices: what the Licenses page shows, the texts downloaded, what is still missing |
+| [`proposed/`](proposed/) | The site's Workers configuration, the relay's, and the upload script, each change with its reason |
 
-## The decisions this plan rests on
+Superseded on 2026-11-30, with the zone on Cloudflare: the draft Worker that served the TeX files
+from R2 at `*.workers.dev` (removed: the bucket now has its own custom domain), and the Pages project
+with its CNAME at the registrar (the site is now Workers static assets on a custom domain).
 
-### The site: Cloudflare Pages, not Workers static assets
+## The hosting, decided again with the zone on Cloudflare
 
-The domain's DNS stays at the registrar, with one CNAME record for `openleaf`. That decides it:
+Pages read on 2026-11-30; the date in brackets is the page's own "modified" date.
 
-- **Workers custom domains need the zone on Cloudflare.** Cloudflare's page: you need "An active
-  Cloudflare zone", and you "cannot create a Custom Domain on a hostname with an existing CNAME DNS
-  record or on a zone you do not own."
-  ([Workers, Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/),
-  read 2026-11-30.) Workers routes also attach to a zone on Cloudflare. A Worker with static assets
-  would only be reachable at `*.workers.dev`.
-- **Pages takes a subdomain whose DNS is elsewhere.** "it is not necessary for your site to be a
-  Cloudflare zone": you add a CNAME record at your DNS provider pointing to `<project>.pages.dev`.
-  Only apex domains must be Cloudflare zones; "Subdomains do not require this."
-  ([Pages, Custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/),
-  read 2026-11-30.)
-- What Pages gives up against Workers static assets matters little here: both cap a file at 25 MiB
-  and the Free plan at 20,000 files
-  ([Pages limits](https://developers.cloudflare.com/pages/platform/limits/),
-  [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)); on Pages "requests
-  to static assets are free and unlimited"
-  ([Pages Functions pricing](https://developers.cloudflare.com/pages/functions/pricing/)); Pages
-  reads the same `_redirects` (200 rewrites) and `_headers` files
-  ([redirects](https://developers.cloudflare.com/pages/configuration/redirects/),
-  [headers](https://developers.cloudflare.com/pages/configuration/headers/)). The site has no
-  server code, so Pages Functions are not used and no request counts against the Workers quota.
-- How Pages answers a path, compared with `apps/web/scripts/serve-build.mjs` (which "behaves like the
-  production host"): a file if one matches; the `_redirects` rewrites (`/p/*`, `/projects`, ...
-  to `/__spa-fallback.html`, status 200); otherwise the closest `404.html` with status 404, because
-  "A top-level `404.html` disables the fallback"
-  ([Serving Pages](https://developers.cloudflare.com/pages/configuration/serving-pages/)). That is the
-  same behaviour. **Two differences, unconfirmed until the first deployment:** Pages "will also
-  redirect HTML pages to their extension-less counterparts" (`/privacy/index.html` is served at
-  `/privacy/`, and a request for `/privacy` may get a redirect there first), and whether a 200
-  rewrite whose target is a `.html` file is served directly or redirected. The first checks below
-  test both.
-- `apps/web/wrangler.jsonc` (a Workers static assets configuration, Worker `latex-editor-web`) stays
-  as it is and is not used on the day. The Pages deploy is a direct upload of `apps/web/build/client`.
+### The site: Workers static assets, custom domain `openleaf.seba.zip`
 
-### The TeX files: R2 behind a Worker on `workers.dev`, because the zone is not at Cloudflare
+- Both Pages and Workers can now serve `openleaf.seba.zip`. Workers custom domains need "An active
+  Cloudflare zone" ([Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)),
+  which the move provides; "Unlike Pages, Workers does not support any domain whose nameservers are
+  not managed by Cloudflare" ([Migrate from Pages](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/), [2026-11-12]),
+  which no longer matters.
+- Workers static assets is chosen: Cloudflare's migration page says Workers has "a distinctly
+  broader set of features" (same page), its own Pages known-issues page sends people who need the
+  zone's settings to apply to "Workers static assets on a Custom Domain"
+  ([Pages known issues](https://developers.cloudflare.com/pages/platform/known-issues/)), and the
+  repository already describes the site that way (`apps/web/wrangler.jsonc`). Cloudflare's pages do
+  not state a recommendation for new projects in so many words.
+- Cost: "Requests to static assets are free and unlimited"
+  ([Workers static assets billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), [2026-11-12]).
+  The site has no Worker script. Limits: 20,000 files per Worker version on Free, 25 MiB per file
+  ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [2026-11-25]).
+- Behaviour: `_headers` and `_redirects` "are supported natively in Workers with static assets"
+  (Migrate from Pages); `_headers` rules apply in file order, a header set twice is joined with a
+  comma, `! Name` removes an earlier one, at most 100 rules and 2,000 characters a line
+  ([Workers headers](https://developers.cloudflare.com/workers/static-assets/headers/), [2026-11-12]);
+  `_redirects` supports 200 rewrites of relative URLs, 2,000 static and 100 dynamic
+  ([Workers redirects](https://developers.cloudflare.com/workers/static-assets/redirects/), [2026-08-25]).
+  `html_handling: auto-trailing-slash` serves `/folder/` from `folder/index.html` and redirects
+  `/folder` to `/folder/` with a 307
+  ([HTML handling](https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/), [2026-04-23]);
+  `not_found_handling: 404-page` serves `404.html` with status 404. That matches
+  `apps/web/scripts/serve-build.mjs`. **Not confirmed by the documentation:** whether a `_redirects`
+  rewrite whose target is `/__spa-fallback.html` is served as is or first redirected to
+  `/__spa-fallback` by the HTML handling, and whether `_headers` applies to the `404.html` response.
+  The first checks test both (part B, step 11).
+- Configuration: [`proposed/web.wrangler.jsonc`](proposed/web.wrangler.jsonc).
 
-The design planned R2 "behind a custom domain". That is not possible here:
+### The TeX files: R2 on its custom domain `openleaf-tex.seba.zip`, cached, no Worker
 
-- "The domain being used must have been added as a zone in the same account as the R2 bucket", and a
-  domain not on Cloudflare needs "a partial (CNAME) setup"
-  ([R2 public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/)). "A CNAME setup
-  (partial) is only available to customers on a Business or Enterprise plan"
-  ([Partial setup](https://developers.cloudflare.com/dns/zone-setups/partial-setup/)). **Confirmed:
-  no R2 custom domain on `seba.zip` while its DNS stays at the registrar.**
-- The `r2.dev` address is "intended for non-production traffic", "rate-limited", without caching,
-  and a CNAME to it "is an unsupported access path" (same R2 page).
-- The 155,957 files exceed Pages' and Workers static assets' 20,000 files on the Free plan, and the
-  100,000 of the paid plans. The engine (32.5 MB) and the core bundle (42.8 MB) exceed 25 MiB.
+- R2 custom domains need "the domain being used must have been added as a zone in the same account
+  as the R2 bucket" ([R2 public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/), [2026-11-12]):
+  the move makes that true. A custom domain "allows you to use Cloudflare Cache"; "By default, only
+  certain file types are cached. To cache all files in your bucket, you must set a Cache Everything"
+  rule (same page). Cloudflare's default cache list goes "based on file extension and not by MIME
+  type", and `.sty`, `.tex`, `.tfm`, `.pfb`, `.data` are not on it
+  ([Default cache behavior](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/), [2026-09-14]).
+  So one **cache rule** for the hostname: "Eligible for cache", Edge TTL "Use cache-control header if
+  present" ([Cache rule settings](https://developers.cloudflare.com/cache/how-to/cache-rules/settings/), [2026-10-15]).
+  Every object carries `Cache-Control: public, max-age=31536000, immutable` from the upload. The Free
+  plan allows 10 cache rules ([Cache rules](https://developers.cloudflare.com/cache/how-to/cache-rules/), [2026-08-14]);
+  this uses one. Largest file 32.5 MB, under the Free plan's 512 MB cacheable size (Default cache behavior).
+- **Why `openleaf-tex.seba.zip` and not `tex.openleaf.seba.zip`:** "Universal SSL covers the apex and
+  one level of subdomain only" ([Universal SSL limitations](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/), [2026-10-09]).
+  A Workers custom domain makes its own certificate for deeper names (Workers Custom Domains,
+  "Certificates"), but the R2 page says nothing about certificates for an R2 custom domain. A
+  first-level name is covered by the zone's own certificate either way. The relay uses the same rule.
+- CORS: "Custom domains connected to an R2 bucket with a CORS policy automatically return CORS
+  response headers"; cached objects keep the headers they were cached with until purged
+  ([R2 CORS](https://developers.cloudflare.com/r2/buckets/cors/), [2026-09-23]). The policy is set
+  before the first read, with the one origin `https://openleaf.seba.zip`
+  ([`proposed/upload-r2.sh`](proposed/upload-r2.sh)). The files are plain cross-origin GETs with no
+  custom header: no preflight (`spikes/texlive-hosting/RESULT.md`).
+- Range requests: "Cloudflare can serve these requests from complete or partial cached files"
+  (Default cache behavior). The engine does not send them (`libs/compiler-busytex`); stated for
+  completeness.
+- **Not confirmed by the documentation:** what the custom domain answers for a missing object (the
+  engine needs a 404, and the index answers most misses before a request is made); whether a
+  response first cached by a request without an `Origin` header is later served to the site without
+  `Access-Control-Allow-Origin` (the checks always send `Origin`; if it happens, add a response header
+  transform rule on the hostname, or purge); whether reads served from cache count as R2 Class B
+  operations (the pricing page does not say; this plan assumes they do not, and counts the worst case
+  where every read reaches R2).
+- `r2.dev` stays off: it "is rate-limited and should only be used for development purposes"
+  (R2 public buckets).
+- Costs and limits: [`limits.md`](limits.md), part 2.
 
-So the TeX files are served by a small Worker, `openleaf-texlive`, that reads the bucket through an
-R2 binding and answers at `https://openleaf-texlive.<account-subdomain>.workers.dev/`
-([workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)). Its
-draft is in [`texlive-worker/`](texlive-worker/). What this costs on the free tier, and where it
-stops being free, is in [`limits.md`](limits.md): **every TeX file request is one Worker request out
-of the account's 100,000 a day, shared with the relay.** Not confirmed: whether the Cache API works
-on `workers.dev` (Cloudflare's page only says that Workers on custom domains have functional `cache`
-operations, [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/)); the Worker
-tries it and works without it.
+### The relay: custom domain `openleaf-relay.seba.zip`
 
-The alternative, if that budget proves too small, is in "Questions for the owner" at the end: put
-any domain's DNS on Cloudflare (a free full setup) and give the bucket a custom domain there, which
-takes the TeX files off the Worker quota and puts them in Cloudflare's cache.
+`apps/relay` as it is, with [`proposed/relay.wrangler.jsonc`](proposed/relay.wrangler.jsonc): a
+Workers custom domain `openleaf-relay.seba.zip`, no `workers.dev` address. The address no longer
+depends on the account's `workers.dev` subdomain (unknown until the account exists), and the site's
+policy names the owner's domain only. It accepts only `https://openleaf.seba.zip`
+(`ALLOWED_ORIGINS`). Its requests are now the only ones that count against the account's 100,000
+Worker requests a day ([`limits.md`](limits.md), part 3).
 
-### The relay: the existing Worker on `workers.dev`
+## Part A. The DNS move (before the publishing day)
 
-`apps/relay` as it is, deployed at `wss://openleaf-relay.<account-subdomain>.workers.dev`. It accepts
-only `https://openleaf.seba.zip` (`ALLOWED_ORIGINS`). A Worker on `workers.dev` needs no zone.
+The zone `seba.zip` carries the mail of a Google Workspace organization. Nothing of the site is
+needed for this part, and nothing of the site is done before it is finished: Workers custom domains
+and R2 custom domains need the zone **active** on Cloudflare. Plan it at least two days before the
+publishing day, on a weekday morning (open question 5).
 
-## The day, in order
+### A1. Inventory of every record (the owner, then the organizer with the owner present)
 
-Before starting: a computer with this repository at the commit to publish, `pnpm install` done,
-`rclone` installed, and `infra/texlive/vendor/site/` built (`pnpm --filter @infra/texlive
-prepare-assets`, about 3.4 GB; it exists in the main checkout as of 2026-11-30, manifest version
-`tl2026.1.0-b63c4427d457`). Wrangler is installed in `apps/relay`; every `wrangler` command below runs
-through `pnpm --filter @app/relay exec`, so paths are relative to `apps/relay/`.
-`WRANGLER_SEND_METRICS=false` keeps Wrangler from sending usage data.
+1. The owner, at the registrar's panel: export the zone (a zone file, if the panel offers one) or
+   copy every record by hand into a table: name, type, value, priority (MX), TTL. Note also the
+   current name servers exactly as listed, whether DNSSEC (or "DS records") is on, and any
+   **forwarding** the registrar provides (web forwarding of the apex or `www`, email forwarding,
+   parking): those are served by the registrar's own servers and stop working when the name
+   servers change (open question 4).
+2. The organizer, from public lookups, to catch what the panel hides (run from any computer; they
+   only read public DNS):
 
-### 1. The source repository's address (the owner)
+   ```sh
+   for t in NS SOA A AAAA MX TXT CAA DS DNSKEY; do echo "== seba.zip $t"; dig +noall +answer seba.zip $t; done
+   dig +noall +answer _dmarc.seba.zip TXT
+   dig +noall +answer google._domainkey.seba.zip TXT
+   dig +noall +answer www.seba.zip ANY ; dig +noall +answer openleaf.seba.zip
+   dig +noall +answer no-such-name-$RANDOM.seba.zip          # shows the parking wildcard
+   for h in mail calendar drive docs sites; do dig +noall +answer $h.seba.zip; done
+   ```
 
-Decide the public address of the source repository and push the commit being published there. The
-AGPL asks that every user of the network service can get the source (section 13); the Licenses page
-and the footer link to it, and `checks.mjs` fails without it.
-Creates: a public repository. Costs: nothing. Undo: make it private (the site then breaks its offer).
+   Any other name the owner knows of (from the Workspace Admin console, Domains; from old service
+   set-ups) is looked up the same way. A DKIM selector other than `google` shows in the Admin
+   console (Apps, Google Workspace, Gmail, Authenticate email).
+3. Mark each record as: **mail** (below), **verification**, **parking** (not copied, open question
+   3), **other** (owner's decision, open question 4).
 
-### 2. Cloudflare account and its `workers.dev` subdomain (the owner)
+**The records mail depends on** (Google's own help pages, read 2026-11-30):
 
-Sign up at https://dash.cloudflare.com/sign-up, then Workers & Pages, which asks once for the
-account's `workers.dev` subdomain (`<account-subdomain>.workers.dev`). Choose it with care: it is in
-the TeX files' and the relay's addresses, which are built into the site. Note it in `env.md`'s table.
-Creates: the account. Costs: nothing. Undo: the subdomain can be changed in Workers & Pages,
-Account details (every address built from it then changes); the account can be deleted from its
-profile.
+| Record | Name | Value | Source |
+|---|---|---|---|
+| MX | `seba.zip` (`@`) | `smtp.google.com`, priority 1, for set-ups since 2023; older set-ups have values that start with `aspmx`, "still supported". "Remove any other MX records" | [Set up MX records](https://knowledge.workspace.google.com/admin/domains/set-up-mx-records-for-google-workspace) |
+| TXT (SPF) | `seba.zip` | `v=spf1 include:_spf.google.com ~all`, or the existing one if it names other senders too: copy it as it is | [Set up SPF](https://knowledge.workspace.google.com/admin/security/set-up-spf) |
+| TXT (DKIM) | `google._domainkey.seba.zip` (selector `google` by default; another if the console says so) | `v=DKIM1; k=rsa; p=...`, copied character for character; a 2048-bit key may be split in several strings at the registrar: Cloudflare must hold the same joined value | [Set up DKIM](https://knowledge.workspace.google.com/admin/security/set-up-dkim) |
+| TXT (DMARC) | `_dmarc.seba.zip` | as found (Google's example: `v=DMARC1; p=reject; rua=mailto:...`) | [Set up DMARC](https://knowledge.workspace.google.com/admin/security/set-up-dmarc) |
+| TXT (Workspace verification) | `seba.zip` | `google-site-verification=...`; Google: it may be removed once verified, but copying it costs nothing | [Verify with a TXT record](https://knowledge.workspace.google.com/admin/domains/verify-your-domain-with-a-txt-record) |
+| TXT (Search Console, if any) | `seba.zip` | `google-site-verification=...`: "To stay verified, don't remove the DNS record" | [Search Console verification](https://support.google.com/webmasters/answer/9008080) |
+| CNAME (custom URLs, if any) | `mail.`, `calendar.` ... `seba.zip` | `ghs.googlehosted.com` | found by the lookups above |
 
-### 3. Turn on R2 (the owner)
+### A2. Lower the TTLs (the owner, at the registrar, the day before, if the panel allows it)
 
-Dashboard, R2 Object Storage, "Purchase R2" / enable on the Free plan. It may ask for a payment card
-even on the free tier (the design's "Steps only you can do", 3). Creates: R2 on the account.
-Costs: nothing within 10 GB-month, 1 million Class A and 10 million Class B operations a month
-([R2 pricing](https://developers.cloudflare.com/r2/pricing/)). Undo: delete the buckets; R2 itself
-can stay on.
+Set every record's TTL to 300 seconds (or the panel's lowest). Cloudflare's checklist: "Lower TTLs
+in advance: This is crucial for a faster cutover"
+([DNS migration summary](https://developers.cloudflare.com/learning-paths/dns-best-practices/concepts/summary-considerations/)).
+The name server delegation's own TTL is set by the `.zip` registry, not the owner.
+Costs: nothing. Undo: set them back.
 
-### 4. Sign Wrangler in (the organizer, with the owner present)
+### A3. DNSSEC (the owner, at the registrar, at least 24 hours before A6)
+
+If A1 found a `DS` record: turn DNSSEC off at the registrar. "If your domain has DNSSEC active, you
+must turn it off at your registrar before replacing nameservers. Changing nameservers while DNSSEC is
+active can cause your domain to become unreachable"
+([Full setup](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/), [2026-11-16]).
+"Wait at least 24 hours for the change to propagate before changing nameservers"
+([Transfer domain, Disable DNSSEC](https://developers.cloudflare.com/registrar/get-started/transfer-domain-to-cloudflare/));
+"Verify with `dig DS example.com`" ([DNSSEC](https://developers.cloudflare.com/dns/dnssec/)).
+`dig +noall +answer seba.zip DS` must print nothing before A6. If there was no `DS`, skip.
+Undo: turn it back on at the registrar (only while the registrar's name servers are in use).
+
+### A4. The Cloudflare account and the zone (the owner, then the organizer with the owner present)
+
+1. The owner: sign up at https://dash.cloudflare.com/sign-up (password and two-factor are the
+   owner's).
+2. Add a domain: `seba.zip`, Free plan, with the quick scan of existing records. "Since the quick
+   scan is not guaranteed to find all existing DNS records, you need to review your records"
+   ([Add a site](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/)).
+3. Cloudflare shows two name servers (`<name>.ns.cloudflare.com`). Write them down exactly. **Do not
+   change anything at the registrar yet.** The zone is "Pending" and answers nothing that matters
+   yet; a Free zone that is not activated within 28 days is deleted
+   ([Domain status](https://developers.cloudflare.com/dns/zone-setups/reference/domain-status/)).
+
+Creates: the account and a pending zone. Costs: nothing. Undo: remove the zone (Overview,
+Advanced actions, Remove).
+
+### A5. Compare record by record, and set each record's proxy status (the organizer, with the owner present)
+
+In DNS, Records, against the inventory of A1, one line at a time:
+
+- Every inventory record is there, with the same name, type, value and MX priority; add what the
+  scan missed. DKIM: compare the whole value (it is long; compare with `dig` output pasted next to
+  it). Anything in Cloudflare that is not in the inventory is deleted (the scan can guess records).
+- **The parking wildcard `*` and any apex/`www` record that only points at parking: deleted**
+  (open question 3). Leaving the wildcard would also make `openleaf`, `openleaf-tex` and
+  `openleaf-relay` resolve to parking until their own records exist.
+- **There is no record named `openleaf`, `openleaf-tex` or `openleaf-relay`**: "You cannot create a
+  Custom Domain on a hostname with an existing CNAME DNS record" (Workers Custom Domains); the custom
+  domains create their own.
+- **Proxy status:** "Only records used for IP address resolution — A, AAAA, and CNAME records — can be
+  proxied. Other record types (such as MX or TXT) are always DNS-only"; DNS-only is recommended for
+  records "used for email routing or third-party domain verification"
+  ([Proxy status](https://developers.cloudflare.com/dns/proxy-status/), [2026-04-21]). So: MX and every
+  TXT are DNS-only by nature; every CNAME or A of a Google service (`ghs.googlehosted.com`,
+  `mail.`, `calendar.`) and any host that receives mail directly: **DNS only (grey cloud)**. An apex
+  or `www` record of a real website the owner keeps: DNS only on the day, the same answer as before;
+  proxying can come later.
+- CAA records, if any, are copied as they are and must allow the certificate authorities Cloudflare
+  uses (`letsencrypt.org`, `pki.goog`, `ssl.com`), or the certificates of part B fail.
+- Count: a Free zone created after 2024-09-01 holds up to 200 records
+  ([DNS records quota](https://developers.cloudflare.com/dns/manage-dns-records/)).
+- Check the zone before it is live, by asking Cloudflare's name servers directly (from A4, step 3):
+
+  ```sh
+  NS=<first>.ns.cloudflare.com
+  for q in "seba.zip MX" "seba.zip TXT" "_dmarc.seba.zip TXT" "google._domainkey.seba.zip TXT"; do
+    diff <(dig +short $q | sort) <(dig +short @$NS $q | sort) && echo "same: $q"
+  done
+  ```
+
+  Every line must print `same`. Repeat for every name of the inventory.
+
+Costs: nothing. Undo: edit the records (nothing is live yet).
+
+### A6. The name server change (the owner, at the registrar, with the organizer present)
+
+Replace the registrar's name servers by Cloudflare's two, copied exactly ("If their names are not
+copied exactly, your DNS will not resolve correctly"), then "Wait up to 24 hours while your registrar
+updates your nameservers" (Full setup). Cloudflare checks "after 60 seconds and ... at gradually
+increased intervals"; the dashboard can be asked to check again (Domain status). The zone turns
+**Active** and Cloudflare sends an email. Do not change the old zone at the registrar: it is the way
+back.
+
+```sh
+dig +noall +answer seba.zip NS @8.8.8.8 ; dig +noall +answer seba.zip NS @1.1.1.1   # Cloudflare's two, when done
+```
+
+### A7. Mail still flows (the organizer and the owner, for 72 hours)
+
+Right after A6, and again after 1, 6, 24 and 72 hours:
+
+- `dig +short seba.zip MX @1.1.1.1`, `@8.8.8.8` and `@9.9.9.9`: Google's values (some resolvers will
+  still give the old answer from cache: it is the same value).
+- Send a mail from an outside account (a personal Gmail or another provider) to an address of
+  `seba.zip`, and one back. Both arrive. In the received message, "Show original": `SPF: PASS`,
+  `DKIM: PASS`, `DMARC: PASS`.
+- Google Admin console, Apps, Google Workspace, Gmail, Authenticate email: DKIM still "Authenticating
+  email". Google Admin Toolbox's Check MX (https://toolbox.googleapps.com/apps/checkmx/) on
+  `seba.zip`: no error.
+- Watch for 72 hours: a sending server that cannot reach a mail host keeps the message and retries
+  for days, so a mistake shows first as delays, not bounces. Ask the organization's users to report
+  any missing mail during that time.
+
+### A8. DNSSEC again (the owner, a few days after A7 is clean)
+
+If it was on in A3: DNS, Settings, enable DNSSEC in Cloudflare and add the DS record it shows at the
+registrar ([DNSSEC](https://developers.cloudflare.com/dns/dnssec/)). Optional if it was off.
+
+### Going back
+
+If mail fails and the cause is not found within the hour: the owner sets the registrar's name
+servers back to the ones written down in A1. The old zone there was left untouched, so the answers
+return as resolvers' caches expire (the low TTLs of A2 help; the delegation itself may take up to a
+day). The Cloudflare zone can stay pending meanwhile; a Free zone is removed after 7 days in "Moved"
+(Domain status). Turn DNSSEC back on at the registrar only after the move back is complete.
+
+## Part B. The publishing day
+
+Before starting: part A finished (the zone **Active**, mail checked for 72 hours); a computer with
+this repository at the commit to publish, `pnpm install` done, `rclone` installed, and
+`infra/texlive/vendor/site/` built (`pnpm --filter @infra/texlive prepare-assets`, about 3.4 GB;
+manifest version `tl2026.1.0-b63c4427d457` as of 2026-11-30). Wrangler is installed in
+`apps/relay`; every `wrangler` command runs through `pnpm --filter @app/relay exec`, so paths are
+relative to `apps/relay/`. `WRANGLER_SEND_METRICS=false` keeps Wrangler from sending usage data.
+
+### 1. Turn on R2 (the owner)
+
+Dashboard, R2 Object Storage, enable on the Free plan. It may ask for a payment card even on the free
+tier. Creates: R2 on the account. Costs: nothing within 10 GB-month, 1 million Class A and 10
+million Class B operations a month ([R2 pricing](https://developers.cloudflare.com/r2/pricing/), [2026-10-30]).
+Undo: delete the buckets; R2 itself can stay on.
+
+### 2. Sign Wrangler in (the organizer, with the owner present)
 
 ```sh
 pnpm --filter @app/relay exec wrangler login
 pnpm --filter @app/relay exec wrangler whoami     # the owner checks the account name
 ```
 
-Opens a browser window where the owner approves. Creates: an OAuth token in Wrangler's
-configuration folder on this computer. Costs: nothing. Undo: `pnpm --filter @app/relay exec wrangler
-logout` (and remove the authorization under the profile's API tokens).
+Creates: an OAuth token in Wrangler's configuration folder on this computer. Costs: nothing.
+Undo: `pnpm --filter @app/relay exec wrangler logout` (and remove the authorization in the profile).
 
-### 5. The bucket (the organizer, with the owner present)
+### 3. The bucket (the organizer, with the owner present)
 
 ```sh
 pnpm --filter @app/relay exec wrangler r2 bucket create openleaf-texlive
 ```
 
-Creates: the empty bucket `openleaf-texlive` (private: no public access, no `r2.dev` address).
-Costs: nothing. Undo: `pnpm --filter @app/relay exec wrangler r2 bucket delete openleaf-texlive`
-(only once it is empty: `rclone purge r2:openleaf-texlive`).
+Creates: the empty, private bucket `openleaf-texlive` (no `r2.dev` address). Costs: nothing.
+Undo: `pnpm --filter @app/relay exec wrangler r2 bucket delete openleaf-texlive` (once empty:
+`rclone purge r2:openleaf-texlive`).
 
-### 6. Upload the TeX files (the owner creates the token; the organizer runs the upload)
+### 4. Upload the TeX files (the owner creates the token; the organizer runs the upload)
 
-1. The owner: dashboard, R2 Object Storage, Manage API tokens, Create API token: permission "Object
-   Read & Write", applied to the bucket `openleaf-texlive` only. It shows an access key id and a
-   secret once. The owner types them into `rclone config` (new remote `r2`, provider Cloudflare,
-   endpoint `https://<account-id>.r2.cloudflarestorage.com`); they are not written anywhere else.
-2. The organizer:
+1. The owner: R2 Object Storage, Manage API tokens, Create API token: "Object Read & Write", bucket
+   `openleaf-texlive` only. The owner types the key id and secret into `rclone config` (remote `r2`,
+   provider Cloudflare, endpoint `https://<account-id>.r2.cloudflarestorage.com`); they are not
+   written anywhere else.
+2. The organizer: `BUCKET=openleaf-texlive bash infra/release/proposed/upload-r2.sh` (sets the CORS
+   policy first, then uploads; [`proposed/README.md`](proposed/README.md)).
+
+Creates: the CORS policy and about 155,975 objects under `tl2026.1.0-b63c4427d457/`, 3.4 GB. Takes:
+hours. Costs: about 163,000 Class A operations, 16% of the month's free million; 3.4 of the free
+10 GB-month. Undo: `rclone purge r2:openleaf-texlive/tl2026.1.0-b63c4427d457`; revoke the token once
+the upload is done.
+
+### 5. The TeX files' address and cache (the organizer in the dashboard, with the owner present)
+
+1. R2, `openleaf-texlive`, Settings, Custom Domains, Add: `openleaf-tex.seba.zip`. Review the record
+   it adds, Connect Domain; "The status takes a few minutes to change from Initializing to Active"
+   (R2 public buckets). Public Development URL stays disabled.
+2. Zone `seba.zip`, Caching, Cache Rules, Create rule "TeX files": when Hostname equals
+   `openleaf-tex.seba.zip`; Cache eligibility "Eligible for cache"; Edge TTL "Use cache-control
+   header if present, use default Cloudflare caching behavior if not"; Browser TTL "Respect origin".
+3. Zone `seba.zip`, Caching, Tiered Cache: Smart Tiered Cache on (R2's page recommends it; included
+   in Free plans, not confirmed on this page).
+4. Check, always with an `Origin` header (see "Not confirmed" above):
 
    ```sh
-   BUCKET=openleaf-texlive bash infra/release/proposed/upload-r2.sh
+   U=https://openleaf-tex.seba.zip/tl2026.1.0-b63c4427d457
+   curl -sI -H 'Origin: https://openleaf.seba.zip' $U/manifest.json      # 200, access-control-allow-origin, immutable
+   curl -sI -H 'Origin: https://openleaf.seba.zip' $U/manifest.json      # again: cf-cache-status: HIT
+   curl -sI -H 'Origin: https://openleaf.seba.zip' -H 'Accept-Encoding: br' $U/core/core.data   # content-encoding: br
+   curl -sI -H 'Origin: https://openleaf.seba.zip' $U/texmf/no/such/file.sty                   # note the status (404 expected)
    ```
 
-   That is `infra/texlive/upload-r2.example.sh` with the changes this hosting needs (no CORS rule
-   on the bucket and no custom domain, since the Worker answers; the `.data` files stored
-   Brotli-compressed); [`proposed/README.md`](proposed/README.md) gives each reason.
+Creates: a DNS record and certificate for `openleaf-tex.seba.zip`, one cache rule. Costs: nothing.
+Undo: remove the custom domain (bucket Settings) and the cache rule.
 
-Creates: about 155,975 objects under `tl2026.1.0-b63c4427d457/`, 3.4 GB. Takes: hours (156,000
-small uploads). Costs: about 156,000 Class A operations, 16% of the month's free million; 3.4 of the
-free 10 GB-month. Undo: `rclone purge r2:openleaf-texlive/tl2026.1.0-b63c4427d457`; revoke the token
-under Manage API tokens once the upload is done.
-
-### 7. The TeX files' Worker (the organizer, with the owner present)
+### 6. The relay (the organizer, with the owner present)
 
 ```sh
-pnpm --filter @app/relay exec wrangler deploy --config ../../infra/release/texlive-worker/wrangler.jsonc
-curl -sI -H 'Origin: https://openleaf.seba.zip' \
-  https://openleaf-texlive.<account-subdomain>.workers.dev/tl2026.1.0-b63c4427d457/manifest.json
-# expect 200, access-control-allow-origin: https://openleaf.seba.zip, cache-control ... immutable
+cp infra/release/proposed/relay.wrangler.jsonc apps/relay/wrangler.jsonc
+pnpm --filter @app/relay exec wrangler deploy
+git checkout apps/relay/wrangler.jsonc          # the tests' file back
+curl https://openleaf-relay.seba.zip/health      # expect: ok
 ```
 
-Creates: the Worker `openleaf-texlive` with a read binding to the bucket, at
-`https://openleaf-texlive.<account-subdomain>.workers.dev`. Costs: nothing; each request is one of
-the account's 100,000 Worker requests a day and one R2 Class B read ([`limits.md`](limits.md)).
-Undo: `pnpm --filter @app/relay exec wrangler delete --config ../../infra/release/texlive-worker/wrangler.jsonc`.
-
-### 8. The relay (the organizer, with the owner present)
-
-```sh
-pnpm --filter @app/relay exec wrangler deploy --var ALLOWED_ORIGINS:https://openleaf.seba.zip
-curl https://openleaf-relay.<account-subdomain>.workers.dev/health    # expect: ok
-```
-
-(Or copy the proposed `proposed/relay.wrangler.jsonc` over `apps/relay/wrangler.jsonc` and run a
-plain `wrangler deploy`: it writes the same origin into the file instead of a flag, so a later
-deploy cannot put the localhost origins back; [`proposed/README.md`](proposed/README.md) says how to
-keep the tests' file.)
-Creates: the Worker `openleaf-relay` and its Durable Object class `Room` (SQLite-backed, the only
-kind on the Free plan; it stays empty), at `wss://openleaf-relay.<account-subdomain>.workers.dev`.
+Creates: the Worker `openleaf-relay`, its Durable Object class `Room` (SQLite-backed, the only kind
+on the Free plan), the custom domain `openleaf-relay.seba.zip` with its DNS record and certificate.
 Costs: nothing within 100,000 Durable Object requests and 13,000 GB-s a day
 ([Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)).
-Undo: `pnpm --filter @app/relay exec wrangler delete`.
+Undo: `pnpm --filter @app/relay exec wrangler delete` (removes the custom domain; its certificate is
+"**not** automatically deleted": remove it in SSL/TLS, Edge Certificates, Workers Custom Domains).
 
-### 9. Build the site with the production variables (the organizer)
+### 7. Build the site with the production variables (the organizer)
 
-1. Write `apps/web/.env.production.local` (ignored by git, read by Vite for `vite build`) with every
-   variable of [`env.md`](env.md). Do **not** set `VITE_E2E_HOOKS`.
-2. Bring the notices up to date and build:
+1. Write `apps/web/.env.production.local` (ignored by git through `apps/web/.gitignore`, read by Vite
+   for `vite build`) with the variables of [`env.md`](env.md). Do **not** set `VITE_E2E_HOOKS`.
+2. Notices up to date, build, headers, checks:
 
    ```sh
    node apps/web/scripts/notices.ts          # rewrites the notices data; commit it if it changed
    pnpm --filter @app/web build              # apps/web/build/client
-   node --env-file=apps/web/.env.production.local infra/release/make-headers.mjs > apps/web/build/client/_headers
+   node --env-file=apps/web/.env.production.local infra/release/make-headers.mjs --report-only > apps/web/build/client/_headers
    node --env-file=apps/web/.env.production.local infra/release/checks.mjs
    ```
 
-   `checks.mjs` must print no failure. It refuses: a file over 25 MiB, more than 20,000 files, a
-   missing notice (it lists them: they are known today, see [`notices.md`](notices.md)), no source
-   address, a `localhost` address in the built files, an unset variable.
+   `checks.mjs` must print no failure except the report-only notice (open question 1). It refuses: a
+   file over 25 MiB, more than 20,000 files, a missing notice (pplib today: [`notices.md`](notices.md)),
+   no source address, a `localhost` address in the built files, an address outside `seba.zip`, an
+   unset variable.
 
-Creates: files on this computer only. Costs: nothing. Undo: delete `apps/web/build`.
+Creates: files on this computer only. Undo: delete `apps/web/build`.
 
-### 10. The Pages project and the first upload (the organizer, with the owner present)
+### 8. Google Cloud console (the owner), before the site is live
 
-```sh
-pnpm --filter @app/relay exec wrangler pages project create openleaf --production-branch=main
-pnpm --filter @app/relay exec wrangler pages deploy ../web/build/client --project-name=openleaf --branch=main
-```
-
-Creates: the Pages project `openleaf` and its production deployment at `https://openleaf.pages.dev`
-(if that name is taken, Cloudflare gives the project another `*.pages.dev` name: use the one it
-prints from here on). A Direct Upload project "cannot switch to Git integration later"
-([Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)). Costs:
-nothing. Undo: dashboard, Workers & Pages, `openleaf`, Settings, Delete project — **only after step
-11's CNAME record is deleted** (see there).
-
-Check `https://openleaf.pages.dev` now with the first checks below, except sign-in (Google does not
-know that origin, and should not: it is temporary).
-
-### 11. Attach `openleaf.seba.zip` (the organizer in the dashboard, then the owner at the registrar)
-
-1. Dashboard, Workers & Pages, `openleaf`, Custom domains, Set up a custom domain: `openleaf.seba.zip`.
-   Cloudflare then shows the record to create: `openleaf` CNAME `openleaf.pages.dev`.
-2. Then, and only then, the owner at the registrar of `seba.zip`: one record, name `openleaf`, type
-   CNAME, value `openleaf.pages.dev` (the project's own `*.pages.dev` name). If the zone has CAA
-   records, they must allow Cloudflare's certificate authorities (Cloudflare's list: letsencrypt.org,
-   pki.goog, ssl.com) or the certificate fails (Pages custom domains, "Known issues").
-3. Wait until the dashboard shows the domain Active with its certificate.
-
-**Why the CNAME comes last.** Cloudflare's own order is "Add the domain ... before adding the CNAME";
-a CNAME made first fails with error 522 (Pages custom domains). There is also a takeover risk: a
-CNAME that points at a `*.pages.dev` name whose project does not yet exist, or no longer exists,
-could be claimed by whoever creates a Pages project of that name and adds `openleaf.seba.zip` to it,
-and Cloudflare would then serve their site on the owner's name. Once our project holds both the
-`pages.dev` name and the custom domain, nobody else can attach it. For the same reason, the undo goes
-in the opposite order: **delete the CNAME at the registrar first**, then remove the domain from the
-project (Custom domains, the domain's menu, Remove domain), then delete the project if wanted.
-Costs: nothing (the domain is already the owner's).
-
-### 12. Google Cloud console (the owner)
-
-In the project that holds the OAuth client (the design's "Steps only you can do", 4):
+In the project that holds the OAuth client:
 
 1. **OAuth client** (APIs & Services, Credentials, the Web client): Authorized JavaScript origins, add
-   `https://openleaf.seba.zip`. No redirect URI: the token model opens Google's own window. Keep the
-   localhost origins for development, or use a separate client for development.
-2. **API key for the Picker** (Credentials, the browser key): Application restrictions, Websites:
-   `https://openleaf.seba.zip/*` and `https://docs.google.com/*` (the decision of 2026-11-30); API
-   restrictions: the Google Picker API. Its value becomes `VITE_GOOGLE_API_KEY`.
-3. **Branding** (OAuth consent screen): app name "Openleaf", support email, logo; home page
-   `https://openleaf.seba.zip/`, privacy policy `https://openleaf.seba.zip/privacy`; authorized
-   domain `seba.zip`. Google: "You must verify that you own all domains listed in your Authorized
-   domains section", using Google Search Console
-   ([verification requirements](https://support.google.com/cloud/answer/13464321)). Search Console
-   verifies a domain with a TXT record: one more record at the registrar, which the owner adds.
-4. **Data access** (scopes): `https://www.googleapis.com/auth/drive.file` and
-   `https://www.googleapis.com/auth/drive.install` (the button that adds the app to Drive's "Open
-   with", `libs/storage-gdrive/src/auth.ts`). If the settings folder decided on 2026-11-30 is built
-   by then, also its scope (`drive.appdata`). All three are non-sensitive scopes.
-5. **Drive UI integration** (APIs & Services, Google Drive API, Drive UI integration): application
-   name and icons; Open URL `https://openleaf.seba.zip/open` (Drive adds `?state=...`, read by
-   `libs/storage-gdrive/src/open-with.ts`); default MIME type `application/vnd.texproj+zip` and file
-   extension `texproj` (`libs/storage-gdrive/src/drive.ts`).
-6. **Audience**: publish from Testing to In production ("Apps in development, testing or staging are
-   not applicable for verification"), then "Prepare for Verification"
-   ([brand verification](https://support.google.com/cloud/answer/13461325)). What Google will ask
-   for: an app name and logo; a home page "hosted on a verified domain you own" that "must describe
-   your app's functionality" and "can not be only a login page", and links the privacy policy; a
-   privacy policy on the same domain that "must disclose how your app accesses, uses, stores, and/or
-   shares Google user data" (the privacy page must therefore be final, including Zotero's remembered
-   key); the authorized domain verified in Search Console. Google gives no timeline; it writes to the
-   project's owners and editors by email.
+   `https://openleaf.seba.zip` (open question 2 for localhost). No redirect URI: the token model opens
+   Google's own window.
+2. **API key for the Picker**: Websites `https://openleaf.seba.zip/*` and `https://docs.google.com/*`;
+   API restrictions: Google Picker API. Its value becomes `VITE_GOOGLE_API_KEY`.
+3. **Branding**: app name "Openleaf", support email, logo; home page `https://openleaf.seba.zip/`,
+   privacy policy `https://openleaf.seba.zip/privacy`; authorized domain `seba.zip`. Google: "You must
+   verify that you own all domains listed in your Authorized domains section"
+   ([verification requirements](https://support.google.com/cloud/answer/13464321)). Search Console's
+   TXT record now goes into the **Cloudflare** zone, DNS only, and stays there.
+4. **Data access**: `drive.file`, `drive.install`, and `drive.appdata` if the settings folder is
+   built by then (all non-sensitive).
+5. **Drive UI integration**: Open URL `https://openleaf.seba.zip/open`; MIME type
+   `application/vnd.texproj+zip`, extension `texproj`.
+6. **Audience**: publish to In production, then "Prepare for Verification"
+   ([brand verification](https://support.google.com/cloud/answer/13461325)): home page on the verified
+   domain, describing the app; privacy policy final (including Zotero's remembered key). No timeline.
 
-Creates: settings only. Costs: nothing. Undo: remove the origin, the website and the scopes; move
-the app back to Testing.
+Creates: settings only. Undo: remove the origin, the website and the scopes; back to Testing.
 
-### 13. First checks on the live site (the organizer, with the owner present)
+### 9. The site (the organizer, with the owner present)
+
+```sh
+pnpm --filter @app/relay exec wrangler deploy --config ../../infra/release/proposed/web.wrangler.jsonc
+```
+
+Creates: the Worker `openleaf-web` (assets only) and the custom domain `openleaf.seba.zip` with its
+DNS record and certificate; the site is live with the report-only policy. Costs: nothing. Undo:
+`pnpm --filter @app/relay exec wrangler delete --config ../../infra/release/proposed/web.wrangler.jsonc`
+(then the certificate, as in step 6).
+
+### 10. Enforce the policy (the organizer)
+
+After step 11's checks show no violation in the console:
+
+```sh
+node --env-file=apps/web/.env.production.local infra/release/make-headers.mjs > apps/web/build/client/_headers
+node --env-file=apps/web/.env.production.local infra/release/checks.mjs      # no failure at all now
+pnpm --filter @app/relay exec wrangler deploy --config ../../infra/release/proposed/web.wrangler.jsonc
+```
+
+### 11. First checks on the live site (the organizer, with the owner present)
 
 Open `https://openleaf.seba.zip` in Chrome and in Firefox with the developer tools open.
 
 - [ ] `/`, `/es`, `/de`, `/fr`, `/privacy`, `/licenses` and `/es/licenses` load, in their language,
-      with status 200 (a redirect to a trailing slash first is acceptable; note it).
-- [ ] `/licenses` shows the source link (not "the source will be linked here") and the footer's
-      "Source code" link goes to the repository.
-- [ ] `/projects` and `/p/anything` load the app with status 200 (the `_redirects` rewrites), and
-      `/no-such-page` shows the app's "not found" page with status 404.
-- [ ] Response headers of `/` and of a file under `/assets/`: the Content Security Policy,
-      `Cross-Origin-Opener-Policy: same-origin-allow-popups`, and `Cache-Control` (immutable on
-      `/assets/`, revalidated on HTML) as in [`headers.md`](headers.md). The console shows no
-      `Content-Security-Policy` violation in any check below.
-- [ ] `/selftest`: every check passes (WebAssembly, storage, crypto, engine download and a
-      hello-world compile, the package server, a relay echo, Google reachability).
+      with status 200 (a 307 to a trailing slash first is expected).
+- [ ] `/licenses` shows "source code" with `https://github.com/storrealbac/openleaf`, the app's entry
+      shows `Copyright (C) 2026 Sebastián Torrealba and the Openleaf contributors`, and the footer's
+      "Source code" goes to the same address.
+- [ ] `/projects` and `/p/anything` load the app with status 200 and no redirect to
+      `/__spa-fallback` (the `_redirects` rewrites), and `/no-such-page` shows the app's "not found"
+      page with status 404 and the policy header.
+- [ ] Response headers of `/` and of a file under `/assets/`: the policy, `Cross-Origin-Opener-Policy:
+      same-origin-allow-popups`, `Cache-Control` as in [`headers.md`](headers.md). No policy
+      violation in the console in any check below.
+- [ ] `/selftest`: every check passes.
 - [ ] A new project compiles a pdfLaTeX, a XeLaTeX and a LuaLaTeX document; the network panel shows
-      the TeX files from `openleaf-texlive.<account-subdomain>.workers.dev` with
-      `content-encoding: br` on `core.data`, and a reload fetches none of them again.
+      the TeX files from `openleaf-tex.seba.zip` with `access-control-allow-origin`, `content-encoding:
+      br` on `core.data`, `cf-cache-status: HIT` on a second visit from another browser, and a reload
+      fetches none of them again.
 - [ ] Spell check underlines a misspelt word, in English and in German.
-- [ ] Sign in with Google: the window opens, closes, and the account appears (this is where a wrong
-      COOP breaks it). Save to Drive; reload; the project is still there.
+- [ ] Sign in with Google: the window opens, closes, and the account appears. Save to Drive; reload;
+      the project is still there.
 - [ ] Share a project with a second account; open the link in another browser profile; approve with
-      the Picker (Chrome, and Brave with Shields up: expect the "Open with" path to be offered);
-      type in both and see the text and the cursors.
+      the Picker; type in both and see the text and the cursors (`wss://openleaf-relay.seba.zip`).
 - [ ] Drive's "Open with" opens a `.texproj` file in Openleaf.
-- [ ] Zotero: connect a read-only key and import a collection (needs a key of the owner's).
-- [ ] The next day: Workers & Pages, the two Workers, Metrics: requests of the first day, against
-      [`limits.md`](limits.md).
-
-## Questions for the owner
-
-1. **The source repository's address** (`VITE_SOURCE_REPOSITORY_URL`). Nothing can be published
-   without it: the AGPL's offer of source, the Licenses page and the footer depend on it, and
-   `checks.mjs` fails until it is set. The source of the engine build is TeXlyre's public repository;
-   the app's own changes to it are in this repository.
-2. **The TeX files' host.** The plan uses a Worker on `workers.dev` because `seba.zip`'s DNS stays at
-   the registrar. Its cost is Worker requests: about 1,000 first visits a day before the free 100,000
-   run out, and the relay shares that count ([`limits.md`](limits.md)). Would you rather (a) keep it
-   and move to Workers Paid ($5 a month) if it fills, (b) put a domain's DNS on Cloudflare (a free
-   full setup: `seba.zip` itself, or a second domain for about $10 a year) so the bucket gets a custom
-   domain, Cloudflare's cache and no Worker requests, or (c) accept the cap?
-3. **The copyright line of the app.** The Licenses page says "The Openleaf contributors". Should it
-   name a person or year instead?
-4. **The missing notices** ([`notices.md`](notices.md)): they block publishing. Taking them from the
-   upstream repositories needs network access this preparation did not have. May the organizer fetch
-   them (licence files only, from the projects' own repositories)?
-5. **The Content Security Policy on day one:** enforced, or `Content-Security-Policy-Report-Only` for
-   the first day while the checks run? This plan proposes report-only for the first deployment to
-   `*.pages.dev`, then enforced before the CNAME is created ([`headers.md`](headers.md)).
-6. **Development keys.** Keep `http://localhost:5200` on the production OAuth client and API key, or
-   create a separate development client?
+- [ ] Zotero: connect a read-only key and import a collection.
+- [ ] Mail of `seba.zip` still flows (one message each way, as in A7).
+- [ ] The next day: the relay Worker's Metrics and R2's operations against [`limits.md`](limits.md).

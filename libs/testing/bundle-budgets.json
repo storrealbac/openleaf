@@ -1,0 +1,9 @@
+{
+  "$comment": "Compressed (gzip -9) JavaScript and CSS each page needs before it is usable, in bytes. Checked by libs/testing/bin/bundle-size.mjs in the static layer against the last build of apps/web. source: plan = the M5 plan's Budgets table; guess = set before any build was measured, to be corrected from the first run's figures. What each page counts: libs/testing/src/bundle-size.ts.",
+  "budgets": {
+    "landing": { "max": 200000, "source": "plan" },
+    "projects": { "max": 450000, "source": "guess" },
+    "editor": { "max": 700000, "source": "guess" },
+    "editorWithPdf": { "max": 1200000, "source": "plan" }
+  }
+}

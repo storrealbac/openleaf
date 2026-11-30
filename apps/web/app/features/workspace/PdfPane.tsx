@@ -1,6 +1,7 @@
 import type { CompileChoices, CompileState, PdfBox } from '@core/application';
 import { usePdfViewerLabels, useT } from '@lib/i18n';
-import { PdfViewer } from './pdf-viewer.client';
+// PDF.js loads when a PDF is to be shown (apps/web/CODE-SPLITTING.md).
+import { PdfViewer } from '../../lazy/pdf-viewer';
 import { Button, Progress } from '@lib/ui';
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -124,6 +125,7 @@ export function PdfPane({
           theme={theme}
           labels={labels}
           highlight={highlight}
+          preload={state.status === 'compiling'}
           {...(onLocate ? { onLocate } : {})}
           {...(testHighlightDurationMs === undefined ? {} : { testHighlightDurationMs })}
         />

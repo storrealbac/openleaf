@@ -16,6 +16,20 @@ export default defineConfig({
     // that the dynamic font files register on, and no page reload when the first formula appears.
     include: mathOptimizeDeps('@lib/math'),
   },
+  build: {
+    rolldownOptions: {
+      treeshake: {
+        // The history's merge view reaches the editor's chunk through @lib/editor's index, which
+        // re-exports DiffView beside LatexEditor: its modules build CodeMirror themes and markers
+        // at the top level, so the bundler would keep them (and their imports) wherever the index
+        // is imported. They change nothing when evaluated, so they are marked side-effect free:
+        // they then land in the history's own chunk (apps/web/CODE-SPLITTING.md). No module is
+        // split or copied by this; a module still exists once, in one chunk. Unmatched modules
+        // keep the default.
+        moduleSideEffects: [{ test: /libs[\\/]editor[\\/]src[\\/](DiffView\.tsx|diff-view[\\/])/, sideEffects: false }],
+      },
+    },
+  },
   // 5200 is the organizer's dev server; PORT lets an agent run its own (5202).
   server: { port: Number(process.env['PORT'] ?? 5200), strictPort: true },
   preview: { port: 5201, strictPort: true },

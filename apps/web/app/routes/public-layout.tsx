@@ -4,7 +4,9 @@ import type { ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { Link, Outlet, useLoaderData, useLocation, useNavigate, type LoaderFunctionArgs, type ShouldRevalidateFunctionArgs } from 'react-router';
 import { PUBLIC_NAMESPACES, publicI18n, type PublicCatalogs } from '../features/public/i18n';
-import { Brand } from '../features/settings/AppHeader';
+// Brand.tsx, not AppHeader.tsx: the app header's account control would bring the core's
+// application package into the public pages (apps/web/CODE-SPLITTING.md).
+import { Brand } from '../features/settings/Brand';
 import { ThemeMenu } from '../features/settings/ThemeMenu';
 import { SOURCE_REPOSITORY_URL } from '../features/spelling/source-repository';
 import { languageOfPath, pathInLanguage } from '../state/language';

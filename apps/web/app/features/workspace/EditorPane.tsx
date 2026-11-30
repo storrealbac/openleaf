@@ -18,15 +18,15 @@ import { TrackingIndicator } from '../review/TrackingIndicator';
 import { LocateNotice, type LocateNoticeState } from '../compile-tools/LocateNotice';
 import type { ProjectCompletion } from '../editor-aids/completion';
 import { DEFAULT_EDITOR_SETTINGS, type EditorSettings } from '../editor-aids/settings';
-import { SymbolPalette, type SymbolPaletteBlock } from '../editor-aids/SymbolPalette';
+import type { SymbolPaletteBlock } from '../editor-aids/SymbolPalette';
+// The symbol palette and the formatting toolbar load when first shown (apps/web/CODE-SPLITTING.md).
+import { FormatToolbar, SymbolPalette, retrySpelling, settingsPart, symbolsPart } from '../../lazy/workspace';
 import type { SymbolEntry } from '../editor-aids/symbols';
 import { isLatexPath } from '../spelling/language';
-import { retrySpelling } from '../spelling/ProjectEditorSettings';
 import type { ProjectSpellingSource } from '../spelling/source';
 import { SpellingNote } from '../spelling/SpellingNote';
 import { canBeVisual } from '../visual/commands';
 import { FormatStates, useFormatState } from '../visual/format-state';
-import { FormatToolbar } from '../visual/FormatToolbar';
 import { ProjectImages } from '../visual/images';
 import { appMath, useMathLoader, type MathLoading } from '../visual/math';
 import { MathNote } from '../visual/MathNote';
@@ -302,6 +302,8 @@ export function EditorPane({
                     aria-label={t('editorAids.symbols.open')}
                     aria-pressed={symbolsOpen}
                     className="mb-1.5 shrink-0 self-end"
+                    onPointerEnter={symbolsPart.preload}
+                    onFocus={symbolsPart.preload}
                     onClick={() => (symbolsOpen ? closeSymbols() : onSymbolsOpenChange(true))}
                   />
                 }
@@ -321,6 +323,8 @@ export function EditorPane({
                     data-slot="editor-settings-open"
                     aria-label={t('editorAids.settings.open')}
                     className="mb-1.5 shrink-0 self-end"
+                    onPointerEnter={settingsPart.preload}
+                    onFocus={settingsPart.preload}
                     onClick={onOpenSettings}
                   />
                 }

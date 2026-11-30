@@ -22,15 +22,39 @@
  * - A keystroke rebuilds the decorations, but a widget equal to the one drawn (same source,
  *   display mode and definitions) keeps its DOM: only a formula whose source changed is typeset
  *   again, whoever changed it.
+ * - The renderer may return an element still pending (`data-math-pending`; @lib/math does so
+ *   while a font range is fetched) and fill it later. A widget draws clones, so it draws a pending
+ *   element as loading, caches no height for it, and draws a fresh clone when the element's
+ *   `math-settled` event arrives; one that ended `data-math-failed` counts as rejected. The
+ *   listener goes with the widget's DOM (destroy, redraw) and with the view.
  */
 import { forceParsing, syntaxTree } from '@codemirror/language';
 import { Facet, StateEffect } from '@codemirror/state';
 import { ViewPlugin, WidgetType, type EditorView, type PluginValue, type ViewUpdate } from '@codemirror/view';
 
 export interface MathRenderer {
-  /** null: the formula was rejected (an error, an unknown macro). The element may carry an accessible name. */
+  /**
+   * null: the formula was rejected (an error, an unknown macro). The element may carry an accessible name.
+   *
+   * The element may come back still empty, with the attribute `data-math-pending` (its font data
+   * is being fetched), and be filled in place later. When that happens the renderer dispatches
+   * the DOM event `math-settled` on that element, once, after it has its final content and
+   * attributes: then either `data-math-pending` is gone (typeset), or `data-math-failed` is set
+   * (it could not be typeset; the editor treats it as rejected). The editor knows these names
+   * only from here; it does not import the renderer's library.
+   */
   render(tex: string, opts: { display: boolean; macros: string }): HTMLElement | null;
 }
+
+/** On an element the renderer returned: not filled yet. */
+export const MATH_PENDING_ATTRIBUTE = 'data-math-pending';
+/** On an element the renderer returned: it ended without being typeset. */
+export const MATH_FAILED_ATTRIBUTE = 'data-math-failed';
+/** Dispatched on a pending element once it is filled or has failed. */
+export const MATH_SETTLED_EVENT = 'math-settled';
+
+const isPending = (el: HTMLElement): boolean => el.hasAttribute(MATH_PENDING_ATTRIBUTE);
+const isFailed = (el: HTMLElement): boolean => el.hasAttribute(MATH_FAILED_ATTRIBUTE);
 export type MathLoader = () => Promise<MathRenderer>;
 
 /** The `math` prop, in the visual mode's compartment. */
@@ -76,7 +100,8 @@ function resultsFor(renderer: MathRenderer, macros: string): Results {
 export function mathStatus(renderer: MathRenderer, macros: string, tex: string, display: boolean): 'ok' | 'rejected' | 'unknown' {
   const r = caches.get(renderer)?.find((x) => x.macros === macros)?.results.get(keyOf(tex, display));
   if (r === undefined) return 'unknown';
-  return r === null ? 'rejected' : 'ok';
+  // A pending element is drawn (as loading); one that failed later counts as rejected.
+  return r === null || isFailed(r) ? 'rejected' : 'ok';
 }
 
 /** Typesets one formula (or reads it from the cache). A renderer that throws rejects it. */
@@ -84,11 +109,11 @@ function typeset(renderer: MathRenderer, macros: string, tex: string, display: b
   const results = resultsFor(renderer, macros);
   const key = keyOf(tex, display);
   const known = results.results.get(key);
-  if (known !== undefined) return known;
+  if (known !== undefined) return known && !isFailed(known) ? known : null;
   let out: HTMLElement | null;
   try {
     out = renderer.render(tex, { display, macros });
-    if (!(out instanceof HTMLElement)) out = null;
+    if (!(out instanceof HTMLElement) || isFailed(out)) out = null;
   } catch {
     out = null;
   }
@@ -160,21 +185,81 @@ export class MathWidget extends WidgetType {
     dom.dataset['tex'] = keyOf(this.tex, this.display);
     const results = caches.get(this.renderer)?.find((r) => r.macros === this.macros);
     const cached = results?.results.get(keyOf(this.tex, this.display));
-    if (cached) {
-      show(dom, cached);
+    // A cached element that failed after it was cached goes through the queue, which finds it
+    // rejected and has the decorations built again (the source, with the quiet mark).
+    if (cached && !isFailed(cached)) {
+      this.draw(dom, cached, view, fresh);
       return;
     }
+    stopWatching(dom);
     if (fresh) {
       const height = results?.heights.get(keyOf(this.tex, this.display));
-      dom.classList.add('cm-ol-visual-mathPending');
-      const source = document.createElement('span');
-      source.className = 'cm-ol-visual-mathSource';
-      source.setAttribute('aria-hidden', 'true');
-      source.textContent = this.source;
-      dom.replaceChildren(source);
+      this.loading(dom);
       if (height !== undefined && this.block) dom.style.minHeight = `${height}px`;
     }
     queueFor(view)?.add({ widget: this, dom });
+  }
+
+  /** The look of a formula not typeset yet: its source, quietly. */
+  private loading(dom: HTMLElement): void {
+    dom.classList.add('cm-ol-visual-mathPending');
+    const source = document.createElement('span');
+    source.className = 'cm-ol-visual-mathSource';
+    source.setAttribute('aria-hidden', 'true');
+    source.textContent = this.source;
+    dom.replaceChildren(source);
+  }
+
+  /**
+   * Draws `typeset` into `dom` from a fresh clone; false when it is still pending. A pending
+   * element is drawn as loading (or the old drawing is kept, when `dom` has one), gets no cached
+   * height, and is drawn again from a new clone when the renderer says it has settled.
+   */
+  private draw(dom: HTMLElement, typeset: HTMLElement, view: EditorView, fresh: boolean): boolean {
+    stopWatching(dom);
+    if (!isPending(typeset)) {
+      show(dom, typeset);
+      return true;
+    }
+    const drawn = !dom.classList.contains('cm-ol-visual-mathPending') && dom.firstChild !== null;
+    if (fresh || !drawn) {
+      this.loading(dom);
+      dom.style.minHeight = '';
+    }
+    const key = keyOf(this.tex, this.display);
+    const onSettled = (): void => {
+      stopWatching(dom);
+      if (!dom.isConnected || dom.dataset['tex'] !== key || queueFor(view)?.destroyed !== false) return;
+      if (isFailed(typeset) || isPending(typeset)) {
+        // As if the renderer had returned null: the decorations are built again, and the
+        // formula is shown as source with the quiet mark.
+        view.dispatch({ effects: mathRejected.of(null) });
+        return;
+      }
+      show(dom, typeset);
+      this.measure(dom);
+      view.requestMeasure();
+    };
+    typeset.addEventListener(MATH_SETTLED_EVENT, onSettled);
+    const typesetter = queueFor(view);
+    const stop = (): void => {
+      typeset.removeEventListener(MATH_SETTLED_EVENT, onSettled);
+      typesetter?.watchers.delete(stop);
+    };
+    watching.set(dom, stop);
+    typesetter?.watchers.add(stop);
+    return false;
+  }
+
+  /** Remembers a block's height, so that it is reserved when the formula is drawn again. */
+  private measure(dom: HTMLElement): void {
+    if (!this.block) return;
+    const height = dom.getBoundingClientRect().height;
+    if (height > 0) resultsFor(this.renderer, this.macros).heights.set(keyOf(this.tex, this.display), height);
+  }
+
+  override destroy(dom: HTMLElement): void {
+    stopWatching(dom);
   }
 
   override get estimatedHeight(): number {
@@ -187,18 +272,24 @@ export class MathWidget extends WidgetType {
   }
 
   /** Typesets into `dom` (still in the editor); false when the renderer rejected it. */
-  render(dom: HTMLElement): boolean {
+  render(dom: HTMLElement, view: EditorView): boolean {
     const out = typeset(this.renderer, this.macros, this.tex, this.display);
     if (!out) return false;
     if (dom.isConnected && dom.dataset['tex'] === keyOf(this.tex, this.display)) {
-      show(dom, out);
-      if (this.block) {
-        const height = dom.getBoundingClientRect().height;
-        if (height > 0) resultsFor(this.renderer, this.macros).heights.set(keyOf(this.tex, this.display), height);
-      }
+      if (this.draw(dom, out, view, false)) this.measure(dom);
     }
     return true;
   }
+}
+
+/** The settle listener a widget's DOM holds, to remove when the widget goes or is drawn again. */
+const watching = new WeakMap<HTMLElement, () => void>();
+
+function stopWatching(dom: HTMLElement): void {
+  const stop = watching.get(dom);
+  if (!stop) return;
+  watching.delete(dom);
+  stop();
 }
 
 function show(dom: HTMLElement, typeset: HTMLElement): void {
@@ -216,6 +307,8 @@ class Typesetter {
   idle: number | null = null;
   destroyed = false;
   rejected = false;
+  /** Removes each settle listener the view's widgets hold on pending elements. */
+  watchers = new Set<() => void>();
 
   constructor(readonly view: EditorView) {}
 
@@ -237,7 +330,7 @@ class Typesetter {
     while (this.jobs.length > 0 && performance.now() - start < SLICE_MS) {
       const job = this.jobs.shift();
       if (!job || !job.dom.isConnected) continue;
-      if (!job.widget.render(job.dom)) this.rejected = true;
+      if (!job.widget.render(job.dom, this.view)) this.rejected = true;
     }
     mathStats.longestSliceMs = Math.max(mathStats.longestSliceMs, performance.now() - start);
     if (this.rejected) {
@@ -292,6 +385,7 @@ class Typesetter {
 
   destroy(): void {
     this.destroyed = true;
+    for (const stop of [...this.watchers]) stop();
     if (this.idle !== null && typeof cancelIdleCallback === 'function') cancelIdleCallback(this.idle);
   }
 }

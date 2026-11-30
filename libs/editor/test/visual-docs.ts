@@ -59,19 +59,55 @@ Unknown \foo{bar} and \textbf x unbraced.
 \end{document}
 `;
 
-/** A stand-in for the app's renderer: a span with the source in brackets; rejects `\bad`. Counts its calls. */
-export function standInMath(opts: { delayMs?: number } = {}) {
+/**
+ * A stand-in for the app's renderer: a span with the source in brackets; rejects `\bad`. Counts
+ * its calls. With `pending`, each element comes back empty with `data-math-pending`, as @lib/math
+ * returns one whose font data is still being fetched; `settle()` then fills them (`'fill'`) or
+ * marks them failed with their source as text (`'fail'`), and dispatches `math-settled` on each,
+ * once. `listeners()` counts the `math-settled` listeners still attached to its elements.
+ */
+export function standInMath(opts: { delayMs?: number; pending?: 'fill' | 'fail' } = {}) {
   const calls: { tex: string; display: boolean; macros: string }[] = [];
+  const waiting: { el: HTMLElement; tex: string }[] = [];
+  const listening = new Set<EventListenerOrEventListenerObject>();
+  const fill = (el: HTMLElement, tex: string): void => {
+    el.className = 'typeset';
+    el.textContent = `⟦${tex.trim()}⟧`;
+  };
   const renderer: MathRenderer = {
     render(tex, { display, macros }) {
       calls.push({ tex, display, macros });
       if (tex.includes('\\bad')) return null;
       const el = document.createElement('span');
-      el.className = 'typeset';
-      el.textContent = `⟦${tex.trim()}⟧`;
       if (display) el.style.display = 'inline-block';
+      if (!opts.pending) {
+        fill(el, tex);
+        return el;
+      }
+      el.setAttribute('data-math-pending', '');
+      el.addEventListener = ((type: string, listener: EventListenerOrEventListenerObject, o?: boolean | AddEventListenerOptions) => {
+        if (type === 'math-settled') listening.add(listener);
+        HTMLElement.prototype.addEventListener.call(el, type, listener, o);
+      }) as typeof el.addEventListener;
+      el.removeEventListener = ((type: string, listener: EventListenerOrEventListenerObject, o?: boolean | EventListenerOptions) => {
+        if (type === 'math-settled') listening.delete(listener);
+        HTMLElement.prototype.removeEventListener.call(el, type, listener, o);
+      }) as typeof el.removeEventListener;
+      waiting.push({ el, tex });
       return el;
     },
+  };
+  const settle = (): void => {
+    for (const { el, tex } of waiting.splice(0)) {
+      if (opts.pending === 'fail') {
+        el.textContent = tex;
+        el.setAttribute('data-math-failed', '');
+      } else {
+        fill(el, tex);
+      }
+      el.removeAttribute('data-math-pending');
+      el.dispatchEvent(new Event('math-settled'));
+    }
   };
   let loads = 0;
   let release: (() => void) | null = null;
@@ -83,5 +119,14 @@ export function standInMath(opts: { delayMs?: number } = {}) {
       if (opts.delayMs !== Infinity) setTimeout(() => resolve(renderer), opts.delayMs);
     });
   };
-  return { renderer, loader, calls, loads: () => loads, release: () => release?.() };
+  return {
+    renderer,
+    loader,
+    calls,
+    loads: () => loads,
+    release: () => release?.(),
+    settle,
+    waiting: () => waiting.map((w) => w.el),
+    listeners: () => listening.size,
+  };
 }

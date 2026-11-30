@@ -21,6 +21,7 @@
     "@lib/crypto-web": "workspace:*",
     "@lib/editor": "workspace:*",
     "@lib/i18n": "workspace:*",
+    "@lib/math": "workspace:*",
     "@lib/pdf-viewer": "workspace:*",
     "@lib/refs-zotero": "workspace:*",
     "@lib/spell-hunspell": "workspace:*",

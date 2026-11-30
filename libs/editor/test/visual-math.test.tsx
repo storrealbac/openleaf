@@ -141,6 +141,71 @@ describe('formulas', () => {
     expect(math.loads()).toBe(1);
   });
 
+  it('a formula whose element is still pending is drawn as loading, then from a fresh clone when it settles', async () => {
+    const math = standInMath({ pending: 'fill' });
+    const { view } = await formulas('a $x$ b\n\\[\ny\n\\]\nz', math);
+    await expect.poll(() => math.waiting().length).toBe(2);
+    await settle();
+    // Loading: the source, quietly; nothing typeset, no reserved height.
+    const loading = [...view.contentDOM.querySelectorAll('.cm-ol-visual-math')];
+    expect(loading).toHaveLength(2);
+    for (const el of loading) {
+      expect(el.classList.contains('cm-ol-visual-mathPending')).toBe(true);
+      expect((el as HTMLElement).style.minHeight).toBe('');
+    }
+    expect(view.contentDOM.querySelectorAll('.typeset')).toHaveLength(0);
+    expect(math.listeners()).toBe(2);
+    const calls = math.calls.length;
+    const pending = math.waiting();
+    math.settle();
+    await expect.poll(() => view.contentDOM.querySelectorAll('.typeset').length).toBe(2);
+    expect(drawnText(view)).toContain('⟦x⟧');
+    expect(drawnText(view)).toContain('⟦y⟧');
+    expect(view.contentDOM.querySelectorAll('.cm-ol-visual-mathPending')).toHaveLength(0);
+    // Clones of the filled elements, not the elements themselves; the renderer was not asked again.
+    for (const el of pending) expect(el.isConnected).toBe(false);
+    expect(math.calls.length).toBe(calls);
+    expect(math.listeners()).toBe(0);
+    // Drawn again later (the cursor through it and out): from the cache, typeset at once.
+    await cursor(view, at(view, 'x'));
+    await cursor(view, view.state.doc.length);
+    await settle();
+    expect(drawnText(view)).toContain('⟦x⟧');
+    expect(math.calls.length).toBe(calls);
+  });
+
+  it('a pending formula that fails later is source again, with the quiet mark', async () => {
+    const math = standInMath({ pending: 'fail' });
+    const { view } = await formulas('ok $a$ end\nz', math);
+    await expect.poll(() => math.waiting().length).toBe(1);
+    await settle();
+    expect(view.contentDOM.querySelector('.cm-ol-visual-mathPending')).not.toBeNull();
+    math.settle();
+    await expect.poll(() => view.contentDOM.querySelector('.cm-ol-visual-mathRejected') !== null).toBe(true);
+    const mark = view.contentDOM.querySelector('.cm-ol-visual-mathRejected');
+    expect(mark?.textContent).toBe('$a$');
+    expect(mark?.getAttribute('title')).toBe('This formula could not be typeset; its source is shown.');
+    expect(view.contentDOM.querySelector('.cm-ol-visual-math')).toBeNull();
+    expect(math.listeners()).toBe(0);
+  });
+
+  it('no settle listener is left when the widget goes (cursor in it) or the editor goes', async () => {
+    const math = standInMath({ pending: 'fill' });
+    const first = await formulas('a $x$ b\nz', math);
+    await expect.poll(() => math.listeners()).toBe(1);
+    // The cursor in the formula shows its source: the widget is gone, and so is its listener.
+    await cursor(first.view, at(first.view, 'x'));
+    await settle();
+    expect(math.listeners()).toBe(0);
+    await cursor(first.view, first.view.state.doc.length);
+    await expect.poll(() => math.listeners()).toBe(1);
+    first.screen.unmount();
+    expect(math.listeners()).toBe(0);
+    // Settling after the editor has gone does nothing (no error, no dispatch to a destroyed view).
+    math.settle();
+    await settle();
+  });
+
   it('a renderer that throws, or never loads, leaves formulas as source', async () => {
     const throwing = { loader: () => Promise.resolve({ render: () => { throw new Error('boom'); } }) };
     const { view } = await mount({ initialText: 'a $x$ b\nz', mode: 'visual', math: throwing.loader });

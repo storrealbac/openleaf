@@ -7,7 +7,13 @@ import { isLatexPath } from '../spelling/language';
  * which fold first into the "More formatting" menu when the toolbar is narrow.
  */
 
-export type ToolbarCommand = 'bold' | 'italic' | 'itemize' | 'enumerate' | 'indent' | 'outdent' | 'inlineMath' | 'displayMath' | 'link' | 'cite' | 'ref';
+export type FormatToolbarCommand = 'bold' | 'italic' | 'itemize' | 'enumerate' | 'indent' | 'outdent' | 'inlineMath' | 'displayMath' | 'link' | 'cite' | 'ref';
+/** The buttons that open a dialog (Task 8) instead of formatting: insert-dialog.ts. */
+export type InsertCommand = 'insertFigure' | 'insertTable';
+export type ToolbarCommand = FormatToolbarCommand | InsertCommand;
+
+export const INSERT_COMMANDS: readonly InsertCommand[] = ['insertFigure', 'insertTable'];
+export const isInsertCommand = (c: ToolbarCommand): c is InsertCommand => c === 'insertFigure' || c === 'insertTable';
 export type HeadingLevel = 'text' | 'section' | 'subsection' | 'subsubsection' | 'paragraph';
 
 export const HEADING_LEVELS: readonly HeadingLevel[] = ['text', 'section', 'subsection', 'subsubsection', 'paragraph'];
@@ -18,10 +24,11 @@ export const TOOLBAR_GROUPS: readonly (readonly ToolbarCommand[])[] = [
   ['itemize', 'enumerate', 'indent', 'outdent'],
   ['inlineMath', 'displayMath'],
   ['link', 'cite', 'ref'],
+  ['insertFigure', 'insertTable'],
 ];
 
-/** The commands in the order they fold into the menu: the least used first. Bold and italic fold last. */
-export const FOLD_ORDER: readonly ToolbarCommand[] = ['outdent', 'indent', 'ref', 'cite', 'link', 'displayMath', 'enumerate', 'itemize', 'inlineMath', 'italic', 'bold'];
+/** The commands in the order they fold into the menu: the insert dialogs, then the least used first. Bold and italic fold last. */
+export const FOLD_ORDER: readonly ToolbarCommand[] = ['insertTable', 'insertFigure', 'outdent', 'indent', 'ref', 'cite', 'link', 'displayMath', 'enumerate', 'itemize', 'inlineMath', 'italic', 'bold'];
 
 /** One button and the gap after it (size-7 plus gap-0.5), a divider with its margins, the bar's padding: in CSS pixels. */
 const ITEM_PX = 30;
@@ -43,7 +50,7 @@ export function visibleCount(width: number, headingWidth: number): number {
   return 0;
 }
 
-export function commandOf(c: ToolbarCommand): FormatCommand {
+export function commandOf(c: FormatToolbarCommand): FormatCommand {
   switch (c) {
     case 'bold':
     case 'italic':

@@ -28,6 +28,10 @@ import { canBeVisual } from '../visual/commands';
 import { FormatStates, useFormatState } from '../visual/format-state';
 import { FormatToolbar } from '../visual/FormatToolbar';
 import { ProjectImages } from '../visual/images';
+import { insertDialogOf, useInsertDialog } from '../visual/insert-dialog';
+import type { Insertion } from '../visual/insert-latex';
+import { InsertFigureDialog } from '../visual/InsertFigureDialog';
+import { InsertTableDialog } from '../visual/InsertTableDialog';
 import { appMath, useMathLoader, type MathLoading } from '../visual/math';
 import { MathNote } from '../visual/MathNote';
 import { ModeSwitch } from '../visual/ModeSwitch';
@@ -239,6 +243,20 @@ export function EditorPane({
     api.format(command);
     api.focus();
   };
+  // Insert figure and insert table (M4h, Task 8): opened by the toolbar or the command palette; they insert at the shown
+  // editor's cursor, and the text takes the focus back when they close.
+  const insertOpen = useInsertDialog((s) => s.open);
+  const showInsert = useInsertDialog((s) => s.show);
+  const closeInsert = useInsertDialog((s) => s.close);
+  useEffect(() => () => closeInsert(), [closeInsert]);
+  const insertBlock = (insertion: Insertion) => {
+    const api = active === null ? null : registry.api(active);
+    api?.insert(insertion.text, { cursorOffset: insertion.cursorOffset });
+  };
+  const insertClosed = () => {
+    closeInsert();
+    if (active !== null) registry.api(active)?.focus();
+  };
   const closeSymbols = () => {
     onSymbolsOpenChange?.(false);
     if (active !== null) registry.api(active)?.focus();
@@ -370,6 +388,7 @@ export function EditorPane({
         <FormatToolbar
           state={formatState}
           onFormat={format}
+          onInsert={(command) => showInsert(insertDialogOf(command))}
           onFocusText={() => (active === null ? undefined : registry.api(active)?.focus())}
           keyBindings={editorSettings.keyBindings}
         />
@@ -418,6 +437,10 @@ export function EditorPane({
         <MathNote math={math} active={activeIsLatex && editorSettings.mode === 'visual'} />
         <SpellingNote spelling={session.spelling} active={active !== null && activeEntry?.kind === 'text' && checked(active)} onRetry={() => retrySpelling(session)} />
       </div>
+      {formattable && insertOpen === 'figure' ? (
+        <InsertFigureDialog session={session} files={files} imageUrl={(path) => images.urlFor(path)} onInsert={insertBlock} onClosed={insertClosed} />
+      ) : null}
+      {formattable && insertOpen === 'table' ? <InsertTableDialog session={session} files={files} onInsert={insertBlock} onClosed={insertClosed} /> : null}
       {symbolsOpen ? <SymbolPalette onInsert={insertSymbol} onClose={closeSymbols} blocked={symbolsBlocked} /> : null}
     </section>
   );

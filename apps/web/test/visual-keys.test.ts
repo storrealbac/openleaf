@@ -33,19 +33,21 @@ describe('keyHintFor', () => {
 });
 
 describe('the toolbar', () => {
-  it('folds every command but none twice, bold last', () => {
+  it('folds every command but none twice, the insert dialogs first, bold last', () => {
     expect([...FOLD_ORDER].sort()).toEqual(TOOLBAR_GROUPS.flat().sort());
+    expect(FOLD_ORDER.slice(0, 2)).toEqual(['insertTable', 'insertFigure']);
+    expect(TOOLBAR_GROUPS.at(-1)).toEqual(['insertFigure', 'insertTable']);
     expect(FOLD_ORDER.at(-1)).toBe('bold');
   });
 
   it('shows every button when there is room, fewer as it narrows, never a negative count', () => {
     const all = FOLD_ORDER.length;
     expect(visibleCount(2000, 160)).toBe(all);
-    // 8 + 160 + 4 dividers × 9 + 11 × 30 = 534.
-    expect(visibleCount(534, 160)).toBe(all);
-    expect(visibleCount(533, 160)).toBeLessThan(all);
+    // 8 + 160 + 5 dividers × 9 + 13 × 30 = 603.
+    expect(visibleCount(603, 160)).toBe(all);
+    expect(visibleCount(602, 160)).toBeLessThan(all);
     let last = all;
-    for (let width = 534; width >= 0; width -= 10) {
+    for (let width = 603; width >= 0; width -= 10) {
       const shown = visibleCount(width, 160);
       expect(shown).toBeLessThanOrEqual(last);
       expect(shown).toBeGreaterThanOrEqual(0);

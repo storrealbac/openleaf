@@ -1054,5 +1054,72 @@
     },
     "keysInMode": "In {{mode}} mode these formatting keys do what {{mode}} does inside the editor; the toolbar and the command palette still format:",
     "insertOnly": "only in insert mode"
+  },
+  "visualInsert": {
+    "figure": {
+      "command": "Insert figure",
+      "palette": "Insert figure…",
+      "title": "Insert figure",
+      "description": "Adds a figure with an image of the project at the cursor.",
+      "image": "Image",
+      "noImages": "The project has no PNG, JPEG or PDF images yet. Upload one below.",
+      "folder": "Folder for uploads",
+      "folderHint": "An uploaded image goes into this folder of the project; leave it empty for the top folder.",
+      "upload": "Upload an image…",
+      "width": "Width",
+      "widthValue": "{{percent}}% of the text width",
+      "placement": "Placement",
+      "placementHint": "Where LaTeX may put the figure; it takes the first place that fits.",
+      "placements": {
+        "h": "Here",
+        "t": "Top of a page",
+        "b": "Bottom of a page",
+        "p": "On a page of figures"
+      }
+    },
+    "table": {
+      "command": "Insert table",
+      "palette": "Insert table…",
+      "title": "Insert table",
+      "description": "Adds a table with empty cells at the cursor; the cursor goes into the first cell.",
+      "size": "Size",
+      "sizeCell": "Rows: {{rows}}, columns: {{columns}}",
+      "rows": "Rows",
+      "columns": "Columns",
+      "header": "First row is a header",
+      "borders": "Borders",
+      "bordersChoice": {
+        "none": "No lines",
+        "all": "All lines",
+        "booktabs": "Booktabs rules (top, below the header, bottom)"
+      }
+    },
+    "caption": "Caption (optional)",
+    "captionHint": "Written as LaTeX: type \\% for a percent sign and \\& for an ampersand.",
+    "label": "Label (optional)",
+    "labelHint": "A name to refer to it with \\ref, without spaces.",
+    "insert": "Insert",
+    "needsGraphicx": "Needs \\usepackage{graphicx} in the preamble.",
+    "needsBooktabs": "Needs \\usepackage{booktabs} in the preamble.",
+    "errors": {
+      "chooseImage": "Choose an image, or upload one.",
+      "placement": "Choose at least one placement.",
+      "number": "Enter a whole number from {{min}} to {{max}}.",
+      "uploadName": "{{name}} cannot be used in LaTeX as it is named. Rename it without { } # % & ~ ^ or quotation marks, then upload it again.",
+      "uploadType": "{{name}} is not a PNG, JPEG or PDF image.",
+      "caption": {
+        "braces": "The braces { and } are not balanced.",
+        "percent": "A % would hide the rest of the caption: type \\% for a percent sign.",
+        "backslash": "The caption ends with \\, which would swallow its closing brace."
+      },
+      "label": {
+        "spaces": "A label cannot contain spaces.",
+        "braces": "A label cannot contain { or }.",
+        "comma": "A label cannot contain a comma: \\cref would read it as two labels.",
+        "characters": "A label cannot contain \\ % # ~ ^ & or $.",
+        "tooLong": "This label is too long (at most {{max}} characters).",
+        "duplicate": "{{label}} is already a label in {{path}}."
+      }
+    }
   }
 }

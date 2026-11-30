@@ -1087,5 +1087,72 @@
     },
     "keysInMode": "En el modo {{mode}} estas teclas de formato hacen lo que hace {{mode}} dentro del editor; la barra de formato y la paleta de comandos siguen dando formato:",
     "insertOnly": "solo en el modo de inserción"
+  },
+  "visualInsert": {
+    "figure": {
+      "command": "Insertar figura",
+      "palette": "Insertar figura…",
+      "title": "Insertar figura",
+      "description": "Añade en el cursor una figura con una imagen del proyecto.",
+      "image": "Imagen",
+      "noImages": "El proyecto aún no tiene imágenes PNG, JPEG o PDF. Sube una más abajo.",
+      "folder": "Carpeta para las imágenes subidas",
+      "folderHint": "Una imagen subida va a esta carpeta del proyecto; déjala vacía para la carpeta principal.",
+      "upload": "Subir una imagen…",
+      "width": "Ancho",
+      "widthValue": "{{percent}} % del ancho del texto",
+      "placement": "Ubicación",
+      "placementHint": "Dónde puede colocar LaTeX la figura; toma el primer lugar en que quepa.",
+      "placements": {
+        "h": "Aquí",
+        "t": "Arriba de una página",
+        "b": "Abajo de una página",
+        "p": "En una página de figuras"
+      }
+    },
+    "table": {
+      "command": "Insertar tabla",
+      "palette": "Insertar tabla…",
+      "title": "Insertar tabla",
+      "description": "Añade en el cursor una tabla con celdas vacías; el cursor queda en la primera celda.",
+      "size": "Tamaño",
+      "sizeCell": "Filas: {{rows}}, columnas: {{columns}}",
+      "rows": "Filas",
+      "columns": "Columnas",
+      "header": "La primera fila es un encabezado",
+      "borders": "Bordes",
+      "bordersChoice": {
+        "none": "Sin líneas",
+        "all": "Todas las líneas",
+        "booktabs": "Reglas de booktabs (arriba, bajo el encabezado, abajo)"
+      }
+    },
+    "caption": "Leyenda (opcional)",
+    "captionHint": "Se escribe en LaTeX: escribe \\% para el signo de porcentaje y \\& para el signo &.",
+    "label": "Etiqueta (opcional)",
+    "labelHint": "Un nombre para referirse a ella con \\ref, sin espacios.",
+    "insert": "Insertar",
+    "needsGraphicx": "Necesita \\usepackage{graphicx} en el preámbulo.",
+    "needsBooktabs": "Necesita \\usepackage{booktabs} en el preámbulo.",
+    "errors": {
+      "chooseImage": "Elige una imagen o sube una.",
+      "placement": "Elige al menos una ubicación.",
+      "number": "Escribe un número entero de {{min}} a {{max}}.",
+      "uploadName": "{{name}} no puede usarse en LaTeX con ese nombre. Cámbiale el nombre sin { } # % & ~ ^ ni comillas y vuelve a subirla.",
+      "uploadType": "{{name}} no es una imagen PNG, JPEG o PDF.",
+      "caption": {
+        "braces": "Las llaves { y } no están equilibradas.",
+        "percent": "Un % ocultaría el resto de la leyenda: escribe \\% para el signo de porcentaje.",
+        "backslash": "La leyenda termina en \\, que se tragaría su llave de cierre."
+      },
+      "label": {
+        "spaces": "Una etiqueta no puede contener espacios.",
+        "braces": "Una etiqueta no puede contener { ni }.",
+        "comma": "Una etiqueta no puede contener comas: \\cref la leería como dos etiquetas.",
+        "characters": "Una etiqueta no puede contener \\ % # ~ ^ & ni $.",
+        "tooLong": "Esta etiqueta es demasiado larga (como máximo {{max}} caracteres).",
+        "duplicate": "{{label}} ya es una etiqueta en {{path}}."
+      }
+    }
   }
 }

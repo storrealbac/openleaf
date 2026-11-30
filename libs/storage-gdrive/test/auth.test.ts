@@ -1,0 +1,200 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthCancelledError, type Account } from '@core/application';
+import { authContract } from '@core/application/testing';
+import { DriveSimulator } from '../testing/simulator';
+import { createGoogleAuth, DRIVE_FILE_SCOPE, type GoogleIdentity } from '../src/index';
+import { googleStandIn } from './google-stand-in';
+
+const CLIENT_ID = 'test-client.apps.googleusercontent.com';
+const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
+const HOUR = 3_600_000;
+
+function setup() {
+  const sim = new DriveSimulator();
+  const google = googleStandIn(sim);
+  const auth = createGoogleAuth({ clientId: CLIENT_ID, loadScript: google.loadScript, baseUrl: sim.origin, fetch: sim.fetch });
+  return { sim, google, auth };
+}
+
+authContract(() => {
+  const { auth, google } = setup();
+  return {
+    auth,
+    grantNext: (account, lifetimeMs) => google.grantNext(account, lifetimeMs),
+    cancelNext: () => google.cancelNext(),
+    windowsOpened: () => google.windowsOpened(),
+  };
+});
+
+describe('createGoogleAuth', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: 1_700_000_000_000 });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('asks for exactly the drive.file scope, nothing else, and not the scopes granted before', async () => {
+    const { auth, google } = setup();
+    await auth.signIn();
+    expect(google.configs).toHaveLength(1);
+    const config = google.configs[0];
+    expect(config?.client_id).toBe(CLIENT_ID);
+    expect(config?.scope).toBe(DRIVE_FILE_SCOPE);
+    expect(DRIVE_FILE_SCOPE).toBe('https://www.googleapis.com/auth/drive.file');
+    expect(config?.include_granted_scopes).toBe(false);
+    for (const overrides of google.requests) expect(overrides).not.toHaveProperty('scope');
+  });
+
+  it('does not load Google\'s script, or send any request, until signIn is first called', async () => {
+    const { auth, google, sim } = setup();
+    auth.onState(() => {});
+    expect(auth.getState()).toEqual({ status: 'signed-out' });
+    expect(auth.token()).toBeNull();
+    await auth.signOut();
+    await vi.advanceTimersByTimeAsync(2 * HOUR);
+    expect(google.scriptLoads()).toBe(0);
+    expect(google.configs).toHaveLength(0);
+    expect(sim.requests).toHaveLength(0);
+    await auth.signIn();
+    expect(google.scriptLoads()).toBe(1);
+    await vi.advanceTimersByTimeAsync(HOUR + 1);
+    await auth.signIn();
+    expect(google.scriptLoads()).toBe(1);
+    expect(google.configs).toHaveLength(1);
+  });
+
+  it('tries the script again on the next signIn when it failed to load, back to signed out meanwhile', async () => {
+    const sim = new DriveSimulator();
+    const stand = googleStandIn(sim);
+    let calls = 0;
+    const loadScript = async (): Promise<GoogleIdentity> => {
+      calls++;
+      if (calls === 1) throw new Error('signIn: could not load Google\'s sign-in script');
+      return stand.google;
+    };
+    const auth = createGoogleAuth({ clientId: CLIENT_ID, loadScript, baseUrl: sim.origin, fetch: sim.fetch });
+    await expect(auth.signIn()).rejects.toThrow(/could not load/);
+    expect(auth.getState()).toEqual({ status: 'signed-out' });
+    await auth.signIn();
+    expect(auth.getState().status).toBe('signed-in');
+    expect(calls).toBe(2);
+  });
+
+  it('rejects with AuthCancelledError when the window is closed or access is denied', async () => {
+    const { auth, google } = setup();
+    google.cancelNext();
+    await expect(auth.signIn()).rejects.toBeInstanceOf(AuthCancelledError);
+    google.next({ kind: 'deny' });
+    await expect(auth.signIn()).rejects.toBeInstanceOf(AuthCancelledError);
+    expect(auth.getState()).toEqual({ status: 'signed-out' });
+    expect(auth.token()).toBeNull();
+  });
+
+  it('rejects with a plain error, not a cancel, when the window cannot open', async () => {
+    const { auth, google } = setup();
+    google.next({ kind: 'fail-to-open' });
+    const error: unknown = await auth.signIn().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(AuthCancelledError);
+    expect((error as Error).message).toMatch(/could not open/);
+    expect(auth.getState()).toEqual({ status: 'signed-out' });
+  });
+
+  it('refuses a token that does not carry drive.file (the user unticked it)', async () => {
+    const { auth, google } = setup();
+    google.next({ kind: 'grant', account: ADA, lifetimeMs: HOUR, scope: 'openid' });
+    await expect(auth.signIn()).rejects.toBeInstanceOf(AuthCancelledError);
+    expect(auth.getState()).toEqual({ status: 'signed-out' });
+    expect(auth.token()).toBeNull();
+  });
+
+  it('reads the account from about.get with the new token', async () => {
+    const { auth, google, sim } = setup();
+    google.grantNext({ email: 'grace@example.test', name: null }, HOUR);
+    await auth.signIn();
+    expect(auth.getState()).toMatchObject({ status: 'signed-in', account: { email: 'grace@example.test', name: null } });
+    const about = sim.requests.filter((r) => r.path === '/drive/v3/about');
+    expect(about).toHaveLength(1);
+    expect(about[0]).toMatchObject({ method: 'GET', authorized: true, status: 200 });
+    expect(auth.token()).toBe(google.issuedTokens[0]);
+  });
+
+  it('with Google\'s real lifetime (3599 s): token null from 60 s before, expired at expiresAt, no window opened', async () => {
+    const { auth, google } = setup();
+    google.grantNext(ADA, 3_599_000);
+    const started = Date.now();
+    await auth.signIn();
+    const state = auth.getState();
+    expect(state).toEqual({ status: 'signed-in', account: ADA, expiresAt: started + 3_599_000 });
+    await vi.advanceTimersByTimeAsync(3_599_000 - 60_000 - 1);
+    expect(auth.token()).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(auth.token()).toBeNull();
+    expect(auth.getState().status).toBe('signed-in');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(auth.getState()).toEqual({ status: 'expired', account: ADA });
+    expect(google.windowsOpened()).toBe(1);
+  });
+
+  it('signing in again after expiry names the known account and skips the account chooser', async () => {
+    const { auth, google } = setup();
+    await auth.signIn();
+    expect(google.requests[0]).toEqual({ prompt: 'select_account' });
+    await vi.advanceTimersByTimeAsync(HOUR + 1);
+    await auth.signIn();
+    expect(google.requests[1]).toEqual({ prompt: '', login_hint: ADA.email });
+  });
+
+  it('drops a grant that arrives after signOut', async () => {
+    const { auth, google } = setup();
+    google.next({ kind: 'hold' });
+    const p = auth.signIn();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(auth.getState()).toEqual({ status: 'signing-in' });
+    await auth.signOut();
+    await expect(p).rejects.toBeInstanceOf(AuthCancelledError);
+    google.release({ access_token: 'late-token', expires_in: 3600, scope: DRIVE_FILE_SCOPE });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(auth.getState()).toEqual({ status: 'signed-out' });
+    expect(auth.token()).toBeNull();
+  });
+
+  it('a second signIn while a window is open replaces it: the first rejects as cancelled, the second signs in', async () => {
+    const { auth, google } = setup();
+    google.next({ kind: 'hold' });
+    const first = auth.signIn();
+    const firstResult = first.catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(0);
+    const second = auth.signIn();
+    expect(await firstResult).toBeInstanceOf(AuthCancelledError);
+    await second;
+    expect(auth.getState().status).toBe('signed-in');
+    expect(google.windowsOpened()).toBe(2);
+  });
+
+  it('keeps the token in memory only: not in storage, cookies, or the message of a failed sign-in', async () => {
+    const { auth, google, sim } = setup();
+    await auth.signIn();
+    const token = auth.token();
+    expect(token).not.toBeNull();
+    const stored = [
+      ...Object.keys(localStorage).map((k) => `${k}=${localStorage.getItem(k) ?? ''}`),
+      ...Object.keys(sessionStorage).map((k) => `${k}=${sessionStorage.getItem(k) ?? ''}`),
+      document.cookie,
+    ].join('\n');
+    expect(stored).not.toContain(token as string);
+
+    // about.get refuses the next token: signIn fails, and the error does not carry it.
+    sim.rejectTokens(true);
+    await vi.advanceTimersByTimeAsync(HOUR + 1);
+    const error: unknown = await auth.signIn().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    const next = google.issuedTokens[1] as string;
+    for (const text of [String(error), (error as Error).message, (error as Error).stack ?? '', JSON.stringify(error)]) {
+      expect(text).not.toContain(next);
+      expect(text).not.toContain(token as string);
+    }
+    expect(auth.getState()).toEqual({ status: 'expired', account: ADA });
+  });
+});

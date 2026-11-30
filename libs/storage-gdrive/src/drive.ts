@@ -1,0 +1,342 @@
+import { RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, type AuthPort, type RemoteProjectMeta, type RemoteProjectStorePort } from '@core/application';
+import { DEFAULT_RETRY_DELAYS_MS, RateLimitedError, backoff, driveRequest, readJson, type FetchLike, type HttpContext } from './http';
+
+/*
+ * RemoteProjectStorePort on the Drive v3 REST API over fetch. Every call below was checked against
+ * Google's documentation on 2026-11-29; the URL is beside each one. The calls the M0 spike made against
+ * real Drive (spikes/drive-share/web/main.js, RESULT.md) are the same forms: multipart create, media
+ * update, headRevisionId compared before a write.
+ *
+ * The file in Drive: name `<project name>.texproj`, MIME type application/vnd.texproj+zip,
+ * appProperties { kind: 'texproj', format: '1' }.
+ */
+
+export const GOOGLE_API_ORIGIN = 'https://www.googleapis.com';
+export const PROJECT_MIME_TYPE = 'application/vnd.texproj+zip';
+export const PROJECT_EXTENSION = '.texproj';
+export const PROJECT_APP_PROPERTIES: Readonly<Record<string, string>> = { kind: 'texproj', format: '1' };
+/**
+ * Largest file sent by multipart or media upload. Google: "a small file (5 MB or less)"; larger files
+ * go through the resumable method. https://developers.google.com/workspace/drive/api/guides/manage-uploads
+ */
+export const SIMPLE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+
+/** The File fields every call asks for. https://developers.google.com/workspace/drive/api/guides/fields-parameter */
+const FILE_FIELDS = 'id,name,modifiedTime,headRevisionId,size,trashed';
+/** How often download re-reads when the file changes between its metadata and its content. */
+const DOWNLOAD_ATTEMPTS = 3;
+/** Resumable PUT rounds (each a send, or a status query after a failure) before giving up. */
+const UPLOAD_ROUNDS = 6;
+const LIST_PAGES_MAX = 100;
+
+export interface DriveStoreOptions {
+  auth: AuthPort;
+  /** Default: Google's (https://www.googleapis.com). Tests and end-to-end runs point it at the Drive simulator. */
+  baseUrl?: string;
+  /** Default: the global fetch. Browser tests pass the simulator's. */
+  fetch?: FetchLike;
+  /** Waits before each retry of a rate-limited answer, before jitter. Default [1000, 2000, 4000]. */
+  retryDelaysMs?: readonly number[];
+  /** Jitter source in [0, 1). Default Math.random. */
+  random?: () => number;
+}
+
+export function createDriveStore(opts: DriveStoreOptions): RemoteProjectStorePort {
+  const base = (opts.baseUrl ?? GOOGLE_API_ORIGIN).replace(/\/+$/, '');
+  const drive = `${base}/drive/v3`;
+  const upload = `${base}/upload/drive/v3`;
+  const uploadOrigin = new URL(upload).origin;
+  const ctx: HttpContext = {
+    auth: opts.auth,
+    fetch: opts.fetch ?? ((input, init) => globalThis.fetch(input, init)),
+    retryDelaysMs: opts.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS,
+    random: opts.random ?? Math.random,
+  };
+  const fileUrl = (id: string, params: Record<string, string>): string => `${drive}/files/${encodeURIComponent(id)}?${new URLSearchParams(params)}`;
+
+  /** files.get, metadata. https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get */
+  async function getMeta(op: string, id: string): Promise<RemoteProjectMeta> {
+    const res = await driveRequest(ctx, { op, method: 'GET', url: fileUrl(id, { fields: FILE_FIELDS }), retryRateLimit: true, retryServerErrors: true });
+    const json = await readJson(op, res);
+    // A trashed file is still returned by files.get, with trashed: true.
+    // https://developers.google.com/workspace/drive/api/guides/delete
+    if (json['trashed'] === true) throw new RemoteNotFoundError(`${op}: the file is in the Google Drive trash`);
+    return toMeta(op, json);
+  }
+
+  /**
+   * Resumable session start: POST (create) or PATCH (update) with uploadType=resumable; the session
+   * URI comes back in Location. https://developers.google.com/workspace/drive/api/guides/manage-uploads
+   */
+  async function startSession(op: string, method: 'POST' | 'PATCH', url: string, size: number, metadata: Record<string, unknown> | null): Promise<string> {
+    const headers: Record<string, string> = { 'X-Upload-Content-Type': PROJECT_MIME_TYPE, 'X-Upload-Content-Length': String(size) };
+    if (metadata) headers['Content-Type'] = 'application/json; charset=UTF-8';
+    const res = await driveRequest(ctx, {
+      op,
+      method,
+      url,
+      headers,
+      ...(metadata ? { body: JSON.stringify(metadata) } : {}),
+      retryRateLimit: true,
+      retryServerErrors: true,
+    });
+    const location = res.headers.get('Location');
+    if (!location) throw new Error(`${op}: Google Drive started an upload without a session address`);
+    // The token is only ever sent to the Drive origin.
+    if (new URL(location, upload).origin !== uploadOrigin) throw new Error(`${op}: Google Drive gave an upload address on another origin`);
+    return new URL(location, upload).toString();
+  }
+
+  /**
+   * Sends the bytes to a resumable session: one PUT of the whole file; on 308 (stored only in part)
+   * the rest from the byte after `Range`, with Content-Range; on a 5xx, an empty PUT with
+   * `Content-Range: bytes STAR/total` (STAR being *) to learn where to go on.
+   * https://developers.google.com/workspace/drive/api/guides/manage-uploads
+   */
+  async function sendToSession(op: string, location: string, bytes: Uint8Array<ArrayBuffer>): Promise<Record<string, unknown>> {
+    const total = bytes.length;
+    const pass = [308, 500, 502, 503, 504] as const;
+    let offset = 0;
+    for (let round = 0; round < UPLOAD_ROUNDS; round++) {
+      const res = await driveRequest(ctx, {
+        op,
+        method: 'PUT',
+        url: location,
+        headers: offset === 0 ? {} : { 'Content-Range': `bytes ${offset}-${total - 1}/${total}` },
+        body: new Blob([bytes.subarray(offset)]),
+        retryRateLimit: true,
+        retryServerErrors: false,
+        pass,
+      });
+      if (res.ok) return readJson(op, res);
+      if (res.status === 308) {
+        offset = nextOffset(res);
+        continue;
+      }
+      await backoff(ctx, round);
+      const status = await driveRequest(ctx, {
+        op,
+        method: 'PUT',
+        url: location,
+        headers: { 'Content-Range': `bytes */${total}` },
+        retryRateLimit: true,
+        retryServerErrors: false,
+        pass,
+      });
+      if (status.ok) return readJson(op, status);
+      if (status.status === 308) {
+        offset = nextOffset(status);
+        continue;
+      }
+      throw new RemoteNetworkError(`${op}: Google Drive kept failing during the upload (${status.status})`);
+    }
+    throw new RemoteNetworkError(`${op}: the upload to Google Drive did not complete`);
+  }
+
+  /** A full File answer, or one more files.get when an upload answer lacks fields. */
+  async function metaFrom(op: string, json: Record<string, unknown>): Promise<RemoteProjectMeta> {
+    try {
+      return toMeta(op, json);
+    } catch (error) {
+      if (typeof json['id'] !== 'string') throw error;
+      return getMeta(op, json['id']);
+    }
+  }
+
+  return {
+    /**
+     * files.list with q `appProperties has { key='kind' and value='texproj' } and mimeType = '…' and
+     * trashed = false`, orderBy `modifiedTime desc`, pageSize 1000, following nextPageToken.
+     * https://developers.google.com/workspace/drive/api/reference/rest/v3/files/list
+     * https://developers.google.com/workspace/drive/api/guides/search-files
+     */
+    async list() {
+      const q = [
+        `appProperties has { key='kind' and value='${quote(PROJECT_APP_PROPERTIES['kind'] as string)}' }`,
+        `mimeType = '${quote(PROJECT_MIME_TYPE)}'`,
+        'trashed = false',
+      ].join(' and ');
+      const out: RemoteProjectMeta[] = [];
+      let pageToken: string | null = null;
+      for (let page = 0; page < LIST_PAGES_MAX; page++) {
+        const params = new URLSearchParams({ q, orderBy: 'modifiedTime desc', pageSize: '1000', spaces: 'drive', fields: `nextPageToken,files(${FILE_FIELDS})` });
+        if (pageToken !== null) params.set('pageToken', pageToken);
+        const res = await driveRequest(ctx, { op: 'list', method: 'GET', url: `${drive}/files?${params}`, retryRateLimit: true, retryServerErrors: true });
+        const json = await readJson('list', res);
+        const files = Array.isArray(json['files']) ? json['files'] : [];
+        for (const f of files) {
+          if (typeof f === 'object' && f !== null && (f as Record<string, unknown>)['trashed'] !== true) out.push(toMeta('list', f as Record<string, unknown>));
+        }
+        pageToken = typeof json['nextPageToken'] === 'string' ? json['nextPageToken'] : null;
+        if (pageToken === null) break;
+      }
+      // Drive already sorts; a stable sort keeps its order for equal times and guards the port's promise.
+      return out.sort((a, b) => b.modifiedAt - a.modifiedAt);
+    },
+
+    /**
+     * files.get for the metadata, files.get with alt=media for the content, files.get again: the
+     * content belongs to that revision only if the revision did not move in between.
+     * https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get
+     */
+    async download(remoteId) {
+      for (let attempt = 0; attempt < DOWNLOAD_ATTEMPTS; attempt++) {
+        const before = await getMeta('download', remoteId);
+        const res = await driveRequest(ctx, { op: 'download', method: 'GET', url: fileUrl(remoteId, { alt: 'media' }), retryRateLimit: true, retryServerErrors: true });
+        let bytes: Uint8Array;
+        try {
+          bytes = new Uint8Array(await res.arrayBuffer());
+        } catch {
+          throw new RemoteNetworkError('download: the connection to Google Drive broke during the download');
+        }
+        const after = await getMeta('download', remoteId);
+        if (after.revision === before.revision && bytes.length === after.sizeBytes) return { meta: after, bytes };
+      }
+      throw new RemoteNetworkError('download: the file kept changing in Google Drive while it downloaded');
+    },
+
+    /**
+     * files.create: multipart (JSON metadata part, then the media part) up to 5 MB, resumable above.
+     * https://developers.google.com/workspace/drive/api/reference/rest/v3/files/create
+     * https://developers.google.com/workspace/drive/api/guides/manage-uploads
+     */
+    async create(name, bytes) {
+      const copy = bytes.slice();
+      const metadata = { name: fileName(name), mimeType: PROJECT_MIME_TYPE, appProperties: { ...PROJECT_APP_PROPERTIES } };
+      const params = new URLSearchParams({ fields: FILE_FIELDS });
+      if (copy.length > SIMPLE_UPLOAD_MAX_BYTES) {
+        params.set('uploadType', 'resumable');
+        const location = await startSession('create', 'POST', `${upload}/files?${params}`, copy.length, metadata);
+        return metaFrom('create', await sendToSession('create', location, copy));
+      }
+      params.set('uploadType', 'multipart');
+      const boundary = newBoundary();
+      const body = new Blob([
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
+        `--${boundary}\r\nContent-Type: ${PROJECT_MIME_TYPE}\r\n\r\n`,
+        copy,
+        `\r\n--${boundary}--`,
+      ]);
+      const res = await driveRequest(ctx, {
+        op: 'create',
+        method: 'POST',
+        url: `${upload}/files?${params}`,
+        headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+        body,
+        retryRateLimit: true,
+        // A repeated create after a server error could leave two files.
+        retryServerErrors: false,
+      });
+      return metaFrom('create', await readJson('create', res));
+    },
+
+    /**
+     * Drive has no conditional write, so: read headRevisionId (files.get), compare, then write the
+     * content (files.update, PATCH /upload/drive/v3/files/{id}, uploadType=media up to 5 MB, resumable
+     * above, where the session is opened before the check so the check sits right before the bytes).
+     * A rate-limited write is re-checked before it is tried again.
+     * https://developers.google.com/workspace/drive/api/reference/rest/v3/files/update
+     */
+    async update(remoteId, bytes, expectedRevision) {
+      const copy = bytes.slice();
+      const params = new URLSearchParams({ fields: FILE_FIELDS });
+      for (let attempt = 0; ; attempt++) {
+        try {
+          if (copy.length > SIMPLE_UPLOAD_MAX_BYTES) {
+            params.set('uploadType', 'resumable');
+            const location = await startSession('update', 'PATCH', `${upload}/files/${encodeURIComponent(remoteId)}?${params}`, copy.length, null);
+            const current = await getMeta('update', remoteId);
+            // An abandoned session holds nothing and expires by itself after a week.
+            if (current.revision !== expectedRevision) return { saved: false, meta: current };
+            return { saved: true, meta: await metaFrom('update', await sendToSession('update', location, copy)) };
+          }
+          params.set('uploadType', 'media');
+          const current = await getMeta('update', remoteId);
+          if (current.revision !== expectedRevision) return { saved: false, meta: current };
+          const res = await driveRequest(ctx, {
+            op: 'update',
+            method: 'PATCH',
+            url: `${upload}/files/${encodeURIComponent(remoteId)}?${params}`,
+            headers: { 'Content-Type': PROJECT_MIME_TYPE },
+            body: new Blob([copy]),
+            // Retrying here would widen the gap between the check and the write; the loop re-checks instead.
+            retryRateLimit: false,
+            retryServerErrors: false,
+          });
+          return { saved: true, meta: await metaFrom('update', await readJson('update', res)) };
+        } catch (error) {
+          if (!(error instanceof RateLimitedError)) throw error;
+          if (attempt >= ctx.retryDelaysMs.length) throw new RemoteQuotaError(`update: Google Drive is still rate-limiting after ${attempt} retries`);
+          await backoff(ctx, attempt);
+        }
+      }
+    },
+
+    /**
+     * files.update, metadata only: PATCH /drive/v3/files/{id} with { name }. Does not touch the content,
+     * so headRevisionId stays. https://developers.google.com/workspace/drive/api/reference/rest/v3/files/update
+     */
+    async rename(remoteId, name) {
+      await getMeta('rename', remoteId);
+      const res = await driveRequest(ctx, {
+        op: 'rename',
+        method: 'PATCH',
+        url: fileUrl(remoteId, { fields: FILE_FIELDS }),
+        headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+        body: JSON.stringify({ name: fileName(name) }),
+        retryRateLimit: true,
+        retryServerErrors: true,
+      });
+      return metaFrom('rename', await readJson('rename', res));
+    },
+
+    /**
+     * files.update with { trashed: true }: the file goes to the user's trash, restorable for 30 days.
+     * https://developers.google.com/workspace/drive/api/guides/delete
+     */
+    async trash(remoteId) {
+      await getMeta('trash', remoteId);
+      await driveRequest(ctx, {
+        op: 'trash',
+        method: 'PATCH',
+        url: fileUrl(remoteId, { fields: 'id' }),
+        headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+        body: JSON.stringify({ trashed: true }),
+        retryRateLimit: true,
+        retryServerErrors: true,
+      });
+    },
+  };
+}
+
+/** `<project name>.texproj`: the extension is added when the caller did not give it. */
+export function fileName(name: string): string {
+  return name.endsWith(PROJECT_EXTENSION) ? name : `${name}${PROJECT_EXTENSION}`;
+}
+
+/** Escapes a value for a single-quoted string in a Drive query. https://developers.google.com/workspace/drive/api/guides/search-files */
+function quote(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+function toMeta(op: string, json: Record<string, unknown>): RemoteProjectMeta {
+  const { id, name, modifiedTime, headRevisionId, size } = json;
+  if (typeof id !== 'string' || typeof name !== 'string' || typeof modifiedTime !== 'string' || typeof headRevisionId !== 'string' || typeof size !== 'string') {
+    throw new Error(`${op}: Google Drive's answer lacks a file field (id, name, modifiedTime, headRevisionId or size)`);
+  }
+  const modifiedAt = Date.parse(modifiedTime);
+  const sizeBytes = Number(size);
+  if (!Number.isFinite(modifiedAt) || !Number.isSafeInteger(sizeBytes)) throw new Error(`${op}: Google Drive's answer has an unreadable time or size`);
+  return { remoteId: id, name, modifiedAt, revision: headRevisionId, sizeBytes };
+}
+
+/** The byte after the `Range: bytes=0-n` of a 308, or 0 when Drive has stored nothing. */
+function nextOffset(res: Response): number {
+  const m = /^bytes=0-(\d+)$/.exec(res.headers.get('Range') ?? '');
+  return m ? Number(m[1]) + 1 : 0;
+}
+
+function newBoundary(): string {
+  const random = crypto.getRandomValues(new Uint8Array(16));
+  return `texproj${Array.from(random, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}

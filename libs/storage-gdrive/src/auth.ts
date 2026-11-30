@@ -1,0 +1,296 @@
+import { AuthCancelledError, type Account, type AuthPort, type AuthState } from '@core/application';
+import { isRecord, type FetchLike } from './http';
+
+/*
+ * AuthPort on Google Identity Services' token model.
+ * https://developers.google.com/identity/oauth2/web/reference/js-reference (read 2026-11-29):
+ * - google.accounts.oauth2.initTokenClient({ client_id, scope, include_granted_scopes, callback, error_callback })
+ * - TokenClient.requestAccessToken({ prompt, login_hint }) opens the window
+ * - TokenResponse: access_token, expires_in (seconds), scope, error, error_description
+ * - error_callback receives { type: 'popup_failed_to_open' | 'popup_closed' | 'unknown' }
+ * The only scope is drive.file. It gives no email, so the account comes from Drive's about.get
+ * (fields user(emailAddress,displayName); drive.file is one of its scopes; `fields` must be set):
+ * https://developers.google.com/workspace/drive/api/reference/rest/v3/about/get
+ *
+ * Measured on 2026-11-29 (spikes/drive-share/RESULT.md): expires_in was 3599; there is no refresh
+ * token, and only a person's own click opens the window. So nothing here ever opens a window by
+ * itself: when the token expires the state becomes `expired` and waits for signIn() from a click.
+ *
+ * The token lives in this closure only: never in storage, a log, or an error message.
+ */
+
+export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const GSI_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
+/** token() returns null this long before expiry: the port promises at least 60 more seconds. */
+const TOKEN_MARGIN_MS = 60_000;
+
+export interface GoogleTokenResponse {
+  access_token?: string;
+  expires_in?: number | string;
+  scope?: string;
+  token_type?: string;
+  error?: string;
+  error_description?: string;
+}
+
+export interface GoogleTokenClientConfig {
+  client_id: string;
+  scope: string;
+  include_granted_scopes?: boolean;
+  callback: (response: GoogleTokenResponse) => void;
+  error_callback?: (error: { type: string; message?: string }) => void;
+}
+
+export interface GoogleTokenRequestOverrides {
+  prompt?: string;
+  login_hint?: string;
+}
+
+/** The part of Google's script (`window.google`) the adapter uses. Tests pass a stand-in through `loadScript`. */
+export interface GoogleIdentity {
+  accounts: {
+    oauth2: {
+      initTokenClient(config: GoogleTokenClientConfig): { requestAccessToken(overrides?: GoogleTokenRequestOverrides): void };
+    };
+  };
+}
+
+export interface GoogleAuthOptions {
+  clientId: string;
+  /** Loads Google's script on the first signIn(). Default: inserts accounts.google.com/gsi/client. */
+  loadScript?: () => Promise<GoogleIdentity>;
+  /** Where about.get is asked for the account. Default Google's; tests point it at the Drive simulator. */
+  baseUrl?: string;
+  /** Default: the global fetch. */
+  fetch?: FetchLike;
+}
+
+interface Session {
+  token: string;
+  account: Account;
+  expiresAt: number;
+}
+
+export function createGoogleAuth(opts: GoogleAuthOptions): AuthPort {
+  const loadScript = opts.loadScript ?? loadGoogleScript;
+  const base = (opts.baseUrl ?? 'https://www.googleapis.com').replace(/\/+$/, '');
+  const fetchImpl: FetchLike = opts.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const listeners = new Set<(s: AuthState) => void>();
+
+  let session: Session | null = null;
+  let expiredAccount: Account | null = null;
+  let signingIn = false;
+  let expiryTimer: ReturnType<typeof setTimeout> | null = null;
+  let last: AuthState = { status: 'signed-out' };
+  let scriptPromise: Promise<GoogleIdentity> | null = null;
+  let client: { requestAccessToken(overrides?: GoogleTokenRequestOverrides): void } | null = null;
+  /** Settles the window that is open now. Replaced when a new window opens. */
+  let settleWindow: ((outcome: WindowOutcome) => void) | null = null;
+  /** Bumped by signOut() and by each signIn(), so an older window's answer is dropped. */
+  let generation = 0;
+
+  function current(): AuthState {
+    if (signingIn) return { status: 'signing-in' };
+    if (session) return { status: 'signed-in', account: { ...session.account }, expiresAt: session.expiresAt };
+    if (expiredAccount) return { status: 'expired', account: { ...expiredAccount } };
+    return { status: 'signed-out' };
+  }
+
+  function publish(): void {
+    const next = current();
+    if (sameState(next, last)) return;
+    last = next;
+    for (const listener of [...listeners]) listener(copy(next));
+  }
+
+  /** Ends a session whose time is up: the token is dropped, the account kept for `expired`. */
+  function checkExpiry(): void {
+    if (session && Date.now() >= session.expiresAt) {
+      expiredAccount = session.account;
+      session = null;
+      clearExpiryTimer();
+      publish();
+    }
+  }
+
+  function clearExpiryTimer(): void {
+    if (expiryTimer !== null) clearTimeout(expiryTimer);
+    expiryTimer = null;
+  }
+
+  function loadOnce(): Promise<GoogleIdentity> {
+    if (!scriptPromise) {
+      scriptPromise = loadScript().catch((error: unknown) => {
+        scriptPromise = null;
+        throw error;
+      });
+    }
+    return scriptPromise;
+  }
+
+  function openWindow(google: GoogleIdentity, overrides: GoogleTokenRequestOverrides): Promise<WindowOutcome> {
+    client ??= google.accounts.oauth2.initTokenClient({
+      client_id: opts.clientId,
+      scope: DRIVE_FILE_SCOPE,
+      include_granted_scopes: false,
+      callback: (response) => settleWindow?.({ kind: 'response', response }),
+      error_callback: (error) => settleWindow?.({ kind: 'window-error', type: error.type }),
+    });
+    return new Promise<WindowOutcome>((resolve) => {
+      // A window left open by an earlier signIn() is superseded: its promise rejects as cancelled.
+      settleWindow?.({ kind: 'window-error', type: 'popup_closed' });
+      settleWindow = (outcome) => {
+        settleWindow = null;
+        resolve(outcome);
+      };
+      try {
+        client?.requestAccessToken(overrides);
+      } catch {
+        settleWindow?.({ kind: 'window-error', type: 'popup_failed_to_open' });
+      }
+    });
+  }
+
+  /** about.get: the signed-in account's address and name. */
+  async function fetchAccount(token: string): Promise<Account> {
+    const url = `${base}/drive/v3/about?${new URLSearchParams({ fields: 'user(emailAddress,displayName)' })}`;
+    let res: Response;
+    try {
+      res = await fetchImpl(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', credentials: 'omit' });
+    } catch {
+      throw new Error('signIn: could not reach Google Drive to read the signed-in account');
+    }
+    if (!res.ok) throw new Error(`signIn: Google Drive answered ${res.status} when asked for the signed-in account`);
+    let body: unknown;
+    try {
+      body = JSON.parse(await res.text());
+    } catch {
+      throw new Error('signIn: Google Drive sent an unreadable account');
+    }
+    const user = isRecord(body) && isRecord(body['user']) ? body['user'] : null;
+    const email = user?.['emailAddress'];
+    if (typeof email !== 'string' || email === '') throw new Error('signIn: Google Drive sent no account address');
+    const name = user?.['displayName'];
+    return { email, name: typeof name === 'string' && name !== '' ? name : null };
+  }
+
+  async function run(gen: number, hint: Account | null): Promise<void> {
+    const google = await loadOnce();
+    if (gen !== generation) throw new AuthCancelledError('signIn: replaced by a later sign-in or a sign-out');
+    // An account already known: skip the account chooser, and let Google skip consent it already has.
+    const outcome = await openWindow(google, hint ? { prompt: '', login_hint: hint.email } : { prompt: 'select_account' });
+    const receivedAt = Date.now();
+    if (outcome.kind === 'window-error') {
+      if (outcome.type === 'popup_closed') throw new AuthCancelledError('signIn: the sign-in window was closed');
+      if (outcome.type === 'popup_failed_to_open') throw new Error('signIn: the sign-in window could not open (was it blocked?)');
+      throw new Error(`signIn: the sign-in window failed (${outcome.type})`);
+    }
+    const r = outcome.response;
+    if (r.error) {
+      if (r.error === 'access_denied') throw new AuthCancelledError('signIn: access was not granted');
+      throw new Error(`signIn: Google answered ${r.error}`);
+    }
+    const token = r.access_token;
+    const expiresIn = Number(r.expires_in);
+    if (typeof token !== 'string' || token === '' || !Number.isFinite(expiresIn) || expiresIn <= 0) {
+      throw new Error('signIn: Google answered without a usable token');
+    }
+    // With granular consent the user can untick the scope; without it the app can do nothing.
+    if (typeof r.scope === 'string' && !r.scope.split(/\s+/).includes(DRIVE_FILE_SCOPE)) {
+      throw new AuthCancelledError('signIn: access to the app\'s Google Drive files was not granted');
+    }
+    const account = await fetchAccount(token);
+    if (gen !== generation) throw new AuthCancelledError('signIn: replaced by a later sign-in or a sign-out');
+    clearExpiryTimer();
+    session = { token, account, expiresAt: receivedAt + expiresIn * 1000 };
+    expiredAccount = null;
+    expiryTimer = setTimeout(() => {
+      expiryTimer = null;
+      checkExpiry();
+    }, Math.max(0, session.expiresAt - Date.now()));
+  }
+
+  return {
+    getState() {
+      checkExpiry();
+      return copy(current());
+    },
+
+    onState(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+
+    signIn() {
+      checkExpiry();
+      const gen = ++generation;
+      const hint = session?.account ?? expiredAccount;
+      signingIn = true;
+      publish();
+      return run(gen, hint).finally(() => {
+        if (gen === generation) {
+          signingIn = false;
+          checkExpiry();
+          publish();
+        }
+      });
+    },
+
+    async signOut() {
+      generation++;
+      settleWindow?.({ kind: 'window-error', type: 'popup_closed' });
+      signingIn = false;
+      clearExpiryTimer();
+      // Only forgotten: revoking would also take back the app's access to the files it was granted.
+      session = null;
+      expiredAccount = null;
+      publish();
+    },
+
+    token() {
+      checkExpiry();
+      if (signingIn || !session) return null;
+      return Date.now() < session.expiresAt - TOKEN_MARGIN_MS ? session.token : null;
+    },
+  };
+}
+
+type WindowOutcome = { kind: 'response'; response: GoogleTokenResponse } | { kind: 'window-error'; type: string };
+
+function sameState(a: AuthState, b: AuthState): boolean {
+  if (a.status !== b.status) return false;
+  if (a.status === 'signed-in' && b.status === 'signed-in') return a.expiresAt === b.expiresAt && sameAccount(a.account, b.account);
+  if (a.status === 'expired' && b.status === 'expired') return sameAccount(a.account, b.account);
+  return true;
+}
+
+function sameAccount(a: Account, b: Account): boolean {
+  return a.email === b.email && a.name === b.name;
+}
+
+function copy(s: AuthState): AuthState {
+  return 'account' in s ? { ...s, account: { ...s.account } } : { ...s };
+}
+
+/** Inserts Google's script once and resolves with `window.google`. */
+function loadGoogleScript(): Promise<GoogleIdentity> {
+  const existing = (globalThis as { google?: GoogleIdentity }).google;
+  if (existing?.accounts?.oauth2) return Promise.resolve(existing);
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = GSI_SCRIPT_URL;
+    script.async = true;
+    script.onload = () => {
+      const google = (globalThis as { google?: GoogleIdentity }).google;
+      if (google?.accounts?.oauth2) resolve(google);
+      else reject(new Error('signIn: Google\'s sign-in script loaded without its API'));
+    };
+    script.onerror = () => {
+      script.remove();
+      reject(new Error('signIn: could not load Google\'s sign-in script'));
+    };
+    document.head.append(script);
+  });
+}

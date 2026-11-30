@@ -119,7 +119,7 @@ describe('createApp with the remote store', () => {
     const doc = ports.documents.create({ name, mainFile: 'main.tex', engine: 'pdflatex' });
     doc.createText('main.tex', body);
     try {
-      return await encodeProjectFile(ports, { state: doc.encode(), blobs: new Map(), access: null }, 0);
+      return await encodeProjectFile(ports, { state: doc.encode(), blobs: new Map(), access: null, chat: null }, 0);
     } finally {
       doc.destroy();
     }

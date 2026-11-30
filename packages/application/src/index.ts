@@ -1,7 +1,8 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { BibEntry, BibKeyReport, Diagnostic, FileChange, LabelEntry, ListedProject, Organization, PdfBox, ProjectAccess, TextRange, WordCount } from '@core/domain';
+import type { BibEntry, BibKeyReport, ChatMessage, Diagnostic, FileChange, LabelEntry, ListedProject, Organization, PdfBox, ProjectAccess, TextRange, WordCount } from '@core/domain';
 import type { ArchivePort } from './ports/archive';
+import type { ChatDocumentFactory } from './ports/chat-document';
 import type { AuthPort } from './ports/auth';
 import type { CollabTransportPort } from './ports/collab-transport';
 import type { CompilerPort } from './ports/compiler';
@@ -17,7 +18,7 @@ import type { SpellCheckPort, SpellLanguage } from './ports/spell-check';
 
 export * from './ports/index';
 // The domain's types that the session's interfaces use, for the UI.
-export type { BibEntry, BibKeyReport, FileScan, LabelEntry, ListFilter, ListSort, ListedProject, Organization, PdfBox, Tag, WordCount } from '@core/domain';
+export type { BibEntry, BibKeyReport, ChatMessage, ChatSegment, FileScan, LabelEntry, ListFilter, ListSort, ListedProject, Organization, PdfBox, Tag, WordCount } from '@core/domain';
 export { createApp } from './use-cases/create-app';
 // How the session maps the engine's SyncTeX input names to project paths (for tests on real engine output).
 export { projectPaths } from './use-cases/locate';
@@ -33,6 +34,8 @@ export { NotOwnMessageError, ReviewItemGoneError, SIGNED_OUT_AUTHOR } from './us
 // NotLinkedError lives beside the references for the same reason.
 export { NotLinkedError } from './use-cases/references';
 export { BUILT_IN_WORDS } from './use-cases/spelling';
+// ChatError lives beside the chat for the same reason.
+export { ChatError } from './use-cases/chat';
 // The project list's errors (M4g) live beside it for the same reason.
 export { MAX_PROJECT_NAME_LENGTH, NotInTrashError, ProjectNameError, UnknownProjectError, projectNameProblem } from './use-cases/project-list';
 
@@ -48,6 +51,11 @@ export interface Ports {
   spellLanguage?: SpellLanguage;
   /** M4g. Optional until the composition passes it (plan Task 4): without it, tags, archived and trashed last as long as the app. */
   organization?: OrganizationPort;
+  /**
+   * M4i. Optional until the composition passes it (plan Task 2): without it the chat runs on the in-memory
+   * ChatDocument of @core/application/fakes, whose bytes the Yjs chat will not read (an empty chat there).
+   */
+  chats?: ChatDocumentFactory;
 }
 export type SyncState =
   | { status: 'local-only' }
@@ -62,6 +70,7 @@ export interface ProjectFileContent {
   state: Uint8Array;
   blobs: ReadonlyMap<string, Uint8Array>;
   access: ProjectAccess | null;      // file `.project/access.json`; absent means null
+  chat: Uint8Array | null;           // file `.project/chat.bin` as it is (M4i); absent means null
 }
 export type ProjectRole = 'editor' | 'viewer';   // viewer: the project is linked and its remote file says canEdit false
 export interface CollabPeer { id: string; name: string; color: string; role: ProjectRole; path: string | null }
@@ -258,6 +267,21 @@ export interface ProjectSpelling {
   unlearn(word: string): Promise<void>;
   learned(): readonly string[];                                            // sorted by code unit; the same array while unchanged
 }
+/**
+ * The project's chat (M4i). Everyone in the project reads it; editors write.
+ * A message is plain text: show it through chatSegments (@core/domain), never
+ * as HTML. Works the same with sharing off (kept on the device and in the
+ * file) and offline (kept, and sent when the room is back).
+ */
+export interface ProjectChat {
+  messages(): readonly ChatMessage[];                               // oldest first, the same order on every client; the same array while nothing changed
+  onChange(listener: () => void): () => void;                       // messages, or this device's read mark, changed
+  canPost(): boolean;                                               // an editor (and a chat this version can read)
+  post(text: string): void;                                         // ReadOnlyProjectError for a viewer; ChatError for an empty or too long text, or too many too fast
+  edit(id: string, text: string): void;                             // the author only (NotOwnMessageError); a removed id: nothing
+  remove(id: string): void;                                         // an editor, any message; a removed id: nothing
+  unread(): number;  markRead(): void;                              // this device's
+}
 /** How this device compiles this project (M4d). Both false by default: a compile goes on past errors, and reads images. */
 export interface CompileChoices { stopOnFirstError: boolean; draft: boolean }
 export interface ProjectSession {
@@ -269,6 +293,8 @@ export interface ProjectSession {
   readonly references: ProjectReferences;
   readonly index: ProjectIndex;
   readonly spelling: ProjectSpelling;
+  /** M4i: the project's chat. */
+  readonly chat: ProjectChat;
   /** The project's words, from its main file through \input and \include, with texcount's rules (@core/domain countWords). */
   wordCount(): WordCount;
   getCompileChoices(): CompileChoices;

@@ -25,9 +25,10 @@ import { SessionReferences } from './references';
 import { SessionLocate } from './locate';
 import { SessionIndex } from './project-index';
 import { SessionSpelling, spellingPorts } from './spelling';
+import { ChatPart, SessionChat, chatFactoryOf, readMarkOf, setReadMarkOf } from './chat';
 import { runCompile } from './compile-loop';
 import { exportEntries, referencedBlobs, storedProject } from './import-export';
-import { RemoteSync, runFinalSync, syncFingerprint, type FinalSync, type RemoteLink } from './sync';
+import { RemoteSync, runFinalSync, type FinalSync, type RemoteLink } from './sync';
 import { moveProjectKey } from './project-list';
 
 /** The plan's timing constants. */
@@ -169,6 +170,10 @@ class Session implements ProjectSession {
   private closing: Promise<void> | null = null;
   private readonly unsubscribe: () => void;
   private readonly unsubscribeReview: () => void;
+  private readonly unsubscribeChat: () => void;
+  /** M4i: the chat part (the document, or a part this version cannot read). */
+  private readonly chatPart: ChatPart;
+  readonly chat: SessionChat;
   readonly history: SessionHistory;
   readonly review: SessionReview;
   readonly locate: SessionLocate;
@@ -190,6 +195,8 @@ class Session implements ProjectSession {
     this.remote = stored.remote ? { ...stored.remote } : null;
     // A record saved before M4d has no compile field: both false.
     this.choices = { stopOnFirstError: stored.compile?.stopOnFirstError === true, draft: stored.compile?.draft === true };
+    // A record saved before M4i has no chat: an empty one.
+    this.chatPart = new ChatPart(chatFactoryOf(ports), stored.chat);
     this.locate = new SessionLocate({
       archive: ports.archive,
       hasText: (path) => document.listFiles().get(path)?.kind === 'text',
@@ -201,6 +208,7 @@ class Session implements ProjectSession {
       ports,
       {
         document,
+        chat: this.chatPart,
         blobs: this.blobs,
         addBlobs: (blobs) => {
           for (const [hash, bytes] of blobs) if (!this.blobs.has(hash)) this.blobs.set(hash, bytes.slice());
@@ -219,6 +227,7 @@ class Session implements ProjectSession {
       this.collab = new CollabSession(
         {
           document,
+          chat: this.chatPart.doc,
           crypto: ports.crypto,
           transport: ports.transport,
           now: () => ports.now(),
@@ -280,6 +289,26 @@ class Session implements ProjectSession {
       ...spellingPorts(ports),
       role: () => this.getRole(),
       assertOpen: () => this.assertOpen(),
+    });
+    this.chat = new SessionChat({
+      part: this.chatPart,
+      role: () => this.getRole(),
+      account: () => {
+        const s = ports.auth.getState();
+        return 'account' in s ? s.account : null;
+      },
+      now: () => ports.now(),
+      newId: () => ports.newId(),
+      readMark: () => readMarkOf(ports.store, id),
+      setReadMark: (mark) => setReadMarkOf(ports.store, id, mark),
+      assertOpen: () => this.assertOpen(),
+    });
+    // The chat (M4i) is saved and uploaded like any change, here, from a collaborator or from Drive; it is not content:
+    // it compiles nothing, makes no version and tells the history nothing.
+    this.unsubscribeChat = this.chatPart.doc.onChange(() => {
+      if (this.closed) return;
+      this.markDirty();
+      this.sync.noteChange();
     });
     this.compiledSettings = compileSettingsKey(document);
     this.unsubscribe = document.onChange((e) => {
@@ -683,7 +712,9 @@ class Session implements ProjectSession {
     this.index.close();
     this.spelling.close();
     this.locate.close();
+    this.chat.close();
     this.unsubscribeReview();
+    this.unsubscribeChat();
     // The remote never delays close: the sync stops its timers and listeners and drops a run in flight.
     this.sync.close();
     this.authOff?.();
@@ -717,6 +748,7 @@ class Session implements ProjectSession {
         last = null;
       }
       this.document.destroy();
+      this.chatPart.destroy();
       // Content not yet in Drive goes there in one last run that close() does not wait for.
       if (last) void runFinalSync(this.ports, last);
     }
@@ -729,8 +761,8 @@ class Session implements ProjectSession {
     if (!link || !saverOrAlone || this.getRole() === 'viewer' || this.ports.auth.token() === null) return null;
     const state = this.sync.getState();
     if (state.status === 'error' && state.reason === 'remote-gone') return null;
-    if (syncFingerprint(this.document, access) === link.syncedFingerprint) return null;
-    return { id: this.id, state: this.document.encode(), blobs: referencedBlobs(this.document, this.blobs), link, access, canEdit: this.sync.getCanEdit() };
+    if (this.sync.fingerprint() === link.syncedFingerprint) return null;
+    return { id: this.id, state: this.document.encode(), blobs: referencedBlobs(this.document, this.blobs), link, access, canEdit: this.sync.getCanEdit(), chat: this.chatPart.bytes() };
   }
 
   // --- compile scheduling ---
@@ -946,7 +978,7 @@ class Session implements ProjectSession {
     let stored: Promise<void>;
     try {
       stored = this.ports.store.save(
-        storedProject(this.ports, this.id, this.document, this.blobs, this.aux, this.prefetch, this.remote, this.sync.getAccess(), this.choices),
+        storedProject(this.ports, this.id, this.document, this.blobs, this.aux, this.prefetch, this.remote, this.sync.getAccess(), this.choices, this.chatPart.bytes()),
       );
     } catch (error) {
       stored = Promise.reject(error);

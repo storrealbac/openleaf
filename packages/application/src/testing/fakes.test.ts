@@ -17,6 +17,7 @@ import {
   cryptoContract,
   projectDocumentContract,
   projectStoreContract,
+  projectStoreChatContract,
   remoteProjectStoreContract,
   sharingContract,
   fakeReferenceHarness,
@@ -53,6 +54,7 @@ remoteProjectStoreContract(() => {
 });
 compilerContract(() => new FakeCompiler());
 projectStoreContract(() => new MemoryProjectStore());
+projectStoreChatContract(() => new MemoryProjectStore());
 projectDocumentContract(() => new MemoryProjectDocumentPort(), {
   editText: (doc, path, from, removedLength, inserted) => (doc as MemoryProjectDocument).editText(path, from, removedLength, inserted),
 });

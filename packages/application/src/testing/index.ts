@@ -5,6 +5,7 @@
 export * from './fakes';
 
 export { compilerContract, type CompilerContractOptions } from './contracts/compiler';
+export { projectStoreChatContract, PROJECT_STORE_CHAT_CASES } from './contracts/project-store';
 export { projectStoreContract, PROJECT_STORE_ACCESS_CASES, PROJECT_STORE_COMPILE_CASES, PROJECT_STORE_OWNER_CASES, PROJECT_STORE_LINK_CASES, PROJECT_STORE_ROLE_CASES, PROJECT_STORE_REMOTE_CASES } from './contracts/project-store';
 export { projectDocumentContract, type ProjectDocumentContractOptions } from './contracts/project-document';
 export { PROJECT_DOCUMENT_VERSION_CASES } from './contracts/project-document-versions';
@@ -24,4 +25,5 @@ export { fakeReferenceHarness } from './fake-reference-harness';
 export { spellCheckContract, SPELL_CHECK_CASES, SPELL_SAMPLES, type SpellCheckHarness, type SpellSample } from './contracts/spell-check';
 export { personalWordsContract, PERSONAL_WORDS_CASES, type PersonalWordsHarness } from './contracts/personal-words';
 export { organizationContract, ORGANIZATION_CASES, type OrganizationHarness } from './contracts/organization';
+export { chatDocumentContract, CHAT_DOCUMENT_CASES } from './contracts/chat-document';
 export type { ContractOptions } from './contracts/helpers';

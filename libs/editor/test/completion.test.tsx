@@ -211,6 +211,62 @@ describe('completion of files', () => {
   });
 });
 
+describe('completeWhileTyping', () => {
+  const noList = async () => {
+    await new Promise((r) => setTimeout(r, 200));
+    expect(document.querySelector('.cm-tooltip-autocomplete')).toBeNull();
+  };
+
+  // How each mode asks for the list: Ctrl-Space, and M-/ in Emacs (where C-Space sets the mark).
+  it.each([
+    ['default', '', '{Control>} {/Control}'],
+    ['vim', 'i', '{Control>} {/Control}'],
+    ['emacs', '', '{Alt>}/{/Alt}'],
+  ] as const)('false: no list opens by itself in %s, and one opens on request with the project’s items', async (keyBindings, enter, ask) => {
+    const { view } = await typeIn('|', { completion: source().source, completeWhileTyping: false, keyBindings });
+    if (enter) await userEvent.keyboard(enter);
+    await userEvent.keyboard('\\sec');
+    await noList();
+    await userEvent.keyboard(' \\ref{{');
+    await noList();
+    expect(view.state.doc.toString()).toBe('\\sec \\ref{}');
+    await userEvent.keyboard(ask);
+    await vi.waitFor(() => expect(options()[0]).toMatch(/^(eq:euler|sec:)/));
+    // Typing in a list asked for filters it, as usual.
+    // (A list asked for closes when nothing matches and does not come back by itself, so the
+    // filter starts with the key's first letters.)
+    await userEvent.keyboard('sec:res');
+    await vi.waitFor(() => expect(options()).toEqual([expect.stringMatching(/^sec:result/)]));
+  });
+
+  it('false: choosing \\cite from a list asked for does not open the next one by itself', async () => {
+    const { view } = await typeIn('\\citep|', { completion: source().source, completeWhileTyping: false });
+    startCompletion(view);
+    await vi.waitFor(() => expect(options().some((o) => o.startsWith('\\citep'))).toBe(true));
+    const index = options().findIndex((o) => o.startsWith('\\citep'));
+    await settle();
+    for (let i = 0; i < index; i++) await userEvent.keyboard('{ArrowDown}');
+    await userEvent.keyboard('{Enter}');
+    await vi.waitFor(() => expect(inserted(view)).toMatch(/^\\citep\{/));
+    await noList();
+  });
+
+  it('changes in place', async () => {
+    const { view, rerender } = await typeIn('|', { completion: source().source, completeWhileTyping: false });
+    await userEvent.keyboard('\\sec');
+    await noList();
+    await rerender({ completion: source().source, completeWhileTyping: true });
+    await userEvent.keyboard('t');
+    await expect.element(listbox()).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await rerender({ completion: source().source, completeWhileTyping: false });
+    await vi.waitFor(() => expect(completionStatus(view.state)).toBeNull());
+    cursorAt(view, '|');
+    await userEvent.keyboard('\\ref{{');
+    await noList();
+  });
+});
+
 describe('completion in general', () => {
   it('without a source, offers no labels and keeps the command completion', async () => {
     const { view } = await typeIn('|');

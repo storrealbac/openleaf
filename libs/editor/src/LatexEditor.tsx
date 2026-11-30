@@ -14,7 +14,7 @@ import {
   readOnlyExtension,
   remoteCursorsCompartment,
 } from './extensions';
-import { completionSourceExtension, type CompletionSource } from './completion';
+import { completionExtension, completionSourceExtension, type CompletionSource } from './completion';
 import { insertText } from './insert';
 import { keyBindingsExtension, type KeyBindings, type KeyBindingTexts } from './key-bindings';
 import type { RemoteCursorSource } from './remote-cursors';
@@ -90,6 +90,12 @@ export interface LatexEditorProps {
    * only LaTeX commands and environments are completed.
    */
   completion?: CompletionSource;
+  /**
+   * Whether the completion list opens by itself as the user types (the default). False: it
+   * opens only on request (Ctrl-Space; M-/ with Emacs keys), still with the `completion`
+   * source's items. Changes in place.
+   */
+  completeWhileTyping?: boolean;
   /** Vim or Emacs keys instead of CodeMirror's (key-bindings.ts). Changes in place, keeping the text, selection and undo history. */
   keyBindings?: KeyBindings;
   /** The text size in CSS pixels, 8 to 48; 14 when not given. Changes in place, keeping the text at the top of the view. */
@@ -196,12 +202,12 @@ function apiFor(view: EditorView, revealDurationMs: () => number | undefined, on
  * CodeMirror 6 editor for one LaTeX file. Mount one per open file: `initialText` and
  * `binding` are read when the view is created (a new `binding` recreates the view);
  * `diagnostics`, `readOnly`, `remoteCursors`, `theme`, `ariaLabel`, `phrases`, `reviewMarks`, the
- * review callbacks, `onShowInPdf`, `completion`, `keyBindings`, `fontSize` and `lineWrapping`
+ * review callbacks, `onShowInPdf`, `completion`, `completeWhileTyping`, `keyBindings`, `fontSize` and `lineWrapping`
  * update in place. Review texts and the modes' texts come from the `editor` catalog of @lib/i18n.
  */
 export function LatexEditor(props: LatexEditorProps): JSX.Element {
   const { binding, diagnostics, readOnly = false, remoteCursors, theme, ariaLabel, phrases = NO_PHRASES, reviewMarks } = props;
-  const { completion, keyBindings = 'default', fontSize, lineWrapping = true } = props;
+  const { completion, completeWhileTyping = true, keyBindings = 'default', fontSize, lineWrapping = true } = props;
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const t = useT('editor');
@@ -245,6 +251,7 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
       review: reviewOptions(),
       showInPdf: showInPdf(),
       completion: p.completion,
+      completeWhileTyping: p.completeWhileTyping ?? true,
       keyBindings: { mode: p.keyBindings ?? 'default', texts: keyBindingTexts(latest.current.t) },
       fontSize: p.fontSize,
       lineWrapping: p.lineWrapping ?? true,
@@ -319,6 +326,10 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
   useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.completion.reconfigure(completionSourceExtension(completion)) });
   }, [completion, binding]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: compartments.completeWhileTyping.reconfigure(completionExtension(completeWhileTyping)) });
+  }, [completeWhileTyping, binding]);
 
   useEffect(() => {
     const view = viewRef.current;

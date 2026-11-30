@@ -39,6 +39,7 @@ export interface DynamicSettings {
   /** "Show in PDF" is offered (the callback reads the latest prop). */
   showInPdf: ((place: { line: number; column: number }) => void) | null;
   completion: CompletionSource | undefined;
+  completeWhileTyping: boolean;
   keyBindings: KeyBindingsSettings;
   fontSize: number | undefined;
   lineWrapping: boolean;
@@ -46,6 +47,7 @@ export interface DynamicSettings {
 
 export const compartments = {
   completion: new Compartment(),
+  completeWhileTyping: new Compartment(),
   keyBindings: new Compartment(),
   fontSize: new Compartment(),
   lineWrapping: new Compartment(),
@@ -186,7 +188,7 @@ export function editorExtensions(settings: DynamicSettings, binding: Extension |
     // text is English only. Its autocompletion is replaced by completionExtension, which
     // keeps its commands and environments and adds labels, keys and files (completion.ts).
     latex({ enableLinting: false, enableTooltips: false, enableAutocomplete: false }),
-    completionExtension,
+    compartments.completeWhileTyping.of(completionExtension(settings.completeWhileTyping)),
     compartments.completion.of(completionSourceExtension(settings.completion)),
     ownHistory ? history() : [],
     keymap.of([

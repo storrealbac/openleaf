@@ -385,7 +385,8 @@ function opensItsList(option: Completion): Completion {
     ...option,
     apply: (view, completion, from, to) => {
       apply(view, completion, from, to);
-      if (view.state.facet(completionSourceFacet) && argumentAt(view.state, view.state.selection.main.head)) startCompletion(view);
+      const state = view.state;
+      if (state.facet(whileTyping) && state.facet(completionSourceFacet) && argumentAt(state, state.selection.main.head)) startCompletion(view);
     },
   };
 }
@@ -401,18 +402,32 @@ const commandCompletion: CodeMirrorCompletionSource = (() => {
   };
 })();
 
+/** Whether lists open by themselves as the user types (the `completeWhileTyping` prop). */
+const whileTyping = Facet.define<boolean, boolean>({ combine: (values) => values.every(Boolean) });
+
 /**
  * Autocompletion: commands and environments always, labels, keys and files when the state
  * has a source. Replaces codemirror-lang-latex's own autocompletion (installed with the same
  * settings) so that both sources share one list, which never shows both kinds at once: they
  * open in different places (after a backslash, inside an argument).
+ *
+ * With `completeWhileTyping` false no list opens by itself (neither on typing nor after a
+ * command such as `\cite` is chosen); one opens on request (Ctrl-Space; M-/ in Emacs, where
+ * C-Space sets the mark), with the same items, and typing filters it. For the editor's
+ * completion compartment: CodeMirror's configuration cannot merge two values of
+ * activateOnTyping, so the whole configuration is swapped (its state and plugin are kept).
  */
-export const completionExtension: Extension = autocompletion({
-  override: [argumentCompletion, commandCompletion],
-  activateOnTyping: true,
-  // CodeMirror waits 100 ms after typing before it asks the sources, for slow ones. Both
-  // sources here answer from memory in a few milliseconds, so the list opens sooner
-  // (Review Focus: under 50 ms). Ctrl-Space keeps CodeMirror's fixed 50 ms.
-  activateOnTypingDelay: 20,
-  icons: true,
-});
+export function completionExtension(completeWhileTyping: boolean): Extension {
+  return [
+    whileTyping.of(completeWhileTyping),
+    autocompletion({
+      override: [argumentCompletion, commandCompletion],
+      activateOnTyping: completeWhileTyping,
+      // CodeMirror waits 100 ms after typing before it asks the sources, for slow ones. Both
+      // sources here answer from memory in a few milliseconds, so the list opens sooner
+      // (Review Focus: under 50 ms). Ctrl-Space keeps CodeMirror's fixed 50 ms.
+      activateOnTypingDelay: 20,
+      icons: true,
+    }),
+  ];
+}

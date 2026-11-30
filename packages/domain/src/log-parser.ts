@@ -111,7 +111,11 @@ function findContextLine(lines: readonly string[], start: number): { line: numbe
       const end = /^\s/.test(next) ? j + 1 : j;
       return { line: Number(ctx[1]), end };
     }
-    if (ERROR_LINE.test(text) || FILE_LINE_ERROR.test(text)) return null;
+    // A missing file (`Enter file name:` in nonstop mode) ends in "! Emergency stop." and the
+    // `l.<n>` follows that: it is still this error's line. Any other error starts its own.
+    const bang = ERROR_LINE.exec(text);
+    if (bang && FOLLOW_ON_ERRORS.includes((bang[1] ?? '').trim())) continue;
+    if (bang || FILE_LINE_ERROR.test(text)) return null;
   }
   return null;
 }

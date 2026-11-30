@@ -64,6 +64,11 @@ const SP_PER_BP = 65781.76;
 const LETTER_HEIGHT = 792;
 /** Kerns narrower than 1 pt (65536 sp) are font kerns: positions only. */
 const KERN_MIN_SP = 65536;
+/** Two glue records closer than 5 pt hold no word between them: a word and its space are wider. */
+const SPACE_MAX_SP = 5 * 65536;
+/** index.counted: a record that counts for its line, and one that is a space with no text before it. */
+const COUNTED = 1;
+const COUNTED_SPACE = 2;
 /** tag * LINE_SPAN + line keys the records of a line. */
 const LINE_SPAN = 2 ** 26;
 
@@ -156,6 +161,11 @@ interface Open {
   hbox: boolean;
   right: number;
   counted: number;
+  /** The kind and h of the last record in this box (0 after a nested box or at its start). */
+  lastKind: number;
+  lastH: number;
+  /** The box has glyph runs ("x" records): pdfTeX and LuaTeX write one between any two spaces that have text between them. */
+  hasX: boolean;
 }
 
 class Parser {
@@ -427,13 +437,20 @@ class Parser {
       index.boxLine.set(box, line);
       index.boxFirst.set(box, index.recCount);
     }
-    this.stack.push({ box, hbox, right: h + width, counted: 0 });
+    const parent = this.stack.at(-1);
+    if (parent) parent.lastKind = 0;
+    this.stack.push({ box, hbox, right: h + width, counted: 0, lastKind: 0, lastH: h, hasX: false });
   }
 
   private closeBox(hbox: boolean): void {
     const open = this.stack.pop();
     if (!open || open.hbox !== hbox) this.fail(`"${hbox ? ')' : ']'}" closes no ${hbox ? 'hbox' : 'vbox'}`);
     const index = this.index;
+    const parent = this.stack.at(-1);
+    if (parent) {
+      parent.lastKind = 0;
+      parent.lastH = open.right;
+    }
     if (open.box >= 0) {
       index.boxEnd.set(open.box, index.recCount);
       if (open.counted === 0) index.addHit(index.boxTag.get(open.box), index.boxLine.get(open.box), ~open.box);
@@ -484,7 +501,18 @@ class Parser {
       default:
         counted = false;
     }
-    index.counted.set(r, counted ? 1 : 0);
+    // A space with no text before it (the end of line after an \input, the second of two spaces): it
+    // counts for its line in sourceToPdf, but pdfToSource looks past it to the text around it. Where
+    // the engine writes glyph runs, no run between two spaces says so; XeTeX writes none, so there
+    // the distance says it: a kern no wider than itself, a glue under 5 pt.
+    if (kind === K_X) open.hasX = true;
+    const gap = Math.abs(h - open.lastH) * this.preUnit;
+    const afterSpace = open.lastKind === K_GLUE || open.lastKind === K_KERN;
+    const noTextBetween = open.hasX || (kind === K_GLUE ? gap < SPACE_MAX_SP : gap <= Math.abs(width) * this.preUnit + KERN_MIN_SP);
+    const spaceOnly = counted && (kind === K_GLUE || kind === K_KERN) && afterSpace && noTextBetween;
+    open.lastKind = kind;
+    open.lastH = h;
+    index.counted.set(r, spaceOnly ? COUNTED_SPACE : counted ? COUNTED : 0);
     if (counted) {
       open.counted++;
       index.addHit(tag, line, r);
@@ -664,7 +692,7 @@ export function pdfToSource(index: SynctexIndex, page: number, x: number, y: num
   let chosen = -1;
   let lastCounted = -1;
   for (let r = ix.boxFirst.get(box), end = ix.boxEnd.get(box); r < end; r++) {
-    if (ix.recBox.get(r) !== box || ix.counted.get(r) === 0) continue;
+    if (ix.recBox.get(r) !== box || ix.counted.get(r) !== COUNTED) continue;
     lastCounted = r;
     if (ix.recEnd.get(r) >= h) {
       chosen = r;

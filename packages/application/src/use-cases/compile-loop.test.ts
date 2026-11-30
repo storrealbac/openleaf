@@ -270,6 +270,54 @@ describe('runCompile', () => {
     });
   });
 
+  describe('pdfFresh: whether the PDF shown was written by this compile', () => {
+    const fatal = ['(./main.tex', "! LaTeX Error: File `missing.tex' not found.", '', '! Emergency stop.', ')'];
+
+    it('true for an ok compile', async () => {
+      const out = await runCompile(input(new FakeCompiler(), { previousPdf: utf8('old') }));
+      expect(out?.state).toMatchObject({ outcome: 'ok', pdfFresh: true });
+    });
+
+    it('true for a compile that went on past its errors', async () => {
+      const compiler = new FakeCompiler().setHandler(() => engineResult(1, ['(./main.tex', '! Undefined control sequence.', 'l.3 \\foo', ')'], { 'main.pdf': 'recovered' }));
+      const out = await runCompile(input(compiler, { previousPdf: utf8('old') }));
+      expect(out?.state).toMatchObject({ outcome: 'latex-error', pdfFresh: true });
+      expect(text(out?.state.pdf)).toBe('recovered');
+    });
+
+    it('false for a compile that gave up, with the last good PDF kept', async () => {
+      const compiler = new FakeCompiler().setHandler(() => engineResult(1, fatal, { 'main.pdf': 'partial' }));
+      const out = await runCompile(input(compiler, { previousPdf: utf8('old') }));
+      expect(out?.state).toMatchObject({ outcome: 'latex-error', pdfFresh: false });
+      expect(text(out?.state.pdf)).toBe('old');
+    });
+
+    it('false for a compile that gave up when no PDF was ever shown', async () => {
+      const compiler = new FakeCompiler().setHandler(() => engineResult(1, fatal, {}));
+      const out = await runCompile(input(compiler));
+      expect(out?.state).toMatchObject({ outcome: 'latex-error', pdf: null, pdfFresh: false });
+    });
+
+    it('false with stop on the first error, even when the halted run wrote a PDF', async () => {
+      const compiler = new FakeCompiler().setHandler(() => engineResult(1, ['(./main.tex', '! Undefined control sequence.', 'l.3 \\foo', ')'], { 'main.pdf': 'partial' }));
+      const out = await runCompile(input(compiler, { options: { haltOnError: true, draft: false }, previousPdf: utf8('old') }));
+      expect(out?.state.pdfFresh).toBe(false);
+    });
+
+    it('false for a network error and for a compiler failure', async () => {
+      const net = await runCompile(input(new FakeCompiler().failNetwork(), { previousPdf: utf8('old') }));
+      expect(net?.state).toMatchObject({ outcome: 'network-error', pdfFresh: false });
+      const crash = await runCompile(input(new FakeCompiler().enqueue(new Error('worker crashed')), { previousPdf: utf8('old') }));
+      expect(crash?.state).toMatchObject({ outcome: 'latex-error', pdfFresh: false });
+    });
+
+    it('false for an ok compile whose runs wrote no PDF (the previous one stays)', async () => {
+      const compiler = new FakeCompiler().setHandler(() => engineResult(0, ['(./main.tex', ')'], { 'main.aux': '\\relax' }));
+      const out = await runCompile(input(compiler, { previousPdf: utf8('old') }));
+      expect(out?.state).toMatchObject({ outcome: 'ok', pdfFresh: false });
+    });
+  });
+
   it('reports a network error distinctly and keeps the previous PDF', async () => {
     const compiler = new FakeCompiler().failNetwork();
     const out = await runCompile(input(compiler, { previousPdf: utf8('good') }));

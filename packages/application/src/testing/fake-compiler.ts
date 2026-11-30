@@ -23,8 +23,14 @@ export interface FakeCompilerOptions {
  *   `<base>.aux` (with \citation, \bibstyle, \bibdata), `<base>.bcf` when biblatex
  *   is loaded and `<base>.idx` when \makeindex is used;
  * - any control sequence starting with `\undefined` is an error at its line
- *   (`! Undefined control sequence.` and `l.<n>` in the log, exit code 1);
- * - a missing main file or \input file is an error;
+ *   (`! Undefined control sequence.` and `l.<n>` in the log, exit code 1) that
+ *   TeX recovers from: by default the run goes on, lists every such error and
+ *   writes its PDF; with `options.haltOnError` it stops at the first one, as
+ *   `--halt-on-error` does ("==> Fatal error occurred"), and writes nothing;
+ * - a missing \input file is a give-up in both modes, with the log the real
+ *   engine writes (the not-found error, "! Emergency stop.", then `l.<n>`, then
+ *   "==> Fatal error occurred") and no output;
+ * - a missing main file is an error;
  * - bibtex needs `<base>.aux` with \bibdata and the .bib file, and writes `<base>.bbl`;
  * - biber needs `<base>.bcf` and writes `<base>.bbl`; makeindex needs `<base>.idx`
  *   and writes `<base>.ind`;
@@ -127,30 +133,62 @@ export class FakeCompiler implements CompilerPort {
     }
     fetched.add(`tex/latex/base/${cls[1]}.cls`);
 
-    // Walk the main file and every \input / \include, in order.
+    // Walk the main file and every \input / \include, in order. Errors go to the log as they come;
+    // `stop` ends the run (a give-up, or any error with haltOnError).
+    const halt = req.options?.haltOnError === true;
     const sources: { path: string; text: string }[] = [];
-    const visit = (path: string, text: string, depth: number): string | null => {
-      sources.push({ path, text });
+    let errors = 0;
+    let stop = false;
+    const visit = (path: string, text: string, depth: number): void => {
+      sources.push({ path, text: '' });
+      const source = sources[sources.length - 1] as { path: string; text: string };
       const lines = text.split('\n');
-      for (let i = 0; i < lines.length; i++) {
-        const line = stripComments(lines[i] ?? '');
+      for (let i = 0; i < lines.length && !stop; i++) {
+        const raw = lines[i] ?? '';
+        const line = stripComments(raw);
         const undefinedCs = /\\undefined[A-Za-z]*/.exec(line);
-        if (undefinedCs) return `! Undefined control sequence.\nl.${i + 1} ${lines[i]}`;
+        if (undefinedCs) {
+          errors++;
+          log.push('! Undefined control sequence.', `l.${i + 1} ${raw}`, '');
+          if (halt) {
+            stop = true;
+            break;
+          }
+        }
+        source.text += `${line}\n`;
         for (const m of line.matchAll(/\\(?:input|include)\{([^}]+)\}/g)) {
           const name = m[1] ?? '';
           const target = req.files.has(name) ? name : `${name}.tex`;
           const child = readText(req.files, target);
-          if (child === null) return `! LaTeX Error: File \`${name}.tex' not found.\nl.${i + 1} ${lines[i]}`;
-          if (depth > 10) return '! TeX capacity exceeded, sorry [text input levels=10].';
+          if (child === null) {
+            errors++;
+            stop = true;
+            log.push(
+              `! LaTeX Error: File \`${name.endsWith('.tex') ? name : `${name}.tex`}' not found.`, '',
+              'Type X to quit or <RETURN> to proceed,', 'or enter new name. (Default extension: tex)', '',
+              'Enter file name: ', '! Emergency stop.', '<read *> ', '         ', `l.${i + 1} ${raw}`,
+              '*** (cannot \\read from terminal in nonstop modes)',
+            );
+            return;
+          }
+          if (depth > 10) {
+            errors++;
+            stop = true;
+            log.push('! TeX capacity exceeded, sorry [text input levels=10].');
+            return;
+          }
           log.push(`(./${target}`);
-          const error = visit(target, child, depth + 1);
-          if (error) return error;
+          visit(target, child, depth + 1);
+          if (stop) return;
           log.push(')');
         }
       }
-      return null;
     };
-    const error = visit(req.mainFile, main, 0);
+    visit(req.mainFile, main, 0);
+    if (stop) {
+      log.push('!  ==> Fatal error occurred, no output PDF file produced!');
+      return result(1, log);
+    }
 
     const all = sources.map((s) => stripComments(s.text)).join('\n');
     for (const m of all.matchAll(/\\usepackage(?:\[[^\]]*\])?\{([^}]+)\}/g)) {
@@ -196,13 +234,12 @@ export class FakeCompiler implements CompilerPort {
     if (!hasBbl) {
       for (const k of cites) log.push(`LaTeX Warning: Citation \`${k}' on page 1 undefined on input line 1.`);
     }
-    if (error) log.push(error);
     log.push(')', `Output written on ${base}.pdf (1 page).`);
 
     const prefetch = new Set(req.prefetch ?? []);
     const fetchedTexFiles = [...fetched];
     return {
-      exitCode: error ? 1 : 0,
+      exitCode: errors > 0 ? 1 : 0,
       log: `${log.join('\n')}\n`,
       outputs,
       fetchedTexFiles,

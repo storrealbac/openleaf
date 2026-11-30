@@ -22,21 +22,26 @@ const FALLBACK_COLOR = '#868e96';
 /** The selection is the person's color at this opacity (hex alpha), so the text stays readable on both themes. */
 const SELECTION_ALPHA = '40';
 
-function cleanColor(color: string): string {
+/** `#rrggbb` lower case; `#rgb` expanded; anything else (a name, a url, a CSS function) a neutral grey. */
+export function cleanColor(color: string): string {
   if (HEX.test(color)) return color.toLowerCase();
   if (SHORT_HEX.test(color)) return `#${[...color.slice(1).toLowerCase()].map((c) => c + c).join('')}`;
   return FALLBACK_COLOR;
 }
 
+/** Control characters and the characters that change text direction, dropped from text that comes from other devices. */
 // eslint-disable-next-line no-control-regex
-const HIDDEN = /[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/g;
+export const HIDDEN = /[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/g;
 
-function cleanName(name: string): string {
-  const cut = Array.from(name.replace(HIDDEN, '').trim()).slice(0, MAX_LABEL_LENGTH).join('');
+/** A name for display: without hidden characters, trimmed, cut to `max` code points, `?` when nothing is left. */
+export function cleanName(name: string, max = MAX_LABEL_LENGTH): string {
+  const cut = Array.from(name.replace(HIDDEN, '').trim()).slice(0, max).join('');
   return cut === '' ? '?' : cut;
 }
 
-function luminance(hex: string): number {
+/** WCAG relative luminance of a colour, read through cleanColor. */
+export function luminance(colour: string): number {
+  const hex = cleanColor(colour);
   const channel = (i: number) => {
     const v = parseInt(hex.slice(i, i + 2), 16) / 255;
     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;

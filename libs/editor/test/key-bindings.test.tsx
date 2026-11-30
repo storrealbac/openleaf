@@ -241,14 +241,19 @@ describe('Emacs', () => {
     expect(view.state.sliceDoc(from, to)).toBe('se');
   });
 
-  it('accepts a completion with Enter', async () => {
-    const completion: CompletionSource = { labels: () => [{ label: 'sec:intro' }], citations: () => [], files: () => [] };
+  it('leaves the completion list its keys: Page Down, the arrows and Enter', async () => {
+    const labels = Array.from({ length: 30 }, (_, i) => ({ label: `sec:${String(i).padStart(2, '0')}` }));
+    const completion: CompletionSource = { labels: () => labels, citations: () => [], files: () => [] };
     const { view } = await editor('emacs', { completion, initialText: '' });
     await userEvent.keyboard('\\ref{{');
     await vi.waitFor(() => expect(completionStatus(view.state)).toBe('active'));
     await new Promise((r) => setTimeout(r, 120));
+    // Emacs binds Page Down (and C-v) to a page of text down.
+    await userEvent.keyboard('{PageDown}{ArrowDown}{ArrowUp}');
+    const selected = document.querySelector('.cm-tooltip-autocomplete [aria-selected]')?.textContent ?? '';
+    expect(selected).not.toBe('sec:00');
     await userEvent.keyboard('{Enter}');
-    expect(await settled(view)).toBe('\\ref{sec:intro}');
+    expect(await settled(view)).toBe(`\\ref{${selected}}`);
   });
 });
 

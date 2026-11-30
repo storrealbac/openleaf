@@ -1,4 +1,3 @@
-import { acceptCompletion, closeCompletion, completionStatus, moveCompletionSelection } from '@codemirror/autocomplete';
 import { EditorState, Prec, Transaction, type Extension } from '@codemirror/state';
 import { EditorView, runScopeHandlers, showPanel, ViewPlugin, type Command, type Panel } from '@codemirror/view';
 // Vim: https://github.com/replit/codemirror-vim (README "Usage", "Usage of cm5 vim extension
@@ -34,9 +33,11 @@ import { installEmacsCommands } from './emacs-commands';
  *   event, which the editor's read-only filter lets through when a binding is installed (it
  *   takes such a change for a peer's). Here every change made while one of their keys is being
  *   handled is rejected in a read-only editor.
- * - The completion list keeps its keys: while it is open, Enter, the arrows, Page Up and Down
- *   and Escape act on it as without a mode (Emacs would insert a line break; Escape also
- *   leaves Vim's insert mode).
+ * - The completion list keeps its keys with nothing added: in Vim's insert mode and in Emacs,
+ *   Enter, the arrows and Page Up and Down reach it (Emacs steps aside for Up and Down keys
+ *   while a list is open, and leaves Enter to CodeMirror); Escape leaves Vim's insert mode and
+ *   the list closes as the cursor moves. Tested, so that an update of either package that
+ *   takes them is seen.
  * - Inside the editor a mode's own meaning of a key wins: a key Emacs handles goes no further,
  *   so the app's window shortcuts do not fire as well (Vim stops the keys it handles itself).
  *   keyBindingCollisions lists the app's shortcuts each mode takes; they stay reachable from
@@ -132,40 +133,22 @@ function installOverrides(): void {
 }
 
 // ---------------------------------------------------------------------------------------
-// Keys: the completion list first, the read-only guard, and the mode's keys kept inside.
+// Keys: the read-only guard, and the mode's keys kept inside the editor.
 
 /** True while a key of a mode is being handled (set at the start of the keydown, cleared after it). */
 let handlingKey = false;
 /** The keydowns that got past the mode's handler (it did not take them). */
 const pastTheMode = new WeakSet<Event>();
 
-/** Before the mode's handler: the completion list's keys, and the start of the read-only guard. */
+/** Before every other key handler: the start of the read-only guard. */
 const beforeMode = Prec.highest(
   EditorView.domEventHandlers({
-    keydown(event, view) {
+    keydown() {
       handlingKey = true;
       queueMicrotask(() => {
         handlingKey = false;
       });
-      if (completionStatus(view.state) !== 'active' || event.ctrlKey || event.altKey || event.metaKey) return false;
-      switch (event.key) {
-        case 'Enter':
-          return acceptCompletion(view);
-        case 'ArrowDown':
-          return moveCompletionSelection(true)(view);
-        case 'ArrowUp':
-          return moveCompletionSelection(false)(view);
-        case 'PageDown':
-          return moveCompletionSelection(true, 'page')(view);
-        case 'PageUp':
-          return moveCompletionSelection(false, 'page')(view);
-        case 'Escape':
-          closeCompletion(view);
-          // Vim also leaves insert mode on the same key.
-          return getCM(view) === null;
-        default:
-          return false;
-      }
+      return false;
     },
   }),
 );

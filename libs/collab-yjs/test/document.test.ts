@@ -32,8 +32,8 @@ describe('Yjs project document', () => {
     const copy = createYjsDocuments().decode(doc.encode());
     expect(new Map(copy.listFiles())).toEqual(
       new Map([
-        ['main.tex', { kind: 'text' }],
-        ['chapters/a.tex', { kind: 'text' }],
+        ['main.tex', { kind: 'text', encoding: 'utf-8' }],
+        ['chapters/a.tex', { kind: 'text', encoding: 'utf-8' }],
         ['fig.png', { kind: 'binary', hash: HASH, size: 42 }],
       ]),
     );
@@ -98,7 +98,7 @@ describe('Yjs project document', () => {
     const doc = createYjsDocuments().create(SETTINGS);
     doc.setBinary('x.dat', HASH, 3);
     doc.createText('x.dat', 'now text');
-    expect(doc.listFiles().get('x.dat')).toEqual({ kind: 'text' });
+    expect(doc.listFiles().get('x.dat')).toEqual({ kind: 'text', encoding: 'utf-8' });
     expect(doc.readText('x.dat')).toBe('now text');
     doc.setBinary('x.dat', HASH, 4);
     expect(doc.listFiles().get('x.dat')).toEqual({ kind: 'binary', hash: HASH, size: 4 });
@@ -115,6 +115,40 @@ describe('Yjs project document', () => {
     doc.createText('main.tex', 'new');
     expect(events).toEqual([{ paths: ['main.tex'], settings: false }]);
     expect([...files.values()][0]?.get('text')).toBe(text);
+  });
+
+  it('reads a text record saved before encodings existed as UTF-8', () => {
+    // Format 1 as M1 wrote it: no `encoding` key on text records.
+    const old = new Y.Doc();
+    old.getMap('meta').set('format', 1);
+    const settings = old.getMap('settings');
+    settings.set('name', 'Old');
+    settings.set('mainFile', 'main.tex');
+    settings.set('engine', 'pdflatex');
+    const record = new Y.Map<unknown>();
+    old.getMap('files').set('id1', record);
+    record.set('path', 'main.tex');
+    record.set('kind', 'text');
+    record.set('text', new Y.Text('Grüße'));
+    const doc = createYjsDocuments().decode(Y.encodeStateAsUpdate(old));
+    expect(doc.listFiles().get('main.tex')).toEqual({ kind: 'text', encoding: 'utf-8' });
+    expect(doc.readText('main.tex')).toBe('Grüße');
+  });
+
+  it('changes only the encoding when createText repeats the text, keeping the Y.Text, and a peer sees it', () => {
+    const local = createYjsDocuments().create(SETTINGS);
+    local.createText('talk.tex', 'Universität', 'windows-1252');
+    const remote = createYjsDocuments().decode(local.encode());
+    const files = yDocOf(local).getMap<Y.Map<unknown>>('files');
+    const text = [...files.values()][0]?.get('text');
+    const events = record(remote);
+
+    local.createText('talk.tex', 'Universität', 'utf-8');
+    expect([...files.values()][0]?.get('text')).toBe(text);
+    expect(local.listFiles().get('talk.tex')).toEqual({ kind: 'text', encoding: 'utf-8' });
+    sync(yDocOf(local), yDocOf(remote));
+    expect(remote.listFiles().get('talk.tex')).toEqual({ kind: 'text', encoding: 'utf-8' });
+    expect(events).toEqual([{ paths: ['talk.tex'], settings: false }]);
   });
 
   it('reports changes applied from another Y.Doc (a remote peer)', () => {

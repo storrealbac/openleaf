@@ -9,7 +9,7 @@ import {
   type MemoryProjectDocument,
 } from '../testing/index';
 import { createApp } from './create-app';
-import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
+import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS, readUnencodable, unencodableMessage } from './project-session';
 
 const text = (b: Uint8Array | null | undefined) => (b ? new TextDecoder().decode(b) : '');
 const doc = (title: string, body = '') =>
@@ -328,6 +328,53 @@ describe('ProjectSession persistence', () => {
     expect(h.store.saves).toBe(saves + 1);
   });
 
+  it('flush() hands the store its save before returning, even while an earlier save is still running', async () => {
+    // At page hide no later task may run: the save must reach the store in the calling task.
+    const h = await open();
+    h.session.setAutoCompile(false);
+    const save = h.store.save.bind(h.store);
+    const pending: (() => void)[] = [];
+    const started: string[] = [];
+    h.store.save = (p) => {
+      started.push(h.ports.documents.decode(p.state).readText('main.tex'));
+      return new Promise<void>((resolve) => pending.push(() => resolve(save(p))));
+    };
+    h.editor.setText('main.tex', doc('Autosaved'));
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect(started).toHaveLength(1);
+    expect(h.session.getSaveState()).toEqual({ status: 'saving' });
+
+    h.editor.setText('main.tex', doc('Typed at page hide'));
+    const flushed = h.session.flush();
+    expect(started).toHaveLength(2);
+    expect(started[1]).toContain('Typed at page hide');
+
+    for (const release of pending) release();
+    await flushed;
+    expect(h.session.getSaveState()).toEqual({ status: 'saved' });
+    const stored = await h.store.load(h.session.id);
+    expect(h.ports.documents.decode(stored?.state ?? new Uint8Array()).readText('main.tex')).toContain('Typed at page hide');
+  });
+
+  it('a save that fails after a later one started leaves the state to the later one', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    const save = h.store.save.bind(h.store);
+    const pending: { resolve: () => void; reject: (e: Error) => void }[] = [];
+    h.store.save = (p) => new Promise<void>((resolve, reject) => pending.push({ resolve: () => resolve(save(p)), reject }));
+    h.editor.setText('main.tex', doc('One'));
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    h.editor.setText('main.tex', doc('Two'));
+    const flushed = h.session.flush();
+    pending[0]?.reject(new Error('aborted'));
+    await vi.advanceTimersByTimeAsync(0);
+    // The newer save holds every change, so the older failure is not the last word.
+    expect(h.session.getSaveState()).toEqual({ status: 'saving' });
+    pending[1]?.resolve();
+    await flushed;
+    expect(h.session.getSaveState()).toEqual({ status: 'saved' });
+  });
+
   it('flush() rejects when the store fails, and a later flush retries', async () => {
     const h = await open();
     h.session.setAutoCompile(false);
@@ -476,6 +523,49 @@ describe('ProjectSession save state', () => {
     after.length = 0;
     await h.session.close();
     expect(after).toEqual([]);
+  });
+});
+
+describe('ProjectSession text encodings', () => {
+  it('gives the compiler each text file in its own encoding', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    h.editor.createText('latin.tex', 'café\n', 'windows-1252');
+    const done = await compileAndWait(h);
+    expect(done.outcome).toBe('ok');
+    expect([...(h.compiler.runs[0]?.files.get('latin.tex') ?? [])]).toEqual([0x63, 0x61, 0x66, 0xe9, 0x0a]);
+    expect(done.diagnostics).toEqual([]);
+  });
+
+  it('compiles a windows-1252 main file', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    h.editor.remove('main.tex');
+    h.editor.createText('talk.tex', doc('Universität'), 'windows-1252');
+    const done = await compileAndWait(h);
+    expect(done.outcome).toBe('ok');
+    expect(h.compiler.runs[0]?.mainFile).toBe('talk.tex');
+  });
+
+  it('warns about characters a file\'s encoding cannot hold, naming the file, the count and the first line', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    h.editor.createText('latin.tex', 'café\nline two 你好\n🎉\n', 'windows-1252');
+    const done = await compileAndWait(h);
+    expect([...(h.compiler.runs[0]?.files.get('latin.tex') ?? [])].slice(-6)).toEqual([0x20, 0x3f, 0x3f, 0x0a, 0x3f, 0x0a]);
+    const warning = done.diagnostics.find((d) => d.file === 'latin.tex');
+    expect(warning).toEqual({ severity: 'warning', file: 'latin.tex', line: 2, message: unencodableMessage(3, 'windows-1252') });
+    expect(readUnencodable(warning?.message ?? '')).toEqual({ count: 3, encoding: 'windows-1252' });
+  });
+
+  it('warns about unencodable characters on a LaTeX error too', async () => {
+    const h = await open();
+    h.session.setAutoCompile(false);
+    h.editor.createText('latin.tex', '你', 'windows-1252');
+    h.editor.setText('main.tex', doc('Bad', '\\undefinedCommand'));
+    const done = await compileAndWait(h);
+    expect(done.outcome).toBe('latex-error');
+    expect(done.diagnostics.some((d) => d.file === 'latin.tex' && d.severity === 'warning')).toBe(true);
   });
 });
 

@@ -53,8 +53,8 @@ export function projectDocumentContract(
       expect(doc.readText('chapters/one.tex')).toBe('');
       expect(new Map(doc.listFiles())).toEqual(
         new Map([
-          ['main.tex', { kind: 'text' }],
-          ['chapters/one.tex', { kind: 'text' }],
+          ['main.tex', { kind: 'text', encoding: 'utf-8' }],
+          ['chapters/one.tex', { kind: 'text', encoding: 'utf-8' }],
         ]),
       );
     });
@@ -65,6 +65,32 @@ export function projectDocumentContract(
       doc.createText('main.tex', 'new');
       expect(doc.readText('main.tex')).toBe('new');
       expect(doc.listFiles().size).toBe(1);
+    });
+
+    it("remembers a text file's encoding through edits, renames and encode/decode", async () => {
+      const port = await factory();
+      const doc = port.create(SETTINGS);
+      doc.createText('old/talk.tex', 'Universität', 'windows-1252');
+      doc.createText('new.tex', 'x', 'utf-8');
+      expect(doc.listFiles().get('old/talk.tex')).toEqual({ kind: 'text', encoding: 'windows-1252' });
+      doc.rename('old', 'slides');
+      expect(doc.listFiles().get('slides/talk.tex')).toEqual({ kind: 'text', encoding: 'windows-1252' });
+      const decoded = (await factory()).decode(doc.encode());
+      expect(decoded.listFiles().get('slides/talk.tex')).toEqual({ kind: 'text', encoding: 'windows-1252' });
+      expect(decoded.readText('slides/talk.tex')).toBe('Universität');
+      expect(decoded.listFiles().get('new.tex')).toEqual({ kind: 'text', encoding: 'utf-8' });
+    });
+
+    it('sets the encoding again when createText replaces a file, UTF-8 when none is given', async () => {
+      const doc = (await factory()).create(SETTINGS);
+      doc.createText('a.tex', 'same', 'windows-1252');
+      const events = record(doc);
+      doc.createText('a.tex', 'same');
+      expect(doc.listFiles().get('a.tex')).toEqual({ kind: 'text', encoding: 'utf-8' });
+      expect(doc.readText('a.tex')).toBe('same');
+      expect(touched(events)).toEqual({ paths: ['a.tex'], settings: false });
+      doc.createText('a.tex', 'other', 'windows-1252');
+      expect(doc.listFiles().get('a.tex')).toEqual({ kind: 'text', encoding: 'windows-1252' });
     });
 
     it('stores binary references', async () => {

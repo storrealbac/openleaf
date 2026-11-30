@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
 import { isOffline, referenceError, useReferenceAccount, type ReferenceError } from './model';
-import { AccountSummary, ErrorLine, KeyForm } from './parts';
+import { AccountSummary, ErrorLine, KeyForm, firstField } from './parts';
 
 /**
  * The connect and forget steps, shared by the account dialog and the "New file
@@ -121,6 +121,8 @@ export function ZoteroAccountDialogView(props: ZoteroAccountDialogViewProps) {
       <DialogContent
         className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg"
         data-slot="zotero-account-dialog"
+        // The key field when there is one; connected, the dialog's own choice (not "Forget key" first: Done comes last, so the title).
+        initialFocus={() => firstField('[data-slot="zotero-account-dialog"]', ['input[type="password"]'])}
         data-status={account ? 'connected' : connecting ? 'connecting' : 'not-connected'}
         closeLabel={connecting ? undefined : t('common:actions.close')}
       >

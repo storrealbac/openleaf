@@ -14,6 +14,15 @@ import { MAX_KEYS_SHOWN, keyProblem, type ReferenceError } from './model';
  */
 export const ZOTERO_NEW_KEY_URL = 'https://www.zotero.org/settings/keys/new';
 
+/** The first of these fields inside the dialog, for its initial focus; else the dialog's own choice. */
+export function firstField(dialog: string, selectors: readonly string[]): HTMLElement | true {
+  for (const selector of selectors) {
+    const found = document.querySelector<HTMLElement>(`${dialog} ${selector}`);
+    if (found) return found;
+  }
+  return true;
+}
+
 /** A wait asked for by Zotero, in words: seconds below 90 s, else minutes. */
 function useBusyText(): (ms: number) => string {
   const t = useT('editor');
@@ -116,6 +125,8 @@ export function KeyForm({ connecting, error, remember, onRememberChange, onConne
           <InputGroupInput
             ref={input}
             id={`${id}-key`}
+            // The field the dialog is for; the explanation above is read before it by screen readers.
+            autoFocus
             type={shown ? 'text' : 'password'}
             autoComplete="off"
             autoCapitalize="off"

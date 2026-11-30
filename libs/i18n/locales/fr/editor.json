@@ -454,7 +454,7 @@
   "references": {
     "key": {
       "what": "L’application lit votre bibliothèque Zotero avec une clé d’API en lecture seule que vous créez sur zotero.org. Elle n’écrit jamais dans Zotero et n’envoie la clé qu’à Zotero.",
-      "steps": "Sur la page de Zotero pour une nouvelle clé, donnez-lui un nom, cochez « Allow library access » sous Personal Library, et choisissez « Read Only » sous Default Group Permissions si vous voulez aussi vos groupes. Laissez décochés tous les droits d’écriture, enregistrez la clé, puis copiez-la et collez-la ici.",
+      "steps": "Sur la page de Zotero pour une nouvelle clé, donnez-lui un nom, cochez « Allow library access » sous Personal Library, et choisissez « Read Only » sous Default Group Permissions si vous voulez aussi vos groupes. Laissez décochés tous les droits d’écriture, enregistrez la clé, puis copiez-la et collez-la ici.",
       "link": "Créer une clé sur zotero.org",
       "newTab": "(s’ouvre dans un nouvel onglet)",
       "label": "Clé d’API Zotero",
@@ -543,8 +543,8 @@
     },
     "bar": {
       "label": "Lié à Zotero",
-      "source": "De la bibliothèque Zotero « {{library}} »",
-      "sourceCollection": "De la collection Zotero « {{collection}} » dans « {{library}} »",
+      "source": "De la bibliothèque Zotero « {{library}} »",
+      "sourceCollection": "De la collection Zotero « {{collection}} » dans « {{library}} »",
       "refreshed": "Actualisé {{when}} par {{name}}",
       "anonymous": "une personne non connectée",
       "readOnly": "En lecture seule tant qu’il est lié",
@@ -575,7 +575,7 @@
       "noAccess": "Votre clé Zotero ne peut pas lire cette bibliothèque. Créez une clé qui peut la lire, ou demandez l’accès à la personne propriétaire du groupe.",
       "noKey": "Connectez votre propre clé Zotero pour actualiser ce fichier. Chacun actualise avec sa propre clé et son propre accès à la bibliothèque.",
       "libraryGone": "Cette bibliothèque n’existe plus dans Zotero. Le fichier et son lien restent tels quels.",
-      "collectionGone": "La collection « {{collection}} » n’existe plus dans Zotero. Le fichier et son lien restent tels quels : déliez le fichier pour le modifier, ou liez un nouveau fichier à une autre collection.",
+      "collectionGone": "La collection « {{collection}} » n’existe plus dans Zotero. Le fichier et son lien restent tels quels : déliez le fichier pour le modifier, ou liez un nouveau fichier à une autre collection.",
       "busySeconds_one": "Zotero demande d’attendre {{count, number}} seconde avant la prochaine requête. Réessayez ensuite.",
       "busySeconds_many": "Zotero demande d’attendre {{count, number}} secondes avant la prochaine requête. Réessayez ensuite.",
       "busySeconds_other": "Zotero demande d’attendre {{count, number}} secondes avant la prochaine requête. Réessayez ensuite.",

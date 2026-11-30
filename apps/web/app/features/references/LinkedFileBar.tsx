@@ -170,11 +170,12 @@ export function LinkedFileBarView(props: LinkedFileBarViewProps) {
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <BookMarked aria-hidden className="size-3.5 shrink-0 text-sky-700 dark:text-sky-400" />
-        <p className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate font-medium" data-slot="linked-file-source" title={source}>
+        {/* At least this wide before the controls move to a line of their own; long names wrap to two lines, then are cut. */}
+        <p className="flex min-w-48 flex-1 flex-col">
+          <span className="line-clamp-2 font-medium break-words" data-slot="linked-file-source" title={source}>
             {source}
           </span>
-          <span className="truncate text-muted-foreground" data-slot="linked-file-refreshed">
+          <span className="line-clamp-2 break-words" data-slot="linked-file-refreshed">
             {t('references.bar.refreshed', { when, name: by })} · {t('references.bar.readOnly')}
           </span>
         </p>

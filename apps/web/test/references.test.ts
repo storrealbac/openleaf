@@ -13,8 +13,9 @@ import { describe, expect, it } from 'vitest';
 import { zoteroSimulatorOrigin } from '../app/composition/references';
 import { checkBibPath, collectionTree, keyProblem, libraryLabel, referenceError, refreshedByLabel, whichIsGone } from '../app/features/references/model';
 
-const text = { kind: 'text' as const };
-const binary = { kind: 'binary' as const };
+type Kind = { kind: 'text' | 'binary' };
+const text: Kind = { kind: 'text' };
+const binary: Kind = { kind: 'binary' };
 
 describe('the pasted key', () => {
   it('is checked before anything is sent: empty, or not 16 to 64 letters and digits', () => {
@@ -61,7 +62,7 @@ describe('what a failure says', () => {
 });
 
 describe("a new linked file's name", () => {
-  const files = new Map([
+  const files = new Map<string, Kind>([
     ['main.tex', text],
     ['refs/old.bib', text],
     ['figures/plot.bib', binary],
@@ -78,7 +79,7 @@ describe("a new linked file's name", () => {
   });
 
   it('is not a folder and not a binary file', () => {
-    const withFolder = new Map([...files, ['a.bib/inner.tex', text]]);
+    const withFolder = new Map<string, Kind>([...files, ['a.bib/inner.tex', text]]);
     expect(checkBibPath('a.bib', withFolder)).toEqual({ problem: 'folder', path: 'a.bib' });
     expect(checkBibPath('figures/plot.bib', files)).toEqual({ problem: 'binary', path: 'figures/plot.bib' });
   });

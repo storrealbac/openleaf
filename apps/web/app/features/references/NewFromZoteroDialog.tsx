@@ -48,7 +48,7 @@ import {
   type CollectionRow,
   type ReferenceError,
 } from './model';
-import { AccountSummary, ErrorLine, KeyForm, KeyWarnings } from './parts';
+import { AccountSummary, ErrorLine, KeyForm, KeyWarnings, firstField } from './parts';
 import { useConnect } from './ZoteroAccountDialog';
 
 /** The collection select's value for "the whole library" (collection ids are Zotero's 8-character keys). */
@@ -331,6 +331,8 @@ export function NewFromZoteroDialogView(props: NewFromZoteroDialogViewProps) {
         className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg"
         data-slot="zotero-new-file"
         data-stage={stage}
+        // The key field, else the library: never "Forget key", which comes first in the choice.
+        initialFocus={() => firstField('[data-slot="zotero-new-file"]', ['input[type="password"]', '[data-slot="zotero-library"]', '[data-slot="zotero-fetch"]'])}
         closeLabel={fetching || props.connecting ? undefined : t('common:actions.close')}
       >
         <DialogHeader>

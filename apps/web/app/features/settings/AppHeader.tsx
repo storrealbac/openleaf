@@ -3,6 +3,7 @@ import { cn } from '@lib/ui';
 import { Leaf } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
+import { AccountControl } from '../drive/AccountControl';
 import { ThemeMenu } from './ThemeMenu';
 
 /** The product mark and name, linking home. */
@@ -39,10 +40,12 @@ export function AppHeader({ children }: { children?: ReactNode }) {
             {t('nav.selftest')}
           </NavLink>
         </nav>
-        <div className="ms-auto flex items-center gap-1">
+        <div className="ms-auto flex min-w-0 items-center gap-1">
           {children}
           <LanguageSwitcher className="h-7 w-auto min-w-28 text-xs" />
           <ThemeMenu />
+          {/* Google account: shown only when Drive is configured. */}
+          <AccountControl />
         </div>
       </div>
     </header>

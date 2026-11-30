@@ -93,5 +93,21 @@
   "encoding": {
     "windows-1252": "Latin-1",
     "hint": "Diese Datei wird wie beim Import in Windows-1252 (Latin-1) gespeichert, nicht in UTF-8. Ein Zeichen, das Windows-1252 nicht kennt, wird als „?“ geschrieben, und das Kompilierprotokoll meldet es."
+  },
+  "drive": {
+    "bannerLabel": "Google-Drive-Status",
+    "banner": {
+      "needs-sign-in": "Ihre Änderungen sind in diesem Browser gespeichert, aber nicht in Google Drive: Die Anmeldung ist abgelaufen.",
+      "remote-gone": "Die Datei dieses Projekts ist nicht mehr in Ihrem Google Drive: Sie wurde gelöscht, oder Sie haben den Zugriff verloren. Das Projekt ist weiterhin in diesem Browser gespeichert.",
+      "remote-full": "Ihr Google Drive ist voll. Die letzten Änderungen sind nur in diesem Browser gespeichert, bis wieder Platz ist."
+    },
+    "signIn": "Anmelden",
+    "saveAsNew": "Als neue Datei speichern",
+    "keepLocal": "Nur in diesem Browser behalten",
+    "saveAsNewFailed": "Das Projekt konnte nicht in Google Drive gespeichert werden. Versuchen Sie es gleich noch einmal.",
+    "saveToDrive": "In Google Drive speichern",
+    "saving": "Wird in Google Drive gespeichert…",
+    "saved": "In Google Drive gespeichert.",
+    "saveFailed": "Das Projekt konnte nicht in Google Drive gespeichert werden."
   }
 }

@@ -7,10 +7,16 @@
 //
 // Projects: `e2e` (tests/e2e/*.spec.ts), `corpus` (tests/corpus/**/*.spec.ts,
 // run by `pnpm selftest --full`) and `firefox` (the e2e tests in Desktop Firefox).
+//
+// A second server is the Drive simulator (libs/storage-gdrive/testing/server.mjs) on
+// port 5206 (DRIVE_SIM_PORT to move it), shared by every test: e2e 30 to 38 point the
+// app at it (tests/e2e/drive.ts) and reset it before each test. It accepts the tokens
+// FakeAuth issues (fake-token-N) as one account, so two browser contexts are one Drive.
 import { defineConfig, devices } from '@playwright/test';
 
-// E2E_PORT lets two checkouts run the end-to-end tests at the same time.
+// E2E_PORT lets two checkouts run the end-to-end tests at the same time (and DRIVE_SIM_PORT).
 const port = Number(process.env['E2E_PORT'] ?? 5201);
+const drivePort = Number(process.env['DRIVE_SIM_PORT'] ?? 5206);
 
 export default defineConfig({
   outputDir: '../../test-results/e2e',
@@ -32,10 +38,18 @@ export default defineConfig({
     // The e2e tests again in Firefox. Not part of `pnpm selftest`; run with --project=firefox.
     { name: 'firefox', testDir: '.', testMatch: '**/*.spec.ts', use: { ...devices['Desktop Firefox'] } },
   ],
-  webServer: {
-    command: `node ../../apps/web/scripts/serve-build.mjs --port ${port}`,
-    url: `http://127.0.0.1:${port}/`,
-    reuseExistingServer: false,
-    timeout: 30_000,
-  },
+  webServer: [
+    {
+      command: `node ../../apps/web/scripts/serve-build.mjs --port ${port}`,
+      url: `http://127.0.0.1:${port}/`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+    {
+      command: `node ../../libs/storage-gdrive/testing/server.mjs ${drivePort} --token-pattern '^fake-token-\\d+$'`,
+      url: `http://localhost:${drivePort}/__sim/health`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+  ],
 });

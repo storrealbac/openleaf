@@ -2,11 +2,23 @@ import type { App } from '@core/application';
 import { createContext, useContext } from 'react';
 import type { CompilerMonitor } from './instrumented';
 
+/**
+ * What the screens need for Google Drive beyond the core's App. Present only
+ * when a Drive account can be used (a Google client id is configured, or an
+ * end-to-end run points the app at the Drive simulator). Null otherwise: then
+ * every Drive control is hidden and the app looks and behaves as without Drive.
+ */
+export interface DriveServices {
+  /** Ids of the local projects linked to a Drive file. Reads the local store only; never contacts Drive. */
+  linkedProjects(): Promise<ReadonlySet<string>>;
+}
+
 /** What the screens use: the core's App plus what only the composition knows. */
 export interface Services {
   app: App;
   monitor: CompilerMonitor;
   assetsBaseUrl: string;
+  drive: DriveServices | null;
 }
 
 export const ServicesContext = createContext<Services | null>(null);
@@ -15,4 +27,9 @@ export function useServices(): Services {
   const services = useContext(ServicesContext);
   if (!services) throw new Error('useServices: no ServicesContext provider');
   return services;
+}
+
+/** The services when a provider is there, else null (for views also shown outside the app, such as the header). */
+export function useOptionalServices(): Services | null {
+  return useContext(ServicesContext);
 }

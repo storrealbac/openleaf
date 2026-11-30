@@ -3,11 +3,16 @@
 //   the rest of the page), but projects live in memory, so the check never
 //   touches the visitor's saved projects.
 // - fakeServices(): stories. A scripted compiler stands in for the engine, so each
-//   compile state can be shown in a few milliseconds without downloads.
-import { createApp } from '@core/application';
+//   compile state can be shown in a few milliseconds without downloads. With
+//   `drive`, the story's FakeAuth and MemoryRemoteStore stand in for Google, and
+//   the Drive controls are shown.
+// The end-to-end runs use production.ts itself, pointed at the Drive simulator
+// (see drive.ts), so that they test the real IndexedDB store and Drive adapter.
+import { createApp, type AuthPort, type RemoteProjectStorePort } from '@core/application';
 import { createZipArchive } from '@lib/archive-zip';
 import { createYjsDocuments } from '@lib/collab-yjs';
 import { createWebCrypto } from '@lib/crypto-web';
+import { driveServices } from './drive';
 import { MemoryStore, ScriptedCompiler, type ScriptedCompilerOptions } from './fakes';
 import { monitorCompiler } from './instrumented';
 import { ASSETS_BASE_URL, inertRemote, sharedCompiler } from './production';
@@ -28,20 +33,27 @@ export function selftestServices(): Services {
     newId,
     now: () => Date.now(),
   });
-  return { app, monitor, assetsBaseUrl: ASSETS_BASE_URL };
+  return { app, monitor, assetsBaseUrl: ASSETS_BASE_URL, drive: null };
 }
 
-export function fakeServices(script: ScriptedCompilerOptions, now: () => number = () => Date.now()): Services {
+/** A Google account and Drive for a story: usually FakeAuth and MemoryRemoteStore from @core/application/fakes. */
+export interface StoryDrive {
+  auth: AuthPort;
+  remote: RemoteProjectStorePort;
+}
+
+export function fakeServices(script: ScriptedCompilerOptions, now: () => number = () => Date.now(), drive?: StoryDrive): Services {
   const { compiler, monitor } = monitorCompiler(new ScriptedCompiler(script));
+  const store = new MemoryStore();
   const app = createApp({
     compiler,
-    store: new MemoryStore(),
+    store,
     documents: createYjsDocuments(),
     archive: createZipArchive(),
     crypto: createWebCrypto(),
-    ...inertRemote(),
+    ...(drive ?? inertRemote()),
     newId,
     now,
   });
-  return { app, monitor, assetsBaseUrl: 'http://assets.invalid/' };
+  return { app, monitor, assetsBaseUrl: 'http://assets.invalid/', drive: drive ? driveServices(store) : null };
 }

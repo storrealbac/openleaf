@@ -21,6 +21,7 @@
     "@lib/editor": "workspace:*",
     "@lib/i18n": "workspace:*",
     "@lib/pdf-viewer": "workspace:*",
+    "@lib/storage-gdrive": "workspace:*",
     "@lib/storage-local": "workspace:*",
     "@lib/ui": "workspace:*",
     "@react-router/node": "8.5.3",

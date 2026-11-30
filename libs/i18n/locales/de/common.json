@@ -62,5 +62,33 @@
   },
   "footer": {
     "license": "Freie Software unter der Lizenz AGPL-3.0"
+  },
+  "account": {
+    "signIn": "Mit Google anmelden",
+    "signingIn": "Anmeldung läuft…",
+    "menu": "Google-Konto: {{email}}",
+    "menuExpired": "Google-Konto: {{email}}, Anmeldung abgelaufen",
+    "signedInAs": "Bei Google Drive angemeldet als",
+    "expired": "Die Anmeldung ist abgelaufen.",
+    "signInAgain": "Erneut anmelden",
+    "signOut": "Abmelden",
+    "signInFailed": "Die Anmeldung bei Google hat nicht funktioniert. Erlauben Sie Pop-up-Fenster für diese Website und versuchen Sie es dann erneut."
+  },
+  "sync": {
+    "synced": "In Google Drive gespeichert",
+    "syncedDetail": "In diesem Browser und in Ihrem Google Drive gespeichert.",
+    "pending": "Noch nicht in Drive",
+    "pendingDetail": "Ihre Änderungen sind in diesem Browser gespeichert. Sie werden einige Sekunden nach der letzten Eingabe in Google Drive hochgeladen.",
+    "syncing": "Wird in Google Drive gespeichert…",
+    "needsSignIn": "Anmelden, um in Drive zu speichern",
+    "needsSignInDetail": "Ihre Änderungen sind nur in diesem Browser gespeichert: Die Google-Anmeldung ist abgelaufen. Melden Sie sich erneut an, um sie in Google Drive hochzuladen.",
+    "offline": "Offline",
+    "offlineDetail": "Google Drive ist nicht erreichbar. Ihre Änderungen sind in diesem Browser gespeichert und werden hochgeladen, sobald die Verbindung wieder besteht.",
+    "remoteFull": "Google Drive ist voll",
+    "remoteFullDetail": "In Ihrem Google Drive ist kein Platz mehr, daher sind die letzten Änderungen nur in diesem Browser gespeichert. Schaffen Sie Platz in Drive; das Hochladen wird erneut versucht.",
+    "remoteGone": "Nicht mehr in Google Drive",
+    "remoteGoneDetail": "Die Datei des Projekts in Google Drive wurde gelöscht, oder Sie haben keinen Zugriff mehr darauf. Das Projekt ist weiterhin in diesem Browser gespeichert.",
+    "failed": "Nicht in Drive gespeichert",
+    "failedDetail": "Google Drive hat die Änderungen nicht angenommen ({{message}}). Sie sind in diesem Browser gespeichert, und das Hochladen wird in Kürze erneut versucht."
   }
 }

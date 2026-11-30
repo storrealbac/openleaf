@@ -93,5 +93,21 @@
   "encoding": {
     "windows-1252": "Latin-1",
     "hint": "Ce fichier est enregistré en Windows-1252 (Latin-1), comme à l’import, et non en UTF-8. Un caractère que Windows-1252 ne contient pas est écrit « ? », et le journal de compilation le signale."
+  },
+  "drive": {
+    "bannerLabel": "État de Google Drive",
+    "banner": {
+      "needs-sign-in": "Vos modifications sont enregistrées dans ce navigateur, mais pas dans Google Drive : la connexion a pris fin.",
+      "remote-gone": "Le fichier de ce projet n’est plus dans votre Google Drive : il a été supprimé, ou vous n’y avez plus accès. Le projet reste enregistré dans ce navigateur.",
+      "remote-full": "Votre Google Drive est plein. Les dernières modifications sont enregistrées uniquement dans ce navigateur jusqu’à ce qu’il y ait de nouveau de la place."
+    },
+    "signIn": "Se connecter",
+    "saveAsNew": "Enregistrer comme nouveau fichier",
+    "keepLocal": "Garder uniquement dans ce navigateur",
+    "saveAsNewFailed": "Le projet n’a pas pu être enregistré dans Google Drive. Réessayez dans un instant.",
+    "saveToDrive": "Enregistrer dans Google Drive",
+    "saving": "Enregistrement dans Google Drive…",
+    "saved": "Enregistré dans Google Drive.",
+    "saveFailed": "Le projet n’a pas pu être enregistré dans Google Drive."
   }
 }

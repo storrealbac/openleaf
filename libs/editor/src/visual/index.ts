@@ -5,6 +5,7 @@ import { figureTheme, imagesFacet, imagesPlugin, type ImagesLoader } from './fig
 import { visualKeymap } from './keymap';
 import { keepCursorOffMarkers } from './lists';
 import { mathLoaderFacet, mathPlugin, type MathLoader } from './math';
+import { visualPaste, type PasteTexts } from './paste';
 import { visualTexts, type VisualTexts } from './texts';
 import { visualTheme } from './theme';
 import { preambleState, titleTheme } from './title';
@@ -28,6 +29,8 @@ export interface VisualSettings {
   texts: VisualTexts;
   /** The project's images for `\includegraphics` (figures.ts); absent: placeholders. */
   images?: ImagesLoader | undefined;
+  /** What a formatted paste says (paste.ts); absent: English. */
+  paste?: PasteTexts | undefined;
 }
 
 /** The mode's compartment: nothing in source mode. */
@@ -44,6 +47,7 @@ export function visualExtension(settings: VisualSettings): Extension {
     mathPlugin,
     imagesPlugin,
     visualKeymap,
+    visualPaste(settings.paste),
     visualTheme,
     titleTheme,
     figureTheme,

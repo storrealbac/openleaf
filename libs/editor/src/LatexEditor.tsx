@@ -39,6 +39,7 @@ import { SpellingMenu, type SpellingMenuTexts } from './SpellingMenu';
 import { editorThemeFor } from './theme';
 import { visualExtension, type EditorMode, type MathLoader, type VisualSettings } from './visual/index';
 import { LABELLED_ENVIRONMENTS, type VisualTexts } from './visual/texts';
+import type { PasteTexts } from './visual/paste';
 
 export type { EditorMode, MathLoader, MathRenderer } from './visual/index';
 
@@ -288,6 +289,35 @@ function visualTextsFor(t: EditorT): VisualTexts {
   };
 }
 
+/**
+ * What a formatted paste in visual mode says (visual/paste.ts). Not part of visualTextsKey: the
+ * visual texts change with every language, which already reconfigures the mode, and this with it.
+ */
+function visualPasteTextsFor(t: EditorT): PasteTexts {
+  return {
+    control: t('visualPaste.control'),
+    menu: t('visualPaste.menu'),
+    keep: t('visualPaste.keep'),
+    plain: t('visualPaste.plain'),
+    pasted: t('visualPaste.pasted'),
+    dropped: {
+      image: t('visualPaste.dropped.image'),
+      media: t('visualPaste.dropped.media'),
+      script: t('visualPaste.dropped.script'),
+      style: t('visualPaste.dropped.style'),
+      comment: t('visualPaste.dropped.comment'),
+      formControl: t('visualPaste.dropped.formControl'),
+      iframe: t('visualPaste.dropped.iframe'),
+      embed: t('visualPaste.dropped.embed'),
+      math: t('visualPaste.dropped.math'),
+      other: t('visualPaste.dropped.other'),
+    },
+    needs: (packages) => t('visualPaste.needs', { packages }),
+    options: (key) => t('visualPaste.options', { key }),
+    plainDone: t('visualPaste.plainDone'),
+  };
+}
+
 /** The visual mode's texts as one string, to tell when the language changed. */
 function visualTextsKey(t: EditorT): string {
   const texts = visualTextsFor(t);
@@ -373,6 +403,7 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     math: latest.current.props.math,
     texts: visualTextsFor(latest.current.t),
     images: latest.current.props.images,
+    paste: visualPasteTextsFor(latest.current.t),
   });
   useLayoutEffect(() => {
     latest.current = { props, readOnly, remoteCursors, phrases, diagnostics, t, commentable, hasBinding: binding !== undefined };

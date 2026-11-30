@@ -1054,5 +1054,27 @@
     },
     "keysInMode": "Im Modus {{mode}} tun diese Formatierungstasten im Editor, was {{mode}} tut; die Formatierungsleiste und die Befehlspalette formatieren weiterhin:",
     "insertOnly": "nur im Einfügemodus"
+  },
+  "visualPaste": {
+    "control": "Mit Formatierung eingefügt",
+    "menu": "Einfügeoptionen",
+    "keep": "Formatierung beibehalten",
+    "plain": "Als reinen Text einfügen",
+    "pasted": "Mit Formatierung eingefügt.",
+    "dropped": {
+      "image": "Bilder wurden weggelassen.",
+      "media": "Video und Audio wurden weggelassen.",
+      "script": "Skripte wurden weggelassen.",
+      "style": "Stylesheets wurden weggelassen.",
+      "comment": "Kommentare wurden weggelassen.",
+      "formControl": "Formularfelder wurden weggelassen.",
+      "iframe": "Eingebettete Seiten wurden weggelassen.",
+      "embed": "Eingebettete Objekte wurden weggelassen.",
+      "math": "Formeln (MathML) wurden weggelassen.",
+      "other": "Einige Inhalte wurden weggelassen."
+    },
+    "needs": "Dafür wird {{packages}} in der Präambel benötigt.",
+    "options": "Einfügeoptionen: {{key}}.",
+    "plainDone": "Als reiner Text eingefügt."
   }
 }

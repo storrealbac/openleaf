@@ -324,3 +324,34 @@ end`,
 };
 /** Read-only: figures and captions drawn wherever the cursor is. */
 export const FiguresReadOnly: Story = { args: { initialText: `${FIGURES}\n\nend`, images, readOnly: true }, play: imagesLoaded((t) => at(t, 'A landscape', 3)) };
+
+// Paste (Part 2, Task 6): text copied from a word processor arrives as LaTeX, with a quiet
+// control at its end. The clipboard event is built by hand, as the tests do.
+
+const PASTED_HTML =
+  '<meta charset="utf-8"><h2>Results</h2><p>The <b>main</b> finding, in <i>italics</i>, with a <a href="https://example.org">link</a>.</p>' +
+  '<ul><li>First</li><li>Second</li></ul><img src="figure.png">';
+
+/** Pastes PASTED_HTML at the end of the text, as the browser would; then `after` (e.g. opens the menu). */
+function pasted(after?: (canvasElement: HTMLElement) => void) {
+  return async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const view = storyView(canvasElement);
+    view.focus();
+    view.dispatch({ selection: { anchor: view.state.doc.length }, userEvent: 'select' });
+    const data = new DataTransfer();
+    data.setData('text/html', PASTED_HTML);
+    data.setData('text/plain', 'Results\nThe main finding, in italics, with a link.\nFirst\nSecond');
+    view.contentDOM.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    await settled();
+    after?.(canvasElement);
+    await settled();
+  };
+}
+
+/** After a formatted paste: the LaTeX in the text, the control "Pasted with formatting" at its end. */
+export const PastedWithFormatting: Story = { args: { initialText: 'Text before the paste.\n\n' }, play: pasted() };
+/** The control's menu open: "Keep formatting" (focused) and "Paste as plain text". */
+export const PasteOptionsOpen: Story = {
+  args: { initialText: 'Text before the paste.\n\n' },
+  play: pasted((canvasElement) => canvasElement.querySelector<HTMLButtonElement>('.cm-ol-paste-button')?.click()),
+};

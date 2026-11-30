@@ -1087,5 +1087,27 @@
     },
     "keysInMode": "En el modo {{mode}} estas teclas de formato hacen lo que hace {{mode}} dentro del editor; la barra de formato y la paleta de comandos siguen dando formato:",
     "insertOnly": "solo en el modo de inserción"
+  },
+  "visualPaste": {
+    "control": "Pegado con formato",
+    "menu": "Opciones de pegado",
+    "keep": "Mantener el formato",
+    "plain": "Pegar como texto sin formato",
+    "pasted": "Pegado con formato.",
+    "dropped": {
+      "image": "Se omitieron las imágenes.",
+      "media": "Se omitieron el vídeo y el audio.",
+      "script": "Se omitieron los scripts.",
+      "style": "Se omitieron las hojas de estilo.",
+      "comment": "Se omitieron los comentarios.",
+      "formControl": "Se omitieron los campos de formulario.",
+      "iframe": "Se omitieron las páginas incrustadas.",
+      "embed": "Se omitieron los objetos incrustados.",
+      "math": "Se omitieron las fórmulas (MathML).",
+      "other": "Se omitió parte del contenido."
+    },
+    "needs": "Necesita {{packages}} en el preámbulo.",
+    "options": "Opciones de pegado: {{key}}.",
+    "plainDone": "Pegado como texto sin formato."
   }
 }

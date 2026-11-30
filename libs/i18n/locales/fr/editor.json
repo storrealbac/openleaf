@@ -1087,5 +1087,27 @@
     },
     "keysInMode": "En mode {{mode}}, ces touches de mise en forme font ce que fait {{mode}} dans l’éditeur ; la barre de mise en forme et la palette de commandes mettent toujours en forme :",
     "insertOnly": "seulement en mode insertion"
+  },
+  "visualPaste": {
+    "control": "Collé avec la mise en forme",
+    "menu": "Options de collage",
+    "keep": "Conserver la mise en forme",
+    "plain": "Coller en texte brut",
+    "pasted": "Collé avec la mise en forme.",
+    "dropped": {
+      "image": "Les images ont été omises.",
+      "media": "La vidéo et l’audio ont été omis.",
+      "script": "Les scripts ont été omis.",
+      "style": "Les feuilles de style ont été omises.",
+      "comment": "Les commentaires ont été omis.",
+      "formControl": "Les champs de formulaire ont été omis.",
+      "iframe": "Les pages intégrées ont été omises.",
+      "embed": "Les objets intégrés ont été omis.",
+      "math": "Les formules (MathML) ont été omises.",
+      "other": "Une partie du contenu a été omise."
+    },
+    "needs": "Il faut {{packages}} dans le préambule.",
+    "options": "Options de collage : {{key}}.",
+    "plainDone": "Collé en texte brut."
   }
 }

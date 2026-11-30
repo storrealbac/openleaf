@@ -1054,5 +1054,27 @@
     },
     "keysInMode": "In {{mode}} mode these formatting keys do what {{mode}} does inside the editor; the toolbar and the command palette still format:",
     "insertOnly": "only in insert mode"
+  },
+  "visualPaste": {
+    "control": "Pasted with formatting",
+    "menu": "Paste options",
+    "keep": "Keep formatting",
+    "plain": "Paste as plain text",
+    "pasted": "Pasted with formatting.",
+    "dropped": {
+      "image": "Images were left out.",
+      "media": "Video and audio were left out.",
+      "script": "Scripts were left out.",
+      "style": "Style sheets were left out.",
+      "comment": "Comments were left out.",
+      "formControl": "Form fields were left out.",
+      "iframe": "Embedded pages were left out.",
+      "embed": "Embedded objects were left out.",
+      "math": "Formulas (MathML) were left out.",
+      "other": "Some content was left out."
+    },
+    "needs": "It needs {{packages}} in the preamble.",
+    "options": "Paste options: {{key}}.",
+    "plainDone": "Pasted as plain text."
   }
 }

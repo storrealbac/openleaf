@@ -43,7 +43,7 @@ import { CompileLog } from '../compile-log/CompileLog';
 import { signInFromClick, useAuthState, useRole, useSyncOnFocus, useSyncState } from '../drive/hooks';
 import { FileTree, type TreeCommands } from '../file-tree/FileTree';
 import { HistoryView } from '../history/HistoryView';
-import { DraftStore, ReviewFeed, ReviewSelection, reviewAuthor, type ReviewSnapshot } from '../review/model';
+import { DraftStore, ReviewFeed, ReviewSelection, type ReviewSnapshot } from '../review/model';
 import { ReviewPanel, useFollowDraft } from '../review/ReviewPanel';
 import { CommandPalette } from './CommandPalette';
 import { CompileStatus } from './CompileStatus';
@@ -105,13 +105,15 @@ export function Workspace({ session, now, timeZone }: WorkspaceProps) {
   const [clock] = useState(() => now ?? Date.now);
   // Comments and track changes, per session: the selection shared by the panel and the editors, the comment being written, the snapshots.
   const { selection, drafts, feed } = useMemo(
-    () => ({ selection: new ReviewSelection(), drafts: new DraftStore(), feed: new ReviewFeed(session.review, session.document, () => reviewAuthor(app.auth.getState())) }),
-    [session, app],
+    () => ({ selection: new ReviewSelection(), drafts: new DraftStore(), feed: new ReviewFeed(session.review, session.document, () => session.review.author()) }),
+    [session],
   );
-  const me = reviewAuthor(useAuthState(app.auth));
+  // Read on every render; the account's state is subscribed to so a sign-in or sign-out draws again.
+  useAuthState(app.auth);
+  const me = session.review.author();
   const registry = useMemo(
-    () => new EditorRegistry(session, collab !== null, { selection, author: () => reviewAuthor(app.auth.getState()), now: clock }),
-    [session, collab, selection, app, clock],
+    () => new EditorRegistry(session, collab !== null, { selection, author: () => session.review.author(), now: clock }),
+    [session, collab, selection, clock],
   );
   const [autoCompile, setAutoCompileState] = useState(true);
   const openFiles = useWorkspaceStore((s) => s.openFiles);

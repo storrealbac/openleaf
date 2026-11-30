@@ -1,4 +1,4 @@
-import { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR, type ProjectDocument, type ProjectReview } from '@core/application';
+import { NotOwnMessageError, ReadOnlyProjectError, ReviewItemGoneError, SIGNED_OUT_AUTHOR, type ProjectDocument, type ProjectReview } from '@core/application';
 import { MAX_COMMENT_LENGTH, presenceColor } from '@core/domain';
 import { useT } from '@lib/i18n';
 import {
@@ -160,7 +160,7 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
             ? t('review.errors.readOnly')
             : error instanceof NotOwnMessageError
               ? t('review.errors.notOwn')
-              : error instanceof Error && /^(no |unknown )/i.test(error.message)
+              : error instanceof ReviewItemGoneError
                 ? t('review.errors.gone')
                 : t('review.errors.other'),
         );

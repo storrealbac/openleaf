@@ -153,3 +153,40 @@ function highlight(p: Palette): Extension {
 export function editorThemeFor(theme: 'light' | 'dark'): Extension {
   return theme === 'dark' ? [editorTheme(dark, true), highlight(dark)] : [editorTheme(light, false), highlight(light)];
 }
+
+/** The palette's leaves as `[custom property, value]` pairs, for example `--cm-ol-syntax-keyword`. */
+function paletteVariables(p: Palette): Record<string, string> {
+  const out: Record<string, string> = {};
+  const { syntax, ...top } = p;
+  for (const [key, value] of Object.entries(top)) out[`--cm-ol-${key}`] = value;
+  for (const [key, value] of Object.entries(syntax)) out[`--cm-ol-syntax-${key}`] = value;
+  return out;
+}
+
+/** A palette whose every colour reads the custom property `paletteVariables` defines. */
+function variablePalette(): Palette {
+  const ref = (name: string) => `var(--cm-ol-${name})`;
+  const syntax = Object.fromEntries(Object.keys(light.syntax).map((k) => [k, ref(`syntax-${k}`)])) as Palette['syntax'];
+  const top = Object.fromEntries(
+    Object.keys(light)
+      .filter((k) => k !== 'syntax')
+      .map((k) => [k, ref(k)]),
+  ) as Omit<Palette, 'syntax'>;
+  return { ...top, syntax };
+}
+
+/**
+ * The same light and dark themes and highlighting as `editorThemeFor`, chosen by the page
+ * instead of a prop: dark inside any element with the kit's `dark` class (the app and
+ * Storybook set it on <html>), light otherwise. For views whose props carry no theme,
+ * such as DiffView. The colours are custom properties set on the editor, light by
+ * default and dark under `.dark`, so a theme switch needs no reconfiguration.
+ */
+export function themeFollowingDarkClass(): Extension {
+  const v = variablePalette();
+  return [
+    EditorView.theme({ '&': paletteVariables(light), '.dark &': paletteVariables(dark) }),
+    editorTheme(v, false),
+    highlight(v),
+  ];
+}

@@ -109,5 +109,31 @@
     "saving": "Enregistrement dans Google Drive…",
     "saved": "Enregistré dans Google Drive.",
     "saveFailed": "Le projet n’a pas pu être enregistré dans Google Drive."
+  },
+  "diff": {
+    "toolbar": "Modifications",
+    "previous": "Modification précédente",
+    "next": "Modification suivante",
+    "showUnchanged": "Afficher les lignes inchangées",
+    "changes_one": "{{count, number}} modification",
+    "changes_many": "{{count, number}} de modifications",
+    "changes_other": "{{count, number}} modifications",
+    "linesAdded_one": "{{count, number}} ligne ajoutée",
+    "linesAdded_many": "{{count, number}} de lignes ajoutées",
+    "linesAdded_other": "{{count, number}} lignes ajoutées",
+    "linesRemoved_one": "{{count, number}} ligne supprimée",
+    "linesRemoved_many": "{{count, number}} de lignes supprimées",
+    "linesRemoved_other": "{{count, number}} lignes supprimées",
+    "position": "Modification {{current, number}} sur {{total, number}}",
+    "noChanges": "Aucune modification entre {{before}} et {{after}}.",
+    "lineEndingsOnly": "Le texte est identique. Seules les fins de ligne diffèrent (Windows et Unix).",
+    "lineEndingsIgnored": "Les fins de ligne diffèrent aussi (Windows et Unix). Elles ne sont pas affichées comme des modifications.",
+    "newFile": "Nouveau fichier",
+    "removedFile": "Fichier supprimé",
+    "addedLine": "Ligne ajoutée",
+    "removedLine": "Ligne supprimée",
+    "unifiedLabel": "Modifications de {{before}} à {{after}}",
+    "sideBySideLabel": "Modifications de {{before}} à {{after}}, côte à côte",
+    "unchangedLines": "$ lignes inchangées"
   }
 }

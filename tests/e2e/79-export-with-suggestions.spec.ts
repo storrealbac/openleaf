@@ -4,8 +4,8 @@
 import { expect, test } from '@playwright/test';
 import { exportFiles } from './actions';
 import { cursorAtEndOf } from './collab';
-import { createProject, expectOutcome, replaceText } from './helpers';
-import { changes, commentOn, selectPhrase, sourceText, turnTrackingOn } from './review';
+import { createProject, documentText, expectOutcome, replaceText } from './helpers';
+import { changes, commentOn, selectPhrase, turnTrackingOn } from './review';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
@@ -33,7 +33,7 @@ test('the exported zip has pending insertions, lacks pending deletions, and hold
   const panel = page.getByRole('region', { name: 'Review', exact: true });
   await expect(changes(panel, 'insert')).toHaveCount(1);
   await expect(changes(panel, 'delete')).toHaveCount(1);
-  await expect.poll(() => sourceText(page)).toContain('Puffins nest in burrows.');
+  await expect.poll(() => documentText(page)).toContain('Puffins nest in burrows.');
 
   const files = await exportFiles(page);
   const main = files.get('main.tex')?.toString('utf8') ?? '';

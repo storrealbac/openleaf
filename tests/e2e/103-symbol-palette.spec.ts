@@ -2,11 +2,11 @@
 // text; a construct leaves the cursor in its first braces; the project compiles. For a
 // viewer of the same project the palette is absent: no control, no palette command.
 import { expect, test } from '@playwright/test';
-import { ADA, CY, adaOpensSharedProject, browse, closeAll, cursorAtEndOf, documentText, e2eOrigin, shareAndJoin, type Browsing } from './collab';
+import { ADA, CY, adaOpensSharedProject, browse, closeAll, cursorAtEndOf, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { expectCompiledAfter, finishedCompiles } from './compile-tools';
 import { simReset } from './drive';
 import { lineWith, openSymbols, symbolPalette, symbolsButton } from './editor-aids';
-import { editor, expectOutcome, expectPdfText } from './helpers';
+import { documentText, editor, expectOutcome, expectPdfText } from './helpers';
 import { startRelays, type Relays } from './relays';
 
 const MAIN = String.raw`\documentclass{article}

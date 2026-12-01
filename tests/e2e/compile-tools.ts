@@ -16,13 +16,13 @@ import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { COMPILE_TIMEOUT, status } from './helpers';
-import { writeZip } from './zip';
+import { crc32, writeZip } from './zip';
 
 const scratch = mkdtempSync(join(tmpdir(), 'e2e-compile-tools-'));
 const enc = (s: string) => new TextEncoder().encode(s);
 
 /** Imports a project from a zip of these files (text or bytes) through the projects page and waits for its first compile to end. */
-export async function importProject(page: Page, name: string, files: Record<string, string | Uint8Array>): Promise<void> {
+export async function importAndCompile(page: Page, name: string, files: Record<string, string | Uint8Array>): Promise<void> {
   const zip = writeZip(Object.entries(files).map(([path, body]) => ({ path, bytes: typeof body === 'string' ? enc(body) : body })));
   await page.goto('/projects');
   await page.getByTestId('import-zip-input').setInputFiles({ name: `${name}.zip`, mimeType: 'application/zip', buffer: zip });
@@ -144,18 +144,6 @@ export function pdfImageCount(pdf: Buffer): number {
   writeFileSync(path, pdf);
   const list = execFileSync('pdfimages', ['-list', path], { encoding: 'utf8' });
   return list.split('\n').slice(2).filter((l) => l.trim() !== '').length;
-}
-
-const crcTable = new Uint32Array(256).map((_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (const b of bytes) c = (crcTable[(c ^ b) & 0xff] ?? 0) ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
 }
 
 function chunk(type: string, data: Uint8Array): Buffer {

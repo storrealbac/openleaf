@@ -2,8 +2,8 @@
 // Enter on an empty item ends the list (the text goes on after it); Tab in a new item nests it
 // in a list of its own. The source, read in code mode, is the LaTeX one would write.
 import { expect, test } from '@playwright/test';
-import { cursorAtEndOf, documentText } from './collab';
-import { createProject, expectOutcome, expectPdfText, replaceText } from './helpers';
+import { cursorAtEndOf } from './collab';
+import { createProject, documentText, expectOutcome, expectPdfText, replaceText } from './helpers';
 import { chooseMode, drawn } from './visual';
 
 const MAIN = String.raw`\documentclass{article}

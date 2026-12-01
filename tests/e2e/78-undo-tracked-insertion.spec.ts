@@ -2,8 +2,8 @@
 // edit and its record are one undo step.
 import { expect, test } from '@playwright/test';
 import { cursorAtEndOf } from './collab';
-import { createProject, expectOutcome, replaceText } from './helpers';
-import { changes, sourceText, turnTrackingOn } from './review';
+import { createProject, documentText, expectOutcome, replaceText } from './helpers';
+import { changes, turnTrackingOn } from './review';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
@@ -24,11 +24,11 @@ test('undo of a tracked insertion removes the suggestion', async ({ page }, test
   await expect(changes(panel, 'insert')).toContainText('Undone soon.');
 
   // Typing may be grouped into more than one undo step: undo until the typed text is gone, and no further.
-  for (let i = 0; i < 20 && (await sourceText(page)).includes('Undone'); i++) {
+  for (let i = 0; i < 20 && (await documentText(page)).includes('Undone'); i++) {
     await page.keyboard.press('ControlOrMeta+z');
   }
-  expect(await sourceText(page)).toContain('Kittiwakes nest on ledges.');
-  expect(await sourceText(page)).not.toContain('Undone');
+  expect(await documentText(page)).toContain('Kittiwakes nest on ledges.');
+  expect(await documentText(page)).not.toContain('Undone');
   await expect(changes(panel)).toHaveCount(0);
   await expect(page.locator('.cm-review-insert')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('undone.png') });

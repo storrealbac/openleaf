@@ -233,13 +233,6 @@ export async function windowsOpened(page: Page): Promise<number> {
   return page.evaluate(() => window.__driveTest?.windowsOpened() ?? -1);
 }
 
-/** The full text of a file in the visible editor (CodeMirror keeps short documents fully rendered). */
-export async function editorText(page: Page): Promise<string> {
-  return page.locator('[data-editor-path]:not([hidden]) .cm-content').evaluate((el) =>
-    [...el.querySelectorAll('.cm-line')].map((line) => line.textContent ?? '').join('\n'),
-  );
-}
-
 /**
  * Device A: creates a project (optionally with this main.tex), saves it in this
  * browser, signs in and saves it to Drive from the projects page. Ends on the

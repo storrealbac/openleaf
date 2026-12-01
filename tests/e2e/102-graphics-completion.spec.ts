@@ -2,10 +2,10 @@
 // path (text files are not), the choice goes in, and the image is in the PDF.
 import { expect, test } from '@playwright/test';
 import { dropFiles, editorOf, fileRow, treeSection } from './actions';
-import { cursorAtEndOf, documentText } from './collab';
-import { expectCompiledAfter, finishedCompiles, importProject, noisePng, pdfImageCount } from './compile-tools';
+import { cursorAtEndOf } from './collab';
+import { expectCompiledAfter, finishedCompiles, importAndCompile, noisePng, pdfImageCount } from './compile-tools';
 import { completionOption, expectOffered, lineWith } from './editor-aids';
-import { COMPILE_TIMEOUT, downloadPdf, expectOutcome } from './helpers';
+import { COMPILE_TIMEOUT, documentText, downloadPdf, expectOutcome } from './helpers';
 
 const MAIN = String.raw`\documentclass{article}
 \usepackage{graphicx}
@@ -15,7 +15,7 @@ Figure:
 `;
 
 test('\\includegraphics{ offers an uploaded image by its path, and the image is in the PDF', async ({ page }, testInfo) => {
-  await importProject(page, 'Graphics completion', { 'main.tex': MAIN, 'notes.tex': 'Notes.\n' });
+  await importAndCompile(page, 'Graphics completion', { 'main.tex': MAIN, 'notes.tex': 'Notes.\n' });
   await expectOutcome(page, 'ok');
 
   await dropFiles(treeSection(page), [{ name: 'quokka.png', bytes: new Uint8Array(noisePng(48)), type: 'image/png' }]);

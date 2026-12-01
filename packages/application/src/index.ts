@@ -58,6 +58,7 @@ export { readUnencodable, unencodableMessage } from './use-cases/project-session
 export { NewerFormatError, NotAProjectFileError, decodeProjectFile, encodeProjectFile } from './shared/project-storage/project-file';
 // The errors several slices throw (a viewer's change, someone else's message) live in shared/.
 export { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from './shared/errors';
+export { holdAccount, type AccountHold } from './shared/account-hold';
 export { BEFORE_RESTORE_LABEL } from './features/history/history';
 export { ReviewItemGoneError } from './features/review/review';
 // NotLinkedError and LinkTargetChangedError live beside the references for the same reason.

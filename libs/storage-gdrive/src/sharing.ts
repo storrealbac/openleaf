@@ -10,7 +10,7 @@ import {
 } from '@core/application';
 import { DRIVE_INSTALL_SCOPE, type GoogleAuth } from './auth';
 import { GOOGLE_API_ORIGIN } from './drive';
-import { DEFAULT_RETRY_DELAYS_MS, driveRequest, isRecord, readJson, type DriveErrorInfo, type FetchLike, type HttpContext } from './http';
+import { DEFAULT_RETRY_DELAYS_MS, driveRequest, isRecord, operation, readJson, type DriveErrorInfo, type FetchLike, type HttpContext, type OperationContext } from './http';
 import { loadGooglePicker, type GooglePickerApi, type PickerInstance, type PickerResponse } from './picker';
 
 /*
@@ -83,7 +83,7 @@ class ListDenied extends Error {}
 export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
   const base = (opts.baseUrl ?? GOOGLE_API_ORIGIN).replace(/\/+$/, '');
   const drive = `${base}/drive/v3`;
-  const ctx: HttpContext = {
+  const http: HttpContext = {
     auth: opts.auth,
     fetch: opts.fetch ?? ((input, init) => globalThis.fetch(input, init)),
     retryDelaysMs: opts.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS,
@@ -113,7 +113,7 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
    * Readers and commenters may not "access detailed file permissions"
    * (https://developers.google.com/workspace/drive/api/guides/ref-roles): a 403 here becomes ListDenied.
    */
-  async function listPermissions(fileId: string): Promise<Record<string, unknown>[]> {
+  async function listPermissions(ctx: OperationContext, fileId: string): Promise<Record<string, unknown>[]> {
     const out: Record<string, unknown>[] = [];
     let pageToken: string | null = null;
     for (let page = 0; page < PERMISSION_PAGES_MAX; page++) {
@@ -142,7 +142,7 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
    * capabilities.canEdit. https://developers.google.com/workspace/drive/api/reference/rest/v3/files
    * https://developers.google.com/workspace/drive/api/reference/rest/v3/User
    */
-  async function ownerAndMe(fileId: string): Promise<SharePerson[]> {
+  async function ownerAndMe(ctx: OperationContext, fileId: string): Promise<SharePerson[]> {
     const fileRes = await driveRequest(ctx, {
       op: 'people',
       method: 'GET',
@@ -171,7 +171,7 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
     return people;
   }
 
-  async function changePermission(op: 'invite' | 'setRole', method: 'POST' | 'PATCH', url: string, body: Record<string, string>): Promise<SharePerson> {
+  async function changePermission(ctx: OperationContext, op: 'invite' | 'setRole', method: 'POST' | 'PATCH', url: string, body: Record<string, string>): Promise<SharePerson> {
     const res = await driveRequest(ctx, {
       op,
       method,
@@ -250,13 +250,15 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
   }
 
   return {
-    async people(remoteId) {
-      try {
-        return (await listPermissions(remoteId)).map((p) => fromPermission('people', p));
-      } catch (error) {
-        if (error instanceof ListDenied) return ownerAndMe(remoteId);
-        throw error;
-      }
+    people(remoteId) {
+      return operation(http, async (ctx) => {
+        try {
+          return (await listPermissions(ctx, remoteId)).map((p) => fromPermission('people', p));
+        } catch (error) {
+          if (error instanceof ListDenied) return ownerAndMe(ctx, remoteId);
+          throw error;
+        }
+      });
     },
 
     /**
@@ -265,25 +267,27 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
      */
     invite(remoteId, email, role) {
       const url = permissionsUrl(remoteId, null, { sendNotificationEmail: 'true', fields: PERMISSION_FIELDS });
-      return changePermission('invite', 'POST', url, { type: 'user', role: toDriveRole(role), emailAddress: email });
+      return operation(http, (ctx) => changePermission(ctx, 'invite', 'POST', url, { type: 'user', role: toDriveRole(role), emailAddress: email }));
     },
 
     /** permissions.update, patch semantics. https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/update */
     setRole(remoteId, personId, role) {
       const url = permissionsUrl(remoteId, personId, { fields: PERMISSION_FIELDS });
-      return changePermission('setRole', 'PATCH', url, { role: toDriveRole(role) });
+      return operation(http, (ctx) => changePermission(ctx, 'setRole', 'PATCH', url, { role: toDriveRole(role) }));
     },
 
     /** permissions.delete; the answer is empty. https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/delete */
     async remove(remoteId, personId) {
-      await driveRequest(ctx, {
-        op: 'remove',
-        method: 'DELETE',
-        url: permissionsUrl(remoteId, personId, {}),
-        retryRateLimit: true,
-        retryServerErrors: true,
-        mapError: denyOn403('remove'),
-      });
+      await operation(http, (ctx) =>
+        driveRequest(ctx, {
+          op: 'remove',
+          method: 'DELETE',
+          url: permissionsUrl(remoteId, personId, {}),
+          retryRateLimit: true,
+          retryServerErrors: true,
+          mapError: denyOn403('remove'),
+        }),
+      );
     },
 
     /**

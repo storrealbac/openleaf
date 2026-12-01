@@ -2,7 +2,7 @@ import { AuthCancelledError, PersonalAccessError, PersonalDataNewerError, Remote
 import { EMPTY_PERSONAL_DATA, PERSONAL_DATA_FORMAT, parsePersonalData, personalDataDocument, personalDataFormat, type PersonalData } from '@core/domain';
 import type { GoogleAuth } from './auth';
 import { SIMPLE_UPLOAD_MAX_BYTES } from './drive';
-import { DEFAULT_RETRY_DELAYS_MS, driveRequest, isRecord, readJson, type DriveErrorInfo, type FetchLike, type HttpContext } from './http';
+import { DEFAULT_RETRY_DELAYS_MS, driveRequest, isRecord, operation, readJson, type DriveErrorInfo, type FetchLike, type HttpContext, type OperationContext } from './http';
 
 /*
  * PersonalRemotePort on Drive's application data folder: one person's own data (tags, archived,
@@ -70,7 +70,7 @@ export function createDrivePersonalRemote(opts: DrivePersonalRemoteOptions): Per
   const base = (opts.baseUrl ?? 'https://www.googleapis.com').replace(/\/+$/, '');
   const drive = `${base}/drive/v3`;
   const upload = `${base}/upload/drive/v3`;
-  const ctx: HttpContext = {
+  const http: HttpContext = {
     auth: opts.auth,
     fetch: opts.fetch ?? ((input, init) => globalThis.fetch(input, init)),
     retryDelaysMs: opts.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS,
@@ -90,7 +90,7 @@ export function createDrivePersonalRemote(opts: DrivePersonalRemoteOptions): Per
   }
 
   /** files.list in the folder: every file of that name, oldest first (createdTime, then id). */
-  async function files(op: string): Promise<FileInfo[]> {
+  async function files(ctx: OperationContext, op: string): Promise<FileInfo[]> {
     const params = new URLSearchParams({
       spaces: 'appDataFolder',
       q: `name = '${PERSONAL_FILE_NAME}' and trashed = false`,
@@ -107,7 +107,7 @@ export function createDrivePersonalRemote(opts: DrivePersonalRemoteOptions): Per
       .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   }
 
-  async function meta(op: string, id: string): Promise<FileInfo> {
+  async function meta(ctx: OperationContext, op: string, id: string): Promise<FileInfo> {
     const res = await driveRequest(ctx, { op, method: 'GET', url: `${drive}/files/${encodeURIComponent(id)}?${new URLSearchParams({ fields: FIELDS })}`, retryRateLimit: true, retryServerErrors: true, mapError });
     const f = info(await readJson(op, res));
     if (!f) throw new Error(`${op}: Google Drive's answer lacks a file field (id, createdTime or headRevisionId)`);
@@ -118,6 +118,82 @@ export function createDrivePersonalRemote(opts: DrivePersonalRemoteOptions): Per
     const text = JSON.stringify(personalDataDocument(parsePersonalData(data)));
     if (new TextEncoder().encode(text).length > SIMPLE_UPLOAD_MAX_BYTES) throw new Error('write: the personal data is larger than one simple upload');
     return text;
+  }
+
+  /** PersonalRemotePort.read, in one operation. */
+  async function read(ctx: OperationContext): ReturnType<PersonalRemotePort['read']> {
+    mustBeGranted('read');
+    const found = (await files(ctx, 'read'))[0];
+    if (!found) return null;
+    for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
+      const before = attempt === 0 ? found : await meta(ctx, 'read', found.id);
+      const res = await driveRequest(ctx, { op: 'read', method: 'GET', url: `${drive}/files/${encodeURIComponent(found.id)}?alt=media`, retryRateLimit: true, retryServerErrors: true, mapError });
+      let text: string;
+      try {
+        text = await res.text();
+      } catch {
+        throw new RemoteNetworkError('read: the connection to Google Drive broke during the read');
+      }
+      const after = await meta(ctx, 'read', found.id);
+      if (after.revision !== before.revision) continue;
+      let json: unknown = null;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        // Not JSON (cut short, or written by something else): read as empty; the next write replaces it.
+      }
+      if (personalDataFormat(json) > PERSONAL_DATA_FORMAT) throw new PersonalDataNewerError('read: the document in Google Drive was written by a newer version of the app');
+      return { data: json === null ? EMPTY_PERSONAL_DATA : parsePersonalData(json), revision: `${found.id}@${after.revision}` };
+    }
+    throw new RemoteNetworkError('read: the document kept changing in Google Drive while it was read');
+  }
+
+  /** PersonalRemotePort.write, in one operation. */
+  async function write(ctx: OperationContext, data: PersonalData, expectedRevision: string | null): ReturnType<PersonalRemotePort['write']> {
+    mustBeGranted('write');
+    const text = body(data);
+    const all = await files(ctx, 'write');
+    const oldest = all[0];
+    if (expectedRevision === null) {
+      if (oldest) return { saved: false, revision: `${oldest.id}@${oldest.revision}` };
+      const boundary = `personal${Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
+      const metadata = { name: PERSONAL_FILE_NAME, mimeType: PERSONAL_MIME_TYPE, parents: ['appDataFolder'] };
+      const res = await driveRequest(ctx, {
+        op: 'write',
+        method: 'POST',
+        url: `${upload}/files?${new URLSearchParams({ uploadType: 'multipart', fields: FIELDS })}`,
+        headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+        body: `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: ${PERSONAL_MIME_TYPE}\r\n\r\n${text}\r\n--${boundary}--`,
+        retryRateLimit: true,
+        // A repeated create after a server error could leave two files.
+        retryServerErrors: false,
+        mapError,
+      });
+      const json = await readJson('write', res);
+      const created = info(json) ?? (await meta(ctx, 'write', String(json['id'])));
+      // Another device created one at the same moment: the oldest is the file; ours stays unused, and the caller reads again.
+      const first = (await files(ctx, 'write'))[0];
+      if (first && first.id !== created.id) return { saved: false, revision: `${first.id}@${first.revision}` };
+      return { saved: true, revision: `${created.id}@${created.revision}` };
+    }
+    const at = expectedRevision.indexOf('@');
+    const id = at > 0 ? expectedRevision.slice(0, at) : '';
+    if (!oldest || oldest.id !== id) return { saved: false, revision: oldest ? `${oldest.id}@${oldest.revision}` : '' };
+    const current = await meta(ctx, 'write', oldest.id);
+    if (`${current.id}@${current.revision}` !== expectedRevision) return { saved: false, revision: `${current.id}@${current.revision}` };
+    const res = await driveRequest(ctx, {
+      op: 'write',
+      method: 'PATCH',
+      url: `${upload}/files/${encodeURIComponent(oldest.id)}?${new URLSearchParams({ uploadType: 'media', fields: FIELDS })}`,
+      headers: { 'Content-Type': PERSONAL_MIME_TYPE },
+      body: text,
+      // Retrying would widen the gap between the check and the write: the caller syncs again instead.
+      retryRateLimit: false,
+      retryServerErrors: false,
+      mapError,
+    });
+    const written = info(await readJson('write', res)) ?? (await meta(ctx, 'write', oldest.id));
+    return { saved: true, revision: `${written.id}@${written.revision}` };
   }
 
   return {
@@ -136,79 +212,9 @@ export function createDrivePersonalRemote(opts: DrivePersonalRemoteOptions): Per
       return auth.hasScope(DRIVE_APPDATA_SCOPE) ? 'granted' : 'declined';
     },
 
-    async read() {
-      mustBeGranted('read');
-      const found = (await files('read'))[0];
-      if (!found) return null;
-      for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
-        const before = attempt === 0 ? found : await meta('read', found.id);
-        const res = await driveRequest(ctx, { op: 'read', method: 'GET', url: `${drive}/files/${encodeURIComponent(found.id)}?alt=media`, retryRateLimit: true, retryServerErrors: true, mapError });
-        let text: string;
-        try {
-          text = await res.text();
-        } catch {
-          throw new RemoteNetworkError('read: the connection to Google Drive broke during the read');
-        }
-        const after = await meta('read', found.id);
-        if (after.revision !== before.revision) continue;
-        let json: unknown = null;
-        try {
-          json = JSON.parse(text);
-        } catch {
-          // Not JSON (cut short, or written by something else): read as empty; the next write replaces it.
-        }
-        if (personalDataFormat(json) > PERSONAL_DATA_FORMAT) throw new PersonalDataNewerError('read: the document in Google Drive was written by a newer version of the app');
-        return { data: json === null ? EMPTY_PERSONAL_DATA : parsePersonalData(json), revision: `${found.id}@${after.revision}` };
-      }
-      throw new RemoteNetworkError('read: the document kept changing in Google Drive while it was read');
-    },
+    read: () => operation(http, read),
 
-    async write(data, expectedRevision) {
-      mustBeGranted('write');
-      const text = body(data);
-      const all = await files('write');
-      const oldest = all[0];
-      if (expectedRevision === null) {
-        if (oldest) return { saved: false, revision: `${oldest.id}@${oldest.revision}` };
-        const boundary = `personal${Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
-        const metadata = { name: PERSONAL_FILE_NAME, mimeType: PERSONAL_MIME_TYPE, parents: ['appDataFolder'] };
-        const res = await driveRequest(ctx, {
-          op: 'write',
-          method: 'POST',
-          url: `${upload}/files?${new URLSearchParams({ uploadType: 'multipart', fields: FIELDS })}`,
-          headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
-          body: `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: ${PERSONAL_MIME_TYPE}\r\n\r\n${text}\r\n--${boundary}--`,
-          retryRateLimit: true,
-          // A repeated create after a server error could leave two files.
-          retryServerErrors: false,
-          mapError,
-        });
-        const json = await readJson('write', res);
-        const created = info(json) ?? (await meta('write', String(json['id'])));
-        // Another device created one at the same moment: the oldest is the file; ours stays unused, and the caller reads again.
-        const first = (await files('write'))[0];
-        if (first && first.id !== created.id) return { saved: false, revision: `${first.id}@${first.revision}` };
-        return { saved: true, revision: `${created.id}@${created.revision}` };
-      }
-      const at = expectedRevision.indexOf('@');
-      const id = at > 0 ? expectedRevision.slice(0, at) : '';
-      if (!oldest || oldest.id !== id) return { saved: false, revision: oldest ? `${oldest.id}@${oldest.revision}` : '' };
-      const current = await meta('write', oldest.id);
-      if (`${current.id}@${current.revision}` !== expectedRevision) return { saved: false, revision: `${current.id}@${current.revision}` };
-      const res = await driveRequest(ctx, {
-        op: 'write',
-        method: 'PATCH',
-        url: `${upload}/files/${encodeURIComponent(oldest.id)}?${new URLSearchParams({ uploadType: 'media', fields: FIELDS })}`,
-        headers: { 'Content-Type': PERSONAL_MIME_TYPE },
-        body: text,
-        // Retrying would widen the gap between the check and the write: the caller syncs again instead.
-        retryRateLimit: false,
-        retryServerErrors: false,
-        mapError,
-      });
-      const written = info(await readJson('write', res)) ?? (await meta('write', oldest.id));
-      return { saved: true, revision: `${written.id}@${written.revision}` };
-    },
+    write: (data, expectedRevision) => operation(http, (ctx) => write(ctx, data, expectedRevision)),
 
     askAtSignIn(on) {
       auth.askAtSignIn(DRIVE_APPDATA_SCOPE, on);

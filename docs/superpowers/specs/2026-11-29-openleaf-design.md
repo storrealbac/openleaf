@@ -186,7 +186,7 @@ A composition passes every port to `createApp` (`Ports` in `packages/application
 ### Storage in Google Drive
 
 - A project is one zip-based file in the user's Drive: sources in normal Overleaf layout, plus a metadata folder holding the manifest (main file, engine, room id, room key, editors' public keys, format version) and the Yjs document.
-- Every edit lands in IndexedDB first. Drive sync is a background queue, so an expired Google token never loses work.
+- Every edit lands in IndexedDB first. Drive sync is a background queue, so an expired Google token never loses work. A request to Drive belongs to the account signed in when the operation it is part of began (a save reads the revision, then writes): after a sign-out, or a sign-in as another account, the rest of that operation is not sent, and it ends as "not signed in". A new token of the same account goes on with it.
 - Save: check Drive's `headRevisionId` against the last one seen. If it moved, download, merge the Yjs states, save again. Drive v3 has no conditional write, so this check is ours. Files over 5 MB use the resumable upload method, which Drive requires above that size.
 - History lives in the Yjs document: garbage collection off, automatic snapshots during editing, named versions as labeled snapshots, authors from the signed updates. Binary files record add, remove and replace; old binary contents are kept only for named versions. Drive revisions stay as a coarse backup only.
 - Open risks, measured in M2: figure-heavy projects make every save re-upload the whole file (fallback: split text and assets into two files), and the Yjs document grows with history (fallback: squash history older than a chosen age).

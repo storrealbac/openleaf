@@ -450,4 +450,28 @@ describe('how many copies of a binary are sent (cx4, cx6, r2-cx12, r2-cx13, cx14
     expect(b.session.readBinary('figures/big.png')).toEqual(bytes);
     await closeAll(w);
   });
+
+  it("a copy whose beginning was lost with the receiver's connection is asked for again soon, also when the rest of it arrives (cx15)", async () => {
+    // Five frames a second: the eleven chunks take over two seconds.
+    const w = await room({ maxFramesPerSecond: 10 });
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    w.drive.pause();
+    const bytes = image(2_100_000);
+    a.large = 'lose';
+    await a.session.addBinary('figures/big.png', bytes);
+    await tick(100);
+    expect(b.session.document.listFiles().get('figures/big.png')).toMatchObject({ kind: 'binary' });
+    expect(a.largeProduced).toBeGreaterThan(0);
+    w.hub.disconnect(b.transport);
+    await tick(300);
+    w.hub.reconnect(b.transport);
+    a.large = 'send';
+    // The rest of the copy reaches b before b would have asked (OFFER_WAIT_MS after the update).
+    await tick(1_000);
+    expect(new Set(w.hub.received(b.transport).filter((d) => d.bytes.length >= LARGE).map((d) => d.seq)).size).toBeGreaterThan(0);
+    await tick(15_000);
+    expect(holds(b, 'figures/big.png')).toBe(true);
+    expect(b.session.readBinary('figures/big.png')).toEqual(bytes);
+    await closeAll(w);
+  });
 });

@@ -47,6 +47,30 @@ describe('one tool run per run() call', () => {
     },
     TIMEOUT,
   );
+
+  it(
+    'after a run that stopped at an error and wrote no PDF, a good document on the same engine gives a PDF',
+    async () => {
+      // The compiler contract goes on past its error, to the end of the run. Here TeX stops half way.
+      const c = compiler ?? fresh();
+      const bad = await c.run({
+        tool: 'pdflatex',
+        mainFile: 'main.tex',
+        files: files({ 'main.tex': '\\documentclass{article}\n\\begin{document}\n\\nosuchcommand\nText after it.\n\\end{document}\n' }),
+        options: { haltOnError: true },
+      });
+      expect(bad.exitCode).not.toBe(0);
+      expect(bad.outputs.has('main.pdf')).toBe(false);
+
+      await resetServerLog();
+      const good = await c.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': REF }) });
+      expect(good.exitCode, good.log).toBe(0);
+      expect(new TextDecoder().decode(good.outputs.get('main.pdf')?.subarray(0, 5))).toBe('%PDF-');
+      // A new engine in place of the failed one would have been downloaded.
+      expect((await serverLog()).filter((r) => r.path.startsWith('/engine/'))).toEqual([]);
+    },
+    TIMEOUT,
+  );
 });
 
 describe('tree client', () => {

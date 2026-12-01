@@ -128,6 +128,11 @@ export const HOLD_BYTES = 4 * 1024 * 1024;
 export const HOLD_EVERY_MS = 60_000;
 /** A session closed before its rotation's answer says `moved` as it leaves; with no relay open it waits this long for one. */
 export const MOVED_CLOSE_MS = 1_000;
+/**
+ * After a rotation made with no relay open, the old room stays joined this long only to say `moved` there when one
+ * opens: as long as the others' periodic Drive check (drive-sync's REMOTE_CHECK_MS) takes to tell them the same.
+ */
+export const MOVED_RETRY_MS = 60_000;
 /** What a held update counts for besides its bytes. */
 const HOLD_OVERHEAD = 256;
 
@@ -702,6 +707,19 @@ interface Joined {
   left: boolean;
   /** Called once when a relay of this room opens (opened()). */
   onOpen: (() => void) | null;
+  /** Set once the session moved on and only says `moved` here (sayMovedLater). */
+  farewell: Farewell | null;
+}
+
+/** What a room moved out of with no relay open still has to say. */
+interface Farewell {
+  readonly epoch: number;
+  /** When `moved` was last said. */
+  saidAt: number;
+  /** The next `moved`, when one is due. */
+  next: ReturnType<typeof setTimeout> | null;
+  /** The end of it (MOVED_RETRY_MS). */
+  readonly end: ReturnType<typeof setTimeout>;
 }
 
 const isOpen = (j: Joined): boolean => j.statuses.some((s) => s.state === 'open');
@@ -734,6 +752,10 @@ export class CollabSession {
   private joined: Joined | null = null;
   private lost = false;
   private closed = false;
+  /** close() has started. */
+  private closing = false;
+  /** Rooms moved out of with no relay open (sayMovedLater). */
+  private readonly farewells = new Set<Joined>();
 
   /** Session ids heard from in this room, with the time last heard. */
   private readonly heard = new Map<string, number>();
@@ -869,7 +891,10 @@ export class CollabSession {
     }
   }
 
-  /** The rotating editor: `moved` in the old room, then the new room. Resolves once `moved` went out. */
+  /**
+   * The rotating editor: `moved` in the old room, then the new room. Resolves once `moved` went out, or, with no relay
+   * open to take it, once it is left to sayMovedLater(): the new room never waits for the old one.
+   */
   async moveTo(access: ProjectAccess): Promise<void> {
     if (this.closed || this.lost) return;
     const old = this.joined;
@@ -880,7 +905,7 @@ export class CollabSession {
       this.releaseHeld(true);
       this.joined = null;
       this.resetRoomState();
-      const leaving = this.leaveRoom({ leaving: false, flush: false }, old);
+      const leaving = this.leaveRoom({ leaving: false, flush: false, later: access.epoch }, old);
       this.enter(access);
       await leaving;
       return;
@@ -892,6 +917,7 @@ export class CollabSession {
   lose(): void {
     if (this.closed || this.lost) return;
     this.lost = true;
+    this.endFarewells();
     void this.leaveRoom({ leaving: false, flush: false });
     this.host.changed();
   }
@@ -899,6 +925,7 @@ export class CollabSession {
   /** Leaves the room (sharing off, unlinked). */
   leave(): Promise<void> {
     this.releaseHeld(true);
+    this.endFarewells();
     this.trust(null);
     return this.leaveRoom({ leaving: true, flush: true });
   }
@@ -976,6 +1003,8 @@ export class CollabSession {
    */
   async close(stored: ProjectAccess | null = null): Promise<void> {
     if (this.closed) return;
+    this.closing = true;
+    this.endFarewells();
     const moved = this.joined && stored && stored.epoch > this.joined.keys.epoch ? stored.epoch : null;
     await this.leaveRoom({ leaving: true, flush: true, moved });
     this.closed = true;
@@ -1003,7 +1032,7 @@ export class CollabSession {
         if (joined) this.status(joined, relays);
       },
     });
-    joined = { keys, room, pacer, statuses: room.status(), openedOnce: false, left: false, onOpen: null };
+    joined = { keys, room, pacer, statuses: room.status(), openedOnce: false, left: false, onOpen: null, farewell: null };
     this.joined = joined;
     if (joined.statuses.some((s) => s.state === 'open')) {
       joined.openedOnce = true;
@@ -1018,9 +1047,10 @@ export class CollabSession {
    * A room left for a new one gets no window flush: what was typed goes to the
    * new room (through its sync), not to people who may have been removed.
    * `moved`: the epoch of a rotation the room was not told of; that frame waits
-   * a little for a relay when none is open.
+   * a little for a relay when none is open. `later`: as `moved`, for a session
+   * that goes on in another room: that frame waits for a relay by itself.
    */
-  private async leaveRoom(say: { leaving: boolean; flush: boolean; moved?: number | null }, which: Joined | null = this.joined): Promise<void> {
+  private async leaveRoom(say: { leaving: boolean; flush: boolean; moved?: number | null; later?: number }, which: Joined | null = this.joined): Promise<void> {
     if (!which || which.left) return;
     const moved = this.host.role() === 'editor' && this.deviceKey ? (say.moved ?? null) : null;
     if (which === this.joined) {
@@ -1038,9 +1068,55 @@ export class CollabSession {
       await this.outChain;
       which.pacer.flushAll();
     }
+    if (say.later !== undefined && !isOpen(which) && !this.closing && !this.lost && this.access) {
+      this.sayMovedLater(which, say.later);
+      return;
+    }
     which.left = true;
     which.room.leave();
     if (!this.closed) this.host.changed();
+  }
+
+  /**
+   * A rotation made with no relay open: `moved` reached no one, and this session is in the new room already. The old
+   * room's sockets go on trying for MOVED_RETRY_MS, only to say `moved` when a relay opens and to whoever joins there
+   * (a session whose relay opened asks with a sync-request). Nothing else of that room is read or answered.
+   */
+  private sayMovedLater(j: Joined, epoch: number): void {
+    j.farewell = { epoch, saidAt: -Infinity, next: null, end: setTimeout(() => this.endFarewell(j), MOVED_RETRY_MS) };
+    this.farewells.add(j);
+  }
+
+  /** `moved` goes out in a moment, for everyone who joined by then, and at most every TARGETED_EVERY_MS. */
+  private cueMoved(j: Joined): void {
+    const f = j.farewell;
+    if (!f || f.next !== null) return;
+    f.next = setTimeout(() => {
+      f.next = null;
+      f.saidAt = this.host.now();
+      this.send({ type: 'moved', epoch: f.epoch }, j);
+    }, Math.max(SEND_WINDOW_MS, f.saidAt + TARGETED_EVERY_MS - this.host.now()));
+  }
+
+  /** A frame of a room moved out of: a join is answered with `moved`. */
+  private async heardAfterMove(frame: Uint8Array, j: Joined): Promise<void> {
+    if (frameNonce(frame) === null) return;
+    const plain = await openFrame(this.host.crypto, j.keys, frame).catch(() => null);
+    if (plain && parseInner(plain)?.type === 'sync-request') this.cueMoved(j);
+  }
+
+  private endFarewell(j: Joined): void {
+    const f = j.farewell;
+    if (!f || !this.farewells.delete(j)) return;
+    clearTimeout(f.end);
+    if (f.next !== null) clearTimeout(f.next);
+    j.pacer.flushAll();
+    j.left = true;
+    j.room.leave();
+  }
+
+  private endFarewells(): void {
+    for (const j of [...this.farewells]) this.endFarewell(j);
   }
 
   /** True once a relay of the room opens, false after `ms` without one. */
@@ -1100,6 +1176,7 @@ export class CollabSession {
     if (opened) {
       j.openedOnce = true;
       j.onOpen?.();
+      this.cueMoved(j);
       // Rule 1: a relay opening is the cue to resync, unless a request is out already.
       if (j === this.joined && !this.awaiting) this.requestJoin();
     }
@@ -1340,6 +1417,7 @@ export class CollabSession {
   // --- receiving ---
 
   private async receive(frame: Uint8Array, j: Joined): Promise<void> {
+    if (j.farewell) return this.heardAfterMove(frame, j);
     if (this.closed || j !== this.joined) return;
     const nonce = frameNonce(frame);
     if (nonce === null) return;

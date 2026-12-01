@@ -1,7 +1,7 @@
 import { startPlan } from '@core/domain';
 import { describe, expect, it } from 'vitest';
 import { FakeCompiler } from './testing/fake-compiler';
-import type { ToolResult } from './compiler-port';
+import { CompilerNetworkError, type ToolResult } from './compiler-port';
 import { runCompile, type CompileInput } from './compile-loop';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -67,6 +67,28 @@ describe('runCompile', () => {
     expect(passes[0]).toEqual({ pass: 1, pdf: 'old' });
     expect(passes[1]?.pass).toBe(2);
     expect(passes[1]?.pdf).toContain('(Hello) Tj');
+  });
+
+  it('never ends on an older PDF than one it showed while it ran', async () => {
+    // Pass 1 writes a PDF and the planner asks for pass 2, which shows that PDF; then pass 2 fails
+    // (a tree file it needs cannot be fetched, or TeX gives up). The pane must not go back to `old`.
+    const pass1 = engineResult(0, ['(./main.tex', ')'], { 'main.pdf': 'pass one', 'main.synctex.gz': 'pass one synctex', 'main.aux': '\\relax' });
+    const gaveUp = engineResult(1, ['(./main.tex', '! Emergency stop.', '==> Fatal error occurred', ')'], {});
+    for (const second of [new CompilerNetworkError('tree file'), gaveUp]) {
+      const compiler = new FakeCompiler().enqueue(pass1, second);
+      const shown: string[] = [];
+      const out = await runCompile(
+        input(compiler, { previousPdf: utf8('old'), previousSynctex: utf8('old synctex'), onPass: (_pass, pdf) => shown.push(text(pdf)) }),
+      );
+      expect(compiler.runs).toHaveLength(2);
+      shown.push(text(out?.state.pdf));
+      expect(shown).toEqual(['old', 'pass one', 'pass one']);
+      // The positions for a jump belong to the PDF that stays.
+      expect(text(out?.state.synctex)).toBe('pass one synctex');
+      expect(out?.state.pdfFresh).toBe(false);
+      // Aux files and plan are carried only from a compile whose own end is shown.
+      expect(out?.aux.size).toBe(0);
+    }
   });
 
   it('passes the compile options to every engine run and to no helper', async () => {

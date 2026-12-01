@@ -333,6 +333,45 @@ describe('locate', () => {
     expect(changes).not.toHaveBeenCalled();
     expect(h.archive.gunzipCalls).toBe(0);
   });
+
+  it('never answers a jump with the data of a PDF that is no longer shown, while a compile shows its first pass', async () => {
+    const h = await withChapter();
+    // Engine runs 1 and 2 (the first compile) write data with line 3 at the first line box; runs 3
+    // and 4 (the second compile) moved it to line 30. Run 3 changes the aux file, so the planner
+    // asks for run 4 and the pane shows run 3's PDF while run 4 is held open.
+    let n = 0;
+    let release: () => void = () => {};
+    h.compiler.setHandler((req: ToolRun): ToolResult | Promise<ToolResult> => {
+      const r = h.compiler.simulate(req);
+      if (!ENGINES.has(req.tool)) return r;
+      n++;
+      const outputs = new Map(r.outputs);
+      outputs.set('main.pdf', pdfOfPages(500));
+      outputs.set('main.synctex.gz', gzipStored(utf8(n <= 2 ? synctexOf() : synctexOf().replace('g1,3:', 'g1,30:'))));
+      if (n === 3) outputs.set('main.aux', utf8('\\relax\n\\gdef \\@abspage@last{2}\n'));
+      const out = { ...r, outputs };
+      if (n === 4) return new Promise<ToolResult>((resolve) => (release = () => resolve(out)));
+      return out;
+    });
+    const first = await compileAndWait(h);
+    expect(h.session.locate.toPdf('main.tex', 3)).not.toBeNull();
+
+    h.session.compileNow();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(n).toBe(4);
+    const state = h.session.getCompileState();
+    expect(state).toMatchObject({ status: 'compiling', pass: 2 });
+    expect(state.status === 'compiling' && state.pdf !== first.pdf).toBe(true);
+    // The PDF on screen is run 3's: line 3 is no longer at that box, so no answer from run 2's data.
+    expect(h.session.locate.toPdf('main.tex', 3)).toBeNull();
+    expect(h.session.locate.toSource(1, 100, yOf(9000000) + 1)?.line ?? 30).toBe(30);
+
+    release();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(h.session.getCompileState()).toMatchObject({ status: 'done', outcome: 'ok' });
+    expect(h.session.locate.toPdf('main.tex', 30)).not.toBeNull();
+    expect(h.session.locate.toPdf('main.tex', 3)).toBeNull();
+  });
 });
 
 describe('word count', () => {

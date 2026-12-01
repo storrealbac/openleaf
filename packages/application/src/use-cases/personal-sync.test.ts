@@ -3,6 +3,7 @@ import { EMPTY_PERSONAL_DATA, TAG_COLORS, withProjectsArchived, withProjectsTagg
 import type { App, Ports } from '../index';
 import type { Account } from '../shared/ports/auth';
 import { RemoteNetworkError } from '../shared/ports/remote-store';
+import { PersonalAccessError } from '../ports/personal-remote';
 import {
   FakeArchive,
   FakeAuth,
@@ -451,5 +452,147 @@ describe('PersonalSync: syncing', () => {
       expect(o.tags.map((t) => t.name)).toEqual(['New']);
       expect(o.tagged).toEqual({ 'remote:F1': ['t'] });
     }
+  });
+});
+
+describe('PersonalSync: other tabs, sign-outs and other accounts during a sync', () => {
+  async function on(cloud: FakePersonalCloud, opts: Parameters<typeof device>[1] = {}): Promise<Device> {
+    const d = device(cloud, opts);
+    await d.app.personalSync.turnOn();
+    await run();
+    return d;
+  }
+
+  /** Another tab of the same browser: the same device stores, its own sign-in session and its own copy of the app. */
+  function tab(of: Device, cloud: FakePersonalCloud): Device {
+    return device(cloud, { store: of.store, organization: of.organization, words: of.words, granted: true });
+  }
+
+  /**
+   * Holds `d`'s next read until the returned function is called; then `answer` gives what the read returns (by default
+   * the fake's own read, made at that moment). Stands for a slow request, or a retry waiting after a 503.
+   */
+  function holdNextRead(d: Device, answer?: (read: FakePersonalRemote['read']) => ReturnType<FakePersonalRemote['read']>): () => void {
+    const read = d.remote.read.bind(d.remote);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    d.remote.read = async () => {
+      d.remote.read = read;
+      await gate;
+      return answer ? answer(read) : read();
+    };
+    return () => release();
+  }
+
+  it('turned off in one tab: another tab of the browser writes nothing more to Drive, keeps it off, and shows it off', async () => {
+    const cloud = new FakePersonalCloud();
+    const t1 = await on(cloud);
+    const t2 = tab(t1, cloud);
+    await t1.ports.personalWords!.add('before-off');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    expect(cloud.read(ADA.email)?.words).toEqual(['before-off']);
+    t1.app.personalSync.turnOff();
+    await run();
+    const before = writes(t2);
+    await t1.ports.personalWords!.add('after-off');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect(writes(t2)).toBe(before);
+    expect(cloud.read(ADA.email)?.words).toEqual(['before-off']);
+    expect((await t1.store.load()).choice).toBe('off');
+    expect(t2.app.personalSync.state().status).toBe('off');
+    expect(t2.remote.asking).toBe(false);
+  });
+
+  it('turned off in one tab while another tab syncs: that sync writes nothing to Drive, and the choice stays off', async () => {
+    const cloud = new FakePersonalCloud();
+    const t1 = await on(cloud);
+    const t2 = tab(t1, cloud);
+    await run();
+    const release = holdNextRead(t1);
+    await t1.ports.personalWords!.add('during');
+    // t1 syncs now (a sign-in) and is held in its read of Drive.
+    t1.auth.grant();
+    await run();
+    t2.app.personalSync.turnOff();
+    await run();
+    const before = writes(t1);
+    release();
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    expect((await t1.store.load()).choice).toBe('off');
+    expect(writes(t1)).toBe(before);
+    expect(cloud.read(ADA.email)?.words ?? []).not.toContain('during');
+    // A reload of either tab starts off.
+    const reload = tab(t1, cloud);
+    await run();
+    expect(reload.app.personalSync.state().status).toBe('off');
+  });
+
+  it('a word removed while another tab of the browser syncs stays removed', async () => {
+    const cloud = new FakePersonalCloud();
+    const t1 = await on(cloud);
+    const t2 = tab(t1, cloud);
+    await run();
+    // Another computer adds w.
+    const other = await on(cloud);
+    await other.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    expect(cloud.read(ADA.email)?.words).toEqual(['w']);
+    // Tab 1 brings w to this browser; tab 2 last synced before it.
+    t1.auth.grant();
+    await run();
+    expect(await t1.ports.personalWords!.words()).toEqual(['w']);
+    // Tab 2 syncs, held in its read of Drive; meanwhile the person removes w.
+    const release = holdNextRead(t2);
+    t2.auth.grant();
+    await run();
+    await t1.ports.personalWords!.remove('w');
+    release();
+    await run();
+    expect(await t1.ports.personalWords!.words()).toEqual([]);
+    await run(PERSONAL_SYNC_DEBOUNCE_MS * 3);
+    expect(await t1.ports.personalWords!.words()).toEqual([]);
+    expect(cloud.read(ADA.email)?.words).toEqual([]);
+  });
+
+  it('signed out while a sync reads Drive: not stored as declined, still asked at sign-in, and the next sign-in syncs', async () => {
+    const cloud = new FakePersonalCloud();
+    const d = await on(cloud);
+    // As the Drive adapter does: with nobody signed in it has no permission, and says PersonalAccessError.
+    const release = holdNextRead(d, (read) => (d.remote.granted() ? read() : Promise.reject(new PersonalAccessError("read: the permission for the app's hidden folder was not given"))));
+    await d.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    await d.auth.signOut();
+    release();
+    await run();
+    expect(d.app.personalSync.state().status).not.toBe('declined');
+    expect((await d.store.load()).choice).toBe('on');
+    expect(d.remote.asking).toBe(true);
+    d.auth.grant();
+    await run();
+    expect(d.app.personalSync.state().status).toBe('synced');
+    expect(cloud.read(ADA.email)?.words).toEqual(['w']);
+  });
+
+  it("signed out and in as another account during a sync: the first account's base touches neither the second's document nor the stored base", async () => {
+    const cloud = new FakePersonalCloud();
+    const d = await on(cloud);
+    await d.ports.personalWords!.add('ada-word');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    cloud.writeBehind(BOB.email, { ...EMPTY_PERSONAL_DATA, words: ['ada-word', 'bob-word'] });
+    // Ada removes her word; the sync for Ada is held in its read (a retry after a 503) while Bob signs in.
+    const release = holdNextRead(d);
+    await d.ports.personalWords!.remove('ada-word');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    await d.auth.signOut();
+    d.auth.grant(BOB);
+    release();
+    await run();
+    expect(cloud.read(BOB.email)?.words).toEqual(['ada-word', 'bob-word']);
+    const stored = await d.store.load();
+    expect(stored.account).toBe(BOB.email);
+    expect(stored.base?.words).toEqual(cloud.read(BOB.email)?.words);
   });
 });

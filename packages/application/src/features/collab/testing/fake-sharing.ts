@@ -6,8 +6,8 @@ import { DEFAULT_ACCOUNT } from '../../../shared/testing/fake-auth';
 /** How a sharing call fails. 'denied' applies to invite, setRole and remove only. */
 export type SharingFailure = 'auth' | 'network' | 'not-found' | 'denied';
 
-/** What the provider's file chooser does when requestAccess opens it. */
-export type ChooserOutcome = 'grant' | 'cancel' | 'unavailable';
+/** What the provider's file chooser does when requestAccess opens it. 'hold': it stays open until the request's signal aborts. */
+export type ChooserOutcome = 'grant' | 'cancel' | 'unavailable' | 'hold';
 
 export type SharingOp = 'people' | 'invite' | 'setRole' | 'remove' | 'requestAccess';
 
@@ -126,7 +126,7 @@ export class FakeSharing implements SharingPort {
     });
   }
 
-  async requestAccess(remoteId: string): Promise<'granted' | 'cancelled'> {
+  async requestAccess(remoteId: string, signal?: AbortSignal): Promise<'granted' | 'cancelled'> {
     await Promise.resolve();
     const failure = this.nextFailure();
     if (failure && failure !== 'denied') {
@@ -139,7 +139,8 @@ export class FakeSharing implements SharingPort {
       throw new SharingUnavailableError('requestAccess: the file chooser could not load');
     }
     this.choosersOpened++;
-    if (outcome === 'cancel') {
+    if (outcome === 'hold' && signal?.aborted !== true) await new Promise<void>((resolve) => signal?.addEventListener('abort', () => resolve()));
+    if (outcome === 'cancel' || outcome === 'hold' || signal?.aborted === true) {
       this.calls.push({ op: 'requestAccess', remoteId, outcome: 'cancelled' });
       return 'cancelled';
     }

@@ -220,7 +220,7 @@ export async function hook(page: Page, name: 'grant' | 'expire' | 'revoke' | 'ca
 }
 
 /** What the page's next Google Picker (the stand-in) does. */
-export async function nextPicker(page: Page, outcome: 'grant' | 'cancel' | 'unavailable'): Promise<void> {
+export async function nextPicker(page: Page, outcome: 'grant' | 'cancel' | 'unavailable' | 'silent'): Promise<void> {
   await page.evaluate((o) => {
     const hooks = window.__driveTest;
     if (!hooks) throw new Error('the app is not using the Drive simulator');

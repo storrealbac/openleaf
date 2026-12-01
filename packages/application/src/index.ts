@@ -116,7 +116,8 @@ export interface App {
   openProject(id: string): Promise<ProjectSession>;
   /** Last Drive runs on their way (counted from the leave on), or waiting for Drive to answer a removal, and first uploads left on their way: of projects whose session closed, or that the list renamed, with changes not in Drive yet. None waits for its run, so a page that goes now ends it (the next open uploads). */
   lastRunsInFlight(): number;
-  requestRemoteAccess(remoteId: string): Promise<'granted' | 'cancelled'>;
+  /** Opens the provider's chooser (SharingPort.requestAccess). When `signal` aborts it closes, and the answer is 'cancelled'. */
+  requestRemoteAccess(remoteId: string, signal?: AbortSignal): Promise<'granted' | 'cancelled'>;
   /** This person's tags, archive, trash, left projects and personal words, kept in their Google Drive too. */
   readonly personalSync: PersonalSync;
 }

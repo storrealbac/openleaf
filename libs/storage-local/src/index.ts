@@ -455,7 +455,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
 
   /**
    * The write of an unchecked or urgent save, all issued before this returns. Settles when the transaction does,
-   * with the counter it wrote. Urgent: whatever still waits for its read gives way first (readThenWrite); the listing
+   * with the counter it wrote. Urgent: whatever still waits for its read gives way first (afterReads); the listing
    * and contents records are read first, in the same transaction (the write waits for neither), to give back what it
    * replaced; and no blob is deleted (the record it replaced may still need them: when it was another writer's, the
    * reconcile step keeps them too).

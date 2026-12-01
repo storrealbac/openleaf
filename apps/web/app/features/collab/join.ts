@@ -80,9 +80,11 @@ export type ChooserAnswer = { kind: 'granted' } | { kind: 'cancelled' } | { kind
  * Asks Google to approve the file for the account signed in now. `ask` is called at once: Google's chooser may open
  * only inside the click. The request is over ('dropped') the moment that account is no longer signed in (signed out,
  * expired, another account), so no open of a later sign-in runs, or fails, with a request still pending; what Google
- * answers after that is not told.
+ * answers after that is not told. The function it returns gives the request up for the person: the chooser closes
+ * (the signal aborts) and the screen is told 'cancelled' at once, whether Google answers or not.
  */
-export function askForAccess(o: { auth: AuthPort; ask: () => Promise<'granted' | 'cancelled'>; answered: (answer: ChooserAnswer) => void }): void {
+export function askForAccess(o: { auth: AuthPort; ask: (signal: AbortSignal) => Promise<'granted' | 'cancelled'>; answered: (answer: ChooserAnswer) => void }): () => void {
+  const closing = new AbortController();
   const asker = signedInAs(o.auth.getState());
   let over = false;
   const settle = (answer: ChooserAnswer) => {
@@ -94,10 +96,30 @@ export function askForAccess(o: { auth: AuthPort; ask: () => Promise<'granted' |
   const off = o.auth.onState((s) => {
     if (signedInAs(s) !== asker) settle({ kind: 'dropped' });
   });
-  o.ask().then(
+  o.ask(closing.signal).then(
     (outcome) => settle({ kind: outcome }),
     (error: unknown) => settle({ kind: 'failed', next: afterApproveFailure(error) }),
   );
+  return () => {
+    closing.abort();
+    settle({ kind: 'cancelled' });
+  };
+}
+
+/**
+ * Escape calls `cancel` while a chooser is loading or open, wherever this page has the focus (a press inside Google's
+ * frame never reaches it). Before any other listener: Google's dialog keeps some presses for itself. A press that closes
+ * a menu of the page, or ends a composition (an input method), is not for the chooser. Returns the function that stops it.
+ */
+export function escapeCancels(page: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>, cancel: () => void): () => void {
+  const onKey = (event: Event) => {
+    const { key, isComposing, target } = event as KeyboardEvent;
+    if (key !== 'Escape' || isComposing) return;
+    if ((target as Partial<Element> | null)?.closest?.('[role="menu"], [role="listbox"]')) return;
+    cancel();
+  };
+  page.addEventListener('keydown', onKey, { capture: true });
+  return () => page.removeEventListener('keydown', onKey, { capture: true });
 }
 
 /** The signed-in account's address, whatever its case; null with none (signed out, expired, signing in). */

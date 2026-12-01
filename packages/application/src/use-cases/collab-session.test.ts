@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotOwnMessageError, ReadOnlyProjectError, ReferenceAuthError, type App, type CollabState, type Ports, type ProjectSession } from '../index';
 import type { ChatDocument } from '../features/chat/chat-document-port';
 import type { Account } from '../shared/ports/auth';
-import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../shared/ports/remote-store';
+import { RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,

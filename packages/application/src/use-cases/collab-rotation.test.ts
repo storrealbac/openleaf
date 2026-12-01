@@ -7,7 +7,7 @@ import { withProjectsTrashed, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, CollabState, Ports, ProjectSession } from '../index';
 import type { Account } from '../shared/ports/auth';
-import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../shared/ports/remote-store';
+import { RemoteNetworkError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,

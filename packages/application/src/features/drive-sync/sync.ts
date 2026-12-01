@@ -1,5 +1,6 @@
 import { fingerprint, mergeAccess, type ProjectAccess } from '@core/domain';
 import type { DriveSyncPorts as Ports, FinalSync, RemoteLink, RemoteListing, SyncState } from './api';
+import type { AuthState } from '../../shared/ports/auth';
 import type { ProjectDocument } from '../../shared/ports/project-document';
 import type { StoredProject } from '../../shared/ports/project-store';
 import { holdAccount, type AccountHold } from '../../shared/account-hold';
@@ -127,6 +128,11 @@ export interface RemoteSyncOptions {
 /** Thrown inside a run that a close, link or unlink made obsolete; the run then ends quietly. */
 const STALE = Symbol('stale sync run');
 
+/** The account's address, whatever its case; null when there is none. */
+function addressOf(s: AuthState): string | null {
+  return 'account' in s ? s.account.email.toLowerCase() : null;
+}
+
 /** The sign-in, the connection or the quota: the same request may pass later, and a create may have been done. */
 function isPassing(error: unknown): boolean {
   return error instanceof RemoteAuthError || error instanceof RemoteNetworkError || error instanceof RemoteQuotaError;
@@ -230,6 +236,8 @@ export class RemoteSync {
   private retryTimer: Timer | null = null;
   private retries = 0;
   private authOff: (() => void) | null = null;
+  /** The account this service last ran for: what it was told of its role, or that the file is gone for it, is no other's. */
+  private account: string | null = null;
   /**
    * The id of the file a link of this session is creating, and the account it is for, until its create is answered:
    * the next try uses it again, and takes the file an earlier one made when its answer was lost.
@@ -567,6 +575,20 @@ export class RemoteSync {
       this.finish(this.unsynced() ? { status: 'pending' } : { status: 'synced', at: this.ports.now() });
     } catch (error) {
       if (error === STALE || gen !== this.gen || this.closed) return;
+      if (error instanceof RemoteNotFoundError && this.canEdit !== false) {
+        // A write refused to an account that may only read the file now looks like a file that is gone: the list tells.
+        let failure: unknown = error;
+        try {
+          await this.remoteMeta(gen);
+        } catch (failed) {
+          failure = failed;
+        }
+        if (gen !== this.gen || this.closed) return;
+        // Learnt from the list (learnRole): what is left of this run is a viewer's.
+        if (this.getCanEdit() === false) return this.run(gen);
+        this.finish(stateFor(failure));
+        return;
+      }
       // A full remote refuses the write before it says whether the file moved: it is read all the same, once.
       if (error instanceof RemoteQuotaError && !this.read) await this.pull(gen).catch(() => {});
       if (gen !== this.gen || this.closed) return;
@@ -1006,7 +1028,16 @@ export class RemoteSync {
 
   private subscribeAuth(): void {
     if (this.authOff || this.closed) return;
+    this.account = addressOf(this.ports.auth.getState());
     this.authOff = this.ports.auth.onState((s) => {
+      const account = addressOf(s);
+      if (s.status === 'signed-in' && account !== this.account) {
+        this.account = account;
+        this.roleChecked = false;
+        this.gone = false;
+        void this.request();
+        return;
+      }
       // During a run too: the sign-out before this sign-in may be what ends that run with needs-sign-in, and no other sign-in follows.
       if (s.status === 'signed-in' && (this.state.status === 'needs-sign-in' || this.running)) void this.request();
     });

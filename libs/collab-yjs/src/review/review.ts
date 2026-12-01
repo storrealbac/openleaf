@@ -264,6 +264,8 @@ export class YjsReview implements DocumentReview {
   private readonly lastDeletes = new WeakMap<Y.Text, DeleteSet>();
   /** reviewRevived values already read into Item.redone, as "key=value". Not the ones whose characters are not all here. */
   private readonly applied = new Set<string>();
+  /** The groups of reviewRevived values that brought the same characters back as different ones. */
+  private contested: RevivalGroup[] = [];
   /** The names this copy has recorded edits under. */
   private readonly names = new Set<string>();
   /** The suggestions under those names that another copy removed: how much their resolutions had seen, as last read, and the suggestions made of the rest. */
@@ -606,7 +608,10 @@ export class YjsReview implements DocumentReview {
   };
 
   private readonly afterTransaction = (tr: Y.Transaction): void => {
-    if (!tr.local && !this.destroyed) this.keepUnseen();
+    if (!this.destroyed) {
+      if (this.contested.length > 0 && tr.deleteSet.clients.size > 0) this.settleRevived(this.contested);
+      if (!tr.local) this.keepUnseen();
+    }
     const paths = this.pendingPaths;
     const fire = this.pendingFire;
     this.pendingPaths = new Set();
@@ -929,7 +934,8 @@ export class YjsReview implements DocumentReview {
         end = Math.max(end, r.to);
       }
     }
-    this.settleRevived(groups.filter((g) => g.of.length > 1 || g.of.some((r) => !this.applied.has(r.stamp))));
+    this.contested = groups.filter((g) => new Set(g.of.map((r) => `${r.target[0]}:${r.target[1] - r.from}`)).size > 1);
+    this.settleRevived([...this.contested, ...groups.filter((g) => !this.contested.includes(g) && g.of.some((r) => !this.applied.has(r.stamp)))]);
   }
 
   private settleRevived(groups: readonly RevivalGroup[]): void {

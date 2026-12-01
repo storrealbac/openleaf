@@ -48,6 +48,11 @@ class HeldRemote extends MemoryRemoteStore {
     for (const h of this.holds.splice(0)) h.release();
   }
 
+  /** Lets the answer of one held call go, the n-th of those still held (in the order they were made). */
+  releaseOne(n: number): void {
+    this.holds.splice(n, 1)[0]?.release();
+  }
+
   override create(name: string, bytes: Uint8Array): Promise<RemoteProjectMeta> {
     return this.held('create', super.create(name, bytes));
   }
@@ -104,6 +109,43 @@ class HeldStore extends MemoryProjectStore {
     });
     this.held = new Promise<void>((resolve) => {
       this.onHeld = resolve;
+    });
+  }
+
+  private loadArmed = false;
+  private loadGate: Promise<void> = Promise.resolve();
+  private openLoad: () => void = () => {};
+  /** Settles once the held load has read the record. */
+  loading: Promise<void> = Promise.resolve();
+  private onLoading: () => void = () => {};
+
+  /**
+   * The next load reads the record when it is called, as a created IndexedDB transaction does, and answers only on
+   * `releaseLoad()`: writes issued meanwhile land after its read.
+   */
+  holdNextLoad(): void {
+    this.loadArmed = true;
+    this.loadGate = new Promise<void>((resolve) => {
+      this.openLoad = resolve;
+    });
+    this.loading = new Promise<void>((resolve) => {
+      this.onLoading = resolve;
+    });
+  }
+
+  releaseLoad(): void {
+    this.openLoad();
+  }
+
+  override load(id: string): Promise<StoredProject | null> {
+    const answer = super.load(id);
+    if (!this.loadArmed) return answer;
+    this.loadArmed = false;
+    this.onLoading();
+    const gate = this.loadGate;
+    return answer.then(async (record) => {
+      await gate;
+      return record;
     });
   }
 
@@ -274,6 +316,41 @@ describe('a session closed while its first link is in flight', () => {
     expect(second.isLinked()).toBe(true);
     await second.close();
     expect(await storedLink(b, id)).toBe(liveFiles(b)[0]);
+  });
+
+  it('NoDuplicateFile (drive-link VERDICT-after2-N1): a leave while the second claim reads the record does not erase the link stored first and orphan its file', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const first = await b.tab().openProject(id);
+    b.remote.holdNext('create');
+    const linking1 = outcome(first.linkToRemote());
+    await b.remote.applied;
+    await first.close();
+    // Opened again, typed in, and saved to Drive again while the first file's answer is still on the wire.
+    const second = await b.tab().openProject(id);
+    second.document.createText('a.tex', 'A');
+    b.remote.holdNext('create');
+    const linking2 = outcome(second.linkToRemote());
+    await b.remote.applied;
+    expect(liveFiles(b)).toHaveLength(2);
+    // The second answer comes first: its claim reads the record (no link yet), and that read's answer is held.
+    b.store.holdNextLoad();
+    b.remote.releaseOne(1);
+    await b.store.loading;
+    // The first answer: its closed session stores its link.
+    b.remote.release();
+    expect(await linking1).toBe('resolved');
+    const file1 = await storedLink(b, id);
+    expect(file1).not.toBeNull();
+    // The user leaves the second session before its read is answered: its urgent save carries no link.
+    const closing = second.close();
+    await vi.advanceTimersByTimeAsync(0);
+    b.store.releaseLoad();
+    await linking2;
+    await closing;
+    await autosave();
+    expect(await unknownFiles(b, id)).toEqual([]);
+    expect(liveFiles(b)).toHaveLength(1);
   });
 
   it('drive-link cx6, then again: a third "Save to Google Drive" after both settled creates no file', async () => {

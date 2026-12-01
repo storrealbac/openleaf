@@ -13,6 +13,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+// The app's own parsers (Node strips the types), so a release refuses what the app would refuse.
+import { ConfigError, parseRelayUrls, parseSourceRepositoryUrl } from '../../apps/web/app/config.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const CLIENT = join(ROOT, 'apps/web/build/client');
@@ -54,13 +56,21 @@ check(
 );
 check('VITE_E2E_HOOKS is not set (test hooks stay out of the site)', env.VITE_E2E_HOOKS ? `VITE_E2E_HOOKS=${env.VITE_E2E_HOOKS}` : null);
 
-// The default the app links when the variable is unset, read from the module that holds it.
-const DEFAULT_SOURCE = /DEFAULT_SOURCE_REPOSITORY_URL = '([^']+)'/.exec(readFileSync(join(ROOT, 'apps/web/app/features/spelling/source-repository.ts'), 'utf8'))?.[1] ?? '';
-const source = (env.VITE_SOURCE_REPOSITORY_URL === undefined ? DEFAULT_SOURCE : env.VITE_SOURCE_REPOSITORY_URL).trim();
+// What the app links: the default of app/config.ts when the variable is unset, null when it is empty.
+const parsedSource = parseSourceRepositoryUrl(env.VITE_SOURCE_REPOSITORY_URL);
+const source = typeof parsedSource === 'string' ? parsedSource : '';
 check(
   'the source code’s address is an https:// address (the AGPL’s offer of source)',
-  /^https:\/\/[^/\s@]+\/\S+$/.test(source) ? null : `the source address is "${source}" (VITE_SOURCE_REPOSITORY_URL, or the default in source-repository.ts)`,
+  parsedSource instanceof ConfigError
+    ? parsedSource.message
+    : /^https:\/\/[^/\s@]+\/\S+$/.test(source)
+      ? null
+      : `the source address is "${source}" (VITE_SOURCE_REPOSITORY_URL, or the default in apps/web/app/config.ts)`,
 );
+// The relays as the app reads them in a production build (wss:// only); a list it would refuse fails here.
+const relays = parseRelayUrls(env.VITE_RELAY_URLS, { insecureAllowed: false });
+const relayUrls = relays instanceof ConfigError || relays.kind === 'absent' ? [] : relays.urls;
+check('VITE_RELAY_URLS is a list the app accepts', relays instanceof ConfigError ? relays.message : null);
 const onZone = (value) => {
   try {
     const host = new URL(value).hostname;
@@ -71,21 +81,13 @@ const onZone = (value) => {
 };
 check(`the TeX files and the relays are on ${ZONE}`, [
   onZone(env.VITE_ASSETS_BASE_URL ?? '') ? null : `VITE_ASSETS_BASE_URL is not on ${ZONE}: "${env.VITE_ASSETS_BASE_URL ?? ''}"`,
-  ...(env.VITE_RELAY_URLS ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((u) => (onZone(u) ? null : `VITE_RELAY_URLS entry is not on ${ZONE}: ${u}`)),
+  ...relayUrls.map((u) => (onZone(u) ? null : `VITE_RELAY_URLS entry is not on ${ZONE}: ${u}`)),
 ]);
 check(
   'the TeX files and the relays are on https:// and wss://, not on this machine',
   [
     /^https:\/\/(?!localhost|127\.)[^\s]+\/$/.test(env.VITE_ASSETS_BASE_URL ?? '') ? null : `VITE_ASSETS_BASE_URL must be https:// and end with "/": "${env.VITE_ASSETS_BASE_URL ?? ''}"`,
-    ...(env.VITE_RELAY_URLS ?? '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((u) => (/^wss:\/\/(?!localhost|127\.)/.test(u) ? null : `VITE_RELAY_URLS entry is not a public wss:// address: ${u}`)),
+    ...relayUrls.map((u) => (/^wss:\/\/(?!localhost|127\.)/.test(u) ? null : `VITE_RELAY_URLS entry is not a public wss:// address: ${u}`)),
   ],
 );
 

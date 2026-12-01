@@ -240,6 +240,51 @@ describe('createDriveSharing: the permission calls', () => {
   });
 });
 
+describe('createDriveSharing: one operation, one account', () => {
+  /** Ada's sharing, with Ada signed out and Bob signed in right after the first answer `when` picks; and the tokens it sent. */
+  function interrupted(when: (res: Response) => boolean) {
+    const sent: string[] = [];
+    const armed = { on: false };
+    const s = setup({
+      fetch: async (input, init) => {
+        sent.push((new Headers(init?.headers).get('Authorization') ?? '').replace('Bearer ', ''));
+        const res = await s.sim.fetch(input, init);
+        if (armed.on && when(res)) {
+          armed.on = false;
+          await s.auth.signOut();
+          s.auth.grant(BOB);
+          s.sim.addToken(s.auth.token() as string, BOB);
+        }
+        return res;
+      },
+    });
+    return { ...s, sent, armed };
+  }
+
+  it('the second page of the people is not read with the next account\'s token', async () => {
+    const h = interrupted(() => true);
+    const id = h.owned();
+    for (let i = 0; i < 130; i++) h.sim.setRole(id, `p${i}@example.test`, 'reader');
+    h.sim.setRole(id, BOB.email, 'writer');
+    h.sim.approve(id, BOB.email);
+    h.armed.on = true;
+    await expect(h.sharing.people(id)).rejects.toBeInstanceOf(RemoteAuthError);
+    expect(h.sent).toEqual([h.token]);
+  });
+
+  it('a rate-limited invitation is not sent again as the next account', async () => {
+    const h = interrupted((res) => res.status === 403);
+    const id = h.owned();
+    h.sim.setRole(id, BOB.email, 'writer');
+    h.sim.approve(id, BOB.email);
+    h.sim.rateLimitNext(1, '403-user');
+    h.armed.on = true;
+    await expect(h.sharing.invite(id, 'cy@example.test', 'viewer')).rejects.toBeInstanceOf(RemoteAuthError);
+    expect(h.sent).toEqual([h.token]);
+    expect(h.sim.notifications).toEqual([]);
+  });
+});
+
 describe('createDriveSharing: requestAccess through Google Picker', () => {
   afterEach(() => {
     vi.useRealTimers();

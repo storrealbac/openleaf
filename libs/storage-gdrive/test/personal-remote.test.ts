@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createApp, PersonalAccessError, type Account } from '@core/application';
+import { createApp, PersonalAccessError, RemoteAuthError, type Account } from '@core/application';
 import {
   FakeArchive,
   FakeCompiler,
@@ -174,6 +174,39 @@ describe('createDrivePersonalRemote', () => {
     expect(h.google.requests.at(-1)?.scope).toBe(`${DRIVE_FILE_SCOPE} ${DRIVE_APPDATA_SCOPE} ${DRIVE_INSTALL_SCOPE}`);
     expect(h.auth.hasScope(DRIVE_APPDATA_SCOPE)).toBe(true);
     expect(h.auth.hasScope(DRIVE_INSTALL_SCOPE)).toBe(true);
+  });
+});
+
+describe('createDrivePersonalRemote: one operation, one account', () => {
+  it('a write whose account signs out after its first answer reads and writes nothing as the next account', async () => {
+    const h = await setup();
+    await h.remote.request();
+    const sent: string[] = [];
+    let armed = false;
+    const remote = createDrivePersonalRemote({
+      auth: h.auth,
+      baseUrl: h.sim.origin,
+      fetch: async (input, init) => {
+        sent.push((new Headers(init?.headers).get('Authorization') ?? '').replace('Bearer ', ''));
+        const res = await h.sim.fetch(input, init);
+        if (armed) {
+          armed = false;
+          await h.auth.signOut();
+          h.remote.askAtSignIn?.(true);
+          h.google.next({ kind: 'grant', account: BOB, lifetimeMs: HOUR });
+          await h.auth.signIn();
+        }
+        return res;
+      },
+      retryDelaysMs: [1, 2, 4],
+      random: () => 0,
+    });
+    const ada = h.auth.token() as string;
+    armed = true;
+    await expect(remote.write(words(['Ada\'s']), null)).rejects.toBeInstanceOf(RemoteAuthError);
+    expect(h.auth.getState()).toMatchObject({ status: 'signed-in', account: BOB });
+    expect(sent).toEqual([ada]);
+    expect([ADA, BOB].flatMap((a) => h.sim.appDataFiles(a.email))).toEqual([]);
   });
 });
 

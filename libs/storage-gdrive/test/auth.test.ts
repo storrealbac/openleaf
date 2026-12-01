@@ -7,6 +7,7 @@ import { googleStandIn } from './google-stand-in';
 
 const CLIENT_ID = 'test-client.apps.googleusercontent.com';
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
+const GRACE: Account = { email: 'grace@example.test', name: 'Grace Hopper' };
 const HOUR = 3_600_000;
 
 function setup() {
@@ -155,6 +156,35 @@ describe('createGoogleAuth', () => {
     await expect(auth.grantScope(DRIVE_INSTALL_SCOPE)).rejects.toBeInstanceOf(AuthCancelledError);
     expect(auth.token()).toBe(before);
     expect(auth.getState().status).toBe('signed-in');
+  });
+
+  it('grantScope whose window answers for another account rejects with AuthOtherAccountError, and the signed-in account keeps its session', async () => {
+    const { auth, google } = setup();
+    await auth.signIn();
+    const state = auth.getState();
+    const token = auth.token();
+    const seen: string[] = [];
+    auth.onState((s) => seen.push(s.status));
+    google.next({ kind: 'grant', account: GRACE, lifetimeMs: HOUR, scope: `${DRIVE_FILE_SCOPE} ${DRIVE_INSTALL_SCOPE}` });
+    const error: unknown = await auth.grantScope(DRIVE_INSTALL_SCOPE).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(auth.getState()).toEqual(state);
+    expect(auth.token()).toBe(token);
+    expect(auth.hasScope(DRIVE_INSTALL_SCOPE)).toBe(false);
+    expect(seen).toEqual([]);
+    expect(error).toMatchObject({ name: 'AuthOtherAccountError' });
+    expect(error).not.toBeInstanceOf(AuthCancelledError);
+  });
+
+  it('grantScope takes the same address written in another case as the same account', async () => {
+    const { auth, google } = setup();
+    await auth.signIn();
+    google.next({ kind: 'grant', account: { email: 'Ada@Example.test', name: ADA.name }, lifetimeMs: HOUR, scope: `${DRIVE_FILE_SCOPE} ${DRIVE_INSTALL_SCOPE}` });
+    await auth.grantScope(DRIVE_INSTALL_SCOPE);
+    expect(auth.token()).toBe(google.issuedTokens[1]);
+    expect(auth.hasScope(DRIVE_INSTALL_SCOPE)).toBe(true);
   });
 
   it('grantScope needs a signed-in account and opens no window without one', async () => {
@@ -432,6 +462,17 @@ describe('createGoogleAuth with a storage', () => {
     expect(second.auth.token()).toBe(first.auth.token());
     expect(second.auth.hasScope(DRIVE_INSTALL_SCOPE)).toBe(true);
     expect(second.auth.hasScope(DRIVE_FILE_SCOPE)).toBe(true);
+  });
+
+  it('a grantScope answered by another account leaves the stored session as it was', async () => {
+    const sim = new DriveSimulator();
+    const { auth, google } = page(sim);
+    await auth.signIn();
+    const stored = localStorage.getItem(GOOGLE_SESSION_KEY);
+    google.next({ kind: 'grant', account: GRACE, lifetimeMs: HOUR, scope: `${DRIVE_FILE_SCOPE} ${DRIVE_INSTALL_SCOPE}` });
+    await auth.grantScope(DRIVE_INSTALL_SCOPE).catch(() => {});
+    expect(localStorage.getItem(GOOGLE_SESSION_KEY)).toBe(stored);
+    expect(page(sim).auth.getState()).toMatchObject({ status: 'signed-in', account: ADA });
   });
 
   it('a sign-out on another page of this browser signs this one out', async () => {

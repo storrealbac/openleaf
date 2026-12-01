@@ -10,7 +10,8 @@ import {
 } from '@core/application';
 import { FakeAuth, remoteProjectStoreContract } from '@core/application/testing';
 import { DriveSimulator } from '../testing/simulator';
-import { createDriveStore, PROJECT_MIME_TYPE, SIMPLE_UPLOAD_MAX_BYTES, type DriveStoreOptions, type FetchLike } from '../src/index';
+import { createDriveStore, createGoogleAuth, DRIVE_FILE_SCOPE, DRIVE_INSTALL_SCOPE, PROJECT_MIME_TYPE, SIMPLE_UPLOAD_MAX_BYTES, type DriveStoreOptions, type FetchLike } from '../src/index';
+import { googleStandIn } from './google-stand-in';
 
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 const PROJECT_PROPS = { kind: 'texproj', format: '1' };
@@ -425,6 +426,49 @@ describe('createDriveStore on the Drive simulator', () => {
       }
     }
     expect(auth.token()).toBe(token);
+  });
+});
+
+describe('createDriveStore: one operation, one account', () => {
+  const BOB: Account = { email: 'bob@example.test', name: 'Bob Babbage' };
+  const bearer = (init: RequestInit | undefined): string => (new Headers(init?.headers).get('Authorization') ?? '').replace('Bearer ', '');
+
+  it('a save that runs while grantScope\'s window answers for another account ends with the token it began with', async () => {
+    const sim = new DriveSimulator();
+    const google = googleStandIn(sim);
+    const auth = createGoogleAuth({ clientId: 'c.apps.googleusercontent.com', loadScript: google.loadScript, baseUrl: sim.origin, fetch: sim.fetch });
+    await auth.signIn();
+    const ada = auth.token() as string;
+    const sent: string[] = [];
+    const gate: { open: (() => void) | null } = { open: null };
+    let hold = false;
+    const store = createDriveStore({
+      auth,
+      baseUrl: sim.origin,
+      fetch: async (input, init) => {
+        sent.push(bearer(init));
+        const res = await sim.fetch(input, init);
+        // The first request of the save: its answer is held until the window has answered.
+        if (hold) await new Promise<void>((resolve) => (gate.open = resolve));
+        hold = false;
+        return res;
+      },
+      retryDelaysMs: [1, 2, 4],
+      random: () => 0,
+    });
+    const meta = await store.create('P.texproj', utf8('one'));
+    sent.length = 0;
+    hold = true;
+    const save = store.update(meta.remoteId, utf8('two'), meta.revision).then(
+      (r) => r.saved,
+      (e: unknown) => e,
+    );
+    google.next({ kind: 'grant', account: BOB, lifetimeMs: 3_600_000, scope: `${DRIVE_FILE_SCOPE} ${DRIVE_INSTALL_SCOPE}` });
+    await auth.grantScope(DRIVE_INSTALL_SCOPE).catch(() => {});
+    gate.open?.();
+    expect(await save).toBe(true);
+    expect(sent).toEqual([ada, ada]);
+    expect(sim.file(meta.remoteId)?.bytes).toEqual(utf8('two'));
   });
 });
 

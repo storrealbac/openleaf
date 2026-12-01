@@ -54,6 +54,7 @@ describe('what the switch shows', () => {
     expect(shownOf({ ...base, state: state('declined') })).toEqual({ kind: 'declined' });
     expect(shownOf({ ...base, state: state('error', { reason: 'newer-app' }) })).toEqual({ kind: 'error', reason: 'newer-app' });
     expect(shownOf({ ...base, state: state('error', { reason: 'remote-full' }) })).toEqual({ kind: 'error', reason: 'remote-full' });
+    expect(shownOf({ ...base, state: state('error', { reason: 'other-account' }) })).toEqual({ kind: 'error', reason: 'other-account' });
     expect(shownOf({ ...base, state: state('error') })).toEqual({ kind: 'error', reason: 'other' });
   });
 
@@ -68,6 +69,8 @@ describe('what the switch shows', () => {
       [{ kind: 'offline' }, true, true],
       [{ kind: 'declined' }, false, true],
       [{ kind: 'error', reason: 'other' }, true, true],
+      // Nothing was turned on: another account answered in Google's window.
+      [{ kind: 'error', reason: 'other-account' }, false, true],
     ];
     for (const [shown, on, enabled] of cases) {
       expect(switchOn(shown), shown.kind).toBe(on);
@@ -90,6 +93,7 @@ describe('what the switch shows', () => {
     expect(statusKey({ kind: 'synced', at: null })).toBe('syncedNoTime');
     expect(statusKey({ kind: 'error', reason: 'newer-app' })).toBe('newerApp');
     expect(statusKey({ kind: 'error', reason: 'remote-full' })).toBe('remoteFull');
+    expect(statusKey({ kind: 'error', reason: 'other-account' })).toBe('otherAccount');
     expect(statusKey({ kind: 'error', reason: 'other' })).toBe('other');
     expect(statusKey({ kind: 'offline' })).toBe('offline');
   });

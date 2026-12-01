@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { PersonalAccessError, type Account } from '@core/application';
-import { personalRemoteContract } from '@core/application/testing';
+import { createApp, PersonalAccessError, type Account } from '@core/application';
+import {
+  FakeArchive,
+  FakeCompiler,
+  FakeCrypto,
+  FakeReferenceSource,
+  FakeSharing,
+  inMemoryPorts,
+  MemoryPersonalWords,
+  MemoryProjectDocumentPort,
+  MemoryProjectStore,
+  MemoryRelayHub,
+  MemoryRemoteStore,
+  personalRemoteContract,
+} from '@core/application/testing';
 import { EMPTY_ORGANIZATION, type PersonalData } from '@core/domain';
 import { DriveSimulator, SIM_APPDATA_SCOPE } from '../testing/simulator';
 import { createDrivePersonalRemote, createDriveStore, createGoogleAuth, DRIVE_APPDATA_SCOPE, DRIVE_FILE_SCOPE, DRIVE_INSTALL_SCOPE, PERSONAL_FILE_NAME, type FetchLike } from '../src/index';
@@ -161,6 +174,49 @@ describe('createDrivePersonalRemote', () => {
     expect(h.google.requests.at(-1)?.scope).toBe(`${DRIVE_FILE_SCOPE} ${DRIVE_APPDATA_SCOPE} ${DRIVE_INSTALL_SCOPE}`);
     expect(h.auth.hasScope(DRIVE_APPDATA_SCOPE)).toBe(true);
     expect(h.auth.hasScope(DRIVE_INSTALL_SCOPE)).toBe(true);
+  });
+});
+
+describe('the personal sync switched on, and another account chosen in Google\'s window', () => {
+  it('says so, sends nothing to either account\'s folder, and the signed-in account stays signed in', async () => {
+    const h = await setup();
+    const personalWords = new MemoryPersonalWords();
+    await personalWords.add('Kubernetes');
+    const app = createApp({
+      ...inMemoryPorts(),
+      compiler: new FakeCompiler(),
+      store: new MemoryProjectStore(),
+      documents: new MemoryProjectDocumentPort(),
+      archive: new FakeArchive(),
+      crypto: new FakeCrypto(),
+      auth: h.auth,
+      remote: new MemoryRemoteStore(),
+      transport: new MemoryRelayHub({ relays: 0 }).transport(),
+      sharing: new FakeSharing(),
+      references: new FakeReferenceSource(),
+      newId: () => 'id',
+      now: () => Date.now(),
+      personalWords,
+      personalRemote: h.remote,
+    });
+    h.google.next({ kind: 'grant', account: BOB, lifetimeMs: HOUR });
+    await app.personalSync.turnOn();
+    expect(app.personalSync.state()).toEqual({ status: 'error', syncedAt: null, reason: 'other-account' });
+    expect(h.auth.getState()).toMatchObject({ status: 'signed-in', account: ADA });
+    expect(h.folderRequests()).toBe(0);
+    expect([ADA, BOB].flatMap((a) => h.sim.appDataFiles(a.email))).toEqual([]);
+
+    // Declined before: the message still names the other account, and the right account turns it on.
+    h.google.cancelNext();
+    await app.personalSync.turnOn();
+    expect(app.personalSync.state().status).toBe('declined');
+    h.google.next({ kind: 'grant', account: BOB, lifetimeMs: HOUR });
+    await app.personalSync.turnOn();
+    expect(app.personalSync.state()).toMatchObject({ status: 'error', reason: 'other-account' });
+    await app.personalSync.turnOn();
+    expect(app.personalSync.state().status).toBe('synced');
+    expect(h.sim.appDataFiles(ADA.email)).toHaveLength(1);
+    app.personalSync.turnOff();
   });
 });
 

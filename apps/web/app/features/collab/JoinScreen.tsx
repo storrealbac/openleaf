@@ -1,4 +1,3 @@
-import { RemoteAuthError, RemoteNotFoundError, SharingUnavailableError } from '@core/application';
 import { useT } from '@lib/i18n';
 import { Button, buttonVariants, cn } from '@lib/ui';
 import { CircleAlert, ExternalLink, FileQuestion, FolderOpen, LoaderCircle, LogIn, Share2 } from 'lucide-react';
@@ -8,22 +7,10 @@ import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
 import { signInFromClick, useAuthState } from '../drive/hooks';
 import { AppHeader } from '../settings/AppHeader';
+import { afterApproveFailure, afterOpenFailure, joinStage, type JoinPhase, type JoinStage } from './join';
 
 /** Where Drive's "Shared with me" is, for the "Open with" steps. */
 const DRIVE_SHARED_URL = 'https://drive.google.com/drive/shared-with-me';
-
-export type JoinStage =
-  | { status: 'invalid' }
-  | { status: 'unavailable' }
-  | { status: 'signed-out'; signingIn: boolean }
-  | { status: 'opening' }
-  | { status: 'needs-approval'; cancelled: boolean; busy: boolean }
-  | { status: 'chooser-unavailable'; busy: boolean }
-  | { status: 'not-found'; email: string | null }
-  | { status: 'failed' }
-  | { status: 'opened' };
-
-type Phase = 'idle' | 'opening' | 'needs-approval' | 'chooser-unavailable' | 'not-found' | 'failed' | 'opened';
 
 /**
  * `/join#<file id>` (a share link) and `/open?state=…` (Google Drive's "Open with"):
@@ -36,7 +23,7 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
   const navigate = useNavigate();
   const auth = useAuthState(app.auth);
   const signedIn = auth.status === 'signed-in';
-  const [phase, setPhase] = useState<Phase>('idle');
+  const [phase, setPhase] = useState<JoinPhase>('idle');
   const [cancelled, setCancelled] = useState(false);
   const [busy, setBusy] = useState(false);
   const approved = useRef(false);
@@ -61,16 +48,9 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
       },
       (error: unknown) => {
         if (!live.current) return;
-        if (error instanceof RemoteNotFoundError) {
-          // A link to a file shared with this account: Google must first approve it for this app.
-          setPhase(via === 'link' && !approved.current ? 'needs-approval' : 'not-found');
-        } else if (error instanceof RemoteAuthError && app.auth.token() === null) {
-          // Signed out meanwhile: the sign-in button is shown, and signing in tries again.
-          started.current = false;
-          setPhase('idle');
-        } else {
-          setPhase('failed');
-        }
+        const next = afterOpenFailure(error, { via, approved: approved.current, token: () => app.auth.token() });
+        if (next.startOver) started.current = false;
+        setPhase(next.phase);
       },
     );
   }, [app, navigate, remoteId, via]);
@@ -129,11 +109,9 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
         },
         (error: unknown) => {
           if (!live.current) return;
-          if (error instanceof SharingUnavailableError) setPhase('chooser-unavailable');
-          else if (error instanceof RemoteAuthError) {
-            started.current = false;
-            setPhase('idle');
-          } else setPhase('failed');
+          const next = afterApproveFailure(error);
+          if (next.startOver) started.current = false;
+          setPhase(next.phase);
         },
       )
       .finally(() => {
@@ -147,16 +125,7 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
     approve();
   };
 
-  let stage: JoinStage;
-  if (!drive) stage = { status: 'unavailable' };
-  else if (remoteId === null) stage = { status: 'invalid' };
-  else if (phase === 'opened') stage = { status: 'opened' };
-  else if (!signedIn) stage = { status: 'signed-out', signingIn: auth.status === 'signing-in' };
-  else if (phase === 'idle' || phase === 'opening') stage = { status: 'opening' };
-  else if (phase === 'needs-approval') stage = { status: 'needs-approval', cancelled, busy };
-  else if (phase === 'not-found') stage = { status: 'not-found', email: 'account' in auth ? auth.account.email : null };
-  else if (phase === 'chooser-unavailable') stage = { status: 'chooser-unavailable', busy };
-  else stage = { status: phase };
+  const stage = joinStage({ drive: Boolean(drive), remoteId, phase, auth, cancelled, busy });
 
   return (
     <JoinView stage={stage} onSignIn={signIn} onPrepareSignIn={() => app.auth.prepare()} onApprove={approve} onRetryChooser={retryChooser} onRetry={open} />

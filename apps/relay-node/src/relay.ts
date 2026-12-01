@@ -9,7 +9,6 @@ import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import { isAllowedOrigin, onBinary, onJoin, onText, parseRoomPath, type Action, type Peer } from '@core/relay-core';
 
 export const DEFAULT_PORT = 8788;
-export const DEFAULT_ALLOWED_ORIGINS = 'http://localhost:5200,http://localhost:5201,http://localhost:5203';
 /** How often the relay pings each socket; a socket that missed the previous ping is dropped. */
 export const DEFAULT_HEARTBEAT_MS = 30_000;
 /**
@@ -37,11 +36,6 @@ export interface Relay {
   close(): Promise<void>;
   /** Test-only view of what the process holds: rooms and sockets in memory. */
   held(): { rooms: number; sockets: number };
-}
-
-/** `ALLOWED_ORIGINS` as a list: comma-separated, blanks dropped. */
-export function parseOrigins(raw: string | undefined): string[] {
-  return (raw || DEFAULT_ALLOWED_ORIGINS).split(',').map((o) => o.trim()).filter((o) => o !== '');
 }
 
 interface Member { ws: WebSocket; peer: Peer; alive: boolean }

@@ -2,7 +2,8 @@ import { CLOSE, LIMITS } from '@core/relay-core';
 import { relayContract } from '@core/relay-core/testing';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { createRelay, parseOrigins, type Relay, type RelayOptions } from '../src/relay.ts';
+import { RelayEnvError, parseRelayEnv } from '../src/env.ts';
+import { createRelay, type Relay, type RelayOptions } from '../src/relay.ts';
 
 const ORIGIN = 'http://localhost:5200';
 const WAIT_MS = 5_000;
@@ -82,10 +83,11 @@ async function exchange(a: TestClient, b: TestClient, tag: number): Promise<void
 }
 
 describe('Node relay', { timeout: 30_000 }, () => {
-  it('reads ALLOWED_ORIGINS as a comma-separated list with a local default', () => {
-    expect(parseOrigins(' https://a.example , https://b.example,,')).toEqual(['https://a.example', 'https://b.example']);
-    expect(parseOrigins(undefined)).toEqual(['http://localhost:5200', 'http://localhost:5201', 'http://localhost:5203']);
-    expect(parseOrigins('')).toEqual(['http://localhost:5200', 'http://localhost:5201', 'http://localhost:5203']);
+  it('reads ALLOWED_ORIGINS as a comma-separated list, with no list in its place when it is missing', () => {
+    expect(parseRelayEnv({ ALLOWED_ORIGINS: ' https://a.example , https://b.example' }).allowedOrigins).toEqual(['https://a.example', 'https://b.example']);
+    expect(() => parseRelayEnv({})).toThrow(RelayEnvError);
+    expect(() => parseRelayEnv({ ALLOWED_ORIGINS: '' })).toThrow(RelayEnvError);
+    expect(() => parseRelayEnv({ ALLOWED_ORIGINS: 'https://a.example,,' })).toThrow(RelayEnvError);
   });
 
   it('holds no room after its last socket leaves', async () => {

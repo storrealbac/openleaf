@@ -10,17 +10,26 @@ disk, and the only log lines are "relay listening on port N" and "relay stopped"
 ## Run
 
 ```sh
-cd apps/relay-node && bun run start      # node src/main.ts, port 8788
+# node src/main.ts, port 8788; the development site's origins:
+cd apps/relay-node && ALLOWED_ORIGINS=http://localhost:5200,http://localhost:5201,http://localhost:5203 bun run start
 cd apps/relay-node && bun run test
 ```
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PORT` | `8788` | listening port |
+| `ALLOWED_ORIGINS` | none: required | exact origins, comma-separated (`https://openleaf.seba.zip`); `*` allows any |
+| `PORT` | `8788` | listening port, a whole number from 1 to 65535 |
 | `HOST` | `0.0.0.0` | listening address |
-| `ALLOWED_ORIGINS` | `http://localhost:5200,http://localhost:5201,http://localhost:5203` | exact origins, comma-separated; `*` allows any |
 | `TRUST_PROXY_HEADER` | none | header holding the client address when a proxy sits in front: `cf-connecting-ip` or `x-forwarded-for` (last entry) |
-| `HEARTBEAT_MS` | `30000` | the relay pings every socket this often and drops one that missed the last ping |
+| `HEARTBEAT_MS` | `30000` | the relay pings every socket this often (at least 1000) and drops one that missed the last ping |
+
+The settings are read once at start (`src/env.ts`). A missing `ALLOWED_ORIGINS`, a variable
+that is set but empty, or a wrong value stops the relay before it listens: it prints one line
+such as `RelayEnvError: PORT must be a whole number from 1 to 65535, got "abc"` on stderr and
+exits with status 1. Nothing is put in place of a wrong value. Each `ALLOWED_ORIGINS` entry
+must be what a browser sends in `Origin`: scheme, host and port only, lower case, no path and
+no trailing slash (`https://openleaf.seba.zip`, not `https://openleaf.seba.zip/`). A variable
+left unset gets the default in the table; to turn `TRUST_PROXY_HEADER` off, leave it unset.
 
 ## Behind a tunnel or reverse proxy
 
@@ -43,7 +52,12 @@ ALLOWED_ORIGINS=https://<your-site> TUNNEL_TOKEN=<token> docker compose --profil
 curl https://relay.example.com/health          # expect: ok
 ```
 
-The tunnel sets `CF-Connecting-IP`, the compose default for `TRUST_PROXY_HEADER`.
+The tunnel sets `CF-Connecting-IP`, the compose default for `TRUST_PROXY_HEADER`. Compose
+refuses to start without `ALLOWED_ORIGINS`.
+
+When `TRUST_PROXY_HEADER` is set and a request arrives without that header (a proxy that does
+not send it, or a client that reaches the port directly), the relay uses the TCP peer address
+for that request, as when the variable is unset.
 
 **Caddy** (own domain, ports 80 and 443 forwarded). Caddy writes no access log unless told to
 and proxies WebSockets as is:

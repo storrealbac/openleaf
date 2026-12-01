@@ -52,6 +52,8 @@ interface BiberModule {
 
 interface BusytexBiber {
   last_output: string;
+  /** biber.js and biber.wasm, loaded or failed: kept for the next runs either way. */
+  assets_promise: Promise<unknown> | null;
   work_dir: string;
   bin_biber: string;
   instantiate(): Promise<BiberModule>;
@@ -99,7 +101,7 @@ const MARKER = 'https://texlive-lookup.invalid/';
 const MEM_HEADER_SIZE = 2 ** 26; // as busytex_pipeline.js: the heap is reset to this after each command
 
 class AssetError extends Error {
-  constructor(url: string, detail: string) {
+  constructor(readonly url: string, detail: string) {
     super(`could not download ${url}: ${detail}`);
     this.name = 'AssetError';
   }
@@ -116,10 +118,13 @@ let currentEngine: TexEngine = 'pdflatex';
 /** The engine's file system, for the extension aliases of fetched files. */
 let engineFS: EmFS | null = null;
 /**
- * Set while warmUp runs: a failed asset download, also one that breaks off half way, rejects init at once instead of
- * hanging. The engine's scripts do not always pass such a failure on (core.js leaves the engine waiting for its data).
+ * Set while warmUp runs and while biber starts: a failed asset download, also one that breaks off half way, rejects
+ * them at once instead of hanging. The engine's scripts do not always pass such a failure on (core.js leaves the engine
+ * waiting for its data, biber.js leaves biber).
  */
 let onAssetFailure: ((error: AssetError) => void) | null = null;
+/** Downloads by the engine's scripts that are unfinished now. */
+let open = 0;
 
 // ---------- downloads ----------
 
@@ -149,7 +154,6 @@ function installFetch(config: WorkerConfig): void {
   stopProgress = () => {
     reporting = false;
   };
-  let open = 0;
   const started = (): void => {
     open++;
     if (reporting) post({ type: 'downloads', open });
@@ -179,7 +183,7 @@ function installFetch(config: WorkerConfig): void {
       return res;
     }
     const counted = loaded.has(url);
-    if (!res.body || (!counted && !reporting)) {
+    if (!res.body || (!counted && !reporting && !onAssetFailure)) {
       over();
       return res;
     }
@@ -209,6 +213,8 @@ let stopProgress = (): void => {};
 
 /** busytex.js gets patched as it loads (engine-patch.ts); set by init. */
 let busytexJsUrl: string | null = null;
+/** The data file whose failure biber never tells of (see runBiber); set by init. */
+let biberDataUrl: string | null = null;
 
 /** Loads one of the engine's classic scripts as a global script. */
 async function loadScript(url: string): Promise<void> {
@@ -291,6 +297,7 @@ function addExtensionAlias(name: string, format: number, treePath: string): void
 async function init(config: WorkerConfig): Promise<void> {
   installFetch(config);
   busytexJsUrl = config.busytexJs;
+  biberDataUrl = config.biberData;
   const failed = new Promise<never>((_, reject) => {
     onAssetFailure = reject;
   });
@@ -557,12 +564,26 @@ async function runBiber(
   if (!biber) throw new RunFailure('internal', 'biber is not configured', false);
   biber.last_output = '';
   let module: BiberModule;
+  const failures: AssetError[] = [];
+  // biber.js asks for a failed data file once more, at once, and when that fails too its module waits for the file
+  // without end. So the start has failed when the data file did and, once biber.js had its say, nothing is on the way.
+  const withoutData = new Promise<never>((_, reject) => {
+    onAssetFailure = (error) => {
+      failures.push(error);
+      if (error.url === biberDataUrl) setTimeout(() => open === 0 && reject(error));
+    };
+  });
+  withoutData.catch(() => {});
   try {
-    module = await biber.instantiate();
+    module = await Promise.race([biber.instantiate(), withoutData]);
   } catch (e) {
-    // The biber files load on first use; a failed download is a network failure.
-    const network = e instanceof AssetError || (e instanceof Error && /fetch|network|HTTP/i.test(e.message));
-    throw new RunFailure(network ? 'network' : 'internal', `biber failed to start: ${String(e)}`, false);
+    // The biber files load on first use; a failed download is a network failure, and the next run downloads them again.
+    const network = failures.length > 0 || e instanceof AssetError || (e instanceof Error && /fetch|network|HTTP/i.test(e.message));
+    if (network) biber.assets_promise = null;
+    const waits = e instanceof AssetError && e.url === biberDataUrl;
+    throw new RunFailure(network ? 'network' : 'internal', `biber failed to start: ${String(e)}`, waits);
+  } finally {
+    onAssetFailure = null;
   }
   const { FS } = module;
   // Biber's text from XML must come out as characters (see biber-utf8.ts).

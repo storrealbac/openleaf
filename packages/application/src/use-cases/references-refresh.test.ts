@@ -1,6 +1,6 @@
 // ProjectSession.references when two fetches, or a fetch and a collaborator's change, cross: the export is
-// held open by the test and answered late, in the order the formal review found (references-refresh cx1, cx2,
-// cx4 to cx6). A change made on the session's document while an export is held stands for a collaborator's update
+// held open by the test and answered late, in the order the formal review found (references-refresh cx1 to
+// cx6). A change made on the session's document while an export is held stands for a collaborator's update
 // arriving over the relay: the relay applies exactly that change to this document.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ports, ProjectSession } from '../index';
@@ -22,6 +22,7 @@ import {
   MemoryRemoteStore,
 } from '../testing/index';
 import { LinkTargetChangedError } from '../features/references/references';
+import { ReadOnlyProjectError } from '../shared/errors';
 import { createApp } from './create-app';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
@@ -37,6 +38,7 @@ interface Held {
 async function setup() {
   const service = new FakeReferenceService();
   const source = new FakeReferenceSource({ service });
+  const remote = new MemoryRemoteStore();
   let n = 0;
   const ports: Ports = {
     ...inMemoryPorts(),
@@ -46,7 +48,7 @@ async function setup() {
     archive: new FakeArchive(),
     crypto: new FakeCrypto(),
     auth: new FakeAuth({ signedIn: true, account: { email: 'ada@example.test', name: 'Ada Lovelace' } }),
-    remote: new MemoryRemoteStore(),
+    remote,
     transport: new MemoryRelayHub({ relays: 0 }).transport(),
     sharing: new FakeSharing(),
     references: source,
@@ -66,7 +68,7 @@ async function setup() {
         held.push({ source: src, opts, answer: () => real(src, opts), resolve });
       });
   };
-  return { service, s, held, hold };
+  return { service, remote, s, held, hold };
 }
 
 const thesis = { libraryId: FAKE_REFERENCE_LIBRARIES.user, collectionId: FAKE_REFERENCE_COLLECTIONS.thesis, format: 'bibtex' as const };
@@ -342,6 +344,50 @@ describe('references: a replace of a file that stops being the one that was conf
     expect(s.document.readText('plain.bib')).toContain('Typed by hand');
     expect(s.document.listFiles().has('gone.bib')).toBe(false);
     expect(s.document.listFiles().has('moved.bib')).toBe(false);
+    await s.close();
+  });
+});
+
+describe('references: edit rights lost during a fetch (cx3)', () => {
+  it('cancel a link and a refresh in flight: nothing is written even when the rights come back before the export ends', async () => {
+    const { service, remote, s, held, hold } = await setup();
+    await s.references.link('refs.bib', thesis, NAMES);
+    await s.linkToRemote();
+    const remoteId = remote.files()[0]?.meta.remoteId ?? '';
+    const text = s.document.readText('refs.bib');
+    service.changeLibrary();
+    hold();
+    const link = outcome(s.references.link('new.bib', thesis, NAMES));
+    const refresh = outcome(s.references.refresh('refs.bib'));
+    await vi.advanceTimersByTimeAsync(0);
+    const newFile = await heldAt(held, 0).answer();
+    const newer = await heldAt(held, 1).answer();
+    expect(newer?.version).toBe('2');
+    // Drive takes the right to edit away, and a sync learns it; then it gives the right back.
+    remote.setCanEdit(remoteId, false);
+    await s.syncNow();
+    expect(s.getRole()).toBe('viewer');
+    const aborted = held.map((h) => h.opts?.signal?.aborted);
+    remote.setCanEdit(remoteId, true);
+    await s.syncNow();
+    expect(s.getRole()).toBe('editor');
+    const sent = updates(s);
+    // Their bodies arrive last.
+    heldAt(held, 0).resolve(newFile);
+    heldAt(held, 1).resolve(newer);
+    const results = [await link, await refresh];
+    expect(s.document.listFiles().has('new.bib')).toBe(false);
+    expect(s.document.readText('refs.bib')).toBe(text);
+    expect(sent).toEqual([]);
+    expect(results).toEqual([{ error: expect.any(ReadOnlyProjectError) }, { error: expect.any(ReadOnlyProjectError) }]);
+    // Stopped at once, not when the bodies came.
+    expect(aborted).toEqual([true, true]);
+    // What is started after the right came back is fetched and written.
+    const later = s.references.refresh('refs.bib');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(heldAt(held, 2).opts?.signal?.aborted).toBe(false);
+    heldAt(held, 2).resolve(await heldAt(held, 2).answer());
+    expect((await later).status).toBe('updated');
     await s.close();
   });
 });

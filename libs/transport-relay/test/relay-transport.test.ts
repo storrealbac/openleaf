@@ -257,6 +257,30 @@ describe('createRelayTransport: failures', () => {
     room.leave();
   });
 
+  it('a retry that the relay still refuses never reports open between the two refusals', async () => {
+    // Both relays refuse by completing the upgrade and closing at once with the code, so the
+    // browser fires "open" and then "close". The session treats a relay that opens as the cue to
+    // resync, so an "open" here would send a sync request every minute while the room is full.
+    const { relays, transport } = setup({ random: () => 0 });
+    const r = recorder();
+    const room = transport.join(ROOM, r);
+    relays.accept(1);
+    await settle();
+    relays.latest(0, ROOM)!.open();
+    relays.close(0, CLOSE.roomFull);
+    await settle(10);
+    expect(states(room.status())).toEqual(['refused', 'open']);
+    const before = r.statuses.length;
+    await settle(RELAY_TIMING.refusedRetryMs + 10);
+    expect(relays.created(0)).toBe(2);
+    relays.latest(0, ROOM)!.open();
+    relays.close(0, CLOSE.roomFull);
+    await settle(10);
+    expect(r.statuses.slice(before)).toEqual([]);
+    expect(states(room.status())).toEqual(['refused', 'open']);
+    room.leave();
+  });
+
   for (const code of [CLOSE.messageTooLarge, CLOSE.rateLimited, CLOSE.unsupportedData]) {
     it(`close ${code} is reported, retried at once the first time, then after 30 s`, async () => {
       const onRelayError = vi.fn();

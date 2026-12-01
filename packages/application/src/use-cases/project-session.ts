@@ -19,7 +19,7 @@ import type { SharePerson, ShareRole } from '../ports/sharing';
 import type { ProjectDocument, VersionInfo } from '../shared/ports/project-document';
 import type { StoredProject } from '../shared/ports/project-store';
 import { CollabSession } from './collab';
-import { SessionHistory } from './history';
+import { SessionHistory } from '../features/history/history';
 import { SessionReview } from '../features/review/review';
 import { SessionReferences } from '../features/references/references';
 import { SessionLocate } from '../features/locate/locate';

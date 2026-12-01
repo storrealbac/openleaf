@@ -1,6 +1,6 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { BibEntry, ChatMessage, FileChange, LabelEntry, ListedProject, Organization, ProjectAccess, WordCount } from '@core/domain';
+import type { BibEntry, ChatMessage, LabelEntry, ListedProject, Organization, ProjectAccess, WordCount } from '@core/domain';
 import type { ArchivePort } from './shared/ports/archive';
 import type { ChatDocumentFactory } from './ports/chat-document';
 import type { AuthPort } from './shared/ports/auth';
@@ -9,9 +9,10 @@ import type { CompileChoices, CompileState } from './features/compile/api';
 import type { CompilerPort } from './features/compile/compiler-port';
 import type { ProjectLocate } from './features/locate/api';
 import type { CryptoPort } from './shared/ports/crypto';
-import type { ProjectDocument, ProjectDocumentPort, VersionContent, VersionInfo } from './shared/ports/project-document';
+import type { ProjectDocument, ProjectDocumentPort, VersionInfo } from './shared/ports/project-document';
 import type { ProjectReferences } from './features/references/api';
 import type { ProjectReview } from './features/review/api';
+import type { ProjectHistory } from './features/history/api';
 import type { ReferenceSourcePort } from './features/references/reference-source-port';
 import type { ProjectMeta, ProjectStorePort } from './shared/ports/project-store';
 import type { RemoteProjectMeta, RemoteProjectStorePort } from './shared/ports/remote-store';
@@ -28,6 +29,7 @@ export type { CompileChoices, CompileState } from './features/compile/api';
 export type { ProjectLocate } from './features/locate/api';
 export type { ProjectReferences } from './features/references/api';
 export type { ProjectReview } from './features/review/api';
+export type { ProjectHistory } from './features/history/api';
 export type { ProjectRole } from './shared/roles';
 // The domain's types that the session's interfaces use, for the UI.
 export type { BibEntry, BibKeyReport, ChatMessage, ChatSegment, FileScan, LabelEntry, ListFilter, ListSort, ListedProject, Organization, PdfBox, Tag, WordCount } from '@core/domain';
@@ -41,7 +43,7 @@ export { readUnencodable, unencodableMessage } from './use-cases/project-session
 export { NewerFormatError, NotAProjectFileError, decodeProjectFile, encodeProjectFile } from './use-cases/project-file';
 // The errors several slices throw (a viewer's change, someone else's message) live in shared/.
 export { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from './shared/errors';
-export { BEFORE_RESTORE_LABEL } from './use-cases/history';
+export { BEFORE_RESTORE_LABEL } from './features/history/history';
 export { ReviewItemGoneError } from './features/review/review';
 // NotLinkedError lives beside the references for the same reason.
 export { NotLinkedError } from './features/references/references';
@@ -158,16 +160,6 @@ export type SaveState =
   | { status: 'unsaved' }
   | { status: 'saving' }
   | { status: 'error'; reason: 'storage-full' | 'other'; message: string };
-export interface ProjectHistory {
-  list(): readonly VersionInfo[];                                   // newest first; reads no version's content
-  onChange(listener: () => void): () => void;                       // a version was added or renamed, here, by a collaborator, or by a merge from Drive
-  read(id: string): VersionContent;
-  changes(from: string | null, to: string | null): readonly FileChange[];   // null: the first empty state for `from`, the project as it is now for `to`
-  create(label: string): VersionInfo;                               // editors only. A named version of the project now
-  label(id: string, label: string | null): void;                    // editors only
-  restore(id: string): { skipped: readonly string[] };              // editors only. skipped: binary files whose old content this device does not hold
-  restoreFile(id: string, path: string): { restored: boolean };     // editors only. false when it is such a binary file
-}
 /**
  * The project index (M4e): every label, bibliography entry and file of the
  * project, for completion. Read from memory; kept current by scanning only the

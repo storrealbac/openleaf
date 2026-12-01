@@ -28,9 +28,10 @@
  * a sync's merge). Typing never fires it. close() drops every listener.
  */
 import { fileChanges, type FileChange, type FileState } from '@core/domain';
-import type { ProjectHistory, ProjectRole } from '../index';
-import type { ProjectDocument, VersionContent, VersionFile, VersionInfo } from '../shared/ports/project-document';
-import { ReadOnlyProjectError } from '../shared/errors';
+import type { ProjectHistory } from './api';
+import type { ProjectRole } from '../../shared/roles';
+import type { ProjectDocument, VersionContent, VersionFile, VersionInfo } from '../../shared/ports/project-document';
+import { ReadOnlyProjectError } from '../../shared/errors';
 
 /**
  * The name given to the version a restore records first, when that version has

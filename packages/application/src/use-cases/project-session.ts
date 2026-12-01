@@ -764,7 +764,8 @@ class Session implements ProjectSession {
     if (this.versionTimer !== null) clearTimeout(this.versionTimer);
     this.versionTimer = null;
     try {
-      await this.running;
+      // No wait for a compile in flight: what it ends with is dropped (compileOnce stops once closed),
+      // and a TeX run that never ends must not keep the flush and the last Drive run from happening.
       // The room gets what waits in the send window and `leaving`; only crypto is awaited, never a relay.
       await this.collab?.close().catch(() => {});
       await this.flush();

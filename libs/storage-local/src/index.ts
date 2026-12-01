@@ -38,6 +38,9 @@ import { readMarksDbName, readMarksStore } from './read-marks';
  * viewer's project lists canEdit false. Code from before M4g reads the new
  * records and ignores the extra fields (a save from it drops them again, and the
  * next `list()` repairs them).
+ * `contents.linkChosenAt`: when the person last chose where the project is saved (StoredProject.linkChosenAt).
+ * No version step: a record without it, or with one that is not a number, loads with none (never chosen); code
+ * from before it ignores the key, and a save from it drops it.
  * The listing record also holds `writes`, the record's write counter (see `save`).
  * No version step: a record saved before it has none and reads as 0; code from
  * before it reads the new records and ignores the field (a save from it drops
@@ -67,6 +70,14 @@ interface ContentsRecord {
   compile?: unknown;
   /** Absent in records saved before M4i. */
   chat?: unknown;
+  /** Absent in records saved before it existed, and in those whose link was never chosen since. */
+  linkChosenAt?: unknown;
+}
+
+/** When the person last chose where the project is saved, as a field of the loaded record; none when never. */
+function readLinkChosenAt(contents: ContentsRecord): { linkChosenAt?: number } {
+  const at = contents.linkChosenAt;
+  return typeof at === 'number' && at > 0 ? { linkChosenAt: at } : {};
 }
 
 type CompileChoices = StoredProject['compile'];
@@ -334,6 +345,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         compile: readCompile((project as Partial<StoredProject>).compile),
         // The chat part, byte for byte; a caller from before M4i passes none, which stores null.
         chat: project.chat ? ownBytes(project.chat) : null,
+        ...(project.linkChosenAt ? { linkChosenAt: project.linkChosenAt } : {}),
       },
     };
   }
@@ -352,6 +364,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       access: c.access === undefined || c.access === null ? null : parseAccess(c.access),
       compile: readCompile(c.compile),
       chat: c.chat instanceof Uint8Array ? c.chat : null,
+      ...readLinkChosenAt(c),
       writes: writesOf(meta),
     };
   }
@@ -547,6 +560,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         access: c.access === undefined || c.access === null ? null : parseAccess(c.access),
         compile: readCompile(c.compile),
         chat: c.chat instanceof Uint8Array ? c.chat : null,
+        ...readLinkChosenAt(c),
         writes: writesOf(m),
       };
     },

@@ -215,7 +215,7 @@ export class AppProjectList implements ProjectList {
       try {
         if (doc.getSettings().name === clean) return;
         doc.setSettings({ name: clean });
-        const project = storedProject(this.ports, id, doc, stored.blobs, stored.aux, stored.prefetch, stored.remote, stored.access, stored.compile, stored.chat ?? null);
+        const project = storedProject(this.ports, id, doc, stored.blobs, stored.aux, stored.prefetch, stored.remote, stored.access, stored.compile, stored.chat ?? null, stored.linkChosenAt);
         const result = await this.ports.store.save(project, { writes: stored.writes ?? 0 });
         if (result?.status === 'gone') throw new UnknownProjectError(`project not found: ${key}`);
         if (result?.status === 'changed') {

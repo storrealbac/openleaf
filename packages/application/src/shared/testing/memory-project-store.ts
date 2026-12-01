@@ -26,6 +26,7 @@ function clone(p: StoredProject): StoredProject {
     compile: { stopOnFirstError: p.compile?.stopOnFirstError === true, draft: p.compile?.draft === true },
     // A record saved before M4i has no chat field: it loads as null.
     chat: p.chat ? p.chat.slice() : null,
+    ...(p.linkChosenAt ? { linkChosenAt: p.linkChosenAt } : {}),
     // A record saved before the write counter existed loads with 0.
     writes: p.writes ?? 0,
   };

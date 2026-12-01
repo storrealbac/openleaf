@@ -44,6 +44,13 @@ export interface StoredProject {
    */
   chat?: Uint8Array | null;
   /**
+   * When the person last chose where this project is saved ("Save to Google Drive", "Save as a new file", "Keep on
+   * this device"), by this device's clock (ms). Where two writers' links differ, the one chosen last stays, whichever
+   * was saved last: an older session's save cannot undo the choice. Absent (read as 0): not chosen since the field
+   * exists; a version from before it drops it when it saves.
+   */
+  linkChosenAt?: number;
+  /**
    * The record's write counter, as `load` read it: every save changes it. A
    * record saved before the counter existed loads with 0; ignored by `save`
    * (the store sets it). Optional so that an adapter without one still fits.

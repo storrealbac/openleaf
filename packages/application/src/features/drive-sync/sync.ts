@@ -90,10 +90,11 @@ export interface SyncHost {
   /**
    * Stores the link of a file this service just created, unless the stored record already holds a link to another
    * file than `known` (the one this link replaces, or null): that one stays. Returns the link the record keeps; works
-   * after close too. Rejects only when a service closed meanwhile cannot store it: nothing would store it later.
+   * after close too. Null: the person chose "Keep on this device" in another session since the link began, and the
+   * record keeps none. Rejects only when a service closed meanwhile cannot store it: nothing would store it later.
    * Absent: storeLink.
    */
-  claimLink?(link: RemoteLink, known: string | null): Promise<RemoteLink>;
+  claimLink?(link: RemoteLink, known: string | null): Promise<RemoteLink | null>;
   /**
    * The access list changed through a merge with the remote file, or an unlink. Called before the merged state is
    * stored. `ownRoom`: the merged list names this device's room, which the copy merged in does not name (a rotation
@@ -173,11 +174,6 @@ export class RemoteSync {
   private link: RemoteLink | null;
   /** The remote file is gone (deleted, or access removed): nothing runs until linkToRemote(). */
   private gone = false;
-  /**
-   * The file the user let go with "Keep on this device" (unlinkFromRemote), until the next "Save to Google Drive": a
-   * record of another writer that still names it does not link this session to it again (learnLink, forgets).
-   */
-  private forgotten: string | null = null;
   private state: SyncState;
   private readonly listeners = new Set<(s: SyncState) => void>();
 
@@ -381,21 +377,30 @@ export class RemoteSync {
   /** Forgets the remote file; the project stays on this device. */
   async unlinkFromRemote(): Promise<void> {
     if (this.closed) throw new Error('project session is closed');
+    this.leaveFile();
+    this.replaceAccess(null);
+    this.emit({ status: 'local-only' });
+    await this.host.storeLink(null);
+  }
+
+  /** Lets go of the remote file and of what is known of it; a run in flight on it drops its results. */
+  private leaveFile(): void {
     this.bump();
     this.unsubscribeAuth();
-    this.forgotten = this.link?.remoteId ?? this.forgotten;
     this.link = null;
     this.gone = false;
     this.mustUpload = false;
     this.retries = 0;
     this.remoteName = null;
+    this.roleChecked = false;
     this.canEdit = null;
-    if (this.access) {
-      this.access = null;
-      this.host.accessChanged?.(null);
-    }
-    this.emit({ status: 'local-only' });
-    await this.host.storeLink(null);
+  }
+
+  /** Another file's access list (or none) in place of this one's: a list belongs to the file it was made for. */
+  private replaceAccess(access: ProjectAccess | null): void {
+    if (sameAccess(this.access, access)) return;
+    this.access = access;
+    this.host.accessChanged?.(access);
   }
 
   /**
@@ -588,34 +593,29 @@ export class RemoteSync {
 
   /**
    * Another writer of this device's record (another tab, the dashboard) saved it since this session last did: its
-   * record is merged in as a pulled Drive file is, and its Drive link is learnt (learnLink). Used by the session
-   * before it saves again, so neither writer drops what the other saved.
+   * record is merged in as a pulled Drive file is. Used by the session before it saves again, so neither writer drops
+   * what the other saved. `kept` is the link the session goes on with, `moved` whether it names another file than
+   * before (or none): the access list is then the stored one, and this service leaves its file for that one, unless
+   * it is closed or is making a file itself (its claim decides then). For the same file it keeps its own link: the
+   * remote file says which revision is newer at the next run.
    */
-  absorbStored(stored: StoredProject): void {
-    this.mergeIn(stored);
-    this.learnLink(stored.remote);
-  }
-
-  /**
-   * Another writer stored a Drive link for this project (the dashboard's "Save to Google Drive", another tab). A
-   * service with no link, and none being made, takes it and runs as a linked one from now on. True when taken.
-   * A service with a link keeps its own (the remote file says which revision is newer at the next run).
-   */
-  learnLink(link: RemoteLink | null): boolean {
-    if (!link || this.link || this.linking || this.closed || this.forgets(link)) return false;
-    this.takeLink(link);
-    return true;
-  }
-
-  /** True when the link names the file the user let go with "Keep on this device" in this session. */
-  forgets(link: RemoteLink | null): boolean {
-    return link !== null && link.remoteId === this.forgotten;
+  absorbStored(stored: StoredProject, kept: RemoteLink | null, moved: boolean): void {
+    const follows = !this.closed && !this.linking && kept?.remoteId !== this.link?.remoteId;
+    if (follows) this.leaveFile();
+    if (moved) this.replaceAccess(stored.access);
+    this.mergeIn(stored.remote?.remoteId === kept?.remoteId ? stored : { ...stored, access: null });
+    if (!follows) return;
+    if (kept) this.takeLink(kept);
+    else this.emit({ status: 'local-only' });
   }
 
   /** Runs as linked to a file another writer linked the project to, from now on. */
   private takeLink(link: RemoteLink): void {
     this.link = { ...link, owner: ownerOf(link) };
     this.gone = false;
+    this.retries = 0;
+    this.remoteName = null;
+    this.roleChecked = false;
     this.canEdit = link.canEdit;
     this.mustUpload = this.fingerprint() !== link.syncedFingerprint;
     this.emit(this.mustUpload ? { status: 'pending' } : { status: 'synced', at: link.syncedAt });
@@ -671,8 +671,6 @@ export class RemoteSync {
 
   private async doLink(): Promise<void> {
     this.bump();
-    // A new "Save to Google Drive" is the user's choice again: no file stays forgotten.
-    this.forgotten = null;
     const gen = this.gen;
     const before = this.state;
     this.emit({ status: 'syncing' });
@@ -680,8 +678,6 @@ export class RemoteSync {
     const seq = this.changeSeq;
     const state = doc.encode();
     const blobs = referencedBlobs(doc, this.host.blobs);
-    // A new file starts unshared: an access list belongs to the file it was made for.
-    const hadAccess = this.access !== null;
     // The chat goes with it: a project used alone keeps its chat in its file too.
     const chat = this.host.chat?.bytes() ?? null;
     const fp = syncFingerprint(doc, null, this.host.chat?.fingerprint() ?? null);
@@ -694,6 +690,7 @@ export class RemoteSync {
       const stored = (await this.host.storedLink?.()) ?? null;
       this.live(gen);
       if (stored && stored.remoteId !== known) {
+        this.replaceAccess(null);
         this.takeLink(stored);
         return;
       }
@@ -704,10 +701,7 @@ export class RemoteSync {
       this.linkLive(gen);
       // The new file starts unshared, and so does the link stored for it: the access list goes before the claim,
       // whose save writes the session's list with the link.
-      if (hadAccess) {
-        this.access = null;
-        this.host.accessChanged?.(null);
-      }
+      this.replaceAccess(null);
       // This account created the file: it owns it, whatever the answer says or leaves out.
       const link: RemoteLink = { remoteId: meta.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: meta.canEdit, owner: ownerOf(meta) ?? selfOwner(this.ports) };
       const kept = this.host.claimLink
@@ -718,10 +712,17 @@ export class RemoteSync {
           })
         : await this.host.storeLink({ ...link }).then(() => link);
       this.linkLive(gen);
-      if (kept.remoteId !== link.remoteId) {
-        // Another writer stored its link while this file was made: the stored one stays, this file goes to Drive's
-        // trash. A trash that fails leaves the file in Drive, unlinked, as a lost create answer does.
+      if (kept?.remoteId !== link.remoteId) {
+        // Another writer stored its link, or let the file go, while this file was made: that stays, this file goes to
+        // Drive's trash. A trash that fails leaves the file in Drive, unlinked, as a lost create answer does.
         await this.ports.remote.trash(link.remoteId).catch(() => {});
+        if (!kept) {
+          if (!this.closed && gen === this.gen) {
+            this.leaveFile();
+            this.emit({ status: 'local-only' });
+          }
+          throw new Error('the project was kept on this device only, in another tab, while its Google Drive file was made');
+        }
         if (this.closed) return;
         this.live(gen);
         this.takeLink(kept);
@@ -947,7 +948,7 @@ async function storeMerged(
         // The chat as stored, with what this run holds merged in.
         const storedChat = mergeChatBytes(ports.chats, stored.chat, chat.bytes());
         const kept = stored.remote?.remoteId === from ? link : stored.remote;
-        const result = await ports.store.save(storedProject(ports, id, merged, allBlobs, stored.aux, stored.prefetch, kept, storedAccess, stored.compile, storedChat), { writes: stored.writes ?? 0 });
+        const result = await ports.store.save(storedProject(ports, id, merged, allBlobs, stored.aux, stored.prefetch, kept, storedAccess, stored.compile, storedChat, stored.linkChosenAt), { writes: stored.writes ?? 0 });
         if (result?.status !== 'changed') return;
       } finally {
         merged.destroy();

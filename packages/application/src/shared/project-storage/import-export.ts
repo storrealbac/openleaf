@@ -97,6 +97,7 @@ export function storedProject(
   access: StoredProject['access'] = null,
   compile: StoredProject['compile'] = { stopOnFirstError: false, draft: false },
   chat: Uint8Array | null = null,
+  linkChosenAt = 0,
 ): StoredProject {
   const state = doc.encode();
   const kept = referencedBlobs(doc, blobs);
@@ -115,5 +116,6 @@ export function storedProject(
     compile: { stopOnFirstError: compile.stopOnFirstError, draft: compile.draft },
     // M4i: the chat part (counted in sizeBytes: the device holds it).
     chat: chat ? chat.slice() : null,
+    ...(linkChosenAt > 0 ? { linkChosenAt } : {}),
   };
 }

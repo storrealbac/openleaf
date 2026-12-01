@@ -16,7 +16,7 @@ const flag = process.argv.indexOf('--build');
 const buildDir = flag >= 0 ? resolve(process.argv[flag + 1] ?? '') : join(root, 'apps', 'web', 'build', 'client');
 
 if (!existsSync(join(buildDir, 'index.html'))) {
-  console.log(`bundle size: no build in ${buildDir}, nothing to measure (`bun run selftest e2e` makes one; a build needs VITE_RELAY_URLS and VITE_ASSETS_BASE_URL, see apps/web/README.md).`);
+  console.log(`bundle size: no build in ${buildDir}, nothing to measure ("bun run selftest e2e" makes one; a build needs VITE_RELAY_URLS and VITE_ASSETS_BASE_URL, see apps/web/README.md).`);
   process.exit(0);
 }
 

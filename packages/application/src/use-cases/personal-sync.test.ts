@@ -151,6 +151,43 @@ describe('PersonalSync: the switch', () => {
     expect(d.app.personalSync.state().status).toBe('off');
   });
 
+  it("turnOn while Google's window is open: the state says so until the answer, whatever it is", async () => {
+    const d = device(new FakePersonalCloud());
+    await run();
+    const request = d.remote.request.bind(d.remote);
+    let answer: (from: () => ReturnType<typeof request>) => void = () => undefined;
+    d.remote.request = () =>
+      new Promise((resolve) => {
+        answer = (from) => resolve(from());
+      });
+    const heard: boolean[] = [];
+    d.app.personalSync.onChange(() => heard.push(d.app.personalSync.state().asking === true));
+    // The window that could not open, the one closed with a "no", the one that gave the permission.
+    const outcomes: [() => ReturnType<typeof request>, string][] = [
+      [() => Promise.reject(new Error('the window could not open')), 'error'],
+      [() => Promise.resolve('declined'), 'declined'],
+      [request, 'synced'],
+    ];
+    for (const [from, status] of outcomes) {
+      const done = d.app.personalSync.turnOn();
+      // Straight from the click, with nothing awaited.
+      expect(d.app.personalSync.state().asking, status).toBe(true);
+      await run(60_000);
+      expect(d.app.personalSync.state().asking, status).toBe(true);
+      answer(from);
+      await done;
+      await run();
+      expect(d.app.personalSync.state().status).toBe(status);
+      expect(d.app.personalSync.state().asking, status).toBeFalsy();
+    }
+    expect(heard.filter(Boolean)).toHaveLength(outcomes.length);
+    // With the permission there is no window to wait for.
+    d.app.personalSync.turnOff();
+    const done = d.app.personalSync.turnOn();
+    expect(d.app.personalSync.state().asking).toBeFalsy();
+    await done;
+  });
+
   it('turnOn signed out: on, offline; the next sign-in asks with it and syncs', async () => {
     const cloud = new FakePersonalCloud();
     const d = device(cloud, { signedIn: false });

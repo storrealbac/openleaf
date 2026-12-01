@@ -367,6 +367,30 @@ export function projectStoreContract(
       expect((await store.load('p1'))?.state).toEqual(utf8('back'));
     });
 
+    // The record an urgent save replaced comes back without its blobs; the writer merges it by loading the record
+    // again, so those blobs must still load until that writer's next checked save, which drops what it does not carry.
+    it("writes: the blobs of the record an urgent save replaced still load after it, until a later checked save drops them", async () => {
+      const store = await factory();
+      const shared = 'ab'.repeat(32);
+      const theirs = 'cd'.repeat(32);
+      const figure = pseudoRandomBytes(500, 11);
+      await store.save(project('p1', 1));
+      const writes = (await store.load('p1'))?.writes ?? 0;
+      // Another writer adds a blob and saves, checked.
+      const added = await store.save(project('p1', 2, { blobs: new Map([[shared, pseudoRandomBytes(300, 3)], [theirs, figure]]) }), { writes });
+      expect(added).toMatchObject({ status: 'saved' });
+      // This writer still holds the older counter and saves urgently, without that blob.
+      const urgent = await store.save(project('p1', 3, { state: utf8('mine') }), { writes, urgent: true });
+      expect(urgent && urgent.status === 'saved' ? urgent.overwritten : null).toBeTruthy();
+      const after = await store.load('p1');
+      expect(after?.state).toEqual(utf8('mine'));
+      expect(after?.blobs.get(theirs)).toEqual(figure);
+      expect(after?.blobs.get(shared)).toEqual(pseudoRandomBytes(300, 3));
+      // The writer's next checked save, without that blob, drops it.
+      expect(await store.save(project('p1', 4, { state: utf8('merged') }), { writes: after?.writes ?? 0 })).toMatchObject({ status: 'saved' });
+      expect([...((await store.load('p1'))?.blobs.keys() ?? [])]).toEqual([shared]);
+    });
+
     it('starts empty', async () => {
       const store = await factory();
       expect(await store.list()).toEqual([]);

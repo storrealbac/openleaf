@@ -328,3 +328,27 @@ describe('two writers of one project record', () => {
     await tab.close();
   });
 });
+
+describe('two writers of one project record: binary files', () => {
+  it('BlobKept: a binary file another tab saved keeps its bytes after a tab with the older counter flushes urgently and merges', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const tab1 = await b.tab().openProject(id);
+    const tab2 = await b.tab().openProject(id);
+    const figure = Uint8Array.from({ length: 64 }, (_, i) => (i * 7) & 0xff);
+    await tab2.addBinary('figure.png', figure);
+    await autosave();
+    // Tab 1 has not seen that save: its typing is flushed urgently (page hide, close) with the older counter.
+    tab1.document.createText('a.tex', 'A');
+    await tab1.flush();
+    const stored = await b.store.load(id);
+    const doc = stored ? b.ports.documents.decode(stored.state) : null;
+    const entry = doc?.listFiles().get('figure.png');
+    doc?.destroy();
+    expect(entry?.kind).toBe('binary');
+    expect(stored?.blobs.get(entry?.kind === 'binary' ? entry.hash : '')).toEqual(figure);
+    expect((await onDevice(b, id))?.files).toEqual({ 'a.tex': 'A' });
+    await tab1.close();
+    await tab2.close();
+  });
+});

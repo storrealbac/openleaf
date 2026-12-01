@@ -20,8 +20,8 @@ export interface CompileInput {
   previousSynctex: Uint8Array | null;
   /** Given to every engine run (not to bibtex, biber or makeindex). */
   options: { haltOnError: boolean; draft: boolean };
-  /** Called before each engine pass, with the newest PDF available at that point. */
-  onPass(pass: number, pdf: Uint8Array | null): void;
+  /** Called before each engine pass, with the newest PDF available at that point and its SyncTeX data. */
+  onPass(pass: number, pdf: Uint8Array | null, synctex: Uint8Array | null): void;
   /** Given to every run. Once aborted, the run in flight ends, and the loop stops and returns null. */
   signal: AbortSignal;
 }
@@ -143,7 +143,7 @@ async function attempt(
     if (isEngine) {
       totals.passes++;
       if (pdf) totals.shown = { pdf, synctex };
-      input.onPass(totals.passes, kept().pdf);
+      input.onPass(totals.passes, kept().pdf, kept().synctex);
     }
     const files = new Map(input.sources);
     for (const [path, bytes] of aux) files.set(path, bytes);

@@ -112,8 +112,8 @@ ayer").
 | `common` | Product name, generic actions (cancel, delete …), language and theme controls, navigation, engine and tool names, storage errors, footer |
 | `projects` | Project list: new, import zip (button and drop target, import report with skipped files), rename, delete with confirmation, empty state, last edited, size |
 | `files` | File tree: new file and folder, rename, delete with confirmation, upload, name validation, image and binary preview |
-| `editor` | Editor shell: back to projects, panes, the editing area's accessible name (`source.*`), engine, main file, auto-compile, recompile, download PDF, export zip, command palette, and CodeMirror's own phrases (`codemirror.*`) |
-| `compile` | Every `CompileState`: idle, engine download with progress, compiling pass N, up to date, LaTeX errors with a count, no main file, network error with retry; the log panel and severities |
+| `editor` | Editor shell: back to projects, panes, the editing area's accessible name (`source.*`), engine, main file, auto-compile, recompile, stop compiling, download PDF, export zip, command palette, and CodeMirror's own phrases (`codemirror.*`) |
+| `compile` | Every `CompileState`: idle, engine download with progress, compiling pass N, stopped, up to date, LaTeX errors with a count, no main file, network error with retry; the log panel and severities |
 | `pdf` | PDF viewer labels: `toolbar`, `zoomIn`, `zoomOut`, `fitWidth`, `empty`, `pageStatus` |
 | `selftest` | `/selftest`: check names, results (pass, fail, not configured, skipped), summary, copy results |
 | `landing` | `/` |
@@ -125,7 +125,8 @@ How `CompileState` maps to keys:
 |---|---|
 | `idle` | `compile:status.idle` |
 | `loading-engine` | `compile:status.loadingEngine` (`loaded`, `total`), or `loadingEngineUnknownTotal` when `totalBytes` is null; `loadingEngineHint` below it |
-| `compiling` | `compile:status.compiling` (`pass`) |
+| `compiling` | `compile:status.compiling` (`pass`); the button `editor:stopCompile` |
+| `stopped` | `compile:status.stopped` |
 | `done`, `ok` | `compile:status.upToDate`; `compile:status.details` (`duration`, `count` = passes) |
 | `done`, `latex-error` | `compile:status.latexError` (`count` = error diagnostics), or `latexErrorUnknown` when there are none; `stalePdf` when an older PDF is shown |
 | `done`, `no-main-file` | `compile:status.noMainFile` |
@@ -170,6 +171,7 @@ One term per concept:
 |---|---|---|---|
 | compile (verb / noun) | compilar / compilación | kompilieren / Kompilieren, Kompiliervorgang | compiler / compilation |
 | recompile | volver a compilar | neu kompilieren | recompiler |
+| stop compiling | detener la compilación | Kompilieren anhalten | arrêter la compilation |
 | auto-compile | compilación automática | automatisch kompilieren | compilation automatique |
 | pass | pasada | Durchlauf | passe |
 | engine | motor | Engine | moteur |

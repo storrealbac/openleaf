@@ -143,6 +143,8 @@ export interface ProjectSession {
   exportZip(): Promise<Uint8Array>;
   setAutoCompile(on: boolean): void;
   compileNow(): void;
+  /** Ends the compile that runs, if any: the PDF shown stays, and nothing compiles until the next change or compileNow(). */
+  stopCompile(): void;
   flush(): Promise<void>;
   close(): Promise<void>;
   getSyncState(): SyncState;

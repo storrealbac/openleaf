@@ -29,6 +29,7 @@
     "hint": "Kompiliert automatisch, sobald Sie mit dem Tippen aufhören."
   },
   "recompile": "Neu kompilieren",
+  "stopCompile": "Kompilieren anhalten",
   "downloadPdf": "PDF herunterladen",
   "exportZip": "ZIP exportieren",
   "exporting": "ZIP-Datei wird vorbereitet …",
@@ -45,6 +46,7 @@
     },
     "commands": {
       "recompile": "Neu kompilieren",
+      "stopCompile": "Kompilieren anhalten",
       "autoCompileOn": "Automatisches Kompilieren einschalten",
       "autoCompileOff": "Automatisches Kompilieren ausschalten",
       "downloadPdf": "PDF herunterladen",

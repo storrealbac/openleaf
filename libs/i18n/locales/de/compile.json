@@ -6,6 +6,7 @@
     "loadingEngineUnknownTotal": "LaTeX-Engine wird heruntergeladen: {{loaded, bytes}}",
     "loadingEngineHint": "Dieser Download erfolgt nur einmal. Bei späteren Besuchen wird die Engine aus dem Browser-Cache geladen.",
     "compiling": "Wird kompiliert (Durchlauf {{pass}}) …",
+    "stopped": "Kompilieren angehalten",
     "upToDate": "Aktuell",
     "details_one": "In {{duration, duration}} kompiliert, {{count, number}} Durchlauf",
     "details_other": "In {{duration, duration}} kompiliert, {{count, number}} Durchläufe",

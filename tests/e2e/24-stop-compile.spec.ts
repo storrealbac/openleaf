@@ -31,7 +31,7 @@ test('Stop ends a compile that never ends', async ({ page }) => {
   await expect(status(page)).toHaveAttribute('data-status', 'stopped');
   await expect(status(page)).toHaveText('Compile stopped');
   await expect(stop).toHaveCount(0);
-  // The focus goes on to Recompile, beside which Stop was.
+  // The focus goes on to Recompile.
   await expect(page.getByRole('button', { name: 'Recompile', exact: true })).toBeFocused();
   expect(pdfText(await downloadPdf(page))).toContain('Good Geese');
   expect(await status(page).getAttribute('data-compiles')).toBe(finished);

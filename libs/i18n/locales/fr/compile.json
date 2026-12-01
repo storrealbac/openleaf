@@ -6,6 +6,7 @@
     "loadingEngineUnknownTotal": "Téléchargement du moteur LaTeX : {{loaded, bytes}}",
     "loadingEngineHint": "Ce téléchargement n’a lieu qu’une fois. Lors des visites suivantes, le moteur est chargé depuis le cache du navigateur.",
     "compiling": "Compilation (passe {{pass}})…",
+    "stopped": "Compilation arrêtée",
     "upToDate": "À jour",
     "details_one": "Compilé en {{duration, duration}}, {{count, number}} passe",
     "details_many": "Compilé en {{duration, duration}}, {{count, number}} de passes",

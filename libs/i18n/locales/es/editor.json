@@ -29,6 +29,7 @@
     "hint": "Compila automáticamente cuando dejas de escribir."
   },
   "recompile": "Volver a compilar",
+  "stopCompile": "Detener la compilación",
   "downloadPdf": "Descargar PDF",
   "exportZip": "Exportar zip",
   "exporting": "Preparando el zip…",
@@ -45,6 +46,7 @@
     },
     "commands": {
       "recompile": "Volver a compilar",
+      "stopCompile": "Detener la compilación",
       "autoCompileOn": "Activar la compilación automática",
       "autoCompileOff": "Desactivar la compilación automática",
       "downloadPdf": "Descargar PDF",

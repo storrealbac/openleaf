@@ -13,19 +13,20 @@ import { LocateNotice, type LocateNoticeState } from '../compile-tools/LocateNot
 
 /** The PDF shown for a compile state: the newest one, or the last good one. */
 export function pdfOf(state: CompileState): Uint8Array | null {
-  if (state.status === 'compiling' || state.status === 'done') return state.pdf;
+  if (state.status === 'compiling' || state.status === 'stopped' || state.status === 'done') return state.pdf;
   return null;
 }
 
 /**
  * What the PDF shown is: `fresh` written by the last compile, `errors` written
  * by it with errors TeX went on past, `kept` the last one shown, kept because
- * the last compile did not end with one (an older compile's, or a pass of the
- * last compile shown while it ran: never an older one than that), `none` no
+ * the last compile was stopped or did not end with one (an older compile's, or a pass
+ * of the last compile shown while it ran: never an older one than that), `none` no
  * PDF; `pending` while a compile runs or before.
  */
 export function pdfKind(state: CompileState, pdf: Uint8Array | null): 'none' | 'pending' | 'fresh' | 'errors' | 'kept' {
   if (pdf === null) return 'none';
+  if (state.status === 'stopped') return 'kept';
   if (state.status !== 'done') return 'pending';
   if (!state.pdfFresh) return 'kept';
   return state.outcome === 'ok' ? 'fresh' : 'errors';

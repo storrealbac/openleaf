@@ -3,7 +3,7 @@ import type { EngineKind } from '@core/domain';
 import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@lib/ui';
 import type { EditorMode, FormatCommand } from '@lib/editor';
-import { ArrowLeft, ArrowRightToLine, BookA, Code, Cpu, Download, Eye, FilePlus, FileText, Heading, ImagePlus, Languages, ListTree, MessageSquare, MessagesSquare, Moon, Package, Pilcrow, Play, Sigma, SlidersHorizontal, SpellCheck, Sun, Table, Upload, WholeWord } from 'lucide-react';
+import { ArrowLeft, ArrowRightToLine, BookA, Code, Cpu, Download, Eye, FilePlus, FileText, Heading, ImagePlus, Languages, ListTree, MessageSquare, MessagesSquare, Moon, Package, Pilcrow, Play, Sigma, SlidersHorizontal, SpellCheck, Square, Sun, Table, Upload, WholeWord } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTheme, useThemeStore } from '../../state/theme';
 import { HEADING_LEVELS, TOOLBAR_GROUPS, commandOf, isInsertCommand, type FormatToolbarCommand } from '../visual/commands';
@@ -13,6 +13,8 @@ const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
 
 export interface PaletteActions {
   recompile(): void;
+  /** Ends the compile that runs. */
+  stopCompile(): void;
   setAutoCompile(on: boolean): void;
   downloadPdf(): void;
   exportZip(): void;
@@ -53,6 +55,7 @@ export function CommandPalette({
   autoCompile,
   engine,
   hasPdf,
+  compiling = false,
   reviewOpen = false,
   chatOpen = false,
   readOnly = false,
@@ -68,6 +71,8 @@ export function CommandPalette({
   autoCompile: boolean;
   engine: EngineKind;
   hasPdf: boolean;
+  /** A compile runs: the command that stops it is offered. */
+  compiling?: boolean;
   /** The review panel is shown: the command hides it. */
   reviewOpen?: boolean;
   /** The chat pane is shown: the command hides it. */
@@ -102,6 +107,12 @@ export function CommandPalette({
             <Play aria-hidden />
             {t('palette.commands.recompile')}
           </CommandItem>
+          {compiling ? (
+            <CommandItem onSelect={run(actions.stopCompile)}>
+              <Square aria-hidden />
+              {t('palette.commands.stopCompile')}
+            </CommandItem>
+          ) : null}
           <CommandItem onSelect={run(() => actions.setAutoCompile(!autoCompile))}>
             <Cpu aria-hidden />
             {autoCompile ? t('palette.commands.autoCompileOff') : t('palette.commands.autoCompileOn')}

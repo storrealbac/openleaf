@@ -29,6 +29,7 @@
     "hint": "Compile automatically when you stop typing."
   },
   "recompile": "Recompile",
+  "stopCompile": "Stop compiling",
   "downloadPdf": "Download PDF",
   "exportZip": "Export zip",
   "exporting": "Preparing the zip…",
@@ -45,6 +46,7 @@
     },
     "commands": {
       "recompile": "Recompile",
+      "stopCompile": "Stop compiling",
       "autoCompileOn": "Turn on auto-compile",
       "autoCompileOff": "Turn off auto-compile",
       "downloadPdf": "Download PDF",

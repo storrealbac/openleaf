@@ -29,6 +29,7 @@
     "hint": "Compile automatiquement quand vous arrêtez de taper."
   },
   "recompile": "Recompiler",
+  "stopCompile": "Arrêter la compilation",
   "downloadPdf": "Télécharger le PDF",
   "exportZip": "Exporter en zip",
   "exporting": "Préparation du zip…",
@@ -45,6 +46,7 @@
     },
     "commands": {
       "recompile": "Recompiler",
+      "stopCompile": "Arrêter la compilation",
       "autoCompileOn": "Activer la compilation automatique",
       "autoCompileOff": "Désactiver la compilation automatique",
       "downloadPdf": "Télécharger le PDF",

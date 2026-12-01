@@ -112,7 +112,8 @@ export async function openSession(ports: Ports, id: string): Promise<ProjectSess
 
 /**
  * A project open in the editor. Owns the compile scheduling (debounce, one
- * compile at a time, one follow-up compile for edits made during a compile),
+ * compile at a time, one follow-up compile for edits made during a compile;
+ * a stop ends the compile and drops what was due),
  * autosave (debounced; flushed on close), automatic versions, the remote
  * sync (sync.ts), and the collaboration room (collab.ts), neither of which
  * ever holds up any of the others.
@@ -734,6 +735,15 @@ class Session implements ProjectSession {
     this.requestCompile();
   }
 
+  stopCompile(): void {
+    if (this.closed || !this.cancel) return;
+    // What is due already (an edit typed before, a follow-up) compiles with the next change or compileNow().
+    if (this.compileTimer !== null) clearTimeout(this.compileTimer);
+    this.compileTimer = null;
+    this.rerun = false;
+    this.cancel.abort();
+  }
+
   async flush(): Promise<void> {
     if (this.saveTimer !== null) {
       clearTimeout(this.saveTimer);
@@ -888,7 +898,10 @@ class Session implements ProjectSession {
         );
         this.engineReady = true;
       } catch (error) {
-        if (signal.aborted) return;
+        if (signal.aborted) {
+          this.compileStopped(this.pdf, this.synctex, mainFile);
+          return;
+        }
         const message = error instanceof Error ? error.message : String(error);
         const network = error instanceof CompilerNetworkError;
         this.emit(
@@ -898,6 +911,8 @@ class Session implements ProjectSession {
       }
     }
 
+    /** What the pane shows while this compile runs, with the SyncTeX data of that PDF. */
+    let shown = { pdf: this.pdf, synctex: this.synctex };
     const out = await runCompile({
       compiler: this.ports.compiler,
       engine: settings.engine,
@@ -910,7 +925,8 @@ class Session implements ProjectSession {
       previousSynctex: this.synctex,
       // The choices as they are when the compile starts; a change during it compiles again.
       options: { haltOnError: this.choices.stopOnFirstError, draft: this.choices.draft },
-      onPass: (pass, pdf) => {
+      onPass: (pass, pdf, synctex) => {
+        shown = { pdf, synctex };
         this.emit({ status: 'compiling', pass, pdf });
         // A pass's PDF is shown before its compile ends; the locate data on hand is an older PDF's,
         // so jumps wait for the data this compile ends with (shown below).
@@ -918,7 +934,10 @@ class Session implements ProjectSession {
       },
       signal,
     });
-    if (!out || signal.aborted) return;
+    if (!out || signal.aborted) {
+      this.compileStopped(shown.pdf, shown.synctex, mainFile);
+      return;
+    }
 
     const auxChanged = out.aux !== this.aux;
     const prefetchChanged = out.prefetch.length !== this.prefetch.length;
@@ -935,6 +954,19 @@ class Session implements ProjectSession {
     // After the result is shown: the SyncTeX data is read in later tasks (locate.ts).
     this.locate.shown(out.state.pdf, out.state.synctex, mainFile);
     if (auxChanged || prefetchChanged) this.markDirty();
+  }
+
+  /**
+   * The compile was cancelled. By stopCompile(): what the pane shows stays, also when it is a pass of this compile, so
+   * an older PDF never returns; the aux files and the plan stay the last finished compile's. By close(): nothing.
+   */
+  private compileStopped(pdf: Uint8Array | null, synctex: Uint8Array | null, mainFile: string): void {
+    if (this.closed) return;
+    const pdfFresh = pdf !== this.pdf;
+    this.pdf = pdf;
+    this.synctex = synctex;
+    this.emit({ status: 'stopped', pdf, pdfFresh });
+    this.locate.shown(pdf, synctex, mainFile);
   }
 
   private doneState(

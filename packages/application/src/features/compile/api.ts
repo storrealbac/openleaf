@@ -6,6 +6,11 @@ export type CompileState =
   | { status: 'idle' }
   | { status: 'loading-engine'; loadedBytes: number; totalBytes: number | null }
   | { status: 'compiling'; pass: number; pdf: Uint8Array | null }
+  /**
+   * The compile was stopped (ProjectSession.stopCompile): not an error, and not a finished compile. `pdf` is the one
+   * shown when it was stopped; pdfFresh: it is a pass of the stopped compile, else an earlier compile's, or there is none.
+   */
+  | { status: 'stopped'; pdf: Uint8Array | null; pdfFresh: boolean }
   | { status: 'done'; outcome: 'ok' | 'latex-error' | 'no-main-file' | 'network-error'; pdf: Uint8Array | null;
       /** True when the PDF shown was written by this compile; false when it is kept from an earlier one, or there is none. */
       pdfFresh: boolean;

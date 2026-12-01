@@ -1573,6 +1573,109 @@ describe('the chat in a room (M4i)', () => {
     await closeAll(w);
   });
 
+  it('a message written while the sign-in window is open reaches the others, and so do the later ones (chat cx1, cx2, cx4)', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    // Only the room carries the chat here.
+    w.drive.pause();
+    a.auth.expire();
+    a.auth.holdNextSignIn();
+    const signingIn = a.auth.signIn();
+    expect(a.auth.getState()).toEqual({ status: 'signing-in' });
+    a.session.chat.post('during');
+    await tick(SEND_WINDOW_MS + 50);
+    expect(statsOf(b).chatRefused).toBe(0);
+    expect(chatTexts(b)).toEqual(['during']);
+    expect(b.session.chat.messages()[0]?.author.id).toBe('a@example.test');
+    a.auth.pendingSignIn?.grant();
+    await signingIn;
+    a.session.chat.post('after');
+    await tick(SEND_WINDOW_MS + 50);
+    expect(chatTexts(b)).toEqual(['during', 'after']);
+    expect(b.session.chat.messages()[1]?.author).toEqual({ id: 'a@example.test', name: 'Person A' });
+    // Its own to its writer: never unread, and still editable.
+    expect(a.session.chat.unread()).toBe(0);
+    a.session.chat.edit(a.session.chat.messages()[0]?.id ?? '', 'during, edited');
+    await tick(SEND_WINDOW_MS + 50);
+    expect(chatTexts(b)).toEqual(['during, edited', 'after']);
+    expect(statsOf(b).chatRefused).toBe(0);
+    w.drive.resume();
+    await closeAll(w);
+  });
+
+  it('a message written after a sign-out in another tab reaches the others (chat cx1)', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    w.drive.pause();
+    await a.auth.signOut();
+    a.session.chat.post('signed out');
+    await tick(SEND_WINDOW_MS + 50);
+    expect(chatTexts(b)).toEqual(['signed out']);
+    expect(b.session.chat.messages()[0]?.author).toEqual({ id: 'a@example.test', name: 'a@example.test' });
+    expect(statsOf(b).chatRefused).toBe(0);
+    w.drive.resume();
+    await closeAll(w);
+  });
+
+  it("another account on a device whose key is listed writes under the key's email, with its own name, and is not refused (chat cx3)", async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    w.drive.pause();
+    a.auth.grant({ email: 'x@example.test', name: 'Person X' });
+    a.session.chat.post('from X');
+    await tick(SEND_WINDOW_MS + 50);
+    expect(statsOf(b).chatRefused).toBe(0);
+    expect(b.session.chat.messages().map((m) => [m.text, m.author])).toEqual([['from X', { id: 'a@example.test', name: 'Person X' }]]);
+    w.drive.resume();
+    await closeAll(w);
+  });
+
+  it('with no account and a key the list does not have, a post is refused and nothing is written; signed in, it is written under the account (chat cx1)', async () => {
+    const w = await room(['a']);
+    const b = makeBrowser(w, 'b');
+    await b.auth.signOut();
+    b.session = await b.app.openProject(await b.app.openRemoteProject(w.remoteId));
+    watch(b);
+    await settle(w);
+    expect(b.session.getRole()).toBe('editor');
+    expect((await accessOf(b)).editors.map((e) => e.email)).toEqual(['a@example.test']);
+    let refused: unknown = null;
+    try {
+      b.session.chat.post('who?');
+    } catch (error) {
+      refused = error;
+    }
+    expect(refused).toMatchObject({ reason: 'no-author' });
+    expect(chatTexts(b)).toEqual([]);
+    expect(b.session.chat.canPost()).toBe(true);
+    b.auth.grant();
+    b.session.chat.post('me');
+    expect(b.session.chat.messages().map((m) => [m.text, m.author.id])).toEqual([['me', 'b@example.test']]);
+    await closeAll(w);
+  });
+
+  it("authorId is what a post writes: the listed key's email whatever the account, the account's, '' in a project of one's own, null when none can be given", async () => {
+    const w = await room(['a', 'b']);
+    const a = by(w, 'a');
+    expect(a.session.chat.authorId()).toBe('a@example.test');
+    a.auth.grant({ email: 'x@example.test', name: 'Person X' });
+    expect(a.session.chat.authorId()).toBe('a@example.test');
+    await a.auth.signOut();
+    expect(a.session.chat.authorId()).toBe('a@example.test');
+    const c = makeBrowser(w, 'c');
+    await c.auth.signOut();
+    c.session = await c.app.openProject(await c.app.openRemoteProject(w.remoteId));
+    watch(c);
+    await settle(w);
+    expect(c.session.chat.authorId()).toBeNull();
+    const own = await c.app.openProject(await c.app.createProject('Not shared'));
+    expect(own.chat.authorId()).toBe('');
+    c.auth.grant({ email: 'C@Example.test', name: null });
+    expect(own.chat.authorId()).toBe('c@example.test');
+    await own.close();
+    await closeAll(w);
+  });
+
   it('a chat-only change is saved by the elected saver alone; the others become synced from `saved`', async () => {
     const w = await room(['a', 'b', 'c']);
     const savers = saverOf(w);

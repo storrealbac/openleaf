@@ -339,6 +339,52 @@ describe('the key moves when a device project is saved to Drive', () => {
   });
 });
 
+describe('the key changes when a project lets go of its Drive file, or gets another one (project-list-actions cx9)', () => {
+  /** A project in Drive with a tag, archived or trashed, whose file is gone; its editor has found that out. */
+  async function fileGone(flag: (o: Organization, keys: readonly string[], on: boolean) => Organization) {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    await saveToDrive(d.app, id);
+    const gone = `remote:${liveFiles(remote)[0] ?? ''}`;
+    await d.app.projects.organize((o) => flag(withProjectsTagged(withTag(o, { name: 'Thesis', color: RED }, 't'), [gone], 't', true), [gone], true));
+    remote.removeBehind(gone.slice('remote:'.length));
+    const session = await d.app.openProject(id);
+    session.setAutoCompile(false);
+    await session.syncNow();
+    expect(session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    return { d, id, remote, gone, session };
+  }
+
+  const ways: [string, (session: ProjectSession) => Promise<void>, (id: string, remote: MemoryRemoteStore) => string][] = [
+    ['"Keep on this device"', (session) => session.unlinkFromRemote(), (id) => `local:${id}`],
+    ['"Save as a new file"', (session) => session.linkToRemote(), (_id, remote) => `remote:${liveFiles(remote)[0] ?? ''}`],
+  ];
+  it.each(ways)('TagsKept: %s keeps the tags and the place in the archive', async (_name, way, keyNow) => {
+    const { d, id, remote, gone, session } = await fileGone(withProjectsArchived);
+    await way(session);
+    await session.close();
+    const key = keyNow(id, remote);
+    const { projects, organization } = await d.app.projects.load();
+    expect(projects.map((p) => p.key)).toEqual([key]);
+    expect(organization.tagged[key]).toEqual(['t']);
+    expect(counts(projects, organization)).toMatchObject({ all: 0, archived: 1 });
+    // Another computer may still have it under the old key.
+    expect(organization.tagged[gone]).toEqual(['t']);
+    expect(organization.archived).toContain(gone);
+  });
+
+  it.each(ways)('TagsKept: %s takes a project out of the trash, with its tags', async (_name, way, keyNow) => {
+    const { d, id, remote, gone, session } = await fileGone(withProjectsTrashed);
+    await way(session);
+    await session.close();
+    const { projects, organization } = await d.app.projects.load();
+    expect(organization.trashed).toEqual([gone]);
+    expect(counts(projects, organization)).toMatchObject({ all: 1, trashed: 0, byTag: { t: 1 } });
+    expect(organization.tagged[keyNow(id, remote)]).toEqual(['t']);
+  });
+});
+
 describe('rename', () => {
   it('renames a device project; a linked one also in Drive; refuses a bad name and a viewer', async () => {
     const remote = new MemoryRemoteStore();

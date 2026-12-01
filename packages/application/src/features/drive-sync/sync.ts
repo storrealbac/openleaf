@@ -860,7 +860,8 @@ export class RemoteSync {
   private subscribeAuth(): void {
     if (this.authOff || this.closed) return;
     this.authOff = this.ports.auth.onState((s) => {
-      if (s.status === 'signed-in' && this.state.status === 'needs-sign-in') void this.request();
+      // During a run too: the sign-out before this sign-in may be what ends that run with needs-sign-in, and no other sign-in follows.
+      if (s.status === 'signed-in' && (this.state.status === 'needs-sign-in' || this.running)) void this.request();
     });
   }
 

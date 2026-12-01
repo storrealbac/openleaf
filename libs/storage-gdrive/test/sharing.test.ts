@@ -431,6 +431,103 @@ describe('createDriveSharing: requestAccess through Google Picker', () => {
     await expect(store.download(id)).rejects.toBeInstanceOf(RemoteNotFoundError);
   });
 
+  /** A request whose outcome can be read without waiting for it: 'pending' until it settles. */
+  function watched(p: Promise<unknown>): { outcome: unknown } {
+    const w: { outcome: unknown } = { outcome: 'pending' };
+    p.then(
+      (v) => (w.outcome = v),
+      (e: unknown) => (w.outcome = e),
+    );
+    return w;
+  }
+
+  /** What ends the account's sign-in while its chooser is loading or open. */
+  const endings: [string, (auth: FakeAuth) => void | Promise<void>][] = [
+    ['signs out', (auth) => auth.signOut()],
+    ['is signed out by another tab', (auth) => auth.revoke()],
+    ['gives way to another account', (auth) => auth.grant(BOB)],
+    ['has an expired sign-in', (auth) => auth.expire()],
+  ];
+
+  it.each(endings)('a request whose account %s while the script loads ends at once, without waiting for the script, and builds no Picker', async (_name, end) => {
+    vi.useFakeTimers();
+    const release: { load: (() => void) | null } = { load: null };
+    const h = setup({ loadPicker: () => new Promise((resolve) => (release.load = () => resolve(h.picker.load()))) });
+    const id = h.shared('writer', false);
+    const asked = watched(h.sharing.requestAccess(id));
+    await vi.advanceTimersByTimeAsync(0);
+    await end(h.auth);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked.outcome).toBeInstanceOf(RemoteAuthError);
+    release.load?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.picker.pickers).toEqual([]);
+    expect(h.auth.listenerCount).toBe(0);
+  });
+
+  it.each(endings)('the open Picker of an account that %s is closed, and the request ends', async (_name, end) => {
+    vi.useFakeTimers();
+    const { auth, sharing, picker, shared } = setup();
+    const id = shared('writer', false);
+    picker.next('silent');
+    const asked = watched(sharing.requestAccess(id));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(picker.pickers[0]?.visible).toBe(true);
+    await end(auth);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(picker.pickers[0]).toMatchObject({ visible: false, disposed: true });
+    expect(asked.outcome).toBeInstanceOf(RemoteAuthError);
+    expect(auth.listenerCount).toBe(0);
+  });
+
+  it('a file picked as one account after another signed in grants the other nothing: the request has ended', async () => {
+    vi.useFakeTimers();
+    type Answer = (d: { action: string; docs?: { id: string }[] }) => void;
+    const hold: { cb: Answer | null } = { cb: null };
+    const api = {
+      PickerBuilder: class {
+        setAppId() { return this; }
+        setOAuthToken() { return this; }
+        setDeveloperKey() { return this; }
+        setMaxItems() { return this; }
+        addView() { return this; }
+        setCallback(c: Answer) { hold.cb = c; return this; }
+        // A Picker that cannot be closed, and still answers.
+        build() { return { setVisible() {}, dispose() {} }; }
+      },
+      DocsView: class { setFileIds() { return this; } },
+      ViewId: { DOCS: 'all' },
+      Action: { PICKED: 'picked', CANCEL: 'cancel', ERROR: 'error' },
+    };
+    const { auth, sharing, shared } = setup({ loadPicker: async () => api });
+    const id = shared('writer', false);
+    const asked = watched(sharing.requestAccess(id));
+    await vi.advanceTimersByTimeAsync(0);
+    hold.cb?.({ action: 'loaded' });
+    await auth.signOut();
+    auth.grant(BOB);
+    hold.cb?.({ action: 'picked', docs: [{ id }] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked.outcome).toBeInstanceOf(RemoteAuthError);
+  });
+
+  it('a new token of the same account leaves its open Picker open', async () => {
+    vi.useFakeTimers();
+    const { auth, sharing, picker, shared } = setup();
+    const id = shared('writer', false);
+    picker.next('silent');
+    const asked = watched(sharing.requestAccess(id));
+    await vi.advanceTimersByTimeAsync(0);
+    auth.grant({ email: 'Ada@Example.test', name: ADA.name });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked.outcome).toBe('pending');
+    expect(picker.pickers[0]).toMatchObject({ visible: true, disposed: false });
+    picker.cancelOpen();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked.outcome).toBe('cancelled');
+    expect(auth.listenerCount).toBe(0);
+  });
+
   it('ignores a late answer after the time limit, and a second answer after the first', async () => {
     vi.useFakeTimers();
     type Answer = (d: { action: string; docs?: { id: string }[] }) => void;

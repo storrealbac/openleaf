@@ -1,4 +1,4 @@
-import { createApp, encodeProjectFile, RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, type Ports, type SaveState, type SyncState } from '@core/application';
+import { createApp, encodeProjectFile, RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, SharingUnavailableError, type Ports, type SaveState, type SyncState } from '@core/application';
 import {
   FakeArchive,
   FakeAuth,
@@ -18,7 +18,7 @@ import { collabServices, shareLink } from '../app/composition/collab';
 import { inertTransport } from '../app/composition/collab-inert';
 import { MemoryStore } from '../app/composition/fakes';
 import { driveServices } from '../app/composition/drive';
-import { afterOpenFailure, joinStage, openLink, phaseAfterAuth } from '../app/features/collab/join';
+import { afterOpenFailure, askForAccess, joinStage, openLink, phaseAfterAuth } from '../app/features/collab/join';
 import { remoteIdFromHash } from '../app/features/collab/links';
 import { MAX_NAME_LENGTH, displayName, initials, safeColor } from '../app/features/collab/names';
 import { shareStage } from '../app/features/collab/share-stage';
@@ -222,6 +222,62 @@ describe('the join screen', () => {
     h.auth.expire();
     await h.answer(0, 'file');
     expect(h.told).toEqual(['opened']);
+  });
+
+  describe('a request for Google\'s chooser', () => {
+    /** A request that Google answers only when the test says so; `told` is what the screen hears, in order. */
+    function held(auth: FakeAuth) {
+      const google: { granted: () => void; fails: (e: Error) => void } = { granted: () => {}, fails: () => {} };
+      const told: string[] = [];
+      askForAccess({
+        auth,
+        ask: () =>
+          new Promise((resolve, reject) => {
+            google.granted = () => resolve('granted');
+            google.fails = reject;
+          }),
+        answered: (answer) => told.push(answer.kind),
+      });
+      return { google, told };
+    }
+
+    const endings: [string, (auth: FakeAuth) => void | Promise<void>][] = [
+      ['signs out', (auth) => auth.signOut()],
+      ['gives way to another account', (auth) => auth.grant(BOB)],
+      ['has an expired sign-in', (auth) => auth.expire()],
+    ];
+    it.each(endings)('is over for the screen the moment its account %s, before any later open can fail, and its late answer is dropped', async (_name, end) => {
+      const auth = new FakeAuth({ signedIn: true });
+      const { google, told } = held(auth);
+      await end(auth);
+      expect(told).toEqual(['dropped']);
+      auth.grant(BOB);
+      google.granted();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(told).toEqual(['dropped']);
+      expect(auth.listenerCount).toBe(0);
+    });
+
+    it('whose chooser fails after the account changed moves the screen nowhere', async () => {
+      const auth = new FakeAuth({ signedIn: true });
+      const { google, told } = held(auth);
+      await auth.signOut();
+      auth.grant(BOB);
+      google.fails(new SharingUnavailableError('requestAccess: Google Picker could not load here'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(told).toEqual(['dropped']);
+    });
+
+    it('goes on through a new token of the same account, and is told once', async () => {
+      const auth = new FakeAuth({ signedIn: true });
+      const { google, told } = held(auth);
+      auth.grant();
+      google.granted();
+      await vi.advanceTimersByTimeAsync(0);
+      await auth.signOut();
+      expect(told).toEqual(['granted']);
+      expect(auth.listenerCount).toBe(0);
+    });
   });
 
   it('a sign-in starts over from the answer an earlier sign-in left, and never from an open project', () => {

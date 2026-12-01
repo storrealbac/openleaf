@@ -3,8 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ports, ProjectRole, SpellingState } from '../index';
 import { ReadOnlyProjectError } from '../index';
-import { PersonalWordError } from '../ports/personal-words';
-import type { SpellCheckPort, SpellChecker, SpellLanguage } from '../ports/spell-check';
+import { PersonalWordError } from '../features/spelling/personal-words-port';
+import type { SpellCheckPort, SpellChecker, SpellLanguage } from '../features/spelling/spell-check-port';
 import {
   FakeArchive,
   FakeAuth,
@@ -22,7 +22,7 @@ import {
 } from '../testing/index';
 import { createApp } from './create-app';
 import { COMPILE_DEBOUNCE_MS } from './project-session';
-import { SPELL_CACHE_SIZE, SessionSpelling } from './spelling';
+import { SPELL_CACHE_SIZE, SessionSpelling } from '../features/spelling/spelling';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 

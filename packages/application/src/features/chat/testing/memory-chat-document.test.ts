@@ -1,4 +1,4 @@
-import { chatDocumentContract } from './contracts/chat-document';
+import { chatDocumentContract } from './chat-document-contract';
 import { MemoryChatDocumentFactory } from './memory-chat-document';
 
 chatDocumentContract(() => new MemoryChatDocumentFactory());

@@ -1,6 +1,7 @@
 import type { SaveState, SyncState } from '@core/application';
 import { describe, expect, it } from 'vitest';
-import { collabServices, relayUrlsFrom, shareLink } from '../app/composition/collab';
+import { parseRelayUrls } from '../app/config';
+import { collabServices, shareLink } from '../app/composition/collab';
 import { inertTransport } from '../app/composition/collab-inert';
 import { MemoryStore } from '../app/composition/fakes';
 import { driveServices } from '../app/composition/drive';
@@ -10,14 +11,15 @@ import { shareStage } from '../app/features/collab/share-stage';
 import { hasChangesNotInDrive } from '../app/features/workspace/unsaved';
 
 describe('relay configuration', () => {
-  it('takes ws:// and wss:// base URLs from a comma-separated list, each once, without trailing slashes', () => {
-    expect(relayUrlsFrom(' wss://a.example.test/ , ws://127.0.0.1:8788,wss://a.example.test')).toEqual(['wss://a.example.test', 'ws://127.0.0.1:8788']);
+  it('takes ws:// and wss:// base URLs from a comma-separated list, without trailing slashes', () => {
+    expect(parseRelayUrls(' wss://a.example.test/ , ws://127.0.0.1:8788', { insecureAllowed: true })).toEqual({ kind: 'relays', urls: ['wss://a.example.test', 'ws://127.0.0.1:8788'] });
   });
 
-  it('leaves out anything that is not a relay URL', () => {
-    expect(relayUrlsFrom('https://a.example.test, not a url, ,ftp://x')).toEqual([]);
-    expect(relayUrlsFrom(undefined)).toEqual([]);
-    expect(relayUrlsFrom('')).toEqual([]);
+  it('stops at the first entry that is not a relay URL, instead of leaving it out', () => {
+    expect(parseRelayUrls('https://a.example.test, not a url, ,ftp://x', { insecureAllowed: true })).toMatchObject({ name: 'ConfigError', variable: 'VITE_RELAY_URLS', index: 1, reason: 'scheme' });
+    expect(parseRelayUrls('wss://a.example.test,wss://a.example.test', { insecureAllowed: true })).toMatchObject({ name: 'ConfigError', index: 2, reason: 'duplicate' });
+    expect(parseRelayUrls(undefined, { insecureAllowed: true })).toEqual({ kind: 'absent' });
+    expect(parseRelayUrls('', { insecureAllowed: true })).toEqual({ kind: 'absent' });
   });
 
   it('offers collaboration only with Drive and at least one relay', () => {

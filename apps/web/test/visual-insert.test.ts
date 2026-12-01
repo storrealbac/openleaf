@@ -1,7 +1,7 @@
 // The LaTeX the "Insert figure" and "Insert table" dialogs insert (app/features/visual/insert-latex.ts,
 // M4h Task 8): the text, where the cursor goes, the packages it needs, what it refuses, and that the
 // table editor's reader (parseTabular in @core/domain) reads every table it writes. The dialogs
-// themselves are tested as stories and end to end (tests/e2e/138 and 139).
+// themselves are tested end to end (tests/e2e/138 and 139).
 import { parseTabular, type Tabular, type TabularUnsupported } from '@core/domain';
 import { describe, expect, it } from 'vitest';
 import {

@@ -1,0 +1,25 @@
+// What the chat slice shows the rest of the application: the session's chat.
+// @core/application re-exports it from src/index.ts.
+import type { ChatMessage } from '@core/domain';
+import type { ChatDocumentFactory } from './chat-document-port';
+
+/**
+ * The project's chat (M4i). Everyone in the project reads it; editors write.
+ * A message is plain text: show it through chatSegments (@core/domain), never
+ * as HTML. Works the same with sharing off (kept on the device and in the
+ * file) and offline (kept, and sent when the room is back).
+ */
+export interface ProjectChat {
+  messages(): readonly ChatMessage[];                               // oldest first, the same order on every client; the same array while nothing changed
+  onChange(listener: () => void): () => void;                       // messages, or this device's read mark, changed
+  canPost(): boolean;                                               // an editor (and a chat this version can read)
+  post(text: string): void;                                         // ReadOnlyProjectError for a viewer; ChatError for an empty or too long text, or too many too fast
+  edit(id: string, text: string): void;                             // the author only (NotOwnMessageError); a removed id: nothing
+  remove(id: string): void;                                         // an editor, any message; a removed id: nothing
+  unread(): number;  markRead(): void;                              // this device's
+}
+
+/** The chat's member of the composition's Ports (src/index.ts), which chatFactoryOf reads. */
+export interface ChatPorts {
+  chats?: ChatDocumentFactory;
+}

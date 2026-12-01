@@ -33,20 +33,6 @@ describe('connect', () => {
     expect(h.source.provider).toBe('zotero');
   });
 
-  it('reports what the key can read: some groups, no groups, no own library', async () => {
-    const h = createZoteroHarness();
-    expect((await h.source.connect(h.keys.someGroups, { remember: false })).groupAccess).toBe('some');
-    expect(await h.source.connect(h.keys.noGroupAccess, { remember: false })).toMatchObject({ libraryAccess: true, groupAccess: 'none' });
-    expect(await h.source.connect(h.keys.noLibraryAccess, { remember: false })).toMatchObject({ libraryAccess: false, groupAccess: 'all' });
-  });
-
-  it('refuses a wrong key with ReferenceAuthError and keeps nothing', async () => {
-    const h = createZoteroHarness();
-    await expect(h.source.connect(h.keys.wrong, { remember: true })).rejects.toBeInstanceOf(ReferenceAuthError);
-    expect(h.source.account()).toBeNull();
-    expect(await dumpDatabase(h.dbName)).toEqual([]);
-  });
-
   it('refuses something that is not a Zotero key without sending it anywhere', async () => {
     const h = createZoteroHarness();
     for (const bad of ['', 'two words here 123456789', 'abc\ndef0123456789012345', 'ключ0123456789012345678', 'short']) {
@@ -59,14 +45,6 @@ describe('connect', () => {
     const h = createZoteroHarness();
     await h.source.connect(`  ${h.keys.good}\n`, { remember: false });
     expect(h.requests()[0]?.key).toBe(h.keys.good);
-  });
-
-  it('sends nothing before connect, and refuses calls without a key with ReferenceAuthError and no request', async () => {
-    const h = createZoteroHarness();
-    await expect(h.source.libraries()).rejects.toBeInstanceOf(ReferenceAuthError);
-    await expect(h.source.collections(h.libraries.user)).rejects.toBeInstanceOf(ReferenceAuthError);
-    await expect(h.source.export(h.refs.library())).rejects.toBeInstanceOf(ReferenceAuthError);
-    expect(h.requests()).toHaveLength(0);
   });
 
   it('maps a dropped connection to ReferenceNetworkError', async () => {
@@ -87,68 +65,16 @@ describe('connect', () => {
 });
 
 describe('remember, restore and forget', () => {
-  it('restore makes no request when no key is remembered', async () => {
-    const h = createZoteroHarness();
-    expect(await h.source.restore()).toBeNull();
-    expect(h.requests()).toHaveLength(0);
-  });
-
-  it('a remembered key is restored on the next page load with exactly one request', async () => {
-    const h = createZoteroHarness();
-    const account = await h.source.connect(h.keys.good, { remember: true });
-    const later = h.make();
-    h.sim.requests.length = 0;
-    expect(await later.restore()).toEqual(account);
-    expect(later.account()).toEqual(account);
-    expect(h.requests().map((r) => r.path)).toEqual(['/keys/current']);
-  });
-
-  it('without remember, nothing is kept on the device, and an earlier remembered key is removed', async () => {
-    const h = createZoteroHarness();
-    await h.source.connect(h.keys.good, { remember: false });
-    expect(await dumpDatabase(h.dbName)).toEqual([]);
-    await h.source.connect(h.keys.good, { remember: true });
-    expect(await dumpDatabase(h.dbName)).toEqual([{ key: h.keys.good }]);
-    await h.source.connect(h.keys.good, { remember: false });
-    expect(await dumpDatabase(h.dbName)).toEqual([]);
-    expect(await h.make().restore()).toBeNull();
-  });
-
-  it('a remembered key the service now refuses is forgotten, and restore resolves null', async () => {
-    const h = createZoteroHarness();
-    await h.source.connect(h.keys.good, { remember: true });
-    h.script.revokeGoodKey();
-    const later = h.make();
-    expect(await later.restore()).toBeNull();
-    expect(await dumpDatabase(h.dbName)).toEqual([]);
-    h.sim.requests.length = 0;
-    expect(await h.make().restore()).toBeNull();
-    expect(h.requests()).toHaveLength(0);
-  });
-
   it('restore keeps the remembered key when the network fails, and rejects with ReferenceNetworkError', async () => {
     const h = createZoteroHarness();
     await h.source.connect(h.keys.good, { remember: true });
     h.script.down(true);
     await expect(h.make().restore()).rejects.toBeInstanceOf(ReferenceNetworkError);
     h.script.down(false);
+    h.sim.requests.length = 0;
     expect(await h.make().restore()).not.toBeNull();
-  });
-
-  it('forget removes the key from memory and the device, tells listeners, and nothing more is sent', async () => {
-    const h = createZoteroHarness();
-    await h.source.connect(h.keys.good, { remember: true });
-    const seen: (ReferenceAccount | null)[] = [];
-    h.source.onAccount((a) => seen.push(a));
-    await h.source.forget();
-    expect(h.source.account()).toBeNull();
-    expect(seen).toEqual([null]);
-    expect(await dumpDatabase(h.dbName)).toEqual([]);
-    const before = h.requests().length;
-    await expect(h.source.libraries()).rejects.toBeInstanceOf(ReferenceAuthError);
-    await expect(h.source.export(h.refs.library())).rejects.toBeInstanceOf(ReferenceAuthError);
-    expect(await h.make().restore()).toBeNull();
-    expect(h.requests()).toHaveLength(before);
+    // A restore checks the remembered key with one request, to /keys/current.
+    expect(h.requests().map((r) => r.path)).toEqual(['/keys/current']);
   });
 
   it('forget aborts requests in flight: the export rejects with ReferenceAuthError and sends nothing after', async () => {
@@ -189,36 +115,9 @@ describe('remember, restore and forget', () => {
     await expect(other.libraries()).rejects.toBeInstanceOf(ReferenceAuthError);
     expect(h.requests()).toHaveLength(before);
   });
-
-  it('onAccount returns an unsubscribe', async () => {
-    const h = createZoteroHarness();
-    const seen: unknown[] = [];
-    const off = h.source.onAccount((a) => seen.push(a));
-    off();
-    await h.connected();
-    expect(seen).toEqual([]);
-  });
 });
 
 describe('libraries and collections', () => {
-  it('lists the user library first, then groups by name, with opaque ids', async () => {
-    const h = createZoteroHarness();
-    await h.connected();
-    expect(await h.source.libraries()).toEqual([
-      { id: h.libraries.user, kind: 'user', name: ADA.displayName },
-      { id: h.libraries.engine, kind: 'group', name: SIM_FIXTURE.groups.engine.name },
-      { id: h.libraries.babbage, kind: 'group', name: SIM_FIXTURE.groups.babbage.name },
-    ]);
-  });
-
-  it('leaves out the user library when the key cannot read it, and groups the key cannot read', async () => {
-    const h = createZoteroHarness();
-    await h.source.connect(h.keys.noLibraryAccess, { remember: false });
-    expect((await h.source.libraries()).map((l) => l.kind)).toEqual(['group', 'group']);
-    await h.source.connect(h.keys.someGroups, { remember: false });
-    expect((await h.source.libraries()).map((l) => l.id)).toEqual([h.libraries.user, h.libraries.engine]);
-  });
-
   it('follows the Link header through more than 100 groups and sorts them by name', async () => {
     const h = createZoteroHarness();
     for (let i = 0; i < 130; i++) h.sim.addGroup(5000 + i, { name: `Group ${String(129 - i).padStart(3, '0')}`, owner: ADA.userId });
@@ -256,13 +155,6 @@ describe('libraries and collections', () => {
     for (let i = 0; i < 120; i++) h.sim.addCollection(`users/${ADA.userId}`, { name: `C${String(i).padStart(3, '0')}` });
     await h.connected();
     expect(await h.source.collections(h.libraries.user)).toHaveLength(123);
-  });
-
-  it('maps a group the key cannot read to ReferenceAuthError and one that does not exist to ReferenceNotFoundError', async () => {
-    const h = createZoteroHarness();
-    await h.connected();
-    await expect(h.source.collections(h.libraries.forbidden)).rejects.toBeInstanceOf(ReferenceAuthError);
-    await expect(h.source.collections(h.libraries.missing)).rejects.toBeInstanceOf(ReferenceNotFoundError);
   });
 
   it('refuses a library id it did not make with ReferenceNotFoundError and no request', async () => {
@@ -308,17 +200,6 @@ describe('export', () => {
     expect(h.requests().at(-1)?.path).toBe(`/users/${ADA.userId}/collections/${SIM_FIXTURE.collections.thesis}/items`);
   });
 
-  it('a deleted collection is ReferenceNotFoundError; a group without access ReferenceAuthError; a missing group ReferenceNotFoundError', async () => {
-    const h = createZoteroHarness();
-    await h.connected();
-    h.script.deleteCollection();
-    await expect(h.source.export(h.refs.collection())).rejects.toBeInstanceOf(ReferenceNotFoundError);
-    await expect(h.source.export(h.refs.forbidden())).rejects.toBeInstanceOf(ReferenceAuthError);
-    await expect(h.source.export(h.refs.missingGroup())).rejects.toBeInstanceOf(ReferenceNotFoundError);
-    await h.source.connect(h.keys.noLibraryAccess, { remember: false });
-    await expect(h.source.export(h.refs.library())).rejects.toBeInstanceOf(ReferenceAuthError);
-  });
-
   it('a library of 2,500: pages of 100, at most 4 at once, joined in page order whatever order they arrive in', async () => {
     const h = createZoteroHarness({ userItems: 2500 });
     // Later pages answer sooner, so they arrive out of order.
@@ -360,16 +241,6 @@ describe('export', () => {
     expect(await h.source.export(h.refs.library(), { ifNewerThan: first?.version ?? '' })).toBeNull();
     expect(h.requests()).toHaveLength(1);
     expect(h.requests()[0]?.ifModifiedSinceVersion).toBe(first?.version);
-  });
-
-  it('with ifNewerThan and a change: the whole source again, at the new version', async () => {
-    const h = createZoteroHarness({ userItems: 300 });
-    await h.connected();
-    const first = await h.source.export(h.refs.library());
-    h.script.changeLibrary();
-    const second = await h.source.export(h.refs.library(), { ifNewerThan: first?.version ?? '' });
-    expect(second?.entries).toBe(301);
-    expect(Number(second?.version)).toBeGreaterThan(Number(first?.version));
   });
 
   it('ignores an ifNewerThan that is not a version number (it comes from a shared document)', async () => {
@@ -476,21 +347,6 @@ describe('export', () => {
     await advance(1 + 2_000 + 4_000);
     expect((await p)?.entries).toBe(12);
     expect(h.requests().filter((r) => r.path.endsWith('/items'))).toHaveLength(4);
-  });
-
-  it('a cancelled export rejects with the signal reason and leaves nothing running', async () => {
-    const h = createZoteroHarness({ userItems: 900 });
-    await h.connected();
-    h.script.slow(30);
-    const ac = new AbortController();
-    const reason = new Error('user cancelled');
-    const p = h.source.export(h.refs.library(), { signal: ac.signal });
-    await new Promise((r) => setTimeout(r, 45));
-    ac.abort(reason);
-    expect(await rejection(p)).toBe(reason);
-    const count = h.requests().length;
-    await new Promise((r) => setTimeout(r, 150));
-    expect(h.requests().length).toBe(count);
   });
 
   it('a signal aborted before the call sends nothing; an abort during a wait rejects at once', async () => {

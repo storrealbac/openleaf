@@ -136,6 +136,23 @@ describe('editorBinding', () => {
     expect(doc.readText('main.tex')).toBe('two!');
   });
 
+  it('shows a restoreVersionFile, and undo gives the newer text back', async () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.createText('main.tex', 'one');
+    const v1 = doc.createVersion(1000);
+    doc.createText('main.tex', 'two');
+    const view = open(doc, 'main.tex');
+    doc.restoreVersionFile(v1.id, 'main.tex');
+    expect(view.state.doc.toString()).toBe('one');
+
+    await undoIn(view);
+    expect(doc.readText('main.tex')).toBe('two');
+    expect(view.state.doc.toString()).toBe('two');
+
+    type(view, 3, '!');
+    expect(doc.readText('main.tex')).toBe('two!');
+  });
+
   it('keeps editing a file that restoreVersion moves back to its old path', () => {
     const doc = createYjsDocuments().create(SETTINGS);
     doc.createText('a.tex', 'A');

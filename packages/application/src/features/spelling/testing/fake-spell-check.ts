@@ -1,4 +1,4 @@
-import { SpellUnavailableError, type SpellCheckPort, type SpellChecker, type SpellLanguage } from '../ports/spell-check';
+import { SpellUnavailableError, type SpellCheckPort, type SpellChecker, type SpellLanguage } from '../spell-check-port';
 
 /*
  * SpellCheckPort in memory (M4f): a word list per language stands for a

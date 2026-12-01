@@ -1,6 +1,7 @@
 // Playwright runs against the built app (apps/web/build/client) served on port 5201
 // by apps/web/scripts/serve-build.mjs, which behaves like the production host
-// (static files plus the SPA fallback). Build first: cd apps/web && bun run build.
+// (static files plus the SPA fallback). Build first, as the test build (libs/testing/src/layers.ts,
+// TEST_BUILD: VITE_E2E_HOOKS=1, an empty VITE_RELAY_URLS, VITE_ASSETS_BASE_URL); `bun run selftest:e2e` does it.
 //
 //   bun run selftest:e2e                    build, then run the e2e project
 //   bun x playwright test -c tests/e2e/playwright.config.ts --project=e2e

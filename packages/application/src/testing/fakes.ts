@@ -12,7 +12,7 @@ export {
   type MemoryProjectDocument,
   type MemoryProjectDocumentPortOptions,
 } from '../shared/testing/memory-project-document';
-export { MemoryChatDocument, MemoryChatDocumentFactory } from './memory-chat-document';
+export { MemoryChatDocument, MemoryChatDocumentFactory } from '../features/chat/testing/memory-chat-document';
 export { FakeArchive } from '../shared/testing/fake-archive';
 export { FakeCrypto, sha256Hex, type FakeCryptoOptions } from '../shared/testing/fake-crypto';
 export {
@@ -53,8 +53,8 @@ export {
   type SharingFailure,
   type SharingOp,
 } from './fake-sharing';
-export { FakeSpellCheck, type FakeSpellCheckOptions } from './fake-spell-check';
-export { MemoryPersonalWords, MemoryPersonalWordsDevice } from './memory-personal-words';
+export { FakeSpellCheck, type FakeSpellCheckOptions } from '../features/spelling/testing/fake-spell-check';
+export { MemoryPersonalWords, MemoryPersonalWordsDevice } from '../features/spelling/testing/memory-personal-words';
 export { MemoryOrganization, MemoryOrganizationDevice } from './memory-organization';
 export { onePagePdf } from '../features/compile/testing/pdf';
 export { readStoredZip, writeStoredZip, crc32 } from '../shared/testing/zip-format';

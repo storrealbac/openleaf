@@ -1,4 +1,4 @@
-// Writes the PDF fixtures used by the tests and stories into test/fixtures/.
+// Writes the PDF fixtures used by the tests into test/fixtures/.
 // Run: node libs/pdf-viewer/scripts/make-fixtures.mjs
 // The PDFs draw only filled rectangles (no fonts), so they render the same on
 // every machine. Coordinates are PDF points, origin at the bottom-left of the page.

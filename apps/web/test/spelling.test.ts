@@ -1,7 +1,7 @@
 // Spell check in the app (app/features/spelling, app/composition/spelling.ts): the language a
 // project without one is checked in, the editors' SpellingSource and its key, the lazy engine
-// port, the device switch's stored value, and what the Licenses page shows. The screens are
-// tested as stories and end to end (tests/e2e/110 to 115).
+// port, and what the Licenses page shows. The screens are tested end to end
+// (tests/e2e/110 to 115).
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,11 +17,11 @@ import {
 } from '@core/application';
 import { describe, expect, it } from 'vitest';
 import { lazySpellCheck } from '../app/composition/spelling';
-import { DEFAULT_EDITOR_SETTINGS, parseEditorSettings } from '../app/features/editor-aids/settings';
 import { isLatexPath, spellLanguageFor } from '../app/features/spelling/language';
 import { COMPONENTS } from '../app/features/spelling/components';
 import { emacsEntry, isCopyrightLine, LICENSE_GROUPS, licenseEntries, licensePage, textKey } from '../app/features/spelling/licenses';
-import { DEFAULT_SOURCE_REPOSITORY_URL, SOURCE_REPOSITORY_URL, sourceRepositoryUrlFrom } from '../app/features/spelling/source-repository';
+import { ConfigError, DEFAULT_SOURCE_REPOSITORY_URL, parseSourceRepositoryUrl } from '../app/config';
+import { SOURCE_REPOSITORY_URL } from '../app/features/spelling/source-repository';
 import thirdParty from '../app/features/spelling/third-party.generated.json';
 import { percentOf } from '../app/features/spelling/SpellingSettings';
 import { ProjectSpellingSource, refusalOf } from '../app/features/spelling/source';
@@ -218,16 +218,6 @@ describe('the lazy engine port', () => {
   });
 });
 
-describe("the device's switch", () => {
-  it('is on by default and kept as stored', () => {
-    expect(DEFAULT_EDITOR_SETTINGS.spellCheck).toBe(true);
-    expect(parseEditorSettings('{"spellCheck":false}').spellCheck).toBe(false);
-    expect(parseEditorSettings('{"spellCheck":"no"}').spellCheck).toBe(true);
-    // Settings stored before spell check existed: on.
-    expect(parseEditorSettings('{"v":1,"keyBindings":"vim","fontSize":14,"lineWrapping":true,"completion":true}').spellCheck).toBe(true);
-  });
-});
-
 describe('the Licenses page', () => {
   const entries = licenseEntries();
 
@@ -314,22 +304,20 @@ describe('the Licenses page', () => {
     expect(textKey('MIT\n\nCopyright (c) 1 A\n\nPermission  is\ngranted')).toBe(textKey('MIT\nCopyright 2020 B\nPermission is granted'));
   });
 
-  it('accepts only an https address as the source repository', () => {
-    expect(sourceRepositoryUrlFrom('https://example.org/a/b/')).toBe('https://example.org/a/b');
-    expect(sourceRepositoryUrlFrom('http://example.org/a')).toBeNull();
-    expect(sourceRepositoryUrlFrom('')).toBeNull();
-    expect(sourceRepositoryUrlFrom(undefined)).toBeNull();
-    expect(sourceRepositoryUrlFrom('https://user:pw@example.org/')).toBeNull();
+  it('accepts only an https address as the source repository; anything else is a ConfigError', () => {
+    expect(parseSourceRepositoryUrl('https://example.org/a/b/')).toBe('https://example.org/a/b');
+    expect(parseSourceRepositoryUrl('http://example.org/a')).toBeInstanceOf(ConfigError);
+    expect(parseSourceRepositoryUrl('https://user:pw@example.org/')).toBeInstanceOf(ConfigError);
   });
 
   it('links the owner’s repository unless the build names another one', () => {
     expect(DEFAULT_SOURCE_REPOSITORY_URL).toBe('https://github.com/storrealbac/openleaf');
-    expect(sourceRepositoryUrlFrom(undefined, DEFAULT_SOURCE_REPOSITORY_URL)).toBe('https://github.com/storrealbac/openleaf');
-    expect(sourceRepositoryUrlFrom('https://example.org/fork/', DEFAULT_SOURCE_REPOSITORY_URL)).toBe('https://example.org/fork');
+    expect(parseSourceRepositoryUrl(undefined)).toBe('https://github.com/storrealbac/openleaf');
+    expect(parseSourceRepositoryUrl('https://example.org/fork/')).toBe('https://example.org/fork');
     // An empty value is a build that says it has no address (a fork not published yet).
-    expect(sourceRepositoryUrlFrom('', DEFAULT_SOURCE_REPOSITORY_URL)).toBeNull();
-    // This run's own value: the default, unless the environment names another address.
-    if (import.meta.env['VITE_SOURCE_REPOSITORY_URL'] === undefined) expect(SOURCE_REPOSITORY_URL).toBe('https://github.com/storrealbac/openleaf');
+    expect(parseSourceRepositoryUrl('')).toBeNull();
+    // This run's own value: the default (unit tests run with no VITE_ variable).
+    expect(SOURCE_REPOSITORY_URL).toBe('https://github.com/storrealbac/openleaf');
   });
 
   it("shows each notice exactly as the adapter's file holds it", () => {

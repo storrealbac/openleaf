@@ -802,7 +802,13 @@ export class YjsReview implements DocumentReview {
     return null;
   }
 
-  /** Reads reviewRevived into Item.redone; removes this copy's own copy of characters another copy brought back too. */
+  /**
+   * Reads reviewRevived into Item.redone. When the entry now names another copy
+   * of the characters (two copies brought them back at once, and Yjs kept the
+   * other write), the copy `redone` named before is removed. Whoever made that
+   * copy: the copy that made it may have been reopened under a new client id
+   * since, and then only the copies that read the entry are left to remove it.
+   */
   private readRevived(): void {
     const entries: { key: string; old: Id; len: number; to: Id }[] = [];
     for (const [key, v] of this.revivedMap) {
@@ -831,7 +837,7 @@ export class YjsReview implements DocumentReview {
           if (item instanceof Y.Item && item.deleted && item.parent instanceof Y.Text && targetItem instanceof Y.Item && targetItem.parent === item.parent) {
             const was = item.redone;
             if (!was || was.client !== target.client || was.clock !== target.clock) {
-              if (was && was.client === doc.clientID && Y.getState(doc.store, was.client) > was.clock) {
+              if (was && Y.getState(doc.store, was.client) > was.clock) {
                 const copy = Y.getItemCleanStart(tr, was);
                 if (copy.length > n) Y.getItemCleanEnd(tr, doc.store, Y.createID(was.client, was.clock + n - 1));
                 const mine = Y.getItem(doc.store, was);

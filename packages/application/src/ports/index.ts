@@ -1,7 +1,7 @@
 export type { ArchiveEntry, ArchivePort } from '../shared/ports/archive';
 export { AuthCancelledError } from '../shared/ports/auth';
 export type { Account, AuthPort, AuthState } from '../shared/ports/auth';
-export type { ChatDocument, ChatDocumentFactory } from './chat-document';
+export type { ChatDocument, ChatDocumentFactory } from '../features/chat/chat-document-port';
 export type { CollabTransportPort, RelayStatus, Room, RoomHandlers } from './collab-transport';
 export { CompilerNetworkError } from '../features/compile/compiler-port';
 export type { CompilerPort, ToolResult, ToolRun } from '../features/compile/compiler-port';
@@ -47,10 +47,10 @@ export type { RemoteOwner, RemoteProjectMeta, RemoteProjectStorePort } from '../
 export type { OrganizationPort } from './organization';
 export { SharingDeniedError, SharingUnavailableError } from './sharing';
 export type { SharePerson, ShareRole, SharingPort } from './sharing';
-export { SPELL_LANGUAGES, SpellUnavailableError, isSpellLanguage } from './spell-check';
-export type { SpellCheckPort, SpellChecker, SpellLanguage } from './spell-check';
-export { MAX_PERSONAL_WORDS, MAX_PERSONAL_WORD_LENGTH, PersonalWordError, personalWordProblem } from './personal-words';
-export type { PersonalWordsPort } from './personal-words';
+export { SPELL_LANGUAGES, SpellUnavailableError, isSpellLanguage } from '../features/spelling/spell-check-port';
+export type { SpellCheckPort, SpellChecker, SpellLanguage } from '../features/spelling/spell-check-port';
+export { MAX_PERSONAL_WORDS, MAX_PERSONAL_WORD_LENGTH, PersonalWordError, personalWordProblem } from '../features/spelling/personal-words-port';
+export type { PersonalWordsPort } from '../features/spelling/personal-words-port';
 export { PersonalAccessError, PersonalDataNewerError } from './personal-remote';
 export type { PersonalRemotePort } from './personal-remote';
 export { EMPTY_PERSONAL_SYNC_RECORD, parsePersonalSyncRecord } from './personal-sync-store';

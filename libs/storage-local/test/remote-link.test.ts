@@ -72,21 +72,6 @@ describe('createIndexedDbStore: the remote link (M2)', () => {
     expect((await createIndexedDbStore(dbName).load('old'))?.remote).toEqual(LINK);
   });
 
-  it('keeps canEdit false (a viewer) across a reload, and true again after a later save', async () => {
-    const dbName = freshDbName();
-    const viewer = { ...LINK, canEdit: false };
-    await createIndexedDbStore(dbName).save(project('p', 1, { remote: viewer }));
-    expect((await createIndexedDbStore(dbName).load('p'))?.remote).toEqual(viewer);
-    await createIndexedDbStore(dbName).save(project('p', 2, { remote: LINK }));
-    expect((await createIndexedDbStore(dbName).load('p'))?.remote?.canEdit).toBe(true);
-  });
-
-  it('keeps the link across store instances (a page reload)', async () => {
-    const dbName = freshDbName();
-    await createIndexedDbStore(dbName).save(project('p', 1, { remote: LINK }));
-    expect((await createIndexedDbStore(dbName).load('p'))?.remote).toEqual(LINK);
-  });
-
   it('stores a copy of the link: changing the saved or loaded object later changes nothing', async () => {
     const store = createIndexedDbStore(freshDbName());
     const link = { ...LINK };

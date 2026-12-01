@@ -285,6 +285,59 @@ export class ReviewFeed {
 }
 
 // ---------------------------------------------------------------------------
+// The panel's confirmations
+
+/**
+ * What a confirmation dialog of the panel asks: accept or reject all of a
+ * file's suggestions, or delete a thread. It keeps what it showed (the
+ * suggestions listed, the thread's messages), because a collaborator's update
+ * can arrive while it is open. `changed`: it was shown again for that reason.
+ */
+export type Confirm =
+  | { kind: 'accept-all' | 'reject-all'; path: string; count: number; ids: ReadonlySet<string>; changed: boolean }
+  | { kind: 'thread'; thread: ThreadView; changed: boolean };
+
+/** The dialog for accepting or rejecting every suggestion of the file `snapshot` lists. */
+export function confirmAll(kind: 'accept-all' | 'reject-all', path: string, snapshot: ReviewSnapshot): Confirm {
+  const ids = new Set(snapshot.open.filter((v) => v.kind !== 'thread').map((v) => v.id));
+  return { kind, path, count: ids.size, ids, changed: false };
+}
+
+/** The dialog for deleting `thread`, as the panel shows it. */
+export function confirmThread(thread: ThreadView): Confirm {
+  return { kind: 'thread', thread, changed: false };
+}
+
+/**
+ * What confirming did. `done`: `count` suggestions accepted or rejected (0 for
+ * a thread). `changed`: nothing was done, because something the dialog did not
+ * show arrived while it was open; `confirm` is the dialog to show instead.
+ */
+export type Confirmed = { kind: 'done'; count: number } | { kind: 'changed'; confirm: Confirm };
+
+/**
+ * Does what the dialog `c` asked, once the user confirmed it, but only to what
+ * it showed: a suggestion or a reply a collaborator added while it was open
+ * was never seen, and accepting, rejecting and deleting cannot be undone. Then
+ * nothing changes and the dialog is shown again with what is there now. What
+ * was shown and is gone since (a collaborator acted on it) is no reason to stop.
+ * Throws as the review does.
+ */
+export function confirmed(review: ProjectReview, c: Confirm): Confirmed {
+  if (c.kind === 'thread') {
+    const now = review.threads().find((t) => t.id === c.thread.id);
+    const seen = new Set(c.thread.messages.map((m) => m.id));
+    if (now && now.messages.some((m) => !seen.has(m.id))) return { kind: 'changed', confirm: { kind: 'thread', thread: threadView(now), changed: true } };
+    review.deleteThread(c.thread.id);
+    return { kind: 'done', count: 0 };
+  }
+  const now = review.changes(c.path).map((x) => x.id);
+  if (now.some((id) => !c.ids.has(id))) return { kind: 'changed', confirm: { kind: c.kind, path: c.path, count: now.length, ids: new Set(now), changed: true } };
+  // Everything listed now was shown: all of it, and nothing else, in one change.
+  return { kind: 'done', count: c.kind === 'accept-all' ? review.acceptAll(c.path) : review.rejectAll(c.path) };
+}
+
+// ---------------------------------------------------------------------------
 // The selection, shared by the panel and the editor
 
 export interface Selected {

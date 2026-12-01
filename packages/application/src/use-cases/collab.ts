@@ -75,7 +75,7 @@ import { fromBase64url, toBase64url, type ProjectAccess } from '@core/domain';
 import type { CollabPeer, CollabState, ProjectRole } from '../index';
 import type { CollabTransportPort, RelayStatus, Room } from '../ports/collab-transport';
 import type { CryptoPort } from '../shared/ports/crypto';
-import type { ChatDocument } from '../ports/chat-document';
+import type { ChatDocument } from '../features/chat/chat-document-port';
 import type { ProjectDocument } from '../shared/ports/project-document';
 
 // --- the plan's constants ---

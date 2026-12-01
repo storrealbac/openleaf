@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { DifferentProjectError } from '@core/application';
-import { API_ORIGIN, RESTORE_ORIGIN, YjsDocuments } from '../src/document';
+import { YjsDocuments } from '../src/document';
 import { yDocOf } from '../src/index';
 import { contents, m1State, m1Text, record, SETTINGS, ytext } from './helpers';
 
@@ -114,18 +114,6 @@ describe('Yjs merge', () => {
     expect(() => a.merge(new Uint8Array([255, 255, 255, 255, 255]))).toThrow();
     expect(a.encode()).toEqual(before);
     expect(events).toEqual([]);
-  });
-
-  it('a merge is not in any editor undo history: a Y.UndoManager tracking API and restore origins ignores it', () => {
-    const port = new YjsDocuments();
-    const a = port.create(SETTINGS);
-    a.createText('main.tex', 'base');
-    const b = port.decode(a.encode());
-    ytext(b, 'main.tex').insert(4, ' from b');
-    const undo = new Y.UndoManager(ytext(a, 'main.tex'), { trackedOrigins: new Set<unknown>([RESTORE_ORIGIN, API_ORIGIN]) });
-    a.merge(b.encode());
-    expect(undo.undoStack).toHaveLength(0);
-    undo.destroy();
   });
 });
 

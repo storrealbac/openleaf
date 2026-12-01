@@ -362,7 +362,8 @@ objects in the dashboard, or with an object lifecycle rule).
    It stores every object with `Cache-Control: public, max-age=31536000, immutable`, the two
    `.data` files Brotli-compressed under their own names (`Content-Encoding: br`), checks each
    answer's ETag against the MD5 of what it sent, and sends `manifest.json` last. Run again, it
-   sends only what is missing. `CONCURRENCY` (default 48) sets the connections at once.
+   sends only what is missing. `CONCURRENCY` (default 48) sets the connections at once: a whole
+   number from 1 to 256, anything else stops the script before it lists or sends anything.
 4. Delete the key (API Tokens, the token's menu, Delete) and the file, once `--verify` passes.
 
 Creates: the CORS policy and 155,969 objects under `tl2026.1.0-b63c4427d457/`, 3.36 GB. Takes: 20
@@ -554,7 +555,8 @@ commit as the version's tag (`wrangler versions view <id> --name openleaf-web --
   (`RELAY_PATHS` in the script: `apps/relay/src`, `packages/relay-core/src`, their `package.json`,
   the production configuration). A new relay version can end the rooms that are open, so a merge
   that does not touch the relay leaves it alone. It is published before the site, and put back
-  when `/health` does not answer `ok`.
+  when `/health` does not answer `ok` on every relay of `VITE_RELAY_URLS` (`wss://<host>` is checked
+  at `https://<host>/health`; a list the app would refuse stops the script before anything else).
 - The TeX files: never. A new TeX set is still part B, step 4, by hand
   (`node infra/release/upload-r2.mjs`). Then set the repository variable `VITE_ASSETS_BASE_URL` to
   the new version's folder and run the deploy workflow by hand with "force" (Actions, deploy, Run

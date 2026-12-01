@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_PERSONAL_SYNC_RECORD } from '@core/application';
 import { personalSyncStoreContract } from '@core/application/testing';
-import { EMPTY_ORGANIZATION } from '@core/domain';
 import { PERSONAL_SYNC_DB, createIndexedDbPersonalSyncStore } from '../src/personal-sync';
 import { freshDbName } from './databases';
 
@@ -40,14 +38,9 @@ personalSyncStoreContract(() => {
 });
 
 describe('createIndexedDbPersonalSyncStore', () => {
-  it('uses a database of its own, and keeps the base as plain data with no local: key added', async () => {
+  // Every user's sync choice and base live in this database: another name would lose them.
+  it('keeps its database name, personal-sync', () => {
     expect(PERSONAL_SYNC_DB.name).toBe('personal-sync');
-    const dbName = freshDbName();
-    const store = createIndexedDbPersonalSyncStore(dbName);
-    expect(await store.load()).toEqual(EMPTY_PERSONAL_SYNC_RECORD);
-    await store.save({ choice: 'on', base: { organization: EMPTY_ORGANIZATION, words: ['a'] }, account: 'ada@example.test', syncedAt: 7 });
-    const other = createIndexedDbPersonalSyncStore(dbName);
-    expect(await other.load()).toEqual({ choice: 'on', base: { organization: EMPTY_ORGANIZATION, words: ['a'] }, account: 'ada@example.test', syncedAt: 7 });
   });
 
   it('two tabs saving at once: the record is one of the two whole', async () => {

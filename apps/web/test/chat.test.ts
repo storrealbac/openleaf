@@ -2,7 +2,7 @@
 // and the story fake: days and groups, which messages are drawn, cutting a long
 // message without breaking a link or a formula, which arrival is announced, the
 // title and the counter, refusals in words, Enter while composing. The screen
-// itself is tested as stories and end to end (tests/e2e/140 to 145).
+// itself is tested end to end (tests/e2e/140 to 145).
 import { ChatError, NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR, type ChatMessage } from '@core/application';
 import { MAX_CHAT_MESSAGE_LENGTH, chatSegments } from '@core/domain';
 import { describe, expect, it } from 'vitest';

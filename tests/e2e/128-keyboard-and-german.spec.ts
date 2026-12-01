@@ -85,6 +85,7 @@ test.describe('German at 1024 px', () => {
     await sideNewTag(page, 'Bewerbungen und Anträge 2026');
 
     await noPageScroll(page);
+    expect(await overflowing(page.locator('header').first())).toEqual([]);
     expect(await overflowing(page.getByRole('main'))).toEqual([]);
 
     // With every row selected: the bar of actions fits too.

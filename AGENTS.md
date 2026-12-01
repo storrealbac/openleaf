@@ -23,7 +23,7 @@ Layout, commands and import rules: `README.md`. Design, decisions and how the wo
   paths and stored data stay as they are. Two things justify a change: a confirmed bug, with its
   regression test, and a fallback that hid an invalid configuration.
 - **One source per destination.** Configuration is read once, in a composition (`apps/web/app/composition`,
-  a server's `main`), and passed down as options. A missing or invalid value stops with a named error
+  a server's `main`), and passed down as options (the lints `openleaf/config-read-once` and `openleaf/no-fallback-destination` enforce it). A missing or invalid value stops with a named error
   before anything connects; no code path supplies another destination.
 - **Formal models live outside the repository**, in `~/openleaf-formal/<machine>/`: the `.tla`, the
   `.cfg`, the checker's output and the traces. The repository holds the regression test, not the spec.

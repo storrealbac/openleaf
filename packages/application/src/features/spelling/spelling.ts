@@ -37,11 +37,12 @@
  * afterwards check() answers right and suggest() nothing.
  */
 import { MAX_SPELL_WORD_LENGTH } from '@core/domain';
-import type { Ports, ProjectRole, ProjectSpelling, SpellingState } from '../index';
-import { MAX_PERSONAL_WORDS, personalWordProblem, PersonalWordError, type PersonalWordsPort } from '../ports/personal-words';
-import type { ProjectDocument } from '../shared/ports/project-document';
-import { SpellUnavailableError, isSpellLanguage, type SpellCheckPort, type SpellChecker, type SpellLanguage } from '../ports/spell-check';
-import { ReadOnlyProjectError } from '../shared/errors';
+import type { ProjectSpelling, SpellingPorts, SpellingState } from './api';
+import type { ProjectRole } from '../../shared/roles';
+import { MAX_PERSONAL_WORDS, personalWordProblem, PersonalWordError, type PersonalWordsPort } from './personal-words-port';
+import type { ProjectDocument } from '../../shared/ports/project-document';
+import { SpellUnavailableError, isSpellLanguage, type SpellCheckPort, type SpellChecker, type SpellLanguage } from './spell-check-port';
+import { ReadOnlyProjectError } from '../../shared/errors';
 
 /** Engine answers kept, over every language; the cache is emptied when it is full. */
 export const SPELL_CACHE_SIZE = 50_000;
@@ -122,7 +123,7 @@ class AppPersonalWords implements PersonalWordsPort {
 const appWords = new WeakMap<object, PersonalWordsPort>();
 
 /** The spell check's ports of a composition, with the stand-ins above for those it does not pass. */
-export function spellingPorts(ports: Pick<Ports, 'spellCheck' | 'personalWords' | 'spellLanguage'>): { spellCheck: SpellCheckPort; personalWords: PersonalWordsPort; defaultLanguage: SpellLanguage } {
+export function spellingPorts(ports: SpellingPorts): { spellCheck: SpellCheckPort; personalWords: PersonalWordsPort; defaultLanguage: SpellLanguage } {
   let personalWords = ports.personalWords;
   if (!personalWords) {
     personalWords = appWords.get(ports) ?? new AppPersonalWords();

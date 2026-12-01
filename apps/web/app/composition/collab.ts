@@ -1,10 +1,17 @@
 // Live collaboration in the compositions: the relays a page's rooms use, and how
 // it shares Drive files and asks Google to approve a file shared with the user.
 //
-// Configuration, from apps/web/.env.local (gitignored) or the build's environment:
-// - VITE_RELAY_URLS: ws:// or wss:// base URLs of the relays, comma separated.
-//   Unset or empty: no collaboration. The Share control is hidden and no socket
-//   is ever opened.
+// Configuration (app/config.ts reads it once, from apps/web/.env.local (gitignored)
+// or the build's environment):
+// - VITE_RELAY_URLS: wss:// base URLs of the relays, comma separated (ws:// too in
+//   a development or test build). Unset or empty: no collaboration. The Share
+//   control is hidden and no socket is ever opened. Anything else that does not
+//   parse (not an address, another scheme, a path, a query, a user name, a blank
+//   or repeated entry) is a ConfigError: a build stops on it; a page that has it
+//   anyway opens no socket at all, not even to the valid entries, hides Share and
+//   writes the error once to the console; /selftest shows it on the relay row.
+// - In an end-to-end run with the Drive simulator (drive.ts), the relays are
+//   window.__collabRelays and nothing else: the build's list is never a second choice.
 // - VITE_GOOGLE_API_KEY and VITE_GOOGLE_APP_ID: the browser API key and the
 //   Cloud project number, for Google Picker only. Without them sharing still
 //   works for the owner, but someone a file was shared with cannot approve it
@@ -14,43 +21,36 @@
 // without Drive the relays are not used either.
 import { SharingUnavailableError, type CollabTransportPort, type SharingPort } from '@core/application';
 import { createDriveSharing, type DriveSharingOptions } from '@lib/storage-gdrive';
-import { createRelayTransport } from '@lib/transport-relay';
+import { createRelayTransport, type SocketClass } from '@lib/transport-relay';
+import { ConfigError, parseTestRelays, reportConfigError, type RelaySetting } from '../config';
 import { inertTransport } from './collab-inert';
 import type { CollabServices } from './services';
 
-function nonEmpty(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+/**
+ * The relays a page's rooms use. With the Drive simulator (an end-to-end run), only the ones the
+ * page named in window.__collabRelays; otherwise the build's.
+ */
+export function pageRelays({ simulator, collabRelays, build }: { simulator: boolean; collabRelays: unknown; build: RelaySetting }): RelaySetting {
+  return simulator ? parseTestRelays(collabRelays) : build;
 }
 
-/** The relay base URLs of a comma-separated list: ws:// or wss:// only, each once; anything else is left out. */
-export function relayUrlsFrom(value: unknown): string[] {
-  if (typeof value !== 'string') return [];
-  const out: string[] = [];
-  for (const part of value.split(',')) {
-    const raw = part.trim().replace(/\/+$/, '');
-    if (raw === '') continue;
-    try {
-      const url = new URL(raw);
-      if ((url.protocol === 'ws:' || url.protocol === 'wss:') && !out.includes(raw)) out.push(raw);
-    } catch {
-      // Not a URL: left out (the self-test lists what is configured).
-    }
+export interface RelayTransportChoice {
+  /** The WebSocket class, for tests that count the sockets made. Default: the browser's. */
+  webSocket?: SocketClass;
+}
+
+/**
+ * The transport for these relays; the inert one (no socket, ever) when there is none. A
+ * ConfigError is written once and gives the inert transport too: no relay of a list that does
+ * not parse is contacted.
+ */
+export function relayTransport(relays: RelaySetting, { webSocket }: RelayTransportChoice = {}): CollabTransportPort {
+  if (relays instanceof ConfigError) {
+    reportConfigError(relays);
+    return inertTransport;
   }
-  return out;
-}
-
-/** The relays of this build. */
-export const RELAY_URLS: readonly string[] = relayUrlsFrom(import.meta.env['VITE_RELAY_URLS']);
-
-/** The browser API key for Google Picker. Not a secret, but never logged. */
-export const GOOGLE_API_KEY: string | null = nonEmpty(import.meta.env['VITE_GOOGLE_API_KEY']);
-
-/** The Google Cloud project number, for Google Picker. */
-export const GOOGLE_APP_ID: string | null = nonEmpty(import.meta.env['VITE_GOOGLE_APP_ID']);
-
-/** The transport for these relays; the inert one (no socket, ever) when there is none. */
-export function relayTransport(relays: readonly string[]): CollabTransportPort {
-  return relays.length === 0 ? inertTransport : createRelayTransport({ relays });
+  if (relays.kind === 'absent') return inertTransport;
+  return createRelayTransport({ relays: relays.urls, ...(webSocket ? { webSocket } : {}) });
 }
 
 /** `<origin>/join#<file id>`: the id is in the fragment, so it never reaches a server log. */
@@ -71,8 +71,8 @@ export function collabServices(driveEnabled: boolean, transport: CollabTransport
  * Drive sharing for a real Google sign-in. Without an API key and app id the
  * Picker cannot be shown, so requestAccess rejects as when it cannot load.
  */
-export function googleSharing(auth: DriveSharingOptions['auth']): SharingPort {
-  if (GOOGLE_API_KEY && GOOGLE_APP_ID) return createDriveSharing({ auth, apiKey: GOOGLE_API_KEY, appId: GOOGLE_APP_ID });
+export function googleSharing(auth: DriveSharingOptions['auth'], picker: { apiKey: string | null; appId: string | null }): SharingPort {
+  if (picker.apiKey && picker.appId) return createDriveSharing({ auth, apiKey: picker.apiKey, appId: picker.appId });
   const sharing = createDriveSharing({ auth, apiKey: '', appId: '' });
   return {
     people: (remoteId) => sharing.people(remoteId),

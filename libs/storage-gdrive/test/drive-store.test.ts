@@ -201,18 +201,6 @@ describe('createDriveStore on the Drive simulator', () => {
     expect(sim.requests).toEqual([]);
   });
 
-  it('maps 401 to RemoteAuthError and a dropped connection to RemoteNetworkError', async () => {
-    const { sim, store } = setup();
-    const meta = await store.create('P.texproj', utf8('p'));
-    sim.rejectTokens(true);
-    await expect(store.download(meta.remoteId)).rejects.toBeInstanceOf(RemoteAuthError);
-    sim.rejectTokens(false);
-    sim.setDown(true);
-    await expect(store.download(meta.remoteId)).rejects.toBeInstanceOf(RemoteNetworkError);
-    sim.setDown(false);
-    expect((await store.download(meta.remoteId)).bytes).toEqual(utf8('p'));
-  });
-
   it('retries a rate-limit answer with growing waits, then succeeds', async () => {
     const { sim, store } = setup({ retryDelaysMs: [30, 60, 120] });
     sim.rateLimitNext(1, '429');

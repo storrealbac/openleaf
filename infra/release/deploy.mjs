@@ -24,6 +24,8 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+// The app's own parser (Node strips the types): the relays checked are the ones the site connects to.
+import { ConfigError, parseRelayUrls } from '../../apps/web/app/config.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 // Wrangler is installed in apps/relay, so every Wrangler command runs there.
@@ -37,7 +39,6 @@ const RELAY_CONFIG_SOURCE = join(ROOT, 'infra/release/proposed/relay.wrangler.js
 // The production file's paths are relative to apps/relay, so it is copied there for the command
 // and removed after it; the tests' wrangler.jsonc is never touched.
 const RELAY_CONFIG_COPY = 'wrangler.production.jsonc';
-const RELAY_HEALTH = 'https://openleaf-relay.seba.zip/health';
 /** What the relay Worker is built from. */
 const RELAY_PATHS = ['apps/relay/src', 'apps/relay/package.json', 'packages/relay-core/src', 'packages/relay-core/package.json', 'infra/release/proposed/relay.wrangler.jsonc'];
 const REQUIRED_VARS = ['VITE_ASSETS_BASE_URL', 'VITE_GOOGLE_CLIENT_ID', 'VITE_GOOGLE_API_KEY', 'VITE_GOOGLE_APP_ID', 'VITE_RELAY_URLS'];
@@ -92,10 +93,18 @@ function live(worker) {
   return { versionId, commit };
 }
 
-async function relayAnswers() {
+/** `/health` of each relay the site connects to: wss://<host> becomes https://<host>/health. */
+function relayHealthUrls(value) {
+  const relays = parseRelayUrls(value, { insecureAllowed: false });
+  if (relays instanceof ConfigError) return relays;
+  return relays.kind === 'absent' ? [] : relays.urls.map((u) => `${u.replace(/^wss:/i, 'https:')}/health`);
+}
+
+/** Whether one relay answers `ok` on /health within about a minute. */
+async function relayAnswers(url) {
   for (let attempt = 0; attempt < 12; attempt += 1) {
     try {
-      const answer = await fetch(RELAY_HEALTH, { signal: AbortSignal.timeout(10_000) });
+      const answer = await fetch(url, { signal: AbortSignal.timeout(10_000) });
       if (answer.ok && (await answer.text()).trim() === 'ok') return true;
     } catch {
       // not yet
@@ -119,6 +128,11 @@ function writeSummary() {
 const missing = REQUIRED_VARS.filter((name) => !process.env[name]);
 if (missing.length > 0) {
   console.error(`deploy: not set: ${missing.join(', ')} (infra/release/env.md)`);
+  process.exit(2);
+}
+const RELAY_HEALTH = relayHealthUrls(process.env.VITE_RELAY_URLS);
+if (RELAY_HEALTH instanceof ConfigError) {
+  console.error(`deploy: ${RELAY_HEALTH} (infra/release/env.md)`);
   process.exit(2);
 }
 if (!dryRun && git('status', '--porcelain', '--untracked-files=no') !== '') {
@@ -163,9 +177,11 @@ if (relayChanged) {
   } finally {
     rmSync(join(RELAY_DIR, RELAY_CONFIG_COPY), { force: true });
   }
-  if (!(await relayAnswers())) {
+  const silent = [];
+  for (const url of RELAY_HEALTH) if (!(await relayAnswers(url))) silent.push(url);
+  if (silent.length > 0) {
     wrangler('rollback', relay.versionId, '--name', RELAY_WORKER, '--message', `${commit.slice(0, 12)}: the relay did not answer /health`, '--yes');
-    note(`FAILED: the relay at ${commit.slice(0, 12)} did not answer ${RELAY_HEALTH}. The previous relay is back; the site was not touched.`);
+    note(`FAILED: the relay at ${commit.slice(0, 12)} did not answer ${silent.join(', ')}. The previous relay is back; the site was not touched.`);
     writeSummary();
     process.exit(1);
   }

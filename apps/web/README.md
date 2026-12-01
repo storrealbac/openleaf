@@ -6,15 +6,25 @@ pages prerendered in every language. `bun run dev` from the repository root serv
 ## Settings
 
 Vite reads settings from environment variables whose name starts with `VITE_`. Put the ones for your
-machine in `apps/web/.env.local`. That file is ignored by git (`apps/web/.gitignore`); never commit it.
+machine in `apps/web/.env.local` (for the development server only, `.env.development.local`). Those
+files are ignored by git (`apps/web/.gitignore`); never commit them. The committed
+`apps/web/.env.development` gives the development server its TeX files' address; Vite ranks it above
+`.env.local`, so change that address in `.env.development.local` or the environment.
+
+The app reads these variables in one place, `app/config.ts`. A value it cannot use is a `ConfigError`
+that names the variable and the reason: `vite build` and the development server stop on it before
+they start, and a page that has one anyway turns that service off (it never uses another address) and
+writes the error once to the console; `/selftest` shows it on the row it concerns. A build must be
+given `VITE_ASSETS_BASE_URL` and `VITE_RELAY_URLS`.
 
 | Variable | What it does | Unset |
 |---|---|---|
-| `VITE_ASSETS_BASE_URL` | Where `manifest.json` and the TeX Live tree are served | `http://localhost:5190/` in the development server; none in a build, which must be given it (the self-test's build is) |
+| `VITE_ASSETS_BASE_URL` | Where `manifest.json` and the TeX Live tree are served: an `http(s)://` address | The development server has `http://localhost:5190/` from `.env.development`. A build stops (`ConfigError`); the self-test's build gives it. Without a valid address the engine is never started: the first compile and `/selftest` show the error |
 | `VITE_GOOGLE_CLIENT_ID` | The OAuth client id (type "Web application") of the Google Cloud project, for saving projects to Google Drive | No Drive: every Drive control is hidden, Google's script is never loaded and no request goes to Google |
-| `VITE_RELAY_URLS` | The relays for live collaboration, `wss://` (or `ws://` on this machine) base URLs, comma separated, for example `wss://relay-a.example.com,wss://relay-b.example.com`. Each relay must list the site's origin in its `ALLOWED_ORIGINS` | No collaboration: the Share control, the people present and the live state are hidden, and no socket is ever opened. Collaboration also needs a client id |
+| `VITE_RELAY_URLS` | The relays for live collaboration: `wss://` origins (also `ws://` in the development server or a test build), comma separated, for example `wss://relay-a.example.com,wss://relay-b.example.com`. A trailing slash is removed; a path, query, fragment, user name, or a blank or repeated entry is a `ConfigError`. Each relay must list the site's origin in its `ALLOWED_ORIGINS` | Unset or empty: no collaboration. The Share control, the people present and the live state are hidden, and no socket is ever opened. A build stops when it is unset: give an empty value to build without collaboration. An invalid list: the same as no collaboration, with the error on `/selftest`; no relay of it is contacted. Collaboration also needs a client id |
 | `VITE_GOOGLE_API_KEY` | The browser API key of the Google Cloud project, for Google Picker only (approving a file that was shared with you) | Shared projects can still be shared and opened from Drive's "Open with"; the join page explains that path instead of offering the chooser |
 | `VITE_GOOGLE_APP_ID` | The Google Cloud project number, for Google Picker (`setAppId`, required with `drive.file`) | As for the API key: both are needed for the chooser |
+| `VITE_SOURCE_REPOSITORY_URL` | The source repository the Licenses page and the footer link: an `https://` address | The owner's repository. Empty: no link ("will be linked here"). Anything else is a `ConfigError` |
 
 ```sh
 # apps/web/.env.local
@@ -42,7 +52,8 @@ A socket opens only for a project whose sharing was turned on.
 
 - `production.ts`: the real adapters. Google Drive is one of three cases, decided once per page
   (`drive.ts`): the Drive simulator (end-to-end runs only), `VITE_GOOGLE_CLIENT_ID`, or none.
-- `selftest.ts`: the in-app `/selftest` page (projects in memory), and `fakeServices()` for stories.
+- `selftest.ts`: the in-app `/selftest` page (projects in memory) and its checks, with the same relays
+  the page's rooms would use, and `fakeServices()` for stories.
 - End-to-end runs (`tests/e2e/`) use `production.ts` itself. Each test page sets
   `window.__driveSimulator = 'http://localhost:5206'` before the app loads (`tests/e2e/drive.ts`); the app
   then signs in with `FakeAuth` (no window) and talks to the Drive simulator
@@ -51,5 +62,8 @@ A socket opens only for a project whose sharing was turned on.
   `simulatorDown`, `nextPicker`). Only a loopback origin is accepted. With the simulator on, two more
   globals count: `window.__driveAccount` (`{ email, name, tokenPrefix }`, an `.test` address) picks the
   context's fake account, and `window.__collabRelays` lists `ws://` loopback relays for its rooms
-  (`tests/e2e/collab.ts`). Sharing then uses the real Drive adapter with the Picker stand-in of
-  `@lib/storage-gdrive/testing/picker`. All of these work only in a build made with `VITE_E2E_HOOKS=1`.
+  (`tests/e2e/collab.ts`); the build's `VITE_RELAY_URLS` is never used then. Sharing then uses the
+  real Drive adapter with the Picker stand-in of `@lib/storage-gdrive/testing/picker`. All of these
+  work only in a build made with `VITE_E2E_HOOKS=1` (`composition/page-hooks.ts`). A global set to a
+  value that is not valid is a `ConfigError`: the page has no Drive (or no relay, or no Zotero) rather
+  than Google's, the build's relays or `api.zotero.org`.

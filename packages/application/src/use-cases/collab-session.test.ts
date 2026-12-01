@@ -4,7 +4,7 @@
 import { beforeEdit, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotOwnMessageError, ReadOnlyProjectError, ReferenceAuthError, type App, type CollabState, type Ports, type ProjectSession } from '../index';
-import type { ChatDocument } from '../ports/chat-document';
+import type { ChatDocument } from '../features/chat/chat-document-port';
 import type { Account } from '../shared/ports/auth';
 import { RemoteAuthError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../shared/ports/remote-store';
 import {
@@ -46,7 +46,7 @@ import {
 import { createApp } from './create-app';
 import { decodeProjectFile } from './project-file';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
-import { INDEX_DEBOUNCE_MS, type SessionIndex } from './project-index';
+import { INDEX_DEBOUNCE_MS, type SessionIndex } from '../features/project-index/project-index';
 import { TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from './sync';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);

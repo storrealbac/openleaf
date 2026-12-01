@@ -1,23 +1,28 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { BibEntry, ChatMessage, FileChange, LabelEntry, ListedProject, Organization, ProjectAccess, TextRange, WordCount } from '@core/domain';
+import type { ListedProject, Organization, ProjectAccess, WordCount } from '@core/domain';
 import type { ArchivePort } from './shared/ports/archive';
-import type { ChatDocumentFactory } from './ports/chat-document';
+import type { ChatDocumentFactory } from './features/chat/chat-document-port';
 import type { AuthPort } from './shared/ports/auth';
 import type { CollabTransportPort } from './ports/collab-transport';
 import type { CompileChoices, CompileState } from './features/compile/api';
 import type { CompilerPort } from './features/compile/compiler-port';
 import type { ProjectLocate } from './features/locate/api';
 import type { CryptoPort } from './shared/ports/crypto';
-import type { CommentMessage, CommentThread, FileTrackedChange, ProjectDocument, ProjectDocumentPort, VersionContent, VersionInfo } from './shared/ports/project-document';
+import type { ProjectDocument, ProjectDocumentPort, VersionInfo } from './shared/ports/project-document';
 import type { ProjectReferences } from './features/references/api';
+import type { ProjectReview } from './features/review/api';
+import type { ProjectHistory } from './features/history/api';
+import type { ProjectIndex } from './features/project-index/api';
+import type { ProjectSpelling } from './features/spelling/api';
+import type { ProjectChat } from './features/chat/api';
 import type { ReferenceSourcePort } from './features/references/reference-source-port';
 import type { ProjectMeta, ProjectStorePort } from './shared/ports/project-store';
 import type { RemoteProjectMeta, RemoteProjectStorePort } from './shared/ports/remote-store';
 import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
-import type { PersonalWordsPort } from './ports/personal-words';
+import type { PersonalWordsPort } from './features/spelling/personal-words-port';
 import type { OrganizationPort } from './ports/organization';
-import type { SpellCheckPort, SpellLanguage } from './ports/spell-check';
+import type { SpellCheckPort, SpellLanguage } from './features/spelling/spell-check-port';
 import type { PersonalRemotePort } from './ports/personal-remote';
 import type { PersonalSyncStorePort } from './ports/personal-sync-store';
 import type { ProjectRole } from './shared/roles';
@@ -26,6 +31,11 @@ export * from './ports/index';
 export type { CompileChoices, CompileState } from './features/compile/api';
 export type { ProjectLocate } from './features/locate/api';
 export type { ProjectReferences } from './features/references/api';
+export type { ProjectReview } from './features/review/api';
+export type { ProjectHistory } from './features/history/api';
+export type { IndexedLabel, ProjectIndex } from './features/project-index/api';
+export type { ProjectSpelling, SpellingState, SpellingStatus } from './features/spelling/api';
+export type { ProjectChat } from './features/chat/api';
 export type { ProjectRole } from './shared/roles';
 // The domain's types that the session's interfaces use, for the UI.
 export type { BibEntry, BibKeyReport, ChatMessage, ChatSegment, FileScan, LabelEntry, ListFilter, ListSort, ListedProject, Organization, PdfBox, Tag, WordCount } from '@core/domain';
@@ -39,13 +49,13 @@ export { readUnencodable, unencodableMessage } from './use-cases/project-session
 export { NewerFormatError, NotAProjectFileError, decodeProjectFile, encodeProjectFile } from './use-cases/project-file';
 // The errors several slices throw (a viewer's change, someone else's message) live in shared/.
 export { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from './shared/errors';
-export { BEFORE_RESTORE_LABEL } from './use-cases/history';
-export { ReviewItemGoneError } from './use-cases/review';
+export { BEFORE_RESTORE_LABEL } from './features/history/history';
+export { ReviewItemGoneError } from './features/review/review';
 // NotLinkedError lives beside the references for the same reason.
 export { NotLinkedError } from './features/references/references';
-export { BUILT_IN_WORDS } from './use-cases/spelling';
+export { BUILT_IN_WORDS } from './features/spelling/spelling';
 // ChatError lives beside the chat for the same reason.
-export { ChatError } from './use-cases/chat';
+export { ChatError } from './features/chat/chat';
 // The project list's errors (M4g) live beside it for the same reason.
 export { MAX_PROJECT_NAME_LENGTH, NotInTrashError, ProjectNameError, UnknownProjectError, projectNameProblem } from './use-cases/project-list';
 
@@ -156,96 +166,6 @@ export type SaveState =
   | { status: 'unsaved' }
   | { status: 'saving' }
   | { status: 'error'; reason: 'storage-full' | 'other'; message: string };
-export interface ProjectHistory {
-  list(): readonly VersionInfo[];                                   // newest first; reads no version's content
-  onChange(listener: () => void): () => void;                       // a version was added or renamed, here, by a collaborator, or by a merge from Drive
-  read(id: string): VersionContent;
-  changes(from: string | null, to: string | null): readonly FileChange[];   // null: the first empty state for `from`, the project as it is now for `to`
-  create(label: string): VersionInfo;                               // editors only. A named version of the project now
-  label(id: string, label: string | null): void;                    // editors only
-  restore(id: string): { skipped: readonly string[] };              // editors only. skipped: binary files whose old content this device does not hold
-  restoreFile(id: string, path: string): { restored: boolean };     // editors only. false when it is such a binary file
-}
-/**
- * Comments and track changes (M4b), on the document's review section. Reading is
- * open to everyone; every change is one change of the document, saved and
- * uploaded like an edit, and compiled after only when the text changed (a
- * rejection). See use-cases/review.ts.
- */
-export interface ProjectReview {
-  threads(path?: string): readonly CommentThread[];
-  changes(path?: string): readonly FileTrackedChange[];
-  isTracking(): boolean;
-  onChange(listener: () => void): () => void;   // threads, suggestions or the switch changed (here, by a collaborator, by a merge from Drive), or the text changed (ranges move)
-  /** The author this session writes under: the account's name, else its email, else SIGNED_OUT_AUTHOR; cut as the document stores it. */
-  author(): string;
-  // Every member below that takes an id throws ReviewItemGoneError when that thread, message or suggestion is not there (a collaborator may just have removed it), changing nothing.
-  // Editors only; a viewer gets ReadOnlyProjectError and nothing changes. The author is the account's name (else its email, else SIGNED_OUT_AUTHOR).
-  startThread(path: string, range: TextRange, text: string): CommentThread;
-  reply(threadId: string, text: string): CommentMessage;
-  editMessage(threadId: string, messageId: string, text: string): void;      // one's own messages only, else NotOwnMessageError
-  deleteMessage(threadId: string, messageId: string): void;                  // one's own messages only, else NotOwnMessageError
-  setResolved(threadId: string, resolved: boolean): void;
-  deleteThread(threadId: string): void;
-  setTracking(on: boolean): void;
-  accept(changeId: string): void;
-  reject(changeId: string): void;
-  acceptAll(path?: string): number;      // how many; one change
-  rejectAll(path?: string): number;      // how many; one change
-}
-/**
- * The project index (M4e): every label, bibliography entry and file of the
- * project, for completion. Read from memory; kept current by scanning only the
- * file that changed, after a pause. See use-cases/project-index.ts.
- *
- * Each list is the same array object while nothing changed (for
- * useSyncExternalStore), and never throws. Keys and contexts are text other
- * people wrote: plain text only, already cut (scanLatex in @core/domain).
- */
-export interface IndexedLabel extends LabelEntry { path: string }
-export interface ProjectIndex {
-  labels(): readonly IndexedLabel[];                                   // every text file, in file then line order
-  citations(): readonly (BibEntry & { path: string })[];               // the same data as references.entries()
-  files(): readonly { path: string; kind: 'text' | 'binary' }[];
-  duplicateLabels(): readonly string[];
-  onChange(listener: () => void): () => void;                          // after a pause in the edits, here or from a collaborator
-  /** The first build is done (until then the lists hold what is known so far); onChange fires once when it is. */
-  ready(): boolean;
-}
-/**
- * The spell check (M4f): the project's language, this device's switch and
- * checker, and this person's own words. The editor finds the words
- * (spellWords in @core/domain) and asks check(). See use-cases/spelling.ts.
- */
-export type SpellingStatus = 'off' | 'loading' | 'ready' | 'unavailable';
-/** The same object while nothing changed (for useSyncExternalStore). progress: while 'loading', once the engine reports it. */
-export interface SpellingState { status: SpellingStatus; language: SpellLanguage; progress: { loaded: number; total: number | null } | null }
-export interface ProjectSpelling {
-  state(): SpellingState;
-  onChange(listener: () => void): () => void;                              // state, language, or the personal words changed
-  setEnabled(on: boolean): void;                                           // the device's switch. Off: nothing is loaded and the checker is closed
-  setLanguage(language: SpellLanguage): void;                              // editors only (else ReadOnlyProjectError): written into the project's settings, so collaborators get it
-  check(words: readonly string[]): Promise<readonly boolean[]>;            // right if the engine, the personal words or the built-in list says so. All true while not ready
-  suggest(word: string): Promise<readonly string[]>;                       // best first, at most 8; none while not ready
-  learn(word: string): Promise<void>;                                      // PersonalWordError for a word that cannot be one (personalWordProblem)
-  unlearn(word: string): Promise<void>;
-  learned(): readonly string[];                                            // sorted by code unit; the same array while unchanged
-}
-/**
- * The project's chat (M4i). Everyone in the project reads it; editors write.
- * A message is plain text: show it through chatSegments (@core/domain), never
- * as HTML. Works the same with sharing off (kept on the device and in the
- * file) and offline (kept, and sent when the room is back).
- */
-export interface ProjectChat {
-  messages(): readonly ChatMessage[];                               // oldest first, the same order on every client; the same array while nothing changed
-  onChange(listener: () => void): () => void;                       // messages, or this device's read mark, changed
-  canPost(): boolean;                                               // an editor (and a chat this version can read)
-  post(text: string): void;                                         // ReadOnlyProjectError for a viewer; ChatError for an empty or too long text, or too many too fast
-  edit(id: string, text: string): void;                             // the author only (NotOwnMessageError); a removed id: nothing
-  remove(id: string): void;                                         // an editor, any message; a removed id: nothing
-  unread(): number;  markRead(): void;                              // this device's
-}
 export interface ProjectSession {
   readonly id: string;
   readonly document: ProjectDocument;

@@ -2,6 +2,7 @@
 // /templates/templates.json (the records, in gallery order), /templates/<id>.zip and
 // /templates/<id>.png into the app's static files; this reads them.
 import type { TemplateCategory, TemplateRecord } from '../../../scripts/templates';
+import { BUILD_CONFIG } from '../../config';
 
 export type { TemplateCategory, TemplateRecord };
 
@@ -43,8 +44,8 @@ export function parseCatalog(json: unknown): TemplateRecord[] {
   return out;
 }
 
-/** The catalog the build serves at `<base>templates/`. */
-export function httpTemplateCatalog(base: string = import.meta.env.BASE_URL): TemplateCatalog {
+/** The catalog the build serves at `<base>templates/`; by default under the app's own base path. */
+export function httpTemplateCatalog(base: string = BUILD_CONFIG.baseUrl): TemplateCatalog {
   const root = `${base.endsWith('/') ? base : `${base}/`}templates/`;
   return {
     async list() {

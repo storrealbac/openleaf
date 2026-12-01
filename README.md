@@ -35,6 +35,7 @@ Ports: web dev 5200, e2e preview 5201, TeX assets 5190. Port 5173 is left to the
 The import rules are the ESLint rule `openleaf/boundaries` (`libs/config/eslint/boundaries.js`), proved by
 `libs/config/test/boundaries.test.mjs`. Relative paths that climb into another package count too.
 Rules born of past bugs, each proved by a test beside it: `openleaf/no-unhandled-chain` (a discarded `.then`/`.finally` chain handles its rejection), `no-restricted-imports` in `apps/web/app` (PDF.js, MathJax, Hunspell, the engine and every catalog only where they belong, `libs/config/eslint/web-entries.js`), `no-restricted-properties` in tests (`indexedDB.deleteDatabase` only in a `test/databases.ts` helper).
+Configuration rules (`libs/config/eslint/configuration.js`): `openleaf/config-read-once` (`import.meta.env` and `process.env` only in `apps/web/app/config.ts` and `apps/relay-node/src/main.ts`), `openleaf/no-fallback-destination` (no address literal stands in for a missing value), `openleaf/test-hooks-in-composition` (the end-to-end `window.__<name>` globals only in `apps/web/app/composition/page-hooks.ts`).
 `spikes/` is throwaway M0 code: outside the workspace, lint and tests.
 
 Packages are consumed as TypeScript source through `exports`; there is no per-package build.

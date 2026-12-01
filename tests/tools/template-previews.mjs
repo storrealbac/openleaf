@@ -4,7 +4,8 @@
 // Writes the first page of each gallery template as a PNG 480 px wide, to
 // apps/web/templates/<id>/preview.png (or <dir>/<id>.png with --out). Run it
 // against the built app, as the corpus does: build it (cd apps/web &&
-// bun run build), serve it on port 5201 (node apps/web/scripts/serve-build.mjs --port 5201;
+// bun run build, with VITE_ASSETS_BASE_URL and VITE_RELAY_URLS set; an empty relay
+// list is fine), serve it on port 5201 (node apps/web/scripts/serve-build.mjs --port 5201;
 // E2E_BASE_URL to use another address), then run this. With no id it does every
 // template.
 //

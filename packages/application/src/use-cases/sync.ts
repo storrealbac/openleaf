@@ -5,7 +5,7 @@ import type { StoredProject } from '../shared/ports/project-store';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../shared/ports/remote-store';
 import { MAX_SAVE_ROUNDS, referencedBlobs, storedProject } from './import-export';
 import { decodeProjectFile, encodeProjectFile, projectFileName } from './project-file';
-import { ChatPart, chatFactoryOf, chatFingerprint, mergeChatBytes } from './chat';
+import { ChatPart, chatFactoryOf, chatFingerprint, mergeChatBytes } from '../features/chat/chat';
 
 /** The plan's timing constants. */
 export const UPLOAD_DEBOUNCE_MS = 5_000;

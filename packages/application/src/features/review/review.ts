@@ -24,9 +24,10 @@
  * move with it). close() drops every listener.
  */
 import { MAX_NAME_LENGTH, cutText, type TextRange } from '@core/domain';
-import type { ProjectReview, ProjectRole } from '../index';
-import type { CommentMessage, CommentThread, FileTrackedChange, ProjectDocument } from '../shared/ports/project-document';
-import { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from '../shared/errors';
+import type { ProjectReview } from './api';
+import type { ProjectRole } from '../../shared/roles';
+import type { CommentMessage, CommentThread, FileTrackedChange, ProjectDocument } from '../../shared/ports/project-document';
+import { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from '../../shared/errors';
 
 /** A thread, message or suggestion id that is not there: never was, or a collaborator just removed it. Nothing changed. */
 export class ReviewItemGoneError extends Error {}

@@ -6,11 +6,14 @@
 //   node --env-file=apps/web/.env.production.local infra/release/make-headers.mjs > apps/web/build/client/_headers
 //   ... --report-only     Content-Security-Policy-Report-Only instead (the browser reports, blocks nothing)
 //
-// Fails (exit 1, nothing printed) when VITE_ASSETS_BASE_URL is not https or VITE_RELAY_URLS holds
-// anything but wss:// addresses, or when a line or the number of rules exceeds the limits
-// (2,000 characters a line, 100 rules: https://developers.cloudflare.com/workers/static-assets/headers/).
+// Fails (exit 1, nothing printed) when VITE_ASSETS_BASE_URL is not https, when VITE_RELAY_URLS is a
+// list the app would refuse in a production build (app/config.ts: wss:// origins only, each once),
+// or when a line or the number of rules exceeds the limits (2,000 characters a line, 100 rules:
+// https://developers.cloudflare.com/workers/static-assets/headers/).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+// The app's own parser (Node strips the types).
+import { ConfigError, parseRelayUrls } from '../../apps/web/app/config.ts';
 
 const reportOnly = process.argv.includes('--report-only');
 const fail = (message) => {
@@ -29,21 +32,12 @@ export function texOrigin(value) {
   return url.protocol === 'https:' ? url.origin : null;
 }
 
-/** The origins of a comma-separated list of wss:// URLs, or null when one is not wss://. */
+/** The origins of the relays, as the app parses VITE_RELAY_URLS in a production build, or its ConfigError. Unset or empty: none. */
 export function relayOrigins(value) {
-  const out = [];
-  for (const part of String(value ?? '').split(',').map((s) => s.trim()).filter(Boolean)) {
-    let url;
-    try {
-      url = new URL(part);
-    } catch {
-      return null;
-    }
-    if (url.protocol !== 'wss:') return null;
-    // CSP source expressions take the wss scheme and host; the path is left out so every room matches.
-    if (!out.includes(`wss://${url.host}`)) out.push(`wss://${url.host}`);
-  }
-  return out;
+  const relays = parseRelayUrls(value, { insecureAllowed: false });
+  if (relays instanceof ConfigError) return relays;
+  // CSP source expressions take the wss scheme and host; the path is left out so every room matches.
+  return relays.kind === 'absent' ? [] : relays.urls.map((u) => `wss://${new URL(u).host}`);
 }
 
 /** The template filled in; throws on a limit. */
@@ -68,7 +62,7 @@ if (import.meta.main ?? process.argv[1] === import.meta.filename) {
   const tex = texOrigin(process.env.VITE_ASSETS_BASE_URL);
   if (!tex) fail('VITE_ASSETS_BASE_URL is unset or not an https:// address');
   const relays = relayOrigins(process.env.VITE_RELAY_URLS);
-  if (relays === null) fail('VITE_RELAY_URLS holds an address that is not wss://');
+  if (relays instanceof ConfigError) fail(String(relays));
   const template = readFileSync(join(import.meta.dirname, '_headers.template'), 'utf8');
   try {
     process.stdout.write(fill(template, { tex, relays, reportOnly }));

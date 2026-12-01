@@ -241,7 +241,7 @@ describe('highlight: how long it lasts', () => {
     await vi.waitFor(() => expect(marks()).toHaveLength(0), { timeout: 1500, interval: 20 });
   });
 
-  it('is held for stories and screenshots with an infinite test duration', async () => {
+  it("is held with an infinite duration (the tests' hold)", async () => {
     const { update } = await mountMixed();
     await update({ highlight: hl(MIXED.top[0] as PdfBox) });
     await vi.waitFor(() => expect(marks()).toHaveLength(1));

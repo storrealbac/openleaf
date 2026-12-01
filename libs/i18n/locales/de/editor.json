@@ -370,7 +370,8 @@
       "accepted_one": "Vorschlag angenommen",
       "accepted_other": "{{count, number}} Vorschläge angenommen",
       "rejected_one": "Vorschlag abgelehnt",
-      "rejected_other": "{{count, number}} Vorschläge abgelehnt"
+      "rejected_other": "{{count, number}} Vorschläge abgelehnt",
+      "changed": "Während dieses Fenster offen war, sind neue Vorschläge eingetroffen, und nichts wurde geändert. Prüfen Sie die Anzahl und bestätigen Sie dann erneut."
     },
     "detached": {
       "heading": "Zu gelöschtem Text",
@@ -398,7 +399,8 @@
       "deleteLabel": "Kommentarunterhaltung von {{author}} löschen",
       "deleteTitle": "Diese Kommentarunterhaltung löschen?",
       "deleteBody_one": "Der Kommentar von {{author}} wird für alle gelöscht. Das lässt sich nicht rückgängig machen.",
-      "deleteBody_other": "Der Kommentar von {{author}} und die Antworten darauf, insgesamt {{count, number}} Nachrichten, werden für alle gelöscht. Das lässt sich nicht rückgängig machen."
+      "deleteBody_other": "Der Kommentar von {{author}} und die Antworten darauf, insgesamt {{count, number}} Nachrichten, werden für alle gelöscht. Das lässt sich nicht rückgängig machen.",
+      "changed": "Während dieses Fenster offen war, ist eine neue Antwort eingetroffen, und nichts wurde gelöscht. Prüfen Sie die Anzahl und bestätigen Sie dann erneut."
     },
     "message": {
       "edit": "Bearbeiten",

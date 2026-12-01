@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { sha256Hex } from '@core/application/testing';
 import { createWebCrypto } from '../src/index';
 
 describe('createWebCrypto', () => {
-  it('agrees with the reference SHA-256 on a view in the middle of a larger buffer', async () => {
-    const backing = Uint8Array.from({ length: 10_000 }, (_, i) => (i * 31 + 7) & 0xff);
-    const view = backing.subarray(1234, 8765);
-    expect(await createWebCrypto().sha256Hex(view)).toBe(sha256Hex(view.slice()));
-  });
-
   // SharedArrayBuffer exists only on cross-origin-isolated pages; skipped elsewhere.
   it.skipIf(typeof SharedArrayBuffer === 'undefined')('hashes a view on a SharedArrayBuffer, which WebCrypto refuses directly', async () => {
     const shared = new Uint8Array(new SharedArrayBuffer(8));

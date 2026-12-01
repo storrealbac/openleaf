@@ -1,6 +1,6 @@
 // The visual mode's app side (app/features/visual, M4h): the project's images for figures, the
-// shared formula loader, and the format state the toolbar reads. The screens are tested as
-// stories and end to end (tests/e2e/130 to 137); the keys and the folding in visual-keys.test.ts.
+// shared formula loader, and the format state the toolbar reads. The screens are tested end to
+// end (tests/e2e/130 to 137); the keys and the folding in visual-keys.test.ts.
 import { describe, expect, it } from 'vitest';
 import { FormatStates } from '../app/features/visual/format-state';
 import { ProjectImages, imageTypeOf, type BlobUrls, type ImageFiles } from '../app/features/visual/images';

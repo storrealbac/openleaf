@@ -2,6 +2,10 @@
 // - selftestServices(): the in-app /selftest page. The real engine (shared with
 //   the rest of the page), but projects live in memory, so the check never
 //   touches the visitor's saved projects.
+// - selftestChecks(): the checks that page runs, with this build's configuration
+//   (BUILD_CONFIG): the TeX files' address, and the same relays the page's rooms
+//   would use (production.ts, pageRelaySetting). A ConfigError fails its row with
+//   the error, and nothing is contacted for it.
 // - fakeServices(): stories. A scripted compiler stands in for the engine, so each
 //   compile state can be shown in a few milliseconds without downloads. With
 //   `drive`, the story's FakeAuth and MemoryRemoteStore stand in for Google, and
@@ -15,11 +19,14 @@ import { FakeReferenceSource } from '@core/application/fakes';
 import { createZipArchive } from '@lib/archive-zip';
 import { createYjsDocuments } from '@lib/collab-yjs';
 import { createWebCrypto } from '@lib/crypto-web';
+import { BUILD_CONFIG } from '../config';
+import { browserChecks, type Check } from '../features/selftest/checks';
 import { inertCollab } from './collab-inert';
 import { driveServices } from './drive';
 import { MemoryStore, ScriptedCompiler, type ScriptedCompilerOptions } from './fakes';
 import { monitorCompiler } from './instrumented';
-import { ASSETS_BASE_URL, inertRemote, sharedCompiler } from './production';
+import { pageHooks } from './page-hooks';
+import { inertRemote, pageRelaySetting, sharedCompiler } from './production';
 import { inertReferences } from './references-inert';
 import type { Services } from './services';
 import { acceptingSpellCheck } from '../features/spelling/fakes';
@@ -41,7 +48,22 @@ export function selftestServices(): Services {
     newId,
     now: () => Date.now(),
   });
-  return { app, monitor, assetsBaseUrl: ASSETS_BASE_URL, drive: null, collab: null };
+  return { app, monitor, assetsBaseUrl: BUILD_CONFIG.assetsBaseUrl, drive: null, collab: null };
+}
+
+/** The checks of the /selftest page, for this build and page. */
+export function selftestChecks(): Check[] {
+  const services = selftestServices();
+  const config = BUILD_CONFIG;
+  return browserChecks({
+    app: services.app,
+    compiler: sharedCompiler(),
+    assetsBaseUrl: services.assetsBaseUrl,
+    config: {
+      relays: pageRelaySetting(config, pageHooks(config.e2eHooks)),
+      google: { clientId: config.googleClientId !== null, apiKey: config.googleApiKey !== null, appId: config.googleAppId !== null },
+    },
+  });
 }
 
 /** A Google account and Drive for a story: usually FakeAuth and MemoryRemoteStore from @core/application/fakes. */

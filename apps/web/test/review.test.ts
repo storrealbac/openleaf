@@ -21,6 +21,9 @@ import { describe, expect, it } from 'vitest';
 import {
   ReviewFeed,
   ReviewSelection,
+  confirmAll,
+  confirmThread,
+  confirmed,
   countsByFile,
   draftOn,
   followDraft,
@@ -198,6 +201,86 @@ describe('ReviewFeed', () => {
     flush();
     expect(feed.getSnapshot().tracking).toBe(true);
     expect(feed.getSnapshot().changeCount).toBe(0);
+    off();
+  });
+});
+
+describe('the panel’s confirmations', () => {
+  /** Grace's tracked insertion of `inserted` at `from`, as her copy records it and the relay brings it. */
+  function suggest(session: ProjectSession, from: number, inserted: string): void {
+    edit(session, from, 0, inserted);
+    session.document.review.record('main.tex', { from, removed: '', inserted }, GRACE, NOW);
+  }
+
+  it('accepts or rejects all only the suggestions the dialog listed, not one a collaborator added while it was open', async () => {
+    for (const kind of ['accept-all', 'reject-all'] as const) {
+      const session = await openSession();
+      const { feed, flush } = manualFeed(session);
+      feed.setPath('main.tex');
+      const off = feed.subscribe(() => {});
+      suggest(session, at('fish').from, 'big ');
+      flush();
+      const listed = session.review.changes('main.tex').map((c) => c.id);
+      const dialog = confirmAll(kind, 'main.tex', feed.getSnapshot());
+      // While the dialog is open, Grace types a word with tracking on; it reaches this copy.
+      suggest(session, session.document.readText('main.tex').indexOf('Terns'), 'Arctic ');
+      const added = session.review.changes('main.tex').filter((c) => !listed.includes(c.id));
+      expect(added).toHaveLength(1);
+      confirmed(session.review, dialog);
+      expect(session.review.changes('main.tex').map((c) => c.id), kind).toContain(added[0]?.id);
+      expect(session.document.readText('main.tex'), kind).toContain('Arctic Terns');
+      off();
+    }
+  });
+
+  it('deletes a thread only with the messages the dialog counted: a reply that arrived while it was open stays', async () => {
+    const session = await openSession();
+    const thread = session.review.startThread('main.tex', at('Terns'), 'Which terns?');
+    const { feed } = manualFeed(session);
+    feed.setPath('main.tex');
+    const off = feed.subscribe(() => {});
+    const view = feed.getSnapshot().open[0] as ThreadView;
+    expect(view.messages).toHaveLength(1);
+    const dialog = confirmThread(view);
+    // While the dialog is open, Grace replies; her reply reaches this copy.
+    session.document.review.reply(thread.id, GRACE, NOW, 'Arctic terns, I think.');
+    confirmed(session.review, dialog);
+    expect(session.review.threads('main.tex').flatMap((t) => t.messages.map((m) => m.text))).toContain('Arctic terns, I think.');
+    off();
+  });
+
+  it('changes nothing then and shows the dialog again with what is there now; confirmed again, it acts on that', async () => {
+    const session = await openSession();
+    const { feed, flush } = manualFeed(session);
+    feed.setPath('main.tex');
+    const off = feed.subscribe(() => {});
+    suggest(session, at('fish').from, 'big ');
+    const thread = session.review.startThread('main.tex', at('Terns'), 'Which terns?');
+    flush();
+    const all = confirmAll('accept-all', 'main.tex', feed.getSnapshot());
+    const del = confirmThread(feed.getSnapshot().open.find((v) => v.id === thread.id) as ThreadView);
+    suggest(session, 0, 'The ');
+    session.document.review.reply(thread.id, GRACE, NOW, 'Arctic terns, I think.');
+
+    const again = confirmed(session.review, all);
+    expect(again).toMatchObject({ kind: 'changed', confirm: { kind: 'accept-all', count: 2, changed: true } });
+    expect(session.review.changes('main.tex')).toHaveLength(2);
+    if (again.kind === 'changed') expect(confirmed(session.review, again.confirm)).toEqual({ kind: 'done', count: 2 });
+    expect(session.review.changes('main.tex')).toEqual([]);
+
+    const shown = confirmed(session.review, del);
+    expect(shown.kind === 'changed' && shown.confirm.kind === 'thread' ? shown.confirm.thread.messages.length : null).toBe(2);
+    expect(session.review.threads('main.tex')).toHaveLength(1);
+    if (shown.kind === 'changed') confirmed(session.review, shown.confirm);
+    expect(session.review.threads('main.tex')).toEqual([]);
+
+    // A listed suggestion a collaborator accepted meanwhile is no reason to stop.
+    suggest(session, 0, 'A ');
+    suggest(session, session.document.readText('main.tex').length - 1, ' Z');
+    flush();
+    const listed = confirmAll('reject-all', 'main.tex', feed.getSnapshot());
+    session.review.accept(session.review.changes('main.tex')[0]?.id ?? '');
+    expect(confirmed(session.review, listed)).toEqual({ kind: 'done', count: 1 });
     off();
   });
 });

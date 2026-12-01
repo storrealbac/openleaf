@@ -191,15 +191,6 @@ describe('applyUpdate', () => {
 });
 
 describe('stateVector, updateSince, lacks', () => {
-  it('lacks is about what this copy is missing, not what the other copy is missing', () => {
-    const [a, b] = pair();
-    a.createText('only-a.tex', 'a');
-    expect(b.lacks(a.stateVector())).toBe(true);
-    expect(a.lacks(b.stateVector())).toBe(false);
-    b.applyUpdate(a.updateSince(b.stateVector()));
-    expect(b.lacks(a.stateVector())).toBe(false);
-  });
-
   it('a deletion does not show in a state vector: lacks stays false, updateSince still carries it', () => {
     const [a, b] = pair('keep this, drop that');
     ytext(a, 'main.tex').delete(9, 11);

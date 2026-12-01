@@ -25,6 +25,8 @@ import {
   MemoryRemoteStore,
   inMemoryPorts,
 } from '@core/application/testing';
+import { supportedLanguages } from '@lib/i18n';
+import { initI18n } from '@lib/i18n/bundled';
 import { describe, expect, it } from 'vitest';
 import { zoteroSimulatorOrigin } from '../app/composition/references';
 import { addFiles } from '../app/features/file-tree/FileTree';
@@ -68,6 +70,16 @@ describe('what a failure says', () => {
 
   it('says a file that took the path during the fetch was kept, in its own words', () => {
     expect(referenceError(new LinkTargetChangedError('taken'), { connected: true }).kind).toBe('linkTargetChanged');
+  });
+
+  it('of a target that changed during the fetch says what happened whatever the change was: it appeared, was linked elsewhere, or is gone', () => {
+    const said = supportedLanguages.map((lang) => initI18n(lang).t('editor:references.errors.linkTargetChanged'));
+    expect(Object.fromEntries(supportedLanguages.map((lang, i) => [lang, said[i]]))).toEqual({
+      en: 'The file with this name changed while the references were being fetched. Nothing was written.',
+      es: 'El archivo con este nombre cambió mientras se traían las referencias. No se escribió nada.',
+      de: 'Die Datei mit diesem Namen hat sich geändert, während die Literatur abgerufen wurde. Es wurde nichts geschrieben.',
+      fr: 'Le fichier portant ce nom a changé pendant la récupération des références. Rien n’a été écrit.',
+    });
   });
 
   it('asks the libraries whether a collection or its whole library is gone', async () => {

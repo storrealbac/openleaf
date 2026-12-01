@@ -112,6 +112,13 @@ export interface ProjectStorePort {
    * always writes.
    */
   save(project: StoredProject, check?: SaveCheck): Promise<SaveResult | void>;
+  /**
+   * Saves a new project linked to a remote file, unless another record is linked to that file already: compared and
+   * written in one step, so two tabs that download one file at once end with one record. Resolves with the id of the
+   * record that holds the link: the project's own when it was saved, else the other's (the newest), and then nothing
+   * was written. Optional: without it a caller lists and saves in two steps.
+   */
+  addLinked?(project: StoredProject): Promise<string>;
   remove(id: string): Promise<void>;
   /**
    * M4i: how far this device has read a project's chat (the last message read,

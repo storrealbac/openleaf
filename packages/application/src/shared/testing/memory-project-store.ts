@@ -75,6 +75,15 @@ export class MemoryProjectStore implements ProjectStorePort {
     return { status: 'saved', writes: copy.writes, overwritten: stored ? { ...clone(stored), blobs: new Map() } : null };
   }
 
+  async addLinked(project: StoredProject): Promise<string> {
+    // Compared and written in one step, as the IndexedDB store does in one transaction.
+    const others = [...this.projects.values()].filter((p) => p.meta.id !== project.meta.id && project.remote && p.remote?.remoteId === project.remote.remoteId);
+    const holder = others.sort((a, b) => b.meta.updatedAt - a.meta.updatedAt)[0];
+    if (holder) return holder.meta.id;
+    await this.save(project);
+    return project.meta.id;
+  }
+
   /** A save by a version of the app from before the write counter: always written, without the fields it does not know. */
   saveBeforeCounters(project: StoredProject): void {
     const copy = clone(project);

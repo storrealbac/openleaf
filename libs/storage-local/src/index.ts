@@ -577,6 +577,40 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       });
     },
 
+    async addLinked(project: StoredProject): Promise<string> {
+      const { id } = project.meta;
+      const db = await open();
+      const tx = db.transaction([PROJECTS, CONTENTS, BLOBS], 'readwrite');
+      let thrown: unknown = null;
+      let holder = id;
+      const done = completion(tx, () => thrown);
+      const listing = tx.objectStore(PROJECTS).getAll();
+      listing.onsuccess = () => {
+        try {
+          const others = (listing.result as MetaRecord[]).filter((r) => r.id !== id && project.remote && r.remoteId === project.remote.remoteId);
+          const other = others.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+          if (other) {
+            holder = other.id;
+            return;
+          }
+          const { meta, contents } = records(project, freshWrites(0));
+          tx.objectStore(PROJECTS).put(meta);
+          tx.objectStore(CONTENTS).put(contents, id);
+          const blobs = tx.objectStore(BLOBS);
+          for (const [hash, bytes] of project.blobs) blobs.put(ownBytes(bytes), [id, hash]);
+        } catch (error) {
+          thrown = error;
+          tx.abort();
+        }
+      };
+      await done;
+      if (holder === id) {
+        knownBlobs.set(id, new Set(project.blobs.keys()));
+        latestBlobs.set(id, project.blobs);
+      }
+      return holder;
+    },
+
     async remove(id: string): Promise<void> {
       const db = await open();
       const tx = db.transaction([PROJECTS, CONTENTS, BLOBS], 'readwrite');

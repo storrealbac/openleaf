@@ -1029,7 +1029,7 @@ async function storeMerged(
 
 // --- projects in the remote store, seen from the app ---
 
-/** Local project ids by the remote file they are linked to; the newest local copy wins. */
+/** Local project ids by the remote file they are linked to; of several (made before addLinked), the newest copy wins. */
 async function localLinks(ports: Pick<Ports, 'store'>): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   // The listing says which projects are linked: no project is loaded to find out.
@@ -1047,7 +1047,8 @@ export async function listRemoteProjects(ports: Ports): Promise<RemoteListing[]>
 
 /**
  * openRemoteProject for one app: returns the local project linked to the file
- * when there is one, else downloads it and stores it linked. Two calls for the
+ * when there is one, else downloads it and stores it linked, unless another tab
+ * has stored one meanwhile (then that one is returned). Two calls for the
  * same file at once share one download while the account that started it stays
  * signed in; after that a call downloads for itself, and the earlier one stores
  * nothing (RemoteAuthError).
@@ -1087,7 +1088,10 @@ async function openRemote(ports: Ports, remoteId: string, account: AccountHold):
     };
     // Downloaded for an account that is no longer the page's: no copy of it is made here.
     if (account.ended) throw new RemoteAuthError('openRemoteProject: the account that asked is no longer signed in');
-    await ports.store.save(storedProject(ports, id, doc, content.blobs, new Map(), [], link, content.access, undefined, content.chat));
+    const project = storedProject(ports, id, doc, content.blobs, new Map(), [], link, content.access, undefined, content.chat);
+    // Another tab may have opened the same file meanwhile: its copy is the project's, and this download is dropped.
+    if (ports.store.addLinked) return await ports.store.addLinked(project);
+    await ports.store.save(project);
     return id;
   } finally {
     doc.destroy();

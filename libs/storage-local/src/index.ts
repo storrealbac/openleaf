@@ -259,7 +259,10 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
   let connection: Promise<IDBDatabase> | null = null;
   /** The open database, for writes that must be issued before `save` returns. */
   let ready: IDBDatabase | null = null;
-  /** Blob hashes this store believes are stored, per project (from its last load or save). */
+  /**
+   * Blob hashes this store believes are stored, per project (from its last load or save); none after a failed save
+   * or a refused checked one, so the next save writes every blob.
+   */
   const knownBlobs = new Map<string, Set<string>>();
   /** The blobs of each project's latest save, for the reconciling step. */
   const latestBlobs = new Map<string, ReadonlyMap<string, Uint8Array>>();
@@ -455,6 +458,10 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         if (result.status === 'saved') {
           knownBlobs.set(id, new Set(project.blobs.keys()));
           latestBlobs.set(id, project.blobs);
+        } else {
+          // Another writer saved or removed the record, and may have deleted blobs this store still lists: the next
+          // unchecked or urgent save writes every blob it uses, in its own transaction.
+          knownBlobs.delete(id);
         }
         return result;
       },

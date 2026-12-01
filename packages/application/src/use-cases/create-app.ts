@@ -1,4 +1,5 @@
 import type { App, Ports } from '../index';
+import type { FinalSync } from '../features/drive-sync/api';
 import { isSpellLanguage } from '../features/spelling/spell-check-port';
 import { importZip, storedProject } from '../shared/project-storage/import-export';
 import { openSession } from './project-session';
@@ -75,7 +76,16 @@ export function createApp(ports: Ports): App {
   const missing = missingPorts(ports);
   if (missing.length > 0) throw new MissingPortError(missing);
   const openRemoteProject = remoteProjectOpener(ports);
-  const projects = new AppProjectList(ports, openRemoteProject, (last) => runFinalSync(ports, last));
+  let lastRuns = 0;
+  const finalSync = async (last: FinalSync): Promise<void> => {
+    lastRuns++;
+    try {
+      await runFinalSync(ports, last);
+    } finally {
+      lastRuns--;
+    }
+  };
+  const projects = new AppProjectList(ports, openRemoteProject, finalSync);
   /** Runs an action that adds or removes a project, then tells the project list's listeners. */
   const changing = async <T>(run: Promise<T>): Promise<T> => {
     const result = await run;
@@ -99,7 +109,9 @@ export function createApp(ports: Ports): App {
 
     removeProject: (id) => changing(ports.store.remove(id).then(() => undefined)),
 
-    openProject: (id) => openSession(ports, id, { linkStored: () => projects.emit() }),
+    openProject: (id) => openSession(ports, id, { linkStored: () => projects.emit(), finalSync }),
+
+    lastRunsInFlight: () => lastRuns,
 
     listRemoteProjects: () => listRemoteProjects(ports),
 

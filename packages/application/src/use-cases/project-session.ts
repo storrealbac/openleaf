@@ -30,7 +30,7 @@ import { SessionSpelling, spellingPorts } from '../features/spelling/spelling';
 import { ChatPart, SessionChat } from '../features/chat/chat';
 import { runCompile } from '../features/compile/compile-loop';
 import { MAX_SAVE_ROUNDS, exportEntries, referencedBlobs, storedProject } from '../shared/project-storage/import-export';
-import { RemoteSync, runFinalSync } from '../features/drive-sync/sync';
+import { RemoteSync } from '../features/drive-sync/sync';
 import type { FinalSync, RemoteLink } from '../features/drive-sync/api';
 import { copyProjectKey, moveProjectKey } from '../features/project-list/project-list';
 
@@ -107,6 +107,8 @@ function compileSettingsKey(document: ProjectDocument): string {
 export interface SessionApp {
   /** "Save to Google Drive" (or "Save as a new file") stored its link, maybe after the session closed: the project list changed. */
   linkStored(): void;
+  /** The one last Drive run after a session closed with changes not in Drive yet (runFinalSync). Never rejects. */
+  finalSync(last: FinalSync): Promise<void>;
 }
 
 export async function openSession(ports: Ports, id: string, app: SessionApp): Promise<ProjectSession> {
@@ -902,7 +904,7 @@ class Session implements ProjectSession {
       this.document.destroy();
       this.chatPart.destroy();
       // Content not yet in Drive goes there in one last run that close() does not wait for.
-      if (last) void runFinalSync(this.ports, last);
+      if (last) void this.app.finalSync(last);
     }
   }
 

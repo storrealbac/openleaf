@@ -6,6 +6,7 @@ import { I18nextProvider } from 'react-i18next';
 import { Outlet } from 'react-router';
 import { productionServices } from '../composition/production';
 import { ServicesContext } from '../composition/services';
+import { useAskBeforeUnload } from '../state/before-unload';
 import { useLanguageStore } from '../state/language';
 import { useTheme } from '../state/theme';
 
@@ -39,6 +40,8 @@ export default function AppLayout() {
     i18n.on('languageChanged', sync);
     return () => i18n.off('languageChanged', sync);
   }, [setLanguage]);
+  // On every page of the app: a project that was left is still being uploaded.
+  useAskBeforeUnload(() => instance !== null && productionServices().app.lastRunsInFlight() > 0);
   if (!instance) return <Blank />;
   return (
     <I18nextProvider i18n={instance}>

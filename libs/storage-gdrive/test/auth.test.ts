@@ -202,7 +202,7 @@ describe('createGoogleAuth', () => {
     expect(auth.token()).toBe(google.issuedTokens[0]);
   });
 
-  it('with Google\'s real lifetime (3599 s): token null from 60 s before, expired at expiresAt, no window opened', async () => {
+  it('with Google\'s real lifetime (3599 s): token null and expired from 60 s before the end, in the same moment, no window opened', async () => {
     const { auth, google } = setup();
     google.grantNext(ADA, 3_599_000);
     const started = Date.now();
@@ -211,10 +211,9 @@ describe('createGoogleAuth', () => {
     expect(state).toEqual({ status: 'signed-in', account: ADA, expiresAt: started + 3_599_000 });
     await vi.advanceTimersByTimeAsync(3_599_000 - 60_000 - 1);
     expect(auth.token()).not.toBeNull();
+    expect(auth.getState()).toEqual(state);
     await vi.advanceTimersByTimeAsync(1);
     expect(auth.token()).toBeNull();
-    expect(auth.getState().status).toBe('signed-in');
-    await vi.advanceTimersByTimeAsync(60_000);
     expect(auth.getState()).toEqual({ status: 'expired', account: ADA });
     expect(google.windowsOpened()).toBe(1);
   });
@@ -333,12 +332,32 @@ describe('createGoogleAuth with a storage', () => {
     const { auth } = page(sim);
     const seen: string[] = [];
     auth.onState((s) => seen.push(s.status));
-    await vi.advanceTimersByTimeAsync(HOUR / 2 - 60_000);
-    expect(auth.token()).toBeNull();
-    expect(auth.getState().status).toBe('signed-in');
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(auth.getState()).toEqual({ status: 'expired', account: ADA });
+    await vi.advanceTimersByTimeAsync(HOUR / 2 - 60_000 - 1);
+    expect(auth.token()).not.toBeNull();
+    expect(seen).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
     expect(seen).toEqual(['expired']);
+    expect(auth.token()).toBeNull();
+    expect(auth.getState()).toEqual({ status: 'expired', account: ADA });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(seen).toEqual(['expired']);
+  });
+
+  it('a reload in the token\'s last 60 s starts as expired for that account, and takes the token out of the storage', async () => {
+    const sim = new DriveSimulator();
+    const first = page(sim);
+    await first.auth.signIn();
+    const token = first.auth.token() as string;
+    const left = localStorage.getItem(GOOGLE_SESSION_KEY) as string;
+    await vi.advanceTimersByTimeAsync(HOUR - 30_000);
+    // The first page was closed before that minute began: the storage still holds what it left.
+    localStorage.setItem(GOOGLE_SESSION_KEY, left);
+
+    const second = page(sim);
+    expect(second.auth.getState()).toEqual({ status: 'expired', account: ADA });
+    expect(second.auth.token()).toBeNull();
+    expect(localStorage.getItem(GOOGLE_SESSION_KEY)).not.toContain(token);
+    expect(localStorage.getItem(GOOGLE_SESSION_KEY)).toContain(ADA.email);
   });
 
   it('a reload after the token ran out starts as expired for that account, and the next sign-in skips the chooser', async () => {

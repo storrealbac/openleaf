@@ -419,6 +419,22 @@ describe('PersonalSync: syncing', () => {
     expect(cloud.read(ADA.email)?.words).toEqual(['from-drive', 'mine']);
   });
 
+  it('a change whose debounce ends during a slow sync goes to Drive right after it, not at the next pull', async () => {
+    const cloud = new FakePersonalCloud();
+    const d = await on(cloud);
+    const write = d.remote.write.bind(d.remote);
+    d.remote.write = async (value, revision) => {
+      await new Promise((resolve) => setTimeout(resolve, PERSONAL_SYNC_DEBOUNCE_MS * 3));
+      return write(value, revision);
+    };
+    await d.ports.personalWords!.add('first');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    await d.ports.personalWords!.add('second');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS * 8);
+    expect(cloud.read(ADA.email)?.words).toEqual(['first', 'second']);
+    expect(d.app.personalSync.state().status).toBe('synced');
+  });
+
   it('a tag deleted on one device and renamed on the other stays, renamed, on both', async () => {
     const cloud = new FakePersonalCloud();
     const a = await on(cloud);

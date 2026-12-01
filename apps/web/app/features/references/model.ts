@@ -178,17 +178,3 @@ export function useFileLinks(session: ProjectSession | null): ReadonlyMap<string
   }, [session]);
   return links;
 }
-
-export function useOnline(): boolean {
-  const [online, setOnline] = useState(() => !isOffline());
-  useEffect(() => {
-    const update = () => setOnline(!isOffline());
-    window.addEventListener('online', update);
-    window.addEventListener('offline', update);
-    return () => {
-      window.removeEventListener('online', update);
-      window.removeEventListener('offline', update);
-    };
-  }, []);
-  return online;
-}

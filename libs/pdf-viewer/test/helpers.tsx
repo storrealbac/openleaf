@@ -3,7 +3,7 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { PdfViewer, type PdfViewerLabels, type PdfViewerProps } from '../src/index';
 
-export const labels: PdfViewerLabels = {
+const labels: PdfViewerLabels = {
   toolbar: 'PDF toolbar',
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',

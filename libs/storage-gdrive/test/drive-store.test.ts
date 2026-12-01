@@ -277,6 +277,68 @@ describe('createDriveStore on the Drive simulator', () => {
     expect(sim.allFiles()).toEqual([]);
   });
 
+  describe('a create with an id taken before it (files.generateIds)', () => {
+    /** The answer of the next matching request is lost on the wire: Drive has done the work. */
+    function losing(matches: (method: string, url: string) => boolean) {
+      let armed = true;
+      const wrap = (inner: FetchLike): FetchLike => async (input, init) => {
+        const answer = await inner(input, init);
+        if (!armed || !matches(init?.method ?? 'GET', input)) return answer;
+        armed = false;
+        throw new TypeError('Failed to fetch');
+      };
+      return wrap;
+    }
+
+    it('asks Drive for one id of a file in the Drive space', async () => {
+      const urls: string[] = [];
+      const { store } = setup({
+        wrap: (inner) => (input, init) => {
+          urls.push(`${init?.method} ${new URL(input).pathname}${new URL(input).search}`);
+          return inner(input, init);
+        },
+      });
+      expect(await store.newFileId?.()).toMatch(/./);
+      expect(urls).toEqual(['GET /drive/v3/files/generateIds?count=1&space=drive&type=files&fields=ids']);
+    });
+
+    for (const [how, size, lost] of [
+      ['multipart', 100, (method: string) => method === 'POST'],
+      ['resumable, the last answer', SIMPLE_UPLOAD_MAX_BYTES + 1, (method: string) => method === 'PUT'],
+    ] as const) {
+      it(`whose answer is lost (${how}) is tried again with the same id: one file, the first content`, async () => {
+        const { sim, store } = setup({ wrap: losing((method) => lost(method)) });
+        const id = await store.newFileId?.();
+        const first = bytesOf(size, 1);
+        await expect(store.create('P.texproj', first, id)).rejects.toBeInstanceOf(RemoteNetworkError);
+        const again = await store.create('P.texproj', bytesOf(size, 2), id);
+        expect(again).toMatchObject({ remoteId: id, existed: true });
+        expect(sim.allFiles()).toHaveLength(1);
+        expect(firstDifference((await store.download(again.remoteId)).bytes, first)).toBe(-1);
+        expect(again.revision).toBe(sim.file(again.remoteId)?.headRevisionId);
+      });
+    }
+
+    it('is tried again by itself after a server error; without an id it still is not', async () => {
+      const { sim, store } = setup();
+      const id = await store.newFileId?.();
+      sim.failNext({ status: 503, reason: 'backendError', on: 'write' });
+      const meta = await store.create('P.texproj', utf8('p'), id);
+      expect(meta.remoteId).toBe(id);
+      expect(sim.allFiles()).toHaveLength(1);
+      sim.failNext({ status: 503, reason: 'backendError', on: 'write' });
+      await expect(store.create('Q.texproj', utf8('q'))).rejects.toBeInstanceOf(RemoteNetworkError);
+    });
+
+    it('an answer without an id is an error, and no file is made', async () => {
+      const { sim, store } = setup({
+        wrap: (inner) => (input, init) => (input.includes('generateIds') ? Promise.resolve(new Response('{"kind":"drive#generatedIds"}', { status: 200 })) : inner(input, init)),
+      });
+      await expect(store.newFileId?.()).rejects.toThrow(/file id/);
+      expect(sim.allFiles()).toEqual([]);
+    });
+  });
+
   it('resumes an upload that Drive stored only in part (308), from the byte after Range', async () => {
     const { sim, store } = setup();
     const bytes = bytesOf(6_000_000, 21);

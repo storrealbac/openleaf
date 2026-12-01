@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, Ports } from '../index';
 import type { Account } from '../shared/ports/auth';
 import type { SaveCheck, SaveResult, StoredProject } from '../shared/ports/project-store';
-import type { RemoteProjectMeta } from '../shared/ports/remote-store';
+import { RemoteNetworkError, type RemoteProjectMeta } from '../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,
@@ -21,6 +21,7 @@ import {
   MemoryRemoteStore,
   inMemoryPorts,
 } from '../testing/index';
+import { decodeProjectFile, encodeProjectFile } from '../index';
 import { createApp } from './create-app';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
 
@@ -28,7 +29,8 @@ const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 
 /**
  * Drive, with answers that can be held: `holdNext(op)` makes the next call of that kind take effect in Drive at once
- * while its answer reaches the caller only on `release()` (a slow response on the wire).
+ * while its answer reaches the caller only on `release()` (a slow response on the wire). `loseNextCreate()` makes the
+ * next create take effect in Drive while its answer never arrives (the connection drops).
  */
 class HeldRemote extends MemoryRemoteStore {
   private holds: { op: 'create' | 'update'; gate: Promise<void>; release: () => void }[] = [];
@@ -53,8 +55,19 @@ class HeldRemote extends MemoryRemoteStore {
     this.holds.splice(n, 1)[0]?.release();
   }
 
-  override create(name: string, bytes: Uint8Array): Promise<RemoteProjectMeta> {
-    return this.held('create', super.create(name, bytes));
+  private losing = false;
+
+  loseNextCreate(): void {
+    this.losing = true;
+  }
+
+  override create(name: string, bytes: Uint8Array, id?: string): Promise<RemoteProjectMeta & { existed?: boolean }> {
+    const answer = this.held('create', super.create(name, bytes, id));
+    if (!this.losing) return answer;
+    this.losing = false;
+    return answer.then(() => {
+      throw new RemoteNetworkError('create: the connection broke before the answer');
+    });
   }
 
   override update(remoteId: string, bytes: Uint8Array, expectedRevision: string): Promise<{ saved: boolean; meta: RemoteProjectMeta }> {
@@ -729,6 +742,104 @@ describe('a link the device cannot store, with the session open (drive-link cx8,
     await session.close();
     await autosave();
     expect(liveFiles(b)).toEqual([await storedLink(b, id)]);
+  });
+});
+
+describe('a create whose answer is lost (drive-link cx2, cx5)', () => {
+  /** The text files of the project in this Drive file. */
+  async function inDrive(b: Browser, remoteId: string): Promise<Record<string, string>> {
+    const bytes = b.remote.file(remoteId)?.bytes ?? new Uint8Array();
+    const content = await decodeProjectFile(b.ports, bytes);
+    const doc = b.ports.documents.decode(content.state);
+    try {
+      const files: Record<string, string> = {};
+      for (const [path, entry] of doc.listFiles()) if (entry.kind === 'text' && path !== 'main.tex') files[path] = doc.readText(path);
+      return files;
+    } finally {
+      doc.destroy();
+    }
+  }
+
+  /** A session whose first "Save to Google Drive" made a file and lost the answer. */
+  async function lostOnce(b: Browser) {
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    session.document.createText('a.tex', 'A');
+    b.remote.loseNextCreate();
+    expect(await outcome(session.linkToRemote())).toBe('rejected');
+    expect(session.isLinked()).toBe(false);
+    const lost = liveFiles(b)[0] ?? '';
+    return { id, session, lost };
+  }
+
+  it('NoDuplicateFile (cx5): the next "Save to Google Drive" takes the file that exists, and what was typed since reaches it', async () => {
+    const b = browser();
+    const { id, session, lost } = await lostOnce(b);
+    session.document.createText('b.tex', 'B');
+    expect(await outcome(session.linkToRemote())).toBe('resolved');
+    expect(liveFiles(b)).toEqual([lost]);
+    expect(await storedLink(b, id)).toBe(lost);
+    await session.syncNow();
+    expect(session.getSyncState().status).toBe('synced');
+    expect(await inDrive(b, lost)).toEqual({ 'a.tex': 'A', 'b.tex': 'B' });
+    await session.close();
+    await autosave();
+    expect(await unknownFiles(b, id)).toEqual([]);
+  });
+
+  it('what another device saved into that file meanwhile is merged, not overwritten', async () => {
+    const b = browser();
+    const { session, lost } = await lostOnce(b);
+    const content = await decodeProjectFile(b.ports, b.remote.file(lost)?.bytes ?? new Uint8Array());
+    const theirs = b.ports.documents.decode(content.state);
+    theirs.createText('theirs.tex', 'T');
+    b.remote.writeBehind(lost, await encodeProjectFile(b.ports, { state: theirs.encode(), blobs: new Map(), access: null, chat: null }, 1));
+    theirs.destroy();
+    await session.linkToRemote();
+    await session.syncNow();
+    expect(session.getSyncState().status).toBe('synced');
+    expect(session.document.readText('theirs.tex')).toBe('T');
+    expect(await inDrive(b, lost)).toEqual({ 'a.tex': 'A', 'theirs.tex': 'T' });
+    await session.close();
+  });
+
+  it('a file the person trashed meanwhile is not taken: the next save makes another', async () => {
+    const b = browser();
+    const { id, session, lost } = await lostOnce(b);
+    b.remote.removeBehind(lost);
+    expect(await outcome(session.linkToRemote())).toBe('resolved');
+    expect(liveFiles(b)).toHaveLength(1);
+    expect(liveFiles(b)).not.toContain(lost);
+    expect(await storedLink(b, id)).toBe(liveFiles(b)[0]);
+    await session.close();
+  });
+
+  it('a project linked meanwhile by another tab takes that link, and the file of the lost answer goes to the trash', async () => {
+    const b = browser();
+    const { id, session, lost } = await lostOnce(b);
+    const other = await b.tab().openProject(id);
+    await other.linkToRemote();
+    const file = await storedLink(b, id);
+    expect(file).not.toBe(lost);
+    expect(await outcome(session.linkToRemote())).toBe('resolved');
+    expect(session.isLinked()).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(liveFiles(b)).toEqual([file]);
+    await session.close();
+    await other.close();
+  });
+
+  it('the id of a file that was made and then trashed (its link could not be stored) is not used again', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    const full = vi.spyOn(b.store, 'save').mockRejectedValue(new Error('storage failed'));
+    expect(await outcome(session.linkToRemote())).toBe('rejected');
+    full.mockRestore();
+    expect(await outcome(session.linkToRemote())).toBe('resolved');
+    expect(b.remote.files()).toHaveLength(2);
+    expect(liveFiles(b)).toEqual([await storedLink(b, id)]);
+    await session.close();
   });
 });
 

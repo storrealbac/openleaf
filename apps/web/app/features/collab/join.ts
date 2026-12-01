@@ -73,15 +73,36 @@ export function openLink(o: {
   );
 }
 
-/** How a request for Google's chooser ended. */
-export type ChooserAnswer = { kind: 'granted' } | { kind: 'cancelled' } | { kind: 'failed'; next: JoinFailure };
+/** How a request for Google's chooser ended. 'dropped': the account that asked is no longer signed in. */
+export type ChooserAnswer = { kind: 'granted' } | { kind: 'cancelled' } | { kind: 'failed'; next: JoinFailure } | { kind: 'dropped' };
 
-/** Asks Google to approve the file. `ask` is called at once: Google's chooser may open only inside the click. */
+/**
+ * Asks Google to approve the file for the account signed in now. `ask` is called at once: Google's chooser may open
+ * only inside the click. The request is over ('dropped') the moment that account is no longer signed in (signed out,
+ * expired, another account), so no open of a later sign-in runs, or fails, with a request still pending; what Google
+ * answers after that is not told.
+ */
 export function askForAccess(o: { auth: AuthPort; ask: () => Promise<'granted' | 'cancelled'>; answered: (answer: ChooserAnswer) => void }): void {
+  const asker = signedInAs(o.auth.getState());
+  let over = false;
+  const settle = (answer: ChooserAnswer) => {
+    if (over) return;
+    over = true;
+    off();
+    o.answered(answer);
+  };
+  const off = o.auth.onState((s) => {
+    if (signedInAs(s) !== asker) settle({ kind: 'dropped' });
+  });
   o.ask().then(
-    (outcome) => o.answered({ kind: outcome }),
-    (error: unknown) => o.answered({ kind: 'failed', next: afterApproveFailure(error) }),
+    (outcome) => settle({ kind: outcome }),
+    (error: unknown) => settle({ kind: 'failed', next: afterApproveFailure(error) }),
   );
+}
+
+/** The signed-in account's address, whatever its case; null with none (signed out, expired, signing in). */
+export function signedInAs(auth: AuthState): string | null {
+  return auth.status === 'signed-in' ? auth.account.email.toLowerCase() : null;
 }
 
 /**

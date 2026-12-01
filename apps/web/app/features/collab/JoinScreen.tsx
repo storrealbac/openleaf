@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
 import { signInFromClick, useAuthState } from '../drive/hooks';
 import { AppHeader } from '../settings/AppHeader';
-import { askForAccess, joinStage, openLink, phaseAfterAuth, type JoinFailure, type JoinPhase, type JoinStage } from './join';
+import { askForAccess, joinStage, openLink, phaseAfterAuth, signedInAs, type JoinFailure, type JoinPhase, type JoinStage } from './join';
 
 /** Where Drive's "Shared with me" is, for the "Open with" steps. */
 const DRIVE_SHARED_URL = 'https://drive.google.com/drive/shared-with-me';
@@ -22,8 +22,7 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
   const t = useT('projects');
   const navigate = useNavigate();
   const auth = useAuthState(app.auth);
-  /** The address of the account signed in now; null with none (signed out, expired, signing in). */
-  const account = auth.status === 'signed-in' ? auth.account.email.toLowerCase() : null;
+  const account = signedInAs(auth);
   const [phase, setPhase] = useState<JoinPhase>('idle');
   const [cancelled, setCancelled] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -70,6 +69,7 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
     run();
   };
 
+  // The page is the newest account's: what an earlier one was shown goes while the change renders.
   const [shownTo, setShownTo] = useState(account);
   if (shownTo !== account) {
     setShownTo(account);
@@ -108,7 +108,8 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
           approved.current = true;
           open();
         } else if (answer.kind === 'cancelled') setCancelled(true);
-        else moveTo(answer.next);
+        else if (answer.kind === 'failed') moveTo(answer.next);
+        // 'dropped': the page already starts over for the account that is signed in now.
       },
     });
     setBusy(true);

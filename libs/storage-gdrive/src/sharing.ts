@@ -4,6 +4,7 @@ import {
   SharingUnavailableError,
   RemoteAuthError,
   type AuthPort,
+  type AuthState,
   type SharePerson,
   type ShareRole,
   type SharingPort,
@@ -186,8 +187,11 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
     return fromPermission(op, await readJson(op, res));
   }
 
-  /** Opens the Picker on one file and settles on the first answer, or after a time limit while it has not said 'loaded'. */
-  function pick(api: GooglePickerApi, token: string, fileId: string): Promise<'granted' | 'cancelled'> {
+  /**
+   * Opens the Picker on one file and settles on the first answer, after a time limit while it has not said 'loaded', or
+   * when `ended` aborts (the account that asked is no longer signed in). It is closed then, whatever settled it.
+   */
+  function pick(api: GooglePickerApi, token: string, fileId: string, ended: AbortSignal): Promise<'granted' | 'cancelled'> {
     return new Promise((resolve, reject) => {
       let picker: PickerInstance | null = null;
       let settled = false;
@@ -250,6 +254,7 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
         // The builder's own message may name the key: it is not passed on.
         finish(new SharingUnavailableError('requestAccess: Google Picker could not start here'));
       }
+      ended.addEventListener('abort', () => finish(chooserSignedOut()));
     });
   }
 
@@ -304,26 +309,34 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
      * third-party cookies): the frame then shows Google's own sign-in page and tells this page nothing,
      * and its "Sign in" button opens a second window whose Select does nothing (measured on 2026-11-30
      * in Brave with Shields on; first seen in spikes/drive-share/RESULT.md). Closing it early is what
-     * lets the page say so. It rejects with RemoteAuthError, and builds no Picker, when the account that
-     * asked is no longer the one signed in once the script has loaded.
+     * lets the page say so. It rejects with RemoteAuthError at the moment the account that asked is no
+     * longer the one signed in (a sign-out here or in another tab, an expired sign-in, another account):
+     * no Picker is built any more, and one on screen is closed, because what is picked in it would be
+     * granted to the account whose token it was built with.
      */
     async requestAccess(remoteId) {
-      const signedOut = () => new RemoteAuthError('requestAccess: not signed in to Google Drive, or the sign-in has expired');
-      const asker = accountOf(opts.auth);
-      if (opts.auth.token() === null || asker === null) throw signedOut();
-      let api: GooglePickerApi;
+      const asker = accountOf(opts.auth.getState());
+      if (opts.auth.token() === null || asker === null) throw chooserSignedOut();
+      const ended = new AbortController();
+      const off = opts.auth.onState((s) => {
+        if (accountOf(s) !== asker) ended.abort();
+      });
       try {
-        api = await withTimeout(loadPicker(), pickerLoadTimeoutMs);
-      } catch {
-        // The loader's message is not passed on: it might name the key or the token.
-        throw new SharingUnavailableError('requestAccess: Google Picker could not load here');
+        let api: GooglePickerApi;
+        try {
+          api = await orAborted(withTimeout(loadPicker(), pickerLoadTimeoutMs), ended.signal);
+        } catch {
+          if (ended.signal.aborted) throw chooserSignedOut();
+          // The loader's message is not passed on: it might name the key or the token.
+          throw new SharingUnavailableError('requestAccess: Google Picker could not load here');
+        }
+        // The first load of the page takes seconds, and the token may have been renewed meanwhile: read now.
+        const token = opts.auth.token();
+        if (token === null || ended.signal.aborted) throw chooserSignedOut();
+        return await pick(api, token, remoteId, ended.signal);
+      } finally {
+        off();
       }
-      // The first load of the page takes seconds, and the header's "Sign out" stays usable meanwhile.
-      // The token is read now, for the account that asked: a Picker built with an earlier account's token
-      // would grant the file to that account while another one is signed in.
-      const token = opts.auth.token();
-      if (token === null || accountOf(opts.auth) !== asker) throw signedOut();
-      return pick(api, token, remoteId);
     },
 
     async installOpenWith() {
@@ -335,9 +348,18 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
   };
 }
 
+/** requestAccess with nobody signed in, or no longer the account that asked. */
+function chooserSignedOut(): RemoteAuthError {
+  return new RemoteAuthError('requestAccess: not signed in to Google Drive, or the sign-in has expired');
+}
+
+/** `p`, or a rejection as soon as `signal` aborts. */
+function orAborted<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
+  return Promise.race([p, new Promise<never>((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))]);
+}
+
 /** The signed-in account's address, lower case, or null. */
-function accountOf(auth: AuthPort): string | null {
-  const state = auth.getState();
+function accountOf(state: AuthState): string | null {
   return state.status === 'signed-in' ? state.account.email.toLowerCase() : null;
 }
 

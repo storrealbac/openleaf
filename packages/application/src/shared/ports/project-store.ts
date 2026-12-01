@@ -72,7 +72,9 @@ export type SaveResult =
   /**
    * Written; `writes` is the record's counter now. `overwritten` (urgent saves
    * only): the record this save replaced when its counter was not the one
-   * named, without its blobs (they stay stored); null when there was no record
+   * named, without its blobs: they stay stored, and `load` gives them with
+   * this save's, until a later checked save that does not carry them drops
+   * them, so the writer loads to merge them in; null when there was no record
    * (the save put it back); absent when the counter matched.
    */
   | { status: 'saved'; writes: number; overwritten?: StoredProject | null }

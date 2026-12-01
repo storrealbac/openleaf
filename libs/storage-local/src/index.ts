@@ -250,6 +250,10 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
  * in that read's callback, so it is not for page hide: the session saves
  * urgently there (see SaveCheck). The reconcile step after a save leaves the
  * blobs alone once the counter moved: they then belong to the later writer.
+ * After an urgent save that replaced another writer's record, it only puts
+ * missing blobs and deletes none: the replaced record's blobs stay stored, so
+ * the session loads them to merge that record in, and its next checked save
+ * deletes those the merged project no longer uses.
  */
 export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectStorePort {
   let connection: Promise<IDBDatabase> | null = null;
@@ -353,7 +357,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
    * The write of an unchecked or urgent save, all issued before this returns. Settles when the transaction does,
    * with the counter it wrote. Urgent: the listing and contents records are read first, in the same transaction (the
    * write waits for neither), to give back what it replaced; and no blob is deleted (the record it replaced may
-   * still need them: the reconcile step decides).
+   * still need them: when it was another writer's, the reconcile step keeps them too).
    */
   function write(db: IDBDatabase, project: StoredProject, check: SaveCheck | undefined): Promise<SaveResult> {
     const { id } = project.meta;
@@ -463,9 +467,11 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
 
   /**
    * Makes the stored blobs of `id` match its latest save, while the record is still the one that save wrote (its
-   * counter is `writes`): once another writer saved, the blobs are that writer's to keep.
+   * counter is `writes`): once another writer saved, the blobs are that writer's to keep. `keep`: the save was urgent
+   * and replaced another writer's record, whose blobs the session loads again to merge that record in; only missing
+   * blobs are put, none is deleted (the session's next checked save drops what the merged project no longer uses).
    */
-  async function reconcile(db: IDBDatabase, id: string, writes: number): Promise<void> {
+  async function reconcile(db: IDBDatabase, id: string, writes: number, keep: boolean): Promise<void> {
     const tx = db.transaction([PROJECTS, BLOBS], 'readwrite');
     let thrown: unknown = null;
     const done = completion(tx, () => thrown);
@@ -479,6 +485,10 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         if (!latest || !record || writesOf(record) !== writes) return;
         const stored = new Set(keys.result.map(hashOf));
         for (const [hash, bytes] of latest) if (!stored.has(hash)) blobs.put(ownBytes(bytes), [id, hash]);
+        if (keep) {
+          knownBlobs.set(id, new Set([...stored, ...latest.keys()]));
+          return;
+        }
         for (const hash of stored) if (!latest.has(hash)) blobs.delete([id, hash]);
         knownBlobs.set(id, new Set(latest.keys()));
       } catch (error) {
@@ -539,7 +549,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       // Not async: with the database open, the write is issued before this returns.
       const written = ready ? write(ready, project, check) : open().then((db) => write(db, project, check));
       return written.then(async (result) => {
-        if (result.status === 'saved') await reconcile(ready ?? (await open()), project.meta.id, result.writes);
+        if (result.status === 'saved') await reconcile(ready ?? (await open()), project.meta.id, result.writes, Boolean(result.overwritten));
         return result;
       });
     },

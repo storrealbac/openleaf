@@ -62,8 +62,14 @@ export class MemoryProjectStore implements ProjectStorePort {
     // Never a counter the record had before (a removed record keeps counting), so a stale writer cannot match it.
     this.counter = Math.max(this.counter, stored?.writes ?? 0) + 1;
     copy.writes = this.counter;
+    if (!check?.urgent || stored?.writes === check.writes) {
+      this.projects.set(project.meta.id, copy);
+      return { status: 'saved', writes: copy.writes };
+    }
+    // An urgent save over another writer's record keeps that record's blobs stored, as the IndexedDB store does: the
+    // writer loads them to merge it in, and its next checked save drops those it no longer uses.
+    if (stored) copy.blobs = new Map([...copyMap(stored.blobs), ...copy.blobs]);
     this.projects.set(project.meta.id, copy);
-    if (!check?.urgent || stored?.writes === check.writes) return { status: 'saved', writes: copy.writes };
     return { status: 'saved', writes: copy.writes, overwritten: stored ? { ...clone(stored), blobs: new Map() } : null };
   }
 

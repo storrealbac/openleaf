@@ -645,7 +645,8 @@ export class RemoteSync {
       return true;
     } catch (error) {
       if (this.uploading === gen) this.uploading = null;
-      this.mustUpload ||= had;
+      // Not when the file has it by now: another file is followed, or `saved` was recorded on top of a lost answer.
+      if (had && this.link && this.fingerprint() !== this.link.syncedFingerprint) this.mustUpload = true;
       throw error;
     }
   }
@@ -741,6 +742,8 @@ export class RemoteSync {
     this.read = false;
     this.pulled = null;
     this.canEdit = link.canEdit;
+    // What was typed before is in that file or not, as its fingerprint says.
+    this.uploadedSeq = this.changeSeq;
     this.mustUpload = this.fingerprint() !== link.syncedFingerprint;
     this.emit(this.mustUpload ? { status: 'pending' } : { status: 'synced', at: link.syncedAt });
     this.subscribeAuth();

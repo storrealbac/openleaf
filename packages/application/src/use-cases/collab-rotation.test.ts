@@ -26,7 +26,7 @@ import {
 } from '../testing/index';
 import { ANNOUNCE_MS, ANSWER_WAIT_MS, SEND_WINDOW_MS, roomKeys, sealMessage, type Message } from './collab';
 import { createApp } from './create-app';
-import { decodeProjectFile } from './project-file';
+import { decodeProjectFile } from '../shared/project-storage/project-file';
 import { REMOTE_CHECK_MS, contentFingerprint } from './sync';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);

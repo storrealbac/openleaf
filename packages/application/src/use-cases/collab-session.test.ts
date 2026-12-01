@@ -42,7 +42,7 @@ import {
   roomKeys,
   sealMessage,
   type Message,
-} from './collab';
+} from '../features/collab/collab';
 import { createApp } from './create-app';
 import { decodeProjectFile } from '../shared/project-storage/project-file';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';

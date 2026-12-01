@@ -1,7 +1,7 @@
 // The knobs of MemoryRelayHub that the core's collaboration tests rely on,
 // beyond the transport contract.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RelayStatus, Room, RoomHandlers } from '../ports/collab-transport';
+import type { RelayStatus, Room, RoomHandlers } from '../collab-transport-port';
 import { MemoryRelayHub, type MemoryCollabTransport } from './memory-relay-hub';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);

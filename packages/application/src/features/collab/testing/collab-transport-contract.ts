@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CollabTransportPort, RelayStatus, RoomHandlers } from '../../ports/collab-transport';
-import { registrar, utf8, type ContractOptions } from '../../shared/testing/contracts/helpers';
+import type { CollabTransportPort, RelayStatus, RoomHandlers } from '../collab-transport-port';
+import { registrar, utf8, type ContractOptions } from '../../../shared/testing/contracts/helpers';
 
 /**
  * What the transport suite needs beyond the port: control over the relays the

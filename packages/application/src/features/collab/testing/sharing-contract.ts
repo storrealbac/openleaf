@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError } from '../../shared/ports/remote-store';
-import { SharingDeniedError, SharingUnavailableError, type SharePerson, type ShareRole, type SharingPort } from '../../ports/sharing';
-import { registrar, type ContractOptions } from '../../shared/testing/contracts/helpers';
+import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError } from '../../../shared/ports/remote-store';
+import { SharingDeniedError, SharingUnavailableError, type SharePerson, type ShareRole, type SharingPort } from '../sharing-port';
+import { registrar, type ContractOptions } from '../../../shared/testing/contracts/helpers';
 
 /**
  * What the sharing suite needs beyond the port: files in known states, a way

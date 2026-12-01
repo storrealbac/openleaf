@@ -18,8 +18,8 @@ export { ARCHIVE_GZIP_CASES, archiveContract, type ArchiveContractOptions } from
 export { cryptoContract, CRYPTO_COLLAB_CASES } from '../shared/testing/contracts/crypto';
 export { authContract, type AuthHarness } from '../shared/testing/contracts/auth';
 export { remoteProjectStoreContract, REMOTE_STORE_CAN_EDIT_CASES, REMOTE_STORE_OWNER_CASES, type RemoteStoreHarness } from '../shared/testing/contracts/remote-store';
-export { collabTransportContract, COLLAB_TRANSPORT_CASES, type CollabTransportHarness } from './contracts/collab-transport';
-export { sharingContract, SHARING_CASES, type SharingHarness } from './contracts/sharing';
+export { collabTransportContract, COLLAB_TRANSPORT_CASES, type CollabTransportHarness } from '../features/collab/testing/collab-transport-contract';
+export { sharingContract, SHARING_CASES, type SharingHarness } from '../features/collab/testing/sharing-contract';
 export { referenceSourceContract, REFERENCE_SOURCE_CASES, type ReferenceSourceHarness } from '../features/references/testing/reference-source-contract';
 export { fakeReferenceHarness } from '../features/references/testing/fake-reference-harness';
 export { spellCheckContract, SPELL_CHECK_CASES, SPELL_SAMPLES, type SpellCheckHarness, type SpellSample } from '../features/spelling/testing/spell-check-contract';

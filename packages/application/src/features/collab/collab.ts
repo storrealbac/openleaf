@@ -72,11 +72,12 @@
  * the room adds a key, changes the room or changes a role.
  */
 import { fromBase64url, toBase64url, type ProjectAccess } from '@core/domain';
-import type { CollabPeer, CollabState, ProjectRole } from '../index';
-import type { CollabTransportPort, RelayStatus, Room } from '../ports/collab-transport';
-import type { CryptoPort } from '../shared/ports/crypto';
-import type { ChatDocument } from '../features/chat/chat-document-port';
-import type { ProjectDocument } from '../shared/ports/project-document';
+import type { CollabPeer, CollabState } from './api';
+import type { ProjectRole } from '../../shared/roles';
+import type { CollabTransportPort, RelayStatus, Room } from './collab-transport-port';
+import type { CryptoPort } from '../../shared/ports/crypto';
+import type { ChatDocument } from '../chat/chat-document-port';
+import type { ProjectDocument } from '../../shared/ports/project-document';
 
 // --- the plan's constants ---
 

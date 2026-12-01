@@ -24,7 +24,7 @@ import {
   type MemoryCollabTransport,
   type MemoryProjectDocument,
 } from '../testing/index';
-import { ANNOUNCE_MS, ANSWER_WAIT_MS, SEND_WINDOW_MS, roomKeys, sealMessage, type Message } from './collab';
+import { ANNOUNCE_MS, ANSWER_WAIT_MS, SEND_WINDOW_MS, roomKeys, sealMessage, type Message } from '../features/collab/collab';
 import { createApp } from './create-app';
 import { decodeProjectFile } from '../shared/project-storage/project-file';
 import { REMOTE_CHECK_MS, contentFingerprint } from '../features/drive-sync/sync';

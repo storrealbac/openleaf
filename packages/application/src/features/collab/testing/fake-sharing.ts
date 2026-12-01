@@ -1,7 +1,7 @@
-import type { Account } from '../shared/ports/auth';
-import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError } from '../shared/ports/remote-store';
-import { SharingDeniedError, SharingUnavailableError, type SharePerson, type ShareRole, type SharingPort } from '../ports/sharing';
-import { DEFAULT_ACCOUNT } from '../shared/testing/fake-auth';
+import type { Account } from '../../../shared/ports/auth';
+import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError } from '../../../shared/ports/remote-store';
+import { SharingDeniedError, SharingUnavailableError, type SharePerson, type ShareRole, type SharingPort } from '../sharing-port';
+import { DEFAULT_ACCOUNT } from '../../../shared/testing/fake-auth';
 
 /** How a sharing call fails. 'denied' applies to invite, setRole and remove only. */
 export type SharingFailure = 'auth' | 'network' | 'not-found' | 'denied';

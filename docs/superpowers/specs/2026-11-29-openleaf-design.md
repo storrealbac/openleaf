@@ -36,15 +36,17 @@ openleaf/
 │  │                           log parser, main-file and engine detection, rerun rules
 │  ├─ application/
 │  │  ├─ features/<slice>/     one use case with the port, fake, contract suite and tests only it
-│  │  │                        uses (compile/, locate/, references/, review/, history/, project-index/, spelling/, chat/, project-list/, personal-sync/, drive-sync/; the live collaboration still lives in use-cases/ and ports/)
+│  │  │                        uses (compile/, locate/, references/, review/, history/, project-index/, spelling/, chat/, project-list/, personal-sync/, drive-sync/, collab/)
 │  │  ├─ shared/               what two or more slices use: ProjectStorePort, ProjectDocumentPort,
 │  │  │                        RemoteProjectStorePort, AuthPort, CryptoPort, ArchivePort with their
 │  │  │                        fakes and contract suites; the shared errors and ProjectRole;
 │  │  │                        project-storage/, the owner of the stored formats (StoredProject, .texproj)
-│  │  ├─ use-cases/            CompileProject, ImportZip, ExportZip, OpenProject,
-│  │  │                        SaveProject, ShareProject, JoinProject, RecordVersion
-│  │  └─ ports/                the ports of one slice each, until that slice moves to features/:
-│  │                           CollabTransportPort, SharingPort, ...
+│  │  ├─ use-cases/            the session that orchestrates every slice (project-session.ts),
+│  │  │                        createApp, and the integration tests that run through them
+│  │  ├─ ports/                index.ts only: the public list of every port, re-exported from
+│  │  │                        shared/ports/ and the slices' *-port.ts files
+│  │  └─ testing/              the public fakes and contract suites (index.ts, fakes.ts), re-exported
+│  │                           from the slices' testing/ folders, and inMemoryPorts
 │  └─ relay-core/              wire protocol + room rules, shared by both relays and the client
 │
 ├─ libs/                       adapters (one technology each) and shared UI tech

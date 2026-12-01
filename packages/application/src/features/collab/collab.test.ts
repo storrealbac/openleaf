@@ -1,7 +1,7 @@
 // The wire layout and the pacing of collab.ts, on their own. The sessions in a
 // room are tested in collab-session.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeCrypto } from '../testing/index';
+import { FakeCrypto } from '../../shared/testing/fake-crypto';
 import {
   CHUNK_BODY_BYTES,
   FRAME_OVERHEAD,

@@ -1,4 +1,4 @@
-import type { CollabTransportPort, RelayStatus, Room, RoomHandlers } from '../ports/collab-transport';
+import type { CollabTransportPort, RelayStatus, Room, RoomHandlers } from '../collab-transport-port';
 
 /** The limits and close codes of the relays (plan M3a, `@core/relay-core`), copied: the core may not import that package. */
 export const RELAY_LIMITS = { maxPeersPerRoom: 32, maxMessageBytes: 262_144, maxMessagesPerSecond: 50 } as const;

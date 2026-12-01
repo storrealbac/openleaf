@@ -4,7 +4,7 @@ import type { WordCount } from '@core/domain';
 import type { ArchivePort } from './shared/ports/archive';
 import type { ChatDocumentFactory } from './features/chat/chat-document-port';
 import type { AuthPort } from './shared/ports/auth';
-import type { CollabTransportPort } from './ports/collab-transport';
+import type { CollabTransportPort } from './features/collab/collab-transport-port';
 import type { CompileChoices, CompileState } from './features/compile/api';
 import type { CompilerPort } from './features/compile/compiler-port';
 import type { ProjectLocate } from './features/locate/api';
@@ -19,10 +19,11 @@ import type { ProjectChat } from './features/chat/api';
 import type { ProjectList } from './features/project-list/api';
 import type { PersonalSync } from './features/personal-sync/api';
 import type { RemoteListing, SyncState } from './features/drive-sync/api';
+import type { CollabState } from './features/collab/api';
 import type { ReferenceSourcePort } from './features/references/reference-source-port';
 import type { ProjectMeta, ProjectStorePort } from './shared/ports/project-store';
 import type { RemoteProjectStorePort } from './shared/ports/remote-store';
-import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
+import type { SharePerson, ShareRole, SharingPort } from './features/collab/sharing-port';
 import type { PersonalWordsPort } from './features/spelling/personal-words-port';
 import type { OrganizationPort } from './features/project-list/organization-port';
 import type { SpellCheckPort, SpellLanguage } from './features/spelling/spell-check-port';
@@ -42,6 +43,7 @@ export type { ProjectChat } from './features/chat/api';
 export type { ProjectList } from './features/project-list/api';
 export type { PersonalSync, PersonalSyncState, PersonalSyncStatus } from './features/personal-sync/api';
 export type { RemoteListing, SyncState } from './features/drive-sync/api';
+export type { CollabPeer, CollabState } from './features/collab/api';
 export type { ProjectRole } from './shared/roles';
 export type { ProjectFileContent } from './shared/project-storage/types';
 // The domain's types that the session's interfaces use, for the UI.
@@ -93,13 +95,6 @@ export interface Ports {
   /** This device's choice of the personal sync and the base of its last merge. */
   personalSyncStore: PersonalSyncStorePort;
 }
-export interface CollabPeer { id: string; name: string; color: string; role: ProjectRole; path: string | null }
-export type CollabState =
-  | { status: 'off' }                                              // sharing is not turned on, or no relay is configured
-  | { status: 'connecting' }
-  | { status: 'live'; relaysOpen: number; relayCount: number; peers: readonly CollabPeer[]; saver: 'me' | 'peer' | 'none' }
-  | { status: 'unreachable'; reason: 'no-relay' | 'room-full' }    // editing and Drive saves go on alone
-  | { status: 'access-lost' };                                     // the room moved and this account can no longer read the file
 export interface App {
   readonly auth: AuthPort;
   readonly projects: ProjectList;

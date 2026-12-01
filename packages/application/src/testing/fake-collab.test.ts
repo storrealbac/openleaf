@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryptoUnavailableError } from '../shared/ports/crypto';
 import { RemoteAuthError } from '../shared/ports/remote-store';
 import { FakeCrypto } from '../shared/testing/fake-crypto';
-import { FakeSharing } from './fake-sharing';
+import { FakeSharing } from '../features/collab/testing/fake-sharing';
 import { MemoryProjectDocumentPort } from '../shared/testing/memory-project-document';
 import { MemoryRemoteStore } from '../shared/testing/memory-remote-store';
 

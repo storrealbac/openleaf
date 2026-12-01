@@ -43,7 +43,7 @@ export {
   type MemoryRelayHubOptions,
   type RelayMode,
   type TransportRef,
-} from './memory-relay-hub';
+} from '../features/collab/testing/memory-relay-hub';
 export {
   FakeSharing,
   type ChooserOutcome,
@@ -52,7 +52,7 @@ export {
   type SharingCall,
   type SharingFailure,
   type SharingOp,
-} from './fake-sharing';
+} from '../features/collab/testing/fake-sharing';
 export { FakeSpellCheck, UnavailableSpellCheck, type FakeSpellCheckOptions } from '../features/spelling/testing/fake-spell-check';
 export { MemoryPersonalWords, MemoryPersonalWordsDevice } from '../features/spelling/testing/memory-personal-words';
 export { MemoryOrganization, MemoryOrganizationDevice } from '../features/project-list/testing/memory-organization';

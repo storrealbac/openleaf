@@ -20,7 +20,7 @@ import {
   type MemoryCollabTransport,
   type MemoryProjectDocument,
 } from '../testing/index';
-import { ANNOUNCE_MS, ANSWER_WAIT_MS, openFrame, parseInner, roomKeys } from './collab';
+import { ANNOUNCE_MS, ANSWER_WAIT_MS, openFrame, parseInner, roomKeys } from '../features/collab/collab';
 import { createApp } from './create-app';
 import { AUTO_VERSION_MS } from './project-session';
 import { inMemoryPorts } from '../testing/in-memory-ports';

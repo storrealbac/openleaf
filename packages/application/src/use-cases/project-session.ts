@@ -15,10 +15,10 @@ import {
 import type { CollabState, CompileChoices, CompileState, Ports, ProjectRole, ProjectSession, SaveState, SyncState } from '../index';
 import { CompilerNetworkError } from '../features/compile/compiler-port';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError } from '../shared/ports/remote-store';
-import type { SharePerson, ShareRole } from '../ports/sharing';
+import type { SharePerson, ShareRole } from '../features/collab/sharing-port';
 import type { ProjectDocument, VersionInfo } from '../shared/ports/project-document';
 import type { StoredProject } from '../shared/ports/project-store';
-import { CollabSession } from './collab';
+import { CollabSession } from '../features/collab/collab';
 import { SessionHistory } from '../features/history/history';
 import { SessionReview } from '../features/review/review';
 import { SessionReferences } from '../features/references/references';

@@ -257,4 +257,23 @@ describe('live text while a binary is on its way (cx8)', () => {
     expect(b.session.readBinary('figures/big.png')).toEqual(image);
     await closeAll(w);
   });
+
+  it('someone who closes the project while an image is being sent is gone at once, and the image still arrives', async () => {
+    const w = await room({ maxFramesPerSecond: 4, enforceLimits: false });
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    w.drive.pause();
+    const image = Uint8Array.from({ length: 1_000_000 }, (_, i) => (i * 17) & 0xff);
+    await a.session.addBinary('figures/big.png', image);
+    await tick(100);
+    await a.session.close();
+    await tick(100);
+    expect(b.session.readBinary('figures/big.png')).toEqual(image);
+    expect(b.session.getCollabState()).toMatchObject({ status: 'live', saver: 'me' });
+    // b knows that it is alone: what it types goes nowhere.
+    w.hub.clearLog();
+    (b.session.document as MemoryProjectDocument).setText('main.tex', doc('Alone.'));
+    await tick(2 * ANNOUNCE_MS);
+    expect(w.hub.sent(b.transport)).toEqual([]);
+    await closeAll(w);
+  });
 });

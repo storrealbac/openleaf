@@ -562,13 +562,21 @@ export async function verifyInner(crypto: CryptoPort, keys: RoomKeys, inner: Inn
 
 // --- pacing ---
 
+/** While live frames and binary chunks both wait, one frame in this many is a chunk. */
+const BULK_EVERY = 5;
+
 /**
- * Sends frames at most `perSecond` in any second, in order; the rest wait. A
- * presence frame never waits behind another presence frame: the newer one
- * takes the older one's place in the queue.
+ * Sends frames at most `perSecond` in any second; the rest wait, in two queues,
+ * each in order. The live one (text, announcements, requests) goes ahead of the
+ * chunks of binaries, so typing never waits for an image; while both wait, a
+ * chunk still goes out every BULK_EVERY frames. A presence frame never waits
+ * behind another presence frame: the newer one takes the older one's place.
  */
 export class Pacer {
-  private readonly queue: { frame: Uint8Array; presence: boolean }[] = [];
+  private readonly live: { frame: Uint8Array; presence: boolean }[] = [];
+  private readonly bulk: Uint8Array[] = [];
+  /** Live frames sent ahead of waiting chunks since the last chunk. */
+  private ahead = 0;
   private readonly sentAt: number[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -578,32 +586,35 @@ export class Pacer {
     private readonly out: (frame: Uint8Array) => void,
   ) {}
 
-  push(frame: Uint8Array, presence = false): void {
+  push(frame: Uint8Array, presence = false, bulk = false): void {
     if (presence) {
-      const waiting = this.queue.find((q) => q.presence);
+      const waiting = this.live.find((q) => q.presence);
       if (waiting) {
         waiting.frame = frame;
         return;
       }
     }
-    this.queue.push({ frame, presence });
+    if (bulk) this.bulk.push(frame);
+    else this.live.push({ frame, presence });
     this.pump();
   }
 
   get waiting(): number {
-    return this.queue.length;
+    return this.live.length + this.bulk.length;
   }
 
   /** Sends everything still queued now, whatever the pace (a session leaving the room). */
   flushAll(): void {
     this.stop();
-    for (const q of this.queue.splice(0)) this.out(q.frame);
+    for (const q of this.live.splice(0)) this.out(q.frame);
+    for (const frame of this.bulk.splice(0)) this.out(frame);
   }
 
   /** Drops what is queued and stops the timer. */
   clear(): void {
     this.stop();
-    this.queue.length = 0;
+    this.live.length = 0;
+    this.bulk.length = 0;
   }
 
   private stop(): void {
@@ -613,7 +624,7 @@ export class Pacer {
 
   private pump(): void {
     if (this.timer !== null) return;
-    while (this.queue.length > 0) {
+    while (this.waiting > 0) {
       const now = this.now();
       while (this.sentAt.length > 0 && now - (this.sentAt[0] ?? 0) >= 1000) this.sentAt.shift();
       if (this.sentAt.length >= this.perSecond) {
@@ -624,11 +635,20 @@ export class Pacer {
         }, wait);
         return;
       }
-      const next = this.queue.shift();
+      const next = this.next();
       if (!next) return;
       this.sentAt.push(now);
-      this.out(next.frame);
+      this.out(next);
     }
+  }
+
+  private next(): Uint8Array | undefined {
+    if (this.bulk.length === 0 || (this.live.length > 0 && this.ahead < BULK_EVERY - 1)) {
+      if (this.bulk.length > 0) this.ahead++;
+      return this.live.shift()?.frame;
+    }
+    this.ahead = 0;
+    return this.bulk.shift();
   }
 }
 
@@ -1213,11 +1233,12 @@ export class CollabSession {
     const id = ++this.messageId;
     const chunkBytes = Math.max(1024, Math.min(CHUNK_BODY_BYTES, this.host.transport.maxFrameBytes - FRAME_OVERHEAD));
     const presence = message.type === 'presence';
+    const bulk = message.type === 'blob';
     this.outChain = this.outChain
       .then(async () => {
         const frames = await sealMessage(this.host.crypto, to.keys, this.sessionId, id, message, { signerKey: signed ? this.deviceKey : null, chunkBytes });
         if (to.left) return;
-        for (const f of frames) to.pacer.push(f, presence);
+        for (const f of frames) to.pacer.push(f, presence, bulk);
       })
       .catch(() => {});
   }
@@ -1476,6 +1497,11 @@ export class CollabSession {
     if (!body) return;
     const message = decodeBody(inner.type, body);
     if (!message) return;
+    if (message.type === 'blob' && this.departed.has(inner.sender) && !this.heard.has(inner.sender)) {
+      // The rest of an image can come after its sender's `leaving`, which goes ahead of it: the bytes count, the sender stays gone.
+      this.dispatch(inner.sender, signer, message);
+      return;
+    }
     const first = !this.knowsPeer();
     const before = this.heard.get(inner.sender);
     const now = this.host.now();

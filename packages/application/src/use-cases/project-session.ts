@@ -880,9 +880,10 @@ class Session implements ProjectSession {
   private async doClose(): Promise<void> {
     // What the room holds back is applied before this session stops saving.
     this.collab?.applyHeld();
-    // Who saves, as the room saw it just before leaving (rule 9 and the last run below).
+    // Who saves, as the room saw it just before leaving (rule 9 and the last run below). A changed access list not in
+    // Drive yet never waits for the saver: whoever changed it writes it (a run in flight is dropped by sync.close()).
     const versions = this.makesVersions();
-    const saverOrAlone = !this.collab || !this.collab.isJoined() || !this.collab.knowsPeer() || this.collab.saver() === 'me';
+    const saverOrAlone = this.sync.accessPending() || !this.collab || !this.collab.isJoined() || !this.collab.knowsPeer() || this.collab.saver() === 'me';
     this.closed = true;
     // Drive has not answered a removal yet: the last run below waits for it, and the tab asks before it goes.
     const answers = Promise.all(this.takingRights);
@@ -934,7 +935,7 @@ class Session implements ProjectSession {
     } finally {
       let last: FinalSync | null;
       try {
-        // A changed access list never waits for the saver: whoever changed it writes it.
+        // Drive's answer to a removal may have come since.
         last = this.lastRun(saverOrAlone || this.sync.accessPending());
       } catch {
         last = null;

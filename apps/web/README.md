@@ -53,7 +53,9 @@ A socket opens only for a project whose sharing was turned on.
 - `production.ts`: the real adapters. Google Drive is one of three cases, decided once per page
   (`drive.ts`): the Drive simulator (end-to-end runs only), `VITE_GOOGLE_CLIENT_ID`, or none.
 - `selftest.ts`: the in-app `/selftest` page (projects in memory) and its checks, with the same relays
-  the page's rooms would use.
+  the page's rooms would use. It passes `inMemoryPorts()` (`@core/application/fakes`) for the spell check,
+  personal words, organization, chat and personal sync: `createApp` requires every port and throws
+  `MissingPortError` for one left out. Without Drive, `production.ts` passes `personalRemote: null`.
 - End-to-end runs (`tests/e2e/`) use `production.ts` itself. Each test page sets
   `window.__driveSimulator = 'http://localhost:5206'` before the app loads (`tests/e2e/drive.ts`); the app
   then signs in with `FakeAuth` (no window) and talks to the Drive simulator

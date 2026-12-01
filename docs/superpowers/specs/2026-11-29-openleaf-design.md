@@ -162,6 +162,8 @@ Ports live in `packages/application/ports`. Each has one adapter at first, excep
 - `CollabTransportPort`: sync and presence over an encrypted, signed channel. Adapter: relay WebSocket.
 - `AuthPort`, `SharingPort`, `CryptoPort`, `ArchivePort`: Google sign-in, Drive sharing, WebCrypto, zip.
 
+A composition passes every port to `createApp` (`Ports` in `packages/application/src/index.ts`). One that leaves a port out, or a store without read marks, or a spell language that is not one, gets `MissingPortError` naming each, before anything is built or called; the core never puts an in-memory stand-in in its place. A page without Google Drive says so with `personalRemote: null` (the personal sync stays off). The self-test page and the tests pass `inMemoryPorts()` from `@core/application/fakes`.
+
 ### Compile pipeline
 
 - One warm worker keeps the engine loaded and mirrors project files into its virtual file system. Only changed files are rewritten between compiles.

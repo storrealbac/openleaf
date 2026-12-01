@@ -66,6 +66,10 @@ bun run --filter @core/domain --filter @core/application test
   `projectStoreContract`, `projectDocumentContract`, `archiveContract`, `cryptoContract`, and
   `FakeCompiler`, `MemoryProjectStore`, `MemoryProjectDocumentPort`, `FakeArchive`, `FakeCrypto`.
   An adapter proves itself with, for example, `archiveContract(() => createZipArchive())` in a test file.
+- **Every port is required.** `createApp` throws `MissingPortError` (its `missing` lists the names) for a
+  composition that leaves one out, and builds nothing; no in-memory stand-in takes its place. Tests and the
+  self-test page pass `inMemoryPorts()` from `@core/application/fakes` for the ports they are not about (no spell
+  check engine, the chat, organization, personal words and sync choice in memory, `personalRemote: null`).
 
 ## UI kit and translations
 

@@ -367,6 +367,40 @@ describe('ProjectChat on one device', () => {
     await again.close();
   });
 
+  it('what another tab read counts no more once the stored mark is read again; what came in late here still does (chat cx9)', async () => {
+    const d = device(new MemoryRemoteStore());
+    const s = await open(d);
+    await tick(0);
+    arrives(s, theirs('b1', Date.now(), 'one'));
+    s.chat.markRead();
+    await tick(0);
+    arrives(s, theirs('late', Date.now() - 1, 'late'));
+    arrives(s, theirs('b2', Date.now() + 2, 'two'));
+    arrives(s, theirs('b3', Date.now() + 3, 'three'));
+    expect(s.chat.unread()).toBe(3);
+    // The other tab showed "two" and what is before it.
+    await d.store.setReadMark(s.id, { id: 'b2', at: Date.now() + 2 });
+    expect(s.chat.unread()).toBe(3);
+    let calls = 0;
+    s.chat.onChange(() => calls++);
+    s.chat.rereadMark();
+    await tick(0);
+    expect(s.chat.unread()).toBe(2);
+    expect(calls).toBe(1);
+    // Nothing new in the store: nobody is told.
+    s.chat.rereadMark();
+    await tick(0);
+    expect(calls).toBe(1);
+    s.chat.markRead();
+    expect(s.chat.unread()).toBe(0);
+    // A store that cannot say changes nothing.
+    d.store.readMark = () => Promise.reject(new Error('the database is gone'));
+    s.chat.rereadMark();
+    await tick(0);
+    expect(s.chat.unread()).toBe(0);
+    await s.close();
+  });
+
   it('a message dated more than five minutes ahead is not shown until its time, and is kept', async () => {
     const s = await open(device(new MemoryRemoteStore()));
     chatDoc(s).post(theirs('future', Date.now() + CHAT_FUTURE_MS + 60_000, 'from the future'));

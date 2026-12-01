@@ -32,3 +32,16 @@ test('the UI switches language on the projects page and on the public pages', as
   await expect(page).toHaveURL(/\/es$/);
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 });
+
+test('a language picked on a public page is the editor’s too, in a tab where the editor was open before', async ({ page }) => {
+  await page.goto('/projects');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(PROJECTS_TITLE.en);
+  await page.getByRole('banner').getByRole('link', { name: 'Openleaf' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole('combobox', { name: LANGUAGE_LABEL.en }).click();
+  await page.getByRole('option', { name: NAMES.es }).click();
+  await expect(page).toHaveURL(/\/es$/);
+  await page.getByRole('navigation').getByRole('link', { name: PROJECTS_TITLE.es }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(PROJECTS_TITLE.es);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+});

@@ -1,7 +1,7 @@
 // The editor's layout (app/routes/app-layout.tsx): its translations load before it draws anything, and the language they
 // are in (formal review, shell-bootstrap). The screens themselves are tested end to end.
 import type * as I18nModule from '@lib/i18n';
-import { useT, type LanguageStorage } from '@lib/i18n';
+import { chooseLanguage, createI18n, rememberLanguage, useT, type LanguageStorage } from '@lib/i18n';
 import type { i18n as I18n } from 'i18next';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -9,11 +9,24 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Layout from '../app/routes/app-layout';
 
-const loadI18n = vi.hoisted(() => vi.fn<typeof I18nModule.loadI18n>());
-vi.mock('@lib/i18n', async (original) => ({ ...(await original<typeof I18nModule>()), loadI18n }));
-vi.mock('../app/composition/production', () => ({ productionServices: () => ({}) }));
+/** The real package, the same one for every fresh page, with what the layout calls of it watched. */
+const { loadI18n, switchTo, productionServices, kept } = vi.hoisted(() => ({
+  loadI18n: vi.fn<typeof I18nModule.loadI18n>(),
+  switchTo: vi.fn<typeof I18nModule.chooseLanguage>(),
+  productionServices: vi.fn((_language: string) => ({})),
+  kept: { real: undefined as typeof I18nModule | undefined },
+}));
+async function keep(original: () => Promise<typeof I18nModule>): Promise<typeof I18nModule> {
+  kept.real ??= await original();
+  return kept.real;
+}
+vi.mock('@lib/i18n', async (original) => {
+  const real = await keep(() => original<typeof I18nModule>());
+  return { ...real, loadI18n, chooseLanguage: switchTo };
+});
+vi.mock('../app/composition/production', () => ({ productionServices }));
 
-const real = await vi.importActual<typeof I18nModule>('@lib/i18n');
+const real = await keep(() => vi.importActual<typeof I18nModule>('@lib/i18n'));
 
 /** This browser's localStorage, holding only the chosen language. */
 const stored: LanguageStorage & { value: string | null } = {
@@ -53,6 +66,9 @@ beforeEach(() => {
   stored.value = null;
   vi.stubGlobal('localStorage', stored);
   vi.stubGlobal('navigator', { languages: ['en-GB'], language: 'en-GB' });
+  productionServices.mockClear();
+  switchTo.mockReset();
+  switchTo.mockImplementation(real.chooseLanguage);
   loadI18n.mockReset();
   loadI18n.mockImplementation(async (options) => {
     const i18n = await real.loadI18n(options);
@@ -94,5 +110,61 @@ describe('translations that do not arrive (shell, cx1 and cx2)', () => {
     await layout.clientLoader();
     expect(loadI18n).toHaveBeenCalledTimes(1);
     expect(draw(layout)).toContain('<h1>Projects</h1>');
+  });
+});
+
+describe('the app’s language (shell, cx4 to cx6)', () => {
+  /** Another language picked on a public page: it has an instance of its own, which only remembers. */
+  const pickOnAPublicPage = (language: 'es' | 'de') => rememberLanguage(createI18n('en', { en: { common: {} } }, { storage: stored, document: null }), language);
+
+  it('a language picked on a public page is the app’s when the person comes back to it', async () => {
+    const layout = await page();
+    await layout.clientLoader();
+    expect(draw(layout)).toContain('<h1>Projects</h1>');
+    pickOnAPublicPage('es');
+    await layout.clientLoader();
+    expect(draw(layout)).toContain('<h1>Proyectos</h1>');
+    const { useLanguageStore } = await import('../app/state/language');
+    expect(useLanguageStore.getState().language).toBe('es'); // what the root puts on <html lang>
+    expect(loadI18n).toHaveBeenCalledTimes(1);
+  });
+
+  it('one that cannot be loaded leaves the app in its language, and the next visit tries again', async () => {
+    const layout = await page();
+    await layout.clientLoader();
+    pickOnAPublicPage('es');
+    switchTo.mockImplementationOnce(offline);
+    await layout.clientLoader();
+    expect(draw(layout)).toContain('<h1>Projects</h1>');
+    await layout.clientLoader();
+    expect(draw(layout)).toContain('<h1>Proyectos</h1>');
+  });
+
+  it('a language chosen in the app stays, also when this browser remembers nothing', async () => {
+    const layout = await page();
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
+    await layout.clientLoader();
+    await real.chooseLanguage(instances[0] as I18n, 'de');
+    await layout.clientLoader();
+    expect(draw(layout)).toContain('<h1>Projekte</h1>');
+  });
+
+  it('a change that arrives once a public page is shown leaves that page’s <html lang> alone', async () => {
+    const layout = await page();
+    const html = { lang: 'en', dir: 'ltr' };
+    vi.stubGlobal('document', { documentElement: html });
+    await layout.clientLoader();
+    // Picked in the app; the layout has gone before its catalogs arrive.
+    await chooseLanguage(instances[0] as I18n, 'es');
+    expect(instances[0]?.language).toBe('es');
+    expect(html).toEqual({ lang: 'en', dir: 'ltr' });
+  });
+
+  it('the services are made in the language of the app, whatever <html lang> says', async () => {
+    stored.value = 'de';
+    const layout = await page();
+    await layout.clientLoader();
+    draw(layout);
+    expect(productionServices).toHaveBeenCalledWith('de');
   });
 });

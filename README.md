@@ -26,7 +26,7 @@ Ports: web dev 5200, e2e preview 5201, TeX assets 5190. Port 5173 is left to the
 
 | Folder | Role | May import |
 |---|---|---|
-| `packages/domain`, `packages/application` (`@core/*`) | The hexagon: pure TypeScript domain rules, use cases, port interfaces | `application` imports `domain`; nothing else, no vendor package (`vitest` only in tests and `src/testing/`) |
+| `packages/domain`, `packages/application` (`@core/*`) | The hexagon: pure TypeScript domain rules, use cases, port interfaces; in `application`, `src/features/<slice>/` holds one use case with its own port, fake and contract suite | `application` imports `domain`; nothing else, no vendor package (`vitest` only in tests and in a `testing/` folder under `src/`) |
 | `libs/*` (`@lib/*`) | One adapter per technology, plus the shared `ui`, `i18n`, `config` | `@core/*`, `@lib/ui`, `@lib/i18n`, `@lib/config`; never another adapter |
 | `apps/web`, `apps/relay`, `apps/relay-node` (`@app/*`) | Deployables and wiring | anything |
 | `infra/*` (`@infra/*`) | Asset builds (TeX Live tree, engine bundle) | anything |

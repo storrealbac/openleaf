@@ -35,6 +35,8 @@ openleaf/
 │  ├─ domain/                  Project, FileTree, Engine, Diagnostic, Version, Role;
 │  │                           log parser, main-file and engine detection, rerun rules
 │  ├─ application/
+│  │  ├─ features/<slice>/     one use case with the port, fake, contract suite and tests only it
+│  │  │                        uses (compile/ first; the others still live in use-cases/ and ports/)
 │  │  ├─ use-cases/            CompileProject, ImportZip, ExportZip, OpenProject,
 │  │  │                        SaveProject, ShareProject, JoinProject, RecordVersion
 │  │  └─ ports/                CompilerPort, ProjectStorePort, ProjectDocumentPort,

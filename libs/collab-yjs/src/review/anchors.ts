@@ -28,10 +28,14 @@ export type Run = readonly [client: number, clock: number, length: number];
 
 const isClock = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
 
-/** The item holding the character with that id now (after every redo), and its offset in the item; null when unknown here. */
-export function follow(doc: Y.Doc, client: number, clock: number): { item: Y.Item; diff: number } | null {
+/**
+ * The item holding the character with that id now (after every redo), and its offset in the item; null when unknown here.
+ * `length`: how many of the characters from that id on are found this way, one after the other from that offset.
+ */
+export function follow(doc: Y.Doc, client: number, clock: number): { item: Y.Item; diff: number; length: number } | null {
   let c = client;
   let k = clock;
+  let length = Infinity;
   for (let hops = 0; hops < 10_000; hops++) {
     if (!isClock(c) || !isClock(k) || Y.getState(doc.store, c) <= k) return null;
     const structs = doc.store.clients.get(c);
@@ -39,7 +43,8 @@ export function follow(doc: Y.Doc, client: number, clock: number): { item: Y.Ite
     const s = structs[Y.findIndexSS(structs, k)];
     if (!(s instanceof Y.Item)) return null;
     const diff = k - s.id.clock;
-    if (s.redone === null) return { item: s, diff };
+    length = Math.min(length, s.length - diff);
+    if (s.redone === null) return { item: s, diff, length };
     c = s.redone.client;
     k = s.redone.clock + diff;
   }

@@ -83,6 +83,15 @@ export interface DocumentPresence {
  *   - one accepts while the other rejects one suggestion: the suggestion is gone
  *     on both, and the rejection's text change stands (an accept changes no
  *     text), so the text ends the same on both sides: as rejected;
+ *   - one accepts or rejects a suggestion while its author adds to it on another
+ *     copy (text in it or at its ends; characters removed next to a deletion): it
+ *     is resolved as the reviewer's copy had it, and what that copy had not seen
+ *     becomes a new suggestion of the author, made by the author's copy when it
+ *     learns of it. Not by a copy closed or reloaded before that, nor when the
+ *     reviewer's copy is of a version that does not say what it had seen: then the
+ *     added text stays in the text and the characters removed stay removed, with
+ *     no suggestion (a version of the history has the text as it was). The
+ *     in-memory adapter, which merges a file's text whole, does not do this;
  *   - the tracking switch: the later write wins.
  * Old documents have no review section: no threads, no suggestions, tracking off.
  */

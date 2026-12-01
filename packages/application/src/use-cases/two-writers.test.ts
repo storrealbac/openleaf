@@ -26,17 +26,20 @@ import { inMemoryPorts } from '../testing/in-memory-ports';
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 
 /**
- * The store of one browser. `holdLoads()` makes the next loads take their snapshot when called but answer only on
- * `release()`: a readonly IndexedDB transaction still running while another tab's write is created.
+ * The store of one browser. `holdLoads()` makes the next loads (`times` of them, default all until `release()`) take
+ * their snapshot when called but answer only on `release()`: a readonly IndexedDB transaction still running while
+ * another tab's write is created.
  */
 class GatedStore extends MemoryProjectStore {
   private gate: { promise: Promise<void>; release: () => void } | null = null;
   private called: (() => void) | null = null;
+  private holds = Infinity;
 
   /** Settles once a held load has taken its snapshot. */
   held: Promise<void> = Promise.resolve();
 
-  holdLoads(): void {
+  holdLoads(times = Infinity): void {
+    this.holds = times;
     this.held = new Promise<void>((resolve) => {
       this.called = resolve;
     });
@@ -56,7 +59,8 @@ class GatedStore extends MemoryProjectStore {
   override load(id: string): Promise<StoredProject | null> {
     const snapshot = super.load(id);
     const gate = this.gate;
-    if (!gate) return snapshot;
+    if (!gate || this.holds <= 0) return snapshot;
+    this.holds--;
     this.called?.();
     return gate.promise.then(() => snapshot);
   }
@@ -213,7 +217,8 @@ describe('two writers of one project record', () => {
     const tab = await b.tab().openProject(id);
     b.remote.pause();
     const linking = tab.linkToRemote();
-    b.store.holdLoads();
+    // Only the rename's load: the link's own reads of the record answer (a readonly transaction blocks no other).
+    b.store.holdLoads(1);
     const renaming = b.tab().projects.rename(`local:${id}`, 'New');
     await b.store.held;
     b.remote.resume();

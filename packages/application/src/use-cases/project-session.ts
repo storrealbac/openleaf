@@ -223,6 +223,8 @@ class Session implements ProjectSession {
           for (const [hash, bytes] of blobs) if (!this.blobs.has(hash)) this.blobs.set(hash, bytes.slice());
         },
         storeLink: (link) => this.storeLink(link),
+        storedLink: () => this.storedLink(),
+        claimLink: (link, known) => this.claimLink(link, known),
         merged: () => this.history.check(),
         accessChanged: (access) => this.accessChanged(access),
         roleKnown: () => this.collabChanged(),
@@ -980,6 +982,94 @@ class Session implements ProjectSession {
     if (this.closed) return moveKey();
     this.dirty = true;
     return this.save().catch(() => {}).then(moveKey);
+  }
+
+  /**
+   * The Drive link stored for this project now, read before "Save to Google Drive" creates a file: the dashboard or
+   * another tab may have stored one since this session opened. A link to another file than this session's becomes
+   * this session's (its sync takes it). Null when there is none, or the record cannot be read.
+   */
+  private async storedLink(): Promise<RemoteLink | null> {
+    try {
+      const link = (await this.ports.store.load(this.id))?.remote ?? null;
+      if (link && link.remoteId !== this.remote?.remoteId) this.remote = { ...link };
+      return link;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Stores the link of a Drive file this session just created, unless the record holds a link to another file than
+   * `known` (the gone one this link replaces): then the stored link stays, becomes this session's, and is returned.
+   * Compared and written in one step (the write counter), after this session's own saves. An open session stores the
+   * whole project with the link, as storeLink does; a closed one (closed while Drive created the file) puts the link
+   * into the record as stored, since its flush saves its content. When the store fails, as before: the session keeps
+   * the link and its next save stores it. Never rejects.
+   */
+  private async claimLink(link: RemoteLink, known: string | null): Promise<RemoteLink> {
+    const run = this.writing.then(() => this.claimStored(link, known));
+    this.writing = run.then(
+      () => {},
+      () => {},
+    );
+    if (!this.closed) this.track(run.then(() => {})).catch(() => {});
+    const kept = await run.catch(() => null);
+    if (kept) return kept;
+    await this.storeLink(link);
+    return link;
+  }
+
+  /** The claim against the store; null when it could not write (failed, removed, or changed every round). */
+  private async claimStored(link: RemoteLink, known: string | null): Promise<RemoteLink | null> {
+    for (let round = 1; round <= MAX_SAVE_ROUNDS; round++) {
+      const stored = await this.ports.store.load(this.id);
+      if (!stored) return null;
+      const theirs = stored.remote;
+      if (theirs && theirs.remoteId !== link.remoteId && theirs.remoteId !== known) {
+        this.remote = { ...theirs };
+        return { ...theirs };
+      }
+      let result: Awaited<ReturnType<typeof this.ports.store.save>>;
+      if (this.closed) {
+        result = await this.ports.store.save({ ...stored, remote: { ...link } }, { writes: stored.writes ?? 0 });
+        // Nobody else wrote since this session did: the record is this session's last save with the link.
+        if (result?.status === 'saved' && (stored.writes ?? 0) === this.writes) this.writes = result.writes;
+      } else {
+        result = await this.saveWithLink(stored, link);
+      }
+      if (result?.status === 'changed') continue;
+      if (result?.status === 'gone') return null;
+      const wasLinked = this.remote !== null;
+      this.remote = { ...link };
+      // M4g: as in storeLink, a device-only project's tags and flags move to its Drive key.
+      if (!wasLinked) await moveProjectKey(this.ports, this.id, link.remoteId);
+      return link;
+    }
+    return null;
+  }
+
+  /**
+   * The whole project with this link, checked against the record as just loaded: what another writer saved since this
+   * session did is merged in first, as a save does. The stored content and the link's fingerprint then agree.
+   */
+  private async saveWithLink(stored: StoredProject, link: RemoteLink): Promise<Awaited<ReturnType<typeof this.ports.store.save>>> {
+    if ((stored.writes ?? 0) !== this.writes) {
+      this.absorb(stored);
+      this.writes = stored.writes ?? 0;
+    }
+    this.dirty = false;
+    const taken = this.snapshots + 1;
+    let result: Awaited<ReturnType<typeof this.ports.store.save>>;
+    try {
+      result = await this.ports.store.save({ ...this.snapshot(), remote: { ...link } }, { writes: this.writes });
+    } catch (error) {
+      if (taken === this.snapshots) this.dirty = true;
+      throw error;
+    }
+    if (result?.status === 'saved') this.writes = result.writes;
+    else if (result) this.dirty = true;
+    return result;
   }
 
   // --- autosave ---

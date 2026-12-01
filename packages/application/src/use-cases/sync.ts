@@ -83,6 +83,17 @@ export interface SyncHost {
   addBlobs(blobs: ReadonlyMap<string, Uint8Array>): void;
   /** Stores the project locally with this link. Resolves when stored; never rejects. */
   storeLink(link: RemoteLink | null): Promise<void>;
+  /**
+   * The Drive link stored for this project now: another writer (the dashboard, another tab) may have stored one since
+   * this service started. Read before a link creates a file. Absent: none is read.
+   */
+  storedLink?(): Promise<RemoteLink | null>;
+  /**
+   * Stores the link of a file this service just created, unless the stored record already holds a link to another
+   * file than `known` (the one this link replaces, or null): that one stays. Returns the link the record keeps; works
+   * after close too. Never rejects. Absent: storeLink.
+   */
+  claimLink?(link: RemoteLink, known: string | null): Promise<RemoteLink>;
   /** The access list changed through a merge with the remote file, or an unlink. Called before the merged state is stored. */
   accessChanged?(access: ProjectAccess | null): void;
   /** A remote answer said whether this account may change the file. */
@@ -195,6 +206,8 @@ export class RemoteSync {
   private retries = 0;
   private authOff: (() => void) | null = null;
   private closed = false;
+  /** The generation close() ended: a link of that generation whose file Drive already made is still stored. */
+  private closedGen = -1;
 
   constructor(
     private readonly ports: Ports,
@@ -340,7 +353,11 @@ export class RemoteSync {
     return this.request();
   }
 
-  /** Creates the remote file from the current state. Does nothing when already linked to a live file. */
+  /**
+   * Creates the remote file from the current state, and resolves once its link is stored. Does nothing when already
+   * linked to a live file; takes the link another writer stored instead of creating a second file. Rejects when the
+   * session closes before the file is created; a close after that waits for nothing, and the link is still stored.
+   */
   linkToRemote(): Promise<void> {
     if (this.closed) return Promise.reject(new Error('project session is closed'));
     if (this.link && !this.gone) return Promise.resolve();
@@ -371,9 +388,13 @@ export class RemoteSync {
     await this.host.storeLink(null);
   }
 
-  /** Stops every timer and listener at once; a run in flight drops its results. Never waits for the remote. */
+  /**
+   * Stops every timer and listener at once; a run in flight drops its results. Never waits for the remote. A link
+   * whose file Drive is creating is the exception: its answer still stores the link (doLink, linkLive).
+   */
   close(): void {
     if (this.closed) return;
+    this.closedGen = this.gen;
     this.closed = true;
     this.bump();
     this.unsubscribeAuth();
@@ -572,6 +593,12 @@ export class RemoteSync {
    */
   learnLink(link: RemoteLink | null): boolean {
     if (!link || this.link || this.linking || this.closed) return false;
+    this.takeLink(link);
+    return true;
+  }
+
+  /** Runs as linked to a file another writer linked the project to, from now on. */
+  private takeLink(link: RemoteLink): void {
     this.link = { ...link, owner: ownerOf(link) };
     this.gone = false;
     this.canEdit = link.canEdit;
@@ -579,7 +606,6 @@ export class RemoteSync {
     this.emit(this.mustUpload ? { status: 'pending' } : { status: 'synced', at: link.syncedAt });
     this.subscribeAuth();
     if (this.timers) void this.request();
-    return true;
   }
 
   private async remoteMeta(gen: number): Promise<RemoteProjectMeta | null> {
@@ -643,11 +669,37 @@ export class RemoteSync {
     const chat = this.host.chat?.bytes() ?? null;
     const fp = syncFingerprint(doc, null, this.host.chat?.fingerprint() ?? null);
     const name = doc.getSettings().name;
+    // The file this link replaces (a gone one), else null.
+    const known = this.link?.remoteId ?? null;
     try {
+      // Another writer (the dashboard, another tab) may have put the project in Drive since this session opened: its
+      // link is taken, and no second file is made.
+      const stored = (await this.host.storedLink?.()) ?? null;
+      this.live(gen);
+      if (stored && stored.remoteId !== known) {
+        this.takeLink(stored);
+        return;
+      }
       const bytes = await encodeProjectFile(this.ports, { state, blobs, access: null, chat }, this.ports.now());
       this.live(gen);
       const meta = await this.ports.remote.create(projectFileName(name), bytes);
-      this.live(gen);
+      // The file now exists in Drive: a close does not drop its link, which is stored all the same.
+      this.linkLive(gen);
+      // This account created the file: it owns it, whatever the answer says or leaves out.
+      const link: RemoteLink = { remoteId: meta.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: meta.canEdit, owner: ownerOf(meta) ?? selfOwner(this.ports) };
+      const kept = this.host.claimLink ? await this.host.claimLink({ ...link }, known) : await this.host.storeLink({ ...link }).then(() => link);
+      this.linkLive(gen);
+      if (kept.remoteId !== link.remoteId) {
+        // Another writer stored its link while this file was made: the stored one stays, this file goes to Drive's
+        // trash. A trash that fails leaves the file in Drive, unlinked, as a lost create answer does.
+        await this.ports.remote.trash(link.remoteId).catch(() => {});
+        if (this.closed) return;
+        this.live(gen);
+        this.takeLink(kept);
+        return;
+      }
+      if (this.closed) return;
+      this.link = link;
       this.gone = false;
       this.uploadedSeq = seq;
       this.mustUpload = false;
@@ -658,15 +710,21 @@ export class RemoteSync {
         this.host.accessChanged?.(null);
       }
       this.learnRole(meta.canEdit);
-      // This account created the file: it owns it, whatever the answer says or leaves out.
-      await this.setLink(gen, { remoteId: meta.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: meta.canEdit, owner: ownerOf(meta) ?? selfOwner(this.ports) });
       this.subscribeAuth();
       this.finish(this.unsynced() ? { status: 'pending' } : { status: 'synced', at: this.ports.now() });
     } catch (error) {
+      // Closed before the file was created: nothing was made, and the caller is told so instead of a success.
+      if (error === STALE && this.closed) throw new Error('project session is closed', { cause: error });
       if (error === STALE) return;
       if (gen === this.gen && !this.closed) this.emit(before);
       throw error;
     }
+  }
+
+  /** As live(), except that a close alone does not drop a link of the generation close() ended. */
+  private linkLive(gen: number): void {
+    if (this.closed ? gen === this.closedGen : gen === this.gen) return;
+    throw STALE;
   }
 
   private async setLink(gen: number, link: RemoteLink): Promise<void> {
@@ -831,7 +889,7 @@ export async function runFinalSync(ports: Ports, last: FinalSync): Promise<void>
       accessChanged: (a) => {
         access = a;
       },
-      storeLink: (link) => storeMerged(ports, last.id, doc, blobs, link, access, chat),
+      storeLink: (link) => storeMerged(ports, last.id, doc, blobs, link, access, chat, last.link.remoteId),
     },
     last.link,
     { access: last.access, canEdit: last.canEdit, timers: false },
@@ -847,7 +905,11 @@ export async function runFinalSync(ports: Ports, last: FinalSync): Promise<void>
   }
 }
 
-/** Merges a document into the stored project and stores it with this link. Never rejects. */
+/**
+ * Merges a document into the stored project and stores it with this link, when the stored record is still linked to
+ * `from`, the file the last run started from. A record unlinked or linked to another file since (the user chose "Keep
+ * on this device" or "Save as a new file" in a session opened meanwhile) keeps its own link. Never rejects.
+ */
 async function storeMerged(
   ports: Ports,
   id: string,
@@ -856,6 +918,7 @@ async function storeMerged(
   link: RemoteLink | null,
   access: ProjectAccess | null,
   chat: ChatPart,
+  from: string,
 ): Promise<void> {
   try {
     // Saved against the write counter it loaded: when a tab saved in between, merged again into what is stored now.
@@ -870,7 +933,8 @@ async function storeMerged(
         // The compile choices are this device's: kept as stored.
         // The chat as stored, with what this run holds merged in.
         const storedChat = mergeChatBytes(ports.chats, stored.chat, chat.bytes());
-        const result = await ports.store.save(storedProject(ports, id, merged, allBlobs, stored.aux, stored.prefetch, link, storedAccess, stored.compile, storedChat), { writes: stored.writes ?? 0 });
+        const kept = stored.remote?.remoteId === from ? link : stored.remote;
+        const result = await ports.store.save(storedProject(ports, id, merged, allBlobs, stored.aux, stored.prefetch, kept, storedAccess, stored.compile, storedChat), { writes: stored.writes ?? 0 });
         if (result?.status !== 'changed') return;
       } finally {
         merged.destroy();

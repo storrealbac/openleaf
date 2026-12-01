@@ -745,6 +745,28 @@ describe('PersonalSync: other tabs, sign-outs and other accounts during a sync',
     expect(t1.app.personalSync.state().status).toBe('off');
   });
 
+  it('turned off and on again in this tab while the store takes the "declined" of a sync that found no permission: on in the store and in the tab', async () => {
+    const cloud = new FakePersonalCloud();
+    const t1 = await on(cloud);
+    // The read answers "no permission": a request sent before the person signed in again with the permission.
+    const releaseRead = holdNextRead(t1, () => Promise.reject(new PersonalAccessError("read: the permission for the app's hidden folder was not given")));
+    await t1.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    // The sync's "declined if still on" is queued and its store update has not run yet when the person clicks off, then on.
+    const releaseUpdate = holdNextUpdate(t1);
+    releaseRead();
+    await run();
+    expect(t1.app.personalSync.state().status).toBe('syncing');
+    t1.app.personalSync.turnOff();
+    // The account has the permission now, so turning on opens no window and decides 'on' at once.
+    void t1.app.personalSync.turnOn();
+    releaseUpdate();
+    await run();
+    expect((await t1.store.load()).choice).toBe('on');
+    expect(t1.app.personalSync.state().status).toBe('synced');
+    expect(cloud.read(ADA.email)?.words).toEqual(['w']);
+  });
+
   it("signed out and in as another account during a sync: the first account's base touches neither the second's document nor the stored base", async () => {
     const cloud = new FakePersonalCloud();
     const d = await on(cloud);

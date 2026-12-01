@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProjectDocument } from '@core/application';
 import type { YjsProjectDocument } from '../src/document';
 import { createYjsDocuments } from '../src/index';
-import { SETTINGS } from './helpers';
+import { SETTINGS, random, send, settle, trackedEdit as tracked } from './helpers';
 
 const port = createYjsDocuments();
 
@@ -19,23 +19,8 @@ function fresh(text: string): YjsProjectDocument {
 
 const copyOf = (doc: ProjectDocument): YjsProjectDocument => port.decode(doc.encode()) as YjsProjectDocument;
 
-/** A tracked edit as the editor binding makes it: the text and its record in one transaction. */
-function tracked(doc: YjsProjectDocument, author: string, from: number, removedLength: number, inserted: string): void {
-  const { id, text } = doc.textAt('main.tex');
-  const removed = doc.readText('main.tex').slice(from, from + removedLength);
-  doc.ydoc.transact(() => doc.review.trackedEdit(id, text, from, removed, inserted, author, 1));
-}
-
 function type(doc: YjsProjectDocument, author: string, from: number, text: string): void {
   for (let i = 0; i < text.length; i++) tracked(doc, author, from + i, 0, text.charAt(i));
-}
-
-/** What `to` lacks goes from `from` to `to`. */
-const send = (from: ProjectDocument, to: ProjectDocument): void => to.applyUpdate(from.updateSince(to.stateVector()));
-
-/** The copies exchange until nothing is left to send. */
-function settle(...docs: readonly ProjectDocument[]): void {
-  for (let round = 0; round < 4; round++) for (const a of docs) for (const b of docs) if (a !== b) send(a, b);
 }
 
 const shown = (doc: ProjectDocument) =>
@@ -335,18 +320,6 @@ describe('who makes the new suggestion', () => {
 
 const SEED = 20261201;
 const RUNS = 400;
-
-/** mulberry32: small, seeded, the same on every machine. */
-function random(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const ORIGINAL = 'abcdefghijkl';
 

@@ -16,7 +16,6 @@
     "selftest:e2e": "node libs/testing/bin/selftest.mjs e2e",
     "selftest:corpus": "node libs/testing/bin/selftest.mjs corpus",
     "dev": "cd apps/web && bun run dev",
-    "storybook": "cd apps/storybook && bun run storybook",
     "i18n:check": "cd libs/i18n && bun run check",
     "lint": "eslint --max-warnings 0 .",
     "typecheck": "TURBO_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 turbo run typecheck",

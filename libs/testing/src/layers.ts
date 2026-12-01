@@ -6,7 +6,7 @@
 // function, so it is unit-tested and also loaded directly by bin/selftest.mjs
 // (Node strips the types).
 
-export type LayerName = 'static' | 'core' | 'adapters' | 'components' | 'e2e' | 'corpus';
+export type LayerName = 'static' | 'core' | 'adapters' | 'e2e' | 'corpus';
 
 export interface Step {
   /** Shown in the output before the command runs. */
@@ -76,25 +76,6 @@ const turbo = (task: string, filters: readonly string[]): Step => ({
   args: ['x', 'turbo', 'run', task, ...filters.map((f) => `--filter=${f}`), `--concurrency=${task === 'test' ? TEST_CONCURRENCY : TURBO_CONCURRENCY}`, '--output-logs=errors-only'],
 });
 
-/**
- * The browser projects of apps/storybook/vitest.config.ts, by name: the library stories in two
- * themes, then the app's screens in four languages and two themes. The story layer runs them one
- * after the other: started together (`vitest run` with no project) they are ten browsers at
- * once, which ran a 15 GB machine out of memory twice; `--maxWorkers` does not limit them.
- */
-export const STORY_PROJECTS: readonly string[] = [
-  'storybook-light',
-  'storybook-dark',
-  ...['en', 'es', 'de', 'fr'].flatMap((locale) => ['light', 'dark'].map((theme) => `feature-${locale}-${theme}`)),
-];
-
-const stories = (project: string): Step => ({
-  label: `stories: ${project}`,
-  command: 'bun',
-  args: ['x', 'vitest', 'run', '--project', project, '--maxWorkers=2'],
-  cwd: 'apps/storybook',
-});
-
 export const LAYERS: readonly Layer[] = [
   {
     name: 'static',
@@ -117,11 +98,6 @@ export const LAYERS: readonly Layer[] = [
     name: 'adapters',
     what: 'adapter contract suites and library tests (real Chromium)',
     steps: [turbo('test', ['./libs/*', '@app/web'])],
-  },
-  {
-    name: 'components',
-    what: 'every story, light and dark: render, accessibility, screenshot',
-    steps: STORY_PROJECTS.map(stories),
   },
   {
     name: 'e2e',
@@ -150,37 +126,21 @@ export const LAYERS: readonly Layer[] = [
   },
 ];
 
-const STORIES_FLAG = '--stories=';
-
 /**
  * Which layers to run for the given CLI arguments: named layers in their
  * canonical order, or every layer (corpus only with --full).
- * `--stories=a,b` keeps only those browser projects in the components layer, in their
- * canonical order: the hosted self-test gives each project its own machine
- * (.github/workflows/selftest.yml), so the ten run at the same time there.
  * Throws on an unknown argument.
  */
 export function selectLayers(argv: readonly string[]): Layer[] {
   const full = argv.includes('--full');
-  const storiesArg = argv.find((a) => a.startsWith(STORIES_FLAG));
-  const names = argv.filter((a) => a !== '--full' && !a.startsWith(STORIES_FLAG));
+  const names = argv.filter((a) => a !== '--full');
   for (const name of names) {
     if (!LAYERS.some((l) => l.name === name)) {
       throw new Error(`unknown layer "${name}"; expected one of ${LAYERS.map((l) => l.name).join(', ')}`);
     }
   }
-  const selected = names.length > 0 ? LAYERS.filter((l) => names.includes(l.name)) : LAYERS.filter((l) => full || !l.fullOnly);
-  if (storiesArg === undefined) return selected;
-
-  const wanted = storiesArg.slice(STORIES_FLAG.length).split(',').filter((p) => p !== '');
-  if (wanted.length === 0) throw new Error(`--stories= needs a project; expected one or more of ${STORY_PROJECTS.join(', ')}`);
-  for (const project of wanted) {
-    if (!STORY_PROJECTS.includes(project)) {
-      throw new Error(`unknown story project "${project}"; expected one of ${STORY_PROJECTS.join(', ')}`);
-    }
-  }
-  if (!selected.some((l) => l.name === 'components')) throw new Error('--stories= needs the components layer in the run');
-  return selected.map((l) => (l.name === 'components' ? { ...l, steps: STORY_PROJECTS.filter((p) => wanted.includes(p)).map(stories) } : l));
+  if (names.length > 0) return LAYERS.filter((l) => names.includes(l.name));
+  return LAYERS.filter((l) => full || !l.fullOnly);
 }
 
 export interface LayerResult {

@@ -11,12 +11,10 @@ playwright-report/
 .turbo/
 build/
 .react-router/
-storybook-static/
 .vitest-attachments/
 __vitest_browser__/
 *.tsbuildinfo
 
-# Test run artifacts (reference screenshots live in __screenshots__/ and are tracked)
-apps/storybook/.vitest/
+# Test run artifacts
 *-actual-*.png
 *-diff-*.png

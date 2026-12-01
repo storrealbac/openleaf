@@ -28,11 +28,9 @@
     "@codemirror/search": "6.7.3",
     "@codemirror/view": "6.44.2",
     "@lib/config": "workspace:*",
-    "@storybook/react-vite": "10.6.9",
     "@types/node": "24.19.4",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "storybook": "10.6.9",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }

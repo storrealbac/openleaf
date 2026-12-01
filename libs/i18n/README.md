@@ -223,5 +223,3 @@ Spanish (reviewed by me, but worth a second look): **registro** for the log,
 `cd libs/i18n && bun run test` (Node): the checker on generated fixtures,
 language detection, the setup (bundled and lazy), plural forms, formatters,
 CodeMirror phrase coverage, PDF labels, and a server render of the switcher.
-The switcher's story (`src/LanguageSwitcher.stories.tsx`) picks a language
-in a real browser and checks the label and `<html lang>`.

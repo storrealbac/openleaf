@@ -183,8 +183,8 @@ function variablePalette(): Palette {
 
 /**
  * The same light and dark themes and highlighting as `editorThemeFor`, chosen by the page
- * instead of a prop: dark inside any element with the kit's `dark` class (the app and
- * Storybook set it on <html>), light otherwise. For views whose props carry no theme,
+ * instead of a prop: dark inside any element with the kit's `dark` class (the app sets
+ * it on <html>), light otherwise. For views whose props carry no theme,
  * such as DiffView. The colours are custom properties set on the editor, light by
  * default and dark under `.dark`, so a theme switch needs no reconfiguration.
  */

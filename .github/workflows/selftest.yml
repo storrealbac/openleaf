@@ -1,12 +1,7 @@
-# Runs the self-test layers that need no TeX engine assets: static, core and
-# components. The adapters, e2e and corpus layers need the large engine and
-# TeX Live assets (infra/texlive) and run locally: `bun run selftest`.
-#
-# Twelve machines at the same time: one for static, one for core, and one for each
-# browser project of the stories. The run takes as long as its slowest machine
-# (about three minutes) instead of the sum (twenty). On a developer machine the
-# same projects run one after the other, because ten browsers at once need more
-# memory than it has (libs/testing/src/layers.ts).
+# Runs the self-test layers that need no browser and no TeX engine assets: static
+# and core, each on its own machine, at the same time. The adapters, e2e and corpus
+# layers need a browser and the large engine and TeX Live assets (infra/texlive), and
+# run locally: `bun run selftest`.
 #
 # A green run on main starts the deploy workflow (deploy.yml).
 name: selftest
@@ -31,27 +26,25 @@ permissions:
 env:
   DO_NOT_TRACK: '1'
   TURBO_TELEMETRY_DISABLED: '1'
-  STORYBOOK_DISABLE_TELEMETRY: '1'
 
 jobs:
   static:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      # Four type checks at once instead of a developer machine's two: this machine does
+      # nothing else (libs/testing/src/layers.ts).
+      SELFTEST_CONCURRENCY: '4'
     steps:
       - uses: actions/checkout@v4
       # Bun installs the packages and launches the scripts (its version from "packageManager");
-      # Node runs every tool (Vitest, Playwright, tsc, ESLint, turbo), as on a developer machine.
+      # Node runs every tool (Vitest, tsc, ESLint, turbo), as on a developer machine.
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v4
         with:
           node-version: 24.14.1
       - run: bun install --frozen-lockfile
       - run: bun run selftest static
-      # The self-test's own rules. One of them: the list of story machines below is
-      # the list of story projects, so a new project cannot be left out of this file.
-      - name: The self-test's own tests
-        run: bun x vitest run
-        working-directory: libs/testing
 
   core:
     runs-on: ubuntu-24.04
@@ -64,37 +57,3 @@ jobs:
           node-version: 24.14.1
       - run: bun install --frozen-lockfile
       - run: bun run selftest core
-
-  stories:
-    name: stories (${{ matrix.project }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    strategy:
-      # One project's failure does not hide the result of the others.
-      fail-fast: false
-      matrix:
-        # The browser projects of the stories (STORY_PROJECTS in libs/testing/src/layers.ts).
-        project:
-          - storybook-light
-          - storybook-dark
-          - feature-en-light
-          - feature-en-dark
-          - feature-es-light
-          - feature-es-dark
-          - feature-de-light
-          - feature-de-dark
-          - feature-fr-light
-          - feature-fr-dark
-    steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24.14.1
-      - run: bun install --frozen-lockfile
-      - name: Install Chromium for Vitest browser mode
-        run: bun x playwright install --with-deps chromium
-      # CI=true: stories render and pass accessibility checks in light and dark,
-      # but pixels are not compared, because the reference screenshots are
-      # recorded on developer machines with different fonts.
-      - run: bun run selftest components --stories=${{ matrix.project }}

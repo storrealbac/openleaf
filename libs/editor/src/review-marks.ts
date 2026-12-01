@@ -87,10 +87,6 @@ function cleanDeletedText(text: unknown): string {
   return cut(lines.join('\n'), MAX_DELETED_TEXT_LENGTH).text;
 }
 
-export function cleanMarks(marks: readonly ReviewMark[], length: number): Mark[] {
-  return readMarks(marks, length).marks;
-}
-
 function readMarks(marks: readonly ReviewMark[], length: number): { marks: Mark[]; pastEnd: boolean } {
   const position = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
   const valid = (n: unknown): n is number => position(n) && n <= length;

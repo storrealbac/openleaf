@@ -39,10 +39,7 @@
       "errors_other": "{{count, number}} erreurs",
       "warnings_one": "{{count, number}} avertissement",
       "warnings_many": "{{count, number}} d’avertissements",
-      "warnings_other": "{{count, number}} avertissements",
-      "infos_one": "{{count, number}} message",
-      "infos_many": "{{count, number}} de messages",
-      "infos_other": "{{count, number}} messages"
+      "warnings_other": "{{count, number}} avertissements"
     },
     "empty": "Aucune erreur ni aucun avertissement.",
     "noLog": "Pas encore de journal. Compilez pour en voir un.",

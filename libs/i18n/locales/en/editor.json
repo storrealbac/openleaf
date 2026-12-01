@@ -1152,7 +1152,6 @@
       "retry": "Try again",
       "dismiss": "Hide this note"
     },
-    "keysInMode": "In {{mode}} mode these formatting keys do what {{mode}} does inside the editor; the toolbar and the command palette still format:",
     "insertOnly": "only in insert mode"
   },
   "visualPaste": {

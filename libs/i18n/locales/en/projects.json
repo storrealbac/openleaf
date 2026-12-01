@@ -21,11 +21,9 @@
     "report": {
       "title": "Import finished",
       "imported": "{{name}} was imported.",
-      "allImported": "Every file was imported.",
       "skipped_one": "{{count, number}} file was skipped:",
       "skipped_other": "{{count, number}} files were skipped:",
       "skippedReason": "Skipped files are system and hidden files (such as __MACOSX, .DS_Store and folders whose name starts with a dot) and paths that are not allowed in a project.",
-      "noMainFile": "No file contains \\documentclass, so there is no main file yet. Choose one in the editor.",
       "open": "Open project"
     }
   },

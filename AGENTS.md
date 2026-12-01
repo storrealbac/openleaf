@@ -1,6 +1,6 @@
 # Openleaf: instructions for agents
 
-Layout, commands and import rules: `README.md`. This file holds what it does not tell you.
+Layout, commands and import rules: `CONTRIBUTING.md`. This file holds what it does not tell you.
 
 ## Rules for every agent
 

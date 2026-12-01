@@ -21,12 +21,10 @@
     "report": {
       "title": "Import terminé",
       "imported": "{{name}} a été importé.",
-      "allImported": "Tous les fichiers ont été importés.",
       "skipped_one": "{{count, number}} fichier a été ignoré :",
       "skipped_many": "{{count, number}} de fichiers ont été ignorés :",
       "skipped_other": "{{count, number}} fichiers ont été ignorés :",
       "skippedReason": "Sont ignorés les fichiers système et cachés (comme __MACOSX, .DS_Store et les dossiers dont le nom commence par un point) ainsi que les chemins non autorisés dans un projet.",
-      "noMainFile": "Aucun fichier ne contient \\documentclass : il n’y a donc pas encore de fichier principal. Choisissez-en un dans l’éditeur.",
       "open": "Ouvrir le projet"
     }
   },

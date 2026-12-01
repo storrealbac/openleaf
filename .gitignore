@@ -11,10 +11,5 @@ playwright-report/
 .turbo/
 build/
 .react-router/
-.vitest-attachments/
-__vitest_browser__/
 .vitest/
 *.tsbuildinfo
-
-*-actual-*.png
-*-diff-*.png

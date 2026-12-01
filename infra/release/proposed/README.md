@@ -32,16 +32,6 @@ The site has no Worker script, only assets: "Requests to static assets are free 
 Everything else is unchanged: the compatibility date, metrics and logs off, the `Room` class and its
 SQLite migration.
 
-## `upload-r2.sh` for `infra/texlive/upload-r2.example.sh`
-
-| Change | Reason |
-|---|---|
-| The CORS policy is set first, with the one origin `https://openleaf.seba.zip` | R2 answers its custom domain with the bucket's CORS headers; "any existing cached assets will not reflect the CORS response headers until they are refreshed in cache" ([R2 CORS](https://developers.cloudflare.com/r2/buckets/cors/)), so it is set before anything is read. `http://localhost:5200` is left out: the cache does not key on `Origin`, so a second origin could be served the first one's header (not confirmed either way; one origin avoids the question) |
-| The custom domain and the cache rule are dashboard steps (README part B, step 5), not in the script | They need the zone; no Wrangler command was used for them in this plan |
-| `core.data` and `biber.data` uploaded from `vendor/.br-cache` with `Content-Encoding: br` | The example left this open ("Measure which one the zone really serves"). Cloudflare does not compress `application/octet-stream`; storing the Brotli bytes makes the first visit 16.4 MB instead of 42.8 MB for the core. The first checks confirm that the encoding arrives |
-| `APP_ORIGIN` fixed in the script; the bucket name is the only input | One site |
-| Paths are taken from the repository root | The script lives in `infra/release/proposed/` |
-
 ## `apps/web/public/_headers`: not added
 
 A fixed file in `public/` would also apply its policy to the development and test builds.

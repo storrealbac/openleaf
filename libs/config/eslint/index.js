@@ -26,7 +26,6 @@ export function openleafConfig({ rootDir }) {
   return tseslint.config(
     {
       ignores: [
-        'spikes/**',
         '.claude/**',
         '**/node_modules/**',
         '**/dist/**',

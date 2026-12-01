@@ -8,8 +8,7 @@
     "label": "Resultados de la prueba",
     "check": "Comprobación",
     "result": "Resultado",
-    "time": "Tiempo",
-    "details": "Detalles"
+    "time": "Tiempo"
   },
   "checks": {
     "webassembly": "WebAssembly",

@@ -51,7 +51,7 @@ The other files of this folder:
 | [`limits.md`](limits.md) | The free-tier limits that matter, against what this app needs, with the sums |
 | [`checks.mjs`](checks.mjs) | Checks the repository and a finished build before upload; prints what fails, exits non-zero |
 | [`notices.md`](notices.md), [`notices-report.md`](notices-report.md), [`licenses/`](licenses/) | Third-party notices: what the Licenses page shows, the texts downloaded, what is still missing |
-| [`proposed/`](proposed/) | The site's Workers configuration, the relay's, and the upload script, each change with its reason |
+| [`proposed/`](proposed/) | The site's Workers configuration and the relay's, each change with its reason |
 
 Superseded on 2026-11-30, with the zone on Cloudflare: the draft Worker that served the TeX files
 from R2 at `*.workers.dev` (removed: the bucket now has its own custom domain), and the Pages project
@@ -118,8 +118,8 @@ Pages read on 2026-11-30; the date in brackets is the page's own "modified" date
   response headers"; cached objects keep the headers they were cached with until purged
   ([R2 CORS](https://developers.cloudflare.com/r2/buckets/cors/), [2026-09-23]). The policy is set
   before the first read, with the one origin `https://openleaf.seba.zip`
-  ([`proposed/upload-r2.sh`](proposed/upload-r2.sh)). The files are plain cross-origin GETs with no
-  custom header: no preflight (`spikes/texlive-hosting/RESULT.md`).
+  (part B, step 4). The files are plain cross-origin GETs with no
+  custom header: no preflight (`spikes/texlive-hosting/RESULT.md` at commit 5d5dd45).
 - Range requests: "Cloudflare can serve these requests from complete or partial cached files"
   (Default cache behavior). The engine does not send them (`libs/compiler-busytex`); stated for
   completeness.
@@ -346,7 +346,9 @@ objects in the dashboard, or with an object lifecycle rule).
 1. The CORS policy first, because objects cached before a CORS change keep the old headers until
    purged: one rule, origin `https://openleaf.seba.zip`, methods GET and HEAD, exposed headers
    `Content-Length` and `Content-Encoding`, 86,400 seconds (dashboard: the bucket, Settings, CORS
-   Policy; or `wrangler r2 bucket cors set`).
+   Policy; or `wrangler r2 bucket cors set`). `http://localhost:5200` is left out: the cache does not
+   key on `Origin`, so a second origin could be served the first one's header (not confirmed either
+   way; one origin avoids the question).
 2. A key for the upload: R2 Object Storage, API Tokens, Create User API token: "Object Read &
    Write", "Apply to specific buckets only": `openleaf-texlive`, TTL 24 hours. The page shows the
    Access Key ID and the Secret Access Key once. They go into `~/.config/openleaf/r2-upload.env`
@@ -371,9 +373,6 @@ minutes (2026-11-30: 153,176 objects in 1,141 s with 96 connections, 134 objects
 line that uploads about 3 MB/s; with 12 connections it was 19 a second). Costs: about 156,000
 Class A operations, 16% of the month's free million; 3.4 of the free 10 GB-month. Undo: delete the
 objects under the version (dashboard), and the key.
-
-The first plan used rclone ([`proposed/upload-r2.sh`](proposed/upload-r2.sh), never run): rclone was
-not installed on the computer, and the program above needs nothing installed.
 
 ### 5. The TeX files' address and cache (the organizer in the dashboard, with the owner present)
 

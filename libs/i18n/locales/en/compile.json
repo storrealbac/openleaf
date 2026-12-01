@@ -34,9 +34,7 @@
       "errors_one": "{{count, number}} error",
       "errors_other": "{{count, number}} errors",
       "warnings_one": "{{count, number}} warning",
-      "warnings_other": "{{count, number}} warnings",
-      "infos_one": "{{count, number}} message",
-      "infos_other": "{{count, number}} messages"
+      "warnings_other": "{{count, number}} warnings"
     },
     "empty": "No errors or warnings.",
     "noLog": "No log yet. Compile to see one.",

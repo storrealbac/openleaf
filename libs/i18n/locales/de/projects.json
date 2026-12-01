@@ -21,11 +21,9 @@
     "report": {
       "title": "Import abgeschlossen",
       "imported": "{{name}} wurde importiert.",
-      "allImported": "Alle Dateien wurden importiert.",
       "skipped_one": "{{count, number}} Datei wurde übersprungen:",
       "skipped_other": "{{count, number}} Dateien wurden übersprungen:",
       "skippedReason": "Übersprungen werden System- und versteckte Dateien (etwa __MACOSX, .DS_Store und Ordner, die mit einem Punkt beginnen) sowie Pfade, die in einem Projekt nicht erlaubt sind.",
-      "noMainFile": "Keine Datei enthält \\documentclass, daher gibt es noch keine Hauptdatei. Wählen Sie eine im Editor aus.",
       "open": "Projekt öffnen"
     }
   },

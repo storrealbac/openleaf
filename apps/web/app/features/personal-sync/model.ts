@@ -11,8 +11,6 @@ export type PersonalSyncShown =
   | { kind: 'declined' }
   | { kind: 'error'; reason: 'newer-app' | 'remote-full' | 'other-account' | 'other' };
 
-export type PersonalSyncKind = PersonalSyncShown['kind'];
-
 export interface ShownInput {
   state: PersonalSyncState;
   signedIn: boolean;

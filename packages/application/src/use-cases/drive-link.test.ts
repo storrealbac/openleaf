@@ -434,4 +434,30 @@ describe('a run of an older link generation', () => {
     await second.close();
     expect(await storedLink(b, id)).toBeNull();
   });
+
+  it('StoredLinkIsLatest (drive-link after-B2): "Keep on this device" after another writer saved the project does not link the gone file again', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const first = await b.tab().openProject(id);
+    await first.linkToRemote();
+    const remoteId = liveFiles(b)[0] ?? '';
+    await first.close();
+    await autosave();
+    const second = await b.tab().openProject(id);
+    // Another writer saves the record since the session opened: the dashboard's rename.
+    await b.tab().projects.rename(`remote:${remoteId}`, 'New');
+    b.remote.removeBehind(remoteId);
+    await second.syncNow();
+    await vi.waitFor(() => {
+      expect(second.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    });
+    await second.unlinkFromRemote();
+    expect(await storedLink(b, id)).toBeNull();
+    await autosave();
+    expect(second.getSyncState()).toMatchObject({ status: 'local-only' });
+    expect(second.isLinked()).toBe(false);
+    await second.close();
+    expect(await storedLink(b, id)).toBeNull();
+    expect((await b.store.load(id))?.meta.name).toBe('New');
+  });
 });

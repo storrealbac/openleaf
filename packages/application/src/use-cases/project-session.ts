@@ -259,6 +259,7 @@ class Session implements ProjectSession {
         claimLink: (link, known) => this.claimLink(link, known),
         merged: () => this.history.check(),
         accessChanged: (access, ownRoom) => this.accessChanged(access, ownRoom),
+        inDrive: (access) => void this.moveIfRotated(access)?.catch(() => {}),
         roleKnown: () => {
           this.references.roleChanged();
           this.collabChanged();
@@ -610,14 +611,30 @@ class Session implements ProjectSession {
       void this.collab.leave();
       return;
     }
-    // This device's rotation, not written yet (its upload was refused, or a periodic check pulled first): the room
-    // stays until the upload's answer, where moveTo sends `moved` into it. Moving now would say nothing there, and
-    // the editors in it would stay with the removed person until their own Drive check.
+    // This device's rotation: the room stays until an answer shows that Drive holds it (moveIfRotated), where moveTo
+    // sends `moved` into it. Moving now would say nothing there, and the editors in it would stay with the removed
+    // person until their own Drive check.
     const rotating = ownRoom && this.collab.isJoined() && this.collab.roomId() !== access.roomId;
     if (rotating) this.notePending();
     else this.collab.setAccess(access);
     // After a rotation by someone else this device's key may need listing again (it is, unless removed).
     if (this.readRemote && this.deviceKey && this.getRole() === 'editor') this.register(access, this.deviceKey);
+  }
+
+  /**
+   * Drive holds this access list. When it names a later room than the one joined, this device made that room (someone
+   * else's is joined at the merge), and this is the answer that says it is in Drive, whether the upload's own or a
+   * download after that one was lost: the session moves. Null when there is nothing to move to.
+   */
+  private moveIfRotated(inDrive: ProjectAccess): Promise<void> | null {
+    const collab = this.collab;
+    const epoch = collab?.epoch() ?? null;
+    if (!collab || this.closed || epoch === null || collab.roomId() === inDrive.roomId) return null;
+    const access = this.sync.getAccess();
+    const sameRoom = access !== null && access.roomId === inDrive.roomId;
+    // On equal epochs (two rotations at once) only the room both lists name is the one that stays.
+    if (inDrive.epoch < epoch || (inDrive.epoch === epoch && !sameRoom)) return null;
+    return collab.moveTo(sameRoom ? access : inDrive);
   }
 
   /** An upload went through: tell the room, and move rooms when the uploaded list names a new one. */

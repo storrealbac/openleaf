@@ -99,10 +99,12 @@ export interface SyncHost {
   claimLink?(link: RemoteLink, known: string | null): Promise<RemoteLink | null>;
   /**
    * The access list changed through a merge with the remote file, or an unlink. Called before the merged state is
-   * stored. `ownRoom`: the merged list names this device's room, which the copy merged in does not name (a rotation
-   * made here and not written yet).
+   * stored. `ownRoom`: the merged list names the room this device's list named already; a session that is in another
+   * room made that one by a rotation, and inDrive() says when the remote file holds it.
    */
   accessChanged?(access: ProjectAccess | null, ownRoom?: boolean): void;
+  /** A run ended, and this is the access list the remote file holds as far as this service's answers tell. */
+  inDrive?(access: ProjectAccess): void;
   /** A remote answer said whether this account may change the file. */
   roleKnown?(canEdit: boolean): void;
   /** This service uploaded content with this fingerprint as this revision. */
@@ -195,6 +197,8 @@ export class RemoteSync {
   private remoteName: string | null = null;
   /** The project's access list as last merged or changed here; written with every upload. */
   private access: ProjectAccess | null;
+  /** The access list the remote file holds, as the last upload of this service or download told; null: not known. */
+  private inDrive: ProjectAccess | null = null;
   /** Whether this account may change the remote file; null until a remote answer tells. */
   private canEdit: boolean | null;
   /** Another editor in the room saves (M3b rule 7). */
@@ -544,6 +548,7 @@ export class RemoteSync {
         return false;
       }
       this.uploadedSeq = seq;
+      this.inDrive = access;
       // The access list changed while uploading: still to be written.
       if (this.access !== access) this.mustUpload = true;
       this.clearTakeover();
@@ -572,6 +577,7 @@ export class RemoteSync {
     }
     this.learnRole(meta.canEdit);
     this.mergeIn(content);
+    this.inDrive = content.access;
     this.remoteName = meta.name;
     if (this.fingerprint() === remoteFp) {
       // The remote now holds everything this side has.
@@ -604,7 +610,7 @@ export class RemoteSync {
     const merged = before && content.access ? mergeAccess(before, content.access) : (before ?? content.access);
     if (!sameAccess(before, merged)) {
       this.access = merged;
-      this.host.accessChanged?.(merged, merged !== null && content.access?.roomId !== merged.roomId);
+      this.host.accessChanged?.(merged, merged !== null && before?.roomId === merged.roomId);
     }
   }
 
@@ -821,6 +827,7 @@ export class RemoteSync {
 
   /** Emits the state a run ended in and arms the timers that state calls for. */
   private finish(state: SyncState): void {
+    if (this.inDrive) this.host.inDrive?.(this.inDrive);
     this.clearTimers();
     this.emit(state);
     if (state.status === 'error' && state.reason === 'remote-gone') this.gone = true;
@@ -867,6 +874,7 @@ export class RemoteSync {
   /** Makes every run in flight obsolete and stops all timers. */
   private bump(): void {
     this.gen++;
+    this.inDrive = null;
     this.running = null;
     this.queued = null;
     this.clearTimers();

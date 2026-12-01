@@ -913,6 +913,10 @@ export class CollabSession {
     return this.joined?.keys.roomId ?? null;
   }
 
+  epoch(): number | null {
+    return this.joined?.keys.epoch ?? null;
+  }
+
   /** Joins the access list's room (leaving another one first). */
   join(access: ProjectAccess): void {
     if (this.closed || this.lost) return;

@@ -17,8 +17,7 @@ export type JoinStage =
   | { status: 'opened' };
 
 /**
- * 'needs-sign-in': the open was refused for want of a token while the account still reads as signed in,
- * which is the token's last minute (AuthPort.token() gives nothing then, and no state change says so).
+ * 'needs-sign-in': the open was refused for want of a token (signed out, expired, or a sign-in window open meanwhile).
  */
 export type JoinPhase = 'idle' | 'opening' | 'needs-sign-in' | 'needs-approval' | 'chooser-unavailable' | 'not-found' | 'failed' | 'opened';
 
@@ -35,8 +34,8 @@ export function afterOpenFailure(error: unknown, o: { via: 'link' | 'open-with';
     return { phase: o.via === 'link' && !o.approved ? 'needs-approval' : 'not-found', startOver: false };
   }
   if (error instanceof RemoteAuthError && o.token() === null) {
-    // Signed out meanwhile, or the token is in its last minute: the sign-in button is shown, and signing
-    // in tries again. 'idle' would show "opening" with no control until the token's time is up.
+    // No token: the account is signed out, expired (from the token's last minute on) or signing in. The sign-in
+    // button is shown, and signing in tries again.
     return { phase: 'needs-sign-in', startOver: true };
   }
   return { phase: 'failed', startOver: false };

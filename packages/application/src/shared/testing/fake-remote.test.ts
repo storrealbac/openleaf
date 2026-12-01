@@ -35,19 +35,19 @@ describe('FakeAuth scripting', () => {
   });
 
   it('starts signed in when asked, without counting a window', () => {
-    const auth = new FakeAuth({ signedIn: true, lifetimeMs: 1000 });
+    const auth = new FakeAuth({ signedIn: true, lifetimeMs: 120_000 });
     expect(auth.getState().status).toBe('signed-in');
     expect(auth.windowsOpened).toBe(0);
   });
 
   it('answers sign-ins from the queue in order, then grants', async () => {
     const other = { email: 'b@example.test', name: null };
-    const auth = new FakeAuth().cancelNextSignIn().failNextSignIn(new Error('popup blocked')).nextSignIn({ kind: 'grant', account: other, lifetimeMs: 5000 });
+    const auth = new FakeAuth().cancelNextSignIn().failNextSignIn(new Error('popup blocked')).nextSignIn({ kind: 'grant', account: other, lifetimeMs: 120_000 });
     await expect(auth.signIn()).rejects.toBeInstanceOf(AuthCancelledError);
     await expect(auth.signIn()).rejects.toThrow('popup blocked');
     expect(auth.getState()).toEqual({ status: 'signed-out' });
     await auth.signIn();
-    expect(auth.getState()).toEqual({ status: 'signed-in', account: other, expiresAt: 1_005_000 });
+    expect(auth.getState()).toEqual({ status: 'signed-in', account: other, expiresAt: 1_120_000 });
     expect(auth.windowsOpened).toBe(3);
   });
 

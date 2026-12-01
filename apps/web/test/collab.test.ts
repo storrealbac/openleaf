@@ -132,7 +132,7 @@ describe('the join screen', () => {
 
   it('offers the sign-in when the open is refused for a token in its last minute, instead of a spinner with no control', async () => {
     vi.useFakeTimers();
-    // Signed in less than an hour ago: 30 s are left, so the state says signed in and token() gives nothing.
+    // Signed in less than an hour ago: 30 s are left, so token() gives nothing and the state says expired.
     const auth = new FakeAuth({ signedIn: true, lifetimeMs: 30_000 });
     let n = 0;
     const ports: Ports = {
@@ -157,7 +157,7 @@ describe('the join screen', () => {
       (e: unknown) => e,
     );
     expect(error).toBeInstanceOf(RemoteAuthError);
-    expect(auth.getState().status).toBe('signed-in');
+    expect(auth.getState().status).toBe('expired');
     const next = afterOpenFailure(error, { via: 'link', approved: false, token: () => auth.token() });
     expect(joinStage({ drive: true, remoteId: 'file-1', phase: next.phase, auth: auth.getState(), cancelled: false, busy: false })).toEqual({ status: 'signed-out', signingIn: false });
   });

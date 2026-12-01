@@ -1,4 +1,8 @@
 export interface Account { email: string; name: string | null }
+/**
+ * expired: the token is in its last 60 seconds or past its end, so token() gives none; the account is kept for the
+ * next sign-in. The state becomes `expired` at that moment, which is 60 seconds before `expiresAt`, the token's end.
+ */
 export type AuthState =
   | { status: 'signed-out' }
   | { status: 'signing-in' }
@@ -17,6 +21,6 @@ export interface AuthPort {
    */
   prepare(): void;
   signOut(): Promise<void>;
-  /** A token valid for at least 60 more seconds, or null. Never opens a window. */
+  /** A token valid for at least 60 more seconds, or null (then the state is not `signed-in`). Never opens a window. */
   token(): string | null;
 }

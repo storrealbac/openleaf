@@ -14,11 +14,12 @@ import { isRecord, type FetchLike } from './http';
  *
  * Measured on 2026-11-29 (spikes/drive-share/RESULT.md): expires_in was 3599; there is no refresh
  * token, and only a person's own click opens the window. So nothing here ever opens a window by
- * itself: when the token expires the state becomes `expired` and waits for signIn() from a click.
+ * itself: from 60 s before the token's end, when token() stops giving it out, the state is `expired`
+ * and waits for signIn() from a click.
  *
  * The token lives in this closure, and never in a log or an error message. With `storage` (the page
  * passes localStorage) the session is also kept there, so that a page reload does not end it: the
- * token until its time is up, then only the account, so that the next sign-in skips the account
+ * token until the state is `expired`, then only the account, so that the next sign-in skips the account
  * chooser. signOut() empties it. Without `storage` nothing is kept and a reload starts signed out.
  */
 
@@ -30,7 +31,11 @@ export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
  */
 export const DRIVE_INSTALL_SCOPE = 'https://www.googleapis.com/auth/drive.install';
 const GSI_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
-/** token() returns null this long before expiry: the port promises at least 60 more seconds. */
+/**
+ * A session ends this long before its token does: token() promises at least 60 more seconds, and the
+ * state is `expired` from the moment it gives none, so that what shows the account and what needs the
+ * token agree.
+ */
 const TOKEN_MARGIN_MS = 60_000;
 /** The storage key of the session kept past a reload. Neutral: no product name in storage identifiers. */
 export const GOOGLE_SESSION_KEY = 'google-session';
@@ -209,9 +214,9 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
     for (const listener of [...listeners]) listener(copy(next));
   }
 
-  /** Ends a session whose time is up: the token is dropped, the account kept for `expired`. */
+  /** Ends a session whose time is up (TOKEN_MARGIN_MS before its token's end): the token is dropped, the account kept for `expired`. */
   function checkExpiry(): void {
-    if (session && Date.now() >= session.expiresAt) {
+    if (session && Date.now() >= session.expiresAt - TOKEN_MARGIN_MS) {
       forgetStoredToken(session.token, session.account);
       expiredAccount = session.account;
       session = null;
@@ -334,7 +339,7 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
     expiryTimer = setTimeout(() => {
       expiryTimer = null;
       checkExpiry();
-    }, Math.max(0, next.expiresAt - Date.now()));
+    }, Math.max(0, next.expiresAt - TOKEN_MARGIN_MS - Date.now()));
   }
 
   function startSession(token: string, account: Account, expiresAt: number, scopes: ReadonlySet<string>): void {
@@ -343,9 +348,9 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
   }
 
   // What the page before this one left (a reload, or the last visit): a live token is a session again,
-  // with no window and no request; one whose time is up leaves only its account, as `expired`.
+  // with no window and no request; one in its last TOKEN_MARGIN_MS or past its end leaves only its account, as `expired`.
   const left = readStored();
-  if (left?.live && Date.now() < left.live.expiresAt) {
+  if (left?.live && Date.now() < left.live.expiresAt - TOKEN_MARGIN_MS) {
     hold({ token: left.live.token, account: left.account, expiresAt: left.live.expiresAt, scopes: new Set(left.live.scopes) });
   } else if (left) {
     expiredAccount = left.account;
@@ -450,8 +455,7 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
 
     token() {
       checkExpiry();
-      if (signingIn || !session) return null;
-      return Date.now() < session.expiresAt - TOKEN_MARGIN_MS ? session.token : null;
+      return signingIn || !session ? null : session.token;
     },
   };
 }

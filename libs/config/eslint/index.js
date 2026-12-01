@@ -3,6 +3,9 @@
 //   - openleaf/boundaries: the hexagon's import rules (see ./boundaries.js)
 //   - openleaf/no-unhandled-chain: a discarded .then/.finally chain handles its rejection
 //     (see ./no-unhandled-chain.js)
+//   - @typescript-eslint/no-restricted-imports in apps/web/app: the browser-only and bundle-heavy
+//     entries (PDF.js, MathJax, Hunspell, the engine, every catalog) only where they belong
+//     (see ./web-entries.js)
 //   - i18next/no-literal-string: no literal text in JSX; text goes through @lib/i18n
 //   - no default exports, no `any`, no @ts-ignore
 import js from '@eslint/js';
@@ -12,6 +15,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import { boundariesRule } from './boundaries.js';
 import { noUnhandledChainRule } from './no-unhandled-chain.js';
+import { webEntryBlocks } from './web-entries.js';
 
 /** Files that frameworks require to have a default export. */
 const DEFAULT_EXPORT_ALLOWED = [
@@ -86,6 +90,7 @@ export function openleafConfig({ rootDir }) {
       ignores: TEST_FILES,
       rules: { 'openleaf/no-unhandled-chain': 'error' },
     },
+    ...webEntryBlocks(TEST_FILES),
     {
       files: DEFAULT_EXPORT_ALLOWED,
       rules: { 'no-restricted-syntax': 'off' },

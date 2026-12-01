@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Ports } from '../index';
+import { MissingPortError, type Ports } from '../index';
 import {
+  FakePersonalRemote,
+  FakeSpellCheck,
+  MemoryChatDocumentFactory,
+  MemoryOrganization,
+  MemoryPersonalSyncStore,
+  MemoryPersonalWords,
   FakeArchive,
   FakeAuth,
   FakeSharing,
@@ -177,5 +183,124 @@ describe('createApp with the remote store', () => {
     remote.failNext('network');
     await expect(app.openRemoteProject(meta.remoteId)).rejects.toThrow();
     expect(await app.listProjects()).toEqual([]);
+  });
+});
+
+describe('createApp checks the composition before it builds anything', () => {
+  /** Every port a composition must pass, each one wrapped so that any call on it is written to `calls`. */
+  function everyPort() {
+    const calls: string[] = [];
+    const watch = <T extends object>(name: string, port: T): T =>
+      new Proxy(port, {
+        get(target, key) {
+          const value: unknown = Reflect.get(target, key, target);
+          if (typeof value !== 'function') return value;
+          return (...args: unknown[]) => {
+            calls.push(`${name}.${String(key)}`);
+            return (value as (...a: unknown[]) => unknown).apply(target, args);
+          };
+        },
+      });
+    let n = 0;
+    const ports: Ports = {
+      compiler: watch('compiler', new FakeCompiler()),
+      store: watch('store', new MemoryProjectStore()),
+      documents: watch('documents', new MemoryProjectDocumentPort()),
+      archive: watch('archive', new FakeArchive()),
+      crypto: watch('crypto', new FakeCrypto()),
+      auth: watch('auth', new FakeAuth()),
+      remote: watch('remote', new MemoryRemoteStore()),
+      transport: watch('transport', new MemoryRelayHub({ relays: 0 }).transport()),
+      sharing: watch('sharing', new FakeSharing()),
+      references: watch('references', new FakeReferenceSource()),
+      newId: () => (calls.push('newId'), `id${++n}`),
+      now: () => (calls.push('now'), 100),
+      spellCheck: watch('spellCheck', new FakeSpellCheck()),
+      personalWords: watch('personalWords', new MemoryPersonalWords()),
+      spellLanguage: 'en-US',
+      organization: watch('organization', new MemoryOrganization()),
+      chats: watch('chats', new MemoryChatDocumentFactory()),
+      personalRemote: watch('personalRemote', new FakePersonalRemote()),
+      personalSyncStore: watch('personalSyncStore', new MemoryPersonalSyncStore()),
+    };
+    return { ports, calls };
+  }
+
+  function thrownBy(run: () => unknown): (Error & { missing?: readonly string[] }) | null {
+    try {
+      run();
+      return null;
+    } catch (error) {
+      return error as Error & { missing?: readonly string[] };
+    }
+  }
+
+  const REQUIRED = [
+    'compiler', 'store', 'documents', 'archive', 'crypto', 'auth', 'remote', 'transport', 'sharing', 'references', 'newId', 'now',
+    'spellCheck', 'personalWords', 'spellLanguage', 'organization', 'chats', 'personalRemote', 'personalSyncStore',
+  ] as const;
+
+  it.each(REQUIRED)('a composition without %s gets a MissingPortError naming it, and no port is called', (name) => {
+    const { ports, calls } = everyPort();
+    const rest: Partial<Ports> = { ...ports };
+    delete rest[name];
+    const error = thrownBy(() => createApp(rest as Ports));
+    expect(error?.name).toBe('MissingPortError');
+    expect(error).toBeInstanceOf(MissingPortError);
+    expect(error?.missing).toEqual([name]);
+    expect(error?.message).toContain(name);
+    expect(calls).toEqual([]);
+  });
+
+  it('names every missing port at once, and a store without read marks', () => {
+    const { ports, calls } = everyPort();
+    const store = new MemoryProjectStore();
+    const withoutMarks = {
+      list: () => store.list(),
+      load: (id: string) => store.load(id),
+      save: (p: Parameters<MemoryProjectStore['save']>[0]) => store.save(p),
+      remove: (id: string) => store.remove(id),
+    };
+    const rest: Partial<Ports> = { ...ports, store: withoutMarks as unknown as Ports['store'] };
+    delete rest.organization;
+    delete rest.chats;
+    const error = thrownBy(() => createApp(rest as Ports));
+    expect(error?.name).toBe('MissingPortError');
+    expect(error?.missing).toEqual(['store.readMark', 'store.setReadMark', 'organization', 'chats']);
+    expect(calls).toEqual([]);
+  });
+
+  it('a spell language that is no SpellLanguage is refused the same way', () => {
+    const { ports, calls } = everyPort();
+    const error = thrownBy(() => createApp({ ...ports, spellLanguage: 'klingon' } as unknown as Ports));
+    expect(error?.name).toBe('MissingPortError');
+    expect(error?.missing).toEqual(['spellLanguage']);
+    expect(error?.message).toContain('spellLanguage');
+    expect(calls).toEqual([]);
+  });
+
+  it('a port set to undefined counts as missing', () => {
+    const { ports } = everyPort();
+    const error = thrownBy(() => createApp({ ...ports, personalRemote: undefined } as unknown as Ports));
+    expect(error?.name).toBe('MissingPortError');
+    expect(error?.missing).toEqual(['personalRemote']);
+  });
+
+  it('with every port the app is built as before', async () => {
+    const { ports } = everyPort();
+    const app = createApp(ports);
+    const id = await app.createProject('Paper');
+    expect((await app.listProjects()).map((p) => p.id)).toEqual([id]);
+    expect(app.personalSync.state().status).toBe('off');
+  });
+
+  it('personalRemote: null is a page without Google Drive: the personal sync is off and turnOn does nothing', async () => {
+    const { ports, calls } = everyPort();
+    const app = createApp({ ...ports, personalRemote: null });
+    expect(app.personalSync.state()).toEqual({ status: 'off', syncedAt: null });
+    await app.personalSync.turnOn();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(app.personalSync.state()).toEqual({ status: 'off', syncedAt: null });
+    expect(calls.filter((c) => c.startsWith('personalSyncStore.'))).toEqual([]);
   });
 });

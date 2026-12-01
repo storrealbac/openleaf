@@ -331,6 +331,23 @@ describe('createDriveStore on the Drive simulator', () => {
       await expect(store.create('Q.texproj', utf8('q'))).rejects.toBeInstanceOf(RemoteNetworkError);
     });
 
+    for (const [how, size] of [
+      ['multipart', 100],
+      ['resumable', SIMPLE_UPLOAD_MAX_BYTES + 1],
+    ] as const) {
+      it(`with an id that Drive refuses as a bad request (${how}) is made without it: nothing was made before, and the save works`, async () => {
+        const { sim, store } = setup();
+        const bytes = bytesOf(size, 3);
+        // The simulator, as Drive, refuses an id it did not give to this account.
+        const meta = await store.create('P.texproj', bytes, 'not-a-usable-id');
+        expect(meta.remoteId).not.toBe('not-a-usable-id');
+        expect(meta.existed ?? false).toBe(false);
+        expect(sim.requests.map((r) => r.status)).toContain(400);
+        expect(sim.allFiles().map((f) => f.id)).toEqual([meta.remoteId]);
+        expect(firstDifference((await store.download(meta.remoteId)).bytes, bytes)).toBe(-1);
+      });
+    }
+
     it('an answer without an id is an error, and no file is made', async () => {
       const { sim, store } = setup({
         wrap: (inner) => (input, init) => (input.includes('generateIds') ? Promise.resolve(new Response('{"kind":"drive#generatedIds"}', { status: 200 })) : inner(input, init)),

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, Ports } from '../index';
 import type { Account } from '../shared/ports/auth';
 import type { SaveCheck, SaveResult, StoredProject } from '../shared/ports/project-store';
-import { RemoteNetworkError, type RemoteProjectMeta } from '../shared/ports/remote-store';
+import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, type RemoteProjectMeta } from '../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,
@@ -940,6 +940,43 @@ describe('a create whose answer is lost (drive-link cx2, cx5)', () => {
     expect(liveFiles(b)).toEqual([file]);
     await session.close();
     await other.close();
+  });
+
+  it.each([
+    ['sign-in', new RemoteAuthError('not signed in')],
+    ['network', new RemoteNetworkError('no network')],
+    ['quota', new RemoteQuotaError('rate limited')],
+  ] as const)('a %s error as the id is asked for ends the save, as it would end the create: no file is made, and the next one has an id', async (_, error) => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    vi.spyOn(b.remote, 'newFileId').mockRejectedValueOnce(error);
+    const create = vi.spyOn(b.remote, 'create');
+    await expect(session.linkToRemote()).rejects.toBe(error);
+    expect(create).not.toHaveBeenCalled();
+    expect(session.getSyncState()).toEqual({ status: 'local-only' });
+    await session.linkToRemote();
+    expect(create.mock.calls[0]?.[2]).toEqual(expect.any(String));
+    expect(liveFiles(b)).toEqual([await storedLink(b, id)]);
+    await session.close();
+  });
+
+  it.each([
+    ['an answer without ids', new Error('create: Google Drive gave no file id')],
+    ['a refusal of the call itself', new Error('create: Google Drive answered 400 badRequest')],
+    ['a not found', new RemoteNotFoundError('create: Google Drive answered 404')],
+  ] as const)('with %s, the file is made without an id, as before ids were asked for', async (_, error) => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    vi.spyOn(b.remote, 'newFileId').mockRejectedValue(error);
+    const create = vi.spyOn(b.remote, 'create');
+    await session.linkToRemote();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0]?.[2]).toBeUndefined();
+    expect(liveFiles(b)).toEqual([await storedLink(b, id)]);
+    await session.close();
+    expect(liveFiles(b)).toEqual([await storedLink(b, id)]);
   });
 
   it('the id of a file that was made and then trashed (its link could not be stored) is not used again', async () => {

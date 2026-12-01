@@ -507,6 +507,25 @@ describe('PersonalSync: other tabs, sign-outs and other accounts during a sync',
     return () => release();
   }
 
+  /**
+   * Holds `d`'s next store update before it reads and changes the record, until the returned function is called: the
+   * update is queued, its transaction has not run yet. The memory store changes the record at once, so the gate comes
+   * first.
+   */
+  function holdNextUpdate(d: Device): () => void {
+    const update = d.store.update.bind(d.store);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    d.store.update = async (change) => {
+      d.store.update = update;
+      await gate;
+      return update(change);
+    };
+    return () => release();
+  }
+
   it('signed out while Drive answers a sync\'s write: a word then removed on another computer does not come back after the next sign-in', async () => {
     const cloud = new FakePersonalCloud();
     const c1 = await on(cloud);
@@ -705,6 +724,25 @@ describe('PersonalSync: other tabs, sign-outs and other accounts during a sync',
     expect((await t1.store.load()).choice).toBe('off');
     expect(t1.app.personalSync.state().status).toBe('off');
     expect(t2.app.personalSync.state().status).toBe('off');
+  });
+
+  it('turned off in this tab while the store takes the "declined" of a sync that found no permission: off in the store and in the tab', async () => {
+    const cloud = new FakePersonalCloud();
+    const t1 = await on(cloud);
+    // The read answers "no permission" (a sign-in without it during a stalled request).
+    const releaseRead = holdNextRead(t1, () => Promise.reject(new PersonalAccessError("read: the permission for the app's hidden folder was not given")));
+    await t1.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    // The sync's "declined if still on" is queued and its store update has not run yet when the person clicks off.
+    const releaseUpdate = holdNextUpdate(t1);
+    releaseRead();
+    await run();
+    expect(t1.app.personalSync.state().status).toBe('syncing');
+    t1.app.personalSync.turnOff();
+    releaseUpdate();
+    await run();
+    expect((await t1.store.load()).choice).toBe('off');
+    expect(t1.app.personalSync.state().status).toBe('off');
   });
 
   it("signed out and in as another account during a sync: the first account's base touches neither the second's document nor the stored base", async () => {

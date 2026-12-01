@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, Ports } from '../index';
 import type { Account } from '../shared/ports/auth';
+import type { SaveCheck, SaveResult, StoredProject } from '../shared/ports/project-store';
 import type { RemoteProjectMeta } from '../shared/ports/remote-store';
 import {
   FakeArchive,
@@ -80,9 +81,48 @@ class HeldRemote extends MemoryRemoteStore {
   }
 }
 
+/**
+ * The store of one browser. `holdNextCheckedSave()` makes the next checked (not urgent) save write at once, as an
+ * IndexedDB transaction created first commits first, while its answer reaches the caller only on `release()`.
+ */
+class HeldStore extends MemoryProjectStore {
+  private armed = false;
+  private gate: Promise<void> = Promise.resolve();
+  private open: () => void = () => {};
+  /** Settles once the held save has written. */
+  held: Promise<void> = Promise.resolve();
+  private onHeld: () => void = () => {};
+
+  holdNextCheckedSave(): void {
+    this.armed = true;
+    this.gate = new Promise<void>((resolve) => {
+      this.open = resolve;
+    });
+    this.held = new Promise<void>((resolve) => {
+      this.onHeld = resolve;
+    });
+  }
+
+  release(): void {
+    this.open();
+  }
+
+  override save(project: StoredProject, check?: SaveCheck): Promise<SaveResult> {
+    const answer = super.save(project, check);
+    if (!this.armed || !check || check.urgent) return answer;
+    this.armed = false;
+    this.onHeld();
+    const gate = this.gate;
+    return answer.then(async (result) => {
+      await gate;
+      return result;
+    });
+  }
+}
+
 interface Browser {
   ports: Ports;
-  store: MemoryProjectStore;
+  store: HeldStore;
   remote: HeldRemote;
   compiler: FakeCompiler;
   /** Every tab of this browser runs its own app on the one store (one IndexedDB database) and the one Drive. */
@@ -90,7 +130,7 @@ interface Browser {
 }
 
 function browser(): Browser {
-  const store = new MemoryProjectStore();
+  const store = new HeldStore();
   const remote = new HeldRemote({ accountName: 'Ada Lovelace' });
   const compiler = new FakeCompiler();
   const organization = new MemoryOrganizationDevice();
@@ -253,6 +293,53 @@ describe("a closing session's flush around the moment the link is stored", () =>
     const doc = b.ports.documents.decode(stored?.state ?? new Uint8Array());
     expect(doc.readText('a.tex')).toBe('A');
     doc.destroy();
+  });
+});
+
+describe('a session that leaves while the link of its new Drive file is being stored (drive-link VERDICT-after-B1)', () => {
+  /** Makes the session dirty and gets the link's claim to the point where its write is in the store, answer held. */
+  async function claimWriting(b: Browser, session: Awaited<ReturnType<App['openProject']>>): Promise<{ linking: Promise<'resolved' | 'rejected'> }> {
+    session.document.createText('a.tex', 'A');
+    await autosave();
+    b.remote.holdNext('create');
+    const linking = outcome(session.linkToRemote());
+    await b.remote.applied;
+    b.store.holdNextCheckedSave();
+    b.remote.release();
+    await b.store.held;
+    // Typed after the claim took its snapshot: the leave below has something to save.
+    session.document.createText('b.tex', 'B');
+    // In an object: an async function would otherwise wait for the link it returns.
+    return { linking };
+  }
+
+  it('NoOrphanFileAtRest (after-B1): a close while the claim writes still leaves the new file linked on the device', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    const { linking } = await claimWriting(b, session);
+    const closing = session.close();
+    await vi.advanceTimersByTimeAsync(0);
+    b.store.release();
+    expect(await linking).toBe('resolved');
+    await closing;
+    await autosave();
+    expect(liveFiles(b)).toHaveLength(1);
+    expect(await storedLink(b, id)).toBe(liveFiles(b)[0]);
+    expect(await unknownFiles(b, id)).toEqual([]);
+  });
+
+  it('LinkStoredWhenResolved (after-B1): a flush (hidden page) while the claim writes leaves the new file linked on the device', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    const { linking } = await claimWriting(b, session);
+    const flushing = session.flush();
+    b.store.release();
+    expect(await linking).toBe('resolved');
+    await flushing;
+    expect(await storedLink(b, id)).toBe(liveFiles(b)[0]);
+    await session.close();
   });
 });
 

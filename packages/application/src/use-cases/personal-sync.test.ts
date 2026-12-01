@@ -671,6 +671,42 @@ describe('PersonalSync: other tabs, sign-outs and other accounts during a sync',
     expect(cloud.read(ADA.email)?.words).toEqual(['w']);
   });
 
+  it('turned off, signed out and in again as the same account while a sync reads Drive: stays off, not declined', async () => {
+    const cloud = new FakePersonalCloud();
+    const d = await on(cloud);
+    // The read's request stays open (a slow request, or a retry waiting after a 429) across the whole sign-in.
+    const release = holdNextRead(d);
+    await d.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    d.app.personalSync.turnOff();
+    await run();
+    await d.auth.signOut();
+    // The same account again; nothing asks for the folder's permission any more, so the new session lacks it.
+    d.auth.grant();
+    release();
+    await run();
+    expect((await d.store.load()).choice).toBe('off');
+    expect(d.app.personalSync.state().status).toBe('off');
+  });
+
+  it('turned off in another tab while a sync reads Drive and Drive then says no permission: the stored choice stays off', async () => {
+    const cloud = new FakePersonalCloud();
+    const t1 = await on(cloud);
+    const t2 = tab(t1, cloud);
+    await run();
+    // t1's read is held, then answers "no permission"; t1 has not read the store again by then.
+    const release = holdNextRead(t1, () => Promise.reject(new PersonalAccessError("read: the permission for the app's hidden folder was not given")));
+    await t1.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    t2.app.personalSync.turnOff();
+    await run();
+    release();
+    await run();
+    expect((await t1.store.load()).choice).toBe('off');
+    expect(t1.app.personalSync.state().status).toBe('off');
+    expect(t2.app.personalSync.state().status).toBe('off');
+  });
+
   it("signed out and in as another account during a sync: the first account's base touches neither the second's document nor the stored base", async () => {
     const cloud = new FakePersonalCloud();
     const d = await on(cloud);

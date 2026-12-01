@@ -316,8 +316,9 @@ export class AppPersonalSync implements PersonalSync {
   /**
    * A sync found no permission: 'declined' is stored only over a stored 'on', decided inside the store's one-step
    * update, so an 'off' stored by this tab or another one a moment earlier is never overwritten. The tab then takes
-   * what is stored (declined, or the other tab's off). A store that cannot be written: declined for this session, as
-   * decline() leaves it.
+   * what is stored (declined, or the other tab's off), unless the person decided here while the update ran: that later
+   * decision wins, as in setChoice, and its own update, queued behind this one, stores it. A store that cannot be
+   * written: declined for this session, as decline() leaves it.
    */
   private async declineIfStillOn(): Promise<void> {
     this.clearDebounce();
@@ -325,9 +326,19 @@ export class AppPersonalSync implements PersonalSync {
     if (this.record.choice !== 'on') return;
     await this.updateRecord(
       (stored) => (stored.choice === 'on' ? { ...stored, choice: 'declined' } : stored),
-      (stored) => this.adopt(stored),
+      (stored) => {
+        // The 'declined' just stored is this tab's own, not another tab's: adopting it would hide the later 'off'.
+        if (this.record.choice !== 'on') {
+          this.seen = stored.choice;
+          this.record = { ...stored, choice: this.record.choice };
+          this.publish();
+          return;
+        }
+        this.adopt(stored);
+      },
     );
-    // Still 'on' only when the update failed: the stored record after it is never 'on'.
+    // Still 'on' when the update failed, or when the stored choice is one this tab had already seen (its own last
+    // write did not land), which adopt() leaves to this tab: declined for this session either way.
     if (this.record.choice === 'on') {
       this.remote?.askAtSignIn?.(false);
       this.record = { ...this.record, choice: 'declined' };

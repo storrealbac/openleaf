@@ -72,7 +72,7 @@ export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpen
   const t = useT('editor');
   const { app } = useServices();
   const references = app.references;
-  const c = useConnect();
+  const c = useConnect(open);
   const account = c.account;
   const [attempt, setAttempt] = useState(0);
   const [libraries, setLibraries] = useState<Loaded<ReferenceLibrary[]> | null>(null);
@@ -230,6 +230,7 @@ export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpen
       account={account}
       connecting={c.connecting}
       forgetting={c.forgetting}
+      keyHeld={c.held}
       keyError={c.error}
       remember={c.remember}
       onRememberChange={c.setRemember}
@@ -296,6 +297,7 @@ interface NewFromZoteroDialogViewProps {
   account: ReferenceAccount | null;
   connecting: boolean;
   forgetting: boolean;
+  keyHeld: boolean;
   keyError: ReferenceError | null;
   remember: boolean;
   onRememberChange(on: boolean): void;
@@ -361,6 +363,9 @@ function NewFromZoteroDialogView(props: NewFromZoteroDialogViewProps) {
             onConnect={props.onConnect}
             onInvalid={props.onInvalidKey}
             onClearError={props.onClearKeyError}
+            held={props.keyHeld}
+            forgetting={props.forgetting}
+            onForget={props.onForget}
           />
         ) : stage === 'fetching' ? (
           <Fetching progress={props.progress} onCancel={props.onCancelFetch} />

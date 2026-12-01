@@ -179,8 +179,16 @@ class ZoteroSource implements ReferenceSourcePort {
 
   async forget(): Promise<void> {
     this.dropKey();
-    await this.store.clear();
-    this.channel?.postMessage('forgotten');
+    try {
+      await this.store.clear();
+    } finally {
+      // Also when the device refuses: the person wanted the key gone, so no tab goes on with it.
+      this.channel?.postMessage('forgotten');
+    }
+  }
+
+  async remembered(): Promise<boolean> {
+    return (await this.store.load()) !== null;
   }
 
   async libraries(): Promise<ReferenceLibrary[]> {

@@ -506,6 +506,7 @@
       "hide": "Hide key",
       "remember": "Remember on this device",
       "rememberHint": "Keeps the key in this browser until you forget it, so you stay connected after a reload. Off: the key is forgotten when you close or reload the page.",
+      "held": "A Zotero key is kept on this device, and this page is not connected with it. Reload the page to try it again, or forget it.",
       "connect": "Connect",
       "connecting": "Checking the key…"
     },
@@ -609,6 +610,7 @@
       "keyShape": "That does not look like a Zotero API key, which is 24 letters and digits. Copy it again from zotero.org.",
       "wrongKey": "Zotero did not accept this key. It may be mistyped or revoked: copy it again, or create a new key.",
       "keyForgotten": "The Zotero key was forgotten on this device while this key was being checked, so this key was not kept. To use it, connect again.",
+      "forgetFailed": "The browser did not remove the key, so it may still be kept on this device. Try “Forget key” again.",
       "noAccess": "Your Zotero key cannot read this library. Create a key that can read it, or ask the group's owner for access.",
       "noKey": "Connect your own Zotero key to refresh this file. Each person refreshes with their own key and their own access to the library.",
       "libraryGone": "This library no longer exists in Zotero. The file and its link are kept as they are.",

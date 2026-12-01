@@ -27,6 +27,7 @@ export type ReferenceErrorKind =
   | 'keyShape'
   | 'wrongKey'
   | 'keyForgotten'
+  | 'forgetFailed'
   | 'noAccess'
   | 'noKey'
   | 'libraryGone'
@@ -91,6 +92,28 @@ export async function whichIsGone(references: ReferenceSourcePort, libraryId: st
     return libraries.some((l) => l.id === libraryId) ? { kind: 'collectionGone', collection } : { kind: 'libraryGone' };
   } catch {
     return { kind: 'collectionGone', collection };
+  }
+}
+
+/** "Forget key": null once the key is gone from the device, else what to say. This page's own key is gone either way. */
+export async function forgetKey(references: ReferenceSourcePort): Promise<ReferenceError | null> {
+  try {
+    await references.forget();
+    return null;
+  } catch {
+    return { kind: 'forgetFailed' };
+  }
+}
+
+/**
+ * Whether "Forget key" goes with the key form: the device holds a key this page is not connected with (it could not be
+ * checked, or another tab was not allowed to remove it), or the last "Forget key" here failed, whatever the device says.
+ */
+export async function keyHeld(references: ReferenceSourcePort, forgetFailed: boolean): Promise<boolean> {
+  try {
+    return (await references.remembered()) || forgetFailed;
+  } catch {
+    return forgetFailed;
   }
 }
 

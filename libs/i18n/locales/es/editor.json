@@ -522,6 +522,7 @@
       "hide": "Ocultar la clave",
       "remember": "Recordar en este dispositivo",
       "rememberHint": "Guarda la clave en este navegador hasta que la olvides, para que sigas conectado al recargar. Desactivado: la clave se olvida al cerrar o recargar la página.",
+      "held": "En este dispositivo hay guardada una clave de Zotero y esta página no está conectada con ella. Recarga la página para probarla de nuevo, u olvídala.",
       "connect": "Conectar",
       "connecting": "Comprobando la clave…"
     },
@@ -633,6 +634,7 @@
       "keyShape": "Eso no parece una clave de API de Zotero, que tiene 24 letras y cifras. Cópiala de nuevo desde zotero.org.",
       "wrongKey": "Zotero no aceptó esta clave. Puede estar mal escrita o revocada: cópiala de nuevo o crea una clave nueva.",
       "keyForgotten": "La clave de Zotero se olvidó en este dispositivo mientras se comprobaba esta clave, así que no se conservó. Para usarla, conéctala de nuevo.",
+      "forgetFailed": "El navegador no quitó la clave, así que puede seguir guardada en este dispositivo. Prueba de nuevo con «Olvidar la clave».",
       "noAccess": "Tu clave de Zotero no puede leer esta biblioteca. Crea una clave que pueda leerla o pide acceso a quien administra el grupo.",
       "noKey": "Conecta tu propia clave de Zotero para actualizar este archivo. Cada persona actualiza con su propia clave y su propio acceso a la biblioteca.",
       "libraryGone": "Esta biblioteca ya no existe en Zotero. El archivo y su vínculo se quedan como están.",

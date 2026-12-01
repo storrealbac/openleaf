@@ -240,6 +240,8 @@ export class FakeReferenceService {
 /** What one browser keeps: a remembered key, or none. */
 export class FakeReferenceDevice {
   remembered: string | null = null;
+  /** While on, the device does not let a remembered key go: forget() rejects. */
+  refuses = false;
 }
 
 export interface FakeReferenceSourceOptions {
@@ -262,6 +264,10 @@ export class FakeReferenceSource implements ReferenceSourcePort {
     this.service = options.service ?? new FakeReferenceService();
     this.device = options.device ?? new FakeReferenceDevice();
     this.maxWaitMs = options.maxWaitMs ?? 60_000;
+  }
+
+  remembered(): Promise<boolean> {
+    return Promise.resolve(this.device.remembered !== null);
   }
 
   account(): ReferenceAccount | null {
@@ -312,11 +318,13 @@ export class FakeReferenceSource implements ReferenceSourcePort {
 
   async forget(): Promise<void> {
     this.generation++;
+    if (this.session) {
+      this.session.controller.abort(new ReferenceKeyRemovedError('the key was removed'));
+      this.session = null;
+      this.emit();
+    }
+    if (this.device.refuses) throw new Error('the device did not remove the key');
     this.device.remembered = null;
-    if (!this.session) return;
-    this.session.controller.abort(new ReferenceKeyRemovedError('the key was removed'));
-    this.session = null;
-    this.emit();
   }
 
   async libraries(): Promise<ReferenceLibrary[]> {

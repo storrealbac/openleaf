@@ -31,10 +31,13 @@ export interface ReferenceSourcePort {
   connect(key: string, opts: { remember: boolean }): Promise<ReferenceAccount>;
   /** The account of a key remembered on this device, or null. One request when there is one; none when there is not. */
   restore(): Promise<ReferenceAccount | null>;
+  /** Whether this device holds a remembered key: also one a restore could not check, and one a forget() could not remove. Sends nothing. */
+  remembered(): Promise<boolean>;
   account(): ReferenceAccount | null;
   onAccount(listener: (a: ReferenceAccount | null) => void): () => void;
   /**
-   * Removes the key from memory and from this device. Every other open page of the device drops its key too and ends what
+   * Removes the key from memory and from this device, also with no account. Rejects when the device does not let the
+   * remembered key go: it is out of memory all the same, the other pages are told, and the call can be made again. Every other open page of the device drops its key too and ends what
    * it has in flight with one: a connect being checked rejects with ReferenceKeyRemovedError, a restore resolves null.
    * A page is told a moment later, and the telling names no key: a key connected elsewhere in that moment is dropped from
    * that page as well (a remembered one is back at the next restore). When in doubt the forget wins: pasting a key again

@@ -566,6 +566,26 @@ describe('an insertion that someone types inside of while its author types at it
       }
     });
 
+    it(`a reviewer who had the author's text in no suggestion has not decided it (clients ${a} and ${c})`, () => {
+      const { ada, bob } = withInsertion();
+      const cy = copyOf(ada);
+      ada.ydoc.clientID = a;
+      cy.ydoc.clientID = c;
+      tracked(cy, 'Cy', 6, 0, 'X');
+      type(ada, 'Ada', 8, 'fat ');
+      // Bob hears of both before they hear of each other, and accepts what the first suggestion is then.
+      send(ada, bob);
+      send(cy, bob);
+      const first = bob.review.changes()[0];
+      const saw = first?.kind === 'insert' ? bob.readText('main.tex').slice(first.range.from, first.range.to) : '';
+      bob.review.accept(first?.id ?? '');
+      send(bob, ada);
+      settle(ada, bob, cy);
+      const pending = shown(ada).filter((x) => x[1] === 'Ada').map((x) => x[2]).join('');
+      expect(pending.includes('fat '), saw).toBe(!saw.includes('fat '));
+      for (const d of [bob, cy]) expect(shown(d)).toEqual(shown(ada));
+    });
+
     it(`and nothing twice when one of them was decided before the other is known (clients ${a} and ${c})`, () => {
       const { ada, bob } = withInsertion();
       const cy = copyOf(ada);

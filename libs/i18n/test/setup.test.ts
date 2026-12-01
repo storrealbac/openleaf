@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initI18n } from '../src/bundled';
-import { chooseLanguage, createI18n, loadI18n, namespaces, rememberLanguage, type LanguageStorage } from '../src/index';
+import { chooseLanguage, createI18n, loadI18n, namespaces, rememberLanguage, supportedLanguages, type LanguageStorage } from '../src/index';
 
 function memoryStorage(initial: string | null = null): LanguageStorage & { value: string | null } {
   return {
@@ -26,9 +26,32 @@ describe('initI18n (bundled, synchronous)', () => {
     expect(i18n.t('pdf:zoomIn')).not.toBe('zoomIn');
   });
 
-  it('nests the product name', () => {
-    const i18n = initI18n('en');
-    expect(i18n.t('landing:hero.subtitle')).toMatch(/^Openleaf compiles/);
+  // The product name lives only in common:appName; every other value nests it, so it must resolve.
+  it('resolves every $t(...) nested in a catalog, in every language', () => {
+    for (const lang of supportedLanguages) {
+      const i18n = initI18n(lang);
+      // Keys built at run time: the typed t accepts only the literal keys of the catalogs.
+      const translate = i18n.t as (key: string) => string;
+      const name = translate('common:appName');
+      expect(name).not.toBe('appName');
+      let nested = 0;
+      for (const ns of namespaces) {
+        const walk = (node: unknown, path: string[]): void => {
+          if (typeof node === 'string') {
+            if (!node.includes('$t(')) return;
+            nested++;
+            const key = `${ns}:${path.join('.')}`;
+            const out = translate(key);
+            expect(out, `${lang} ${key}`).not.toContain('$t(');
+            if (node.includes('$t(common:appName)')) expect(out, `${lang} ${key}`).toContain(name);
+          } else if (node && typeof node === 'object') {
+            for (const [k, v] of Object.entries(node)) walk(v, [...path, k]);
+          }
+        };
+        walk(i18n.getResourceBundle(lang, ns), []);
+      }
+      expect(nested, lang).toBeGreaterThan(0);
+    }
   });
 
   it('sets lang and dir on the document it is given', () => {
@@ -111,10 +134,6 @@ describe('loadI18n (detected language, namespaces on demand)', () => {
     expect(i18n.hasResourceBundle('de', 'common')).toBe(true);
     expect(i18n.hasResourceBundle('en', 'common')).toBe(false);
     expect(i18n.hasResourceBundle('en', 'pdf')).toBe(false);
-  });
-
-  it('preloads the namespaces it is given', async () => {
-    const i18n = await loadI18n({ language: 'de', namespaces: ['pdf'], storage: null, browserLanguages: [], document: null });
     expect(i18n.hasLoadedNamespace('pdf')).toBe(true);
   });
 

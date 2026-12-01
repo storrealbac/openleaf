@@ -55,7 +55,6 @@ describe('how a step is launched', () => {
 
   it('launches every command through Bun or Node, never pnpm', () => {
     for (const step of steps) {
-      expect(step.command).not.toBe('pnpm');
       expect(['bun', 'node']).toContain(step.command);
     }
   });

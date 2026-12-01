@@ -48,7 +48,7 @@ checks both forms, and that a wrong key in either form fails `tsc`.
   pages use it with the catalogs their build-time loader returned, so those
   catalogs travel in the page, not in the JavaScript.
 - `initI18n(language)`, from the separate entry `@lib/i18n/bundled`, returns
-  an instance with every catalog of every language: for tests, stories and
+  an instance with every catalog of every language: for tests and
   build-time code. `bundledCatalogs(language, namespaces)` (same entry) picks
   some of them, for a prerender loader. Anything that imports
   `@lib/i18n/bundled` bundles all the catalogs, so the app's browser code

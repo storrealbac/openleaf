@@ -1,11 +1,12 @@
 // The package's main entry (`@lib/i18n`) must not import a catalog statically:
 // whatever imports it would then bundle every catalog of every language. Only
-// `@lib/i18n/bundled` (tests, stories, build-time prerendering) may.
+// `@lib/i18n/bundled` (tests, build-time prerendering) may.
 // Follows the static `import ... from` / `export ... from` graph of src/ (type-only
 // imports erase at build time and are skipped; `import()` is a separate chunk).
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { namespaces, supportedLanguages } from '../src/index';
 
 const src = resolve(import.meta.dirname, '..', 'src');
 const STATIC = /^\s*(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?['"]([^'"]+)['"]/gm;
@@ -48,6 +49,6 @@ describe('entry points', () => {
   });
 
   it('the bundled entry imports every catalog', () => {
-    expect(catalogsOf(staticGraph(join(src, 'bundled.ts')))).toHaveLength(4 * 9);
+    expect(catalogsOf(staticGraph(join(src, 'bundled.ts')))).toHaveLength(supportedLanguages.length * namespaces.length);
   });
 });

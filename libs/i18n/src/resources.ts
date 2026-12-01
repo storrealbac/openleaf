@@ -1,7 +1,7 @@
 // The namespaces and the catalogs' types. No catalog is imported here at run
 // time: the app fetches them one at a time (lazy.ts), and only the
-// `@lib/i18n/bundled` entry (bundled.ts) imports them all, for tests, stories
-// and build-time prerendering.
+// `@lib/i18n/bundled` entry (bundled.ts) imports them all, for tests and
+// build-time prerendering.
 // Adding a namespace: add its JSON file in every language, then add it to
 // `namespaces`, to `Resources` below, and to the imports in bundled.ts.
 import type enCommon from '../locales/en/common.json';

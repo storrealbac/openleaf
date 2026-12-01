@@ -1,6 +1,6 @@
 // Server-side render of the switcher: its accessible name and current value
 // follow the UI language. Choosing a language is covered by chooseLanguage's
-// tests and by the story's play function in a real browser.
+// tests, and in a real browser by e2e 6 (tests/e2e/06-languages.spec.ts).
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nextProvider } from 'react-i18next';

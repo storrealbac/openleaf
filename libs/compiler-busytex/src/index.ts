@@ -147,8 +147,8 @@ function abortable<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T
  * browser's caches hold the engine and the TeX files).
  *
  * Loading: a load with an unfinished download that brings no byte for
- * LOAD_STALL_MS fails with CompilerNetworkError, like one whose download fails;
- * the next run or warm-up loads again from the start.
+ * LOAD_STALL_MS fails with CompilerNetworkError, like one whose download fails
+ * or breaks off half way; the next run or warm-up loads again from the start.
  */
 export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPort {
   const base = opts.assetsBaseUrl.endsWith('/') ? opts.assetsBaseUrl : `${opts.assetsBaseUrl}/`;

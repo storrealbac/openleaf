@@ -115,7 +115,10 @@ let memHeader: Uint8Array | null = null;
 let currentEngine: TexEngine = 'pdflatex';
 /** The engine's file system, for the extension aliases of fetched files. */
 let engineFS: EmFS | null = null;
-/** Set while warmUp runs: a failed asset download rejects init at once instead of hanging. */
+/**
+ * Set while warmUp runs: a failed asset download, also one that breaks off half way, rejects init at once instead of
+ * hanging. The engine's scripts do not always pass such a failure on (core.js leaves the engine waiting for its data).
+ */
 let onAssetFailure: ((error: AssetError) => void) | null = null;
 
 // ---------- downloads ----------
@@ -158,14 +161,17 @@ function installFetch(config: WorkerConfig): void {
   scope.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = urlOf(input);
     let res: Response;
+    const failed = (e: unknown): AssetError => {
+      const error = new AssetError(url, e instanceof Error ? e.message : String(e));
+      onAssetFailure?.(error);
+      return error;
+    };
     started();
     try {
       res = await realFetch(input, init);
     } catch (e) {
       over();
-      const error = new AssetError(url, e instanceof Error ? e.message : String(e));
-      onAssetFailure?.(error);
-      throw error;
+      throw failed(e);
     }
     if (!res.ok) {
       over();
@@ -185,7 +191,10 @@ function installFetch(config: WorkerConfig): void {
           report();
         } else if (reporting) post({ type: 'bytes' });
       },
-      over,
+      (error) => {
+        over();
+        if (error !== undefined) failed(error);
+      },
     );
     const headers = new Headers(res.headers);
     if (url === config.busytexWasm) {

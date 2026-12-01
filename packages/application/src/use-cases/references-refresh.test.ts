@@ -1,6 +1,6 @@
 // ProjectSession.references when two fetches, or a fetch and a collaborator's change, cross: the export is
-// held open by the test and answered late, in the order the formal review found (references-refresh cx1, cx4,
-// cx5). A change made on the session's document while an export is held stands for a collaborator's update
+// held open by the test and answered late, in the order the formal review found (references-refresh cx1, cx2,
+// cx4, cx5). A change made on the session's document while an export is held stands for a collaborator's update
 // arriving over the relay: the relay applies exactly that change to this document.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ports, ProjectSession } from '../index';
@@ -203,6 +203,92 @@ describe('references: a link onto a free path that a collaborator takes during t
     expect(s.references.links().get('pb.bib')).toEqual(bobsLink);
     expect(sent).toEqual([]);
     expect(result).toEqual({ error: expect.any(LinkTargetChangedError) });
+    await s.close();
+  });
+});
+
+const READING = { library: 'Ada Lovelace', collection: 'Reading list' };
+
+describe('references: a replace of a linked file that a collaborator refreshes during the fetch (cx2)', () => {
+  it('an export older than what a collaborator brought from the same source is not written; the replace ends as done', async () => {
+    const { service, s, held, hold } = await setup();
+    await s.references.link('refs.bib', thesis, NAMES);
+    hold();
+    // Bob confirmed the replace of refs.bib from the same collection: answered at version 1, its body slow.
+    const bob = outcome(s.references.link('refs.bib', thesis, NAMES));
+    await vi.advanceTimersByTimeAsync(0);
+    const older = await heldAt(held, 0).answer();
+    // Zotero moves on, and Ada's refresh writes version 2.
+    service.changeLibrary();
+    const ada = s.references.refresh('refs.bib');
+    await vi.advanceTimersByTimeAsync(0);
+    const newer = await heldAt(held, 1).answer();
+    expect(older?.version).toBe('1');
+    expect(newer?.version).toBe('2');
+    heldAt(held, 1).resolve(newer);
+    expect((await ada).status).toBe('updated');
+    const link = s.references.links().get('refs.bib');
+    const sent = updates(s);
+    heldAt(held, 0).resolve(older);
+    const result = await bob;
+    expect(s.document.readText('refs.bib')).toBe(newer?.text);
+    expect(s.references.links().get('refs.bib')).toEqual(link);
+    expect(sent).toEqual([]);
+    // Done, and what it reports is the file: the five entries of version 2.
+    expect(result).toMatchObject({ value: { entries: 5 } });
+    await s.close();
+  });
+
+  it('the same when the collaborator linked the file to that source meanwhile, at a newer version', async () => {
+    const { service, s, held, hold } = await setup();
+    await s.references.link('refs.bib', thesis, NAMES);
+    hold();
+    const ada = outcome(s.references.link('refs.bib', reading, READING));
+    await vi.advanceTimersByTimeAsync(0);
+    const older = await heldAt(held, 0).answer();
+    service.addItem({ title: 'Read this', authors: ['Doe, J.'], year: '2000', collections: [FAKE_REFERENCE_COLLECTIONS.reading] });
+    const bob = s.references.link('refs.bib', reading, READING);
+    await vi.advanceTimersByTimeAsync(0);
+    const newer = await heldAt(held, 1).answer();
+    heldAt(held, 1).resolve(newer);
+    await bob;
+    const sent = updates(s);
+    heldAt(held, 0).resolve(older);
+    const result = await ada;
+    expect(s.document.readText('refs.bib')).toBe(newer?.text);
+    expect(sent).toEqual([]);
+    expect(result).toMatchObject({ value: { entries: 3 } });
+    await s.close();
+  });
+
+  it('a newer export of the same source is written, and so is another source onto a file that was only refreshed', async () => {
+    const { service, s, held, hold } = await setup();
+    await s.references.link('refs.bib', thesis, NAMES);
+    hold();
+    const newer = s.references.link('refs.bib', thesis, NAMES);
+    await vi.advanceTimersByTimeAsync(0);
+    service.changeLibrary();
+    const refreshed = s.references.refresh('refs.bib');
+    await vi.advanceTimersByTimeAsync(0);
+    heldAt(held, 1).resolve(await heldAt(held, 1).answer());
+    expect((await refreshed).status).toBe('updated');
+    service.changeLibrary();
+    heldAt(held, 0).resolve(await heldAt(held, 0).answer());
+    expect((await newer).entries).toBe(6);
+    expect(s.references.links().get('refs.bib')?.version).toBe('3');
+    // The reading list, onto the file that a refresh wrote meanwhile: still the file, and the source, that was confirmed.
+    const other = s.references.link('refs.bib', reading, READING);
+    await vi.advanceTimersByTimeAsync(0);
+    service.changeLibrary();
+    const again = s.references.refresh('refs.bib');
+    await vi.advanceTimersByTimeAsync(0);
+    heldAt(held, 3).resolve(await heldAt(held, 3).answer());
+    expect((await again).status).toBe('updated');
+    const answer = await heldAt(held, 2).answer();
+    heldAt(held, 2).resolve(answer);
+    await other;
+    expect(s.document.readText('refs.bib')).toBe(answer?.text);
+    expect(s.references.links().get('refs.bib')?.collectionId).toBe(reading.collectionId);
     await s.close();
   });
 });

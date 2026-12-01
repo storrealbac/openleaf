@@ -45,6 +45,17 @@ async function until(ready: () => boolean, what: string): Promise<void> {
   }
 }
 
+/** Runs `step` with the clock that far back, for the test and the object alike: they share one isolate. */
+async function minutesAgo<T>(minutes: number, step: () => Promise<T>): Promise<T> {
+  const now = Date.now.bind(Date);
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() - minutes * 60_000);
+  try {
+    return await step();
+  } finally {
+    clock.mockRestore();
+  }
+}
+
 interface TestClient {
   ws: WorkerWebSocket;
   binaries: Uint8Array[];
@@ -241,6 +252,66 @@ describe('Worker relay', { timeout: 20_000 }, () => {
     expect(recentOf(after.attachments, '192.0.2.3')).toBeGreaterThanOrEqual(1);
     expect(recentOf(after.attachments, '192.0.2.4')).toBeGreaterThanOrEqual(1);
     expect([a.closed, b.closed, c.closed]).toEqual([null, null, null]);
+  });
+
+  it.each([
+    ['the places of its address', LIMITS.maxPeersPerAddress, CLOSE.tooManyFromAddress, () => '192.0.2.30'],
+    ['the places of the room', LIMITS.maxPeersPerRoom, CLOSE.roomFull, (i: number) => `198.51.100.${i + 1}`],
+  ])('closes a socket that gave no sign of life for more than 5 minutes when someone joins, so it does not hold one of %s', async (_what, places, refusal, addressOf) => {
+    const room = newRoomId();
+    const joinAs = (i: number) => join(room, { 'CF-Connecting-IP': addressOf(i) });
+    // Four sockets joined 6 minutes ago: one vanished without a close frame, the others are people. The
+    // rest joined 4 minutes ago and may not have had a reason to say anything yet.
+    const [ghost, pings, talks, pingsHibernated] = await minutesAgo(6, async () => [await joinAs(0), await joinAs(1), await joinAs(2), await joinAs(3)] as const);
+    const young = await minutesAgo(4, async () => {
+      const joined: TestClient[] = [];
+      for (let i = 4; i < places; i++) joined.push(await joinAs(i));
+      return joined;
+    });
+    pings.ws.send(HEARTBEAT.request);
+    await until(() => pings.texts.length > 0, 'pong');
+    talks.ws.send(new Uint8Array([1]));
+    await until(() => pings.binaries.length > 0, 'the frame');
+    // What the relay knows of each socket outlives the object, and so does a ping that did not wake it.
+    await evictDurableObject(env.ROOM.getByName(room), { webSockets: 'hibernate' });
+    pingsHibernated.ws.send(HEARTBEAT.request);
+    await until(() => pingsHibernated.texts.length > 0, 'pong while hibernated');
+
+    const replacement = await joinAs(places);
+    await until(() => ghost.closed !== null, 'the silent socket to be closed');
+    // Not a code the client takes for a refusal or for a limit it broke: a live one just connects again.
+    expect(ghost.closed).toBe(1001);
+    const live = [pings, talks, pingsHibernated, ...young, replacement];
+    expect(live.map((client) => client.closed)).toEqual(live.map(() => null));
+    await exchange(talks, replacement, 2);
+
+    // Only live sockets are in the room now, and the cap still counts every one of them.
+    const oneTooMany = connect(room, { 'CF-Connecting-IP': addressOf(places + 1) });
+    await until(() => oneTooMany.closed !== null, 'the refusal');
+    expect(oneTooMany.closed).toBe(refusal);
+    expect(live.map((client) => client.closed)).toEqual(live.map(() => null));
+  });
+
+  it('keeps a socket that joined under a version without join times, and dates it from the next join', async () => {
+    const room = newRoomId();
+    // A hibernating room's sockets stay connected across a deploy, with the attachment the old version wrote.
+    const undated = await join(room, { 'CF-Connecting-IP': '192.0.2.31' });
+    await runInDurableObject(env.ROOM.getByName(room), (_instance: Room, state) => {
+      for (const ws of state.getWebSockets()) {
+        const { id, address, recent } = ws.deserializeAttachment() as { id: string; address: string; recent: number[] };
+        ws.serializeAttachment({ id, address, recent });
+      }
+    });
+    const other = await minutesAgo(6, () => join(room, { 'CF-Connecting-IP': '192.0.2.32' }));
+    other.ws.send(new Uint8Array([1]));
+    await until(() => undated.binaries.length > 0, 'a frame at the socket without a join time');
+    expect(undated.closed).toBeNull();
+
+    // Six minutes after that join it has still said nothing: now it is known to be silent.
+    await join(room, { 'CF-Connecting-IP': '192.0.2.33' });
+    await until(() => undated.closed !== null, 'the silent socket to be closed');
+    expect(undated.closed).toBe(1001);
+    expect(other.closed).toBeNull();
   });
 
   // The client counts a relay that refused it as open again once its "ping" is answered

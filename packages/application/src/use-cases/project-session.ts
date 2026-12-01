@@ -1015,8 +1015,8 @@ class Session implements ProjectSession {
    * Compared and written in one step (the write counter), after this session's own saves. An open session stores the
    * whole project with the link, as storeLink does; a closed one (closed while Drive created the file) puts the link
    * into the record as stored, since its flush saves its content. Either way without an access list: a new file
-   * starts unshared. When the store fails, as before: the session keeps
-   * the link and its next save stores it. Never rejects.
+   * starts unshared. When the store fails, an open session keeps the link and its next save stores it; a closed one
+   * saves nothing more, so it rejects with the store's error (or one saying the link was not stored).
    */
   private async claimLink(link: RemoteLink, known: string | null): Promise<RemoteLink> {
     const run = this.writing.then(() => this.claimStored(link, known));
@@ -1025,8 +1025,13 @@ class Session implements ProjectSession {
       () => {},
     );
     if (!this.closed) this.track(run.then(() => {})).catch(() => {});
-    const kept = await run.catch(() => null);
+    let failure: unknown = null;
+    const kept = await run.catch((error: unknown) => {
+      failure = error;
+      return null;
+    });
     if (kept) return kept;
+    if (this.closed) throw failure ?? new Error('the Drive link could not be stored on this device');
     await this.storeLink(link);
     return link;
   }

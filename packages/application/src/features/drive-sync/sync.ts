@@ -90,7 +90,8 @@ export interface SyncHost {
   /**
    * Stores the link of a file this service just created, unless the stored record already holds a link to another
    * file than `known` (the one this link replaces, or null): that one stays. Returns the link the record keeps; works
-   * after close too. Never rejects. Absent: storeLink.
+   * after close too. Rejects only when a service closed meanwhile cannot store it: nothing would store it later.
+   * Absent: storeLink.
    */
   claimLink?(link: RemoteLink, known: string | null): Promise<RemoteLink>;
   /**
@@ -709,7 +710,13 @@ export class RemoteSync {
       }
       // This account created the file: it owns it, whatever the answer says or leaves out.
       const link: RemoteLink = { remoteId: meta.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: meta.canEdit, owner: ownerOf(meta) ?? selfOwner(this.ports) };
-      const kept = this.host.claimLink ? await this.host.claimLink({ ...link }, known) : await this.host.storeLink({ ...link }).then(() => link);
+      const kept = this.host.claimLink
+        ? await this.host.claimLink({ ...link }, known).catch(async (error: unknown) => {
+            // A link the device could not store: the file goes to Drive's trash, and the link ends in an error.
+            await this.ports.remote.trash(link.remoteId).catch(() => {});
+            throw error;
+          })
+        : await this.host.storeLink({ ...link }).then(() => link);
       this.linkLive(gen);
       if (kept.remoteId !== link.remoteId) {
         // Another writer stored its link while this file was made: the stored one stays, this file goes to Drive's

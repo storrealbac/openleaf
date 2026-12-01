@@ -1015,11 +1015,14 @@ class Session implements ProjectSession {
    * Compared and written in one step (the write counter), after this session's own saves. An open session stores the
    * whole project with the link, as storeLink does; a closed one (closed while Drive created the file) puts the link
    * into the record as stored, since its flush saves its content. Either way without an access list: a new file
-   * starts unshared. When the store fails, an open session keeps the link and its next save stores it; a closed one
-   * saves nothing more, so it rejects with the store's error (or one saying the link was not stored).
+   * starts unshared. When the store fails, an open session keeps the link and its next save stores it. A closed one
+   * gives up the link it took for the claim, so no later save of its own carries it; an urgent save issued before that
+   * (the close's flush, while the claim wrote) may have stored it all the same: then the link is kept. Otherwise it
+   * rejects with the store's error (or one saying the link was not stored), and the file goes to Drive's trash.
    */
   private async claimLink(link: RemoteLink, known: string | null): Promise<RemoteLink> {
-    const run = this.writing.then(() => this.claimStored(link, known));
+    const start: { remote: RemoteLink | null } = { remote: this.remote };
+    const run = this.writing.then(() => this.claimStored(link, known, start));
     this.writing = run.then(
       () => {},
       () => {},
@@ -1031,13 +1034,27 @@ class Session implements ProjectSession {
       return null;
     });
     if (kept) return kept;
-    if (this.closed) throw failure ?? new Error('the Drive link could not be stored on this device');
+    if (this.closed) {
+      // Given up first, then read: an urgent save issued from now on carries the link the session had before, and
+      // one issued earlier has landed by the time this read runs (the store answers in the order saves were issued).
+      if (this.remote?.remoteId === link.remoteId) this.remote = start.remote ? { ...start.remote } : null;
+      const stored = await this.ports.store.load(this.id).catch(() => null);
+      if (stored?.remote?.remoteId !== link.remoteId) throw failure ?? new Error('the Drive link could not be stored on this device');
+      // The close's flush stored it: the record names this file, which must then stay in Drive.
+      this.remote = { ...stored.remote };
+      if (start.remote === null) await moveProjectKey(this.ports, this.id, link.remoteId);
+      return link;
+    }
     await this.storeLink(link);
     return link;
   }
 
-  /** The claim against the store; null when it could not write (failed, removed, or changed every round). */
-  private async claimStored(link: RemoteLink, known: string | null): Promise<RemoteLink | null> {
+  /**
+   * The claim against the store; null when it could not write (failed, removed, or changed every round). `start`
+   * gets the link the session held when the claim began, before it takes the new one.
+   */
+  private async claimStored(link: RemoteLink, known: string | null, start: { remote: RemoteLink | null }): Promise<RemoteLink | null> {
+    start.remote = this.remote;
     const wasLinked = this.remote !== null;
     for (let round = 1; round <= MAX_SAVE_ROUNDS; round++) {
       const stored = await this.ports.store.load(this.id);

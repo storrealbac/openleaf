@@ -52,10 +52,20 @@ export interface StoredProject {
   linkChosenAt?: number;
   /**
    * The record's write counter, as `load` read it: every save changes it. A
-   * record saved before the counter existed loads with 0; ignored by `save`
+   * record saved without one (before the counter existed, or by a tab of such
+   * a version) loads with uncountedWrites(meta.updatedAt); ignored by `save`
    * (the store sets it). Optional so that an adapter without one still fits.
    */
   writes?: number;
+}
+
+/**
+ * What stands for the write counter of a record that has none: made from the
+ * time of its save, so that it names that save and no later one of the same
+ * version, and negative, so that no counter is ever equal to it.
+ */
+export function uncountedWrites(updatedAt: unknown): number {
+  return typeof updatedAt === 'number' && updatedAt > 0 ? -updatedAt : 0;
 }
 
 /**

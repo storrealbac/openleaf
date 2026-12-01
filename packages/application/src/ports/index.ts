@@ -31,6 +31,7 @@ export type {
   VersionFile,
   VersionInfo,
 } from '../shared/ports/project-document';
+export { uncountedWrites } from '../shared/ports/project-store';
 export type { ProjectMeta, ProjectStorePort, SaveCheck, SaveResult, StoredProject } from '../shared/ports/project-store';
 export { ReferenceAuthError, ReferenceBusyError, ReferenceNetworkError, ReferenceNotFoundError } from '../features/references/reference-source-port';
 export type {

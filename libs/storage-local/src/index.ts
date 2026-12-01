@@ -1,4 +1,4 @@
-import { ownerOf, type ProjectMeta, type ProjectStorePort, type RemoteOwner, type SaveCheck, type SaveResult, type StoredProject } from '@core/application';
+import { ownerOf, uncountedWrites, type ProjectMeta, type ProjectStorePort, type RemoteOwner, type SaveCheck, type SaveResult, type StoredProject } from '@core/application';
 import { parseAccess } from '@core/domain';
 import { readMarksDbName, readMarksStore } from './read-marks';
 
@@ -42,10 +42,11 @@ import { readMarksDbName, readMarksStore } from './read-marks';
  * No version step: a record without it, or with one that is not a number, loads with none (never chosen); code
  * from before it ignores the key, and a save from it drops it.
  * The listing record also holds `writes`, the record's write counter (see `save`).
- * No version step: a record saved before it has none and reads as 0; code from
- * before it reads the new records and ignores the field (a save from it drops
- * it, so a writer of this version that holds a counter finds the record changed,
- * merges and saves again).
+ * No version step: a record saved before it has none and reads as a counter made
+ * from its `updatedAt` (uncountedWrites); code from before it reads the new
+ * records and ignores the field (a save from it drops it and changes `updatedAt`,
+ * so a writer of this version, whether it read a counter or none, finds the
+ * record changed, merges and saves again).
  * Every save and remove is a single transaction over all three stores; an
  * unchecked or urgent save is followed by a second, blobs-only transaction that
  * only repairs (see below).
@@ -94,17 +95,18 @@ function readCompile(value: unknown): CompileChoices {
  */
 type MetaRecord = Omit<ProjectMeta, 'remoteId' | 'owner' | 'canEdit'> & { remoteId?: unknown; owner?: unknown; canEdit?: unknown; writes?: unknown };
 
-/** A record's write counter; 0 for one saved before the counter existed. */
-function writesOf(record: MetaRecord | undefined): number {
-  return typeof record?.writes === 'number' ? record.writes : 0;
+/** A record's write counter, or what stands for it in one saved without (see uncountedWrites). */
+function writesOf(record: MetaRecord): number {
+  return typeof record.writes === 'number' ? record.writes : uncountedWrites(record.updatedAt);
 }
 
 /**
- * The counter of a write that cannot read the record first (unchecked, urgent): one more than the writer knew, plus
- * a random fraction, so no other write gives the same counter and a writer holding the one it replaced finds it stale.
+ * The counter of a write that cannot read the record first (unchecked, urgent), or that replaces one without a
+ * counter: one more than the writer knew, plus a random fraction, so no other write gives the same counter and a writer
+ * holding an earlier one finds it stale.
  */
 function freshWrites(known: number): number {
-  return Math.floor(known) + 1 + 0.001 + Math.random() * 0.998;
+  return Math.max(0, Math.floor(known)) + 1 + 0.001 + Math.random() * 0.998;
 }
 
 /** The stored link, or null when there is none or it is not well formed. */
@@ -450,7 +452,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
             result = { status: 'changed', writes: stored };
             return;
           }
-          const writes = stored + 1;
+          const writes = typeof record.writes === 'number' ? stored + 1 : freshWrites(0);
           const { meta: listing, contents } = records(project, writes);
           tx.objectStore(PROJECTS).put(listing);
           tx.objectStore(CONTENTS).put(contents, id);

@@ -1,5 +1,5 @@
 import type { ProjectAccess } from '@core/domain';
-import type { ProjectMeta, ProjectStorePort, SaveCheck, SaveResult, StoredProject } from '../ports/project-store';
+import { uncountedWrites, type ProjectMeta, type ProjectStorePort, type SaveCheck, type SaveResult, type StoredProject } from '../ports/project-store';
 import { ownerOf } from '../ports/remote-store';
 
 const copyMap = (m: ReadonlyMap<string, Uint8Array>) => new Map([...m].map(([k, v]) => [k, v.slice()]));
@@ -9,6 +9,8 @@ const copyAccess = (a: ProjectAccess): ProjectAccess => ({
   editors: a.editors.map((e) => ({ ...e })),
   removed: a.removed.map((r) => ({ ...r })),
 });
+
+const writesOf = (p: StoredProject): number => p.writes ?? uncountedWrites(p.meta.updatedAt);
 
 function clone(p: StoredProject): StoredProject {
   return {
@@ -27,8 +29,7 @@ function clone(p: StoredProject): StoredProject {
     // A record saved before M4i has no chat field: it loads as null.
     chat: p.chat ? p.chat.slice() : null,
     ...(p.linkChosenAt ? { linkChosenAt: p.linkChosenAt } : {}),
-    // A record saved before the write counter existed loads with 0.
-    writes: p.writes ?? 0,
+    writes: writesOf(p),
   };
 }
 
@@ -55,7 +56,7 @@ export class MemoryProjectStore implements ProjectStorePort {
     // Compared and written in one step, as the IndexedDB store does in one transaction.
     if (check && !check.urgent) {
       if (!stored) return { status: 'gone' };
-      if ((stored.writes ?? 0) !== check.writes) return { status: 'changed', writes: stored.writes ?? 0 };
+      if (writesOf(stored) !== check.writes) return { status: 'changed', writes: writesOf(stored) };
     }
     const copy = clone(project);
     // The store derives remoteId, owner and canEdit from remote; the caller's are ignored.
@@ -63,7 +64,7 @@ export class MemoryProjectStore implements ProjectStorePort {
     // Never a counter the record had before (a removed record keeps counting), so a stale writer cannot match it.
     this.counter = Math.max(this.counter, stored?.writes ?? 0) + 1;
     copy.writes = this.counter;
-    if (!check?.urgent || (stored && (stored.writes ?? 0) === check.writes)) {
+    if (!check?.urgent || (stored && writesOf(stored) === check.writes)) {
       this.projects.set(project.meta.id, copy);
       return { status: 'saved', writes: copy.writes };
     }

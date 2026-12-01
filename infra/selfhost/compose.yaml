@@ -17,7 +17,8 @@ services:
       - "127.0.0.1:8788:8788"
     environment:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?set ALLOWED_ORIGINS to the origin of the site that uses this relay, such as https://openleaf.seba.zip}
-      # Behind cloudflared use cf-connecting-ip; behind Caddy or nginx, x-forwarded-for.
+      # Behind cloudflared use cf-connecting-ip; behind Caddy or nginx, x-forwarded-for. The relay
+      # refuses a connection that comes without this header.
       TRUST_PROXY_HEADER: ${TRUST_PROXY_HEADER:-cf-connecting-ip}
     # Stores nothing: no volume, read-only filesystem.
     read_only: true

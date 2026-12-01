@@ -4,8 +4,9 @@ The same relay as `apps/relay` (Cloudflare), on Node with `ws`, for a home serve
 failover relay and the self-host option. Same rules (`@core/relay-core`), same HTTP
 answers, same close codes; the shared contract suite runs against both.
 
-Stores nothing: a room exists in memory only while it has a socket, nothing is written to
-disk, and the only log lines are "relay listening on port N" and "relay stopped".
+Stores nothing: a room exists in memory only while it has a socket, and nothing is written to
+disk. The only log lines are "relay listening on port N", "relay stopped" and, when
+`TRUST_PROXY_HEADER` is set, a refused connection without that header (below).
 
 ## Run
 
@@ -20,7 +21,7 @@ cd apps/relay-node && bun run test
 | `ALLOWED_ORIGINS` | none: required | exact origins, comma-separated (`https://openleaf.seba.zip`); `*` allows any |
 | `PORT` | `8788` | listening port, a whole number from 1 to 65535 |
 | `HOST` | `0.0.0.0` | listening address |
-| `TRUST_PROXY_HEADER` | none | header holding the client address when a proxy sits in front: `cf-connecting-ip` or `x-forwarded-for` (last entry) |
+| `TRUST_PROXY_HEADER` | none | header holding the client address when a proxy sits in front: `cf-connecting-ip` or `x-forwarded-for` (last entry). A connection without it is refused |
 | `HEARTBEAT_MS` | `30000` | the relay pings every socket this often (at least 1000) and drops one that missed the last ping |
 
 The settings are read once at start (`src/env.ts`). A missing `ALLOWED_ORIGINS`, a variable
@@ -55,9 +56,12 @@ curl https://relay.example.com/health          # expect: ok
 The tunnel sets `CF-Connecting-IP`, the compose default for `TRUST_PROXY_HEADER`. Compose
 refuses to start without `ALLOWED_ORIGINS`.
 
-When `TRUST_PROXY_HEADER` is set and a request arrives without that header (a proxy that does
-not send it, or a client that reaches the port directly), the relay uses the TCP peer address
-for that request, as when the variable is unset.
+When `TRUST_PROXY_HEADER` is set and a connection arrives without that header, or with an empty
+one (a proxy that does not send it, or a client that reaches the port directly), the relay refuses
+it: HTTP 400 at the upgrade, with a body that names the header. A browser cannot read that answer;
+the page shows the relay as unreachable and keeps trying. The relay says so on stderr, once a
+minute at most, without the room or the address. `/health` answers without the header, so a health
+check can ask the port directly. A relay that clients reach with no proxy leaves the variable unset.
 
 **Caddy** (own domain, ports 80 and 443 forwarded). Caddy writes no access log unless told to
 and proxies WebSockets as is:

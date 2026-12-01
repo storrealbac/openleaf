@@ -9,6 +9,8 @@
 //   - openleaf/config-read-once: import.meta.env and process.env are read only in each program's one
 //     reader (apps/web/app/config.ts, apps/relay-node/src/main.ts) and passed down
 //     (see ./config-read-once.js, scopes in ./configuration.js)
+//   - openleaf/no-fallback-destination: no address literal stands in for a missing value; a missing
+//     value is a ConfigError (see ./no-fallback-destination.js)
 //   - no-restricted-properties in tests: indexedDB.deleteDatabase only in a test/databases.ts helper
 //   - i18next/no-literal-string: no literal text in JSX; text goes through @lib/i18n
 //   - no default exports, no `any`, no @ts-ignore
@@ -20,6 +22,7 @@ import tseslint from 'typescript-eslint';
 import { boundariesRule } from './boundaries.js';
 import { configReadOnceRule } from './config-read-once.js';
 import { configurationBlocks } from './configuration.js';
+import { noFallbackDestinationRule } from './no-fallback-destination.js';
 import { noUnhandledChainRule } from './no-unhandled-chain.js';
 import { webEntryBlocks } from './web-entries.js';
 
@@ -72,6 +75,7 @@ export function openleafConfig({ rootDir }) {
             boundaries: boundariesRule,
             'no-unhandled-chain': noUnhandledChainRule,
             'config-read-once': configReadOnceRule,
+            'no-fallback-destination': noFallbackDestinationRule,
           },
         },
       },

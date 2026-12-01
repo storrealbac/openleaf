@@ -1,6 +1,7 @@
 // Where configuration may be read. Each program reads its configuration in one module, checks it
 // there, and passes the values down as options (AGENTS.md, "One source per destination").
-// Tests, config files, scripts and infra/ are tooling: they are outside these blocks.
+// A missing value is a ConfigError, never another address. Tests, config files, scripts and
+// infra/ are tooling: they are outside these blocks.
 
 /** Shipped code of every program. */
 const SHIPPED = ['packages/**', 'libs/*/src/**', 'apps/web/app/**', 'apps/relay/src/**', 'apps/relay-node/src/**'];
@@ -36,5 +37,12 @@ export function configurationBlocks(testFiles) {
     { files: ['apps/web/app/**'], ignores, rules: readOnce('apps/web/app/config.ts') },
     { files: ['apps/relay-node/src/**'], ignores, rules: readOnce('apps/relay-node/src/main.ts') },
     { files: ['apps/relay/src/**'], ignores, rules: readOnce("the Worker's env binding, checked in apps/relay/src/index.ts") },
+    {
+      // 9a58c36: a localhost address stood in for a missing VITE_ASSETS_BASE_URL in production.
+      // The readers are in scope here: that is where a stand-in would be written.
+      files: SHIPPED,
+      ignores: [...testFiles, '**/*.config.{js,mjs,cjs,ts,mts}'],
+      rules: { 'openleaf/no-fallback-destination': 'error' },
+    },
   ];
 }

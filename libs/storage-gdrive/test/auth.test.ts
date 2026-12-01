@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthCancelledError, RemoteAuthError, type Account } from '@core/application';
 import { authContract } from '@core/application/testing';
 import { DriveSimulator } from '../testing/simulator';
-import { createGoogleAuth, DRIVE_FILE_SCOPE, DRIVE_INSTALL_SCOPE, GOOGLE_SESSION_KEY, type GoogleIdentity } from '../src/index';
+import { createGoogleAuth, DRIVE_FILE_SCOPE, DRIVE_INSTALL_SCOPE, GOOGLE_SESSION_KEY, type FetchLike, type GoogleIdentity } from '../src/index';
 import { googleStandIn } from './google-stand-in';
 
 const CLIENT_ID = 'test-client.apps.googleusercontent.com';
@@ -326,11 +326,37 @@ describe('createGoogleAuth with a storage', () => {
   });
 
   /** One page of the app: its own Google script, the shared simulator, the shared storage. */
-  function page(sim: DriveSimulator, storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null = localStorage) {
+  function page(sim: DriveSimulator, storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null = localStorage, fetch: FetchLike = sim.fetch) {
     const google = googleStandIn(sim);
-    const auth = createGoogleAuth({ clientId: CLIENT_ID, loadScript: google.loadScript, baseUrl: sim.origin, fetch: sim.fetch, storage });
+    const auth = createGoogleAuth({ clientId: CLIENT_ID, loadScript: google.loadScript, baseUrl: sim.origin, fetch, storage });
     return { google, auth };
   }
+
+  /** A fetch whose next answer waits for `release()` once `hold()` was called; hold() resolves when that answer is there. */
+  function gate(sim: DriveSimulator) {
+    let held: (() => void) | null = null;
+    let arrived: (() => void) | null = null;
+    const fetch: FetchLike = async (input, init) => {
+      const res = await sim.fetch(input, init);
+      const tell = arrived;
+      arrived = null;
+      if (tell) {
+        await new Promise<void>((resolve) => {
+          held = resolve;
+          tell();
+        });
+      }
+      return res;
+    };
+    return { fetch, hold: () => new Promise<void>((resolve) => (arrived = resolve)), release: () => held?.() };
+  }
+
+  /** What a promise settles with: 'resolved', or its error. */
+  const outcome = (p: Promise<void>): Promise<unknown> =>
+    p.then(
+      () => 'resolved',
+      (e: unknown) => e,
+    );
 
   /** Another page of this browser changed the stored session: the event that page's write gives this one. */
   function otherPageChangedIt(): void {
@@ -490,6 +516,100 @@ describe('createGoogleAuth with a storage', () => {
     // Its timer went with the session: nothing more is told when the old token's time comes.
     await vi.advanceTimersByTimeAsync(HOUR + 1);
     expect(seen).toEqual(['signed-out']);
+  });
+
+  it('a sign-out on another page wins over the window of a grantScope open here: cancelled, nothing stored, still signed out when it is answered', async () => {
+    const sim = new DriveSimulator();
+    const { auth, google } = page(sim);
+    await auth.signIn();
+    google.next({ kind: 'hold' });
+    const grant = outcome(auth.grantScope(DRIVE_INSTALL_SCOPE));
+    await vi.advanceTimersByTimeAsync(0);
+
+    localStorage.removeItem(GOOGLE_SESSION_KEY);
+    otherPageChangedIt();
+    await vi.advanceTimersByTimeAsync(0);
+    // The person still presses "Allow" in Google's window.
+    google.release({ access_token: sim.issueToken(ADA, HOUR), expires_in: 3600, scope: `${DRIVE_FILE_SCOPE} ${DRIVE_INSTALL_SCOPE}` });
+    const ended = await grant;
+    expect(auth.getState()).toEqual({ status: 'signed-out' });
+    expect(auth.token()).toBeNull();
+    expect(localStorage.getItem(GOOGLE_SESSION_KEY)).toBeNull();
+    expect(ended).toBeInstanceOf(AuthCancelledError);
+  });
+
+  it('a sign-out on another page wins over a grantScope whose window was answered and that waits for Drive to name the account', async () => {
+    const sim = new DriveSimulator();
+    const net = gate(sim);
+    const { auth } = page(sim, localStorage, net.fetch);
+    await auth.signIn();
+    const asked = net.hold();
+    const grant = outcome(auth.grantScope(DRIVE_INSTALL_SCOPE));
+    await asked;
+
+    localStorage.removeItem(GOOGLE_SESSION_KEY);
+    otherPageChangedIt();
+    net.release();
+    const ended = await grant;
+    expect(auth.getState()).toEqual({ status: 'signed-out' });
+    expect(localStorage.getItem(GOOGLE_SESSION_KEY)).toBeNull();
+    expect(ended).toBeInstanceOf(AuthCancelledError);
+  });
+
+  it('a grantScope that ends before the news of another page\'s sign-out is cancelled too, and a reload starts signed out', async () => {
+    const sim = new DriveSimulator();
+    const net = gate(sim);
+    const { auth } = page(sim, localStorage, net.fetch);
+    await auth.signIn();
+    const asked = net.hold();
+    const grant = outcome(auth.grantScope(DRIVE_INSTALL_SCOPE));
+    await asked;
+
+    // The other page has emptied the storage; the event of it has not been delivered here yet.
+    localStorage.removeItem(GOOGLE_SESSION_KEY);
+    net.release();
+    const ended = await grant;
+    expect(localStorage.getItem(GOOGLE_SESSION_KEY)).toBeNull();
+    expect(page(sim).auth.getState()).toEqual({ status: 'signed-out' });
+    expect(ended).toBeInstanceOf(AuthCancelledError);
+    otherPageChangedIt();
+    expect(auth.getState()).toEqual({ status: 'signed-out' });
+  });
+
+  it('a grantScope stored between another page\'s sign-out and the news of it does not survive the news', async () => {
+    const sim = new DriveSimulator();
+    const { auth } = page(sim);
+    await auth.signIn();
+    await auth.grantScope(DRIVE_INSTALL_SCOPE);
+    // Two pages are two processes: this one wrote before it could see that the other had emptied the storage.
+    window.dispatchEvent(new StorageEvent('storage', { key: GOOGLE_SESSION_KEY, newValue: null, storageArea: localStorage }));
+    expect(auth.getState()).toEqual({ status: 'signed-out' });
+    expect(localStorage.getItem(GOOGLE_SESSION_KEY)).toBeNull();
+  });
+
+  it('a sign-in window open here is left to finish when another page signs out', async () => {
+    const sim = new DriveSimulator();
+    const { auth, google } = page(sim);
+    await auth.signIn();
+    google.next({ kind: 'hold' });
+    const signIn = outcome(auth.signIn());
+    await vi.advanceTimersByTimeAsync(0);
+    localStorage.removeItem(GOOGLE_SESSION_KEY);
+    otherPageChangedIt();
+    google.release({ access_token: sim.issueToken(ADA, HOUR), expires_in: 3600, scope: DRIVE_FILE_SCOPE });
+    expect(await signIn).toBe('resolved');
+    expect(auth.getState()).toMatchObject({ status: 'signed-in', account: ADA });
+    expect(page(sim).auth.token()).toBe(auth.token());
+  });
+
+  it('a grantScope in a browser whose storage refuses every call still succeeds, in memory', async () => {
+    const refuse = (): never => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    };
+    const { auth } = page(new DriveSimulator(), { getItem: refuse, setItem: refuse, removeItem: refuse });
+    await auth.signIn();
+    await auth.grantScope(DRIVE_INSTALL_SCOPE);
+    expect(auth.hasScope(DRIVE_INSTALL_SCOPE)).toBe(true);
   });
 
   it('a sign-in on another page leaves this page\'s own session alone', async () => {

@@ -23,13 +23,15 @@ export interface ProjectReferences {
   /**
    * Editors only (else ReadOnlyProjectError, and nothing is fetched). Fetches the source and writes it to `path`, a
    * `.bib` path: a new file, or replacing the text of the text file there after the caller confirmed (a binary file
-   * there is refused before fetching). `entries`: what the BibTeX reader finds in the text.
+   * there is refused before fetching). A file that takes `path` during the fetch (created there, or renamed onto it)
+   * is kept and nothing is written: LinkTargetChangedError. `entries`: what the BibTeX reader finds in the text.
    */
   link(path: string, source: ReferenceSourceRef, names: { library: string; collection: string | null }, opts?: { signal?: AbortSignal; onProgress?(done: number, total: number | null): void }): Promise<{ entries: number; keys: BibKeyReport }>;
   /**
    * Editors only, with this device's own key (none: the port's ReferenceAuthError). 'unchanged' when the service says
-   * nothing changed since the link's version, or the text it sends is the file's text: then nothing is touched. A file
-   * not linked, or unlinked, removed or linked elsewhere during the fetch: NotLinkedError, nothing written.
+   * nothing changed since the link's version, the text it sends is the file's text, or someone else wrote the file
+   * during the fetch at the same or a newer library version: then nothing is touched. A file not linked, or unlinked,
+   * removed or linked elsewhere during the fetch: NotLinkedError, nothing written.
    */
   refresh(path: string, opts?: { signal?: AbortSignal; onProgress?(done: number, total: number | null): void }): Promise<{ status: 'unchanged' } | { status: 'updated'; entries: number; keys: BibKeyReport }>;
   /** Editors only. The file stays, as an ordinary file; a file with no link is left alone. */

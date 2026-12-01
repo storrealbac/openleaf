@@ -11,10 +11,17 @@
  * for collaborators, one save, one upload. Before writing they check again
  * that the session is open, the caller did not cancel, the role is still
  * editor, and (refresh) the file still has the link it had (found by file id,
- * so a rename during the fetch is followed); else nothing is written. A
- * cancelled or failed fetch changes nothing, and the port's errors are passed
- * on as they are. A refresh the service answers "nothing changed", or whose
- * text is the file's text, touches nothing, not even refreshedAt.
+ * so a rename during the fetch is followed); else nothing is written. A link
+ * writes only onto what the caller decided on: a path that was free must still
+ * be free, and a file that was there must still be that file (a collaborator
+ * may create or rename a file onto the path during the fetch:
+ * LinkTargetChangedError, and their file is kept). A refresh never puts back an
+ * older library version: when someone else wrote the file during the fetch (a
+ * refresh on another device, a link to the same source), its export is written
+ * only if its version is newer than theirs. A cancelled or failed fetch changes
+ * nothing, and the port's errors are passed on as they are. A refresh the
+ * service answers "nothing changed", whose text is the file's text, or that a
+ * newer write overtook, touches nothing, not even refreshedAt.
  *
  * The key. The session never sees it: it calls the device's port, which holds
  * this person's key (or none: ReferenceAuthError from the port). So a
@@ -35,6 +42,12 @@ import { ReadOnlyProjectError } from '../../shared/errors';
 
 /** refresh() of a file that has no link, or lost it (unlinked, removed, linked elsewhere) while the export was on its way. */
 export class NotLinkedError extends Error {}
+
+/** link() whose path was taken during the export by a file that was not there when it started (created, or renamed onto it). */
+export class LinkTargetChangedError extends Error {}
+
+/** Zotero's library versions are whole numbers; a version that is not one is never newer. */
+const isNewer = (version: string, than: string): boolean => /^\d+$/.test(version) && /^\d+$/.test(than) && Number(version) > Number(than);
 
 /** What the references need from the session that owns them. */
 export interface ReferencesHost {
@@ -123,10 +136,14 @@ export class SessionReferences implements ProjectReferences {
     const target = normalizePath(path);
     if (!isBib(target)) throw new Error(`a linked file must be a .bib file: ${target}`);
     this.notBinary(target);
+    // What the caller decided on: a free path (undefined) or the file there now.
+    const decided = this.host.document.fileIds().get(target);
     const result = await this.host.source.export(source, this.fetchOptions(opts));
     this.stillWanted(opts.signal);
     if (!result) throw new Error('the reference manager sent no export');
     this.notBinary(target);
+    const there = this.host.document.fileIds().get(target);
+    if (there !== undefined && there !== decided) throw new LinkTargetChangedError(`another file took ${target} while it was fetched; it was kept`);
     const link: FileLink = {
       provider: 'zotero',
       libraryId: source.libraryId,
@@ -158,6 +175,8 @@ export class SessionReferences implements ProjectReferences {
     if (now === undefined || !current || current.libraryId !== link.libraryId || current.collectionId !== link.collectionId || current.format !== link.format) {
       throw new NotLinkedError(`${path} was unlinked, removed or linked elsewhere while it was refreshed`);
     }
+    // Written by someone else during the fetch: only a newer library version replaces it.
+    if (current.version !== link.version && !isNewer(result.version, current.version)) return { status: 'unchanged' };
     if (doc.readText(now) === result.text) return { status: 'unchanged' };
     doc.setFileLink(now, { ...current, version: result.version, refreshedAt: this.host.now(), refreshedBy: this.host.author() }, result.text);
     return { status: 'updated', ...report(result.text) };

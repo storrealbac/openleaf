@@ -21,6 +21,7 @@ import {
   MemoryRelayHub,
   MemoryRemoteStore,
 } from '../testing/index';
+import { LinkTargetChangedError } from '../features/references/references';
 import { createApp } from './create-app';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
@@ -180,7 +181,7 @@ describe('references: a link onto a free path that a collaborator takes during t
     expect(s.document.readText('references.bib')).toBe(bobs);
     expect(s.references.links().has('references.bib')).toBe(false);
     expect(sent).toEqual([]);
-    expect('error' in result).toBe(true);
+    expect(result).toEqual({ error: expect.any(LinkTargetChangedError) });
     await s.close();
   });
 
@@ -201,7 +202,7 @@ describe('references: a link onto a free path that a collaborator takes during t
     expect(s.document.readText('pb.bib')).toBe(bobsText);
     expect(s.references.links().get('pb.bib')).toEqual(bobsLink);
     expect(sent).toEqual([]);
-    expect('error' in result).toBe(true);
+    expect(result).toEqual({ error: expect.any(LinkTargetChangedError) });
     await s.close();
   });
 });

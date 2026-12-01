@@ -9,6 +9,7 @@ import { createYjsDocuments } from '@lib/collab-yjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ReviewSelection } from '../app/features/review/model';
 import { EditorRegistry } from '../app/features/workspace/EditorPane';
+import { fileList, nextFileList } from '../app/features/workspace/hooks';
 
 const SETTINGS: ProjectSettings = { name: 'Thesis', mainFile: 'main.tex', engine: 'pdflatex' };
 
@@ -151,5 +152,24 @@ describe('EditorRegistry', () => {
     expect(mine.readText('notes.tex')).toBe('theirs');
     const note = comment(mine, 'notes.tex');
     expect(drawn(registry, 'notes.tex')).toEqual([note]);
+  });
+});
+
+describe('the file list the editors are drawn from', () => {
+  it('is kept through text edits and changes when another record takes a path', () => {
+    const { mine, theirs } = copies();
+    mine.createText('main.tex', 'old');
+    catchUp(theirs, mine);
+    const first = fileList(mine);
+    mine.createText('main.tex', 'edited');
+    expect(nextFileList(first, mine)).toBe(first);
+    // Another copy deletes the file and makes it again; both arrive in one update. The entries look
+    // the same (one text file, utf-8), yet the list changes, so the open editor is drawn and bound again.
+    theirs.remove('main.tex');
+    theirs.createText('main.tex', 'new');
+    catchUp(mine, theirs);
+    const next = nextFileList(first, mine);
+    expect(next).not.toBe(first);
+    expect(next.files).toEqual(first.files);
   });
 });

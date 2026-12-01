@@ -49,7 +49,9 @@ interface StackItemLike { meta: Map<unknown, unknown>; deletions: Y.Transaction[
  * - The binding is to the file's Y.Text, not to its path: after a rename (local or
  *   remote) the editor keeps editing the same text, now listed under the new path.
  * - Once the file is removed, replaced by a binary, or the document is destroyed,
- *   the editor rejects local edits (it shows the last text; nothing is written).
+ *   or once another record takes its path (a file of that name made apart on
+ *   another copy, which wins), the editor rejects local edits (it shows the last
+ *   text; nothing is written). Bind a new editor to the path to edit what is there.
  * - Each binding has its own undo history (Mod-z / Mod-y / Mod-Shift-z): undo
  *   reverts only edits typed in this editor, and a restoreVersion's change to this
  *   file's text. Changes from peers (applyUpdate), merges and API writes stay out

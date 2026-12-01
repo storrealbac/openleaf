@@ -56,7 +56,11 @@ export interface EditorReview {
  * One binding and one editor per open text file. A binding follows the file's
  * text, not its path, so a rename keeps the editor (and its undo history); the
  * cache entry moves with the path. A removed file's binding is dropped: its
- * editor stops accepting input and is closed. With `live`, each editor also shows
+ * editor stops accepting input and is closed. When the record at a path is no
+ * longer the one an entry is bound to (the file was deleted and made again, a
+ * history restore replaced it, another copy renamed it away and made a new one,
+ * or a record made apart on another copy took the path), entry() binds a new
+ * editor to the record there now, with a new key. With `live`, each editor also shows
  * other people's cursors in its file (the binding publishes this user's). With
  * `review`, the binding records tracked edits under the session's author while
  * the project's switch is on, and the editor draws the file's comments and
@@ -66,7 +70,15 @@ export class EditorRegistry {
   private next = 1;
   private readonly entries = new Map<
     string,
-    { key: number; binding: Extension; cursors: RemoteCursorSource | undefined; marks: ReviewMarksSource | undefined; api: EditorApi | null }
+    {
+      key: number;
+      /** The id of the file record the binding edits (ProjectDocument.fileIds). */
+      file: string | undefined;
+      binding: Extension;
+      cursors: RemoteCursorSource | undefined;
+      marks: ReviewMarksSource | undefined;
+      api: EditorApi | null;
+    }
   >();
 
   constructor(
@@ -76,12 +88,14 @@ export class EditorRegistry {
   ) {}
 
   entry(path: string) {
+    const document = this.session.document;
+    const file = document.fileIds().get(path);
     let entry = this.entries.get(path);
-    if (!entry) {
-      const document = this.session.document;
+    if (!entry || entry.file !== file) {
       const review = this.review;
       entry = {
         key: this.next++,
+        file,
         binding: review ? editorBinding(document, path, { author: () => review.author(), now: () => review.now() }) : editorBinding(document, path),
         cursors: this.live ? remoteCursorSource(document, path) : undefined,
         marks: review ? review.selection.marks(reviewMarksSource(document, path)) : undefined,

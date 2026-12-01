@@ -9,20 +9,38 @@ export function useCompileState(session: ProjectSession): CompileState {
 
 /** The document's file list, updated on every change that touches paths. */
 export function useFiles(document: ProjectDocument): ReadonlyMap<string, DocEntry> {
-  const [files, setFiles] = useState(() => document.listFiles());
+  const [list, setList] = useState(() => fileList(document));
   useEffect(() => {
-    setFiles(document.listFiles());
+    setList(fileList(document));
     return document.onChange((e) => {
       if (e.paths.size === 0) return;
-      // Text edits change no entry; keep the same map so nothing re-renders.
-      setFiles((previous) => {
-        const next = document.listFiles();
-        if (next.size === previous.size && [...next].every(([p, entry]) => sameEntry(previous.get(p), entry))) return previous;
-        return next;
-      });
+      setList((previous) => nextFileList(previous, document));
     });
   }, [document]);
-  return files;
+  return list.files;
+}
+
+/** The file list, and the id of the record behind each path. */
+export interface FileListing {
+  readonly files: ReadonlyMap<string, DocEntry>;
+  readonly ids: ReadonlyMap<string, string>;
+}
+
+export function fileList(document: ProjectDocument): FileListing {
+  return { files: document.listFiles(), ids: document.fileIds() };
+}
+
+/**
+ * The file list after a change. Text edits change no entry: `previous` itself is
+ * kept, so nothing re-renders. Another record at a path (the file deleted and made
+ * again, restored from history, or made apart on another copy) gives new maps even
+ * when the entries look the same, so the editor shown for that path is bound again.
+ */
+export function nextFileList(previous: FileListing, document: ProjectDocument): FileListing {
+  const next = fileList(document);
+  const sameFiles = next.files.size === previous.files.size && [...next.files].every(([p, entry]) => sameEntry(previous.files.get(p), entry));
+  const sameIds = next.ids.size === previous.ids.size && [...next.ids].every(([p, id]) => previous.ids.get(p) === id);
+  return sameFiles && sameIds ? previous : next;
 }
 
 function sameEntry(a: DocEntry | undefined, b: DocEntry): boolean {

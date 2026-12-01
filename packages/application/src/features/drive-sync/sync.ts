@@ -91,8 +91,7 @@ export interface SyncHost {
    * Stores the link of a file this service just created, unless the stored record already holds a link to another
    * file than `known` (the one this link replaces, or null): that one stays. Returns the link the record keeps; works
    * after close too. Null: the person chose "Keep on this device" in another session since the link began, and the
-   * record keeps none. Rejects only when a service closed meanwhile cannot store it: nothing would store it later.
-   * Absent: storeLink.
+   * record keeps none. Rejects when the device cannot store it. Absent: storeLink.
    */
   claimLink?(link: RemoteLink, known: string | null): Promise<RemoteLink | null>;
   /**
@@ -361,7 +360,8 @@ export class RemoteSync {
   /**
    * Creates the remote file from the current state, and resolves once its link is stored. Does nothing when already
    * linked to a live file; takes the link another writer stored instead of creating a second file. Rejects when the
-   * session closes before the file is created; a close after that waits for nothing, and the link is still stored.
+   * device cannot store the link (the file then goes to Drive's trash), and when the session closes before the file is
+   * created; a close after that waits for nothing, and the link is still stored.
    */
   linkToRemote(): Promise<void> {
     if (this.closed) return Promise.reject(new Error('project session is closed'));
@@ -682,8 +682,9 @@ export class RemoteSync {
     const chat = this.host.chat?.bytes() ?? null;
     const fp = syncFingerprint(doc, null, this.host.chat?.fingerprint() ?? null);
     const name = doc.getSettings().name;
-    // The file this link replaces (a gone one), else null.
+    // The file this link replaces (a gone one), else null, and its access list once this link dropped it.
     const known = this.link?.remoteId ?? null;
+    let dropped: ProjectAccess | null = null;
     try {
       // Another writer (the dashboard, another tab) may have put the project in Drive since this session opened: its
       // link is taken, and no second file is made.
@@ -701,12 +702,14 @@ export class RemoteSync {
       this.linkLive(gen);
       // The new file starts unshared, and so does the link stored for it: the access list goes before the claim,
       // whose save writes the session's list with the link.
+      dropped = this.access;
       this.replaceAccess(null);
       // This account created the file: it owns it, whatever the answer says or leaves out.
       const link: RemoteLink = { remoteId: meta.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: meta.canEdit, owner: ownerOf(meta) ?? selfOwner(this.ports) };
       const kept = this.host.claimLink
         ? await this.host.claimLink({ ...link }, known).catch(async (error: unknown) => {
-            // A link the device could not store: the file goes to Drive's trash, and the link ends in an error.
+            // A link the device could not store: the file goes to Drive's trash, the link ends in an error, and the
+            // session is as before it.
             await this.ports.remote.trash(link.remoteId).catch(() => {});
             throw error;
           })
@@ -742,7 +745,10 @@ export class RemoteSync {
       // Closed before the file was created: nothing was made, and the caller is told so instead of a success.
       if (error === STALE && this.closed) throw new Error('project session is closed', { cause: error });
       if (error === STALE) return;
-      if (gen === this.gen && !this.closed) this.emit(before);
+      if (gen === this.gen && !this.closed) {
+        if (dropped && !this.access) this.replaceAccess(dropped);
+        this.emit(before);
+      }
       throw error;
     }
   }

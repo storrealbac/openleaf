@@ -408,6 +408,63 @@ describe('two writers that link one project', () => {
   });
 });
 
+describe('"Save as a new file" for a shared project whose Drive file is gone (final review, item 1)', () => {
+  it('the new file starts unshared: the stored access list is gone, and the project opens again unshared', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    await session.linkToRemote();
+    const first = liveFiles(b)[0] ?? '';
+    await session.enableSharing();
+    expect(session.isShared()).toBe(true);
+    expect((await b.store.load(id))?.access).not.toBeNull();
+    b.remote.removeBehind(first);
+    await session.syncNow();
+    await vi.waitFor(() => {
+      expect(session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    });
+    await session.linkToRemote();
+    expect(await storedLink(b, id)).not.toBe(first);
+    expect(session.isShared()).toBe(false);
+    expect((await b.store.load(id))?.access ?? null).toBeNull();
+    await session.close();
+    await autosave();
+    expect((await b.store.load(id))?.access ?? null).toBeNull();
+    const again = await b.tab().openProject(id);
+    expect(again.isShared()).toBe(false);
+    expect(again.getCollabState()).toEqual({ status: 'off' });
+    await again.close();
+  });
+
+  it('closed while Drive creates the new file: the link is stored without the old access list', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    await session.linkToRemote();
+    const first = liveFiles(b)[0] ?? '';
+    await session.enableSharing();
+    b.remote.removeBehind(first);
+    await session.syncNow();
+    await vi.waitFor(() => {
+      expect(session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    });
+    b.remote.holdNext('create');
+    const linking = outcome(session.linkToRemote());
+    await b.remote.applied;
+    const closing = session.close();
+    b.remote.release();
+    expect(await linking).toBe('resolved');
+    await closing;
+    await autosave();
+    const stored = await b.store.load(id);
+    expect(stored?.remote?.remoteId).not.toBe(first);
+    expect(stored?.access ?? null).toBeNull();
+    const again = await b.tab().openProject(id);
+    expect(again.isShared()).toBe(false);
+    await again.close();
+  });
+});
+
 describe('a run of an older link generation', () => {
   it("drive-link cx13: the last run after close does not link again a file the user chose to forget", async () => {
     const b = browser();

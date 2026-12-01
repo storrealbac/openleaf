@@ -836,6 +836,20 @@ describe('the question before closing the tab, for a project that was left (App.
   });
 });
 
+it('a listener of the project list that throws as the link is stored takes nothing back: the file stays, linked', async () => {
+  const b = browser();
+  const app = b.tab();
+  const id = await app.createProject('X');
+  app.projects.onChange(() => {
+    throw new Error('a broken listener');
+  });
+  const session = await app.openProject(id);
+  expect(await outcome(session.linkToRemote())).toBe('resolved');
+  expect(session.isLinked()).toBe(true);
+  expect(liveFiles(b)).toEqual([await storedLink(b, id)]);
+  await session.close();
+});
+
 describe('a "Save to Google Drive" that fails after another tab saved the project there', () => {
   for (const merged of [true, false]) {
     it(`the tab takes that file${merged ? ', met already by its autosave' : ''}: its edits are uploaded, and closing asks until they are`, async () => {
@@ -1047,6 +1061,67 @@ describe('a create whose answer is lost (drive-link cx2, cx5)', () => {
     expect(session.document.readText('theirs.tex')).toBe('T');
     expect(await inDrive(b, lost)).toEqual({ 'a.tex': 'A', 'theirs.tex': 'T' });
     await session.close();
+  });
+
+  it('a project shared before, whose new file another tab made, is taken unshared: the old room does not go into that file', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const tab1 = await b.tab().openProject(id);
+    await tab1.linkToRemote();
+    const file1 = liveFiles(b)[0] ?? '';
+    await tab1.enableSharing();
+    await autosave();
+    const tab2 = await b.tab().openProject(id);
+    b.remote.removeBehind(file1);
+    for (const tab of [tab1, tab2]) {
+      await tab.syncNow();
+      await vi.waitFor(() => {
+        expect(tab.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+      });
+    }
+    await tab2.linkToRemote();
+    const file2 = (await storedLink(b, id)) ?? '';
+    // Tab 1 still shows the gone file: "Save as a new file" takes tab 2's.
+    expect(tab1.isShared()).toBe(true);
+    await tab1.linkToRemote();
+    expect(tab1.isShared()).toBe(false);
+    tab1.document.createText('a.tex', 'A');
+    await autosave();
+    await tab1.syncNow();
+    expect(tab1.getSyncState().status).toBe('synced');
+    expect((await decodeProjectFile(b.ports, b.remote.file(file2)?.bytes ?? new Uint8Array())).access).toBeNull();
+    expect((await b.store.load(id))?.access ?? null).toBeNull();
+    await tab1.close();
+    await tab2.close();
+  });
+
+  it("an older tab's record of the gone file gives neither its link nor its access list to the new file", async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const tab1 = await b.tab().openProject(id);
+    await tab1.linkToRemote();
+    const file1 = liveFiles(b)[0] ?? '';
+    await tab1.enableSharing();
+    await autosave();
+    const old = await b.store.load(id);
+    expect(old?.access).not.toBeNull();
+    b.remote.removeBehind(file1);
+    await tab1.syncNow();
+    await vi.waitFor(() => {
+      expect(tab1.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    });
+    await tab1.linkToRemote();
+    const file2 = (await storedLink(b, id)) ?? '';
+    // A tab that went before it could merge, or one of an older version, stored its record: the gone file, its list.
+    if (old) await b.store.save(old);
+    tab1.document.createText('a.tex', 'A');
+    await autosave();
+    await tab1.syncNow();
+    expect(tab1.isShared()).toBe(false);
+    expect(await storedLink(b, id)).toBe(file2);
+    expect((await b.store.load(id))?.access ?? null).toBeNull();
+    expect((await decodeProjectFile(b.ports, b.remote.file(file2)?.bytes ?? new Uint8Array())).access).toBeNull();
+    await tab1.close();
   });
 
   it('a file the person trashed meanwhile is not taken: the next save makes another', async () => {

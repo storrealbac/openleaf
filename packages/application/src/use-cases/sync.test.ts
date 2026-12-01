@@ -19,7 +19,7 @@ import {
 import { createApp } from './create-app';
 import { decodeProjectFile, encodeProjectFile } from '../shared/project-storage/project-file';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
-import { MAX_MERGE_ROUNDS, NETWORK_RETRY_MS, REMOTE_CHECK_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from '../features/drive-sync/sync';
+import { MAX_MERGE_ROUNDS, NETWORK_RETRY_MS, REMOTE_CHECK_MS, RemoteSync, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from '../features/drive-sync/sync';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -1064,5 +1064,59 @@ describe('the project list (fixes to M2)', () => {
     expect(listing.map((l) => l.localId)).toEqual([h.session.id]);
     expect(await h.app.openRemoteProject(h.remoteId)).toBe(h.session.id);
     expect(loads).toBe(0);
+  });
+});
+
+describe('an editor who stands by, after its changed access list reached Drive by another way', () => {
+  const key = (c: string): string => `${c.repeat(42)}A`;
+  const ACCESS: ProjectAccess = { roomId: 'r'.repeat(32), roomKey: key('k'), epoch: 1, editors: [{ publicKey: key('a'), email: 'a@example.test', addedAt: 1 }], removed: [] };
+  const ROTATED: ProjectAccess = { roomId: 's'.repeat(32), roomKey: key('m'), epoch: 2, editors: ACCESS.editors, removed: [{ publicKey: key('b'), at: 2 }] };
+
+  /** A service whose rotation could not be written, while the saver wrote the same list into the file. */
+  async function rotationWrittenByPeer() {
+    const remote = new MemoryRemoteStore();
+    const { ports } = makePorts(remote, new FakeAuth({ signedIn: true }));
+    const document = ports.documents.create({ name: 'Test', mainFile: 'main.tex', engine: 'pdflatex' });
+    document.createText('main.tex', doc('A'));
+    const file = (access: ProjectAccess) => encodeProjectFile(ports, { state: document.encode(), blobs: new Map(), access, chat: null }, 1);
+    const meta = await remote.create('Test.texproj', await file(ACCESS));
+    const link = { remoteId: meta.remoteId, revision: meta.revision, syncedAt: 1, syncedFingerprint: syncFingerprint(document, ACCESS), canEdit: true, owner: null };
+    const service = new RemoteSync(ports, { document, blobs: new Map(), addBlobs: () => {}, storeLink: async () => {} }, link, { access: ACCESS });
+    service.start();
+    await tick(0);
+    expect(service.getState().status).toBe('synced');
+    service.setStandby(true);
+    remote.failWith('network');
+    await service.setAccess(ROTATED);
+    expect(service.accessPending()).toBe(true);
+    remote.failWith(null);
+    const written = remote.writeBehind(meta.remoteId, await file(ROTATED));
+    return { remote, service, document, written };
+  }
+
+  /** Typed then: the saver's turn, at the next check of this service too. */
+  async function typedWaitsForTheSaver(x: Awaited<ReturnType<typeof rotationWrittenByPeer>>): Promise<void> {
+    expect(x.service.accessPending()).toBe(false);
+    const before = updates(x.remote).length;
+    x.document.createText('b.tex', 'B');
+    x.service.noteChange();
+    await x.service.syncNow();
+    expect(updates(x.remote)).toHaveLength(before);
+    expect(x.service.getState().status).toBe('pending');
+    x.service.close();
+    x.document.destroy();
+  }
+
+  it("the saver's `saved` says so: what it types then waits for the saver", async () => {
+    const x = await rotationWrittenByPeer();
+    expect(x.service.recordSaved(x.written.revision, x.service.fingerprint())).toBe(true);
+    await typedWaitsForTheSaver(x);
+  });
+
+  it('its own read of the file says so: what it types then waits for the saver', async () => {
+    const x = await rotationWrittenByPeer();
+    await x.service.syncNow();
+    expect(x.service.getState().status).toBe('synced');
+    await typedWaitsForTheSaver(x);
   });
 });

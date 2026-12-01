@@ -43,6 +43,7 @@ import {
   whereSaved,
   wouldPassProjectLimit,
 } from '../app/features/projects/model';
+import { editorLinkFailure } from '../app/features/workspace/link-failure';
 import { CATEGORIES, parseCatalog } from '../app/features/templates/catalog';
 import { TEMPLATE_CATEGORIES, readTemplates } from '../scripts/templates';
 
@@ -240,6 +241,14 @@ describe('two dashboards and "Save to Google Drive" (project-list-actions cx10)'
     const list = (name: 'all' | 'trashed') => visibleProjects(rows, again.organization, { filter: { list: name }, sort: DEFAULT_SORT, query: '' }).map((p) => p.key);
     expect([list('all'), list('trashed')]).toEqual([[], [`remote:${remote.files()[0]?.meta.remoteId ?? ''}`]]);
     expect(remote.calls).toEqual([]);
+  });
+});
+
+describe('editorLinkFailure: what a failed "Save to Google Drive" or "Save as a new file" says in the editor', () => {
+  it('says the project was deleted meanwhile, and otherwise that it could not be saved', () => {
+    expect(editorLinkFailure(new ProjectDeletedError('gone'), 'drive.saveFailed')).toBe('drive.deleted');
+    expect(editorLinkFailure(new Error('offline'), 'drive.saveFailed')).toBe('drive.saveFailed');
+    expect(editorLinkFailure(null, 'drive.saveAsNewFailed')).toBe('drive.saveAsNewFailed');
   });
 });
 

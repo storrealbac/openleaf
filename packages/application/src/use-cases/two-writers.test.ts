@@ -437,6 +437,34 @@ describe('two writers of one project record', () => {
       await stayedDeleted(b, id);
     });
 
+    for (const when of ['before it was asked for', 'while Drive creates the file'] as const) {
+      it(`an editor with nothing typed, the project deleted ${when}: its "Save to Google Drive" fails, and no local save is shown as failed`, async () => {
+        const b = browser();
+        const id = await b.tab().createProject('X');
+        const editor = await b.tab().openProject(id);
+        const shown: string[] = [];
+        editor.onSaveState((s) => shown.push(s.status));
+        if (when === 'before it was asked for') await deleteForever(b, id);
+        else b.remote.pause();
+        const linking = editor.linkToRemote().then(
+          () => null,
+          (error: unknown) => error,
+        );
+        if (when !== 'before it was asked for') {
+          await vi.waitFor(() => {
+            expect(b.remote.inFlight).toBe(1);
+          });
+          await deleteForever(b, id);
+          b.remote.resume();
+        }
+        expect(await linking).toBeInstanceOf(ProjectDeletedError);
+        expect(shown).not.toContain('error');
+        expect(editor.getSaveState()).toEqual({ status: 'saved' });
+        await editor.close();
+        await stayedDeleted(b, id);
+      });
+    }
+
     it('an editor that was typing keeps what it typed (cx4), on this device only: its own "Save to Google Drive" fails too', async () => {
       const b = browser();
       const id = await b.tab().createProject('X');

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import * as Y from 'yjs';
 import { EditorState } from '@codemirror/state';
@@ -185,6 +185,34 @@ describe('editorBinding', () => {
     doc.createText('a.tex', 'new');
     type(view, 0, '?');
     expect(doc.readText('a.tex')).toBe('new');
+  });
+
+  it('stops local edits once a record made apart on another copy takes its path', () => {
+    // Record ids are random; the greater one wins a path. Fix them so the other copy's wins.
+    const withIdBytes = (byte: number, fn: () => void): void => {
+      const spy = vi.spyOn(crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {
+        if (array instanceof Uint8Array) array.fill(byte);
+        return array;
+      });
+      try {
+        fn();
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    const port = createYjsDocuments();
+    const mine = port.create(SETTINGS);
+    const theirs = port.decode(mine.encode());
+    withIdBytes(0x00, () => mine.createText('notes.tex', 'mine'));
+    withIdBytes(0xff, () => theirs.createText('notes.tex', 'theirs'));
+    const view = open(mine, 'notes.tex');
+
+    mine.applyUpdate(theirs.updateSince(mine.stateVector()));
+    expect(mine.readText('notes.tex')).toBe('theirs');
+    type(view, 0, '!');
+    // Typing into the record that lost the path would put text where no reader of the file sees it.
+    expect(view.state.doc.toString()).toBe('mine');
+    expect(mine.readText('notes.tex')).toBe('theirs');
   });
 
   it('stops local edits once the document is destroyed', () => {

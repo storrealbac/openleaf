@@ -122,6 +122,43 @@ describe('the selection shows the source', () => {
   });
 });
 
+describe('while the mouse button is down', () => {
+  const DOC = 'Text \\textbf{bold} end.\n\nMore.';
+
+  /** The button goes down in the text, and the page never hears it released (a menu of the system opened). */
+  async function pressed() {
+    const { view } = await mount({ initialText: DOC, mode: 'visual' });
+    await cursor(view, view.state.doc.length);
+    const bold = at(view, '\\textbf');
+    view.contentDOM.dispatchEvent(new MouseEvent('mousedown', { button: 0, ctrlKey: true, bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    await frames();
+    view.focus();
+    await cursor(view, at(view, 'bold') + 2);
+    expect(isHidden(view, bold, bold + 8)).toBe(true);
+    return { view, shown: () => !isHidden(view, bold, bold + 8) };
+  }
+
+  it('the next key ends it, when no release was heard; a modifier alone does not', async () => {
+    const { view, shown } = await pressed();
+    view.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', bubbles: true, cancelable: true }));
+    await frames();
+    expect(shown()).toBe(false);
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.poll(shown).toBe(true);
+    expect(view.state.field(visualField).mousedown).toBe(false);
+  });
+
+  it('a mouse move with no button ends it, when no release was heard; a drag does not', async () => {
+    const { view, shown } = await pressed();
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, bubbles: true }));
+    await frames();
+    expect(shown()).toBe(false);
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 0, bubbles: true }));
+    await expect.poll(shown).toBe(true);
+    expect(view.state.field(visualField).mousedown).toBe(false);
+  });
+});
+
 describe('read-only', () => {
   it('draws everything wherever the cursor is, and changes nothing', async () => {
     const { view, textbox } = await visual('x \\textbf{bold} \\cite{k} y', { readOnly: true });

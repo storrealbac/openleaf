@@ -1,5 +1,5 @@
 import type { ProjectAccess } from '@core/domain';
-import type { ProjectMeta, ProjectStorePort, StoredProject } from '../ports/project-store';
+import type { ProjectMeta, ProjectStorePort, SaveCheck, SaveResult, StoredProject } from '../ports/project-store';
 import { ownerOf } from '../ports/remote-store';
 
 const copyMap = (m: ReadonlyMap<string, Uint8Array>) => new Map([...m].map(([k, v]) => [k, v.slice()]));
@@ -26,6 +26,8 @@ function clone(p: StoredProject): StoredProject {
     compile: { stopOnFirstError: p.compile?.stopOnFirstError === true, draft: p.compile?.draft === true },
     // A record saved before M4i has no chat field: it loads as null.
     chat: p.chat ? p.chat.slice() : null,
+    // A record saved before the write counter existed loads with 0.
+    writes: p.writes ?? 0,
   };
 }
 
@@ -46,13 +48,27 @@ export class MemoryProjectStore implements ProjectStorePort {
     return p ? clone(p) : null;
   }
 
-  async save(project: StoredProject): Promise<void> {
+  async save(project: StoredProject, check?: SaveCheck): Promise<SaveResult> {
     this.saves++;
+    const stored = this.projects.get(project.meta.id);
+    // Compared and written in one step, as the IndexedDB store does in one transaction.
+    if (check && !check.urgent) {
+      if (!stored) return { status: 'gone' };
+      if (stored.writes !== check.writes) return { status: 'changed', writes: stored.writes ?? 0 };
+    }
     const copy = clone(project);
     // The store derives remoteId, owner and canEdit from remote; the caller's are ignored.
     copy.meta = { ...copy.meta, remoteId: copy.remote?.remoteId ?? null, owner: copy.remote?.owner ?? null, canEdit: copy.remote?.canEdit ?? true };
+    // Never a counter the record had before (a removed record keeps counting), so a stale writer cannot match it.
+    this.counter = Math.max(this.counter, stored?.writes ?? 0) + 1;
+    copy.writes = this.counter;
     this.projects.set(project.meta.id, copy);
+    if (!check?.urgent || stored?.writes === check.writes) return { status: 'saved', writes: copy.writes };
+    return { status: 'saved', writes: copy.writes, overwritten: stored ? { ...clone(stored), blobs: new Map() } : null };
   }
+
+  /** The last counter written to any record: counters only grow, so none is written twice. */
+  private counter = 0;
 
   async remove(id: string): Promise<void> {
     this.projects.delete(id);

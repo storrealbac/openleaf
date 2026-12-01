@@ -20,6 +20,8 @@ const text = (b: Uint8Array | null | undefined) => (b ? new TextDecoder().decode
 const doc = (title: string, body = '') =>
   `\\documentclass{article}\n\\begin{document}\n\\section{${title}}\n${body}\n\\end{document}\n`;
 type Done = Extract<CompileState, { status: 'done' }>;
+/** What the store's save gives back. */
+type Saved = Awaited<ReturnType<MemoryProjectStore['save']>>;
 
 interface Harness {
   ports: Ports;
@@ -381,9 +383,9 @@ describe('ProjectSession persistence', () => {
     const save = h.store.save.bind(h.store);
     const pending: (() => void)[] = [];
     const started: string[] = [];
-    h.store.save = (p) => {
+    h.store.save = (p, check) => {
       started.push(h.ports.documents.decode(p.state).readText('main.tex'));
-      return new Promise<void>((resolve) => pending.push(() => resolve(save(p))));
+      return new Promise<Saved>((resolve) => pending.push(() => resolve(save(p, check))));
     };
     h.editor.setText('main.tex', doc('Autosaved'));
     await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
@@ -407,7 +409,7 @@ describe('ProjectSession persistence', () => {
     h.session.setAutoCompile(false);
     const save = h.store.save.bind(h.store);
     const pending: { resolve: () => void; reject: (e: Error) => void }[] = [];
-    h.store.save = (p) => new Promise<void>((resolve, reject) => pending.push({ resolve: () => resolve(save(p)), reject }));
+    h.store.save = (p, check) => new Promise<Saved>((resolve, reject) => pending.push({ resolve: () => resolve(save(p, check)), reject }));
     h.editor.setText('main.tex', doc('One'));
     await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
     h.editor.setText('main.tex', doc('Two'));
@@ -426,9 +428,9 @@ describe('ProjectSession persistence', () => {
     h.session.setAutoCompile(false);
     const save = h.store.save.bind(h.store);
     let fail = true;
-    h.store.save = async (p) => {
+    h.store.save = async (p, check) => {
       if (fail) throw new Error('disk full');
-      return save(p);
+      return save(p, check);
     };
     h.editor.setText('main.tex', doc('Retry'));
     await expect(h.session.flush()).rejects.toThrow('disk full');
@@ -443,9 +445,9 @@ describe('ProjectSession save state', () => {
   /** Replaces the store's save with one that rejects with `error` while `failing()` is true. */
   function failingStore(h: Harness, error: unknown, failing: () => boolean): void {
     const save = h.store.save.bind(h.store);
-    h.store.save = async (p) => {
+    h.store.save = async (p, check) => {
       if (failing()) throw error;
-      return save(p);
+      return save(p, check);
     };
   }
 
@@ -537,9 +539,9 @@ describe('ProjectSession save state', () => {
     h.session.setAutoCompile(false);
     const save = h.store.save.bind(h.store);
     let release: () => void = () => {};
-    h.store.save = (p) =>
-      new Promise<void>((resolve) => {
-        release = () => resolve(save(p));
+    h.store.save = (p, check) =>
+      new Promise<Saved>((resolve) => {
+        release = () => resolve(save(p, check));
       });
     h.editor.setText('main.tex', doc('A'));
     await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);

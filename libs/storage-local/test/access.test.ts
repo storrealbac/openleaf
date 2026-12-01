@@ -159,7 +159,7 @@ describe('createIndexedDbStore: the access list and the listed remoteId (M3b)', 
       commit.call(this);
     };
     const rotated: ProjectAccess = { ...ACCESS, epoch: 4, roomId: 's'.repeat(32) };
-    let saved: Promise<void>;
+    let saved: ReturnType<typeof store.save>;
     try {
       saved = store.save(project('p', 2, { remote: LINK, access: rotated }));
       // Synchronously, before any task or microtask runs.

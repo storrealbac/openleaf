@@ -141,7 +141,7 @@ describe('createIndexedDbStore: the compile choices (M4d)', () => {
       commits.push(this);
       commit.call(this);
     };
-    let saved: Promise<void>;
+    let saved: ReturnType<typeof store.save>;
     try {
       saved = store.save(project('p', 2, { compile: { stopOnFirstError: true, draft: true } }));
       expect(reads).toEqual([]);

@@ -167,7 +167,8 @@ export const CursorInBold: Story = {
     const box = bold.getBoundingClientRect();
     const coords = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
     await userEvent.pointer([{ target: bold, coords, keys: '[MouseLeft]' }]);
-    await waitFor(() => expect(shown(doc)?.textContent).toContain('\\textbf{small}'));
+    // As in Reveal Bold above: on a slow machine (CI) the reveal can take longer than waitFor's 1 s default.
+    await waitFor(() => expect(shown(doc)?.textContent).toContain('\\textbf{small}'), { timeout: 10_000 });
     await waitFor(() => expect(doc.querySelector('[data-slot="format-toolbar"] [data-command="bold"]')).toHaveAttribute('aria-pressed', 'true'));
   },
 };

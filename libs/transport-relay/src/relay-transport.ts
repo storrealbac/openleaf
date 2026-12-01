@@ -11,7 +11,13 @@ import { CLOSE, HEARTBEAT, LIMITS } from '@core/relay-core';
  *
  *   connecting --open--> open --close / no answer--> waiting --delay--> connecting
  *   connecting --close / no open within connectWithinMs--> waiting
- *   any --close 4001 or 4004--> refused --60 s--> (tries again, still shown refused) --open--> open
+ *   any --close 4001 or 4004--> refused --60 s--> (tries again, still shown refused)
+ *   refused --open, then the relay answers the heartbeat sent at once--> open
+ *
+ * A relay refuses by accepting the upgrade and closing with 4001 or 4004 right away (a
+ * browser cannot read the HTTP status of a refused upgrade), so the browser fires "open"
+ * before the close. On first contact the link reports that "open"; on a retry after a
+ * refusal it waits for the relay's first message, which a refusing relay never sends.
  *
  * Heartbeat: when nothing arrived on an open socket for heartbeatAfterMs, send the
  * relay's text "ping"; when nothing at all arrives within answerWithinMs after it,
@@ -209,7 +215,8 @@ class Link {
     if (this.stopped) return;
     this.clearTimer();
     this.drop();
-    // A retry after a refusal stays "refused" until it opens, so the session does not see flapping states.
+    // A retry after a refusal stays "refused" until the relay answers on the open socket (see
+    // opened()), so a relay that still refuses never shows the link open between two refusals.
     if (this.state !== 'refused') this.setState('connecting');
     let socket: SocketLike;
     try {
@@ -265,6 +272,22 @@ class Link {
   }
 
   private opened(): void {
+    if (this.state === 'refused') {
+      // A relay refuses by completing the upgrade and closing at once, so "open" alone does not
+      // say it took the socket. Ask with the heartbeat: a refusing relay closes before it could
+      // answer, a relay that took the socket answers within one round trip. The connect timer
+      // keeps running, so a relay that answers nothing is given up on as before.
+      try {
+        this.socket?.send(HEARTBEAT.request);
+      } catch {
+        // Closing; its close event follows.
+      }
+      return;
+    }
+    this.accepted();
+  }
+
+  private accepted(): void {
     this.clearTimer();
     this.lastHeard = Date.now();
     this.setState('open');
@@ -272,6 +295,8 @@ class Link {
   }
 
   private received(data: unknown): void {
+    // The first word from a relay after a refusal is its proof that it took the socket.
+    if (this.state === 'refused') this.accepted();
     this.lastHeard = Date.now();
     if (!this.heard) {
       this.heard = true;

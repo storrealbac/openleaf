@@ -193,6 +193,7 @@ Ports live in `packages/application/ports`. Each has one adapter at first, excep
 - Relay protection: Cloudflare Turnstile on join, caps per IP, peers per room, message size and rate.
 - Relay redundancy: the client keeps one socket per relay (Cloudflare and the home server) and sends local changes to all of them. Plain failover splits the room when the Worker refuses new connections but keeps old ones, which is what running out of the free request quota looks like. If no relay answers, the app drops to solo editing with Drive saves and says so.
 - Heartbeat: a client that has heard nothing for a while pings the relay, which answers without waking the Durable Object. A frozen relay is otherwise never detected. Measured: 0.11 s to recover from a dead relay, 5 s from a frozen one.
+- Refusal: a relay refuses a full room, or too many connections from one address, by accepting the socket and closing it at once with a code, because a browser cannot read the status of a refused upgrade. The client shows that relay as refused and tries again after a minute; on that retry it counts the relay open only once it answers the heartbeat sent on opening, so a relay that still refuses never shows as open in between and never sets off a resync.
 
 Refined while building M3 (plan `docs/superpowers/plans/2026-11-30-m3b-collaboration.md`):
 

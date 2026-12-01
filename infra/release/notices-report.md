@@ -1,7 +1,7 @@
 # Third-party notices: report
 
 Written by `node apps/web/scripts/notices.ts` (do not edit by hand; run it again after any change to
-`bun.lock`). Lockfile SHA-256: `a848c46785ae6116c7135153dc4ce8503de2639a349925ff3cadcc4762e2e600`.
+`bun.lock`). Lockfile SHA-256: `b00e9e6f405d551e21a59e30af5d85a3ad4b94fc8e42171f8d20477ef2212a04`.
 
 Packages that ship: **107** (9 of them shown by entries of their own on the page).
 

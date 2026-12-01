@@ -530,3 +530,57 @@ Open `https://openleaf.seba.zip` in Chrome and in Firefox with the developer too
 - [ ] Zotero: connect a read-only key and import a collection.
 - [ ] Mail of `seba.zip` still flows (one message each way, as in A7).
 - [ ] The next day: the relay Worker's Metrics and R2's operations against [`limits.md`](limits.md).
+
+## Part C. Publishing again (automatic)
+
+After the first day nobody runs part B by hand. A push to `main` (a merged pull request is one)
+publishes itself:
+
+1. `.github/workflows/selftest.yml` runs the static and core layers, each on its own machine, at
+   the same time. A push that only changes `docs/` starts nothing.
+2. When that run passes, `.github/workflows/deploy.yml` runs `node infra/release/deploy.mjs` on the
+   same commit. One publication runs at a time.
+3. The script builds the site with the production variables, writes `_headers` with the enforced
+   policy, runs `checks.mjs`, publishes, waits, and runs `live-check.mjs`. When the live check fails
+   twice, it puts the previous version of the site back (`wrangler rollback`) and the run fails.
+
+**What decides whether something is published.** Every version the script publishes carries its
+commit as the version's tag (`wrangler versions view <id> --name openleaf-web --json`,
+`annotations."workers/tag"`), so the script knows what is live:
+
+- The site: published unless the commit is the live one or an ancestor of it. A run that finishes
+  late never replaces a newer site.
+- The relay: published only when a file it is built from differs from the live relay's commit
+  (`RELAY_PATHS` in the script: `apps/relay/src`, `packages/relay-core/src`, their `package.json`,
+  the production configuration). A new relay version can end the rooms that are open, so a merge
+  that does not touch the relay leaves it alone. It is published before the site, and put back
+  when `/health` does not answer `ok`.
+- The TeX files: never. A new TeX set is still part B, step 4, by hand
+  (`node infra/release/upload-r2.mjs`). Then set the repository variable `VITE_ASSETS_BASE_URL` to
+  the new version's folder and run the deploy workflow by hand with "force" (Actions, deploy, Run
+  workflow), because no commit changed.
+
+**What it needs on GitHub**: the environment `production` (Settings, Environments), created on
+2026-12-01 with one rule: only the branch `main` may use it. It holds:
+
+| Name | Kind | What it is |
+|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | secret | A Cloudflare API token made from the template "Edit Cloudflare Workers", limited to this account and to the zone `seba.zip`. The pipeline uses two of its permissions: Workers Scripts (edit) and Workers Routes (edit). The only secret of the pipeline |
+| `CLOUDFLARE_ACCOUNT_ID` | secret | The Cloudflare account that holds the two Workers |
+| `VITE_ASSETS_BASE_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY`, `VITE_GOOGLE_APP_ID`, `VITE_RELAY_URLS` | variables | The values of [`env.md`](env.md), public by nature |
+
+`infra/release/github-setup.sh` fills all seven from this computer (the owner runs it; it prints no
+value). A workflow on another branch, a pull request's for example, cannot read the token: the
+environment refuses any branch but `main`. Who can push to `main` can publish, and that is the point.
+
+**By hand, when needed.** The same script, from a clean checkout of the commit to publish, with
+Wrangler signed in:
+
+```sh
+node --env-file=apps/web/.env.production.local infra/release/deploy.mjs --dry-run   # build and check, publish nothing
+node --env-file=apps/web/.env.production.local infra/release/deploy.mjs             # publish
+```
+
+**Going back.** `(cd apps/relay && bun x wrangler rollback --name openleaf-web)` puts the previous
+version of the site back at once. The next push to `main` publishes again, so revert the commit too.
+To stop automatic publishing: Actions, deploy, "Disable workflow".

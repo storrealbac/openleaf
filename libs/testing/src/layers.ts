@@ -6,7 +6,7 @@
 // function, so it is unit-tested and also loaded directly by bin/selftest.mjs
 // (Node strips the types).
 
-export type LayerName = 'static' | 'core' | 'adapters' | 'components' | 'e2e' | 'corpus';
+export type LayerName = 'static' | 'core' | 'adapters' | 'e2e' | 'corpus';
 
 export interface Step {
   /** Shown in the output before the command runs. */
@@ -76,25 +76,6 @@ const turbo = (task: string, filters: readonly string[]): Step => ({
   args: ['x', 'turbo', 'run', task, ...filters.map((f) => `--filter=${f}`), `--concurrency=${task === 'test' ? TEST_CONCURRENCY : TURBO_CONCURRENCY}`, '--output-logs=errors-only'],
 });
 
-/**
- * The browser projects of apps/storybook/vitest.config.ts, by name: the library stories in two
- * themes, then the app's screens in four languages and two themes. The story layer runs them one
- * after the other: started together (`vitest run` with no project) they are ten browsers at
- * once, which ran a 15 GB machine out of memory twice; `--maxWorkers` does not limit them.
- */
-export const STORY_PROJECTS: readonly string[] = [
-  'storybook-light',
-  'storybook-dark',
-  ...['en', 'es', 'de', 'fr'].flatMap((locale) => ['light', 'dark'].map((theme) => `feature-${locale}-${theme}`)),
-];
-
-const stories = (project: string): Step => ({
-  label: `stories: ${project}`,
-  command: 'bun',
-  args: ['x', 'vitest', 'run', '--project', project, '--maxWorkers=2'],
-  cwd: 'apps/storybook',
-});
-
 export const LAYERS: readonly Layer[] = [
   {
     name: 'static',
@@ -117,11 +98,6 @@ export const LAYERS: readonly Layer[] = [
     name: 'adapters',
     what: 'adapter contract suites and library tests (real Chromium)',
     steps: [turbo('test', ['./libs/*', '@app/web'])],
-  },
-  {
-    name: 'components',
-    what: 'every story, light and dark: render, accessibility, screenshot',
-    steps: STORY_PROJECTS.map(stories),
   },
   {
     name: 'e2e',

@@ -10,6 +10,11 @@ committed environment file: values come from the process environment or from
 `apps/web/.env.production.local`, which `apps/web/.gitignore` ignores (`.env.*.local`). The one value
 that has a default in the code is the source link (below), so no new file was added for it.
 
+The automatic publication (README part C) reads the same five values from the variables of the
+environment `production` on GitHub (Settings, Environments), and its only secrets are
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` there. A value changed in one place must be
+changed in the other, and a changed variable reaches the site only with the next publication.
+
 ## The site (`apps/web/.env.production.local`, ignored by git)
 
 | Variable | What it is | Where the value comes from | Secret? | Value for openleaf.seba.zip |

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // bun run selftest [layer ...] [--full]
 //
-// Runs the self-test layers in order (static, core, adapters, components, e2e;
+// Runs the self-test layers in order (static, core, adapters, e2e;
 // corpus only with --full), streams each command's output, prints one table
 // with layer, status and duration, and exits 1 if any layer failed.
 // Layers are defined in ../src/layers.ts. Each step runs in its own folder
@@ -18,7 +18,6 @@ const env = {
   ...process.env,
   DO_NOT_TRACK: '1',
   TURBO_TELEMETRY_DISABLED: '1',
-  STORYBOOK_DISABLE_TELEMETRY: '1',
   NEXT_TELEMETRY_DISABLED: '1',
 };
 

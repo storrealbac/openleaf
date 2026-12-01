@@ -7,7 +7,6 @@
 **/.turbo
 **/test-results
 **/playwright-report
-**/storybook-static
 .git
 .claude
 spikes

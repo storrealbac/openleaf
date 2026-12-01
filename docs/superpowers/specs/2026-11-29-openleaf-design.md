@@ -1,6 +1,6 @@
 # Openleaf: design and roadmap
 
-Status: approved 2026-11-29. Updated the same day with the M0 spike results and the M1 results (see "M0 results" and "M1 results"). The name is written "Openleaf" (your decision of 2026-11-30; see "Steps only you can do").
+Status: approved 2026-11-29. Updated the same day with the M0 spike results and the M1 results (see "M0 results" and "M1 results"). The name is written "Openleaf" (your decision of 2026-11-30; see "Steps only you can do"). On 2026-12-01 Storybook, its stories and the components layer of the self-test were removed (your decision; `2026-12-01-auto-deploy-design.md`): what this document says about them is history.
 
 ## Context
 

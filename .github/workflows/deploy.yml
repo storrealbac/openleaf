@@ -1,0 +1,81 @@
+# Publishes main after a green self-test: the relay when its code changed, the site, then the
+# checks on the live site (infra/release/deploy.mjs has the rules; infra/release/README.md,
+# part C, has the whole picture).
+#
+# It needs, in the repository's environment "production" (Settings, Environments), which only
+# the branch main may use:
+#   secrets    CLOUDFLARE_API_TOKEN (Workers Scripts: Edit on the account, Workers Routes: Edit on
+#              the zone seba.zip) and CLOUDFLARE_ACCOUNT_ID
+#   variables  the five VITE_ values of infra/release/env.md (all public by nature)
+#
+# TeX files are never uploaded here: infra/release/upload-r2.mjs, by hand, when the TeX set
+# changes. Afterwards, set the variable VITE_ASSETS_BASE_URL to the new version and run this
+# workflow by hand with "force".
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [selftest]
+    types: [completed]
+    branches: [main]
+  # By hand, from the Actions page: publishes main as it is, without waiting for a self-test.
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Publish even when the live site is already at this commit
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One publication at a time, in the order they were asked for; a publication that has started
+# is never stopped half way.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  DO_NOT_TRACK: '1'
+  TURBO_TELEMETRY_DISABLED: '1'
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  deploy:
+    # Only a self-test that passed, for a push to main (never for a pull request).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # The secrets and variables below belong to this environment, and it accepts the branch main
+    # only: a workflow on any other branch cannot read the Cloudflare token.
+    environment:
+      name: production
+      url: https://openleaf.seba.zip
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      VITE_ASSETS_BASE_URL: ${{ vars.VITE_ASSETS_BASE_URL }}
+      VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+      VITE_GOOGLE_API_KEY: ${{ vars.VITE_GOOGLE_API_KEY }}
+      VITE_GOOGLE_APP_ID: ${{ vars.VITE_GOOGLE_APP_ID }}
+      VITE_RELAY_URLS: ${{ vars.VITE_RELAY_URLS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit that the self-test passed, with its history: the script compares it
+          # with the commit that is live.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.1
+      - run: bun install --frozen-lockfile
+      - name: Install Chromium for the live check
+        run: bun x playwright install --with-deps chromium
+      - name: Publish
+        run: node infra/release/deploy.mjs ${{ inputs.force && '--force' || '' }}

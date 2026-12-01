@@ -1,7 +1,6 @@
 // The templates gallery's data. The build (apps/web/scripts/templates.ts) writes
 // /templates/templates.json (the records, in gallery order), /templates/<id>.zip and
-// /templates/<id>.png into the app's static files; this reads them. Stories pass a
-// catalog of their own (story-catalog.ts).
+// /templates/<id>.png into the app's static files; this reads them.
 import type { TemplateCategory, TemplateRecord } from '../../../scripts/templates';
 
 export type { TemplateCategory, TemplateRecord };

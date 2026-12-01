@@ -7,6 +7,7 @@ import {
   ReadOnlyProjectError,
   ReferenceAuthError,
   ReferenceBusyError,
+  ReferenceKeyRemovedError,
   ReferenceNetworkError,
   ReferenceNotFoundError,
   SIGNED_OUT_AUTHOR,
@@ -25,6 +26,7 @@ export type ReferenceErrorKind =
   | 'keyEmpty'
   | 'keyShape'
   | 'wrongKey'
+  | 'keyForgotten'
   | 'noAccess'
   | 'noKey'
   | 'libraryGone'
@@ -63,7 +65,7 @@ export function keyProblem(raw: string): ReferenceError | null {
  */
 export function referenceError(error: unknown, where: { connect?: boolean; connected: boolean; collection?: string | null }): ReferenceError {
   if (error instanceof ReferenceAuthError) {
-    if (where.connect) return { kind: 'wrongKey' };
+    if (where.connect) return { kind: error instanceof ReferenceKeyRemovedError ? 'keyForgotten' : 'wrongKey' };
     return { kind: where.connected ? 'noAccess' : 'noKey' };
   }
   if (error instanceof ReferenceBusyError) return { kind: 'busy', retryAfterMs: error.retryAfterMs };

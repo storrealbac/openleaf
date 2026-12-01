@@ -608,6 +608,7 @@
       "keyEmpty": "Paste your Zotero API key first.",
       "keyShape": "That does not look like a Zotero API key, which is 24 letters and digits. Copy it again from zotero.org.",
       "wrongKey": "Zotero did not accept this key. It may be mistyped or revoked: copy it again, or create a new key.",
+      "keyForgotten": "The Zotero key was forgotten on this device while this key was being checked, so this key was not kept. To use it, connect again.",
       "noAccess": "Your Zotero key cannot read this library. Create a key that can read it, or ask the group's owner for access.",
       "noKey": "Connect your own Zotero key to refresh this file. Each person refreshes with their own key and their own access to the library.",
       "libraryGone": "This library no longer exists in Zotero. The file and its link are kept as they are.",

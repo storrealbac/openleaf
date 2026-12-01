@@ -632,6 +632,7 @@
       "keyEmpty": "Collez d’abord votre clé d’API Zotero.",
       "keyShape": "Cela ne ressemble pas à une clé d’API Zotero, qui compte 24 lettres et chiffres. Copiez-la à nouveau depuis zotero.org.",
       "wrongKey": "Zotero n’a pas accepté cette clé. Elle est peut-être mal copiée ou révoquée : copiez-la à nouveau, ou créez une nouvelle clé.",
+      "keyForgotten": "La clé Zotero a été oubliée sur cet appareil pendant la vérification de cette clé, qui n’a donc pas été conservée. Pour l’utiliser, connectez-la de nouveau.",
       "noAccess": "Votre clé Zotero ne peut pas lire cette bibliothèque. Créez une clé qui peut la lire, ou demandez l’accès à la personne propriétaire du groupe.",
       "noKey": "Connectez votre propre clé Zotero pour actualiser ce fichier. Chacun actualise avec sa propre clé et son propre accès à la bibliothèque.",
       "libraryGone": "Cette bibliothèque n’existe plus dans Zotero. Le fichier et son lien restent tels quels.",

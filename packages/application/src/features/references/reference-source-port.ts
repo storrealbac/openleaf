@@ -12,6 +12,8 @@ export interface ReferenceSourceRef { libraryId: string; collectionId: string | 
 export interface ReferenceExport { text: string; entries: number; version: string }
 /** No key, a wrong key, or a key without access to what was asked. */
 export class ReferenceAuthError extends Error {}
+/** The key was forgotten (here or in another page of this device) or replaced by another while the call ran: nothing is wrong with it. */
+export class ReferenceKeyRemovedError extends ReferenceAuthError {}
 export class ReferenceNetworkError extends Error {}
 /** The library or the collection no longer exists. */
 export class ReferenceNotFoundError extends Error {}
@@ -31,7 +33,13 @@ export interface ReferenceSourcePort {
   restore(): Promise<ReferenceAccount | null>;
   account(): ReferenceAccount | null;
   onAccount(listener: (a: ReferenceAccount | null) => void): () => void;
-  /** Removes the key from memory and from this device. */
+  /**
+   * Removes the key from memory and from this device. Every other open page of the device drops its key too and ends what
+   * it has in flight with one: a connect being checked rejects with ReferenceKeyRemovedError, a restore resolves null.
+   * A page is told a moment later, and the telling names no key: a key connected elsewhere in that moment is dropped from
+   * that page as well (a remembered one is back at the next restore). When in doubt the forget wins: pasting a key again
+   * costs less than a forgotten key that lives on.
+   */
   forget(): Promise<void>;
   /** The user's own library first, then groups by name. */
   libraries(): Promise<ReferenceLibrary[]>;

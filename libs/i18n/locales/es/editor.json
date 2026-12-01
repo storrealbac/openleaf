@@ -632,6 +632,7 @@
       "keyEmpty": "Pega primero tu clave de API de Zotero.",
       "keyShape": "Eso no parece una clave de API de Zotero, que tiene 24 letras y cifras. Cópiala de nuevo desde zotero.org.",
       "wrongKey": "Zotero no aceptó esta clave. Puede estar mal escrita o revocada: cópiala de nuevo o crea una clave nueva.",
+      "keyForgotten": "La clave de Zotero se olvidó en este dispositivo mientras se comprobaba esta clave, así que no se conservó. Para usarla, conéctala de nuevo.",
       "noAccess": "Tu clave de Zotero no puede leer esta biblioteca. Crea una clave que pueda leerla o pide acceso a quien administra el grupo.",
       "noKey": "Conecta tu propia clave de Zotero para actualizar este archivo. Cada persona actualiza con su propia clave y su propio acceso a la biblioteca.",
       "libraryGone": "Esta biblioteca ya no existe en Zotero. El archivo y su vínculo se quedan como están.",

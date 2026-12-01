@@ -1,6 +1,7 @@
 import {
   ReferenceAuthError,
   ReferenceBusyError,
+  ReferenceKeyRemovedError,
   ReferenceNetworkError,
   ReferenceNotFoundError,
   type BibFormat,
@@ -281,7 +282,7 @@ export class FakeReferenceSource implements ReferenceSourcePort {
     const controller = new AbortController();
     await this.call({ op: 'keys', key }, controller.signal);
     const account = this.service.account(key);
-    if (generation !== this.generation) throw new ReferenceAuthError('connect: the key was removed while it was being checked');
+    if (generation !== this.generation) throw new ReferenceKeyRemovedError('connect: the key was removed while it was being checked');
     this.device.remembered = opts.remember ? key : null;
     this.install({ key, account, controller });
     return { ...account };
@@ -313,7 +314,7 @@ export class FakeReferenceSource implements ReferenceSourcePort {
     this.generation++;
     this.device.remembered = null;
     if (!this.session) return;
-    this.session.controller.abort(new ReferenceAuthError('the key was removed'));
+    this.session.controller.abort(new ReferenceKeyRemovedError('the key was removed'));
     this.session = null;
     this.emit();
   }
@@ -371,7 +372,7 @@ export class FakeReferenceSource implements ReferenceSourcePort {
   }
 
   private install(next: { key: string; account: ReferenceAccount; controller: AbortController }): void {
-    this.session?.controller.abort(new ReferenceAuthError('another key replaced this one'));
+    this.session?.controller.abort(new ReferenceKeyRemovedError('another key replaced this one'));
     this.session = next;
     this.emit();
   }

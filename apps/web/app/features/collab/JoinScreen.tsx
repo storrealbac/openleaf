@@ -81,11 +81,23 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
     run();
   };
 
+  // A sign-out drops the answer the last account got (not found, failed, approval, a cancelled chooser): the
+  // next sign-in, maybe with the account the file was shared with, starts over.
+  const [wasSignedIn, setWasSignedIn] = useState(signedIn);
+  if (wasSignedIn !== signedIn) {
+    setWasSignedIn(signedIn);
+    if (!signedIn) {
+      setCancelled(false);
+      if (phase !== 'idle' && phase !== 'opened') setPhase('idle');
+    }
+  }
+
   // Opens once signed in (also right away when the account is already signed in). While
   // the phase is idle and signed in, the page shows "opening"; the answer moves it on.
   useEffect(() => {
     if (!signedIn) {
       started.current = false;
+      approved.current = false;
       return;
     }
     if (phase !== 'idle' || remoteId === null || !drive || started.current) return;

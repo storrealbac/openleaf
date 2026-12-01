@@ -174,6 +174,28 @@ describe('remember, restore and forget', () => {
     expect(held.count()).toBe(1);
   });
 
+  it('a forget the device database refuses is said, reaches the other tabs, and can be tried again (zotero-account cx9)', async () => {
+    const h = createZoteroHarness();
+    await h.source.connect(h.keys.good, { remember: true });
+    const other = h.make();
+    await other.restore();
+    const refused = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementationOnce(() => {
+      throw new DOMException('the disk is full', 'QuotaExceededError');
+    });
+    try {
+      await expect(h.source.forget()).rejects.toThrow('the disk is full');
+    } finally {
+      refused.mockRestore();
+    }
+    expect(h.source.account()).toBeNull();
+    await vi.waitFor(() => expect(other.account()).toBeNull());
+    expect(await dumpDatabase(h.dbName)).toEqual([{ key: h.keys.good }]);
+    expect(await h.source.remembered()).toBe(true);
+    await h.source.forget();
+    expect(await dumpDatabase(h.dbName)).toEqual([]);
+    expect(await h.source.remembered()).toBe(false);
+  });
+
   it('a key remembered after a forget stays, when a tab is told of that forget late', async () => {
     const h = createZoteroHarness();
     await h.source.connect(h.keys.good, { remember: true });

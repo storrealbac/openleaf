@@ -857,7 +857,7 @@ class Session implements ProjectSession {
     this.rerun = false;
     // The page has one engine: this project's compile leaves it now, so the next project's finds it free.
     this.cancel?.abort();
-    // A version of the changes since the last one; the flush below saves it. A
+    // A version of the changes since the last one; the flushes below save it. A
     // document that cannot record one must not stop close() from saving the changes.
     try {
       if (this.changedSinceVersion && versions) this.recordVersion();
@@ -866,12 +866,16 @@ class Session implements ProjectSession {
     }
     if (this.versionTimer !== null) clearTimeout(this.versionTimer);
     this.versionTimer = null;
+    // Stored now, in this task: the page may go while the room's goodbye below is sealed or waits for a relay.
+    const stored = this.flush().catch(() => {});
     try {
       // No wait for the compile in flight, cancelled above: what it ends with is dropped, and nothing of it
       // may keep the flush and the last Drive run from happening.
       // The room gets what waits in the send window and `leaving`; only crypto is awaited, never a relay. The exception:
       // a rotation whose answer this session will not see is told to the room, with a second for a relay to open.
       await this.collab?.close(this.sync.getAccess()).catch(() => {});
+      // What was merged while leaving; and a first flush that failed is tried again, and its error is close()'s.
+      await stored;
       await this.flush();
     } finally {
       let last: FinalSync | null;

@@ -294,11 +294,13 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
      * third-party cookies): the frame then shows Google's own sign-in page and tells this page nothing,
      * and its "Sign in" button opens a second window whose Select does nothing (measured on 2026-11-30
      * in Brave with Shields on; first seen in spikes/drive-share/RESULT.md). Closing it early is what
-     * lets the page say so.
+     * lets the page say so. It rejects with RemoteAuthError, and builds no Picker, when the account that
+     * asked is no longer the one signed in once the script has loaded.
      */
     async requestAccess(remoteId) {
-      const token = opts.auth.token();
-      if (token === null) throw new RemoteAuthError('requestAccess: not signed in to Google Drive, or the sign-in has expired');
+      const signedOut = () => new RemoteAuthError('requestAccess: not signed in to Google Drive, or the sign-in has expired');
+      const asker = accountOf(opts.auth);
+      if (opts.auth.token() === null || asker === null) throw signedOut();
       let api: GooglePickerApi;
       try {
         api = await withTimeout(loadPicker(), pickerLoadTimeoutMs);
@@ -306,6 +308,11 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
         // The loader's message is not passed on: it might name the key or the token.
         throw new SharingUnavailableError('requestAccess: Google Picker could not load here');
       }
+      // The first load of the page takes seconds, and the header's "Sign out" stays usable meanwhile.
+      // The token is read now, for the account that asked: a Picker built with an earlier account's token
+      // would grant the file to that account while another one is signed in.
+      const token = opts.auth.token();
+      if (token === null || accountOf(opts.auth) !== asker) throw signedOut();
       return pick(api, token, remoteId);
     },
 
@@ -316,6 +323,12 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
       await opts.auth.grantScope(DRIVE_INSTALL_SCOPE);
     },
   };
+}
+
+/** The signed-in account's address, lower case, or null. */
+function accountOf(auth: AuthPort): string | null {
+  const state = auth.getState();
+  return state.status === 'signed-in' ? state.account.email.toLowerCase() : null;
 }
 
 /** The port's role as Drive's. https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions */

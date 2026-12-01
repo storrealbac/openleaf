@@ -44,7 +44,7 @@ export type {
 } from '../features/references/reference-source-port';
 export { MAX_OWNER_NAME_LENGTH, RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf } from '../shared/ports/remote-store';
 export type { RemoteOwner, RemoteProjectMeta, RemoteProjectStorePort } from '../shared/ports/remote-store';
-export type { OrganizationPort } from './organization';
+export type { OrganizationPort } from '../features/project-list/organization-port';
 export { SharingDeniedError, SharingUnavailableError } from './sharing';
 export type { SharePerson, ShareRole, SharingPort } from './sharing';
 export { SPELL_LANGUAGES, SpellUnavailableError, isSpellLanguage } from '../features/spelling/spell-check-port';

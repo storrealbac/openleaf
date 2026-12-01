@@ -1,6 +1,6 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { ListedProject, Organization, WordCount } from '@core/domain';
+import type { WordCount } from '@core/domain';
 import type { ArchivePort } from './shared/ports/archive';
 import type { ChatDocumentFactory } from './features/chat/chat-document-port';
 import type { AuthPort } from './shared/ports/auth';
@@ -16,12 +16,13 @@ import type { ProjectHistory } from './features/history/api';
 import type { ProjectIndex } from './features/project-index/api';
 import type { ProjectSpelling } from './features/spelling/api';
 import type { ProjectChat } from './features/chat/api';
+import type { ProjectList } from './features/project-list/api';
 import type { ReferenceSourcePort } from './features/references/reference-source-port';
 import type { ProjectMeta, ProjectStorePort } from './shared/ports/project-store';
 import type { RemoteProjectMeta, RemoteProjectStorePort } from './shared/ports/remote-store';
 import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
 import type { PersonalWordsPort } from './features/spelling/personal-words-port';
-import type { OrganizationPort } from './ports/organization';
+import type { OrganizationPort } from './features/project-list/organization-port';
 import type { SpellCheckPort, SpellLanguage } from './features/spelling/spell-check-port';
 import type { PersonalRemotePort } from './ports/personal-remote';
 import type { PersonalSyncStorePort } from './ports/personal-sync-store';
@@ -36,6 +37,7 @@ export type { ProjectHistory } from './features/history/api';
 export type { IndexedLabel, ProjectIndex } from './features/project-index/api';
 export type { ProjectSpelling, SpellingState, SpellingStatus } from './features/spelling/api';
 export type { ProjectChat } from './features/chat/api';
+export type { ProjectList } from './features/project-list/api';
 export type { ProjectRole } from './shared/roles';
 export type { ProjectFileContent } from './shared/project-storage/types';
 // The domain's types that the session's interfaces use, for the UI.
@@ -58,7 +60,7 @@ export { BUILT_IN_WORDS } from './features/spelling/spelling';
 // ChatError lives beside the chat for the same reason.
 export { ChatError } from './features/chat/chat';
 // The project list's errors (M4g) live beside it for the same reason.
-export { MAX_PROJECT_NAME_LENGTH, NotInTrashError, ProjectNameError, UnknownProjectError, projectNameProblem } from './use-cases/project-list';
+export { MAX_PROJECT_NAME_LENGTH, NotInTrashError, ProjectNameError, UnknownProjectError, projectNameProblem } from './features/project-list/project-list';
 
 /**
  * What a composition hands to createApp. Every member is required, and the store must have readMark and setReadMark:
@@ -103,43 +105,6 @@ export type CollabState =
   | { status: 'live'; relaysOpen: number; relayCount: number; peers: readonly CollabPeer[]; saver: 'me' | 'peer' | 'none' }
   | { status: 'unreachable'; reason: 'no-relay' | 'room-full' }    // editing and Drive saves go on alone
   | { status: 'access-lost' };                                     // the room moved and this account can no longer read the file
-/**
- * The project list (M4g): the device's projects merged with Drive's listing,
- * and this person's arrangement of them (tags, archived, trashed). The rules
- * of the lists, search and sort are visibleProjects and counts in
- * @core/domain; the edits of the arrangement are its with* functions, passed
- * to organize(). See use-cases/project-list.ts.
- *
- * Keys: 'remote:<Drive file id>' when the project has a Drive file, else
- * 'local:<id>' (projectKey). A project both on the device and in the listing
- * is one entry (localId and remoteId both set); a Drive file not on the device
- * has localId null and opens with openRemoteProject(remoteId) as before. When
- * a device-only project is saved to Drive, its tags and flags move to its new
- * key with it. Owner: null only for a device-only project (yours); a Drive
- * project whose owner neither the listing nor the stored link tells is shown
- * as yours when this account may edit it, else as someone else's, with name ''.
- *
- * The errors of the ports are passed on unchanged; a name that cannot be one
- * is a ProjectNameError, a key that names no project an UnknownProjectError.
- */
-export interface ProjectList {
-  load(): Promise<{ projects: readonly ListedProject[]; organization: Organization; remote: 'ok' | 'signed-out' | 'offline' | 'error' }>;   // the device's projects merged with Drive's listing
-  /** The organization changed (here or in another tab), or a project was added, renamed or removed through this app. Call load() again. */
-  onChange(listener: () => void): () => void;
-  organize(change: (current: Organization) => Organization): Promise<void>;
-  /** Editors only (else ReadOnlyProjectError). Renames on this device at once (a project in Drive only is fetched first); Drive's copy follows in the background. */
-  rename(key: string, name: string): Promise<void>;
-  /** "Make a copy": a new device-only project from the files, settings and file links of the original, and nothing else; a viewer may copy. */
-  copy(key: string, name: string): Promise<string>;         // the new project's local id
-  /**
-   * Only for a project in the trash list (else NotInTrashError, nothing touched). Owner or device-only: deleted (its
-   * Drive file, if any, to Drive's trash first; if that fails nothing is removed and the error is passed on). Else: left
-   * (this device's copy goes, no request to Drive). The organization forgets the key last.
-   */
-  deleteOrLeave(key: string): Promise<'deleted' | 'left'>;
-  /** The project as an export (as ProjectSession.exportZip) and its name (the screen makes the file name); a project in Drive only is downloaded, not stored. */
-  exportZip(key: string): Promise<{ name: string; bytes: Uint8Array }>;
-}
 export interface App {
   readonly auth: AuthPort;
   readonly projects: ProjectList;

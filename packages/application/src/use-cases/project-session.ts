@@ -29,7 +29,7 @@ import { ChatPart, SessionChat } from '../features/chat/chat';
 import { runCompile } from '../features/compile/compile-loop';
 import { MAX_SAVE_ROUNDS, exportEntries, referencedBlobs, storedProject } from '../shared/project-storage/import-export';
 import { RemoteSync, runFinalSync, type FinalSync, type RemoteLink } from './sync';
-import { moveProjectKey } from './project-list';
+import { moveProjectKey } from '../features/project-list/project-list';
 
 /** The plan's timing constants. */
 export const COMPILE_DEBOUNCE_MS = 500;

@@ -9,15 +9,14 @@ import {
   type ListedProject,
   type Organization,
 } from '@core/domain';
-import type { Ports, ProjectList } from '../index';
-import type { ProjectDocument } from '../shared/ports/project-document';
-import type { ProjectMeta } from '../shared/ports/project-store';
-import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../shared/ports/remote-store';
+import type { FinalDriveSync, ProjectList, ProjectListPorts as Ports } from './api';
+import type { ProjectDocument } from '../../shared/ports/project-document';
+import type { ProjectMeta } from '../../shared/ports/project-store';
+import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../../shared/ports/remote-store';
 import { copyProject } from './copy-project';
-import { ReadOnlyProjectError } from '../shared/errors';
-import { MAX_SAVE_ROUNDS, exportEntries, importZip, storedProject } from '../shared/project-storage/import-export';
-import { PROJECT_FILE_EXTENSION, decodeProjectFile } from '../shared/project-storage/project-file';
-import { runFinalSync } from './sync';
+import { ReadOnlyProjectError } from '../../shared/errors';
+import { MAX_SAVE_ROUNDS, exportEntries, importZip, storedProject } from '../../shared/project-storage/import-export';
+import { PROJECT_FILE_EXTENSION, decodeProjectFile } from '../../shared/project-storage/project-file';
 
 /** deleteOrLeave on a project that is not in the trash list: nothing is touched. */
 export class NotInTrashError extends Error {}
@@ -156,7 +155,7 @@ export function mergeProjects(local: readonly ProjectMeta[], remote: readonly Re
 type RemoteStatus = 'ok' | 'signed-out' | 'offline' | 'error';
 
 /**
- * App.projects (M4g). See the ProjectList interface in index.ts.
+ * App.projects (M4g). See the ProjectList interface in api.ts.
  *
  * load() is the device's list (no project is loaded) and, when signed in,
  * one Drive listing; it never fails for Drive's sake. The other members work
@@ -170,6 +169,7 @@ export class AppProjectList implements ProjectList {
   constructor(
     private readonly ports: Ports,
     private readonly openRemote: (remoteId: string) => Promise<string>,
+    private readonly runFinalSync: FinalDriveSync,
   ) {}
 
   async load(): Promise<{ projects: readonly ListedProject[]; organization: Organization; remote: RemoteStatus }> {
@@ -225,7 +225,7 @@ export class AppProjectList implements ProjectList {
         if (stored.remote) {
           // Drive's copy (its content and its file name) follows in the background, as after an editor closes; never rejects.
           const last = { id, state: doc.encode(), blobs: new Map(stored.blobs), link: stored.remote, access: stored.access, canEdit: stored.remote.canEdit, chat: stored.chat ?? null };
-          void runFinalSync(this.ports, last).then(
+          void this.runFinalSync(last).then(
             () => this.emit(),
             () => this.emit(),
           );

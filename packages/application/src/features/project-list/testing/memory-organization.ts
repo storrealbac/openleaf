@@ -1,5 +1,5 @@
 import { EMPTY_ORGANIZATION, parseOrganization, sameOrganization, type Organization } from '@core/domain';
-import type { OrganizationPort } from '../ports/organization';
+import type { OrganizationPort } from '../organization-port';
 
 /*
  * OrganizationPort in memory (M4g). A MemoryOrganizationDevice is what one

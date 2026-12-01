@@ -10,8 +10,8 @@ import {
   withoutTag,
   type Organization,
 } from '@core/domain';
-import type { OrganizationPort } from '../../ports/organization';
-import { registrar, type ContractOptions } from '../../shared/testing/contracts/helpers';
+import type { OrganizationPort } from '../organization-port';
+import { registrar, type ContractOptions } from '../../../shared/testing/contracts/helpers';
 
 /** What organizationContract needs: a port on a device that holds nothing, another tab (or a reload) on the same device, and a way to plant a record. */
 export interface OrganizationHarness {

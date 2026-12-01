@@ -2,9 +2,9 @@ import type { App, Ports } from '../index';
 import { isSpellLanguage } from '../features/spelling/spell-check-port';
 import { importZip, storedProject } from '../shared/project-storage/import-export';
 import { openSession } from './project-session';
-import { AppProjectList, rejoinProject } from './project-list';
+import { AppProjectList, rejoinProject } from '../features/project-list/project-list';
 import { AppPersonalSync } from './personal-sync';
-import { listRemoteProjects, remoteProjectOpener } from './sync';
+import { listRemoteProjects, remoteProjectOpener, runFinalSync } from './sync';
 
 /** Characters LaTeX treats specially, and how to write them as text. */
 const LATEX_ESCAPES: Record<string, string> = {
@@ -71,7 +71,7 @@ export function createApp(ports: Ports): App {
   const missing = missingPorts(ports);
   if (missing.length > 0) throw new MissingPortError(missing);
   const openRemoteProject = remoteProjectOpener(ports);
-  const projects = new AppProjectList(ports, openRemoteProject);
+  const projects = new AppProjectList(ports, openRemoteProject, (last) => runFinalSync(ports, last));
   /** Runs an action that adds or removes a project, then tells the project list's listeners. */
   const changing = async <T>(run: Promise<T>): Promise<T> => {
     const result = await run;

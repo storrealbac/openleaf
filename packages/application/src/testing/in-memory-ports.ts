@@ -2,7 +2,7 @@ import type { Ports } from '../index';
 import { MemoryChatDocumentFactory } from '../features/chat/testing/memory-chat-document';
 import { UnavailableSpellCheck } from '../features/spelling/testing/fake-spell-check';
 import { MemoryPersonalWords } from '../features/spelling/testing/memory-personal-words';
-import { MemoryOrganization } from './memory-organization';
+import { MemoryOrganization } from '../features/project-list/testing/memory-organization';
 import { MemoryPersonalSyncStore } from './memory-personal-sync-store';
 
 /** The members of Ports that a page without this device's storage or Google Drive still has to pass. */

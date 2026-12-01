@@ -1,6 +1,6 @@
 // The organization fake (M4g) passes its own contract suite, as the real adapter will.
-import { MemoryOrganizationDevice } from './fakes';
-import { organizationContract } from './index';
+import { MemoryOrganizationDevice } from './memory-organization';
+import { organizationContract } from './organization-contract';
 
 organizationContract(() => {
   const device = new MemoryOrganizationDevice();

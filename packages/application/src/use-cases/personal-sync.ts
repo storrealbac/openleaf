@@ -10,7 +10,7 @@ import type { PersonalSync, PersonalSyncState, Ports } from '../index';
 import { PersonalAccessError, PersonalDataNewerError, type PersonalRemotePort } from '../ports/personal-remote';
 import { EMPTY_PERSONAL_SYNC_RECORD, type PersonalSyncChoice, type PersonalSyncRecord, type PersonalSyncStorePort } from '../ports/personal-sync-store';
 import { PersonalWordError, type PersonalWordsPort } from '../features/spelling/personal-words-port';
-import type { OrganizationPort } from '../ports/organization';
+import type { OrganizationPort } from '../features/project-list/organization-port';
 import { RemoteAuthError, RemoteNetworkError, RemoteQuotaError } from '../shared/ports/remote-store';
 
 /*

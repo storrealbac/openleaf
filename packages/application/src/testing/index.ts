@@ -24,7 +24,7 @@ export { referenceSourceContract, REFERENCE_SOURCE_CASES, type ReferenceSourceHa
 export { fakeReferenceHarness } from '../features/references/testing/fake-reference-harness';
 export { spellCheckContract, SPELL_CHECK_CASES, SPELL_SAMPLES, type SpellCheckHarness, type SpellSample } from '../features/spelling/testing/spell-check-contract';
 export { personalWordsContract, PERSONAL_WORDS_CASES, type PersonalWordsHarness } from '../features/spelling/testing/personal-words-contract';
-export { organizationContract, ORGANIZATION_CASES, type OrganizationHarness } from './contracts/organization';
+export { organizationContract, ORGANIZATION_CASES, type OrganizationHarness } from '../features/project-list/testing/organization-contract';
 export { chatDocumentContract, CHAT_DOCUMENT_CASES } from '../features/chat/testing/chat-document-contract';
 export type { ContractOptions } from '../shared/testing/contracts/helpers';
 export { personalRemoteContract, personalSyncStoreContract, PERSONAL_REMOTE_CASES, PERSONAL_SYNC_STORE_CASES, type PersonalRemoteHarness, type PersonalSyncStoreHarness } from './contracts/personal-remote';

@@ -55,7 +55,7 @@ export {
 } from './fake-sharing';
 export { FakeSpellCheck, UnavailableSpellCheck, type FakeSpellCheckOptions } from '../features/spelling/testing/fake-spell-check';
 export { MemoryPersonalWords, MemoryPersonalWordsDevice } from '../features/spelling/testing/memory-personal-words';
-export { MemoryOrganization, MemoryOrganizationDevice } from './memory-organization';
+export { MemoryOrganization, MemoryOrganizationDevice } from '../features/project-list/testing/memory-organization';
 export { onePagePdf } from '../features/compile/testing/pdf';
 export { readStoredZip, writeStoredZip, crc32 } from '../shared/testing/zip-format';
 export { adler32, gunzipStored, gzipStored, unzlibStored, zlibStored } from '../shared/testing/gzip-format';

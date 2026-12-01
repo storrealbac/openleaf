@@ -1,4 +1,4 @@
-// What the switch "Keep my tags and my words in my Google Drive" shows (M4g, Task 6): the
+// What the switch "Keep my tags and my words in my Google Drive" shows: the
 // core's PersonalSync state (@core/application, use-cases/personal-sync.ts), the Google
 // account's state and the screen's own "asking Google" (turnOn() still running), folded
 // into one thing to say. Pure, so it is tested on its own (apps/web/test/personal-sync.test.ts).
@@ -107,7 +107,7 @@ export function statusKey(shown: PersonalSyncShown): PersonalSyncStatusKey {
   }
 }
 
-/** When it last synced, in the reader's language and time zone (or `timeZone`, for stories). */
+/** When it last synced, in the reader's language and time zone (or `timeZone`, for tests). */
 export function formatSyncedAt(at: number, language: string, timeZone?: string): string {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', ...(timeZone ? { timeZone } : {}) }).format(at);
 }

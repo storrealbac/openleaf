@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { InsertCommand } from './commands';
 
 /*
- * Which insert dialog is open (M4h, Task 8): asked for by the formatting toolbar and the command
+ * Which insert dialog is open: asked for by the formatting toolbar and the command
  * palette, shown by the editor pane (which has the session, the shown file and its editor). One
  * per page, as the workspace's view state; the editor pane closes it when it goes.
  */

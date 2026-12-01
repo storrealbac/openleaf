@@ -1,8 +1,8 @@
 // The review panel's model (comments and track changes, M4b), in plain
 // TypeScript: what the panel shows and in which order, the counts of the file
 // tree, the selection shared by the panel and the editor, and the range of a
-// comment being written. The screen is ReviewPanel.tsx; it is tested as stories
-// and end to end (tests/e2e/70 to 79), this file by apps/web/test/review.test.ts.
+// comment being written. The screen is ReviewPanel.tsx; it is tested end to end
+// (tests/e2e/70 to 79), this file by apps/web/test/review.test.ts.
 import type { TextRange } from '@core/domain';
 import type { CommentMessage, CommentThread, FileTrackedChange, ProjectReview } from '@core/application';
 import type { ReviewMark, ReviewMarksSource } from '@lib/editor';

@@ -249,7 +249,7 @@ export function EditorPane({
     api.format(command);
     api.focus();
   };
-  // Insert figure and insert table (M4h, Task 8): opened by the toolbar or the command palette; they insert at the shown
+  // Insert figure and insert table: opened by the toolbar or the command palette; they insert at the shown
   // editor's cursor, and the text takes the focus back when they close.
   const insertOpen = useInsertDialog((s) => s.open);
   const showInsert = useInsertDialog((s) => s.show);

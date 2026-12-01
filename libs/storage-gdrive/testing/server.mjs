@@ -57,7 +57,7 @@
 //   POST /__sim/picker/approve            {"token","fileId"}: what the Picker stand-in calls with the page's
 //                                         token; answers {"result":"granted"|"no-access"|"bad-token"}
 //   GET  /__sim/notifications             the emails Google would have sent for new permissions
-// The application data folder (M4g, Task 6):
+// The application data folder:
 //   POST /__sim/tokens                    also takes "scopes": [..] (beyond drive.file) the token carries
 //   POST /__sim/consent                   {"token","scope"?}: the user answers a consent window for the scope
 //                                         (default drive.appdata); answers {"result":"granted"|"declined"|"bad-token"}

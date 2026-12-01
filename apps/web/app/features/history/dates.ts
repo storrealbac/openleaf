@@ -1,6 +1,6 @@
 // Days and times of versions, in the UI language and the given time zone (the
-// browser's own by default; stories fix one so screenshots do not depend on
-// where they are taken).
+// browser's own by default; tests fix one so their results do not depend on
+// where they run).
 import type { VersionInfo } from '@core/application';
 
 export interface DayGroup {

@@ -15,7 +15,7 @@ import { createKeyStore, KEY_DB, type KeyStore } from './key-store';
 
 /*
  * ReferenceSourcePort on the Zotero Web API v3, called from the browser with a key the user pasted.
- * Plan: docs/superpowers/plans/2026-11-30-m4c-zotero.md, Task 2. Facts: docs/superpowers/research/
+ * Plan: docs/superpowers/plans/2026-11-30-m4c-zotero.md. Facts: docs/superpowers/research/
  * 2026-11-30-reference-managers.md (Z1 to Z6). The calls, each checked on 2026-11-30 against:
  *
  * - GET /keys/current: the key's user and access. Not in the basics page (which documents

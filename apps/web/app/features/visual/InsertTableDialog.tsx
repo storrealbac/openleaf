@@ -18,7 +18,7 @@ export interface InsertTableDialogProps {
   onClosed(): void;
 }
 
-/** "Insert table" (M4h, Task 8): the entry point, mounted while it is open (and loadable on demand). */
+/** "Insert table": the entry point, mounted while it is open (and loadable on demand). */
 export function InsertTableDialog({ session, files, onInsert, onClosed }: InsertTableDialogProps) {
   const [open, setOpen] = useState(true);
   const labels = useMemo(() => projectLabels(session), [session]);

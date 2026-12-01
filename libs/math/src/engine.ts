@@ -27,7 +27,7 @@
 // browser fetches a face only when a glyph on the page uses it: 840 B to 94 KB each). SVG has no
 // font files but its dynamic data is 12.4 MB raw. CHTML is smaller on the wire, and its WOFF2 files
 // are imported as hashed static files (src/font-files.ts), so nothing argues for SVG here.
-// Time for 300 formulas: test/perf.test.ts records it (not yet run).
+// Time for 300 formulas: test/perf.test.ts measures it (budget 3 s).
 //
 // TeX packages bundled: base, ams (amsmath and amssymb: align, gather, multline, cases, matrices,
 // \text, \DeclareMathOperator, \tag, \label, \eqref), newcommand (\newcommand, \renewcommand, \def,

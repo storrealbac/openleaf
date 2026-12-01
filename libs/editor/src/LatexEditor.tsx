@@ -109,8 +109,8 @@ export interface LatexEditorProps {
    */
   onShowInPdf?(place: { line: number; column: number }): void;
   /**
-   * For tests and stories only: how long a revealed line stays marked, in milliseconds,
-   * instead of about two seconds. `Infinity` holds it, for stable screenshots.
+   * For tests only: how long a revealed line stays marked, in milliseconds,
+   * instead of about two seconds. `Infinity` holds it.
    */
   testRevealDurationMs?: number;
   /**

@@ -68,7 +68,7 @@ calls, and the chunk names.
 
 All in `app/lazy/` (the machinery in `feature.tsx`). Each wrapper has the name and props of the
 component it stands for, so the workspace renders it exactly where and how it did; the features
-still export their components, so stories and tests import them as before.
+still export their components, so the wrappers import them by name.
 
 | Part (chunk named after) | Wrapper | Loads when | Preloaded on | Wait state | Failure |
 |---|---|---|---|---|---|
@@ -131,7 +131,7 @@ standard, but this was not tried on this machine.
 
 ## How to add a feature without growing the first load
 
-1. Keep the feature's component exported from its own file, as usual (stories and tests import it).
+1. Keep the feature's component exported from its own file, as usual (the wrapper imports it).
 2. If it is not shown when the page opens, add a part and a wrapper in `app/lazy/` (or the
    page's file there):
    ```tsx

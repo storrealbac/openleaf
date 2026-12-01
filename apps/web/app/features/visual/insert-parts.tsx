@@ -7,7 +7,7 @@ import { useMemo, type Ref } from 'react';
 import { labelProblem, loadedPackages, captionProblem, type CaptionProblem, type LabelProblem, type NeededPackage } from './insert-latex';
 
 /*
- * What the two insert dialogs share (M4h, Task 8): the caption and label fields with their
+ * What the two insert dialogs share: the caption and label fields with their
  * errors, the line that says a package is missing, and the project's labels and packages.
  */
 

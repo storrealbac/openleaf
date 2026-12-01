@@ -12,7 +12,7 @@
 // Collaboration: see collab.ts (relays, Picker settings).
 // Zotero: see references.ts (api.zotero.org, or the simulator in a test build).
 // End-to-end globals: page-hooks.ts.
-// Personal data in Drive (M4g Task 6): createDrivePersonalRemote on the same Google sign-in;
+// Personal data in Drive: createDrivePersonalRemote on the same Google sign-in;
 // against the simulator, personal-remote.ts stands in for Google's consent to drive.appdata.
 import { createApp, type AuthPort, type CollabTransportPort, type CompilerPort, type PersonalRemotePort, type RemoteProjectStorePort, type SharingPort } from '@core/application';
 import { FakeAuth, MemoryRemoteStore } from '@core/application/fakes';
@@ -82,7 +82,7 @@ interface RemotePorts {
   remote: RemoteProjectStorePort;
   sharing: SharingPort;
   transport: CollabTransportPort;
-  /** M4g Task 6: the personal data's file in the app's hidden Drive folder; null without Drive (the sync then stays off). */
+  /** The personal data's file in the app's hidden Drive folder; null without Drive (the sync then stays off). */
   personalRemote: PersonalRemotePort | null;
   enabled: boolean;
 }
@@ -177,7 +177,7 @@ export function productionServices(): Services {
     ...spellingPorts(document.documentElement.lang),
     organization: createIndexedDbOrganization(),
     chats: createYjsChats(),
-    // M4g Task 6: tags, archive, trash, left projects and personal words in the user's Drive, when they turn it on.
+    // Tags, archive, trash, left projects and personal words in the user's Drive, when they turn it on.
     ...(personalRemote ? { personalRemote } : {}),
     personalSyncStore: createIndexedDbPersonalSyncStore(),
   });

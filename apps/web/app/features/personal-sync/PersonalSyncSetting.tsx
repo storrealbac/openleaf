@@ -25,7 +25,7 @@ interface PersonalSyncViewProps {
 }
 
 /**
- * The switch "Keep my tags and my words in my Google Drive" (M4g, Task 6): what it means in one
+ * The switch "Keep my tags and my words in my Google Drive": what it means in one
  * sentence, then where it stands in words (role="status"), what turning it off does while it is on,
  * and "Try again" after a declined permission or an error. The same view in both places.
  */
@@ -116,7 +116,7 @@ function StatusIcon({ shown }: { shown: PersonalSyncShown }) {
 
 /**
  * The switch wired to the app: shown only where Google Drive can be used at all (services.drive),
- * and nowhere outside the app's services (a story of another view, the public pages).
+ * and nowhere outside the app's services (the public pages).
  */
 export function PersonalSyncSetting({ place }: { place: PersonalSyncPlace }) {
   const services = useOptionalServices();

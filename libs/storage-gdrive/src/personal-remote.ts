@@ -5,7 +5,7 @@ import { SIMPLE_UPLOAD_MAX_BYTES } from './drive';
 import { DEFAULT_RETRY_DELAYS_MS, driveRequest, isRecord, readJson, type DriveErrorInfo, type FetchLike, type HttpContext } from './http';
 
 /*
- * PersonalRemotePort (M4g, Task 6) on Drive's application data folder: one person's own data (tags, archived,
+ * PersonalRemotePort on Drive's application data folder: one person's own data (tags, archived,
  * trashed, left projects, personal words) in one small JSON file that only this app sees.
  *
  * Google's documentation, read 2026-11-30:

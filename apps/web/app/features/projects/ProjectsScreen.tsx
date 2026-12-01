@@ -466,7 +466,7 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
                     setDeletingTag(g);
                   }}
                 />
-                {/* M4g Task 6: under the tags, the switch that keeps them (and the personal words) in the user's Drive. */}
+                {/* Under the tags, the switch that keeps them (and the personal words) in the user's Drive. */}
                 <PersonalSyncSetting place="dashboard" />
               </div>
               <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3">

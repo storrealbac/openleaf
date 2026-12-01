@@ -1,6 +1,6 @@
 // The workspace's parts that load the first time they are opened. Each wrapper has the name
 // and the props of the component it stands for, so the workspace renders it as before; the
-// features themselves still export their components, for stories and tests.
+// features themselves still export their components.
 // Every boundary, and how to add one: apps/web/CODE-SPLITTING.md.
 import type { ProjectSession } from '@core/application';
 import type { ComponentProps } from 'react';

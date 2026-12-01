@@ -1,5 +1,5 @@
 /*
- * Pasting formatted text in the visual mode (M4h, Part 2, Task 6): the clipboard's HTML, from a
+ * Pasting formatted text in the visual mode: the clipboard's HTML, from a
  * word processor or a web page, arrives as LaTeX; a small control after the paste offers "Keep
  * formatting" and "Paste as plain text"; Mod-Shift-v pastes the plain text directly. In source
  * mode none of this is installed: paste is CodeMirror's own.

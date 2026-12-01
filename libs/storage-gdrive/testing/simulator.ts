@@ -78,7 +78,7 @@
  *   Not documented, chosen here: changing or removing the owner's permission is 403
  *   insufficientFilePermissions; permissions.list for a reader is 403 insufficientFilePermissions.
  *
- * The application data folder (M4g, Task 6), read 2026-11-30:
+ * The application data folder, read 2026-11-30:
  * - "Store application-specific data", https://developers.google.com/workspace/drive/api/guides/appdata :
  *   the scope `https://www.googleapis.com/auth/drive.appdata`; create with `appDataFolder` in `parents`; list with
  *   `spaces=appDataFolder`; its files are hidden from the user and from other apps; they cannot be shared, trashed or

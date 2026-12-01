@@ -2,7 +2,7 @@
 // day and author, which of them are drawn (the last page, then older pages), how
 // a long message is cut without breaking a link or a formula, which arrival is
 // announced, the page title with the unread count, and how a refusal is said in
-// words. The screen is ChatPane.tsx; it is tested as stories and end to end
+// words. The screen is ChatPane.tsx; it is tested end to end
 // (tests/e2e/140 to 145), this file by apps/web/test/chat.test.ts.
 //
 // A message's text is never HTML: ChatText.tsx draws the segments that

@@ -1,7 +1,7 @@
 // The review panel's model (app/features/review/model.ts): order and sections,
 // the file tree's counts, coalesced reading, announcements, the selection given
 // to the editors, and the range of a comment being written. The screen itself is
-// tested as stories and end to end (tests/e2e/70 to 79).
+// tested end to end (tests/e2e/70 to 79).
 import type { Ports, ProjectSession } from '@core/application';
 import { createApp } from '@core/application';
 import {

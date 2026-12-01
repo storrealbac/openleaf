@@ -26,7 +26,7 @@
  *
  * The texts are read at build time with Vite's `?raw` imports of those very files, so nothing is
  * fetched from another site. This module is used by the page's loader, which runs only while
- * the page is prerendered, and by its story: the texts reach the browser in the page's HTML and
+ * the page is prerendered: the texts reach the browser in the page's HTML and
  * data, not in its JavaScript.
  *
  * SPELL_LICENSES is imported from its own file, not from the package's entry: the entry also

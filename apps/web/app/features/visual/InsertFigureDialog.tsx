@@ -56,7 +56,7 @@ export interface InsertFigureDialogProps {
 }
 
 /**
- * "Insert figure" (M4h, Task 8): the entry point, mounted while it is open (and loadable on
+ * "Insert figure": the entry point, mounted while it is open (and loadable on
  * demand). Reads the project's images, labels and packages, and uploads into the project as the
  * file tree does (addFiles: a binary file at folder/name; a name that exists is replaced only
  * once confirmed).

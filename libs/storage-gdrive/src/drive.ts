@@ -47,6 +47,8 @@ const LIST_PAGES_MAX = 100;
 
 /** Drive answered 409 to a create with an id: a file with it exists. */
 class FileIdInUseError extends Error {}
+/** Drive answered 400 to a create with an id: the request was refused, and nothing was made. */
+class FileIdRefusedError extends Error {}
 
 export interface DriveStoreOptions {
   auth: AuthPort;
@@ -172,7 +174,11 @@ function storeCalls(ctx: OperationContext, base: string): Required<RemoteProject
 
   /** files.create. `repeatable`: its metadata names an id, so a repeated request makes no second file (409 instead). */
   async function makeFile(bytes: Uint8Array<ArrayBuffer>, metadata: Record<string, unknown>, repeatable: boolean): Promise<RemoteProjectMeta> {
-    const inUse: DriveRequest['mapError'] = (info) => (repeatable && info.status === 409 ? new FileIdInUseError('create: a file with this id exists') : null);
+    const inUse: DriveRequest['mapError'] = (info) => {
+      if (repeatable && info.status === 409) return new FileIdInUseError('create: a file with this id exists');
+      if (repeatable && info.status === 400) return new FileIdRefusedError('create: Google Drive refused the request with an id');
+      return null;
+    };
     const params = new URLSearchParams({ fields: FILE_FIELDS });
     if (bytes.length > SIMPLE_UPLOAD_MAX_BYTES) {
       params.set('uploadType', 'resumable');
@@ -283,7 +289,8 @@ function storeCalls(ctx: OperationContext, base: string): Required<RemoteProject
      * With an id (read 2026-12-01): "You can safely retry uploads with pre-generated IDs if there's an indeterminate
      * server error or timeout. If the file action is successful, subsequent retries return a 409 Conflict HTTP status
      * code response and duplicate files aren't created." The 409 is taken by its status alone (no page names its
-     * reason), and the file it speaks of is read with files.get. Not run against real Drive yet.
+     * reason), and the file it speaks of is read with files.get. A 400 says that nothing was made: the file is created
+     * without the id, as before ids. Not run against real Drive yet.
      */
     async create(name, bytes, id) {
       const copy = bytes.slice();
@@ -292,6 +299,7 @@ function storeCalls(ctx: OperationContext, base: string): Required<RemoteProject
       try {
         return await makeFile(copy, metadata, true);
       } catch (error) {
+        if (error instanceof FileIdRefusedError) return makeFile(copy, { ...metadata, id: undefined }, false);
         if (!(error instanceof FileIdInUseError)) throw error;
         return { ...(await getMeta('create', id)), existed: true };
       }

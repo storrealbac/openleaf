@@ -801,9 +801,10 @@ export class RemoteSync {
   }
 
   /**
-   * Creates the remote file, with an id taken before it and kept while no answer says whether the file was made (an
-   * adapter without ids, or one whose provider gives none, creates it without). An id whose file is in the trash makes
-   * no other file: a new one is taken, once.
+   * Creates the remote file, with an id taken before it and kept while no answer says whether the file was made. An
+   * error that the create would meet too (sign-in, network, quota) ends it as the id is asked for; with any other, as
+   * with an adapter without ids, the file is made without one. An id whose file is in the trash makes no other file: a
+   * new one is taken, once.
    */
   private async createFile(gen: number, name: string, bytes: Uint8Array, again = false): Promise<RemoteProjectMeta & { existed?: boolean }> {
     const state = this.ports.auth.getState();
@@ -813,7 +814,7 @@ export class RemoteSync {
       try {
         this.fileId = { id: await this.ports.remote.newFileId(), account };
       } catch (error) {
-        if (!isPassing(error)) throw error;
+        if (isPassing(error)) throw error;
       }
       this.live(gen);
     }

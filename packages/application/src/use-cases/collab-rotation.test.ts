@@ -235,6 +235,17 @@ async function closeAll(w: World): Promise<void> {
   await tick(0);
 }
 
+/** Every frame of b is being sealed for as long as the test says: until the returned function is called. */
+function holdSealing(b: Browser): () => void {
+  const sealing = deferred();
+  const encrypt = b.crypto.encrypt.bind(b.crypto);
+  b.crypto.encrypt = async (...args: Parameters<FakeCrypto['encrypt']>) => {
+    await sealing.promise;
+    return encrypt(...args);
+  };
+  return sealing.release;
+}
+
 /** Once the owner removes someone, that person's account is refused by Drive (as Drive does). */
 function refuseOnRemove(owner: Browser, removed: Browser): void {
   owner.sharing.remove = ((remove) => async (remoteId: string, personId: string) => {
@@ -650,13 +661,7 @@ describe('closing while a leave is in progress (cx8)', () => {
   it('close() resolves only once the room that access-lost was leaving has closed its sockets', async () => {
     const w = await room(['b']);
     const [, b] = w.browsers as [Browser, Browser];
-    // A frame of b is being sealed, for as long as the test says.
-    const sealing = deferred();
-    const encrypt = b.crypto.encrypt.bind(b.crypto);
-    b.crypto.encrypt = async (...args: Parameters<FakeCrypto['encrypt']>) => {
-      await sealing.promise;
-      return encrypt(...args);
-    };
+    const releaseSealing = holdSealing(b);
     editor(b).setText('main.tex', doc('Being sent.'));
     await tick(SEND_WINDOW_MS + 100);
     // Drive refuses the file to b: it leaves the room for good, after that frame.
@@ -666,7 +671,7 @@ describe('closing while a leave is in progress (cx8)', () => {
     expect(b.transport.rooms()).toHaveLength(1);
     const roomsAtClose = b.session.close().then(() => b.transport.rooms());
     await tick(1_000);
-    sealing.release();
+    releaseSealing();
     expect(await roomsAtClose).toEqual([]);
     await closeAll(w);
   });
@@ -790,6 +795,56 @@ describe('a rotation by an editor who is not the saver', () => {
     await standbyNow.session.syncNow();
     expect(standbyNow.remote.ops.filter((o) => o.startsWith('update'))).toEqual([]);
     expect(await driveText(w, a)).toBe(doc('Typed by the one who stands by.'));
+    await closeAll(w);
+  });
+});
+
+describe('leaving a project in a room, and the tab closes while the goodbye is on its way (unsaved-guard cx3)', () => {
+  /** The main.tex text of the browser's stored record. */
+  async function storedText(b: Browser): Promise<string | null> {
+    const stored = await b.store.load(b.session.id);
+    if (!stored) return null;
+    const d = b.ports.documents.decode(stored.state);
+    try {
+      return d.readText('main.tex');
+    } finally {
+      d.destroy();
+    }
+  }
+
+  it('StoredAtClose: the last edit is on the device though the goodbye is still being sealed', async () => {
+    const w = await room(['b']);
+    const [a] = w.browsers as [Browser];
+    await a.session.flush();
+    const releaseSealing = holdSealing(a);
+    editor(a).setText('main.tex', doc('Typed just before leaving.'));
+    const closing = a.session.close();
+    // The tab goes here: no timer runs, and what is sealed never ends.
+    expect(await storedText(a)).toBe(doc('Typed just before leaving.'));
+    releaseSealing();
+    await closing;
+    expect(await storedText(a)).toBe(doc('Typed just before leaving.'));
+    await closeAll(w);
+  });
+
+  it('StoredAtClose: also while close() waits for a relay, to tell the room of a rotation', async () => {
+    const w = await room(['b', 'c']);
+    const [a, , c] = w.browsers as [Browser, Browser, Browser];
+    const carol = await a.session.invite('c@example.test', 'editor');
+    refuseOnRemove(a, c);
+    const answer = deferred();
+    a.remote.updateAnswer = answer.promise;
+    a.session.removePerson(carol.id).catch(() => {});
+    await tick(100);
+    w.hub.disconnect(a.transport);
+    await a.session.flush();
+    editor(a).setText('main.tex', doc('Typed just before leaving.'));
+    const closing = a.session.close();
+    expect(await storedText(a)).toBe(doc('Typed just before leaving.'));
+    expect(a.transport.rooms()).toHaveLength(1);
+    await tick(MOVED_CLOSE_MS + 10);
+    await closing;
+    answer.release();
     await closeAll(w);
   });
 });

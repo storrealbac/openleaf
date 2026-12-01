@@ -43,8 +43,8 @@ import {
 
 export interface ChatPaneProps {
   chat: ProjectChat;
-  /** This account's author id (its email in lower case; '' signed out): its own messages can be edited. */
-  me: string;
+  /** The author id the session writes (ProjectChat.authorId; null: none can be given): its own messages can be edited. */
+  me: string | null;
   /** A viewer reads the messages and is offered nothing that writes. */
   readOnly: boolean;
   /** How the chat reaches the others (hooks.ts chatConnection). */
@@ -382,7 +382,7 @@ interface MessageActions {
 interface GroupProps {
   group: ChatGroup;
   name: string;
-  me: string;
+  me: string | null;
   canWrite: boolean;
   editing: string | null;
   actions: MessageActions;
@@ -676,6 +676,8 @@ function RefusalText({ refusal }: { refusal: { reason: Refusal; length: number }
       return t('chat.refused.tooFast');
     case 'unreadable':
       return t('chat.refused.unreadable');
+    case 'no-author':
+      return t('chat.refused.noAuthor');
     case 'read-only':
       return t('chat.refused.readOnly');
     case 'not-own':

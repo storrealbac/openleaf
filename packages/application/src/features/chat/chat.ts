@@ -16,10 +16,15 @@
  * it is received: the room refuses a chat update whose message versions name
  * an author other than its signer (collab.ts).
  *
- * The author of a message is the account: id its email in lower case (the
- * access list names an editor's key by email, which is how a receiver checks
- * the signer), name its name, else its email, else SIGNED_OUT_AUTHOR. Signed
- * out (a project that was never shared), the id is ''.
+ * The author id of a message is the email, in lower case, that the access list
+ * gives this device's key: what every receiver compares a message with, so it
+ * holds whatever the account is (a sign-in window is open, a sign-out in
+ * another tab, another account on this device). A key the list does not have
+ * (not shared, or not listed yet): the account's email. Signed out in a project
+ * that is not shared, the id is ''. In a shared one no id can be given then:
+ * post and edit are refused (ChatError 'no-author'), because the room would
+ * refuse the message and, for good, the session's later ones. The name is the
+ * account's name, else its email, else the listed email, else SIGNED_OUT_AUTHOR.
  *
  * What this device has read is its own: a mark (the last message read, by id
  * and time) kept through the project store's readMark and setReadMark, never
@@ -44,10 +49,10 @@ import type { ProjectRole } from '../../shared/roles';
 import type { ChatDocument, ChatDocumentFactory } from './chat-document-port';
 import { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from '../../shared/errors';
 
-/** A message that cannot be written: an empty or too long text, too many too fast, or a chat this version cannot read. Nothing changed. */
+/** A message that cannot be written: an empty or too long text, too many too fast, a chat this version cannot read, or no author id to write it under. Nothing changed. */
 export class ChatError extends Error {
   constructor(
-    readonly reason: 'empty' | 'too-long' | 'too-fast' | 'unreadable',
+    readonly reason: 'empty' | 'too-long' | 'too-fast' | 'unreadable' | 'no-author',
     message: string,
   ) {
     super(message);
@@ -160,6 +165,10 @@ export interface ChatHost {
   role(): ProjectRole;
   /** The signed-in account, or null. */
   account(): { email: string; name: string | null } | null;
+  /** The project has an access list: messages go to the room, signed with this device's key. */
+  shared(): boolean;
+  /** The email the access list gives this device's key, or null when it gives none. */
+  listedEmail(): string | null;
   now(): number;
   newId(): string;
   readMark(): Promise<ReadMark | null>;
@@ -228,11 +237,15 @@ export class SessionChat implements ProjectChat {
     return !this.closed && this.host.role() === 'editor' && !this.host.part.foreign();
   }
 
+  authorId(): string | null {
+    return this.me()?.id ?? null;
+  }
+
   post(text: string): void {
     this.writable('post');
     const problem = chatProblem(text);
     if (problem) throw new ChatError(problem, problem === 'empty' ? 'a message needs some text' : 'a message is at most 10,000 characters');
-    const me = this.me();
+    const me = this.author();
     const now = this.host.now();
     const mine = this.host.part.doc.messages().filter((m) => m.author.id === me.id).map((m) => m.at);
     if (!withinRate(mine, now)) throw new ChatError('too-fast', 'too many messages in a short time; wait a moment');
@@ -248,7 +261,7 @@ export class SessionChat implements ProjectChat {
     const message = this.host.part.doc.messages().find((m) => m.id === id);
     // Removed meanwhile (by its author on another device, or by another editor): nothing to edit.
     if (!message) return;
-    if (message.author.id !== this.me().id) throw new NotOwnMessageError('only the author of a message can edit it');
+    if (message.author.id !== this.author().id) throw new NotOwnMessageError('only the author of a message can edit it');
     const problem = chatProblem(text);
     if (problem) throw new ChatError(problem, problem === 'empty' ? 'a message needs some text' : 'a message is at most 10,000 characters');
     if (text === message.text) return;
@@ -263,7 +276,7 @@ export class SessionChat implements ProjectChat {
 
   unread(): number {
     if (!this.markLoaded) return 0;
-    return unread(this.messages(), this.mark, this.me().id);
+    return unread(this.messages(), this.mark, this.authorId() ?? '');
   }
 
   markRead(): void {
@@ -285,12 +298,20 @@ export class SessionChat implements ProjectChat {
     this.off();
   }
 
-  /** The author this session writes. */
-  me(): { id: string; name: string } {
+  /** The author this session writes; null when the project is shared and nothing says whose messages these are. */
+  private me(): { id: string; name: string } | null {
     const account = this.host.account();
-    if (!account) return { id: '', name: SIGNED_OUT_AUTHOR };
-    const name = account.name !== null && account.name !== '' ? account.name : account.email;
-    return { id: account.email.toLowerCase(), name: cutText(name, MAX_NAME_LENGTH) };
+    const email = this.host.listedEmail() ?? account?.email ?? null;
+    if (email === null) return this.host.shared() ? null : { id: '', name: SIGNED_OUT_AUTHOR };
+    const name = account ? (account.name !== null && account.name !== '' ? account.name : account.email) : email;
+    return { id: email.toLowerCase(), name: cutText(name, MAX_NAME_LENGTH) };
+  }
+
+  /** me(), or the refusal. */
+  private author(): { id: string; name: string } {
+    const me = this.me();
+    if (!me) throw new ChatError('no-author', 'sign in to write: the project is shared, and this device is in its list under no account');
+    return me;
   }
 
   private writable(what: string): void {

@@ -13,6 +13,12 @@ export function useChatUnread(chat: ProjectChat): number {
   return useSyncExternalStore(subscribe, () => chat.unread(), () => 0);
 }
 
+/** The author id this session writes: its own messages are the ones with it. Read again at every render too, since the account changes without the chat. */
+export function useChatAuthorId(chat: ProjectChat): string | null {
+  const subscribe = useCallback((onChange: () => void) => chat.onChange(onChange), [chat]);
+  return useSyncExternalStore(subscribe, () => chat.authorId(), () => null);
+}
+
 /** Whether this session may write: an editor, and a chat this version can read. */
 export function useCanPost(chat: ProjectChat): boolean {
   const subscribe = useCallback((onChange: () => void) => chat.onChange(onChange), [chat]);

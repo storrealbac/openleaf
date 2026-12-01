@@ -54,7 +54,7 @@ import {
   sharePart,
 } from '../../lazy/workspace';
 import { ChatButton } from '../chat/ChatButton';
-import { chatConnection, useChatUnread, useOnline } from '../chat/hooks';
+import { chatConnection, useChatAuthorId, useChatUnread, useOnline } from '../chat/hooks';
 import { titleWithUnread } from '../chat/model';
 import { CollabBanner, CollabStatus } from '../collab/CollabStatus';
 import { CompileLog } from '../compile-log/CompileLog';
@@ -137,9 +137,8 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
     [session],
   );
   // Read on every render; the account's state is subscribed to so a sign-in or sign-out draws again.
-  const auth = useAuthState(app.auth);
-  // The chat's author id of this account: its email in lower case ('' signed out), as the session writes it.
-  const chatMe = 'account' in auth ? auth.account.email.toLowerCase() : '';
+  useAuthState(app.auth);
+  const chatMe = useChatAuthorId(session.chat);
   const me = session.review.author();
   const registry = useMemo(
     () => new EditorRegistry(session, collab !== null, { selection, author: () => session.review.author(), now: Date.now }),

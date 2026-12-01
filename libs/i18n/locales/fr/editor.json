@@ -1116,6 +1116,7 @@
       "tooLong": "Un message peut compter au plus {{max, number}} caractères ; celui-ci en compte {{count, number}}.",
       "tooFast": "Vous envoyez des messages trop vite. Attendez un instant, puis renvoyez.",
       "unreadable": "Cette discussion a été écrite par une version plus récente de $t(common:appName) ; on ne peut rien y écrire ici.",
+      "noAuthor": "Non envoyé : connectez-vous d’abord à Google, pour que les autres voient qui écrit. Votre texte est conservé ici.",
       "readOnly": "Seuls le propriétaire et les éditeurs de ce projet peuvent écrire dans la discussion.",
       "notOwn": "Seule la personne qui a écrit un message peut le modifier.",
       "other": "Cela n’a pas fonctionné. Réessayez."

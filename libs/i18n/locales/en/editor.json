@@ -1083,6 +1083,7 @@
       "tooLong": "A message can have at most {{max, number}} characters; this one has {{count, number}}.",
       "tooFast": "You are sending messages too quickly. Wait a moment, then send again.",
       "unreadable": "This chat was written by a newer version of $t(common:appName); nothing can be written to it here.",
+      "noAuthor": "Not sent: sign in to Google first, so that the others can see who writes. Your text is kept here.",
       "readOnly": "Only the owner and the editors of this project can write in the chat.",
       "notOwn": "Only the author of a message can edit it.",
       "other": "That did not work. Try again."

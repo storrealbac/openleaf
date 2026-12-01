@@ -351,6 +351,8 @@ class Session implements ProjectSession {
         const s = ports.auth.getState();
         return 'account' in s ? s.account : null;
       },
+      shared: () => this.isShared(),
+      listedEmail: () => this.listedEmail(),
       now: () => ports.now(),
       newId: () => ports.newId(),
       readMark: () => ports.store.readMark(id),
@@ -590,6 +592,14 @@ class Session implements ProjectSession {
       collab.join(access);
     }
     this.collabChanged();
+  }
+
+  /** The email the access list gives this device's key, which is how the others check what it signs; null when it gives none. */
+  private listedEmail(): string | null {
+    const access = this.sync.getAccess();
+    if (!access || !this.deviceKey) return null;
+    const publicKey = toBase64url(this.deviceKey);
+    return access.editors.find((e) => e.publicKey === publicKey)?.email ?? null;
   }
 
   /** Rule 10: an editor not listed adds its device key with the account's email and uploads. */

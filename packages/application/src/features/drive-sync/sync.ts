@@ -392,10 +392,10 @@ export class RemoteSync {
 
   /**
    * Creates the remote file from the current state, and resolves once its link is stored. Does nothing when already
-   * linked to a live file; takes the link another writer stored instead of creating a second file. Rejects when the
-   * device cannot store the link (the file then goes to Drive's trash; ProjectDeletedError when the project was deleted
-   * meanwhile), and when the session closes before the file is created; a close after that waits for nothing, and the
-   * link is still stored.
+   * linked to a live file; takes the link another writer stored instead of creating a second file, also when it fails
+   * to create one. Rejects when the file cannot be created, when the device cannot store the link (the file then goes
+   * to Drive's trash; ProjectDeletedError when the project was deleted meanwhile), and when the session closes before
+   * the file is created; a close after that waits for nothing, and the link is still stored.
    */
   linkToRemote(): Promise<void> {
     if (this.closed) return Promise.reject(new Error('project session is closed'));
@@ -732,11 +732,7 @@ export class RemoteSync {
       const stored = (await this.host.storedLink?.()) ?? null;
       this.live(gen);
       if (stored && stored.remoteId !== known) {
-        this.replaceAccess(null);
-        // The file of an earlier try whose answer was lost, if it was made, is not the project's: to the trash.
-        if (this.fileId) void this.ports.remote.trash(this.fileId.id).catch(() => {});
-        this.fileId = null;
-        this.takeLink(stored);
+        this.takeStored(stored);
         return;
       }
       const bytes = await encodeProjectFile(this.ports, { state, blobs, access: null, chat }, this.ports.now());
@@ -794,10 +790,28 @@ export class RemoteSync {
       if (error === STALE) return;
       if (gen === this.gen && !this.closed) {
         if (dropped && !this.access) this.replaceAccess(dropped);
-        this.emit(before);
+        // Another writer may have put the project in Drive while this was tried (a merge meanwhile did not follow it, see
+        // absorbStored): the project is there, so that link is taken, as above.
+        const stored = (await this.host.storedLink?.().catch(() => null)) ?? null;
+        if (gen === this.gen && !this.closed) {
+          if (stored && stored.remoteId !== known) {
+            this.takeStored(stored);
+            return;
+          }
+          this.emit(before);
+        }
       }
       throw error;
     }
+  }
+
+  /** The record names another file than the one this service replaces, or was making: it goes on with that one. */
+  private takeStored(stored: RemoteLink): void {
+    this.replaceAccess(null);
+    // The file of an earlier try whose answer was lost, if it was made, is not the project's: to the trash.
+    if (this.fileId) void this.ports.remote.trash(this.fileId.id).catch(() => {});
+    this.fileId = null;
+    this.takeLink(stored);
   }
 
   /**

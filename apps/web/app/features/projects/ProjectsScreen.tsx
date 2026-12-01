@@ -35,11 +35,22 @@ import { PersonalSyncSetting } from '../personal-sync/PersonalSyncSetting';
 import { prepareSignIn, signInFromClick } from '../drive/hooks';
 import { AppHeader } from '../settings/AppHeader';
 import { httpTemplateCatalog } from '../templates/catalog';
-// The gallery loads when first opened (apps/web/CODE-SPLITTING.md).
-import { DeleteTagDialog, TagDialog, tagDialogsPart, TemplateGallery } from '../../lazy/projects';
+// The gallery loads when first opened, the dialogs right after the page is drawn (apps/web/CODE-SPLITTING.md).
+import {
+  CopyProjectDialog,
+  DeleteTagDialog,
+  ImportReportDialog,
+  projectDialogsPart,
+  RemoveDialog,
+  RenameProjectDialog,
+  TagDialog,
+  tagDialogsPart,
+  TemplateGallery,
+} from '../../lazy/projects';
 import { DriveNotice } from './DriveNotice';
 import { ALL, DEFAULT_SORT, PAGE_SIZE, countTagged, downloadName, freshColor, linkFailureKey, listActions, listOf, nextSort, removalKinds, sameFilter } from './model';
-import { CopyProjectDialog, ImportReportDialog, NewProjectDialog, RemoveDialog, RenameProjectDialog, type ImportReport } from './ProjectDialogs';
+import type { ImportReport } from './MoreProjectDialogs';
+import { NewProjectDialog } from './ProjectDialogs';
 import { ProjectTable, type RowHandlers } from './ProjectTable';
 import { SelectionBar } from './SelectionBar';
 import { SideList } from './SideList';
@@ -100,8 +111,11 @@ export function ProjectsScreen() {
   const [copying, setCopying] = useState<ListedProject | null>(null);
   const [removing, setRemoving] = useState<readonly ListedProject[] | null>(null);
   const [tagDialog, setTagDialog] = useState<TagDialogState | null>(null);
-  // Not part of what the page needs before it is usable, and there before a tag is made, also offline.
-  useEffect(() => tagDialogsPart.preload(), []);
+  // Not part of what the page needs before it is usable; there before any of them is opened, also offline.
+  useEffect(() => {
+    projectDialogsPart.preload();
+    tagDialogsPart.preload();
+  }, []);
   const [deletingTag, setDeletingTag] = useState<Tag | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [importing, setImporting] = useState<string | null>(null);

@@ -193,7 +193,9 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
       load.abort();
     };
     const e: Engine = { worker, ready, progress, pending, failReady: (error) => rejectReady(error), alive, endLoad, loading: load.signal };
+    let heard = false;
     worker.onmessage = (event: MessageEvent<FromWorker>) => {
+      heard = true;
       const msg = event.data;
       switch (msg.type) {
         case 'downloads':
@@ -230,7 +232,11 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
       }
     };
     worker.onerror = (event: ErrorEvent) => {
-      drop(e, new Error(`engine worker failed: ${event.message}`));
+      // A script that did not arrive (no network, or a deploy removed it) gives an event with no message.
+      const error = heard
+        ? new Error(`engine worker failed: ${event.message}`)
+        : new CompilerNetworkError("the engine's program could not be downloaded; reload the page");
+      drop(e, error);
     };
     ready.catch(() => {});
     alive();

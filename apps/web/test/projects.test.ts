@@ -17,7 +17,7 @@ import {
   MemoryRemoteStore,
   inMemoryPorts,
 } from '@core/application/testing';
-import { EMPTY_ORGANIZATION, MAX_TAGS, MAX_TAGS_PER_PROJECT, TAG_COLORS, counts, visibleProjects, withProjectsTagged, withProjectsTrashed, withTag, type ListedProject, type Organization } from '@core/domain';
+import { EMPTY_ORGANIZATION, MAX_TAGS, MAX_TAGS_PER_PROJECT, TAG_COLORS, counts, visibleProjects, withProjectsArchived, withProjectsTagged, withProjectsTrashed, withTag, type ListedProject, type Organization } from '@core/domain';
 import { describe, expect, it } from 'vitest';
 import {
   COLOR_NAMES,
@@ -179,31 +179,38 @@ describe('rekeyed: the rows shown, after the device was read again', () => {
   const meta = (id: string, remoteId: string | null): ProjectMeta => ({ id, name: id, updatedAt: 9, sizeBytes: 1, remoteId, owner: remoteId === null ? null : { name: 'Ada', me: true }, canEdit: true });
 
   it('a project saved to Drive since gets its Drive key and file', () => {
-    expect(rekeyed([local, theirs], [meta('a', 'fa')])).toEqual([theirs, { key: 'remote:fa', localId: 'a', remoteId: 'fa', name: 'a', updatedAt: 9, owner: { name: 'Ada', me: true }, canEdit: true }]);
+    expect(rekeyed([local, theirs], [meta('a', 'fa')], EMPTY_ORGANIZATION)).toEqual([theirs, { key: 'remote:fa', localId: 'a', remoteId: 'fa', name: 'a', updatedAt: 9, owner: { name: 'Ada', me: true }, canEdit: true }]);
   });
 
   it('is one row when Drive listed its file as another one: what Drive said of it, opened from this device', () => {
     const asListed = project({ key: 'remote:fa', remoteId: 'fa', name: 'A in Drive', updatedAt: 20, owner: { name: 'Ada', me: true } });
-    for (const rows of [[local, asListed], [asListed, local]]) expect(rekeyed(rows, [meta('a', 'fa')])).toEqual([{ ...asListed, localId: 'a' }]);
+    for (const rows of [[local, asListed], [asListed, local]]) expect(rekeyed(rows, [meta('a', 'fa')], EMPTY_ORGANIZATION)).toEqual([{ ...asListed, localId: 'a' }]);
   });
 
   it('a project let go of its Drive file, or saved to a new one, gets that key', () => {
-    expect(rekeyed([mineInDrive], [meta('b', null)]).map((p) => [p.key, p.remoteId, p.owner])).toEqual([['local:b', null, null]]);
-    expect(rekeyed([mineInDrive], [meta('b', 'b2')]).map((p) => [p.key, p.localId])).toEqual([['remote:b2', 'b']]);
+    expect(rekeyed([mineInDrive], [meta('b', null)], EMPTY_ORGANIZATION).map((p) => [p.key, p.remoteId, p.owner])).toEqual([['local:b', null, null]]);
+    expect(rekeyed([mineInDrive], [meta('b', 'b2')], EMPTY_ORGANIZATION).map((p) => [p.key, p.localId])).toEqual([['remote:b2', 'b']]);
   });
 
   it('a row only on this device whose project is gone from it leaves the list', () => {
-    expect(rekeyed([local, mineInDrive], [])).toEqual([mineInDrive]);
+    expect(rekeyed([local, mineInDrive], [], EMPTY_ORGANIZATION)).toEqual([mineInDrive]);
+  });
+
+  it('a row of a Drive file that is in the trash list, whose project is gone from this device, leaves the list: it was deleted', () => {
+    expect(rekeyed([mineInDrive, theirs], [], withProjectsTrashed(EMPTY_ORGANIZATION, [mineInDrive.key], true))).toEqual([theirs]);
+    // Not on this device before either: nothing says it was deleted.
+    expect(rekeyed([theirs], [], withProjectsTrashed(EMPTY_ORGANIZATION, [theirs.key], true))).toEqual([theirs]);
   });
 
   it('nothing to change: the very rows given', () => {
     const rows = [local, mineInDrive, theirs];
-    expect(rekeyed(rows, [meta('a', null), meta('b', 'b'), meta('new', null)])).toBe(rows);
+    expect(rekeyed(rows, [meta('a', null), meta('b', 'b'), meta('new', null)], EMPTY_ORGANIZATION)).toBe(rows);
   });
 });
 
-describe('two dashboards and "Save to Google Drive" (project-list-actions cx10)', () => {
-  it('TrashedShownTrashed: a project trashed here and saved to Drive in another tab stays in the trash list, with no request to Drive', async () => {
+describe('two dashboards and "Save to Google Drive" (project-list-actions)', () => {
+  /** A project only on this device, listed by a dashboard here; `saveElsewhere` is "Save to Google Drive" on it in another tab. */
+  async function dashboard() {
     const store = new MemoryProjectStore();
     const remote = new MemoryRemoteStore();
     const organization = new MemoryOrganizationDevice();
@@ -228,19 +235,86 @@ describe('two dashboards and "Save to Google Drive" (project-list-actions cx10)'
     };
     const here = tab();
     const id = await here.createProject('A');
-    const shown = await here.projects.load();
-    await here.projects.organize((o) => withProjectsTrashed(o, [`local:${id}`], true));
-    const other = await tab().openProject(id);
-    const told = new Promise<void>((resolve) => here.projects.onChange(resolve));
-    await other.linkToRemote();
+    let rows = (await here.projects.load()).projects;
+    let shown = EMPTY_ORGANIZATION;
+    const saveElsewhere = async () => {
+      const other = await tab().openProject(id);
+      await other.linkToRemote();
+      await other.close();
+      remote.calls.length = 0;
+      return `remote:${remote.files()[0]?.meta.remoteId ?? ''}`;
+    };
+    /** The screen's refresh: what it reads again, and the rows it shows then. */
+    const refresh = async () => {
+      const again = await readAgain(here);
+      rows = again.metas ? rekeyed(rows, again.metas, again.organization) : rows;
+      shown = again.organization;
+    };
+    /** The screen's forget: the rows it knows by these keys go. */
+    const forget = (keys: readonly string[]) => {
+      rows = rows.filter((p) => !keys.includes(p.key));
+    };
+    const lists = () => (['all', 'archived', 'trashed'] as const).map((list) => visibleProjects(rows, shown, { filter: { list }, sort: DEFAULT_SORT, query: '' }).map((p) => p.key));
+    return { here, remote, organization, key: `local:${id}`, saveElsewhere, refresh, forget, lists };
+  }
+
+  it('TrashedShownTrashed (cx10): a project trashed here and saved to Drive in another tab stays in the trash list, with no request to Drive', async () => {
+    const d = await dashboard();
+    await d.here.projects.organize((o) => withProjectsTrashed(o, [d.key], true));
+    const told = new Promise<void>((resolve) => d.here.projects.onChange(resolve));
+    const inDrive = await d.saveElsewhere();
     await told;
-    await other.close();
-    remote.calls.length = 0;
-    const again = await readAgain(here);
-    const rows = rekeyed(shown.projects, again.metas ?? []);
-    const list = (name: 'all' | 'trashed') => visibleProjects(rows, again.organization, { filter: { list: name }, sort: DEFAULT_SORT, query: '' }).map((p) => p.key);
-    expect([list('all'), list('trashed')]).toEqual([[], [`remote:${remote.files()[0]?.meta.remoteId ?? ''}`]]);
-    expect(remote.calls).toEqual([]);
+    await d.refresh();
+    expect(d.lists()).toEqual([[], [], [inDrive]]);
+    expect(d.remote.calls).toEqual([]);
+  });
+
+  it('TrashedShownTrashed (cx13): saved to Drive in another tab, which told nothing, then trashed here from its old row, it goes to the trash list and stays', async () => {
+    const d = await dashboard();
+    const inDrive = await d.saveElsewhere();
+    await d.here.projects.organize((o) => withProjectsTrashed(o, [d.key], true));
+    await d.refresh();
+    expect(d.lists()).toEqual([[], [], [inDrive]]);
+    // For every tab and the next visit: its place in the trash is under its Drive key.
+    expect(d.organization.read().trashed).toEqual([inDrive]);
+    const writes = d.organization.writes;
+    await d.refresh();
+    expect(d.lists()).toEqual([[], [], [inDrive]]);
+    expect(d.organization.writes).toBe(writes);
+    expect(d.remote.calls).toEqual([]);
+  });
+
+  it('TagsKept (cx13): the same for the archive and a tag', async () => {
+    const d = await dashboard();
+    const inDrive = await d.saveElsewhere();
+    await d.here.projects.organize((o) => withProjectsArchived(withProjectsTagged(withTag(o, { name: 'T', color: TAG_COLORS[0] ?? '' }, 't'), [d.key], 't', true), [d.key], true));
+    await d.refresh();
+    expect(d.lists()).toEqual([[], [inDrive], []]);
+    expect(d.organization.read().tagged).toEqual({ [inDrive]: ['t'] });
+  });
+
+  it('(cx13) a move that cannot be stored leaves the row and its place as they are', async () => {
+    const d = await dashboard();
+    await d.saveElsewhere();
+    await d.here.projects.organize((o) => withProjectsTrashed(o, [d.key], true));
+    const organize = d.here.projects.organize.bind(d.here.projects);
+    let edits = 0;
+    d.here.projects.organize = (change) => (++edits > 1 ? Promise.reject(new Error('full')) : organize(change));
+    await d.refresh();
+    expect(d.lists()).toEqual([[], [], [d.key]]);
+  });
+
+  it('GoneNotShown (cx14): deleted from its old row while the row got its Drive key, a project does not stay in the trash list', async () => {
+    const d = await dashboard();
+    await d.here.projects.organize((o) => withProjectsTrashed(o, [d.key], true));
+    const inDrive = await d.saveElsewhere();
+    // The confirmation is open on the old row; the list is read again behind it.
+    await d.refresh();
+    expect(d.lists()).toEqual([[], [], [inDrive]]);
+    expect(await d.here.projects.deleteOrLeave(d.key)).toBe('deleted');
+    d.forget([d.key]);
+    await d.refresh();
+    expect(d.lists()).toEqual([[], [], []]);
   });
 });
 

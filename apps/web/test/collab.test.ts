@@ -1,4 +1,4 @@
-import { createApp, encodeProjectFile, RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, SharingUnavailableError, type Ports, type SaveState, type SyncState } from '@core/application';
+import { createApp, encodeProjectFile, RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, SharingUnavailableError, type Ports } from '@core/application';
 import {
   FakeArchive,
   FakeAuth,
@@ -22,7 +22,7 @@ import { afterOpenFailure, askForAccess, joinStage, openLink, phaseAfterAuth } f
 import { remoteIdFromHash } from '../app/features/collab/links';
 import { MAX_NAME_LENGTH, displayName, initials, safeColor } from '../app/features/collab/names';
 import { shareStage } from '../app/features/collab/share-stage';
-import { hasChangesNotInDrive } from '../app/features/workspace/unsaved';
+import { asksBeforeClose } from '../app/features/workspace/unsaved';
 
 describe('relay configuration', () => {
   it('takes ws:// and wss:// base URLs from a comma-separated list, without trailing slashes', () => {
@@ -89,23 +89,127 @@ describe('names from other browsers', () => {
   });
 });
 
-describe('the warning before the tab closes', () => {
-  const saved: SaveState = { status: 'saved' };
-  const unsaved: SaveState = { status: 'unsaved' };
-  const cases: [SaveState, SyncState, boolean][] = [
-    [unsaved, { status: 'local-only' }, false],
-    [saved, { status: 'local-only' }, false],
-    [saved, { status: 'synced', at: 1 }, false],
-    [unsaved, { status: 'synced', at: 1 }, true],
-    [saved, { status: 'syncing' }, false],
-    [saved, { status: 'pending' }, true],
-    [saved, { status: 'offline' }, true],
-    [saved, { status: 'needs-sign-in' }, true],
-    [saved, { status: 'error', reason: 'remote-full', message: '' }, true],
-    [saved, { status: 'error', reason: 'remote-gone', message: '' }, false],
+describe('the question before the tab closes (unsaved-guard)', () => {
+  /** A project open in the editor, in Google Drive unless `local`. `asks`: whether closing the tab now asks. */
+  async function open(options: { local?: boolean; driveOn?: boolean } = {}) {
+    const store = new MemoryProjectStore();
+    const remote = new MemoryRemoteStore();
+    let n = 0;
+    const ports: Ports = {
+      ...inMemoryPorts(),
+      compiler: new FakeCompiler({ delayMs: 1 }),
+      store,
+      documents: new MemoryProjectDocumentPort(),
+      archive: new FakeArchive(),
+      crypto: new FakeCrypto(),
+      auth: new FakeAuth({ signedIn: true }),
+      remote,
+      transport: new MemoryRelayHub({ relays: 0 }).transport(),
+      sharing: new FakeSharing(),
+      references: new FakeReferenceSource(),
+      newId: () => `p${++n}`,
+      now: () => Date.now(),
+    };
+    const app = createApp(ports);
+    const session = await app.openProject(await app.createProject('Paper'));
+    session.setAutoCompile(false);
+    if (!options.local) {
+      await session.linkToRemote();
+      await session.syncNow();
+    }
+    const asks = () => asksBeforeClose(session, options.driveOn ?? true);
+    const states = () => [session.getSaveState().status, session.getSyncState().status];
+    const edit = () => session.document.createText(`${++n}.tex`, 'A');
+    return { app, session, store, remote, asks, states, edit };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('WarnWhenNotInDrive (cx4): from an edit until Drive has it, also while it is being uploaded; not while the new link is stored here (cx5)', async () => {
+    const h = await open();
+    expect([h.states(), h.asks()]).toEqual([['saved', 'synced'], false]);
+    h.edit();
+    expect([h.states(), h.asks()]).toEqual([['unsaved', 'pending'], true]);
+    await h.session.flush();
+    expect([h.states(), h.asks()]).toEqual([['saved', 'pending'], true]);
+    h.remote.pause();
+    const run = h.session.syncNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.remote.inFlight).toBe(1);
+    expect([h.states(), h.asks()]).toEqual([['saved', 'syncing'], true]);
+    h.store.holdNextRead();
+    h.remote.resume();
+    await h.store.reading;
+    expect([h.states(), h.asks()]).toEqual([['saving', 'syncing'], false]);
+    h.store.releaseRead();
+    await run;
+    expect([h.states(), h.asks()]).toEqual([['saved', 'synced'], false]);
+    await h.session.close();
+  });
+
+  const failures: ['network' | 'auth', string][] = [
+    ['network', 'offline'],
+    ['auth', 'needs-sign-in'],
   ];
-  it.each(cases)('save %o, sync %o: %s', (save, sync, warn) => {
-    expect(hasChangesNotInDrive(save, sync)).toBe(warn);
+  it.each(failures)('NeverWhenAllSaved (cx6, cx7): not after a check that failed (%s) with everything in Drive; after an edit, yes', async (failure, status) => {
+    const h = await open();
+    h.remote.failWith(failure);
+    await h.session.syncNow();
+    expect([h.states(), h.asks()]).toEqual([['saved', status], false]);
+    h.edit();
+    await h.session.flush();
+    expect([h.states(), h.asks()]).toEqual([['saved', status], true]);
+    await h.session.close();
+  });
+
+  it('while an upload that failed is still due', async () => {
+    const h = await open();
+    h.edit();
+    await h.session.flush();
+    h.remote.failWith('quota');
+    await h.session.syncNow();
+    expect([h.states(), h.asks()]).toEqual([['saved', 'error'], true]);
+    await h.session.close();
+  });
+
+  it('while its first upload ("Save to Google Drive") is on its way', async () => {
+    const h = await open({ local: true });
+    h.remote.pause();
+    const linking = h.session.linkToRemote();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.remote.inFlight).toBe(1);
+    expect(h.asks()).toBe(true);
+    h.remote.resume();
+    await linking;
+    expect([h.states(), h.asks()]).toEqual([['saved', 'synced'], false]);
+    await h.session.close();
+  });
+
+  it('never for a project only on this device, one whose Drive file is gone, one this account can only view, or an app without Drive', async () => {
+    const local = await open({ local: true });
+    local.edit();
+    expect([local.states(), local.asks()]).toEqual([['unsaved', 'local-only'], false]);
+    const gone = await open();
+    gone.remote.removeBehind(gone.remote.files()[0]?.meta.remoteId ?? '');
+    gone.edit();
+    await gone.session.flush();
+    await gone.session.syncNow();
+    expect([gone.states(), gone.asks()]).toEqual([['saved', 'error'], false]);
+    const viewer = await open();
+    viewer.remote.setCanEdit(viewer.remote.files()[0]?.meta.remoteId ?? '', false);
+    await viewer.session.syncNow();
+    expect(viewer.session.getRole()).toBe('viewer');
+    viewer.edit();
+    expect(viewer.asks()).toBe(false);
+    const off = await open({ driveOn: false });
+    off.edit();
+    expect(off.asks()).toBe(false);
+    for (const h of [local, gone, viewer, off]) await h.session.close();
   });
 });
 

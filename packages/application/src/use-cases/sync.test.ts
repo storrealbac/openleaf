@@ -41,6 +41,30 @@ class RacingRemote extends MemoryRemoteStore {
   }
 }
 
+/** A remote store whose updates wait from `hold()` until `release()`. */
+class HeldUpdates extends MemoryRemoteStore {
+  held = 0;
+  private gate: Promise<void> | null = null;
+  release: () => void = () => {};
+
+  hold(): void {
+    this.gate = new Promise<void>((resolve) => {
+      this.release = () => {
+        this.gate = null;
+        resolve();
+      };
+    });
+  }
+
+  override async update(remoteId: string, bytes: Uint8Array, expectedRevision: string): ReturnType<MemoryRemoteStore['update']> {
+    if (this.gate) {
+      this.held++;
+      await this.gate;
+    }
+    return super.update(remoteId, bytes, expectedRevision);
+  }
+}
+
 interface Harness {
   ports: Ports;
   store: MemoryProjectStore;
@@ -564,6 +588,45 @@ describe('close', () => {
     expect(h.store.saves).toBe(saves);
     expect((await h.store.load(h.session.id))?.remote).toEqual(stored?.remote);
     expect(h.remote.inFlight).toBe(0);
+  });
+});
+
+describe('hasUnsynced: an upload on its way counts', () => {
+  it('also one of a change this session did not make: what an earlier session left to upload', async () => {
+    const h = await linked({ remote: new HeldUpdates() });
+    const remote = h.remote as HeldUpdates;
+    remote.failWith('network');
+    h.editor.setText('main.tex', doc('Left to upload'));
+    await h.session.close();
+    await tick(0);
+    remote.failWith(null);
+    remote.hold();
+    const again = await h.app.openProject(h.session.id);
+    again.setAutoCompile(false);
+    expect(again.hasUnsynced()).toBe(true);
+    await tick(0);
+    expect(remote.held).toBe(1);
+    expect(again.hasUnsynced()).toBe(true);
+    remote.release();
+    await tick(0);
+    expect(again.getSyncState().status).toBe('synced');
+    expect(again.hasUnsynced()).toBe(false);
+    await again.close();
+  });
+
+  it('not one of a file the project was let go of meanwhile', async () => {
+    const h = await linked({ remote: new HeldUpdates() });
+    const remote = h.remote as HeldUpdates;
+    remote.hold();
+    h.editor.setText('main.tex', doc('Being uploaded'));
+    void h.session.syncNow();
+    await tick(0);
+    expect(remote.held).toBe(1);
+    expect(h.session.hasUnsynced()).toBe(true);
+    await h.session.unlinkFromRemote();
+    expect(h.session.hasUnsynced()).toBe(false);
+    remote.release();
+    await h.session.close();
   });
 });
 

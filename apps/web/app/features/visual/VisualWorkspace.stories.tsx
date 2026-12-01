@@ -160,14 +160,23 @@ export const CursorInBold: Story = {
   loaders: [() => open()],
   play: async ({ canvasElement }) => {
     const doc = await drawn(canvasElement);
-    const bold = shown(doc)?.querySelector<HTMLElement>('.cm-ol-visual-bold');
-    if (!bold) throw new Error('no bold word');
+    if (!shown(doc)?.querySelector('.cm-ol-visual-bold')) throw new Error('no bold word');
     // A click with its place: the editor reads where the pointer is, and a click without
     // coordinates is a click at the page's corner, which is the start of the document.
-    const box = bold.getBoundingClientRect();
-    const coords = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
-    await userEvent.pointer([{ target: bold, coords, keys: '[MouseLeft]' }]);
-    await waitFor(() => expect(shown(doc)?.textContent).toContain('\\textbf{small}'));
+    // Measured again on each try: on a slow machine (CI) the lines above can still move after
+    // the first drawing (typeset formulas), and a click on the old place misses the word.
+    await waitFor(
+      async () => {
+        const bold = shown(doc)?.querySelector<HTMLElement>('.cm-ol-visual-bold');
+        if (bold) {
+          const box = bold.getBoundingClientRect();
+          const coords = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+          await userEvent.pointer([{ target: bold, coords, keys: '[MouseLeft]' }]);
+        }
+        expect(shown(doc)?.textContent).toContain('\\textbf{small}');
+      },
+      { timeout: 10_000 },
+    );
     await waitFor(() => expect(doc.querySelector('[data-slot="format-toolbar"] [data-command="bold"]')).toHaveAttribute('aria-pressed', 'true'));
   },
 };

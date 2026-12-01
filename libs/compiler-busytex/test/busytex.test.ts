@@ -160,6 +160,40 @@ describe('network failure', () => {
   );
 });
 
+describe('the engine load', () => {
+  it(
+    'tells the page of its unfinished downloads, and that none is left before it is ready',
+    async () => {
+      compiler?.dispose();
+      compiler = null;
+      const told: { type: string; open?: number }[] = [];
+      const RealWorker = Worker;
+      vi.stubGlobal(
+        'Worker',
+        class extends RealWorker {
+          constructor(url: string | URL, options?: WorkerOptions) {
+            super(url, options);
+            this.addEventListener('message', (e: MessageEvent<{ type: string; open?: number }>) => told.push(e.data));
+          }
+        },
+      );
+      try {
+        await fresh().warmUp();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      const ready = told.findIndex((m) => m.type === 'ready');
+      const open = told.slice(0, ready).flatMap((m) => (m.type === 'downloads' ? [m.open] : []));
+      // The index and the scripts at least, one after the other or at once; the count never goes below none.
+      expect(open[0]).toBe(1);
+      expect(open.length).toBeGreaterThan(4);
+      expect(Math.min(...open.map((n) => n ?? -1))).toBe(0);
+      expect(open.at(-1)).toBe(0);
+    },
+    TIMEOUT,
+  );
+});
+
 describe('a stalled engine download', () => {
   it(
     'rejects warmUp with CompilerNetworkError after 60 s, and a retry loads the engine',

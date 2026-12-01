@@ -245,6 +245,43 @@ describe('an engine load whose downloads stall (compile loop, VERDICT-cx7)', () 
     expect(warm.value).toBeInstanceOf(CompilerNetworkError);
   });
 
+  it('counts only while a download is unfinished: after the last byte a slow device may take any time to start the engine', async () => {
+    const c = compiler();
+    const warm = watch(c.warmUp());
+    await settle();
+    worker(0).send({ type: 'downloads', open: 2 });
+    worker(0).send({ type: 'progress', loadedBytes: 600, totalBytes: 1000 });
+    worker(0).send({ type: 'downloads', open: 1 });
+    await wait(MINUTE - 1);
+    expect(warm.state).toBe('pending');
+    worker(0).send({ type: 'progress', loadedBytes: 1000, totalBytes: 1000 });
+    worker(0).send({ type: 'downloads', open: 0 });
+    await wait(10 * MINUTE);
+    expect(warm.state).toBe('pending');
+    expect(worker(0).terminated).toBe(false);
+    worker(0).send({ type: 'ready' });
+    await settle();
+    expect(warm.state).toBe('resolved');
+  });
+
+  it('a download that starts after the others finished is timed too, and any of its bytes starts the 60 s again', async () => {
+    const c = compiler();
+    const warm = watch(c.warmUp());
+    await settle();
+    worker(0).send({ type: 'downloads', open: 1 });
+    worker(0).send({ type: 'downloads', open: 0 });
+    await wait(10 * MINUTE);
+    expect(warm.state).toBe('pending');
+    worker(0).send({ type: 'downloads', open: 1 });
+    await wait(MINUTE - 1);
+    worker(0).send({ type: 'bytes' });
+    await wait(MINUTE - 1);
+    expect(warm.state).toBe('pending');
+    await wait(1);
+    expect(warm.state).toBe('rejected');
+    expect(warm.value).toBeInstanceOf(CompilerNetworkError);
+  });
+
   it('a manifest that never comes fails the same way, its request is given up, and a retry works', async () => {
     const signals: AbortSignal[] = [];
     vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {

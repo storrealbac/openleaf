@@ -718,3 +718,41 @@ describe('a rotation that Drive took and whose answer was lost', () => {
     await closeAll(w);
   });
 });
+
+describe('a rotation decided while an earlier upload is on its way', () => {
+  it("that upload's answer moves nobody; once Drive holds the new list everyone who stays moves, long before the 60 s check", async () => {
+    const w = await room(['b', 'c']);
+    const [a, b, c] = w.browsers as [Browser, Browser, Browser];
+    const carol = await a.session.invite('c@example.test', 'editor');
+    for (const x of [b, c]) (x.ports.auth as FakeAuth).expire();
+    await tick(1_000);
+    const old = await accessOf(a);
+    refuseOnRemove(a, c);
+    // The owner's text is on its way to Drive when it removes c; the rotation is written after it.
+    const first = deferred();
+    a.remote.beforeUpdate = first.promise;
+    editor(a).setText('main.tex', doc('On its way.'));
+    await tick(SEND_WINDOW_MS + 100);
+    void a.session.syncNow();
+    await tick(100);
+    const removal = a.session.removePerson(carol.id);
+    await tick(100);
+    const second = deferred();
+    a.remote.beforeUpdate = second.promise;
+    first.release();
+    await tick(1_000);
+    // Drive has the text and still the old list: nobody was told to go anywhere.
+    expect(await driveText(w, a)).toBe(doc('On its way.'));
+    expect(await driveEpoch(w, a)).toBe(1);
+    expect(a.transport.rooms()).toEqual([old.roomId]);
+    expect(b.transport.rooms()).toEqual([old.roomId]);
+    second.release();
+    await removal;
+    await tick(5_000);
+    const next = (await driveFile(w, a)).access;
+    expect(next?.epoch).toBe(2);
+    expect(a.transport.rooms()).toEqual([next?.roomId]);
+    expect(b.transport.rooms()).toEqual([next?.roomId]);
+    await closeAll(w);
+  });
+});

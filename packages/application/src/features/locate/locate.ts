@@ -115,7 +115,8 @@ export class SessionLocate implements ProjectLocate {
   /**
    * A compile's result was shown, with this PDF and this SyncTeX data (gzip),
    * compiled from this main file. The same data as before (a failed compile
-   * keeps the last good result) changes nothing.
+   * keeps the last good result) changes nothing. The session passes null data
+   * for a pass's PDF shown while its compile runs: no jump until it ends.
    */
   shown(pdf: Uint8Array | null, synctex: Uint8Array | null, mainFile: string): void {
     if (this.closed || synctex === this.source) return;

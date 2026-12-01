@@ -166,6 +166,7 @@ Ports live in `packages/application/ports`. Each has one adapter at first, excep
 
 - One warm worker keeps the engine loaded and mirrors project files into its virtual file system. Only changed files are rewritten between compiles.
 - Trigger: debounce after the last local or remote edit. If a compile is running, mark dirty and rerun when it ends.
+- While a compile runs, the PDF pane shows each finished pass's PDF. It never goes back to an older PDF than one it showed: a compile whose later pass fails ends on its last shown pass. Jumps between source and PDF wait for the SyncTeX data the compile ends with, so they never use an older PDF's positions.
 - A latexmk-style loop in JS, owned by the app and not by the engine wrapper: run the engine, run BibTeX/Biber/makeindex only when their inputs changed, rerun until the aux files are stable. The loop reads the aux files back after each compile and passes them in again, so a normal edit is one pass. Measured: one pass takes 0.33 s for a 10-page article where the wrapper's default three passes take 1.2 s.
 - Biber runs only when the `.bcf` file changed. One run costs 2.5 to 6 s.
 - Package and font files: looked up through a static filename index (535 KB gzipped), fetched from our R2 tree. A lookup for a file that does not exist is answered from the index with no network request. Fetched files persist in the browser across sessions (Cache API or OPFS) and are registered with the engine again on load.

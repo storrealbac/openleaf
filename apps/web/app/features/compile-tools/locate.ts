@@ -5,8 +5,10 @@
 // PDF is shown, which describes the text that compile read. After an edit, and
 // until the next compile's PDF is shown, lines may have moved. A jump then uses
 // that data (the PDF on screen is that compile's too, so the PDF side is always
-// right) and adjusts the line: this keeps the text every compile read (a copy
-// of every text file, taken when the compile starts), and maps a line between
+// right; while a compile shows a pass's PDF before it ends there is no data, and
+// a jump answers not-ready) and adjusts the line: this keeps the text every
+// compile read (a copy of every text file, taken when the compile starts), and
+// maps a line between
 // that text and the text now. Lines before and after the changed stretch keep
 // their place, shifted by the lines added or removed; a line inside it goes to
 // the start of the stretch. A file added since has no data (nothing found); a

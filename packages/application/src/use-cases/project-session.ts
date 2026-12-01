@@ -881,7 +881,12 @@ class Session implements ProjectSession {
       previousSynctex: this.synctex,
       // The choices as they are when the compile starts; a change during it compiles again.
       options: { haltOnError: this.choices.stopOnFirstError, draft: this.choices.draft },
-      onPass: (pass, pdf) => this.emit({ status: 'compiling', pass, pdf }),
+      onPass: (pass, pdf) => {
+        this.emit({ status: 'compiling', pass, pdf });
+        // A pass's PDF is shown before its compile ends; the locate data on hand is an older PDF's,
+        // so jumps wait for the data this compile ends with (shown below).
+        if (pdf !== this.pdf) this.locate.shown(pdf, null, mainFile);
+      },
       isCancelled: () => this.closed,
     });
     if (!out || this.closed) return;

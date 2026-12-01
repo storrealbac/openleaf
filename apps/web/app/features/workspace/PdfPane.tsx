@@ -19,8 +19,10 @@ export function pdfOf(state: CompileState): Uint8Array | null {
 
 /**
  * What the PDF shown is: `fresh` written by the last compile, `errors` written
- * by it with errors TeX went on past, `kept` an older one kept because the last
- * compile made none, `none` no PDF; `pending` while a compile runs or before.
+ * by it with errors TeX went on past, `kept` the last one shown, kept because
+ * the last compile did not end with one (an older compile's, or a pass of the
+ * last compile shown while it ran: never an older one than that), `none` no
+ * PDF; `pending` while a compile runs or before.
  */
 export function pdfKind(state: CompileState, pdf: Uint8Array | null): 'none' | 'pending' | 'fresh' | 'errors' | 'kept' {
   if (pdf === null) return 'none';

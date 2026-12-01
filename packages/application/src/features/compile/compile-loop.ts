@@ -15,7 +15,7 @@ export interface CompileInput {
   prefetch: readonly string[];
   /** The plan the previous compile ended with, so its memory carries over. */
   plan: CompilePlan | undefined;
-  /** The PDF and SyncTeX shown now, kept until this compile has one to show. */
+  /** The PDF and SyncTeX shown now, kept until this compile has one to show (see Totals.shown). */
   previousPdf: Uint8Array | null;
   previousSynctex: Uint8Array | null;
   /** Given to every engine run (not to bibtex, biber or makeindex). */
@@ -72,7 +72,7 @@ const GAVE_UP =
  * with no aux files and no plan memory.
  */
 export async function runCompile(input: CompileInput): Promise<CompileOutput | null> {
-  const totals: Totals = { passes: 0, ms: 0, prefetch: [...input.prefetch] };
+  const totals: Totals = { passes: 0, ms: 0, prefetch: [...input.prefetch], shown: null };
   const first = await attempt(input, input.aux, input.plan, totals);
   if (first === null || !first.retryWithoutAux) return first?.output ?? null;
   const second = await attempt(input, new Map(), undefined, totals);
@@ -83,6 +83,12 @@ interface Totals {
   passes: number;
   ms: number;
   prefetch: string[];
+  /**
+   * The newest PDF of this compile handed to onPass, with its SyncTeX data. A compile that
+   * ends without a PDF of its own to show keeps this one rather than the one from before
+   * it: the pane never goes back to an older PDF than one it already showed.
+   */
+  shown: { pdf: Uint8Array; synctex: Uint8Array | null } | null;
 }
 
 async function attempt(
@@ -111,13 +117,15 @@ async function attempt(
   /** The last engine run went on past its errors (see runCompile). */
   let lastRecovered = false;
 
+  const kept = (): { pdf: Uint8Array | null; synctex: Uint8Array | null } =>
+    totals.shown ?? { pdf: input.previousPdf, synctex: input.previousSynctex };
   const done = (outcome: DoneState['outcome'], log: string, diagnostics: readonly Diagnostic[], show: boolean): CompileOutput => ({
     state: {
       status: 'done',
       outcome,
-      pdf: show ? pdf ?? input.previousPdf : input.previousPdf,
+      pdf: show ? pdf ?? kept().pdf : kept().pdf,
       pdfFresh: show && pdf !== null,
-      synctex: show ? synctex ?? (pdf ? null : input.previousSynctex) : input.previousSynctex,
+      synctex: show ? synctex ?? (pdf ? null : kept().synctex) : kept().synctex,
       diagnostics,
       log,
       passes: totals.passes,
@@ -134,7 +142,8 @@ async function attempt(
     const isEngine = ENGINES.includes(ran);
     if (isEngine) {
       totals.passes++;
-      input.onPass(totals.passes, pdf ?? input.previousPdf);
+      if (pdf) totals.shown = { pdf, synctex };
+      input.onPass(totals.passes, kept().pdf);
     }
     const files = new Map(input.sources);
     for (const [path, bytes] of aux) files.set(path, bytes);

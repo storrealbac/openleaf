@@ -71,6 +71,13 @@ async function open(d: Device): Promise<ProjectSession> {
 /** The session's chat document (internal): stands for what a collaborator's message brings. */
 const chatDoc = (s: ProjectSession): ChatDocument => (s as unknown as { chatPart: { doc: ChatDocument } }).chatPart.doc;
 const theirs = (id: string, at: number, text: string, author = { id: 'bob@example.test', name: 'Bob' }): ChatMessage => ({ id, author, at, text, editedAt: null });
+/** A message comes in from the room or from Drive. */
+function arrives(s: ProjectSession, message: ChatMessage): void {
+  const peer = new MemoryChatDocumentFactory().create();
+  peer.post(message);
+  chatDoc(s).applyUpdate(peer.encodeUpdateSince(new MemoryChatDocumentFactory().create().encodeStateVector()));
+  peer.destroy();
+}
 const texts = (s: ProjectSession) => s.chat.messages().map((m) => m.text);
 
 beforeEach(() => {
@@ -258,6 +265,105 @@ describe('ProjectChat on one device', () => {
     const again = await d.app.openProject(s.id);
     await tick(0);
     expect(again.chat.unread()).toBe(1);
+    await again.close();
+  });
+
+  it('a message that arrives with the pane closed is unread also when it is dated before the mark, once, until the pane shows it (chat cx5, cx6)', async () => {
+    const d = device(new MemoryRemoteStore());
+    const s = await open(d);
+    await tick(0);
+    // Read, from somebody whose clock is ahead.
+    arrives(s, theirs('b2', Date.now() + 60_000, 'ahead'));
+    s.chat.markRead();
+    expect(s.chat.unread()).toBe(0);
+    await tick(0);
+    // Written meanwhile by somebody who was offline, and by somebody whose clock is right.
+    arrives(s, theirs('b0', Date.now() - 30_000, 'written offline'));
+    expect(s.chat.unread()).toBe(1);
+    arrives(s, theirs('b1', Date.now(), 'now'));
+    expect(s.chat.unread()).toBe(2);
+    // The same message brought again (a Drive merge), and one dated after the mark: each counts once.
+    arrives(s, theirs('b1', Date.now(), 'now'));
+    arrives(s, theirs('b3', Date.now() + 61_000, 'after the mark'));
+    expect(s.chat.unread()).toBe(3);
+    // A removed one counts no more.
+    s.chat.remove('b0');
+    expect(s.chat.unread()).toBe(2);
+    let calls = 0;
+    s.chat.onChange(() => calls++);
+    s.chat.markRead();
+    expect(s.chat.unread()).toBe(0);
+    expect(calls).toBe(1);
+    // Nothing new: nothing changes, and nobody is told.
+    s.chat.markRead();
+    expect(calls).toBe(1);
+    // Only an earlier one arrived: the mark stays, and the pane's count goes away all the same.
+    arrives(s, theirs('b4', Date.now() - 1, 'earlier still'));
+    expect(s.chat.unread()).toBe(1);
+    calls = 0;
+    s.chat.markRead();
+    expect(s.chat.unread()).toBe(0);
+    expect(calls).toBe(1);
+    await tick(0);
+    expect(await d.store.readMark(s.id)).toEqual({ id: 'b3', at: Date.now() + 61_000 });
+    await s.close();
+  });
+
+  it("a reply counts also when the reader's own clock was ahead of it (chat cx7)", async () => {
+    const d = device(new MemoryRemoteStore());
+    d.ports.now = () => Date.now() + 120_000;
+    const s = await open(d);
+    await tick(0);
+    s.chat.post('a question');
+    s.chat.markRead();
+    await tick(1_000);
+    arrives(s, theirs('b1', Date.now(), 'the answer'));
+    expect(texts(s)).toEqual(['the answer', 'a question']);
+    expect(s.chat.unread()).toBe(1);
+    s.chat.markRead();
+    expect(s.chat.unread()).toBe(0);
+    // One's own message from another device is never unread.
+    arrives(s, theirs('a1', Date.now() - 1, 'from my other device', { id: 'ada@example.test', name: 'Ada Lovelace' }));
+    expect(s.chat.unread()).toBe(0);
+    await s.close();
+  });
+
+  it('a tab whose copy lacks what another tab read does not take its own mark back (chat cx8)', async () => {
+    const d = device(new MemoryRemoteStore());
+    const s = await open(d);
+    await tick(0);
+    arrives(s, theirs('one', Date.now(), 'one'));
+    s.chat.markRead();
+    await tick(AUTOSAVE_DEBOUNCE_MS);
+    await s.close();
+    await d.store.setReadMark(s.id, { id: 'two', at: Date.now() + 5 });
+    const again = await d.app.openProject(s.id);
+    await tick(0);
+    expect(again.chat.unread()).toBe(0);
+    again.chat.markRead();
+    arrives(again, theirs('two', Date.now() + 5, 'two'));
+    expect(again.chat.unread()).toBe(0);
+    arrives(again, theirs('three', Date.now() + 6, 'three'));
+    expect(again.chat.unread()).toBe(1);
+    await again.close();
+  });
+
+  it('a message that arrives before the stored mark was read counts when it is dated before that mark', async () => {
+    const d = device(new MemoryRemoteStore());
+    const s = await open(d);
+    await tick(AUTOSAVE_DEBOUNCE_MS);
+    await s.close();
+    let answer = (_: { id: string; at: number } | null): void => {};
+    d.store.readMark = () => new Promise((resolve) => (answer = resolve));
+    const again = await d.app.openProject(s.id);
+    arrives(again, theirs('early', Date.now() - 10, 'early'));
+    arrives(again, theirs('later', Date.now() + 10, 'later'));
+    expect(again.chat.unread()).toBe(0);
+    answer({ id: 'mark', at: Date.now() });
+    await tick(0);
+    expect(again.chat.unread()).toBe(2);
+    again.chat.markRead();
+    expect(again.chat.unread()).toBe(0);
     await again.close();
   });
 

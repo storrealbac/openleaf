@@ -1475,6 +1475,28 @@ describe('the chat in a room (M4i)', () => {
     await closeAll(w);
   });
 
+  it('what someone wrote offline, before the last message read, counts as unread when it arrives with the pane closed (chat cx5)', async () => {
+    const w = await room(['a', 'b', 'c']);
+    const [a, b, c] = [by(w, 'a'), by(w, 'b'), by(w, 'c')];
+    w.drive.pause();
+    w.hub.disconnect(c.transport);
+    await tick(1_000);
+    c.session.chat.post('C, offline');
+    await tick(1_000);
+    a.session.chat.post('A, after it');
+    await tick(SEND_WINDOW_MS + 50);
+    b.session.chat.markRead();
+    expect(b.session.chat.unread()).toBe(0);
+    w.hub.reconnect(c.transport);
+    await tick(ANSWER_WAIT_MS + ANNOUNCE_MS + GAP_MS + 5_000);
+    expect(chatTexts(b)).toEqual(['C, offline', 'A, after it']);
+    expect(b.session.chat.unread()).toBe(1);
+    b.session.chat.markRead();
+    expect(b.session.chat.unread()).toBe(0);
+    w.drive.resume();
+    await closeAll(w);
+  });
+
   it('Review Focus 2: a viewer whose client is made to send a chat message changes nothing on any other client, nor the saved file', async () => {
     const w = await room(['a', 'b'], { viewers: ['v'] });
     const [a, b, v] = [by(w, 'a'), by(w, 'b'), by(w, 'v')];

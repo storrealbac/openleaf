@@ -166,3 +166,33 @@ export function countingFetch(inner: typeof fetch): { fetch: typeof fetch; max: 
   };
   return { fetch: wrapped, max: () => max, urls };
 }
+
+/** Wraps a fetch to hold every request until `open()`; `reached` resolves when the first one is made. */
+export function heldFetch(inner: typeof fetch): { fetch: typeof fetch; reached: Promise<void>; open(): void; count(): number } {
+  let calls = 0;
+  let reach = (): void => {};
+  let open = (): void => {};
+  const reached = new Promise<void>((resolve) => (reach = resolve));
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  const wrapped: typeof fetch = async (input, init) => {
+    calls++;
+    reach();
+    await opened;
+    return inner(input, init);
+  };
+  return { fetch: wrapped, reached, open, count: () => calls };
+}
+
+/**
+ * Resolves once every source made so far on this device has been told of the next forget(): a channel
+ * hears a message after the channels made before it. Call it before the forget().
+ */
+export function forgetTold(dbName: string): Promise<void> {
+  const probe = new BroadcastChannel(`${dbName}:forget`);
+  return new Promise((resolve) => {
+    probe.onmessage = () => {
+      probe.close();
+      resolve(settle());
+    };
+  });
+}

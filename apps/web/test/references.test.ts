@@ -55,6 +55,16 @@ describe('what a failure says', () => {
     expect(referenceError(auth, { connected: false }).kind).toBe('noKey');
   });
 
+  it('a connect ended by "Forget key" is not called a wrong key (zotero-account cx4)', async () => {
+    const source = new FakeReferenceSource();
+    const connecting = source.connect(FAKE_REFERENCE_KEYS.good, { remember: true }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await source.forget();
+    expect(referenceError(await connecting, { connect: true, connected: false })).toEqual({ kind: 'keyForgotten' });
+  });
+
   it('says how long Zotero asked to wait, and which thing is gone', () => {
     expect(referenceError(new ReferenceBusyError('wait', 120_000), { connected: true })).toEqual({ kind: 'busy', retryAfterMs: 120_000 });
     expect(referenceError(new ReferenceNotFoundError('gone'), { connected: true, collection: 'Thesis' })).toEqual({ kind: 'collectionGone', collection: 'Thesis' });

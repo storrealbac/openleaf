@@ -3,7 +3,7 @@ import { ReferenceAuthError, ReferenceBusyError, ReferenceNetworkError, Referenc
 import { createZoteroSource } from '../src/index';
 import { SIM_FIXTURE, ZoteroSimulator, seedFixture } from '../testing/simulator';
 import { dumpDatabase } from './databases';
-import { advance, countingFetch, createZoteroHarness } from './harness';
+import { advance, countingFetch, createZoteroHarness, forgetTold, heldFetch } from './harness';
 
 const ADA = SIM_FIXTURE.users.ada;
 
@@ -114,6 +114,76 @@ describe('remember, restore and forget', () => {
     const before = h.requests().length;
     await expect(other.libraries()).rejects.toBeInstanceOf(ReferenceAuthError);
     expect(h.requests()).toHaveLength(before);
+  });
+
+  it('a tab whose restore is being checked when another tab forgets the key does not connect with it (zotero-account cx1)', async () => {
+    const h = createZoteroHarness();
+    await h.source.connect(h.keys.good, { remember: true });
+    const held = heldFetch(h.sim.fetch);
+    const other = h.make({ fetch: held.fetch });
+    const restoring = other.restore();
+    await held.reached;
+    const told = forgetTold(h.dbName);
+    await h.source.forget();
+    await told;
+    held.open();
+    expect(await restoring).toBeNull();
+    expect(other.account()).toBeNull();
+    await expect(other.libraries()).rejects.toBeInstanceOf(ReferenceAuthError);
+    expect(held.count()).toBe(1);
+  });
+
+  it('a tab waiting to try its restore again when another tab forgets the key does not send it again (zotero-account cx2)', async () => {
+    vi.useFakeTimers();
+    const h = createZoteroHarness();
+    await h.source.connect(h.keys.good, { remember: true });
+    h.script.wait(429, 10);
+    const held = heldFetch(h.sim.fetch);
+    const other = h.make({ fetch: held.fetch });
+    const restoring = other.restore();
+    await held.reached;
+    held.open();
+    // Zotero answered "wait 10 s": the restore sits it out.
+    await advance(1_000);
+    const told = forgetTold(h.dbName);
+    await h.source.forget();
+    await told;
+    await advance(11_000);
+    expect(held.count()).toBe(1);
+    expect(await restoring).toBeNull();
+    expect(other.account()).toBeNull();
+  });
+
+  it('a tab whose pasted key is being checked when another tab forgets the key neither connects nor stores it (zotero-account cx3, cx4)', async () => {
+    const h = createZoteroHarness();
+    await h.source.connect(h.keys.good, { remember: false });
+    const held = heldFetch(h.sim.fetch);
+    const other = h.make({ fetch: held.fetch });
+    const connecting = other.connect(h.keys.good, { remember: true }).then(
+      () => 'connected',
+      (error: unknown) => error,
+    );
+    await held.reached;
+    const told = forgetTold(h.dbName);
+    await h.source.forget();
+    await told;
+    held.open();
+    expect(await connecting).toBeInstanceOf(ReferenceAuthError);
+    expect(other.account()).toBeNull();
+    expect(await dumpDatabase(h.dbName)).toEqual([]);
+    expect(held.count()).toBe(1);
+  });
+
+  it('a key remembered after a forget stays, when a tab is told of that forget late', async () => {
+    const h = createZoteroHarness();
+    await h.source.connect(h.keys.good, { remember: true });
+    // The message of an earlier forget, delivered after the key was remembered again.
+    const told = forgetTold(h.dbName);
+    const late = new BroadcastChannel(`${h.dbName}:forget`);
+    late.postMessage('forgotten');
+    late.close();
+    await told;
+    expect(await dumpDatabase(h.dbName)).toEqual([{ key: h.keys.good }]);
   });
 });
 

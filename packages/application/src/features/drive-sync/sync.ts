@@ -177,7 +177,8 @@ function stateFor(error: unknown): SyncState {
  * - standby: in a room where another editor saves, no document upload; the
  *   saver's `saved` is recorded without a download when the content matches
  *   (recordSaved), and content unsaved for TAKEOVER_MS runs one forced sync.
- *   A change to the access list is uploaded at once, standby or not.
+ *   A change to the access list is uploaded at once, standby or not, and so
+ *   is its retry when that write fails.
  */
 export class RemoteSync {
   private link: RemoteLink | null;
@@ -199,6 +200,8 @@ export class RemoteSync {
   private access: ProjectAccess | null;
   /** The access list the remote file holds, as the last upload of this service or download told; null: not known. */
   private inDrive: ProjectAccess | null = null;
+  /** An access list changed here is not in the remote file yet: every run is forced until it is (M3b rule 8). */
+  private accessDue = false;
   /** Whether this account may change the remote file; null until a remote answer tells. */
   private canEdit: boolean | null;
   /** Another editor in the room saves (M3b rule 7). */
@@ -294,6 +297,7 @@ export class RemoteSync {
    */
   setAccess(access: ProjectAccess): Promise<void> {
     this.access = access;
+    this.accessDue = true;
     this.mustUpload = true;
     if (this.state.status === 'synced') this.emit({ status: 'pending' });
     return this.syncNow(true);
@@ -339,6 +343,7 @@ export class RemoteSync {
     const link = this.link;
     this.uploadedSeq = this.changeSeq;
     this.mustUpload = false;
+    this.accessDue = false;
     this.clearTakeover();
     this.clearTimer('upload');
     if (link.revision !== revision) {
@@ -480,7 +485,7 @@ export class RemoteSync {
   /** One run. Never rejects. */
   private async run(gen: number): Promise<void> {
     this.clearTimers();
-    const force = this.forceNext;
+    const force = this.forceNext || this.accessDue;
     this.forceNext = false;
     this.emit({ status: 'syncing' });
     try {
@@ -549,6 +554,7 @@ export class RemoteSync {
       }
       this.uploadedSeq = seq;
       this.inDrive = access;
+      if (this.access === access) this.accessDue = false;
       // The access list changed while uploading: still to be written.
       if (this.access !== access) this.mustUpload = true;
       this.clearTakeover();
@@ -578,6 +584,7 @@ export class RemoteSync {
     this.learnRole(meta.canEdit);
     this.mergeIn(content);
     this.inDrive = content.access;
+    if (sameAccess(this.access, content.access)) this.accessDue = false;
     this.remoteName = meta.name;
     if (this.fingerprint() === remoteFp) {
       // The remote now holds everything this side has.
@@ -875,6 +882,7 @@ export class RemoteSync {
   private bump(): void {
     this.gen++;
     this.inDrive = null;
+    this.accessDue = false;
     this.running = null;
     this.queued = null;
     this.clearTimers();

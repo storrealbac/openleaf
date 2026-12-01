@@ -157,4 +157,34 @@ describe('Pacer', () => {
     expect(sent).toEqual([1, 4, 3]);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('a live frame goes ahead of the binary chunks that wait; each queue keeps its order', async () => {
+    const sent: number[] = [];
+    const pacer = new Pacer(5, () => Date.now(), (f) => sent.push(f[0] ?? 0));
+    for (let i = 0; i < 12; i++) pacer.push(Uint8Array.of(100 + i), false, true);
+    expect(sent).toEqual([100, 101, 102, 103, 104]);
+    pacer.push(Uint8Array.of(1));
+    pacer.push(Uint8Array.of(2), true);
+    pacer.push(Uint8Array.of(3));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sent.slice(5)).toEqual([1, 2, 3, 105, 106]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sent.slice(10)).toEqual([107, 108, 109, 110, 111]);
+    expect(pacer.waiting).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('binary chunks still get one frame of every five while live frames keep waiting, and nothing is lost on a flush', async () => {
+    const sent: number[] = [];
+    const pacer = new Pacer(5, () => Date.now(), (f) => sent.push(f[0] ?? 0));
+    for (let i = 0; i < 5; i++) pacer.push(Uint8Array.of(i));
+    for (let i = 0; i < 4; i++) pacer.push(Uint8Array.of(100 + i), false, true);
+    for (let i = 5; i < 40; i++) pacer.push(Uint8Array.of(i));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(sent.slice(5)).toEqual([5, 6, 7, 8, 100, 9, 10, 11, 12, 101]);
+    pacer.flushAll();
+    expect(sent.filter((n) => n < 100)).toEqual(Array.from({ length: 40 }, (_, i) => i));
+    expect(sent.filter((n) => n >= 100)).toEqual([100, 101, 102, 103]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

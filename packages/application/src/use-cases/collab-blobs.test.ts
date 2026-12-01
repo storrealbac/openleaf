@@ -19,8 +19,9 @@ import {
   MemoryRemoteStore,
   type MemoryCollabTransport,
   type MemoryProjectDocument,
+  type MemoryRelayHubOptions,
 } from '../testing/index';
-import { ANNOUNCE_MS, ANSWER_WAIT_MS, openFrame, parseInner, roomKeys } from '../features/collab/collab';
+import { ANNOUNCE_MS, ANSWER_WAIT_MS, SEND_WINDOW_MS, openFrame, parseInner, roomKeys } from '../features/collab/collab';
 import { createApp } from './create-app';
 import { AUTO_VERSION_MS } from './project-session';
 import { inMemoryPorts } from '../testing/in-memory-ports';
@@ -92,8 +93,8 @@ function release(b: Browser, n: number): void {
 }
 
 /** A room of two editors, settled: a owns the file in Drive and shares it, b opened it from Drive. */
-async function room(): Promise<World> {
-  const w: World = { hub: new MemoryRelayHub(), drive: new MemoryRemoteStore(), remoteId: '', browsers: [] };
+async function room(options: MemoryRelayHubOptions = {}): Promise<World> {
+  const w: World = { hub: new MemoryRelayHub(options), drive: new MemoryRemoteStore(), remoteId: '', browsers: [] };
   const a = makeBrowser(w, 'a');
   a.session = await a.app.openProject(await a.app.createProject('Paper'));
   a.session.setAutoCompile(false);
@@ -234,6 +235,25 @@ describe('binary files when copies are lost or slow', () => {
     const chunks = new Set(w.hub.received(b.transport).filter((d) => d.from === 'a' && d.bytes.length >= LARGE).map((d) => d.seq));
     expect(chunks.size).toBe(5);
     expect(holds(b, 'figures/big.png')).toBe(true);
+    expect(b.session.readBinary('figures/big.png')).toEqual(image);
+    await closeAll(w);
+  });
+});
+
+describe('live text while a binary is on its way (cx8)', () => {
+  it('what is typed while a large image is being sent arrives ahead of the rest of the image, and the image still arrives', async () => {
+    // Two frames a second: the five chunks of the image take over two seconds.
+    const w = await room({ maxFramesPerSecond: 4 });
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    w.drive.pause();
+    const image = Uint8Array.from({ length: 1_000_000 }, (_, i) => (i * 11) & 0xff);
+    await a.session.addBinary('figures/big.png', image);
+    await tick(100);
+    (a.session.document as MemoryProjectDocument).setText('main.tex', doc('Typed meanwhile.'));
+    await tick(SEND_WINDOW_MS + 1_000);
+    expect(b.session.document.readText('main.tex')).toBe(doc('Typed meanwhile.'));
+    expect(holds(b, 'figures/big.png')).toBe(false);
+    await tick(20_000);
     expect(b.session.readBinary('figures/big.png')).toEqual(image);
     await closeAll(w);
   });

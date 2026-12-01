@@ -1,7 +1,9 @@
 // The spell check fakes (M4f) pass their own contract suites, as the real adapters will.
 import { describe, expect, it } from 'vitest';
-import { FakeSpellCheck, MemoryPersonalWordsDevice } from './fakes';
-import { personalWordsContract, spellCheckContract } from './index';
+import { FakeSpellCheck } from './fake-spell-check';
+import { MemoryPersonalWordsDevice } from './memory-personal-words';
+import { personalWordsContract } from './personal-words-contract';
+import { spellCheckContract } from './spell-check-contract';
 
 spellCheckContract(() => {
   const port = new FakeSpellCheck();

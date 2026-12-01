@@ -9,11 +9,11 @@ import {
 import type { PersonalSync, PersonalSyncState, Ports } from '../index';
 import { PersonalAccessError, PersonalDataNewerError, type PersonalRemotePort } from '../ports/personal-remote';
 import { EMPTY_PERSONAL_SYNC_RECORD, type PersonalSyncChoice, type PersonalSyncRecord, type PersonalSyncStorePort } from '../ports/personal-sync-store';
-import { PersonalWordError, type PersonalWordsPort } from '../ports/personal-words';
+import { PersonalWordError, type PersonalWordsPort } from '../features/spelling/personal-words-port';
 import type { OrganizationPort } from '../ports/organization';
 import { RemoteAuthError, RemoteNetworkError, RemoteQuotaError } from '../shared/ports/remote-store';
 import { organizationOf } from './project-list';
-import { spellingPorts } from './spelling';
+import { spellingPorts } from '../features/spelling/spelling';
 
 /*
  * The sync of one person's own data with their Google Drive (M4g, Task 6): the

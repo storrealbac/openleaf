@@ -53,8 +53,8 @@ export {
   type SharingFailure,
   type SharingOp,
 } from './fake-sharing';
-export { FakeSpellCheck, type FakeSpellCheckOptions } from './fake-spell-check';
-export { MemoryPersonalWords, MemoryPersonalWordsDevice } from './memory-personal-words';
+export { FakeSpellCheck, type FakeSpellCheckOptions } from '../features/spelling/testing/fake-spell-check';
+export { MemoryPersonalWords, MemoryPersonalWordsDevice } from '../features/spelling/testing/memory-personal-words';
 export { MemoryOrganization, MemoryOrganizationDevice } from './memory-organization';
 export { onePagePdf } from '../features/compile/testing/pdf';
 export { readStoredZip, writeStoredZip, crc32 } from '../shared/testing/zip-format';

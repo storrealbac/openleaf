@@ -1,4 +1,4 @@
-import { MAX_PERSONAL_WORDS, PersonalWordError, byCodeUnit, personalWordProblem, type PersonalWordsPort } from '../ports/personal-words';
+import { MAX_PERSONAL_WORDS, PersonalWordError, byCodeUnit, personalWordProblem, type PersonalWordsPort } from '../personal-words-port';
 
 /*
  * PersonalWordsPort in memory (M4f). A MemoryPersonalWordsDevice is what one

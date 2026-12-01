@@ -22,8 +22,8 @@ export { collabTransportContract, COLLAB_TRANSPORT_CASES, type CollabTransportHa
 export { sharingContract, SHARING_CASES, type SharingHarness } from './contracts/sharing';
 export { referenceSourceContract, REFERENCE_SOURCE_CASES, type ReferenceSourceHarness } from '../features/references/testing/reference-source-contract';
 export { fakeReferenceHarness } from '../features/references/testing/fake-reference-harness';
-export { spellCheckContract, SPELL_CHECK_CASES, SPELL_SAMPLES, type SpellCheckHarness, type SpellSample } from './contracts/spell-check';
-export { personalWordsContract, PERSONAL_WORDS_CASES, type PersonalWordsHarness } from './contracts/personal-words';
+export { spellCheckContract, SPELL_CHECK_CASES, SPELL_SAMPLES, type SpellCheckHarness, type SpellSample } from '../features/spelling/testing/spell-check-contract';
+export { personalWordsContract, PERSONAL_WORDS_CASES, type PersonalWordsHarness } from '../features/spelling/testing/personal-words-contract';
 export { organizationContract, ORGANIZATION_CASES, type OrganizationHarness } from './contracts/organization';
 export { chatDocumentContract, CHAT_DOCUMENT_CASES } from './contracts/chat-document';
 export type { ContractOptions } from '../shared/testing/contracts/helpers';

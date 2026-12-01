@@ -14,13 +14,14 @@ import type { ProjectReferences } from './features/references/api';
 import type { ProjectReview } from './features/review/api';
 import type { ProjectHistory } from './features/history/api';
 import type { ProjectIndex } from './features/project-index/api';
+import type { ProjectSpelling } from './features/spelling/api';
 import type { ReferenceSourcePort } from './features/references/reference-source-port';
 import type { ProjectMeta, ProjectStorePort } from './shared/ports/project-store';
 import type { RemoteProjectMeta, RemoteProjectStorePort } from './shared/ports/remote-store';
 import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
-import type { PersonalWordsPort } from './ports/personal-words';
+import type { PersonalWordsPort } from './features/spelling/personal-words-port';
 import type { OrganizationPort } from './ports/organization';
-import type { SpellCheckPort, SpellLanguage } from './ports/spell-check';
+import type { SpellCheckPort, SpellLanguage } from './features/spelling/spell-check-port';
 import type { PersonalRemotePort } from './ports/personal-remote';
 import type { PersonalSyncStorePort } from './ports/personal-sync-store';
 import type { ProjectRole } from './shared/roles';
@@ -32,6 +33,7 @@ export type { ProjectReferences } from './features/references/api';
 export type { ProjectReview } from './features/review/api';
 export type { ProjectHistory } from './features/history/api';
 export type { IndexedLabel, ProjectIndex } from './features/project-index/api';
+export type { ProjectSpelling, SpellingState, SpellingStatus } from './features/spelling/api';
 export type { ProjectRole } from './shared/roles';
 // The domain's types that the session's interfaces use, for the UI.
 export type { BibEntry, BibKeyReport, ChatMessage, ChatSegment, FileScan, LabelEntry, ListFilter, ListSort, ListedProject, Organization, PdfBox, Tag, WordCount } from '@core/domain';
@@ -49,7 +51,7 @@ export { BEFORE_RESTORE_LABEL } from './features/history/history';
 export { ReviewItemGoneError } from './features/review/review';
 // NotLinkedError lives beside the references for the same reason.
 export { NotLinkedError } from './features/references/references';
-export { BUILT_IN_WORDS } from './use-cases/spelling';
+export { BUILT_IN_WORDS } from './features/spelling/spelling';
 // ChatError lives beside the chat for the same reason.
 export { ChatError } from './use-cases/chat';
 // The project list's errors (M4g) live beside it for the same reason.
@@ -162,25 +164,6 @@ export type SaveState =
   | { status: 'unsaved' }
   | { status: 'saving' }
   | { status: 'error'; reason: 'storage-full' | 'other'; message: string };
-/**
- * The spell check (M4f): the project's language, this device's switch and
- * checker, and this person's own words. The editor finds the words
- * (spellWords in @core/domain) and asks check(). See use-cases/spelling.ts.
- */
-export type SpellingStatus = 'off' | 'loading' | 'ready' | 'unavailable';
-/** The same object while nothing changed (for useSyncExternalStore). progress: while 'loading', once the engine reports it. */
-export interface SpellingState { status: SpellingStatus; language: SpellLanguage; progress: { loaded: number; total: number | null } | null }
-export interface ProjectSpelling {
-  state(): SpellingState;
-  onChange(listener: () => void): () => void;                              // state, language, or the personal words changed
-  setEnabled(on: boolean): void;                                           // the device's switch. Off: nothing is loaded and the checker is closed
-  setLanguage(language: SpellLanguage): void;                              // editors only (else ReadOnlyProjectError): written into the project's settings, so collaborators get it
-  check(words: readonly string[]): Promise<readonly boolean[]>;            // right if the engine, the personal words or the built-in list says so. All true while not ready
-  suggest(word: string): Promise<readonly string[]>;                       // best first, at most 8; none while not ready
-  learn(word: string): Promise<void>;                                      // PersonalWordError for a word that cannot be one (personalWordProblem)
-  unlearn(word: string): Promise<void>;
-  learned(): readonly string[];                                            // sorted by code unit; the same array while unchanged
-}
 /**
  * The project's chat (M4i). Everyone in the project reads it; editors write.
  * A message is plain text: show it through chatSegments (@core/domain), never

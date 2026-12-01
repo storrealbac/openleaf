@@ -24,7 +24,7 @@ import { SessionReview } from '../features/review/review';
 import { SessionReferences } from '../features/references/references';
 import { SessionLocate } from '../features/locate/locate';
 import { SessionIndex } from '../features/project-index/project-index';
-import { SessionSpelling, spellingPorts } from './spelling';
+import { SessionSpelling, spellingPorts } from '../features/spelling/spelling';
 import { ChatPart, SessionChat, chatFactoryOf, readMarkOf, setReadMarkOf } from './chat';
 import { runCompile } from '../features/compile/compile-loop';
 import { exportEntries, referencedBlobs, storedProject } from './import-export';

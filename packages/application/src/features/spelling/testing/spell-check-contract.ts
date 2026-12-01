@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SPELL_LANGUAGES, SpellUnavailableError, type SpellCheckPort, type SpellLanguage } from '../../ports/spell-check';
-import { registrar, type ContractOptions } from '../../shared/testing/contracts/helpers';
+import { SPELL_LANGUAGES, SpellUnavailableError, type SpellCheckPort, type SpellLanguage } from '../spell-check-port';
+import { registrar, type ContractOptions } from '../../../shared/testing/contracts/helpers';
 
 /** Words a language's dictionary must take and refuse, and one misspelling with the word it must suggest. */
 export interface SpellSample { right: readonly string[]; wrong: readonly string[]; suggest: { word: string; expect: string } }

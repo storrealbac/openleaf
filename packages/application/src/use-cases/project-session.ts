@@ -109,6 +109,8 @@ export interface SessionApp {
   linkStored(): void;
   /** The one last Drive run after a session closed with changes not in Drive yet (runFinalSync). Never rejects. */
   finalSync(last: FinalSync): Promise<void>;
+  /** A closed session waits for this before its last run: it counts as one that is on its way. */
+  waits(run: Promise<unknown>): void;
 }
 
 export async function openSession(ports: Ports, id: string, app: SessionApp): Promise<ProjectSession> {
@@ -221,6 +223,8 @@ class Session implements ProjectSession {
   private readonly saveListeners = new Set<(s: SaveState) => void>();
 
   private closed = false;
+  /** Removals (and roles taken down) that Drive has not answered yet; none rejects. */
+  private readonly takingRights = new Set<Promise<void>>();
   private closing: Promise<void> | null = null;
   private readonly unsubscribe: () => void;
   private readonly unsubscribeReview: () => void;
@@ -451,7 +455,7 @@ class Session implements ProjectSession {
   }
 
   hasUnsynced(): boolean {
-    return this.sync.hasUnsynced();
+    return this.takingRights.size > 0 || this.sync.hasUnsynced();
   }
 
   linkToRemote(): Promise<void> {
@@ -538,18 +542,46 @@ class Session implements ProjectSession {
 
   async setPersonRole(personId: string, role: ShareRole): Promise<SharePerson> {
     this.assertOpen();
-    const person = await this.ports.sharing.setRole(this.remoteId(), personId, role);
-    if (role === 'viewer') await this.rotate(person.email);
-    return person;
+    const asked = this.ports.sharing.setRole(this.remoteId(), personId, role);
+    return role === 'viewer' ? this.takeRights(asked, (person) => person.email) : asked;
   }
 
   async removePerson(personId: string): Promise<void> {
     this.assertOpen();
     const remoteId = this.remoteId();
-    const person = (await this.ports.sharing.people(remoteId)).find((p) => p.id === personId) ?? null;
-    // The provider first: until it agrees, nothing changes here.
-    await this.ports.sharing.remove(remoteId, personId);
-    await this.rotate(person?.email ?? null);
+    const removal = async (): Promise<string | null> => {
+      const person = (await this.ports.sharing.people(remoteId)).find((p) => p.id === personId) ?? null;
+      await this.ports.sharing.remove(remoteId, personId);
+      return person?.email ?? null;
+    };
+    await this.takeRights(removal(), (email) => email);
+  }
+
+  /**
+   * The provider first: until it agrees, nothing changes here. In the same step as its answer the room rotates and the
+   * new list is on its way to the device and to the file. A session closed meanwhile waits for the answer, and the new
+   * list goes with its last run; what that run cannot write is in the stored record, and the next open writes it.
+   */
+  private async takeRights<T>(asked: Promise<T>, email: (answer: T) => string | null): Promise<T> {
+    let written: Promise<void> = Promise.resolve();
+    const answered = asked.then((answer) => {
+      written = this.rotate(email(answer));
+      // Stored now, not after the autosave's pause: the page may go.
+      this.save().catch(() => {});
+      return answer;
+    });
+    const settled = answered.then(
+      () => {},
+      () => {},
+    );
+    this.takingRights.add(settled);
+    try {
+      const answer = await answered;
+      await written;
+      return answer;
+    } finally {
+      this.takingRights.delete(settled);
+    }
   }
 
   private remoteId(): string {
@@ -852,6 +884,9 @@ class Session implements ProjectSession {
     const versions = this.makesVersions();
     const saverOrAlone = !this.collab || !this.collab.isJoined() || !this.collab.knowsPeer() || this.collab.saver() === 'me';
     this.closed = true;
+    // Drive has not answered a removal yet: the last run below waits for it, and the tab asks before it goes.
+    const answers = Promise.all(this.takingRights);
+    if (this.takingRights.size > 0) this.app.waits(answers);
     this.history.close();
     this.review.close();
     this.references.close();
@@ -891,13 +926,16 @@ class Session implements ProjectSession {
       // The room gets what waits in the send window and `leaving`; only crypto is awaited, never a relay. The exception:
       // a rotation whose answer this session will not see is told to the room, with a second for a relay to open.
       await this.collab?.close(this.sync.getAccess()).catch(() => {});
-      // What was merged while leaving; and a first flush that failed is tried again, and its error is close()'s.
+      // What was merged while leaving, or a list without someone Drive just removed; and a first flush that failed is
+      // tried again, and its error is close()'s.
       await stored;
+      await answers;
       await this.flush();
     } finally {
       let last: FinalSync | null;
       try {
-        last = this.lastRun(saverOrAlone);
+        // A changed access list never waits for the saver: whoever changed it writes it.
+        last = this.lastRun(saverOrAlone || this.sync.accessPending());
       } catch {
         last = null;
       }

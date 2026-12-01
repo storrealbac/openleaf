@@ -318,6 +318,11 @@ export class RemoteSync {
     return this.syncNow();
   }
 
+  /** An access list changed here is not in the remote file yet. */
+  accessPending(): boolean {
+    return this.accessDue;
+  }
+
   /** Standing by (another editor saves) or not. */
   setStandby(on: boolean): void {
     if (this.standby === on || this.closed) return;

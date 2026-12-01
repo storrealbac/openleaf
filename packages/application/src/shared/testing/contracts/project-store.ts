@@ -391,6 +391,39 @@ export function projectStoreContract(
       expect([...((await store.load('p1'))?.blobs.keys() ?? [])]).toEqual([shared]);
     });
 
+    // The person's last choice of where the project is saved, so that an older session cannot undo it by a save.
+    it('link: when the person last chose where the project is saved is kept with the record, linked or not, and 0 when never', async () => {
+      const store = await factory();
+      await store.save(project('p1', 1, { remote: LINK, linkChosenAt: 1_700_000_000_500 }));
+      expect((await store.load('p1'))?.linkChosenAt).toBe(1_700_000_000_500);
+      await store.save(project('p1', 2, { remote: null, linkChosenAt: 1_700_000_000_900 }));
+      const kept = await store.load('p1');
+      expect(kept?.remote).toBeNull();
+      expect(kept?.linkChosenAt).toBe(1_700_000_000_900);
+      // Given back by an urgent save that replaced it, like the rest of the record.
+      const urgent = await store.save(project('p1', 3, { remote: LINK }), { writes: (kept?.writes ?? 0) + 1, urgent: true });
+      expect(urgent && urgent.status === 'saved' ? urgent.overwritten?.linkChosenAt : null).toBe(1_700_000_000_900);
+      // A record saved without one (before it existed, or by an older version): never chosen.
+      expect((await store.load('p1'))?.linkChosenAt ?? 0).toBe(0);
+    });
+
+    it('link: addLinked saves a project linked to a remote file only when no other record is linked to it, and says which holds it', async () => {
+      const store = await factory();
+      expect(await store.addLinked?.(project('p1', 1, { remote: LINK }))).toBe('p1');
+      expectSameProject(await store.load('p1'), project('p1', 1, { remote: LINK }));
+      // Another writer downloaded the same file meanwhile: nothing written, the first one's id.
+      expect(await store.addLinked?.(project('p2', 2, { remote: LINK, blobs: new Map([['cd'.repeat(32), utf8('theirs')]]) }))).toBe('p1');
+      expect(await store.load('p2')).toBeNull();
+      // Another file is another project; and once unlinked or removed, the file may be added again.
+      expect(await store.addLinked?.(project('p3', 3, { remote: { ...LINK, remoteId: 'drive-file-9' } as Remote }))).toBe('p3');
+      await store.save(project('p1', 4, { remote: null }));
+      expect(await store.addLinked?.(project('p4', 5, { remote: LINK }))).toBe('p4');
+      expect((await store.list()).map((m) => m.id)).toEqual(['p4', 'p1', 'p3']);
+      // Saved like any other: its counter is what load gives.
+      const added = await store.load('p4');
+      expect(await store.save(project('p4', 6, { remote: LINK }), { writes: added?.writes ?? 0 })).toMatchObject({ status: 'saved' });
+    });
+
     it('starts empty', async () => {
       const store = await factory();
       expect(await store.list()).toEqual([]);

@@ -74,6 +74,7 @@
     "linkingShort": "Guardando en Google Drive…",
     "linked": "{{name}} está guardado en Google Drive.",
     "linkFailed": "No se pudo guardar {{name}} en Google Drive.",
+    "linkDeleted": "{{name}} se eliminó mientras se guardaba, así que no está en Google Drive.",
     "inDrive": "En Google Drive",
     "localOnly": "Solo en este navegador",
     "notHere": "En Google Drive, todavía no en este navegador",

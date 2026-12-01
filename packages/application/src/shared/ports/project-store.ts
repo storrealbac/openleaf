@@ -44,11 +44,28 @@ export interface StoredProject {
    */
   chat?: Uint8Array | null;
   /**
+   * When the person last chose where this project is saved ("Save to Google Drive", "Save as a new file", "Keep on
+   * this device"), by this device's clock (ms). Where two writers' links differ, the one chosen last stays, whichever
+   * was saved last: an older session's save cannot undo the choice. Absent (read as 0): not chosen since the field
+   * exists; a version from before it drops it when it saves.
+   */
+  linkChosenAt?: number;
+  /**
    * The record's write counter, as `load` read it: every save changes it. A
-   * record saved before the counter existed loads with 0; ignored by `save`
+   * record saved without one (before the counter existed, or by a tab of such
+   * a version) loads with uncountedWrites(meta.updatedAt); ignored by `save`
    * (the store sets it). Optional so that an adapter without one still fits.
    */
   writes?: number;
+}
+
+/**
+ * What stands for the write counter of a record that has none: made from the
+ * time of its save, so that it names that save and no later one of the same
+ * version, and negative, so that no counter is ever equal to it.
+ */
+export function uncountedWrites(updatedAt: unknown): number {
+  return typeof updatedAt === 'number' && updatedAt > 0 ? -updatedAt : 0;
 }
 
 /**
@@ -95,6 +112,13 @@ export interface ProjectStorePort {
    * always writes.
    */
   save(project: StoredProject, check?: SaveCheck): Promise<SaveResult | void>;
+  /**
+   * Saves a new project linked to a remote file, unless another record is linked to that file already: compared and
+   * written in one step, so two tabs that download one file at once end with one record. Resolves with the id of the
+   * record that holds the link: the project's own when it was saved, else the other's (the newest), and then nothing
+   * was written. Optional: without it a caller lists and saves in two steps.
+   */
+  addLinked?(project: StoredProject): Promise<string>;
   remove(id: string): Promise<void>;
   /**
    * M4i: how far this device has read a project's chat (the last message read,

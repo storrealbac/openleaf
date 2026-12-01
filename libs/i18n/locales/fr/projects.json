@@ -74,6 +74,7 @@
     "linkingShort": "Enregistrement dans Google Drive…",
     "linked": "{{name}} est enregistré dans Google Drive.",
     "linkFailed": "{{name}} n’a pas pu être enregistré dans Google Drive.",
+    "linkDeleted": "{{name}} a été supprimé pendant son enregistrement et n’est donc pas dans Google Drive.",
     "inDrive": "Dans Google Drive",
     "localOnly": "Uniquement dans ce navigateur",
     "notHere": "Dans Google Drive, pas encore dans ce navigateur",

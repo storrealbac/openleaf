@@ -1,4 +1,4 @@
-import { ownerOf, type ProjectMeta, type ProjectStorePort, type RemoteOwner, type SaveCheck, type SaveResult, type StoredProject } from '@core/application';
+import { ownerOf, uncountedWrites, type ProjectMeta, type ProjectStorePort, type RemoteOwner, type SaveCheck, type SaveResult, type StoredProject } from '@core/application';
 import { parseAccess } from '@core/domain';
 import { readMarksDbName, readMarksStore } from './read-marks';
 
@@ -38,11 +38,15 @@ import { readMarksDbName, readMarksStore } from './read-marks';
  * viewer's project lists canEdit false. Code from before M4g reads the new
  * records and ignores the extra fields (a save from it drops them again, and the
  * next `list()` repairs them).
+ * `contents.linkChosenAt`: when the person last chose where the project is saved (StoredProject.linkChosenAt).
+ * No version step: a record without it, or with one that is not a number, loads with none (never chosen); code
+ * from before it ignores the key, and a save from it drops it.
  * The listing record also holds `writes`, the record's write counter (see `save`).
- * No version step: a record saved before it has none and reads as 0; code from
- * before it reads the new records and ignores the field (a save from it drops
- * it, so a writer of this version that holds a counter finds the record changed,
- * merges and saves again).
+ * No version step: a record saved before it has none and reads as a counter made
+ * from its `updatedAt` (uncountedWrites); code from before it reads the new
+ * records and ignores the field (a save from it drops it and changes `updatedAt`,
+ * so a writer of this version, whether it read a counter or none, finds the
+ * record changed, merges and saves again).
  * Every save and remove is a single transaction over all three stores; an
  * unchecked or urgent save is followed by a second, blobs-only transaction that
  * only repairs (see below).
@@ -67,6 +71,14 @@ interface ContentsRecord {
   compile?: unknown;
   /** Absent in records saved before M4i. */
   chat?: unknown;
+  /** Absent in records saved before it existed, and in those whose link was never chosen since. */
+  linkChosenAt?: unknown;
+}
+
+/** When the person last chose where the project is saved, as a field of the loaded record; none when never. */
+function readLinkChosenAt(contents: ContentsRecord): { linkChosenAt?: number } {
+  const at = contents.linkChosenAt;
+  return typeof at === 'number' && at > 0 ? { linkChosenAt: at } : {};
 }
 
 type CompileChoices = StoredProject['compile'];
@@ -83,17 +95,18 @@ function readCompile(value: unknown): CompileChoices {
  */
 type MetaRecord = Omit<ProjectMeta, 'remoteId' | 'owner' | 'canEdit'> & { remoteId?: unknown; owner?: unknown; canEdit?: unknown; writes?: unknown };
 
-/** A record's write counter; 0 for one saved before the counter existed. */
-function writesOf(record: MetaRecord | undefined): number {
-  return typeof record?.writes === 'number' ? record.writes : 0;
+/** A record's write counter, or what stands for it in one saved without (see uncountedWrites). */
+function writesOf(record: MetaRecord): number {
+  return typeof record.writes === 'number' ? record.writes : uncountedWrites(record.updatedAt);
 }
 
 /**
- * The counter of a write that cannot read the record first (unchecked, urgent): one more than the writer knew, plus
- * a random fraction, so no other write gives the same counter and a writer holding the one it replaced finds it stale.
+ * The counter of a write that cannot read the record first (unchecked, urgent), or that replaces one without a
+ * counter: one more than the writer knew, plus a random fraction, so no other write gives the same counter and a writer
+ * holding an earlier one finds it stale.
  */
 function freshWrites(known: number): number {
-  return Math.floor(known) + 1 + 0.001 + Math.random() * 0.998;
+  return Math.max(0, Math.floor(known)) + 1 + 0.001 + Math.random() * 0.998;
 }
 
 /** The stored link, or null when there is none or it is not well formed. */
@@ -334,6 +347,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         compile: readCompile((project as Partial<StoredProject>).compile),
         // The chat part, byte for byte; a caller from before M4i passes none, which stores null.
         chat: project.chat ? ownBytes(project.chat) : null,
+        ...(project.linkChosenAt ? { linkChosenAt: project.linkChosenAt } : {}),
       },
     };
   }
@@ -352,6 +366,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       access: c.access === undefined || c.access === null ? null : parseAccess(c.access),
       compile: readCompile(c.compile),
       chat: c.chat instanceof Uint8Array ? c.chat : null,
+      ...readLinkChosenAt(c),
       writes: writesOf(meta),
     };
   }
@@ -437,7 +452,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
             result = { status: 'changed', writes: stored };
             return;
           }
-          const writes = stored + 1;
+          const writes = typeof record.writes === 'number' ? stored + 1 : freshWrites(0);
           const { meta: listing, contents } = records(project, writes);
           tx.objectStore(PROJECTS).put(listing);
           tx.objectStore(CONTENTS).put(contents, id);
@@ -547,6 +562,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         access: c.access === undefined || c.access === null ? null : parseAccess(c.access),
         compile: readCompile(c.compile),
         chat: c.chat instanceof Uint8Array ? c.chat : null,
+        ...readLinkChosenAt(c),
         writes: writesOf(m),
       };
     },
@@ -559,6 +575,40 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         if (result.status === 'saved') await reconcile(ready ?? (await open()), project.meta.id, result.writes, Boolean(result.overwritten));
         return result;
       });
+    },
+
+    async addLinked(project: StoredProject): Promise<string> {
+      const { id } = project.meta;
+      const db = await open();
+      const tx = db.transaction([PROJECTS, CONTENTS, BLOBS], 'readwrite');
+      let thrown: unknown = null;
+      let holder = id;
+      const done = completion(tx, () => thrown);
+      const listing = tx.objectStore(PROJECTS).getAll();
+      listing.onsuccess = () => {
+        try {
+          const others = (listing.result as MetaRecord[]).filter((r) => r.id !== id && project.remote && r.remoteId === project.remote.remoteId);
+          const other = others.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+          if (other) {
+            holder = other.id;
+            return;
+          }
+          const { meta, contents } = records(project, freshWrites(0));
+          tx.objectStore(PROJECTS).put(meta);
+          tx.objectStore(CONTENTS).put(contents, id);
+          const blobs = tx.objectStore(BLOBS);
+          for (const [hash, bytes] of project.blobs) blobs.put(ownBytes(bytes), [id, hash]);
+        } catch (error) {
+          thrown = error;
+          tx.abort();
+        }
+      };
+      await done;
+      if (holder === id) {
+        knownBlobs.set(id, new Set(project.blobs.keys()));
+        latestBlobs.set(id, project.blobs);
+      }
+      return holder;
     },
 
     async remove(id: string): Promise<void> {

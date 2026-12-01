@@ -72,6 +72,7 @@
     "linkingShort": "Wird in Google Drive gespeichert…",
     "linked": "{{name}} ist in Google Drive gespeichert.",
     "linkFailed": "{{name}} konnte nicht in Google Drive gespeichert werden.",
+    "linkDeleted": "{{name}} wurde während des Speicherns gelöscht und ist deshalb nicht in Google Drive.",
     "inDrive": "Gespeichert in Google Drive",
     "localOnly": "Nur in diesem Browser",
     "notHere": "In Google Drive, noch nicht in diesem Browser",

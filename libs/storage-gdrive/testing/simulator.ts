@@ -43,6 +43,15 @@
  * - Measured against real Drive on 2026-11-29 (spikes/drive-share/RESULT.md): a file the app has no grant
  *   for answers 404; a reader writing answers 403; each content write changes headRevisionId and raises version.
  *
+ * - files.generateIds (read 2026-12-01): count (default 10, at most 1,000), space drive | appDataFolder, type files |
+ *   shortcuts; "The IDs generated for the requesting user in the specified space". An id goes into a create's
+ *   metadata; "If the file is successfully created or copied, subsequent retries return a 409 Conflict HTTP status
+ *   code". https://developers.google.com/workspace/drive/api/reference/rest/v3/files/generateIds
+ *   https://developers.google.com/workspace/drive/api/guides/create-file
+ *   Not documented, chosen here: the 409's reason (fileIdInUse), that a resumable session with a used id is refused
+ *   when it starts and when it ends, that an id stays used after its file is deleted, and 400 for an id Drive did not
+ *   give this account.
+ *
  * Sharing (M3b), read 2026-11-30:
  * - drive.file is granted per account and per file: "Create new Drive files, or modify existing files, that
  *   you open with an app or that the user shares with an app while using the Google Picker API or the
@@ -331,6 +340,7 @@ const LIST_SCHEMA: Schema = {
   kind: 'object',
   keys: { kind: LEAF, nextPageToken: LEAF, incompleteSearch: LEAF, files: { kind: 'list', item: FILE_SCHEMA } },
 };
+const GENERATED_IDS_SCHEMA: Schema = { kind: 'object', keys: { kind: LEAF, space: LEAF, ids: LEAF } };
 const ABOUT_SCHEMA: Schema = {
   kind: 'object',
   keys: { kind: LEAF, user: USER_SCHEMA },
@@ -740,6 +750,9 @@ export class DriveSimulator {
   private interruptAfter: number | null = null;
   /** Scopes beyond drive.file each token carries (M4g). */
   private readonly tokenScopes = new Map<string, Set<string>>();
+  /** Ids given by files.generateIds, with the account they are for; and those a file was made with. */
+  private readonly generatedIds = new Map<string, string>();
+  private readonly usedIds = new Set<string>();
   /** `email<newline>scope` pairs an account declines; those from the options survive reset(). */
   private readonly baseDeclines: ReadonlySet<string>;
   private declines = new Set<string>();
@@ -967,6 +980,8 @@ export class DriveSimulator {
     this.interruptAfter = null;
     this.requests.length = 0;
     this.tokenScopes.clear();
+    this.generatedIds.clear();
+    this.usedIds.clear();
     this.declines = new Set(this.baseDeclines);
   }
 
@@ -1122,6 +1137,10 @@ export class DriveSimulator {
       if (req.method === 'POST') throw notSimulated('metadata-only files.create');
       throw methodNotAllowed();
     }
+    if (path === '/drive/v3/files/generateIds') {
+      if (req.method !== 'GET') throw methodNotAllowed();
+      return this.generateIds(email, q);
+    }
     const perms = /^\/drive\/v3\/files\/([^/]+)\/permissions(?:\/([^/]+))?$/.exec(path);
     if (perms) {
       const id = decodeURIComponent(perms[1] as string);
@@ -1189,6 +1208,32 @@ export class DriveSimulator {
     const user: Record<string, unknown> = { kind: 'drive#user', emailAddress: account.email, me: true, permissionId: simPermissionId(account.email) };
     if (account.name !== null) user['displayName'] = account.name;
     return json(200, select({ kind: 'drive#about', user }, fields, fields, ABOUT_SCHEMA));
+  }
+
+  private generateIds(email: string, q: URLSearchParams): SimHttpResponse {
+    checkParams(q, ['count', 'space', 'type', 'fields', ...SYSTEM_PARAMS]);
+    const count = Number(q.get('count') ?? 10);
+    if (!Number.isInteger(count) || count < 1 || count > 1000) throw badRequest('Invalid Value', 'count');
+    const space = q.get('space') ?? 'drive';
+    if (space !== 'drive' && space !== 'appDataFolder') throw badRequest('Invalid Value', 'space');
+    const type = q.get('type') ?? 'files';
+    if (type !== 'files' && type !== 'shortcuts') throw badRequest('Invalid Value', 'type');
+    const ids = Array.from({ length: count }, () => this.newId(++this.counter));
+    for (const id of ids) this.generatedIds.set(id, lower(email));
+    return json(200, select({ kind: 'drive#generatedIds', space, ids }, q.get('fields'), 'kind,space,ids', GENERATED_IDS_SCHEMA));
+  }
+
+  /** The id a create asks for: 409 once used, 400 when Drive did not give it to this account. */
+  private checkId(email: string, changes: Changes): string | undefined {
+    const { id } = changes;
+    if (id === undefined) return undefined;
+    if (this.usedIds.has(id) || this.files.has(id)) throw new HttpError(409, 'fileIdInUse', 'A file already exists with the provided ID.');
+    if (this.generatedIds.get(id) !== lower(email)) throw badRequest('The provided file ID is not usable.');
+    return id;
+  }
+
+  private newId(seq: number): string {
+    return `sim${seq.toString(36).padStart(6, '0')}${Math.random().toString(36).slice(2, 10)}`;
   }
 
   private list(email: string, q: URLSearchParams): SimHttpResponse {
@@ -1358,15 +1403,16 @@ export class DriveSimulator {
     if (uploadType === 'multipart') {
       const { metadata, mediaType, media } = parseMultipart(req.body, req.headers['content-type']);
       this.checkSimpleSize(media.length);
-      const changes = checkWritable(metadata);
+      const changes = checkWritable(metadata, true);
       const space = spaceOf(changes);
       if (space === 'appDataFolder') this.requireAppData();
+      const id = this.checkId(email, changes);
       this.checkQuota(email, media.length, 0);
       const f = this.newFile(email, {
         name: changes.name ?? 'Untitled',
         mimeType: changes.mimeType ?? mediaType,
         appProperties: mergeProperties({}, changes.appProperties),
-      }, media.slice());
+      }, media.slice(), id);
       f.space = space;
       if (changes.trashed) f.trashed = true;
       return json(200, select(this.resource(f, email), fields, DEFAULT_FILE_FIELDS, FILE_SCHEMA));
@@ -1415,9 +1461,10 @@ export class DriveSimulator {
         throw badRequest('A resumable session with metadata needs Content-Type application/json.');
       }
       metadata = parseJsonObject(req.body);
-      const changes = checkWritable(metadata);
+      const changes = checkWritable(metadata, !f);
       if (f && changes.parents !== undefined) throw notSupportedInAppData(f.space, 'moving a file');
       if (!f && spaceOf(changes) === 'appDataFolder') this.requireAppData();
+      if (!f) this.checkId(email, changes);
     }
     const lengthHeader = req.headers['x-upload-content-length'];
     let declaredLength: number | null = null;
@@ -1498,14 +1545,15 @@ export class DriveSimulator {
   }
 
   private completeSession(s: UploadSession, bytes: Uint8Array): SimHttpResponse {
-    const changes = s.metadata ? checkWritable(s.metadata) : {};
+    const changes = s.metadata ? checkWritable(s.metadata, s.kind === 'create') : {};
     if (s.kind === 'create') {
+      const id = this.checkId(s.email, changes);
       this.checkQuota(s.email, bytes.length, 0);
       s.done = this.newFile(s.email, {
         name: changes.name ?? 'Untitled',
         mimeType: changes.mimeType ?? s.mediaType ?? 'application/octet-stream',
         appProperties: mergeProperties({}, changes.appProperties),
-      }, bytes);
+      }, bytes, id);
       s.done.space = spaceOf(changes);
     } else {
       const f = this.writableFile(s.email, s.fileId as string);
@@ -1613,11 +1661,11 @@ export class DriveSimulator {
     }
   }
 
-  private newFile(owner: string, meta: { name: string; mimeType: string; appProperties: Record<string, string> }, bytes: Uint8Array): FileRecord {
+  private newFile(owner: string, meta: { name: string; mimeType: string; appProperties: Record<string, string> }, bytes: Uint8Array, id?: string): FileRecord {
     const now = this.now();
     const seq = ++this.counter;
     const f: FileRecord = {
-      id: `sim${seq.toString(36).padStart(6, '0')}${Math.random().toString(36).slice(2, 10)}`,
+      id: id ?? this.newId(seq),
       name: meta.name,
       mimeType: meta.mimeType,
       appProperties: meta.appProperties,
@@ -1635,6 +1683,7 @@ export class DriveSimulator {
       seq,
     };
     this.files.set(f.id, f);
+    this.usedIds.add(f.id);
     return f;
   }
 
@@ -1667,6 +1716,8 @@ export class DriveSimulator {
 // ------------------------------------------------------------------ helpers
 
 interface Changes {
+  /** Create only: an id from files.generateIds. */
+  id?: string;
   name?: string;
   mimeType?: string;
   appProperties?: Record<string, string | null>;
@@ -1677,10 +1728,15 @@ interface Changes {
 
 const READ_ONLY_FIELDS = new Set(['kind', 'id', 'size', 'headRevisionId', 'version', 'createdTime', 'md5Checksum', 'explicitlyTrashed']);
 
-/** The writable metadata the adapter uses. A read-only field is 403 fieldNotWritable; anything else unknown is 400. */
-function checkWritable(meta: Record<string, unknown>): Changes {
+/** The writable metadata the adapter uses. A read-only field is 403 fieldNotWritable; anything else unknown is 400. `id` is writable in a create. */
+function checkWritable(meta: Record<string, unknown>, create = false): Changes {
   const out: Changes = {};
   for (const [key, value] of Object.entries(meta)) {
+    if (create && key === 'id') {
+      if (typeof value !== 'string' || value === '') throw badRequest('Invalid value for id.');
+      out.id = value;
+      continue;
+    }
     if (READ_ONLY_FIELDS.has(key)) throw new HttpError(403, 'fieldNotWritable', `The resource body includes fields which are not directly writable: ${key}.`);
     if (key === 'name' || key === 'mimeType') {
       if (typeof value !== 'string') throw badRequest(`Invalid value for ${key}.`);

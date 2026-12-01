@@ -16,6 +16,7 @@ import type { CollabState, CompileChoices, CompileState, Ports, ProjectRole, Pro
 import { abortable } from '../features/compile/abortable';
 import { CompilerNetworkError } from '../features/compile/compiler-port';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError } from '../shared/ports/remote-store';
+import { ProjectDeletedError } from '../shared/errors';
 import type { SharePerson, ShareRole } from '../features/collab/sharing-port';
 import type { ProjectDocument, VersionInfo } from '../shared/ports/project-document';
 import type { StoredProject } from '../shared/ports/project-store';
@@ -132,6 +133,10 @@ class Session implements ProjectSession {
   private prefetch: readonly string[];
   /** The remote link every local save writes; the sync service changes it through storeLink. */
   private remote: StoredProject['remote'];
+  /** When the person last chose where the project is saved, the choice `remote` is (StoredProject.linkChosenAt). */
+  private linkChosenAt: number;
+  /** The last such choice when the "Save to Google Drive" in flight began: a "Keep on this device" after it wins. */
+  private linkBeganAt = 0;
   private readonly sync: RemoteSync;
   /** Null when no relay is configured. */
   private readonly collab: CollabSession | null = null;
@@ -178,10 +183,21 @@ class Session implements ProjectSession {
   /** The saves to the store, one after the other: each names the counter the one before it left. Never rejects. */
   private writing: Promise<void> = Promise.resolve();
   /**
-   * Another writer's Drive link that an urgent save of this session wrote over, until that save's follow-up merges
-   * it back. A claim that runs meanwhile finds the record without it and keeps it as the link stored first.
+   * Another writer's choice of where the project is saved that an urgent save of this session wrote over, until that
+   * save's follow-up merges it back. A claim that runs meanwhile finds the record without it and keeps it as stored
+   * first. Only one later than this session's: an earlier link is the one this session's replaces, or one its own
+   * session is still claiming (a link counts as chosen once its claim is stored).
    */
-  private erased: RemoteLink | null = null;
+  private erased: LinkChoice | null = null;
+  /**
+   * Settles when the store has answered every urgent save issued so far, so `erased` says what they wrote over. A
+   * claim waits for it after its read: the store answers an urgent save after a read created later (its blobs take a
+   * second transaction). Never rejects, and waits for no save's turn (`writing`), so a claim waiting for it cannot
+   * wait for itself.
+   */
+  private urgentAnswers: Promise<void> = Promise.resolve();
+  /** The counter of the last record an urgent save of this session wrote, known before its follow-up sets `wrote`. */
+  private urgentWrote: number | null = null;
   /** A save waiting for its turn; a save asked for meanwhile is this one (it takes its snapshot when it starts). */
   private nextSave: Promise<void> | null = null;
   /** Counts the snapshots handed to the store: a failed save leaves the project dirty unless a later one holds its changes. */
@@ -216,6 +232,7 @@ class Session implements ProjectSession {
     this.aux = new Map(stored.aux);
     this.prefetch = [...stored.prefetch];
     this.remote = stored.remote ? { ...stored.remote } : null;
+    this.linkChosenAt = stored.linkChosenAt ?? 0;
     this.writes = stored.writes ?? 0;
     // A record saved before M4d has no compile field: both false.
     this.choices = { stopOnFirstError: stored.compile?.stopOnFirstError === true, draft: stored.compile?.draft === true };
@@ -817,9 +834,12 @@ class Session implements ProjectSession {
 
   /** What the last run after close needs, or null when it has nothing to do or may not run. */
   private lastRun(saverOrAlone: boolean): FinalSync | null {
-    const link = this.sync.getLink();
+    // The link as stored: the flush may have merged in a newer revision another session synced, which the run starts from.
+    const link = this.remote;
     const access = this.sync.getAccess();
     if (!link || !saverOrAlone || this.getRole() === 'viewer' || this.ports.auth.token() === null) return null;
+    // Another file than this session synced, or none: another session saved the project elsewhere, or let the file go.
+    if (this.sync.getLink()?.remoteId !== link.remoteId) return null;
     const state = this.sync.getState();
     if (state.status === 'error' && state.reason === 'remote-gone') return null;
     if (this.sync.fingerprint() === link.syncedFingerprint) return null;
@@ -1033,6 +1053,8 @@ class Session implements ProjectSession {
   private storeLink(link: RemoteLink | null): Promise<void> {
     const wasLinked = this.remote !== null;
     this.remote = link ? { ...link } : null;
+    // Null only from "Keep on this device": the person's choice, later than any this session knows.
+    if (!link) this.linkChosenAt = laterChoice(this.ports.now(), this.linkChosenAt);
     // M4g: a device-only project just got its Drive file. Its key becomes 'remote:<id>', so its tags and flags move
     // with it, right after the link is stored (until then the list still knows it by its device key; a move cut short
     // is finished by the next ProjectList.load()).
@@ -1045,30 +1067,42 @@ class Session implements ProjectSession {
   /**
    * The Drive link stored for this project now, read before "Save to Google Drive" creates a file: the dashboard or
    * another tab may have stored one since this session opened. A link to another file than this session's becomes
-   * this session's (its sync takes it). Null when there is none, or the record cannot be read.
+   * this session's (its sync takes it). Null when there is none, when the record cannot be read, and for one chosen
+   * before this session's own choice (a file let go here, stored again by an older version of the app). Rejects with
+   * ProjectDeletedError when the project was removed from the device.
    */
   private async storedLink(): Promise<RemoteLink | null> {
+    this.linkBeganAt = this.linkChosenAt;
+    let stored: StoredProject | null;
     try {
-      const link = (await this.ports.store.load(this.id))?.remote ?? null;
-      if (link && link.remoteId !== this.remote?.remoteId) this.remote = { ...link };
-      return link;
+      stored = await this.ports.store.load(this.id);
     } catch {
       return null;
     }
+    if (!stored) throw projectDeleted(this.id);
+    const { remote, at } = choiceOf(stored);
+    this.linkBeganAt = Math.max(this.linkChosenAt, at);
+    if (!remote || at < this.linkChosenAt) return null;
+    if (remote.remoteId !== this.remote?.remoteId) {
+      this.remote = { ...remote };
+      this.linkChosenAt = at;
+    }
+    return remote;
   }
 
   /**
    * Stores the link of a Drive file this session just created, unless the record holds a link to another file than
    * `known` (the gone one this link replaces): then the stored link stays, becomes this session's, and is returned.
-   * Compared and written in one step (the write counter), after this session's own saves. An open session stores the
-   * whole project with the link, as storeLink does; a closed one (closed while Drive created the file) puts the link
-   * into the record as stored, since its flush saves its content. Either way without an access list: a new file
-   * starts unshared. When the store fails, an open session keeps the link and its next save stores it. A closed one
-   * gives up the link it took for the claim, so no later save of its own carries it; an urgent save issued before that
-   * (the close's flush, while the claim wrote) may have stored it all the same: then the link is kept. Otherwise it
-   * rejects with the store's error (or one saying the link was not stored), and the file goes to Drive's trash.
+   * Null when the person chose "Keep on this device" in another session since this link began. Compared and written in
+   * one step (the write counter), after this session's own saves. An open session stores the whole project with the
+   * link, as storeLink does; a closed one (closed while Drive created the file) puts the link into the record as
+   * stored, since its flush saves its content. Either way without an access list: a new file starts unshared. When the
+   * store fails, the session gives up the link it took for the claim, so no later save of its own carries it; an urgent
+   * save issued before that (a close's flush or a hidden page's, while the claim wrote) may have stored it all the
+   * same: then the link is kept. Otherwise it rejects with the store's error (ProjectDeletedError when the project was
+   * removed from the device meanwhile, or one saying the link was not stored), and the file goes to Drive's trash.
    */
-  private async claimLink(link: RemoteLink, known: string | null): Promise<RemoteLink> {
+  private async claimLink(link: RemoteLink, known: string | null): Promise<RemoteLink | null> {
     const start: { remote: RemoteLink | null } = { remote: this.remote };
     const run = this.writing.then(() => this.claimStored(link, known, start));
     this.writing = run.then(
@@ -1077,62 +1111,75 @@ class Session implements ProjectSession {
     );
     if (!this.closed) this.track(run.then(() => {})).catch(() => {});
     let failure: unknown = null;
-    const kept = await run.catch((error: unknown) => {
+    const claim = await run.catch((error: unknown) => {
       failure = error;
       return null;
     });
-    if (kept) return kept;
-    if (this.closed) {
-      // Given up first, then read: an urgent save issued from now on carries the link the session had before, and
-      // one issued earlier has landed by the time this read runs (the store answers in the order saves were issued).
-      if (this.remote?.remoteId === link.remoteId) this.remote = start.remote ? { ...start.remote } : null;
-      const stored = await this.ports.store.load(this.id).catch(() => null);
-      if (stored?.remote?.remoteId !== link.remoteId) throw failure ?? new Error('the Drive link could not be stored on this device');
-      // The close's flush stored it: the record names this file, which must then stay in Drive.
-      this.remote = { ...stored.remote };
-      if (start.remote === null) await moveProjectKey(this.ports, this.id, link.remoteId);
-      return link;
+    if (claim) return claim.kept;
+    // Given up first, then read: an urgent save issued from now on carries the link the session had before, and one
+    // issued earlier has landed by the time this read runs (the store answers in the order saves were issued).
+    if (this.remote?.remoteId === link.remoteId) this.remote = start.remote ? { ...start.remote } : null;
+    const stored = await this.ports.store.load(this.id).catch(() => null);
+    if (stored?.remote?.remoteId !== link.remoteId) throw failure ?? new Error('the Drive link could not be stored on this device');
+    // An urgent save stored it: the record names this file, which must then stay in Drive.
+    this.remote = { ...stored.remote };
+    if (!this.closed) {
+      // That save held it as not chosen yet, and one issued since may have stored the link the session had before.
+      this.linkChosenAt = laterChoice(this.ports.now(), this.linkChosenAt, stored.linkChosenAt ?? 0);
+      this.dirty = true;
+      this.save().catch(() => {});
     }
-    await this.storeLink(link);
+    if (start.remote === null) await moveProjectKey(this.ports, this.id, link.remoteId);
     return link;
   }
 
   /**
-   * The claim against the store; null when it could not write (failed, removed, or changed every round). `start`
-   * gets the link the session held when the claim began, before it takes the new one.
+   * The claim against the store: the link the record keeps. Null when the record changed every round; rejects when it
+   * is gone (ProjectDeletedError) or the store fails. `start` gets the link the session held when the claim began,
+   * before it takes the new one.
    */
-  private async claimStored(link: RemoteLink, known: string | null, start: { remote: RemoteLink | null }): Promise<RemoteLink | null> {
+  private async claimStored(link: RemoteLink, known: string | null, start: { remote: RemoteLink | null }): Promise<{ kept: RemoteLink | null } | null> {
     start.remote = this.remote;
     const wasLinked = this.remote !== null;
     for (let round = 1; round <= MAX_SAVE_ROUNDS; round++) {
       const stored = await this.ports.store.load(this.id);
-      if (!stored) return null;
-      const theirs = stored.remote;
-      if (theirs && theirs.remoteId !== link.remoteId && theirs.remoteId !== known) {
-        this.remote = { ...theirs };
-        return { ...theirs };
+      await this.urgentAnswers;
+      if (!stored) throw projectDeleted(this.id);
+      const theirs = choiceOf(stored);
+      // What another writer chose last: the record's, or what an urgent save of this session wrote over (see `erased`),
+      // whatever that save stored in its place (no link, the file this one replaces, or this new file, taken by a claim
+      // whose write was then refused). It stays when it is a link to another file (it was stored first), or none and
+      // chosen since this link began ("Keep on this device"); this session's new file then goes to Drive's trash.
+      const last = this.erased && this.erased.at > theirs.at ? this.erased : theirs;
+      const stays = last.remote
+        ? last.remote.remoteId !== link.remoteId && last.remote.remoteId !== known && last.at >= this.linkBeganAt
+        : last.at > this.linkBeganAt;
+      if (stays && last === theirs) {
+        this.remote = theirs.remote;
+        this.linkChosenAt = theirs.at;
+        return { kept: theirs.remote && { ...theirs.remote } };
       }
-      // Another writer's link that an urgent save of this session wrote over (see `erased`): it was stored first, so it
-      // is written back and stays, and this session's new file goes to Drive's trash.
-      const erased = !theirs && this.erased && this.erased.remoteId !== link.remoteId && this.erased.remoteId !== known ? { ...this.erased } : null;
-      const target = erased ?? link;
+      const target: LinkChoice = stays ? last : { remote: link, at: laterChoice(this.ports.now(), this.linkChosenAt, last.at) };
       let result: Awaited<ReturnType<typeof this.ports.store.save>>;
       // The session takes the link before the write is issued: an urgent save (close, page hide) issued while it runs
-      // lands after it and must carry the link too, or it writes the record back without it.
-      this.remote = { ...target };
+      // lands after it and must carry the link too, or it writes the record back without it. It counts as chosen
+      // (linkChosenAt) once it is stored: another session that meets it in the record before that keeps its own.
+      this.remote = target.remote && { ...target.remote };
       if (this.closed) {
         // A new file starts unshared: the stored access list belongs to the file this link replaces.
-        result = await this.ports.store.save({ ...stored, remote: { ...target }, access: erased ? stored.access : null }, { writes: stored.writes ?? 0 });
+        const access = stays && target.remote ? stored.access : null;
+        result = await this.ports.store.save({ ...stored, remote: target.remote && { ...target.remote }, access, linkChosenAt: target.at }, { writes: stored.writes ?? 0 });
         // Nobody else wrote since this session did: the record is this session's last save with the link.
         if (result?.status === 'saved' && (stored.writes ?? 0) === this.writes) this.writes = this.wrote = result.writes;
       } else {
         result = await this.saveWithLink(stored, target);
       }
       if (result?.status === 'changed') continue;
-      if (result?.status === 'gone') return null;
+      if (result?.status === 'gone') throw projectDeleted(this.id);
+      this.linkChosenAt = target.at;
       // M4g: as in storeLink, a device-only project's tags and flags move to its Drive key.
-      if (!wasLinked) await moveProjectKey(this.ports, this.id, target.remoteId);
-      return target === link ? link : { ...target };
+      if (!wasLinked && target.remote) await moveProjectKey(this.ports, this.id, target.remote.remoteId);
+      return { kept: target.remote && { ...target.remote } };
     }
     return null;
   }
@@ -1141,25 +1188,28 @@ class Session implements ProjectSession {
    * The whole project with this link, checked against the record as just loaded: what another writer saved since this
    * session did is merged in first, as a save does. The stored content and the link's fingerprint then agree.
    */
-  private async saveWithLink(stored: StoredProject, link: RemoteLink): Promise<Awaited<ReturnType<typeof this.ports.store.save>>> {
+  private async saveWithLink(stored: StoredProject, link: LinkChoice): Promise<Awaited<ReturnType<typeof this.ports.store.save>>> {
+    // A link that is not stored leaves nothing to save that was not there before: what is merged in below is stored
+    // already, and a project deleted meanwhile must not be put back by the close of a session in which nothing was typed.
+    const wasDirty = this.dirty;
     if ((stored.writes ?? 0) !== this.writes) {
       // Not its access list: that belongs to the file this new one replaces, and a new file starts unshared.
       this.absorb({ ...stored, access: null });
       this.writes = stored.writes ?? 0;
     }
     // After the merge, which may have taken the stored link: the session holds this one from now on (see claimStored).
-    this.remote = { ...link };
+    this.remote = link.remote && { ...link.remote };
     this.dirty = false;
     const taken = this.snapshots + 1;
     let result: Awaited<ReturnType<typeof this.ports.store.save>>;
     try {
-      result = await this.ports.store.save(this.snapshot(), { writes: this.writes });
+      result = await this.ports.store.save(this.snapshot(link.at), { writes: this.writes });
     } catch (error) {
-      if (taken === this.snapshots) this.dirty = true;
+      if (taken === this.snapshots && wasDirty) this.dirty = true;
       throw error;
     }
     if (result?.status === 'saved') this.writes = this.wrote = result.writes;
-    else if (result) this.dirty = true;
+    else if (result && wasDirty) this.dirty = true;
     return result;
   }
 
@@ -1205,6 +1255,7 @@ class Session implements ProjectSession {
   private saveUrgent(): Promise<void> {
     this.dirty = false;
     const taken = this.snapshots + 1;
+    const chosenAt = this.linkChosenAt;
     let issued: ReturnType<typeof this.ports.store.save>;
     try {
       issued = this.ports.store.save(this.snapshot(), { writes: this.writes, urgent: true });
@@ -1213,15 +1264,19 @@ class Session implements ProjectSession {
     }
     // Known as soon as the store answers, not when the follow-up's turn comes: a claim running meanwhile (chained
     // before the follow-up) must not take the record without this link for a record that never had one.
-    let erased: RemoteLink | null = null;
-    issued.then(
+    let erased: LinkChoice | null = null;
+    const answered = issued.then(
       (result) => {
-        const replaced = result?.status === 'saved' ? result.overwritten : null;
-        if (!replaced?.remote || replaced.writes === this.wrote || this.sync.forgets(replaced.remote)) return;
-        erased = this.erased = { ...replaced.remote };
+        if (result?.status !== 'saved') return;
+        const replaced = result.overwritten;
+        const own = replaced?.writes === this.wrote || replaced?.writes === this.urgentWrote;
+        this.urgentWrote = result.writes;
+        if (!replaced || own || (replaced.linkChosenAt ?? 0) <= this.linkChosenAt) return;
+        erased = this.erased = choiceOf(replaced);
       },
       () => {},
     );
+    this.urgentAnswers = Promise.all([this.urgentAnswers, answered]).then(() => {});
     const run = this.writing.then(
       () => issued,
       () => issued,
@@ -1235,7 +1290,14 @@ class Session implements ProjectSession {
         // Null: the record had been removed and this save put it back (see putBack()). A record this session itself
         // wrote last (its earlier save was still running when this one was issued): nothing of another writer's. Not
         // `writes`: a merge that loaded another writer's record sets that one to the other writer's counter.
-        if (!result.overwritten || result.overwritten.writes === own) return;
+        if (!result.overwritten) return;
+        if (result.overwritten.writes === own) {
+          // A claim stored its link after this save took its snapshot, which holds that link as not chosen yet.
+          if ((result.overwritten.linkChosenAt ?? 0) <= chosenAt) return;
+          this.dirty = true;
+          await this.saveChecked();
+          return;
+        }
         this.absorb(result.overwritten);
         // Its blobs are still stored: the record as it is now brings them, and the counter to save against.
         await this.mergeStored();
@@ -1289,19 +1351,23 @@ class Session implements ProjectSession {
 
   /**
    * Another writer's record merged into this session: the document (the tab then shows the other's text), the
-   * blobs of both, the access list and the chat as a Drive pull merges them, and the Drive link (RemoteSync.learnLink).
+   * blobs of both, the access list and the chat as a Drive pull merges them, and the Drive link (keptLink).
    * This device's compile choices, aux files and prefetch list stay this session's.
    */
   private absorb(stored: StoredProject): void {
-    this.sync.absorbStored(stored);
-    // The file the user let go here ("Keep on this device") stays let go, whoever's record still names it.
-    this.remote = newerLink(this.remote, this.sync.forgets(stored.remote) ? null : stored.remote);
+    const kept = keptLink({ remote: this.remote, at: this.linkChosenAt }, choiceOf(stored));
+    const moved = kept.remote?.remoteId !== this.remote?.remoteId;
+    this.remote = kept.remote;
+    this.linkChosenAt = kept.at;
+    // Decision 5: this session has not read the file it goes on with.
+    if (moved) this.readRemote = false;
+    this.sync.absorbStored(stored, kept.remote, moved);
   }
 
   /**
    * The record was removed (deleted from the dashboard, in another tab) while this session has changes. It is put
    * back with them, as before the write counter existed: the only way to keep what was typed here after the delete.
-   * Deliberate and open (formal review cx4): the owner may rather have the editor stop saving and say so.
+   * Decided (formal review cx4): nothing typed is lost. A "Save to Google Drive" never puts it back (claimStored).
    */
   private async putBack(): Promise<void> {
     this.dirty = false;
@@ -1315,9 +1381,9 @@ class Session implements ProjectSession {
     }
   }
 
-  private snapshot(): StoredProject {
+  private snapshot(linkChosenAt = this.linkChosenAt): StoredProject {
     this.snapshots++;
-    return storedProject(this.ports, this.id, this.document, this.blobs, this.aux, this.prefetch, this.remote, this.sync.getAccess(), this.choices, this.chatPart.bytes());
+    return storedProject(this.ports, this.id, this.document, this.blobs, this.aux, this.prefetch, this.remote, this.sync.getAccess(), this.choices, this.chatPart.bytes(), linkChosenAt);
   }
 
   /** The save state for a save: only the latest one decides it. */
@@ -1351,16 +1417,37 @@ class Session implements ProjectSession {
   }
 }
 
+/** Where a project is saved (its Drive file, or null: this device only) and when the person chose it (0: not known). */
+interface LinkChoice {
+  remote: RemoteLink | null;
+  at: number;
+}
+
+function projectDeleted(id: string): ProjectDeletedError {
+  return new ProjectDeletedError(`the project was deleted from this device: ${id}`);
+}
+
+function choiceOf(stored: StoredProject): LinkChoice {
+  return { remote: stored.remote ? { ...stored.remote } : null, at: stored.linkChosenAt ?? 0 };
+}
+
+/** The time of a choice made now: after every one known, also when the clock was set back since. */
+function laterChoice(now: number, ...known: readonly number[]): number {
+  return Math.max(now, ...known.map((at) => at + 1));
+}
+
 /**
- * The Drive link to store after merging another writer's record: never an older one over a newer one. A session with
- * none takes the stored one; for the same file, the one synced last. Two different files (two tabs that each made
- * one) keep this session's: which one the project keeps is not decided here.
+ * The Drive link to store after merging another writer's record: never an older one over a newer one. For the same
+ * file, the one synced last. For two files, or a file and none, the one the person chose last; when neither is known
+ * to be later, a link before none, and of two files this session's (it was stored before the other's).
  */
-function newerLink(mine: StoredProject['remote'], theirs: StoredProject['remote']): StoredProject['remote'] {
-  if (!theirs) return mine;
-  if (!mine) return { ...theirs };
-  if (mine.remoteId !== theirs.remoteId) return mine;
-  return theirs.syncedAt > mine.syncedAt ? { ...theirs } : mine;
+function keptLink(mine: LinkChoice, theirs: LinkChoice): LinkChoice {
+  const at = Math.max(mine.at, theirs.at);
+  if (mine.remote && theirs.remote?.remoteId === mine.remote.remoteId) {
+    return { remote: theirs.remote.syncedAt > mine.remote.syncedAt ? theirs.remote : mine.remote, at };
+  }
+  if (mine.at !== theirs.at) return mine.at > theirs.at ? mine : theirs;
+  return mine.remote || !theirs.remote ? mine : theirs;
 }
 
 /** A store rejection named QuotaExceededError (IndexedDB, Cache API, localStorage) means the browser's storage is full. */

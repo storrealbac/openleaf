@@ -74,7 +74,7 @@ export default function AppLayout() {
     return () => i18n.off('languageChanged', sync);
   }, [setLanguage]);
   // On every page of the app: a project that was left is still being uploaded.
-  useAskBeforeUnload(() => instance !== null && productionServices().app.lastRunsInFlight() > 0);
+  useAskBeforeUnload(() => instance !== null && productionServices(instance.language).app.lastRunsInFlight() > 0);
   if (!instance) return <TextsFailed />;
   return (
     <I18nextProvider i18n={instance}>

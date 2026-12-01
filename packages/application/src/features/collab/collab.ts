@@ -1739,7 +1739,7 @@ export class CollabSession {
         if (oldest === undefined) break;
         mine.delete(oldest);
       }
-      p = { type: inner.type, count: inner.count, parts: new Array<Uint8Array | undefined>(inner.count), got: 0, bytes: 0, lastAt: now, signer, hash: null, broken: false };
+      p = { type: inner.type, count: inner.count, parts: new Array<Uint8Array | undefined>(inner.count), got: 0, bytes: 0, lastAt: now, signer, hash: null, broken: inner.index > 0 };
       mine.set(inner.messageId, p);
     }
     if (p.type !== inner.type || p.count !== inner.count || p.signer !== signer) return null;

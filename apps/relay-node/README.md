@@ -32,6 +32,11 @@ must be what a browser sends in `Origin`: scheme, host and port only, lower case
 no trailing slash (`https://openleaf.seba.zip`, not `https://openleaf.seba.zip/`). A variable
 left unset gets the default in the table; to turn `TRUST_PROXY_HEADER` off, leave it unset.
 
+When a cap (32 sockets in a room, 8 from one address) is about to refuse someone, the relay
+first pings the members of the room, whatever the heartbeat: a member that gives no answer within
+5 s vanished without a close, is dropped, and its place is free. The newcomer's upgrade waits for
+that, so a refusal comes as soon as every member answered.
+
 ## Behind a tunnel or reverse proxy
 
 Written, not run against any outside service. Browsers need `wss://` from an https site,

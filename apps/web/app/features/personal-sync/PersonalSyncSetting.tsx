@@ -130,7 +130,7 @@ function ConnectedPersonalSync({ app, place }: { app: App; place: PersonalSyncPl
   const [asking, setAsking] = useState(false);
   const [turnedOff, setTurnedOff] = useState(false);
   const signedIn = auth.status === 'signed-in';
-  const shown = shownOf({ state, signedIn, asking, turnedOff });
+  const shown = shownOf({ state, signedIn, signingIn: auth.status === 'signing-in', asking, turnedOff });
   const turnOn = () => {
     // First, with nothing before it: Google's window may open only inside this click. turnOn never rejects.
     const done = app.personalSync.turnOn();

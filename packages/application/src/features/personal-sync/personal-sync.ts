@@ -133,6 +133,8 @@ export class AppPersonalSync implements PersonalSync {
   private outcome: Outcome | null = null;
   /** turnOn could not ask (the window did not open): shown as 'error' until the next turnOn or turnOff. */
   private requestFailed = false;
+  /** Google's windows turnOn opened and that are still open (a later one takes the place of an earlier one). */
+  private windows = 0;
   private syncing = false;
   private running: Promise<void> | null = null;
   /** A request that came during a run: none, one that may be the echo of the run's own device write, or a full one. */
@@ -208,7 +210,11 @@ export class AppPersonalSync implements PersonalSync {
     if (this.ports.auth.getState().status === 'signed-in' && !remote.granted()) {
       let answer: 'granted' | 'declined';
       try {
-        answer = await remote.request();
+        const asked = remote.request();
+        this.windows++;
+        this.publish();
+        // Not published when it closes with an answer: what the answer decides is, below, without the old state in between.
+        answer = await asked.finally(() => this.windows--);
       } catch {
         this.requestFailed = true;
         this.publish();
@@ -240,6 +246,11 @@ export class AppPersonalSync implements PersonalSync {
   }
 
   private compute(): PersonalSyncState {
+    const state = this.computeSync();
+    return this.windows > 0 ? { ...state, asking: true } : state;
+  }
+
+  private computeSync(): PersonalSyncState {
     if (!this.remote) return OFF;
     const syncedAt = this.record.syncedAt;
     if (this.record.choice === 'off') return this.requestFailed ? { status: 'error', syncedAt, reason: 'other' } : { status: 'off', syncedAt };
@@ -255,7 +266,7 @@ export class AppPersonalSync implements PersonalSync {
   private publish(): void {
     const next = this.compute();
     const c = this.current;
-    if (c.status === next.status && c.syncedAt === next.syncedAt && c.reason === next.reason) return;
+    if (c.status === next.status && c.syncedAt === next.syncedAt && c.reason === next.reason && c.asking === next.asking) return;
     this.current = next;
     this.emit();
   }

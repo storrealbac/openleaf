@@ -18,9 +18,12 @@ import type { PersonalSyncStorePort } from './personal-sync-store-port';
  * - error: reason 'newer-app' (Drive holds a document of a newer version of the app: left alone, not overwritten),
  *   'remote-full' (Drive is full), 'other' (also: turnOn's window could not open).
  * The same object while nothing changed (for useSyncExternalStore).
+ *
+ * `asking`, with any status: Google's window, opened by turnOn(), is open (absent otherwise). Kept here and not by the
+ * switch that was pressed, which may be gone from the screen before the window is.
  */
 export type PersonalSyncStatus = 'off' | 'syncing' | 'synced' | 'offline' | 'declined' | 'error';
-export interface PersonalSyncState { status: PersonalSyncStatus; syncedAt: number | null; reason?: 'newer-app' | 'remote-full' | 'other' }
+export interface PersonalSyncState { status: PersonalSyncStatus; syncedAt: number | null; reason?: 'newer-app' | 'remote-full' | 'other'; asking?: true }
 export interface PersonalSync {
   state(): PersonalSyncState;
   onChange(listener: () => void): () => void;

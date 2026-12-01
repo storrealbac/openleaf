@@ -672,10 +672,9 @@ describe('ProjectSession close', () => {
       closed = true;
     });
     h.editor.setText('main.tex', doc('Late'));
-    // close() does not wait for the run in flight (one that never ends must not block it); the run's
-    // result, when it comes, is dropped.
-    await vi.advanceTimersByTimeAsync(500);
-    expect(h.compiler.inFlight).toBe(1);
+    // close() ends the run in flight and waits for nothing of it.
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.compiler.inFlight).toBe(0);
     expect(closed).toBe(true);
     await vi.advanceTimersByTimeAsync(10_000);
     await closing;

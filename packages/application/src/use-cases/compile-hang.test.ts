@@ -55,8 +55,6 @@ interface Device {
 
 function device(): Device {
   const compiler = new FakeCompiler({ delayMs: 100 });
-  // The first engine run never answers: the TeX run loops.
-  compiler.enqueue(() => new Promise<ToolResult>(() => {}));
   const store = new MemoryProjectStore();
   const remote = new MemoryRemoteStore();
   let n = 0;
@@ -143,8 +141,8 @@ describe('a compile that never ends', () => {
     a.editor.setText('main.tex', LOOP);
     a.session.compileNow();
     await tick(10);
-    closeLater(a.session);
 
+    // A stays open here (closing it would end its run and free the engine).
     const b = await openLinked(d, 'Fine');
     b.session.compileNow();
     await tick(10);

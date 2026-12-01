@@ -87,8 +87,29 @@ interface Engine {
   worker: Worker;
   ready: Promise<void>;
   progress: Set<(p: Progress) => void>;
-  pending: Map<number, { resolve: (r: RunReply) => void; reject: (e: Error) => void }>;
-  failReady: (e: Error) => void;
+  pending: Map<number, { resolve: (r: RunReply) => void; reject: (e: unknown) => void }>;
+  failReady: (e: unknown) => void;
+}
+
+/** Waits for `p`, or rejects with the signal's reason as soon as it is aborted. */
+function abortable<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return p;
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason);
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+    const over = (): void => signal.removeEventListener('abort', onAbort);
+    p.then(
+      (value) => {
+        over();
+        resolve(value);
+      },
+      (error: unknown) => {
+        over();
+        reject(error);
+      },
+    );
+  });
 }
 
 /**
@@ -108,6 +129,10 @@ interface Engine {
  * the first error. `draft` sets graphics' draft flag once the package loads,
  * so \includegraphics draws a frame of the image's size and the image is not
  * read into the PDF (see worker.ts).
+ *
+ * Abort: a run on the engine is ended by terminating its worker. The next run or
+ * warm-up starts a fresh one, which downloads as after a page reload (the
+ * browser's caches hold the engine and the TeX files).
  */
 export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPort {
   const base = opts.assetsBaseUrl.endsWith('/') ? opts.assetsBaseUrl : `${opts.assetsBaseUrl}/`;
@@ -117,7 +142,7 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
   let nextId = 1;
   let chain: Promise<unknown> = Promise.resolve();
 
-  const drop = (e: Engine, reason: Error): void => {
+  const drop = (e: Engine, reason: unknown): void => {
     e.worker.terminate();
     e.failReady(reason);
     for (const p of e.pending.values()) p.reject(reason);
@@ -130,7 +155,7 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
     const progress = new Set<(p: Progress) => void>();
     const pending: Engine['pending'] = new Map();
     let resolveReady: () => void = () => {};
-    let rejectReady: (e: Error) => void = () => {};
+    let rejectReady: (e: unknown) => void = () => {};
     const ready = new Promise<void>((resolve, reject) => {
       resolveReady = resolve;
       rejectReady = reject;
@@ -202,12 +227,28 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
     return e;
   };
 
-  const runOnce = async (req: ToolRun): Promise<ToolResult> => {
+  const runOnce = async (req: ToolRun, signal: AbortSignal | undefined): Promise<ToolResult> => {
+    signal?.throwIfAborted();
     const e = await ensure();
+    // Aborted while the engine loaded: the load goes on (others may wait for it) and the run never starts.
+    signal?.throwIfAborted();
     const t0 = performance.now();
     const id = nextId++;
     const reply = await new Promise<RunReply>((resolve, reject) => {
-      e.pending.set(id, { resolve, reject });
+      // While TeX runs the worker is inside one synchronous call and hears nothing: ending the run ends the worker.
+      const onAbort = (): void => drop(e, signal?.reason);
+      signal?.addEventListener('abort', onAbort, { once: true });
+      const over = (): void => signal?.removeEventListener('abort', onAbort);
+      e.pending.set(id, {
+        resolve: (r) => {
+          over();
+          resolve(r);
+        },
+        reject: (error) => {
+          over();
+          reject(error);
+        },
+      });
       const msg: ToWorker = {
         type: 'run',
         id,
@@ -235,11 +276,12 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
     async warmUp(onProgress) {
       await ensure(onProgress);
     },
-    run(req) {
-      // One run at a time: the engine has one file system and one heap.
-      const result = chain.then(() => runOnce(req));
+    run(req, opts) {
+      // One run at a time: the engine has one file system and one heap. An aborted run settles at once for its
+      // caller and gives up its turn; the runs behind it keep theirs.
+      const result = chain.then(() => runOnce(req, opts?.signal));
       chain = result.catch(() => {});
-      return result;
+      return abortable(result, opts?.signal);
     },
     dispose() {
       disposed = true;

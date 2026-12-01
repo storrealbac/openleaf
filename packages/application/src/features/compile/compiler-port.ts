@@ -27,6 +27,13 @@ export interface ToolResult {
 export class CompilerNetworkError extends Error {}
 export interface CompilerPort {
   warmUp(onProgress?: (p: { loadedBytes: number; totalBytes: number | null }) => void): Promise<void>;
-  run(req: ToolRun): Promise<ToolResult>;   // rejects with CompilerNetworkError when a needed download fails
+  /**
+   * Rejects with CompilerNetworkError when a needed download fails.
+   *
+   * Aborting `signal` ends the run, whether it waits for its turn or is on the engine, and rejects with the signal's
+   * reason (by default an AbortError): the only end of a TeX run that loops. The runs asked for after it go on, and
+   * the next run or warmUp has a working engine, a fresh one when the abort had to end the old one.
+   */
+  run(req: ToolRun, opts?: { signal?: AbortSignal }): Promise<ToolResult>;
   dispose(): void;
 }

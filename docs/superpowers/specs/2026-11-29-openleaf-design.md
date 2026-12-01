@@ -159,7 +159,7 @@ plus an R2 bucket (engine, TeX Live files)
 
 Ports live in `packages/application/src`: the ones two or more flows share in `shared/ports/`, the others beside their use case as `features/<slice>/*-port.ts`; `ports/index.ts` re-exports them all. Each has one adapter at first, except storage, which has two:
 
-- `CompilerPort`: `compile(files, mainFile, engine) -> { pdf, log, synctex, diagnostics }`. Adapter: BusyTeX.
+- `CompilerPort`: `run(tool, files, mainFile) -> { exitCode, log, outputs }`, one tool run that an abort signal can end. Adapter: BusyTeX.
 - `ProjectStorePort`: `list`, `open`, `save(snapshot, baseRevision)`. Adapters: browser storage, Google Drive.
 - `ProjectDocumentPort`: the live project (file tree, text, history snapshots, merge). Adapter: Yjs.
 - `CollabTransportPort`: sync and presence over an encrypted, signed channel. Adapter: relay WebSocket.
@@ -172,7 +172,7 @@ A composition passes every port to `createApp` (`Ports` in `packages/application
 - One warm worker keeps the engine loaded and mirrors project files into its virtual file system. Only changed files are rewritten between compiles.
 - Trigger: debounce after the last local or remote edit. If a compile is running, mark dirty and rerun when it ends.
 - While a compile runs, the PDF pane shows each finished pass's PDF. It never goes back to an older PDF than one it showed: a compile whose later pass fails ends on its last shown pass. Jumps between source and PDF wait for the SyncTeX data the compile ends with, so they never use an older PDF's positions.
-- Leaving a project never waits for its compile (changed 2026-12-01): `close()` saves the last edits, records the close version and makes the last Drive run at once, and the compile's late result is dropped. A TeX run that never ends (a loop such as `\def\a{\a}\a`) still keeps the page's one engine busy, so later compiles in the tab, in any project, wait until a reload: there is no timeout and, for now, no way to stop a run.
+- Leaving a project never waits for its compile (changed 2026-12-01): `close()` ends the compile, saves the last edits, records the close version and makes the last Drive run at once, and nothing of the compile is shown or stored afterwards. Ending a compile frees the page's one engine, also from a TeX run that never ends (a loop such as `\def\a{\a}\a`): the run's worker is terminated, the runs waiting behind it go on, and the next run or warm-up starts a fresh worker from the browser's caches. So the next project in the tab compiles. A compile that only waits for the engine to load, or for its turn, stops waiting and leaves the engine as it is. There is no timeout on a run.
 - A latexmk-style loop in JS, owned by the app and not by the engine wrapper: run the engine, run BibTeX/Biber/makeindex only when their inputs changed, rerun until the aux files are stable. The loop reads the aux files back after each compile and passes them in again, so a normal edit is one pass. Measured: one pass takes 0.33 s for a 10-page article where the wrapper's default three passes take 1.2 s.
 - Biber runs only when the `.bcf` file changed. One run costs 2.5 to 6 s.
 - Package and font files: looked up through a static filename index (535 KB gzipped), fetched from our R2 tree. A lookup for a file that does not exist is answered from the index with no network request. Fetched files persist in the browser across sessions (Cache API or OPFS) and are registered with the engine again on load.

@@ -46,9 +46,9 @@ export function monitorCompiler(inner: CompilerPort): { compiler: CompilerPort; 
       });
       warm = { ...(warm ?? { loadedBytes: 0, totalBytes: null }), ms: performance.now() - started, done: true };
     },
-    async run(req): Promise<ToolResult> {
+    async run(req, opts): Promise<ToolResult> {
       const call = ++calls;
-      const result = await inner.run(req);
+      const result = await inner.run(req, opts);
       const record: RunRecord = {
         call,
         tool: req.tool,

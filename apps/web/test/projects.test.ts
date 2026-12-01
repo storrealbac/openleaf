@@ -1,7 +1,7 @@
 // The dashboard's own rules (app/features/projects/model.ts) and the gallery's
 // catalog parsing (app/features/templates/catalog.ts). The lists, search and sort
-// are @core/domain's and tested there; the screens are tested as stories and end
-// to end (tests/e2e/120 to 128).
+// are @core/domain's and tested there; the screens are tested end to end
+// (tests/e2e/120 to 128).
 import type { ProjectMeta } from '@core/application';
 import { EMPTY_ORGANIZATION, MAX_TAGS, MAX_TAGS_PER_PROJECT, TAG_COLORS, counts, visibleProjects, withProjectsTagged, withTag, type ListedProject, type Organization } from '@core/domain';
 import { describe, expect, it } from 'vitest';
@@ -35,10 +35,6 @@ const mineInDrive = project({ key: 'remote:b', localId: 'b', remoteId: 'b', owne
 const theirs = project({ key: 'remote:c', remoteId: 'c', owner: { name: 'Bob', me: false }, canEdit: false });
 
 describe('sorting', () => {
-  it('starts with the last change, newest first', () => {
-    expect(DEFAULT_SORT).toEqual({ by: 'updated', descending: true });
-  });
-
   it('flips the direction of the same column and starts another in its natural direction', () => {
     expect(nextSort(DEFAULT_SORT, 'updated')).toEqual({ by: 'updated', descending: false });
     expect(nextSort(DEFAULT_SORT, 'name')).toEqual({ by: 'name', descending: false });

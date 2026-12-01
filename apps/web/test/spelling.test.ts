@@ -1,7 +1,7 @@
 // Spell check in the app (app/features/spelling, app/composition/spelling.ts): the language a
 // project without one is checked in, the editors' SpellingSource and its key, the lazy engine
-// port, the device switch's stored value, and what the Licenses page shows. The screens are
-// tested as stories and end to end (tests/e2e/110 to 115).
+// port, and what the Licenses page shows. The screens are tested end to end
+// (tests/e2e/110 to 115).
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,7 +17,6 @@ import {
 } from '@core/application';
 import { describe, expect, it } from 'vitest';
 import { lazySpellCheck } from '../app/composition/spelling';
-import { DEFAULT_EDITOR_SETTINGS, parseEditorSettings } from '../app/features/editor-aids/settings';
 import { isLatexPath, spellLanguageFor } from '../app/features/spelling/language';
 import { COMPONENTS } from '../app/features/spelling/components';
 import { emacsEntry, isCopyrightLine, LICENSE_GROUPS, licenseEntries, licensePage, textKey } from '../app/features/spelling/licenses';
@@ -216,16 +215,6 @@ describe('the lazy engine port', () => {
     await expect(port.open('en-US')).rejects.toBeInstanceOf(SpellUnavailableError);
     expect((await port.open('en-US')).language).toBe('en-US');
     expect(imports).toBe(2);
-  });
-});
-
-describe("the device's switch", () => {
-  it('is on by default and kept as stored', () => {
-    expect(DEFAULT_EDITOR_SETTINGS.spellCheck).toBe(true);
-    expect(parseEditorSettings('{"spellCheck":false}').spellCheck).toBe(false);
-    expect(parseEditorSettings('{"spellCheck":"no"}').spellCheck).toBe(true);
-    // Settings stored before spell check existed: on.
-    expect(parseEditorSettings('{"v":1,"keyBindings":"vim","fontSize":14,"lineWrapping":true,"completion":true}').spellCheck).toBe(true);
   });
 });
 

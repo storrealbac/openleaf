@@ -1,7 +1,7 @@
 // The switch "Keep my tags and my words in my Google Drive" (M4g, Task 6): what it says in each
 // state (app/features/personal-sync/model.ts), and the end-to-end stand-in for Google's consent
 // to drive.appdata (app/composition/personal-remote.ts). The sync itself is @core/application's
-// and tested there; the screens are tested as stories and end to end (tests/e2e/129a to 129c).
+// and tested there; the screens are tested end to end (tests/e2e/129a to 129c).
 import { AuthCancelledError, RemoteAuthError, type PersonalSyncState } from '@core/application';
 import { FakeAuth } from '@core/application/fakes';
 import { afterEach, describe, expect, it, vi } from 'vitest';

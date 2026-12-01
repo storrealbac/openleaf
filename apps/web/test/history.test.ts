@@ -1,6 +1,6 @@
 // The history view's model (app/features/history): what it reads, and how it
-// groups, pages and names versions. The screen itself is tested as stories and
-// end to end (tests/e2e/60 to 67).
+// groups, pages and names versions. The screen itself is tested end to end
+// (tests/e2e/60 to 67).
 import type { Ports, ProjectHistory, ProjectSession } from '@core/application';
 import {
   FakeArchive,

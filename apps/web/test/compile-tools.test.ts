@@ -1,6 +1,6 @@
 // The compile tools' model (app/features/compile-tools/locate.ts): jumps between
 // the source and the PDF, and what they do between an edit and the next compile.
-// The screens are tested as stories and end to end (tests/e2e/80 to 85).
+// The screens are tested end to end (tests/e2e/80 to 85).
 import type { CompileState, DocEntry, PdfBox, ProjectLocate } from '@core/application';
 import { countWords } from '@core/domain';
 import { describe, expect, it } from 'vitest';

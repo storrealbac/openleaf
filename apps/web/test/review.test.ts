@@ -21,6 +21,9 @@ import { describe, expect, it } from 'vitest';
 import {
   ReviewFeed,
   ReviewSelection,
+  confirmAll,
+  confirmThread,
+  confirmed,
   countsByFile,
   draftOn,
   followDraft,
@@ -198,6 +201,51 @@ describe('ReviewFeed', () => {
     flush();
     expect(feed.getSnapshot().tracking).toBe(true);
     expect(feed.getSnapshot().changeCount).toBe(0);
+    off();
+  });
+});
+
+describe('the panel’s confirmations', () => {
+  /** Grace's tracked insertion of `inserted` at `from`, as her copy records it and the relay brings it. */
+  function suggest(session: ProjectSession, from: number, inserted: string): void {
+    edit(session, from, 0, inserted);
+    session.document.review.record('main.tex', { from, removed: '', inserted }, GRACE, NOW);
+  }
+
+  it('accepts or rejects all only the suggestions the dialog listed, not one a collaborator added while it was open', async () => {
+    for (const kind of ['accept-all', 'reject-all'] as const) {
+      const session = await openSession();
+      const { feed, flush } = manualFeed(session);
+      feed.setPath('main.tex');
+      const off = feed.subscribe(() => {});
+      suggest(session, at('fish').from, 'big ');
+      flush();
+      const listed = session.review.changes('main.tex').map((c) => c.id);
+      const dialog = confirmAll(kind, 'main.tex', feed.getSnapshot());
+      // While the dialog is open, Grace types a word with tracking on; it reaches this copy.
+      suggest(session, session.document.readText('main.tex').indexOf('Terns'), 'Arctic ');
+      const added = session.review.changes('main.tex').filter((c) => !listed.includes(c.id));
+      expect(added).toHaveLength(1);
+      confirmed(session.review, dialog);
+      expect(session.review.changes('main.tex').map((c) => c.id), kind).toContain(added[0]?.id);
+      expect(session.document.readText('main.tex'), kind).toContain('Arctic Terns');
+      off();
+    }
+  });
+
+  it('deletes a thread only with the messages the dialog counted: a reply that arrived while it was open stays', async () => {
+    const session = await openSession();
+    const thread = session.review.startThread('main.tex', at('Terns'), 'Which terns?');
+    const { feed } = manualFeed(session);
+    feed.setPath('main.tex');
+    const off = feed.subscribe(() => {});
+    const view = feed.getSnapshot().open[0] as ThreadView;
+    expect(view.messages).toHaveLength(1);
+    const dialog = confirmThread(view);
+    // While the dialog is open, Grace replies; her reply reaches this copy.
+    session.document.review.reply(thread.id, GRACE, NOW, 'Arctic terns, I think.');
+    confirmed(session.review, dialog);
+    expect(session.review.threads('main.tex').flatMap((t) => t.messages.map((m) => m.text))).toContain('Arctic terns, I think.');
     off();
   });
 });

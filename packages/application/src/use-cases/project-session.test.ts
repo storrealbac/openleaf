@@ -185,8 +185,8 @@ describe('ProjectSession compile scheduling', () => {
   it('loads the engine before the first compile only', async () => {
     const h = await open();
     await compileAndWait(h);
-    expect(h.states[0]).toEqual({ status: 'loading-engine', loadedBytes: 0, totalBytes: null });
-    expect(h.states).toContainEqual({ status: 'loading-engine', loadedBytes: 1000, totalBytes: 1000 });
+    expect(h.states[0]).toEqual({ status: 'loading-engine', loadedBytes: 0, totalBytes: null, pdf: null });
+    expect(h.states).toContainEqual({ status: 'loading-engine', loadedBytes: 1000, totalBytes: 1000, pdf: null });
     h.states.length = 0;
     await compileAndWait(h);
     expect(h.states.some((s) => s.status === 'loading-engine')).toBe(false);

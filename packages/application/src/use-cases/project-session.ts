@@ -1093,11 +1093,11 @@ class Session implements ProjectSession {
 
     if (!this.engineReady) {
       try {
-        this.emit({ status: 'loading-engine', loadedBytes: 0, totalBytes: null });
+        this.emit({ status: 'loading-engine', loadedBytes: 0, totalBytes: null, pdf: this.pdf });
         // A cancelled compile stops waiting; the engine goes on loading, for the page's next compile.
         await abortable(
           this.ports.compiler.warmUp((p) => {
-            if (!signal.aborted) this.emit({ status: 'loading-engine', loadedBytes: p.loadedBytes, totalBytes: p.totalBytes });
+            if (!signal.aborted) this.emit({ status: 'loading-engine', loadedBytes: p.loadedBytes, totalBytes: p.totalBytes, pdf: this.pdf });
           }),
           signal,
         );
@@ -1169,6 +1169,8 @@ class Session implements ProjectSession {
     const pdfFresh = pdf !== this.pdf;
     this.pdf = pdf;
     this.synctex = synctex;
+    // Ending the run ended the engine: the next compile loads it again, and says so.
+    this.engineReady = false;
     this.emit({ status: 'stopped', pdf, pdfFresh });
     this.locate.shown(pdf, synctex, mainFile);
   }

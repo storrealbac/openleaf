@@ -14,8 +14,7 @@ import { networkErrorKey } from './CompileStatus';
 
 /** The PDF shown for a compile state: the newest one, or the last good one. */
 export function pdfOf(state: CompileState): Uint8Array | null {
-  if (state.status === 'compiling' || state.status === 'stopped' || state.status === 'done') return state.pdf;
-  return null;
+  return state.status === 'idle' ? null : state.pdf;
 }
 
 /**

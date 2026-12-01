@@ -66,7 +66,9 @@ export class LocateModel {
   }
 
   private follow(s: CompileState): void {
-    if (s.status === 'compiling' && s.pass === 1) {
+    if (s.status === 'loading-engine' || (s.status === 'compiling' && s.pass === 1)) {
+      // The compile read its text at its first state: what is typed while the engine loads is the next one's.
+      if (this.reading) return;
       this.reading = this.texts();
       this.before = s.pdf;
     } else if (s.status === 'done' || s.status === 'stopped') {

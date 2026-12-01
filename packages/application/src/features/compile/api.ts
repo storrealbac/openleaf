@@ -4,7 +4,8 @@ import type { Diagnostic } from '@core/domain';
 
 export type CompileState =
   | { status: 'idle' }
-  | { status: 'loading-engine'; loadedBytes: number; totalBytes: number | null }
+  /** `pdf`: the one shown meanwhile, after a stop took the engine with it; null before the first compile. */
+  | { status: 'loading-engine'; loadedBytes: number; totalBytes: number | null; pdf: Uint8Array | null }
   | { status: 'compiling'; pass: number; pdf: Uint8Array | null }
   /**
    * The compile was stopped (ProjectSession.stopCompile): not an error, and not a finished compile. `pdf` is the one

@@ -133,7 +133,7 @@ How `CompileState` maps to keys:
 | State | Key |
 |---|---|
 | `idle` | `compile:status.idle` |
-| `loading-engine` | `compile:status.loadingEngine` (`loaded`, `total`), or `loadingEngineUnknownTotal` when `totalBytes` is null; `loadingEngineHint` below it |
+| `loading-engine` | `compile:status.loadingEngine` (`loaded`, `total`), or `loadingEngineUnknownTotal` when `totalBytes` is null; `loadingEngineHint` below it while no PDF is shown |
 | `compiling` | `compile:status.compiling` (`pass`); the button `editor:stopCompile` |
 | `stopped` | `compile:status.stopped` |
 | `done`, `ok` | `compile:status.upToDate`; `compile:status.details` (`duration`, `count` = passes) |

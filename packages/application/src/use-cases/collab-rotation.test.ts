@@ -26,6 +26,7 @@ import {
 } from '../testing/index';
 import { ANNOUNCE_MS, ANSWER_WAIT_MS, HOLD_AFTER_READ_MS, HOLD_BYTES, HOLD_MS, MOVED_CLOSE_MS, MOVED_RETRY_MS, SEND_WINDOW_MS, openFrame, parseInner, roomKeys, sealMessage, type Message } from '../features/collab/collab';
 import { createApp } from './create-app';
+import { CLOSE_ANSWER_MS } from './project-session';
 import { decodeProjectFile } from '../shared/project-storage/project-file';
 import { NETWORK_RETRY_MS, REMOTE_CHECK_MS, TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../features/drive-sync/sync';
 
@@ -217,6 +218,18 @@ const driveEpoch = async (w: World, b: Browser): Promise<number> => (await drive
 async function driveText(w: World, b: Browser): Promise<string | null> {
   const content = await driveFile(w, b);
   const d = b.ports.documents.decode(content.state);
+  try {
+    return d.readText('main.tex');
+  } finally {
+    d.destroy();
+  }
+}
+
+/** The main.tex text of the browser's stored record. */
+async function storedText(b: Browser): Promise<string | null> {
+  const stored = await b.store.load(b.session.id);
+  if (!stored) return null;
+  const d = b.ports.documents.decode(stored.state);
   try {
     return d.readText('main.tex');
   } finally {
@@ -855,18 +868,6 @@ describe('a rotation by an editor who is not the saver', () => {
 });
 
 describe('leaving a project in a room, and the tab closes while the goodbye is on its way (unsaved-guard cx3)', () => {
-  /** The main.tex text of the browser's stored record. */
-  async function storedText(b: Browser): Promise<string | null> {
-    const stored = await b.store.load(b.session.id);
-    if (!stored) return null;
-    const d = b.ports.documents.decode(stored.state);
-    try {
-      return d.readText('main.tex');
-    } finally {
-      d.destroy();
-    }
-  }
-
   it('StoredAtClose: the last edit is on the device though the goodbye is still being sealed', async () => {
     const w = await room(['b']);
     const [a] = w.browsers as [Browser];
@@ -977,6 +978,96 @@ describe("leaving the project while Drive is taking someone's rights away", () =
     await tick(5_000);
     expect(await driveEpoch(w, saver)).toBe(2);
     await closeAll(w);
+  });
+
+  describe('a removal that Drive does not answer', () => {
+    it('holds nothing back: what was typed before leaving is stored and in Drive, and the project closes', async () => {
+      const { w, c, saver } = await twoAndCarol();
+      const carol = await saver.session.invite('c@example.test', 'editor');
+      const gate = heldAnswers(saver, c);
+      const removal = saver.session.removePerson(carol.id).then(() => 'done');
+      await tick(10);
+      editor(saver).setText('main.tex', doc('Typed just before leaving.'));
+      let closed = false;
+      const closing = saver.session.close().then(() => {
+        closed = true;
+      });
+      await tick(100);
+      expect(await storedText(saver)).toBe(doc('Typed just before leaving.'));
+      expect(await driveText(w, saver)).toBe(doc('Typed just before leaving.'));
+      await tick(CLOSE_ANSWER_MS);
+      expect(closed).toBe(true);
+      await closing;
+      // Nothing is on its way any more: the tab does not ask.
+      expect(saver.app.lastRunsInFlight()).toBe(0);
+      gate.release();
+      expect(await removal).toBe('done');
+      await closeAll(w);
+    });
+
+    it('does not keep a first save that failed from being tried again', async () => {
+      const { w, c, saver } = await twoAndCarol();
+      const carol = await saver.session.invite('c@example.test', 'editor');
+      const gate = heldAnswers(saver, c);
+      saver.session.removePerson(carol.id).catch(() => {});
+      await tick(10);
+      editor(saver).setText('main.tex', doc('Typed just before leaving.'));
+      vi.spyOn(saver.store, 'save').mockRejectedValueOnce(new Error('storage failed'));
+      const closing = saver.session.close();
+      await tick(100);
+      expect(await storedText(saver)).toBe(doc('Typed just before leaving.'));
+      gate.release();
+      await closing;
+      await closeAll(w);
+    });
+
+    it('until the project was closed: the new list is stored when the answer comes all the same, and written at the next open', async () => {
+      const { w, c, saver, standby } = await twoAndCarol();
+      const carol = await standby.session.invite('c@example.test', 'editor');
+      const gate = heldAnswers(standby, c);
+      const removal = standby.session.removePerson(carol.id).then(() => 'done');
+      await tick(10);
+      const closing = standby.session.close();
+      await tick(CLOSE_ANSWER_MS + 100);
+      await closing;
+      gate.release();
+      expect(await removal).toBe('done');
+      await tick(100);
+      expect((await accessOf(standby)).epoch).toBe(2);
+      standby.session = await standby.app.openProject(standby.session.id);
+      watch(standby);
+      await tick(5_000);
+      expect(await driveEpoch(w, saver)).toBe(2);
+      await closeAll(w);
+    });
+
+    it('but does after the text went: the new list follows it into the same file, and the record names its last revision', async () => {
+      const { w, c, saver, standby } = await twoAndCarol();
+      const carol = await saver.session.invite('c@example.test', 'editor');
+      await standby.session.close();
+      const gate = heldAnswers(saver, c);
+      const removal = saver.session.removePerson(carol.id);
+      await tick(10);
+      editor(saver).setText('main.tex', doc('Typed just before leaving.'));
+      const upload = deferred();
+      saver.remote.beforeUpdate = upload.promise;
+      const closing = saver.session.close();
+      await tick(100);
+      // The text's upload is still on its way as Drive answers the removal.
+      gate.release();
+      await removal;
+      await closing;
+      await tick(100);
+      upload.release();
+      await tick(1_000);
+      expect(await driveText(w, saver)).toBe(doc('Typed just before leaving.'));
+      expect(await driveEpoch(w, saver)).toBe(2);
+      const stored = await saver.store.load(saver.session.id);
+      expect(stored?.remote?.revision).toBe((await w.drive.list())[0]?.revision);
+      expect(saver.remote.ops.filter((op) => op === 'update:stale')).toEqual([]);
+      expect(saver.app.lastRunsInFlight()).toBe(0);
+      await closeAll(w);
+    });
   });
 
   it('a removal that Drive refuses changes nothing, and the project still closes', async () => {

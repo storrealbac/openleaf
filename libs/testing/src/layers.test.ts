@@ -26,6 +26,47 @@ describe('selectLayers', () => {
   it('rejects an unknown layer', () => {
     expect(() => selectLayers(['unit'])).toThrow(/unknown layer "unit"/);
   });
+
+  it('keeps only the story projects named by --stories=, in canonical order', () => {
+    const [one] = selectLayers(['components', '--stories=feature-de-dark']);
+    expect(one?.steps.map((s) => s.label)).toEqual(['stories: feature-de-dark']);
+    const [two] = selectLayers(['components', '--stories=feature-en-light,storybook-dark']);
+    expect(two?.steps.map((s) => s.label)).toEqual(['stories: storybook-dark', 'stories: feature-en-light']);
+    // The other layers of the run are untouched.
+    const all = selectLayers(['--stories=storybook-light']);
+    expect(all.map((l) => l.name)).toEqual(['static', 'core', 'adapters', 'components', 'e2e']);
+    expect(all.find((l) => l.name === 'static')).toBe(LAYERS.find((l) => l.name === 'static'));
+    expect(all.find((l) => l.name === 'components')?.steps).toHaveLength(1);
+  });
+
+  it('rejects --stories= with an unknown project, with none, or without the components layer', () => {
+    expect(() => selectLayers(['components', '--stories=feature-it-light'])).toThrow(/unknown story project "feature-it-light"/);
+    expect(() => selectLayers(['components', '--stories='])).toThrow(/needs a project/);
+    expect(() => selectLayers(['static', '--stories=storybook-light'])).toThrow(/needs the components layer/);
+  });
+});
+
+describe('the hosted self-test (.github/workflows/selftest.yml)', () => {
+  const workflow = readFileSync(new URL('../../../.github/workflows/selftest.yml', import.meta.url), 'utf8');
+
+  it('gives every story project a machine of its own, and no other', () => {
+    const lines = workflow.split('\n');
+    const start = lines.findIndex((line) => /^\s+project:\s*$/.test(line));
+    expect(start).toBeGreaterThan(-1);
+    const listed: string[] = [];
+    for (const line of lines.slice(start + 1)) {
+      const item = /^\s+- (\S+)\s*$/.exec(line);
+      if (!item?.[1]) break;
+      listed.push(item[1]);
+    }
+    expect(listed).toEqual([...STORY_PROJECTS]);
+    expect(workflow).toContain('bun run selftest components --stories=${{ matrix.project }}');
+  });
+
+  it('runs the static and core layers too, each on its own machine', () => {
+    expect(workflow).toContain('bun run selftest static');
+    expect(workflow).toContain('bun run selftest core');
+  });
 });
 
 describe('formatTable', () => {

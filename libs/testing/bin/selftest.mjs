@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// bun run selftest [layer ...] [--full]
+// bun run selftest [layer ...] [--full] [--stories=project,...]
 //
 // Runs the self-test layers in order (static, core, adapters, components, e2e;
 // corpus only with --full), streams each command's output, prints one table
 // with layer, status and duration, and exits 1 if any layer failed.
+// --stories= keeps only the named browser projects of the components layer.
 // Layers are defined in ../src/layers.ts. Each step runs in its own folder
 // (step.cwd, relative to the repository root) or at the root.
 import { spawn } from 'node:child_process';

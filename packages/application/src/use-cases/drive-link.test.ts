@@ -84,9 +84,13 @@ class HeldRemote extends MemoryRemoteStore {
 /**
  * The store of one browser. `holdNextCheckedSave()` makes the next checked (not urgent) save write at once, as an
  * IndexedDB transaction created first commits first, while its answer reaches the caller only on `release()`.
+ * `failNextCheckedSave(how)` makes the next checked save fail instead, its answer held the same way: 'error' writes
+ * nothing and rejects (the browser's database failed that one transaction); 'gone' finds the record removed (deleted
+ * from the dashboard in another tab just before it).
  */
 class HeldStore extends MemoryProjectStore {
   private armed = false;
+  private failing: 'error' | 'gone' | null = null;
   private gate: Promise<void> = Promise.resolve();
   private open: () => void = () => {};
   /** Settles once the held save has written. */
@@ -103,20 +107,34 @@ class HeldStore extends MemoryProjectStore {
     });
   }
 
+  failNextCheckedSave(how: 'error' | 'gone'): void {
+    this.holdNextCheckedSave();
+    this.failing = how;
+  }
+
   release(): void {
     this.open();
   }
 
   override save(project: StoredProject, check?: SaveCheck): Promise<SaveResult> {
-    const answer = super.save(project, check);
-    if (!this.armed || !check || check.urgent) return answer;
+    if (!this.armed || !check || check.urgent) return super.save(project, check);
+    const failing = this.failing;
+    this.failing = null;
+    if (failing === 'gone') void this.remove(project.meta.id);
+    const answer = failing === 'error' ? Promise.reject(new Error('storage failed')) : super.save(project, check);
     this.armed = false;
     this.onHeld();
     const gate = this.gate;
-    return answer.then(async (result) => {
-      await gate;
-      return result;
-    });
+    return answer.then(
+      async (result) => {
+        await gate;
+        return result;
+      },
+      async (error: unknown) => {
+        await gate;
+        throw error;
+      },
+    );
   }
 }
 
@@ -359,6 +377,45 @@ describe('a session that leaves while the link of its new Drive file is being st
     expect(await storedLink(b, id)).toBe(liveFiles(b)[0]);
     await session.close();
   });
+});
+
+describe("a claim whose write fails while the session closes (drive-link VERDICT-after2-N2)", () => {
+  /**
+   * The record names no file this device sent to Drive's trash, and the link's outcome agrees with it: resolved, the
+   * record names the one live file; rejected, no file is left in Drive.
+   */
+  async function noTrashedLinkStored(b: Browser, id: string, result: 'resolved' | 'rejected'): Promise<void> {
+    const trashed = b.remote.files().filter((f) => f.trashed).map((f) => f.meta.remoteId);
+    const linked = await storedLink(b, id);
+    expect(trashed).not.toContain(linked);
+    expect(await unknownFiles(b, id)).toEqual([]);
+    if (result === 'resolved') expect(liveFiles(b)).toEqual([linked]);
+    else expect(liveFiles(b)).toEqual([]);
+  }
+
+  for (const how of ['error', 'gone'] as const) {
+    it(`NoStoredTrashedLink (${how}): a leave while the claim's write fails leaves no link to a file in Drive's trash`, async () => {
+      const b = browser();
+      const id = await b.tab().createProject('X');
+      const session = await b.tab().openProject(id);
+      b.remote.holdNext('create');
+      const linking = outcome(session.linkToRemote());
+      await b.remote.applied;
+      // The claim's write (the session still open) fails, its answer held: the session holds the new link meanwhile.
+      b.store.failNextCheckedSave(how);
+      b.remote.release();
+      await b.store.held;
+      // The user types and leaves before the failure is handled: the close's urgent save is issued with the link.
+      session.document.createText('a.tex', 'A');
+      const closing = session.close();
+      await vi.advanceTimersByTimeAsync(0);
+      b.store.release();
+      const result = await linking;
+      await closing;
+      await autosave();
+      await noTrashedLinkStored(b, id, result);
+    });
+  }
 });
 
 describe('two writers that link one project', () => {

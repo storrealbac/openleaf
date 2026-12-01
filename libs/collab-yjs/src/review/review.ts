@@ -15,7 +15,7 @@ import {
   type TrackedChange,
 } from '@core/domain';
 import type { CommentMessage, CommentThread, DocumentReview, FileTrackedChange } from '@core/application';
-import { TextIndex, follow, joinRuns, listToRuns, runsLength, runsToList, takeRuns, type Point, type Run } from './anchors';
+import { RunSet, TextIndex, follow, joinRuns, listToRuns, runsLength, runsToList, takeRuns, type Point, type Run } from './anchors';
 
 /*
  * The review section of a Yjs project document (M4b): comments and track changes.
@@ -71,7 +71,10 @@ import { TextIndex, follow, joinRuns, listToRuns, runsLength, runsToList, takeRu
  *
  * Old documents have none of these maps: no threads, no suggestions, tracking
  * off. Every record is read field by field, with the limits applied again, and
- * a record that cannot be read or whose anchor cannot be resolved is skipped.
+ * a record that cannot be read or whose anchor cannot be resolved is skipped. A
+ * length read from one is another copy's word: runs stay runs, and what is walked
+ * character by character is cut to the limits first. A `seen` or a value of
+ * reviewRevived that is not one counts as absent.
  *
  * A rejected deletion brings back its very characters: for each stretch of its
  * removed items, a new item with the same content is put right before the
@@ -189,21 +192,24 @@ type Clocks = ReadonlyMap<number, number>;
 const had = (clocks: Clocks, client: number, k: number): boolean => k < (clocks.get(client) ?? 0);
 
 /** What a copy knew of a suggestion it accepted or rejected: how far it had each client's changes and, of an insertion, the characters removed already. */
-interface Seen { had: Clocks; gone: ReadonlySet<string>; accepted: boolean; stored: unknown }
+interface Seen { had: Clocks; gone: RunSet; accepted: boolean; stored: unknown }
+
+/** A value of `seen` as another copy wrote it: checked whole, null for anything that is not one (it then counts as none). */
+function readSeenValue(value: unknown): Seen | null {
+  if (!isObject(value) || typeof value.accepted !== 'boolean' || !Array.isArray(value.had) || value.had.length % 2 !== 0 || !Array.isArray(value.gone)) return null;
+  const clocks = new Map<number, number>();
+  for (let i = 0; i < value.had.length; i += 2) {
+    const [c, k] = [value.had[i] as unknown, value.had[i + 1] as unknown];
+    if (!clock(c) || !clock(k)) return null;
+    clocks.set(c, k);
+  }
+  const gone = value.gone.length === 0 ? [] : listToRuns(value.gone);
+  return gone && { had: clocks, gone: new RunSet(gone), accepted: value.accepted, stored: value };
+}
 
 /** Every `seen` written into a removed suggestion: one for each copy that resolved it. */
 function readSeen(map: Y.Map<unknown>): Seen[] {
-  const out: Seen[] = [];
-  for (const { value } of values(map, 'seen')) {
-    if (!isObject(value) || !Array.isArray(value.had)) continue;
-    const clocks = new Map<number, number>();
-    for (let i = 0; i + 1 < value.had.length; i += 2) {
-      const [c, k] = [value.had[i] as unknown, value.had[i + 1] as unknown];
-      if (clock(c) && clock(k)) clocks.set(c, k);
-    }
-    out.push({ had: clocks, gone: new Set(idsOf(listToRuns(value.gone) ?? [])), accepted: value.accepted === true, stored: value });
-  }
-  return out;
+  return [...values(map, 'seen')].flatMap((v) => readSeenValue(v.value) ?? []);
 }
 
 /** What any of them had. */
@@ -212,9 +218,6 @@ function anyHad(seen: readonly Seen[]): Clocks {
   for (const s of seen) for (const [c, k] of s.had) out.set(c, Math.max(k, out.get(c) ?? 0));
   return out;
 }
-
-/** "client:clock" of each character. */
-const idsOf = (runs: readonly Run[]): string[] => runs.flatMap(([c, k, l]) => Array.from({ length: l }, (_, i) => `${c}:${k + i}`));
 
 /** "client:clock" -> [client, clock], or null. */
 function readKey(key: string): Id | null {
@@ -242,6 +245,10 @@ interface Target { client: number; clock: number; start: number; length: number 
  * first, and reach furthest, come first: then what is kept of several stretches is in the order it had. Else by id.
  */
 const byPlace = (a: Target, b: Target): number => a.start - b.start || b.length - a.length || b.client - a.client || b.clock - a.clock;
+/** A value's character `from`. */
+const targetOf = (r: Revival, from: number): Target => ({ client: r.target[0], clock: r.target[1] + from - r.from, start: r.from, length: r.to - r.from });
+/** As often as that one character can have been brought back by copies that did not know of each other; more is not read (the first by place are). */
+const MAX_BROUGHT_BACK = 50;
 
 const newMap = (entries: Record<string, unknown>): Y.Map<unknown> => {
   const m = new Y.Map<unknown>();
@@ -296,7 +303,7 @@ export class YjsReview implements DocumentReview {
    * The suggestions under those names, and the ones with a tail, that are gone: how much their resolutions had seen, as
    * last read, and the suggestions made of the rest, and of the cuts.
    */
-  private readonly removed = new Map<string, { map: Y.Map<unknown>; seen: string; made: string[] | null; cut: Map<string, { key: string; id: string }> }>();
+  private readonly removed = new Map<string, { map: Y.Map<unknown>; seen: number; made: string[] | null; cut: Map<string, { key: string; id: string }> }>();
   private groups: { gen: number; threads: Map<string, ThreadRecord[]>; changes: Map<string, ChangeRecord[]> } | null = null;
   private destroyed = false;
 
@@ -960,7 +967,7 @@ export class YjsReview implements DocumentReview {
     // Values about the same characters, in groups; one alone that was read already needs nothing.
     const groups: RevivalGroup[] = [];
     for (const [client, list] of byClient) {
-      list.sort((x, y) => x.from - y.from);
+      list.sort((x, y) => byPlace(targetOf(x, x.from), targetOf(y, y.from)));
       let end = -1;
       for (const r of list) {
         if (r.from >= end) groups.push({ client, of: [] });
@@ -968,8 +975,9 @@ export class YjsReview implements DocumentReview {
         end = Math.max(end, r.to);
       }
     }
-    this.contested = groups.filter((g) => new Set(g.of.map((r) => `${r.target[0]}:${r.target[1] - r.from}`)).size > 1);
-    this.settleRevived([...this.contested, ...groups.filter((g) => !this.contested.includes(g) && g.of.some((r) => !this.applied.has(r.stamp)))]);
+    const contested = new Set(groups.filter((g) => new Set(g.of.map((r) => `${r.target[0]}:${r.target[1] - r.from}`)).size > 1));
+    this.contested = [...contested];
+    this.settleRevived([...contested, ...groups.filter((g) => !contested.has(g) && g.of.some((r) => !this.applied.has(r.stamp)))]);
   }
 
   private settleRevived(groups: readonly RevivalGroup[]): void {
@@ -981,11 +989,15 @@ export class YjsReview implements DocumentReview {
           let complete = true;
           // Cut where one of the values begins or ends.
           const cuts = [...new Set(of.flatMap((r) => [r.from, r.to]))].sort((x, y) => x - y);
+          let open: Revival[] = [];
+          let next = 0;
           for (const [j, from] of cuts.entries()) {
             const to = cuts[j + 1];
             if (to === undefined) break;
-            const targets = of.filter((r) => r.from <= from && to <= r.to).map((r) => ({ client: r.target[0], clock: r.target[1] + from - r.from, start: r.from, length: r.to - r.from }));
-            const kept = this.keepOne(tr, client, from, to - from, targets);
+            open = open.filter((r) => r.to > from);
+            for (; next < of.length && of[next]?.from === from; next++) if (open.length < MAX_BROUGHT_BACK) open.push(of[next] as Revival);
+            if (open.length === 0) continue;
+            const kept = this.keepOne(tr, client, from, to - from, open.map((r) => targetOf(r, from)));
             changed ||= kept.changed;
             complete &&= kept.complete;
           }
@@ -1091,23 +1103,23 @@ export class YjsReview implements DocumentReview {
    */
   private noteSeen(c: ChangeRecord, accepted: boolean): void {
     const clients = new Set<number>();
-    let gone: Run[] = [];
+    const gone: Run[] = [];
     if (c.kind === 'insert') {
       for (const { item, from, to } of this.span(c.start, c.end)) {
         clients.add(item.id.client);
-        if (item.deleted) gone = joinRuns(gone, [[item.id.client, item.id.clock + from, to - from]]);
+        if (item.deleted) gone.push([item.id.client, item.id.clock + from, to - from]);
       }
     }
     for (const key of c.kind === 'insert' ? ['start', 'end'] : ['runs']) for (const v of values(c.map, key)) clients.add(v.client);
     const store = this.host.ydoc.store;
-    c.map.set('seen', { had: [...clients].flatMap((client) => [client, Y.getState(store, client)]), gone: runsToList(gone), accepted });
+    c.map.set('seen', { had: [...clients].flatMap((client) => [client, Y.getState(store, client)]), gone: runsToList(joinRuns([], gone)), accepted });
   }
 
   /** Suggestion `id` is gone; when this copy wrote in it, keepUnseen looks at what those who resolved it had seen. */
   private noteRemoved(id: string): void {
     const content = this.changeMap._map.get(id)?.content;
     const c = content instanceof Y.ContentType ? readChange(id, content.type, lastValue) : null;
-    if (c && (this.names.has(c.author) || this.tails.has(id))) this.removed.set(id, { map: c.map, seen: '', made: null, cut: new Map() });
+    if (c && (this.names.has(c.author) || this.tails.has(id))) this.removed.set(id, { map: c.map, seen: 0, made: null, cut: new Map() });
   }
 
   /**
@@ -1120,10 +1132,12 @@ export class YjsReview implements DocumentReview {
    */
   private keepUnseen(): void {
     for (const [id, r] of this.removed) {
+      // Values only ever come, so their number tells whether one is new.
+      const count = [...values(r.map, 'seen')].length;
+      if (count === r.seen) continue;
+      r.seen = count;
       const seen = readSeen(r.map);
-      const stamp = JSON.stringify(seen.map((x) => x.stored));
-      if (seen.length === 0 || stamp === r.seen) continue;
-      r.seen = stamp;
+      if (seen.length === 0) continue;
       const c = readChange(id, r.map, lastValue);
       const live = c && this.host.liveText(c.file);
       if (!c || !live) continue;
@@ -1147,7 +1161,7 @@ export class YjsReview implements DocumentReview {
           t.map.set('seen', blind.stored);
           this.changeMap.delete(tail.id);
           this.unlink(tail.id);
-          if (this.names.has(t.author) || this.tails.has(tail.id)) this.removed.set(tail.id, { map: t.map, seen: '', made: null, cut: new Map() });
+          if (this.names.has(t.author) || this.tails.has(tail.id)) this.removed.set(tail.id, { map: t.map, seen: 0, made: null, cut: new Map() });
         }
       });
     }
@@ -1164,7 +1178,7 @@ export class YjsReview implements DocumentReview {
     for (const [client, start, length] of this.cutsOf(c.id)) {
       for (let k = start; k < start + length; k++) {
         const of = `${client}:${k}`;
-        const saw = seen.filter((s) => had(s.had, client, k) && !s.gone.has(of));
+        const saw = seen.filter((s) => had(s.had, client, k) && !s.gone.has(client, k));
         const before = made.get(of);
         if (saw.length === 0 || saw.some((s) => !s.accepted)) {
           if (before) dropped.add(before.id);
@@ -1212,19 +1226,19 @@ export class YjsReview implements DocumentReview {
     const d = readChange(key, this.changeMap.get(key));
     if (d?.kind !== 'delete') return;
     let text = '';
-    let runs: Run[] = [];
+    const runs: Run[] = [];
     let at = 0;
     for (const [client, k, l] of d.runs) {
       for (let i = 0; i < l; i++, at++) {
         if (ids.has(`${client}:${k + i}`)) continue;
         text += d.text.charAt(at);
-        runs = joinRuns(runs, [[client, k + i, 1]]);
+        runs.push([client, k + i, 1]);
       }
     }
     if (text === '') this.changeMap.delete(key);
     else if (text !== d.text) {
       d.map.set('text', text);
-      d.map.set('runs', runsToList(runs));
+      d.map.set('runs', runsToList(joinRuns([], runs)));
     }
   }
 
@@ -1284,6 +1298,7 @@ export class YjsReview implements DocumentReview {
     for (const { item, from, to } of this.span(start, end)) {
       const { client, clock: k } = item.id;
       const mine = !item.deleted && item.countable && client === doc.clientID;
+      if (!mine && item.redone === null) continue;
       for (let i = from; i < to; i++) {
         const known = had(seen, client, k + i);
         if (mine && !known) out.push([client, k + i, 1]);
@@ -1303,21 +1318,22 @@ export class YjsReview implements DocumentReview {
     const written = [...values(resolved.map, 'runs')];
     if (written[0]?.client !== doc.clientID) return [];
     const theirs = listToRuns(written.find((v) => had(seen, v.client, v.clock))?.value) ?? [];
-    const known = new Set(idsOf(theirs));
+    const known = new RunSet(takeRuns(theirs, MAX_DELETED_TEXT_LENGTH).taken);
     const out: { text: string; runs: Run[] }[] = [];
     let block: { text: string; runs: Run[] } | null = null;
     let at = 0;
     for (const [c, k, l] of d.runs) {
       for (let i = 0; i < l; i++, at++) {
-        if (known.has(`${c}:${k + i}`) || !follow(doc, c, k + i)?.item.deleted) {
+        if (known.has(c, k + i) || !follow(doc, c, k + i)?.item.deleted) {
           block = null;
           continue;
         }
         if (!block) out.push((block = { text: '', runs: [] }));
         block.text += d.text.charAt(at);
-        block.runs = joinRuns(block.runs, [[c, k + i, 1]]);
+        block.runs.push([c, k + i, 1]);
       }
     }
+    for (const x of out) x.runs = joinRuns([], x.runs);
     return out;
   }
 

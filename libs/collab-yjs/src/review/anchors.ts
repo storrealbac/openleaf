@@ -238,3 +238,32 @@ export function joinRuns(a: readonly Run[], b: readonly Run[]): Run[] {
 }
 
 export const runsLength = (runs: readonly Run[]): number => runs.reduce((n, r) => n + r[2], 0);
+
+/** Characters by id, as runs: however many a run says it holds, it costs one entry. Runs of one client are taken not to overlap. */
+export class RunSet {
+  private readonly starts = new Map<number, Run[]>();
+
+  constructor(runs: readonly Run[]) {
+    for (const r of runs) {
+      const list = this.starts.get(r[0]);
+      if (list) list.push(r);
+      else this.starts.set(r[0], [r]);
+    }
+    for (const list of this.starts.values()) list.sort((a, b) => a[1] - b[1]);
+  }
+
+  has(client: number, clock: number): boolean {
+    const list = this.starts.get(client);
+    if (!list) return false;
+    // The last run that begins at or before it.
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((list[mid] as Run)[1] <= clock) lo = mid + 1;
+      else hi = mid;
+    }
+    const run = list[lo - 1];
+    return run !== undefined && clock < run[1] + run[2];
+  }
+}

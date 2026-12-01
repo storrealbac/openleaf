@@ -10,14 +10,12 @@ beforeAll(async () => {
 
 const center = (r: Rect) => ({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 });
 
-/** Double-clicks the center of a black box found in the pixels of page `n`. */
 async function doubleClickInk(n: number, half: 'top' | 'bottom') {
   const c = center(inkRect(n, half));
   const p = pageEl(n).getBoundingClientRect();
   await userEvent.dblClick(page.elementLocator(pageEl(n)), { position: { x: c.x - p.left, y: c.y - p.top } });
 }
 
-/** The PDF point under the center of the view, from the page's size in the fixture, not from the viewer. */
 function expectedCenter(): { page: number; x: number; y: number } {
   const c = center(viewRect());
   const el = document.elementFromPoint(c.x, c.y)?.closest<HTMLElement>('[data-slot="pdf-page"]');
@@ -49,7 +47,6 @@ describe('onLocate', () => {
       expect(onLocate).toHaveBeenCalledTimes(1);
       const want = { page: n, x: box.x + box.width / 2, y: box.y + box.height / 2 };
       expectLastPoint(onLocate, want);
-      // The clicks of a double click are still clicks.
       expect(onPointClick).toHaveBeenCalledTimes(2);
       expectLastPoint(onPointClick, want);
     });

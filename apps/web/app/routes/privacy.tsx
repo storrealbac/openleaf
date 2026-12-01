@@ -12,12 +12,6 @@ export function meta({ matches }: MetaArgs) {
 
 const SUMMARY = ['summary.local', 'summary.google', 'summary.relay', 'summary.tracking'] as const;
 
-/**
- * The page's sections, in order: each a title and its paragraphs, and at most one list, shown after the
- * paragraphs in `paragraphs` and before those in `after`. The page is a public statement: every sentence
- * in its texts must stay true of the code, so a change to what the app stores or sends changes them too.
- * `personal`: the settings file in the app's hidden folder in the user's Google Drive.
- */
 const SECTIONS = [
   { id: 'documents', title: 'documents.title', paragraphs: ['documents.p1', 'documents.p2'] },
   { id: 'google', title: 'google.title', paragraphs: ['google.p1', 'google.p2', 'google.p3'] },

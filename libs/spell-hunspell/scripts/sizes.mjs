@@ -1,5 +1,3 @@
-// Bytes of the engine and of each dictionary: raw, gzip (level 9) and Brotli (quality 11), as a
-// static host serving precompressed files would send them. Run: node libs/spell-hunspell/scripts/sizes.mjs [extra files...]
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';

@@ -12,7 +12,6 @@ export function Layout({ children }: { children: ReactNode }) {
   const appLanguage = useLanguageStore((s) => s.language);
   const lang = isPublicPath(pathname) ? languageOfPath(pathname) : appLanguage;
   return (
-    // The theme class and color-scheme are set by THEME_BOOT_SCRIPT and useThemeSync, not by React.
     <html lang={lang} dir={directionOf(lang)} suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
@@ -30,10 +29,6 @@ export function Layout({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * Any page that cannot be shown: its data did not arrive, or an error was thrown while it was drawn. The catalogs may
- * be what is missing, so the texts are in the code. What was thrown goes to the console, never to the person.
- */
 export function ErrorBoundary() {
   useThemeSync();
   const error = useRouteError();

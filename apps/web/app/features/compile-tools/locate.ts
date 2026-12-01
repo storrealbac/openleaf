@@ -1,19 +1,3 @@
-// Source to PDF and back, for the workspace (M4d). Plain TypeScript, tested in
-// test/compile-tools.test.ts; the screens are in Workspace.tsx and PdfPane.tsx.
-//
-// Stale data. session.locate answers from the SyncTeX data of the compile whose
-// PDF is shown, which describes the text that compile read. After an edit, and
-// until the next compile's PDF is shown, lines may have moved. A jump then uses
-// that data (the PDF on screen is that compile's too, so the PDF side is always
-// right; while a compile shows a pass's PDF before it ends there is no data, and
-// a jump answers not-ready) and adjusts the line: this keeps the text every
-// compile read (a copy of every text file, taken when the compile starts), and
-// maps a line between
-// that text and the text now. Lines before and after the changed stretch keep
-// their place, shifted by the lines added or removed; a line inside it goes to
-// the start of the stretch. A file added since has no data (nothing found); a
-// file renamed or removed since is never opened (the session answers null for a
-// path that is not a text file now).
 import type { CompileState, PdfBox, ProjectLocate, ProjectSession } from '@core/application';
 
 export type ToPdf = { kind: 'found'; box: PdfBox } | { kind: 'not-ready' } | { kind: 'nothing' };
@@ -25,11 +9,6 @@ function lineCount(text: string): number {
   return n;
 }
 
-/**
- * `line` (1-based) of `from`, as a line of `to`: unchanged before the first line
- * that differs, shifted by the lines added or removed after the last one that
- * differs, the first changed line of `to` in between. Clamped to `to`.
- */
 export function mapLine(from: string, to: string, line: number): number {
   if (from === to) return Math.min(Math.max(line, 1), lineCount(to));
   const a = from.split('\n');
@@ -47,16 +26,9 @@ export function mapLine(from: string, to: string, line: number): number {
 
 type Session = Pick<ProjectSession, 'document' | 'getCompileState' | 'onCompileState'> & { readonly locate: ProjectLocate };
 
-/**
- * Jumps for one session. `start()` follows the compiles (call its result to
- * stop). Never throws: a failure is "nothing found".
- */
 export class LocateModel {
-  /** The text files as the running compile read them. */
   private reading: Map<string, string> | null = null;
-  /** The PDF that was shown when the running compile started: one it ends on that is another is its own. */
   private before: Uint8Array | null = null;
-  /** The text files as the compile whose PDF is shown read them; null before the first compile seen here. */
   private shown: Map<string, string> | null = null;
 
   constructor(private readonly session: Session) {}
@@ -67,12 +39,10 @@ export class LocateModel {
 
   private follow(s: CompileState): void {
     if (s.status === 'loading-engine' || (s.status === 'compiling' && s.pass === 1)) {
-      // The compile read its text at its first state: what is typed while the engine loads is the next one's.
       if (this.reading) return;
       this.reading = this.texts();
       this.before = s.pdf;
     } else if (s.status === 'done' || s.status === 'stopped') {
-      // Not pdfFresh: a compile whose later pass fails, or that is stopped, ends on an earlier pass's PDF, made from the same text.
       if (this.reading && s.pdf !== this.before) this.shown = this.reading;
       this.reading = null;
     }
@@ -85,9 +55,7 @@ export class LocateModel {
       if (entry.kind !== 'text') continue;
       try {
         out.set(path, document.readText(path));
-      } catch {
-        // Removed between the listing and the read.
-      }
+      } catch {}
     }
     return out;
   }
@@ -100,7 +68,6 @@ export class LocateModel {
     }
   }
 
-  /** Where `line` (1-based) and `column` (0-based) of `path`, as it is now, are in the PDF shown. */
   toPdf(path: string, line: number, column?: number): ToPdf {
     const locate = this.session.locate;
     if (!locate.available()) return { kind: 'not-ready' };
@@ -112,7 +79,6 @@ export class LocateModel {
       if (this.shown && then === undefined) return { kind: 'nothing' };
       if (then !== undefined && text !== null && then !== text) {
         at = mapLine(text, then, line);
-        // A moved line keeps its column only when the line itself is the same.
         if (text.split('\n')[line - 1] !== then.split('\n')[at - 1]) col = undefined;
       }
       const box = col === undefined ? locate.toPdf(path, at) : locate.toPdf(path, at, col);
@@ -122,7 +88,6 @@ export class LocateModel {
     }
   }
 
-  /** Which file and line, as they are now, made this place of the PDF shown. */
   toSource(page: number, x: number, y: number): ToSource {
     const locate = this.session.locate;
     if (!locate.available()) return { kind: 'not-ready' };

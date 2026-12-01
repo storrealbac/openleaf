@@ -1,8 +1,3 @@
-// e2e 50 (Review Focus 6): a third context joins a room on a 1 MB document and
-// receives at most 1.5 times the document's size through the relays. A joiner starts
-// from the Drive file and asks the room only for what it lacks; one editor answers.
-// Two relays deliver every frame twice: the bytes of a frame are the same on both,
-// so each distinct frame is counted once.
 import { createHash } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { ADA, BOB, CY, browse, closeAll, collabState, cursorAtEndOf, e2eOrigin, invite, joinFromLink, shareAndJoin, type Browsing } from './collab';
@@ -18,7 +13,6 @@ Storm petrels patter on the water.
 `;
 const DOCUMENT_BYTES = 1_000_000;
 
-/** About 1 MB of LaTeX comments, every line different, not included by main.tex. */
 function bigFile(): string {
   const lines: string[] = [];
   let size = 0;
@@ -70,7 +64,6 @@ test('a late joiner on a 1 MB document receives at most 1.5 MB through the relay
     await shareAndJoin(ada, bob, file, 'editor');
     await invite(page, CY.email, 'editor');
 
-    // Something the Drive file does not have yet: the room must bring it.
     await cursorAtEndOf(page, 'Storm petrels patter');
     await page.keyboard.type(' Typed just before Cy came.');
     await expect(editor(bob.page)).toContainText('Typed just before Cy came.');
@@ -81,7 +74,7 @@ test('a late joiner on a 1 MB document receives at most 1.5 MB through the relay
     let duplicates = 0;
     cy.page.on('websocket', (ws) => {
       ws.on('framereceived', ({ payload }) => {
-        if (typeof payload === 'string') return; // the relay's heartbeat answer
+        if (typeof payload === 'string') return;
         const key = createHash('sha256').update(payload).digest('hex');
         if (seen.has(key)) {
           duplicates++;

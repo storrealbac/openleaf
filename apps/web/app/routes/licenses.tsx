@@ -4,11 +4,6 @@ import { licensePage, type LicensesData } from '../features/spelling/licenses';
 import { LicensesPage } from '../features/spelling/LicensesPage';
 import { SOURCE_REPOSITORY_URL } from '../features/spelling/source-repository';
 
-/**
- * Runs at build time only (the page is prerendered, react-router.config.ts): the notice
- * texts, read from their files by features/spelling/licenses.ts, reach the browser in the
- * page's HTML and its data file, not in the JavaScript bundle.
- */
 export function loader(): LicensesData {
   return licensePage();
 }

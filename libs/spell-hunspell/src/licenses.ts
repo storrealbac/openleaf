@@ -1,44 +1,13 @@
-// The engine and the dictionaries this package puts in the build, and what else is compiled into the
-// engine's .wasm, with the licence each is taken under, for the app's "Licenses" page. Every
-// `notices` path is relative to this package's root and is a file in licenses/. For an npm package
-// it is copied byte for byte from the package (test/licenses.test.ts checks that against
-// node_modules). The others were found on the machine that wrote this, never fetched:
-// - licenses/GPL-3.0.txt: no package ships the GPL-3.0 text, which GPL-3.0 §4 asks to give with
-//   German and Spanish; the FSF's text (sha256 8ceb4b9e…b903) from Fedora's /usr/share/licenses.
-// - licenses/emscripten/LICENSE: Emscripten's LICENSE as reproduced in playwright-core 1.65.1's
-//   lib/webp_codec.LICENSE (from its line "Emscripten is available under 2 licenses" to the end).
-// - licenses/llvm/LICENSE.TXT: the LLVM project's licence (Apache-2.0 with LLVM Exceptions, and
-//   the legacy University of Illinois/NCSA licence), as Fedora's llvm 21.1.8 package installs it in
-//   /usr/share/licenses/llvm; libc++ and libc++abi are LLVM projects under that licence.
-// - licenses/musl/COPYRIGHT: downloaded on 2026-11-30 (the owner's decision of that day allows
-//   licence texts from each project's own repository) from musl's repository at the release
-//   Emscripten's copy is taken from, v1.2.5:
-//   https://git.musl-libc.org/cgit/musl/plain/COPYRIGHT?h=v1.2.5
-//   (sha256 f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af; the copy in
-//   Emscripten 5.0.4, system/lib/libc/musl/COPYRIGHT, has the same hash).
-// A component whose text was not found has `notices: null`: it must be added before the site is
-// published (MISSING_NOTICES lists them).
-
 export interface SpellLicense {
-  /** `package`: an npm dependency of this package; `built-in`: compiled into hunspell-wasm's .wasm or glue. */
   kind: 'package' | 'built-in';
-  /** The npm package, or the component's name. */
   package: string;
-  /** Pinned exactly in package.json, or for a built-in part, which build carries it. */
   version: string;
-  /** What it is, in a few words. */
   what: string;
-  /** The SPDX expression the package.json (or the component's own licence) states. */
   declared: string;
-  /** The licence chosen among those offered (SPDX). */
   chosen: string;
-  /** The copyright line, as the shipped notice gives it. */
   copyright: string;
-  /** Where the source (the preferred form for modification) is. */
   source: string[];
-  /** The notices to show, relative to the package root; null: the text is still missing. */
   notices: string[] | null;
-  /** Anything a reader of the page should know. */
   note?: string;
 }
 
@@ -152,5 +121,4 @@ export const SPELL_LICENSES: readonly SpellLicense[] = Object.freeze([
   },
 ]);
 
-/** The components whose notice text is still missing: to add before the site is published. */
 export const MISSING_NOTICES: readonly string[] = Object.freeze(SPELL_LICENSES.filter((l) => l.notices === null).map((l) => l.package));

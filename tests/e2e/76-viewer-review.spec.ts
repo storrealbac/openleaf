@@ -1,7 +1,3 @@
-// e2e 76: a viewer (Cy) sees Ada's comments and suggestions, and that track changes
-// is on, and has no control that changes any of it: no switch, no reply, resolve,
-// delete, accept or reject, no comment control on a selection. The reason is said
-// once, in words. Same set-up as e2e 44.
 import { expect, test } from '@playwright/test';
 import { ADA, CY, adaOpensSharedProject, browse, closeAll, cursorAtEndOf, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { simReset } from './drive';
@@ -44,7 +40,6 @@ test('a viewer sees comments and suggestions and has no control to change them',
     await ada.page.keyboard.type(' Typed by Ada.');
 
     const { page } = cy;
-    // Track changes is said to be on, without the control that turns it off.
     await expect(trackingIndicator(page)).toBeVisible({ timeout: LIVE });
     await expect(trackingIndicator(page).getByRole('button')).toHaveCount(0);
     const count = page.getByRole('navigation', { name: 'Project files' }).locator('button[title="main.tex"] [data-slot="review-count"]');
@@ -55,7 +50,6 @@ test('a viewer sees comments and suggestions and has no control to change them',
     await expect(changes(panel, 'insert')).toContainText('Typed by Ada.');
     await expect(panel.locator('[data-slot="review-read-only"]')).toContainText('Only the owner and the editors of this project can comment, reply, accept or reject.');
     await expect(panel.locator('[data-slot="review-tracking"]')).toHaveText('Track changes is on for this project.');
-    // Nothing that changes anything.
     await expect(panel.getByRole('switch')).toHaveCount(0);
     for (const name of [
       'Reply to the comment by Ada Lovelace',
@@ -69,7 +63,6 @@ test('a viewer sees comments and suggestions and has no control to change them',
     ]) {
       await expect(panel.getByRole('button', { name, exact: true })).toHaveCount(0);
     }
-    // A selection offers no comment control.
     await selectPhrase(page, 'their wings');
     await expect(page.getByRole('button', { name: 'Comment on the selection', exact: true })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('viewer-review.png') });

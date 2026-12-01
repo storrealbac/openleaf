@@ -1,4 +1,3 @@
-// The notices in licenses/ are the packages' own files, byte for byte, for the versions pinned.
 import { describe, expect, it } from 'vitest';
 import pkg from '../package.json';
 import { MISSING_NOTICES, SPELL_LICENSES } from '../src/index';
@@ -22,7 +21,6 @@ import gpl3 from '../licenses/GPL-3.0.txt?raw';
 import emscripten from '../licenses/emscripten/LICENSE?raw';
 import llvm from '../licenses/llvm/LICENSE.TXT?raw';
 
-// Each copy beside the file its package ships, both read by Vite as text.
 const shipped: [string, string, string][] = [
   ['licenses/hunspell-wasm/COPYING', copy0, original0],
   ['licenses/hunspell-wasm/COPYING.LESSER', copy1, original1],
@@ -60,7 +58,6 @@ describe('licences', () => {
   it('lists the parts compiled into the engine, and that no notice text is missing', () => {
     const builtIn = SPELL_LICENSES.filter((l) => l.kind === 'built-in').map((l) => l.package);
     expect(builtIn).toEqual(['Emscripten', 'musl libc', 'libc++ and libc++abi']);
-    // The site is published: every part needs its notice text now.
     expect(MISSING_NOTICES).toEqual([]);
   });
 

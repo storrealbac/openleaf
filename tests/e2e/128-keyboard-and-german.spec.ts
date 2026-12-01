@@ -1,7 +1,3 @@
-// e2e 128: with the keyboard only, select a row, tag it and archive it (the focus
-// lands on the list's heading when the row leaves). And the dashboard in German, the
-// longest UI language, at 1024 px: nothing pushed out of view or cut off but names
-// cut with an ellipsis.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { text } from './actions';
 import { SMALL_MAIN, createTag, importProject, listEntry, listHeading, rowNames, selectionBar, tabTo } from './dashboard';
@@ -10,22 +6,18 @@ import { writeZip } from './zip';
 
 test.describe('keyboard', () => {
   test('select a row, tag it and archive it with the keyboard only', async ({ page }, testInfo) => {
-    // Setup with the mouse: two projects and a tag.
     await page.goto('/projects');
     await importProject(page, 'Storm petrels');
     await importProject(page, 'Shearwaters');
     await createTag(page, 'Fieldwork');
 
-    // From the search box on, keys only.
     await page.getByRole('searchbox', { name: 'Search projects', exact: true }).focus();
     const checkbox = page.getByRole('checkbox', { name: 'Select Storm petrels', exact: true });
     await tabTo(page, checkbox);
     await page.keyboard.press('Space');
     await expect(checkbox).toBeChecked();
-    // The count is announced once, in a status region.
     await expect(page.locator('[data-slot="selection-announcement"]')).toHaveText('1 selected');
 
-    // The bar is above the table: back with Shift+Tab to Tags, open it, tick the tag.
     const tags = selectionBar(page).getByRole('button', { name: 'Tags', exact: true });
     await tabTo(page, tags, { back: true });
     await page.keyboard.press('Enter');
@@ -37,7 +29,6 @@ test.describe('keyboard', () => {
     await expect(item).toHaveCount(0);
     await expect(tags).toBeFocused();
 
-    // Archive: the row leaves the list, the focus goes to the list's heading.
     const archive = selectionBar(page).getByRole('button', { name: 'Archive', exact: true });
     await tabTo(page, archive, { back: true });
     await page.keyboard.press('Enter');
@@ -45,7 +36,6 @@ test.describe('keyboard', () => {
     await expect(listHeading(page)).toBeFocused();
     await page.screenshot({ path: testInfo.outputPath('keyboard-archived.png') });
 
-    // In the archive, with its tag.
     await tabTo(page, listEntry(page, 'archived'), { back: true });
     await page.keyboard.press('Enter');
     await expect.poll(async () => rowNames(page)).toEqual(['Storm petrels']);
@@ -56,7 +46,6 @@ test.describe('keyboard', () => {
 test.describe('German at 1024 px', () => {
   test.use({ locale: 'de-DE', viewport: { width: 1024, height: 768 } });
 
-  /** Elements inside `scope` whose text is wider than their box (as e2e 20 checks). */
   async function overflowing(scope: Locator): Promise<string[]> {
     return scope.evaluate((root) => {
       const out: string[] = [];
@@ -88,7 +77,6 @@ test.describe('German at 1024 px', () => {
     expect(await overflowing(page.locator('header').first())).toEqual([]);
     expect(await overflowing(page.getByRole('main'))).toEqual([]);
 
-    // With every row selected: the bar of actions fits too.
     await page.getByRole('checkbox', { name: 'Alle angezeigten Projekte auswählen', exact: true }).check();
     await expect(page.getByRole('group', { name: 'Aktionen für die ausgewählten Projekte', exact: true })).toContainText('2 ausgewählt');
     await noPageScroll(page);
@@ -96,7 +84,6 @@ test.describe('German at 1024 px', () => {
     await page.screenshot({ path: testInfo.outputPath('dashboard-de-1024.png') });
   });
 
-  /** importProject's steps, with the German row name ("<name> auswählen"). */
   async function importDe(page: Page, name: string): Promise<void> {
     const zip = writeZip([
       { path: 'main.tex', bytes: text(SMALL_MAIN) },
@@ -110,7 +97,6 @@ test.describe('German at 1024 px', () => {
     await expect(page.getByRole('checkbox', { name: `${name} auswählen`, exact: true })).toBeVisible();
   }
 
-  /** "Neuer Tag" in German. */
   async function sideNewTag(page: Page, name: string): Promise<void> {
     await page.getByRole('navigation', { name: 'Projektlisten', exact: true }).getByRole('button', { name: 'Neuer Tag', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Neuer Tag', exact: true });

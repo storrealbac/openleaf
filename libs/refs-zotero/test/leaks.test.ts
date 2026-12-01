@@ -3,9 +3,6 @@ import { SIM_FIXTURE } from '../testing/simulator';
 import { databaseNames, dumpDatabase } from './databases';
 import { createZoteroHarness } from './harness';
 
-// The key is a credential: after any failure of any call it must be in no thrown error and no
-// console output; after forget(), nowhere on the device. (Plan M4c, Review Focus 1; Task 2, Step 3.)
-
 const CONSOLE = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const;
 
 afterEach(() => {
@@ -38,7 +35,6 @@ describe('the key never leaks', () => {
         errors.push(e);
       }
     };
-    // Connecting: a wrong key, a dropped connection, a server that echoes the key in its answer.
     await fail(h.source.connect(h.keys.wrong, { remember: true }));
     h.script.drop();
     await fail(h.source.connect(good, { remember: true }));
@@ -49,7 +45,6 @@ describe('the key never leaks', () => {
     h.script.fail(400, 1, `bad request ${good}`);
     await fail(h.source.connect(good, { remember: true }));
     await h.source.connect(good, { remember: true });
-    // Every other call, failing every way.
     h.script.fail(500, 1, `oops ${good}`);
     await fail(h.source.libraries());
     h.script.fail(404, 1, `no ${good}`);
@@ -59,7 +54,6 @@ describe('the key never leaks', () => {
     await fail(h.source.collections('not-an-id'));
     await fail(h.source.export(h.refs.forbidden()));
     await fail(h.source.export(h.refs.missingGroup()));
-    // A wait longer than the adapter sits out (on its own source: the wait holds for that source).
     const busy = h.make();
     await busy.connect(good, { remember: false });
     h.script.wait(429, 600);
@@ -72,7 +66,6 @@ describe('the key never leaks', () => {
     await fail(p);
     h.script.deleteCollection();
     await fail(h.source.export(h.refs.collection()));
-    // A remembered key that the service now refuses.
     h.script.revokeGoodKey();
     const reloaded = h.make();
     await reloaded.restore();

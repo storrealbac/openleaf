@@ -4,13 +4,8 @@ import { create } from 'zustand';
 export type ThemeChoice = 'light' | 'dark' | 'system';
 export type Theme = 'light' | 'dark';
 
-/** Where the theme choice is remembered. Read before first paint by THEME_BOOT_SCRIPT. */
 export const THEME_STORAGE_KEY = 'ui-theme';
 
-/**
- * Runs in <head> before the page paints, so a dark page never flashes light.
- * Keep it in step with resolveTheme().
- */
 export const THEME_BOOT_SCRIPT = `try{var c=localStorage.getItem('${THEME_STORAGE_KEY}');var d=c==='dark'||(c!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light'}catch(e){}`;
 
 function readChoice(): ThemeChoice {
@@ -44,22 +39,15 @@ export const useThemeStore = create<ThemeState>()((set) => ({
     try {
       if (choice === 'system') localStorage.removeItem(THEME_STORAGE_KEY);
       else localStorage.setItem(THEME_STORAGE_KEY, choice);
-    } catch {
-      // Storage blocked: the choice lasts for this page only.
-    }
+    } catch {}
     set({ choice });
   },
 }));
 
-/** The theme in effect. */
 export function useTheme(): Theme {
   return useThemeStore((s) => resolveTheme(s.choice, s.prefersDark));
 }
 
-/**
- * Keeps the `dark` class on <html> and the system preference in step with the
- * store. Mounted once, in the root.
- */
 export function useThemeSync(): void {
   const theme = useTheme();
   useEffect(() => {

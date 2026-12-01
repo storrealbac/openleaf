@@ -8,25 +8,13 @@ import { TABLE_USER_EVENT, gridsIn, type Caret } from './grid';
 import { beingDrawn, closeCell, isTyped, keepCell, openCellOf, openCells, placeNow, type OpenCell } from './open-cell';
 import { ENGLISH_TABLE_TEXTS, type KeptReason, type VisualTableTexts } from './texts';
 
-/*
- * What becomes of an open cell (open-cell.ts) once the editor has drawn itself:
- * - its grid is there: its editor stays in it, or opens again in the grid drawn anew;
- * - no grid shows it and its text can be saved: saved in its cell, as leaving the editor saves it;
- * - it cannot be saved (refused, the cell or its table gone, read-only): the text is shown in a panel
- *   under the document, in both modes, with its reason, Copy and Close, and is said. A refused text
- *   goes back to its cell's editor when its grid is drawn again.
- * This runs after the update, never in it: while the editor draws, nothing can be changed.
- */
-
 const textsOf = (state: EditorState): VisualTableTexts => state.facet(visualTexts).table ?? ENGLISH_TABLE_TEXTS;
 const keptIn = (state: EditorState): readonly OpenCell[] => state.field(openCells).filter((c) => c.kept);
 
 class Keeper {
   private scheduled = false;
   private gone = false;
-  /** The cell editor that had the focus before the editor drew itself, and its caret. */
   private focused: { id: number; caret: Caret } | null = null;
-  /** The lost cells already said. */
   private readonly said = new Set<number>();
 
   constructor(private readonly view: EditorView) {
@@ -84,7 +72,6 @@ class Keeper {
     if (effects.length > 0) view.dispatch({ effects });
   }
 
-  /** A grid shows the cell's editor, with the focus it had; opened again in a grid drawn anew. */
   private shown(cell: OpenCell, caret: Caret | null): boolean {
     const grids = gridsIn(this.view);
     const holder = grids.find((g) => g.showing === cell.id);
@@ -97,7 +84,6 @@ class Keeper {
     return grids.some((g) => g.begin() === place.begin && g.adopt(cell, place, caret));
   }
 
-  /** Saves the text in its cell (or drops it when nothing was typed); the reason when it cannot. */
   private save(cell: OpenCell): KeptReason | null {
     const { view } = this;
     if (!isTyped(cell)) {
@@ -115,7 +101,6 @@ class Keeper {
       annotations: isolateHistory.of('full'),
       effects: closeCell.of(cell.id),
     });
-    // Still open: a filter refused the change (a file that may not be written).
     return openCellOf(view.state, cell.id) ? 'readOnly' : null;
   }
 
@@ -202,7 +187,6 @@ class KeptPanel implements Panel {
     clipboard.writeText(text).then(() => say(texts.kept.copied), refused);
   }
 
-  /** The focus goes to the next text kept, or back to the document. */
   private close(id: number): void {
     this.view.dispatch({ effects: closeCell.of(id) });
     const next = this.dom.isConnected ? this.dom.querySelector('button') : null;
@@ -215,7 +199,6 @@ const keptPanel = (view: EditorView): Panel => new KeptPanel(view);
 const light = editorPalettes.light;
 const dark = editorPalettes.dark;
 
-/** In both modes: a text kept in the panel outlives the switch to code. */
 export const keptCells: Extension = [
   openCells,
   ViewPlugin.define((view) => new Keeper(view)),

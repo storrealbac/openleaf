@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseOpenWithState } from '../src/index';
 
-// What Google Drive's "Open with" puts on the app's Open URL:
-// ?state={"ids":["…"],"action":"open","userId":"…","resourceKeys":{…}}, URL-encoded.
-// https://developers.google.com/workspace/drive/api/guides/integrate-open
 const q = (state: unknown, extra = ''): string => `?state=${encodeURIComponent(typeof state === 'string' ? state : JSON.stringify(state))}${extra}`;
 
 describe('parseOpenWithState', () => {

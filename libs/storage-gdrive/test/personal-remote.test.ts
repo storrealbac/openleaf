@@ -27,11 +27,9 @@ const HOUR = 3_600_000;
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 const words = (list: string[]): PersonalData => ({ organization: EMPTY_ORGANIZATION, words: list });
 
-/** `storage`: the session is kept in the browser's localStorage, which its other tabs share. */
 async function setup(account: Account = ADA, { storage = false }: { storage?: boolean } = {}) {
   const sim = new DriveSimulator();
   const google = googleStandIn(sim);
-  /** What the next request of the sign-in (about.get, which names the account) waits for before it is answered. */
   let beforeAccount: (() => Promise<void>) | null = null;
   let failNetwork = 0;
   const fetch: FetchLike = (input, init) => {
@@ -52,7 +50,6 @@ async function setup(account: Account = ADA, { storage = false }: { storage?: bo
   google.next({ kind: 'grant', account, lifetimeMs: HOUR });
   await auth.signIn();
   const remote = createDrivePersonalRemote({ auth, baseUrl: sim.origin, fetch, retryDelaysMs: [1, 2, 4], random: () => 0 });
-  /** Requests that reached the hidden folder: a listing of it, or a call on one of its files. */
   const folderRequests = () => {
     const ids = new Set(sim.allFiles().filter((f) => f.space === 'appDataFolder').map((f) => f.id));
     return sim.requests.filter((r) => r.spaces === 'appDataFolder' || r.path.startsWith('/upload/') || [...ids].some((id) => r.path.endsWith(`/files/${id}`))).length;
@@ -68,7 +65,6 @@ async function setup(account: Account = ADA, { storage = false }: { storage?: bo
 
 type Harness = Awaited<ReturnType<typeof setup>>;
 
-/** The app on `h`'s sign-in and hidden folder; `store`: what this device keeps of the personal sync. */
 function appOn(h: Harness, more: { store?: MemoryPersonalSyncStore; personalWords?: MemoryPersonalWords } = {}) {
   return createApp({
     ...inMemoryPorts(),
@@ -160,7 +156,6 @@ describe('createDrivePersonalRemote', () => {
     expect(read?.revision.startsWith(`${older.id}@`)).toBe(true);
     expect((await h.remote.write(words(['merged']), read?.revision ?? null)).saved).toBe(true);
     expect(h.sim.appDataFiles(ADA.email).map((f) => JSON.parse(new TextDecoder().decode(f.bytes)).words)).toEqual([['merged'], ['newer']]);
-    // A create while one exists saves nothing.
     expect((await h.remote.write(words(['x']), null)).saved).toBe(false);
     expect(h.sim.appDataFiles(ADA.email)).toHaveLength(2);
   });
@@ -251,13 +246,11 @@ describe('a request for the permission that nobody answered in Google\'s window'
     localStorage.removeItem(GOOGLE_SESSION_KEY);
   });
 
-  /** Another tab of this browser signs out: it empties the storage, and (`told`) the news of it reaches this tab. */
   function signOutInAnotherTab(told = true): void {
     localStorage.removeItem(GOOGLE_SESSION_KEY);
     if (told) window.dispatchEvent(new StorageEvent('storage', { key: GOOGLE_SESSION_KEY, newValue: null, storageArea: localStorage }));
   }
 
-  /** The window of `ask` is open; `during` happens; what `ask` gave. */
   async function windowOpen<T>(h: Harness, ask: () => Promise<T>, during: () => Promise<void> | void): Promise<T> {
     h.google.next({ kind: 'hold' });
     const asked = ask();
@@ -267,7 +260,6 @@ describe('a request for the permission that nobody answered in Google\'s window'
     return asked;
   }
 
-  /** The window of `ask` was answered with the permission, and Drive is asked which account it is for; `during` happens meanwhile. */
   async function accountBeingNamed<T>(h: Harness, ask: () => Promise<T>, during: () => Promise<void> | void): Promise<T> {
     h.whileNaming(async () => during());
     return ask();
@@ -340,7 +332,6 @@ describe('the personal sync switched on, and another account chosen in Google\'s
     expect(h.folderRequests()).toBe(0);
     expect([ADA, BOB].flatMap((a) => h.sim.appDataFiles(a.email))).toEqual([]);
 
-    // Declined before: the message still names the other account, and the right account turns it on.
     h.google.cancelNext();
     await app.personalSync.turnOn();
     expect(app.personalSync.state().status).toBe('declined');

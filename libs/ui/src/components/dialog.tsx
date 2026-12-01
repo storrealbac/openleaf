@@ -45,7 +45,6 @@ function DialogContent({
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
-  /** Translated text for the close button. The button shows only when this is set. */
   closeLabel?: string
 }) {
   return (
@@ -99,7 +98,6 @@ function DialogFooter({
   ...props
 }: React.ComponentProps<"div"> & {
   showCloseButton?: boolean
-  /** Translated text for the close button. The button shows only when this is set. */
   closeLabel?: string
 }) {
   return (

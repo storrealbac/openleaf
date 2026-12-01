@@ -1,24 +1,4 @@
 #!/usr/bin/env node
-// node tests/tools/template-previews.mjs [<template id> ...] [--out <dir>]
-//
-// Writes the first page of each gallery template as a PNG 480 px wide, to
-// apps/web/templates/<id>/preview.png (or <dir>/<id>.png with --out). Run it
-// against the built app, as the corpus does: build it (cd apps/web &&
-// bun run build, with VITE_ASSETS_BASE_URL and VITE_RELAY_URLS set; an empty relay
-// list is fine), serve it on port 5201 (node apps/web/scripts/serve-build.mjs --port 5201;
-// E2E_BASE_URL to use another address), then run this. With no id it does every
-// template.
-//
-// For each template: imports the zip the app ships (the same bytes as
-// /templates/<id>.zip) through the projects page, sets the engine and the main
-// file of its template.json, compiles, and waits for the PDF viewer to draw page
-// 1. The image is that canvas, scaled in the page to 480 px wide. If the viewer's
-// canvas cannot be read, it falls back to rendering the downloaded PDF with
-// pdftoppm (poppler, which the corpus already needs for pdftotext and pdfinfo).
-// It also says when the page count differs from the record's `pages`.
-//
-// One failing template does not stop the others. At the end it lists the
-// templates that failed and exits 1 if there were any.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -49,14 +29,12 @@ function pdfPageCount(path) {
   return Number(/Pages:\s+(\d+)/.exec(info)?.[1] ?? 0);
 }
 
-/** Page 1 of the PDF as a PNG WIDTH px wide, with pdftoppm. */
 function renderWithPoppler(pdfPath, id) {
   const prefix = join(scratch, `${id}-poppler`);
   execFileSync('pdftoppm', ['-png', '-f', '1', '-l', '1', '-singlefile', '-scale-to-x', String(WIDTH), '-scale-to-y', '-1', pdfPath, prefix]);
   return readFileSync(`${prefix}.png`);
 }
 
-/** Page 1 as the viewer drew it, scaled to WIDTH px wide in the page. */
 async function renderFromViewer(page) {
   const first = page.locator('[data-slot="pdf-page"][data-page="1"][data-rendered] canvas');
   await first.waitFor({ state: 'attached', timeout: 60_000 });
@@ -78,7 +56,6 @@ async function renderFromViewer(page) {
 }
 
 async function preview(browser, { record, files }) {
-  // A wide window at twice the pixel density, so the viewer's canvas is wider than WIDTH.
   const context = await browser.newContext({ acceptDownloads: true, baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5201', viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 });
   const page = await context.newPage();
   const status = page.locator('[data-slot="compile-status"]');
@@ -96,7 +73,6 @@ async function preview(browser, { record, files }) {
       await main.click();
       await page.getByRole('option', { name: record.mainFile, exact: true }).click({ timeout: 10_000 });
     }
-    // As the corpus does: let the compiles started by the import finish, then compile once more.
     await page.waitForFunction(() => document.querySelector('[data-slot="compile-status"]')?.getAttribute('data-status') === 'done', null, { timeout: COMPILE_TIMEOUT });
     await page.getByRole('button', { name: 'Recompile' }).click();
     await page.waitForFunction(() => document.querySelector('[data-slot="compile-status"]')?.getAttribute('data-status') !== 'done', null, { polling: 'raf', timeout: 10_000 });

@@ -22,7 +22,6 @@ export const HEADING_LEVELS: readonly HeadingLevel[] = ['text', 'section', 'subs
 interface RangeInfo {
   command?: SyntaxNode;
   ctrlSeq?: SyntaxNode;
-  /** `text`, or the command's name without its backslash (`section`, `chapter`, …). */
   level: string;
 }
 
@@ -42,7 +41,6 @@ export function rangeInfo(state: EditorState, range: SelectionRange): RangeInfo 
   return { command, ctrlSeq, level: state.sliceDoc(ctrlSeq.from + 1, ctrlSeq.to).trim() };
 }
 
-/** The heading level at every range, when it is the same for all and one of HEADING_LEVELS; null otherwise. */
 export function headingLevelAt(state: EditorState): HeadingLevel | null {
   const levels = new Set(state.selection.ranges.map((range) => rangeInfo(state, range).level));
   if (levels.size !== 1) return null;
@@ -52,18 +50,15 @@ export function headingLevelAt(state: EditorState): HeadingLevel | null {
 
 type Result = { range: SelectionRange; changes?: ChangeSpec };
 
-/** The changes for one range (changeByRange). `done` holds the headings already changed by another range. */
 export function setHeadingLevel(state: EditorState, range: SelectionRange, level: HeadingLevel, done: Set<number>): Result {
   const info = rangeInfo(state, range);
   if (level === info.level) return { range };
   if (info.command && done.has(info.command.from)) return { range };
   if (info.command) done.add(info.command.from);
 
-  // Remove: the heading's text stays.
   if (level === 'text' && info.command) {
     const argument = info.command.getChild('SectioningArgument');
     if (!argument || state.sliceDoc(argument.from, argument.from + 1) !== '{' || state.sliceDoc(argument.to - 1, argument.to) !== '}') return { range };
-    // Only the markup goes (`\section*[short]{` and `}`), so track changes records just that.
     const changes = state.changes([
       { from: info.command.from, to: argument.from + 1, insert: '' },
       { from: argument.to - 1, to: info.command.to, insert: '' },
@@ -71,7 +66,6 @@ export function setHeadingLevel(state: EditorState, range: SelectionRange, level
     return { range: range.map(changes, 1), changes };
   }
 
-  // Add: the line (or the selection, on lines of its own) becomes a heading.
   if (info.level === 'text') {
     let prefix = `\\${level}{`;
     let suffix = '}';
@@ -104,7 +98,6 @@ export function setHeadingLevel(state: EditorState, range: SelectionRange, level
     return { range: changedRange, changes };
   }
 
-  // Change: only the command's name, so a star and a short title stay.
   if (!info.ctrlSeq) return { range };
   const changes = state.changes([{ from: info.ctrlSeq.from + 1, to: info.ctrlSeq.to, insert: level }]);
   return { range: range.map(changes), changes };

@@ -1,5 +1,3 @@
-// A minimal ZIP reader and writer for "stored" (uncompressed) entries only.
-// Used by FakeArchive and to build fixtures for archiveContract. Not for production.
 import type { ArchiveEntry } from '../ports/archive';
 
 const CRC_TABLE = (() => {
@@ -21,7 +19,6 @@ export function crc32(bytes: Uint8Array): number {
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/** Writes a ZIP with every entry stored. A path ending in `/` becomes a directory entry. */
 export function writeStoredZip(entries: readonly ArchiveEntry[]): Uint8Array {
   const locals: Uint8Array[] = [];
   const centrals: Uint8Array[] = [];
@@ -36,10 +33,10 @@ export function writeStoredZip(entries: readonly ArchiveEntry[]): Uint8Array {
     const lv = new DataView(local.buffer);
     lv.setUint32(0, 0x04034b50, true);
     lv.setUint16(4, 20, true);
-    lv.setUint16(6, 0x0800, true); // UTF-8 names
-    lv.setUint16(8, 0, true); // stored
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
     lv.setUint16(10, 0, true);
-    lv.setUint16(12, 0x21, true); // 1980-01-01
+    lv.setUint16(12, 0x21, true);
     lv.setUint32(14, crc, true);
     lv.setUint32(18, data.length, true);
     lv.setUint32(22, data.length, true);
@@ -80,7 +77,6 @@ export function writeStoredZip(entries: readonly ArchiveEntry[]): Uint8Array {
   return concat([...locals, ...centrals, end]);
 }
 
-/** Reads a ZIP whose entries are all stored. Directory entries are left out. */
 export function readStoredZip(bytes: Uint8Array): ArchiveEntry[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let eocd = -1;

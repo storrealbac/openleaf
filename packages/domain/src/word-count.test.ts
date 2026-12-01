@@ -1,11 +1,6 @@
-// Each rule of word-count.ts with its test. The expected figures follow
-// texcount 3.1.1's default rules (the tables of texcount.pl: %TeXmacro,
-// %TeXenvir, %TeXpreamble, %TeXfloatinc, %TeXmacrocount, %TeXfileinclude and
-// the package rules), counted by hand: there is no native texcount here.
 import { describe, expect, it } from 'vitest';
 import { countWords, type WordCount } from './word-count';
 
-/** The counts of a main.tex made of a preamble-less body. */
 function body(text: string, extra: Record<string, string> = {}): WordCount {
   const main = `\\documentclass{article}\n\\begin{document}\n${text}\n\\end{document}\n`;
   return countWords(new Map([['main.tex', main], ...Object.entries(extra)]), 'main.tex');
@@ -199,8 +194,6 @@ describe('\\input and \\include', () => {
   });
 });
 
-// The figures tests/e2e/85-word-count.spec.ts expects for its document (the same text there):
-// a change to this text or these figures belongs in that spec too.
 describe('the word count e2e 85 reads', () => {
   it('counts the document as texcount would', () => {
     const MAIN = String.raw`\documentclass{article}
@@ -229,9 +222,6 @@ Their dives reach $v = 24$ metres per second.
       ]),
       'main.tex',
     );
-    // Words: 6 + 6 in main.tex (the comment and the formula left out), 7 in puffins.tex. Headings: the
-    // section's 4 and the \title's 3 (texcount counts \title in the preamble as a heading).
-    // Captions and footnotes: 4 + 3.
     expect({ ...count, perFile: [...count.perFile] }).toEqual({
       words: 19,
       headers: 7,

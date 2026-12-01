@@ -8,7 +8,6 @@ import { createRelay, type Relay, type RelayOptions } from '../src/relay.ts';
 
 const ORIGIN = 'http://localhost:5200';
 const WAIT_MS = 5_000;
-/** The relay's wait for the pong it asks of a room's members before a cap refuses someone. */
 const ANSWER_MS = 5_000;
 const consoleCalls: string[] = [];
 
@@ -26,7 +25,6 @@ async function startRelay(options: Partial<RelayOptions> = {}): Promise<{ relay:
   return { relay, port };
 }
 
-// The contract sends the client address in X-Forwarded-For, as a proxy in front would.
 relayContract(async () => {
   const { relay, port } = await startRelay({ trustProxyHeader: 'x-forwarded-for' });
   return { url: (roomId) => `ws://127.0.0.1:${port}/r/${roomId}`, origin: ORIGIN, stop: () => relay.close() };
@@ -38,7 +36,6 @@ afterEach(async () => {
   for (const relay of running.splice(0)) await relay.close();
 });
 
-/** The real one: some tests move the relay's timers by hand while the sockets stay real. */
 const realTimeout = setTimeout;
 
 async function until(ready: () => boolean, what: string, waitMs = WAIT_MS): Promise<void> {
@@ -76,7 +73,6 @@ async function join(port: number, roomId: string, options: Parameters<typeof con
   return client;
 }
 
-/** Asks for a WebSocket and returns the HTTP answer when it is refused (a WebSocket client hides its body). */
 function upgrade(port: number, room: string, headers: Record<string, string> = {}): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const asked = request({
@@ -158,19 +154,16 @@ describe('Node relay', { timeout: 30_000 }, () => {
   });
 
   it('drops a socket that vanished without a close frame after a missed heartbeat, and it stops counting', async () => {
-    // Long enough that the joins and the early check below finish inside the first interval.
     const heartbeatMs = 1_000;
     const { relay, port } = await startRelay({ heartbeatMs });
     running.push(relay);
     const room = roomId(4);
-    // One client never answers pings, like a laptop that closed its lid: no close frame, no pong.
     const vanished = await join(port, room, { autoPong: false });
     const others: TestClient[] = [];
     for (let i = 1; i < LIMITS.maxPeersPerAddress; i++) others.push(await join(port, room));
     const [a, b] = others;
     if (!a || !b) throw new Error('missing clients');
 
-    // Gone within two intervals: one to send the ping, one to notice it went unanswered.
     await until(() => relay.held().sockets === LIMITS.maxPeersPerAddress - 1, 'the dead socket to be dropped', 20 * heartbeatMs);
     const replacement = await join(port, room);
     await exchange(a, replacement, 2);
@@ -180,7 +173,6 @@ describe('Node relay', { timeout: 30_000 }, () => {
     expect(vanished.frames).toEqual([]);
   });
 
-  /** A room at its cap from one address. The first member answers no ping by itself; the rest do. */
   async function fullAddress(port: number, room: string): Promise<{ quiet: TestClient; live: TestClient[] }> {
     const quiet = await join(port, room, { autoPong: false });
     const live: TestClient[] = [];
@@ -188,7 +180,6 @@ describe('Node relay', { timeout: 30_000 }, () => {
     return { quiet, live };
   }
 
-  /** Every live member's pong has reached the relay: it was sent before a frame that was forwarded. */
   async function pongsArrived(live: TestClient[]): Promise<void> {
     await until(() => live.every((client) => client.pings > 0), 'the pings');
     for (const [i, client] of live.entries()) client.ws.send(Buffer.from([100 + i]));
@@ -200,7 +191,6 @@ describe('Node relay', { timeout: 30_000 }, () => {
     const { relay, port } = await startRelay();
     running.push(relay);
     const room = roomId(6);
-    // The quiet member vanished without a close frame, and no heartbeat interval passes here.
     const { quiet: ghost, live } = await fullAddress(port, room);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
@@ -208,7 +198,6 @@ describe('Node relay', { timeout: 30_000 }, () => {
     await until(() => late.closed !== null || ghost.pings > 0, 'the ping or the refusal');
     expect(late.closed).toBeNull();
     await pongsArrived(live);
-    // Nothing is open before it is known whether there is a place.
     expect(late.opened).toBe(false);
     vi.advanceTimersByTime(ANSWER_MS);
     await until(() => late.opened && ghost.closed !== null, 'the place of the one that vanished');
@@ -224,7 +213,6 @@ describe('Node relay', { timeout: 30_000 }, () => {
     running.push(relay);
     const room = roomId(7);
     const { quiet: slow, live } = await fullAddress(port, room);
-    // Never moved on: the refusal must not wait for it.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
     const late = connect(port, room);
@@ -285,7 +273,6 @@ describe('Node relay', { timeout: 30_000 }, () => {
       const unnamed = await upgrade(port, room);
       expect(unnamed.status).toBe(400);
       expect(unnamed.body).toContain('cf-connecting-ip');
-      // Another proxy's header is not this one, and an empty value or list entry names no client.
       expect((await upgrade(port, room, { 'X-Forwarded-For': '10.1.1.1' })).status).toBe(400);
       expect((await upgrade(port, room, { 'CF-Connecting-IP': '' })).status).toBe(400);
       expect((await upgrade(port, room, { 'CF-Connecting-IP': '10.1.1.1, ' })).status).toBe(400);

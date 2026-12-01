@@ -22,7 +22,6 @@ const text = (b: Uint8Array | null | undefined) => (b ? new TextDecoder().decode
 const doc = (title: string, body = '') =>
   `\\documentclass{article}\n\\begin{document}\n\\section{${title}}\n${body}\n\\end{document}\n`;
 type Done = Extract<CompileState, { status: 'done' }>;
-/** What the store's save gives back. */
 type Saved = Awaited<ReturnType<MemoryProjectStore['save']>>;
 
 interface Harness {
@@ -57,7 +56,6 @@ async function open(options: { delayMs?: number; main?: string } = {}): Promise<
   const app = createApp(ports);
   const id = await app.createProject('Test');
   const session = await app.openProject(id);
-  // The memory adapter's documents have a setText helper that stands in for an editor.
   const editor = session.document as MemoryProjectDocument;
   if (options.main !== undefined) {
     session.setAutoCompile(false);
@@ -77,7 +75,6 @@ async function open(options: { delayMs?: number; main?: string } = {}): Promise<
   };
 }
 
-/** Starts a compile now and runs fake time until it has finished. */
 async function compileAndWait(h: Harness, ms = 5000): Promise<Done> {
   const before = h.done().length;
   h.session.compileNow();
@@ -132,7 +129,6 @@ describe('ProjectSession compile scheduling', () => {
     h.editor.setText('main.tex', doc('First'));
     await vi.advanceTimersByTimeAsync(COMPILE_DEBOUNCE_MS + 10);
     expect(h.compiler.inFlight).toBe(1);
-    // Three edits while the first compile (two passes, 2 s) runs; each debounce fires mid-compile.
     for (const title of ['Second', 'Third', 'Final']) {
       h.editor.setText('main.tex', doc(title));
       await vi.advanceTimersByTimeAsync(COMPILE_DEBOUNCE_MS + 10);
@@ -143,7 +139,6 @@ describe('ProjectSession compile scheduling', () => {
     expect(text(done[1]?.pdf)).toContain('(Final) Tj');
     expect(text(h.compiler.runs.at(-1)?.files.get('main.tex'))).toContain('Final');
 
-    // The PDF only ever moves forward: once a newer one is shown, an older one never returns.
     const order = ['First', 'Second', 'Third', 'Final'];
     const shown = h.states
       .map((s) => ('pdf' in s ? text(s.pdf) : ''))
@@ -214,10 +209,8 @@ describe('ProjectSession compile scheduling', () => {
 });
 
 describe('ProjectSession stopCompile', () => {
-  /** TeX never ends on it: the macro expands to itself. */
   const LOOP = doc('Loop', '\\def\\a{\\a}\\a');
 
-  /** A project with a good PDF, whose next compile is in its loop. */
   async function looping(): Promise<{ h: Harness; good: Done }> {
     const h = await open({ main: doc('Good') });
     const good = await compileAndWait(h);
@@ -247,7 +240,6 @@ describe('ProjectSession stopCompile', () => {
     const { h, good } = await looping();
     h.session.stopCompile();
     await vi.advanceTimersByTimeAsync(0);
-    // The stopped run took the engine with it; its load is held here.
     let progress: (p: { loadedBytes: number; totalBytes: number | null }) => void = () => {};
     let loaded: () => void = () => {};
     const warmUp = vi.spyOn(h.compiler, 'warmUp').mockImplementation((onProgress) => {
@@ -266,7 +258,6 @@ describe('ProjectSession stopCompile', () => {
     expect(h.session.getCompileState()).toMatchObject({ status: 'done', outcome: 'ok' });
     expect(h.states.every((s) => 'pdf' in s && s.pdf !== null)).toBe(true);
     warmUp.mockRestore();
-    // Loaded once: the compile after that one says nothing of it.
     h.states.length = 0;
     await compileAndWait(h);
     expect(h.states.some((s) => s.status === 'loading-engine')).toBe(false);
@@ -286,7 +277,6 @@ describe('ProjectSession stopCompile', () => {
 
   it('nothing compiles by itself afterwards, not even edits typed before it, until the next edit', async () => {
     const { h } = await looping();
-    // One edit whose debounce ended during the compile (a follow-up was due), one whose debounce is pending.
     h.editor.setText('main.tex', `${LOOP}% one\n`);
     await vi.advanceTimersByTimeAsync(COMPILE_DEBOUNCE_MS + 10);
     h.editor.setText('main.tex', `${LOOP}% two\n`);
@@ -316,7 +306,6 @@ describe('ProjectSession stopCompile', () => {
   it('stopped in a later pass, keeps the pass already shown; an older PDF never returns', async () => {
     const h = await open({ main: doc('Good') });
     await compileAndWait(h);
-    // Pass 1 changes the aux file, so the planner asks for pass 2, which never ends.
     let n = 0;
     h.compiler.setHandler((req) => {
       n++;
@@ -569,7 +558,6 @@ describe('ProjectSession persistence', () => {
   });
 
   it('flush() hands the store its save before returning, even while an earlier save is still running', async () => {
-    // At page hide no later task may run: the save must reach the store in the calling task.
     const h = await open();
     h.session.setAutoCompile(false);
     const save = h.store.save.bind(h.store);
@@ -608,7 +596,6 @@ describe('ProjectSession persistence', () => {
     const flushed = h.session.flush();
     pending[0]?.reject(new Error('aborted'));
     await vi.advanceTimersByTimeAsync(0);
-    // The newer save holds every change, so the older failure is not the last word.
     expect(h.session.getSaveState()).toEqual({ status: 'saving' });
     pending[1]?.resolve();
     await flushed;
@@ -634,7 +621,6 @@ describe('ProjectSession persistence', () => {
 });
 
 describe('ProjectSession save state', () => {
-  /** Replaces the store's save with one that rejects with `error` while `failing()` is true. */
   function failingStore(h: Harness, error: unknown, failing: () => boolean): void {
     const save = h.store.save.bind(h.store);
     h.store.save = async (p, check) => {
@@ -698,7 +684,6 @@ describe('ProjectSession save state', () => {
     failing = false;
     const saves = h.store.saves;
     h.editor.setText('main.tex', doc('Second'));
-    // The error stays visible until a save succeeds.
     expect(h.session.getSaveState().status).toBe('error');
     await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
     expect(h.store.saves).toBe(saves + 1);
@@ -862,7 +847,6 @@ describe('ProjectSession close', () => {
       closed = true;
     });
     h.editor.setText('main.tex', doc('Late'));
-    // close() ends the run in flight and waits for nothing of it.
     await vi.advanceTimersByTimeAsync(0);
     expect(h.compiler.inFlight).toBe(0);
     expect(closed).toBe(true);
@@ -919,15 +903,12 @@ describe('ProjectSession versions', () => {
     expect(h.session.document.listVersions()).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1);
     expect(h.session.document.listVersions()).toHaveLength(1);
-    // Saved like any change.
     await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
     expect(await storedVersions(h)).toHaveLength(1);
 
-    // Nothing changed since: no version, however long it stays open.
     await vi.advanceTimersByTimeAsync(AUTO_VERSION_MS * 3);
     expect(h.session.document.listVersions()).toHaveLength(1);
 
-    // Edits every 100 s for 20 minutes: two versions, 600 s apart.
     for (let i = 0; i < 12; i++) {
       h.editor.setText('main.tex', doc(`Edit ${i}`));
       await vi.advanceTimersByTimeAsync(100_000);
@@ -976,7 +957,6 @@ describe('ProjectSession versions', () => {
     expect(h.session.createVersion()).toEqual(v);
     await h.session.flush();
     expect(await storedVersions(h)).toEqual([v]);
-    // The labelled version counts as the last one: no automatic version follows without a change.
     await vi.advanceTimersByTimeAsync(AUTO_VERSION_MS * 2);
     expect(h.session.document.listVersions()).toHaveLength(1);
     await h.session.close();

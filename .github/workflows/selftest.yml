@@ -1,21 +1,10 @@
-# Runs the self-test layers that need no browser and no TeX engine assets: static
-# and core, each on its own machine, at the same time. The adapters, e2e and corpus
-# layers need a browser and the large engine and TeX Live assets (infra/texlive), and
-# run locally: `bun run selftest`.
-#
-# A green run on main starts the deploy workflow (deploy.yml).
 name: selftest
 
 on:
   push:
     branches: [main]
-    # Nothing under docs/ reaches a test or the site.
-    paths-ignore: ['docs/**']
   pull_request:
-    paths-ignore: ['docs/**']
 
-# A newer commit on the same branch or pull request stops the older run: only
-# the newest result is used.
 concurrency:
   group: selftest-${{ github.ref }}
   cancel-in-progress: true
@@ -32,13 +21,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      # Four type checks at once instead of a developer machine's two: this machine does
-      # nothing else (libs/testing/src/layers.ts).
       SELFTEST_CONCURRENCY: '4'
     steps:
       - uses: actions/checkout@v4
-      # Bun installs the packages and launches the scripts (its version from "packageManager");
-      # Node runs every tool (Vitest, tsc, ESLint, turbo), as on a developer machine.
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v4
         with:

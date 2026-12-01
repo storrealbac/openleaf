@@ -1,13 +1,6 @@
 import { EditorView } from '@codemirror/view';
 import { editorPalettes } from '../theme';
 
-/*
- * The look of the visual mode. Colours are the editor's palettes (theme.ts), so they follow the
- * kit's tokens and keep its contrast; nothing is told by colour alone (links are underlined,
- * chips have a border, a rejected formula a dotted line). No transition or animation: a
- * construct is shown or hidden at once, so a screenshot never catches it half-way.
- */
-
 const light = editorPalettes.light;
 const dark = editorPalettes.dark;
 const sans = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';

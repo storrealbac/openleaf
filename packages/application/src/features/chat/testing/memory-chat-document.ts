@@ -1,22 +1,6 @@
 import { MAX_CHAT_MESSAGES, chatView, parseChatMessage, type ChatMessage } from '@core/domain';
 import type { ChatDocument, ChatDocumentFactory } from '../chat-document-port';
 
-/*
- * ChatDocument in memory, shaped like the Yjs one it stands for.
- *
- * A copy is a set of entries, each stamped (client, clock) by the copy that
- * made it: a message version, or a removed id. Every copy has a client id of
- * its own and counts its clocks from 1. An update is a list of entries; the
- * state vector gives, per client, the highest clock held with no gap below
- * it, so an entry that arrived after a gap is asked for again until the gap
- * is filled (as Yjs keeps such structs pending).
- *
- * encode() writes what is shown and the removed ids, nothing else; decode
- * stamps them again under a fresh client id (as a fresh Yjs document would),
- * so two copies decoded from one file hold the same messages twice, which
- * chatView shows once. merge() adds only versions and removals not held yet.
- */
-
 const UPDATE = 'openleaf-memory-chat-update';
 const VECTOR = 'openleaf-memory-chat-vector';
 const SAVED = 'openleaf-memory-chat';
@@ -49,7 +33,6 @@ function readEntries(bytes: Uint8Array): Entry[] | null {
   for (const e of v['entries'] as unknown[]) {
     if (!isRecord(e) || typeof e['c'] !== 'string' || typeof e['k'] !== 'number' || !Number.isSafeInteger(e['k']) || e['k'] < 1) return null;
     const r = typeof e['r'] === 'string' ? e['r'] : null;
-    // A version that is not a message is kept as an empty slot: the clock still counts.
     const m = r === null ? parseChatMessage(e['m']) : null;
     out.push({ c: e['c'], k: e['k'], m, r });
   }
@@ -77,17 +60,14 @@ export class MemoryChatDocument implements ChatDocument {
   private readonly client = newClient();
   private clock = 0;
   private readonly entries = new Map<string, Entry>();
-  /** Per client, the clocks held. */
   private readonly clocks = new Map<string, Set<number>>();
   private readonly removed = new Set<string>();
-  /** Removal entries in the order they were added, for encode's cap. */
   private readonly removals: string[] = [];
   private view: readonly ChatMessage[] | null = null;
   private readonly changeListeners = new Set<(origin: 'local' | 'remote') => void>();
   private readonly updateListeners = new Set<(update: Uint8Array) => void>();
   private destroyed = false;
 
-  /** A copy holding these messages and removed ids, stamped as its own. */
   static of(messages: readonly ChatMessage[], removed: readonly string[]): MemoryChatDocument {
     const doc = new MemoryChatDocument();
     for (const r of removed) doc.add(doc.stamp(null, r));
@@ -198,8 +178,6 @@ export class MemoryChatDocument implements ChatDocument {
     this.view = [];
   }
 
-  // --- inside ---
-
   private versions(): ChatMessage[] {
     const out: ChatMessage[] = [];
     for (const e of this.entries.values()) if (e.m) out.push(e.m);
@@ -210,7 +188,6 @@ export class MemoryChatDocument implements ChatDocument {
     return { c: this.client, k: ++this.clock, m, r };
   }
 
-  /** Adds an entry not held yet; a removal empties every version of its id. True when it was new. */
   private add(e: Entry): boolean {
     const key = `${e.c}\u0000${e.k}`;
     if (this.entries.has(key)) return false;
@@ -250,7 +227,6 @@ export class MemoryChatDocument implements ChatDocument {
   }
 }
 
-/** ChatDocumentFactory in memory. */
 export class MemoryChatDocumentFactory implements ChatDocumentFactory {
   create(): ChatDocument {
     return new MemoryChatDocument();

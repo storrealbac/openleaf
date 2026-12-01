@@ -22,7 +22,6 @@ const FILES: Record<'graphics' | 'tex' | 'bib', CompletionItem[]> = {
   bib: [{ label: 'refs.bib' }, { label: 'more/extra.bib' }],
 };
 
-/** A source the test reads back: how often each list was asked for, and with which kind. */
 function source(overrides: Partial<{ labels: CompletionItem[]; citations: CompletionItem[] }> = {}) {
   const calls = { labels: 0, citations: 0, files: [] as string[] };
   const s: CompletionSource = {
@@ -35,7 +34,6 @@ function source(overrides: Partial<{ labels: CompletionItem[]; citations: Comple
 
 const listbox = () => page.getByRole('listbox');
 const options = () => [...document.querySelectorAll('.cm-tooltip-autocomplete [role=option]')].map((o) => o.textContent ?? '');
-/** CodeMirror ignores Enter and the arrows for 75 ms after a list opens or changes (interactionDelay). */
 const settle = () => new Promise((r) => setTimeout(r, 120));
 const inserted = (view: { state: { doc: { toString(): string } } }) => view.state.doc.toString();
 
@@ -69,7 +67,6 @@ describe('completion of labels', () => {
   });
 
   it('replaces the whole label under the cursor', async () => {
-    // Filtered on what is before the cursor ("sec:i"); the rest of the old key goes too.
     const { view } = await typeIn('\\ref{sec:i|xyz} and more', { completion: source().source });
     startCompletion(view);
     await vi.waitFor(() => expect(options()[0]).toMatch(/^sec:intro/));
@@ -140,7 +137,6 @@ describe('completion of citations', () => {
     await expect.element(listbox()).toBeInTheDocument();
     await userEvent.keyboard('companion');
     await vi.waitFor(() => expect(options()[0]).toMatch(/^g04/));
-    // The shown label is the key alone; the words matched are in the detail.
     const label = document.querySelector('.cm-tooltip-autocomplete [aria-selected] .cm-completionLabel');
     expect(label?.textContent).toBe('g04');
     await settle();
@@ -217,7 +213,6 @@ describe('completeWhileTyping', () => {
     expect(document.querySelector('.cm-tooltip-autocomplete')).toBeNull();
   };
 
-  // How each mode asks for the list: Ctrl-Space, and M-/ in Emacs (where C-Space sets the mark).
   it.each([
     ['default', '', '{Control>} {/Control}'],
     ['vim', 'i', '{Control>} {/Control}'],
@@ -232,9 +227,6 @@ describe('completeWhileTyping', () => {
     expect(view.state.doc.toString()).toBe('\\sec \\ref{}');
     await userEvent.keyboard(ask);
     await vi.waitFor(() => expect(options()[0]).toMatch(/^(eq:euler|sec:)/));
-    // Typing in a list asked for filters it, as usual.
-    // (A list asked for closes when nothing matches and does not come back by itself, so the
-    // filter starts with the key's first letters.)
     await userEvent.keyboard('sec:res');
     await vi.waitFor(() => expect(options()).toEqual([expect.stringMatching(/^sec:result/)]));
   });
@@ -339,7 +331,6 @@ describe('completion of 5,000 citations', () => {
       info: `Journal of Things ${i % 40}`,
     }));
 
-  /** Resolves when the list is in the page, with the time it took since `t0`. */
   const listShown = (t0: number) =>
     new Promise<number>((resolve) => {
       const done = () => resolve(performance.now() - t0);
@@ -355,10 +346,8 @@ describe('completion of 5,000 citations', () => {
   it('opens and filters without lag, reading the source once per list', async () => {
     const s = source({ citations: thesis() });
     const { view } = await typeIn('\\cite{|}', { completion: s.source });
-    // Opening: the first list builds the 5,000 completions; later lists reuse them.
     const open = await listShown((startCompletion(view), performance.now()));
     expect(s.calls.citations).toBe(1);
-    // Filtering: each keystroke is one synchronous update, with no new read of the source.
     const times: number[] = [];
     for (const ch of 'author42') {
       const from = view.state.selection.main.head;
@@ -373,7 +362,6 @@ describe('completion of 5,000 citations', () => {
     await vi.waitFor(() => expect(completionStatus(view.state)).toBeNull());
     const reopen = await listShown((startCompletion(view), performance.now()));
     await userEvent.keyboard('{Escape}');
-    // Typing the brace, as a keystroke does (closeBrackets adds the closing one).
     cursorAt(view, '\\cite|');
     await vi.waitFor(() => expect(completionStatus(view.state)).toBeNull());
     const typed = await listShown(

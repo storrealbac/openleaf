@@ -1,12 +1,3 @@
-// Static server for the engine bench. Sends NO COOP/COEP headers on purpose.
-//   /                 -> web/
-//   /busytex/*        -> vendor/busytex/* (engine assets, symlinks into the shared cache)
-//   /lib/texlyre-busytex.js -> the npm wrapper's bundled ESM build
-//   /api/project/<n>  -> JSON list of a test project's files (base64)
-//   /remote/<fmt>/<name> -> caching proxy to the TeXlyre on-demand TeX Live endpoint.
-//                           Each upstream file is fetched once, one at a time, and cached
-//                           on disk (404s too). Every request is appended to results/ondemand.jsonl.
-//   /__stats, /__stats/reset -> bytes and request counters since the last reset.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +9,7 @@ const PORT = Number(process.env.PORT || 5181);
 const UPSTREAM = process.env.REMOTE_UPSTREAM || 'https://texlive2026.texlyre.org';
 const REMOTE_CACHE = path.join(os.homedir(), '.cache', 'texwasm-spikes', 'texlyre-remote', new URL(UPSTREAM).host);
 const ONDEMAND_LOG = path.join(ROOT, 'results', 'ondemand.jsonl');
-const OFFLINE = process.env.REMOTE_OFFLINE === '1'; // serve only from cache, never hit upstream
+const OFFLINE = process.env.REMOTE_OFFLINE === '1';
 fs.mkdirSync(REMOTE_CACHE, { recursive: true });
 fs.mkdirSync(path.dirname(ONDEMAND_LOG), { recursive: true });
 
@@ -29,7 +20,7 @@ const TYPES = {
 };
 
 let stats = freshStats();
-let label = null; // run label set by the bench runner, written into ondemand.jsonl
+let label = null;
 function freshStats() {
   return { since: Date.now(), requests: 0, bytes: 0, remote: { requests: 0, hits200: 0, misses404: 0, bytes: 0, upstreamFetches: 0 }, byPath: {} };
 }
@@ -77,7 +68,6 @@ function listProject(name) {
   return out;
 }
 
-// One upstream fetch at a time.
 let chain = Promise.resolve();
 function upstreamOnce(fmt, name) {
   const key = `${fmt}/${encodeURIComponent(name)}`;

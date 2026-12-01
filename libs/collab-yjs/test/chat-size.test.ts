@@ -1,6 +1,3 @@
-// Measures the Yjs chat (M4i, Task 2 Step 1): the saved bytes of 5,000
-// messages of 100 characters, and the live update of an edit and of a removal.
-// The organizer reads the printed line; the bounds only catch a gross regression.
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { MAX_CHAT_MESSAGES, type ChatMessage } from '@core/domain';
@@ -13,7 +10,6 @@ const AUTHORS = [
   { id: 'carol.shannon@example.test', name: 'Carol Shannon' },
   { id: 'dan.knuth@example.test', name: 'Dan Knuth' },
 ];
-/** 100 characters. */
 const TEXT = 'The proof of lemma 3 needs the bound from section 2; can you check equation (17) before Friday? Thx!';
 
 describe('Yjs chat size', () => {
@@ -23,7 +19,6 @@ describe('Yjs chat size', () => {
     const doc = f.create();
     const sent: Uint8Array[] = [];
     doc.onUpdate((u) => sent.push(u));
-    // Four authors taking turns, one message every 30 s each: well within the rate.
     for (let i = 0; i < MAX_CHAT_MESSAGES; i++) {
       const author = AUTHORS[i % AUTHORS.length] ?? AUTHORS[0];
       if (!author) throw new Error('no author');
@@ -68,7 +63,6 @@ describe('Yjs chat size', () => {
       encodedAfterEditAndRemove: encodedAfter,
       decodeMs,
     };
-    // The organizer reads this line from the test output.
     console.log(`[collab-yjs chat size] ${JSON.stringify(sizes)}`);
 
     expect(shown).toBe(MAX_CHAT_MESSAGES - 1);

@@ -1,13 +1,3 @@
-// The M4a cases of the ProjectDocumentPort contract: what project history is
-// built on. Who recorded a version, file ids that survive a rename, the
-// restore of one file, and a restore that leaves some files as they are.
-// Registered by projectDocumentContract.
-//
-// That a version recorded before authors existed reads `author: null` depends
-// on how the adapter stored versions then, so the adapter that has stored
-// documents tests that with a state of its own old format
-// (libs/collab-yjs/test/history.test.ts). Here: a version recorded with no
-// author reads null.
 import { expect } from 'vitest';
 import { MAX_AUTHOR_LENGTH, type ProjectDocument, type ProjectDocumentPort, type ProjectSettings, type VersionFile } from '../../ports/project-document';
 
@@ -31,7 +21,6 @@ const H = {
   keep: 'history: restoreVersion with keep leaves those files exactly as they are and restores the rest',
 } as const;
 
-/** The names of the M4a cases, for `expectedFailures`. */
 export const PROJECT_DOCUMENT_HISTORY_CASES: readonly string[] = Object.values(H);
 
 type ChangeEvent = { paths: ReadonlySet<string>; settings: boolean };
@@ -49,7 +38,6 @@ function touched(events: readonly ChangeEvent[]): { paths: string[]; settings: b
   return { paths: [...paths].sort(), settings: events.some((e) => e.settings) };
 }
 
-/** Settings, file list, texts and versions, comparable with toEqual. */
 function snapshot(doc: ProjectDocument) {
   const files = [...doc.listFiles()].sort(([a], [b]) => a.localeCompare(b));
   return {
@@ -81,7 +69,6 @@ export function historyCases(test: (name: string, fn: () => Promise<void>) => vo
   test(H.author, async () => {
     const doc = (await factory()).create(SETTINGS);
     doc.createText('main.tex', 'one');
-    // Untrusted text, kept as given: markup, line breaks and right-to-left text are not interpreted.
     const name = '<b>Ada</b> "Lovelace"\n‮إيدا';
     const v1 = doc.createVersion(1000, undefined, name);
     expect(v1).toEqual({ id: expect.any(String), at: 1000, label: null, author: name });
@@ -91,9 +78,7 @@ export function historyCases(test: (name: string, fn: () => Promise<void>) => vo
     doc.createText('main.tex', 'three');
     const v3 = doc.createVersion(3000, 'named', 'Bob');
     expect(doc.listVersions()).toEqual([v1, v2, { id: v3.id, at: 3000, label: 'named', author: 'Bob' }]);
-    // With no change, the last version comes back with its own author.
     expect(doc.createVersion(4000, undefined, 'Someone else')).toEqual(doc.listVersions().at(-1));
-    // A label change keeps the author.
     doc.labelVersion(v1.id, 'first');
     expect(doc.listVersions()[0]).toEqual({ ...v1, label: 'first' });
   });
@@ -127,7 +112,6 @@ export function historyCases(test: (name: string, fn: () => Promise<void>) => vo
     const long = 'A'.repeat(MAX_AUTHOR_LENGTH * 50);
     const v1 = doc.createVersion(1000, 'long', long);
     expect(v1.author).toBe('A'.repeat(MAX_AUTHOR_LENGTH));
-    // An emoji (two code units) across the limit is dropped whole, never split.
     const split = `${'B'.repeat(MAX_AUTHOR_LENGTH - 1)}🎉tail`;
     const v2 = doc.createVersion(2000, 'split', split);
     expect(v2.author).toBe('B'.repeat(MAX_AUTHOR_LENGTH - 1));
@@ -347,7 +331,6 @@ export function historyCases(test: (name: string, fn: () => Promise<void>) => vo
       ['img/logo.png', { kind: 'binary', hash: HASH_B, size: 2 }],
       ['main.tex', { kind: 'text', encoding: 'utf-8' }],
     ]);
-    // With no keep, every file comes back.
     doc.restoreVersion(v1.id);
     expect([...doc.listFiles().keys()].sort()).toEqual(['fig.png', 'gone.tex', 'logo.png', 'main.tex']);
     expect(doc.listFiles().get('logo.png')).toEqual({ kind: 'binary', hash: HASH_A, size: 1 });

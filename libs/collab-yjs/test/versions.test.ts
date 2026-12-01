@@ -15,7 +15,6 @@ describe('Yjs versions', () => {
     doc.createText('gone.tex', 'to be removed');
     const v1 = doc.createVersion(1000);
 
-    // Typing, as an editor does: small inserts and deletes on the live Y.Text.
     const main = ytext(doc, 'main.tex');
     main.insert(5, ',');
     main.delete(7, 5);
@@ -48,7 +47,6 @@ describe('Yjs versions', () => {
     expect(doc.readVersion(v2.id)).toEqual(expectV2);
     expect(doc.readText('main.tex')).toBe('>> Hello, there');
 
-    // The deleted content travels in the encoded state: another instance reads the same.
     const copy = new YjsDocuments().decode(doc.encode());
     expect(copy.readVersion(v1.id)).toEqual(expectV1);
     expect(copy.readVersion(v2.id)).toEqual(expectV2);
@@ -81,8 +79,6 @@ describe('Yjs versions', () => {
     ytext(doc, 'main.tex').delete(3, 1);
     expect(doc.createVersion(2000)).toEqual(v1);
 
-    // Same text, but a new file (another record): an editor bound to the old one
-    // no longer edits it, so this is a change worth a version.
     doc.remove('main.tex');
     doc.createText('main.tex', 'one');
     const v2 = doc.createVersion(3000);
@@ -218,7 +214,6 @@ describe('Yjs versions', () => {
 });
 
 describe('Yjs versions: a document saved by M1 (collection on, no versions)', () => {
-  /** Edited and partly deleted under garbage collection, as M1 did. */
   function oldState(): Uint8Array {
     return m1State((files) => {
       const main = m1Text(files, 'aaaa', 'main.tex', 'Hello wonderful world');
@@ -256,7 +251,6 @@ describe('Yjs versions: a document saved by M1 (collection on, no versions)', ()
     expect(doc.readVersion(v1.id).files).toEqual(v1Files);
     expect(doc.readVersion(v2.id).files).toEqual(new Map([['main.tex', { kind: 'text', id: expect.any(String), text: 'Goodbye world!', encoding: 'utf-8' }]]));
 
-    // Saved and opened again (now as an M2 document): the same.
     const again = port.decode(doc.encode());
     expect(again.readVersion(v1.id).files).toEqual(v1Files);
     again.restoreVersion(v1.id);
@@ -270,7 +264,6 @@ describe('Yjs versions: a document saved by M1 (collection on, no versions)', ()
     const doc = new YjsDocuments().decode(oldState());
     const v = doc.createVersion(1000);
     expect([...doc.readVersion(v.id).files.keys()].sort()).toEqual(['main.tex', 'sec/a.tex']);
-    // The deleted text was collected by M1: the encoded state no longer holds it.
     expect(new TextDecoder().decode(doc.encode())).not.toContain('removed in M1');
     expect(new TextDecoder().decode(doc.encode())).not.toContain('wonderful');
   });

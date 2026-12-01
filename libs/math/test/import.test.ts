@@ -1,4 +1,3 @@
-// Importing the library does nothing to the page and fetches nothing of MathJax; loadMath does.
 import { describe, expect, it } from 'vitest';
 import { startRequestLog, takeRequestLog } from './harness';
 

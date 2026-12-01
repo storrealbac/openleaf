@@ -11,9 +11,6 @@ import { cleanSuggestions, MAX_SUGGESTIONS, shownWord } from '../src/spelling';
 import { frames, mount, viewOf } from './mount';
 import { announced, marked, marksAre, standInSource, wait } from './spelling-source';
 
-// The menu on a misspelling, the keys, and what assistive technology is told (spelling.ts,
-// SpellingMenu.tsx), with a stand-in source.
-
 const TEXT = 'This is teh text, and teh end.\nA second line with a mistkae.\n';
 const SUGGESTIONS = { teh: ['the', 'ten', 'tech'], mistkae: ['mistake'] };
 
@@ -24,14 +21,12 @@ async function editor(props: Partial<LatexEditorProps> = {}, opts: Parameters<ty
   return { ...m, s };
 }
 
-/** The n-th mark on `word`. */
 function markOn(container: HTMLElement, word: string, n = 0): HTMLElement {
   const el = [...container.querySelectorAll<HTMLElement>('.cm-spellingError')].filter((e) => e.textContent === word)[n];
   if (!el) throw new Error(`no mark on ${word}`);
   return el;
 }
 
-/** Puts the cursor `offset` characters into the n-th `needle` (its start by default). */
 function cursorIn(view: EditorView, needle: string, offset = 0, n = 0): number {
   let at = -1;
   for (let i = 0; i <= n; i++) at = view.state.doc.toString().indexOf(needle, at + 1);
@@ -69,7 +64,6 @@ describe('spelling menu: the pointer', () => {
     await expect.poll(() => document.activeElement === view.contentDOM).toBe(true);
     await expect.poll(noMenu).toBe(true);
     expect(announced(view)).toBe('Replaced with “the”.');
-    // The second teh keeps its mark; the replaced one has none.
     expect(marked(screen.container)).toEqual(['teh', 'mistkae']);
     undo(view);
     expect(view.state.doc.toString()).toBe(TEXT + 'Z');
@@ -78,9 +72,6 @@ describe('spelling menu: the pointer', () => {
   });
 
   it('with a collaboration binding, the replacement is the user’s edit: one change, tracked as typing is', async () => {
-    // As @lib/collab-yjs's binding decides: every change that does not come from the shared text
-    // is the user's, written to the shared text and, while track changes is on, one tracked edit
-    // (its deleted text and its inserted text).
     const fromShared = Annotation.define<true>();
     const written: { deleted: string; inserted: string; event: string | undefined }[] = [];
     const binding = ViewPlugin.define((view) => {
@@ -97,7 +88,6 @@ describe('spelling menu: the pointer', () => {
     });
     const s = standInSource(['teh', 'mistkae'], { suggestions: SUGGESTIONS });
     const { screen } = await mount({ binding, spelling: s.source });
-    // The text a binding brings into an empty editor is checked at once, as a file opened.
     await marksAre(screen.container, ['teh', 'teh', 'mistkae'], 700);
     await userEvent.click(page.elementLocator(markOn(screen.container, 'mistkae')), { button: 'right' });
     await page.getByRole('menuitem', { name: 'mistake', exact: true }).click();
@@ -238,8 +228,6 @@ describe('spelling menu: the keyboard and assistive technology', () => {
     release([]);
     await expect.element(page.getByRole('menuitem', { name: 'No suggestions' })).toBeVisible();
     await expect.poll(() => announced(view)).toBe('“teh” may be misspelled. No suggestions.');
-    // The note is reached by the arrows (so a screen reader reads it, dimmed) but does nothing;
-    // only "Add to my words" can be chosen.
     await userEvent.keyboard('{ArrowDown}{Enter}');
     expect(s.learned).toEqual([]);
     await userEvent.keyboard('{ArrowDown}{Enter}');
@@ -280,7 +268,6 @@ describe('spelling menu: the keyboard and assistive technology', () => {
     try {
       await marksAre(first.screen.container, ['teh', 'teh']);
       await marksAre(second.container, ['teh']);
-      // Answered once for both: the second editor found "teh" already known.
       expect(s.sent().filter((w) => w === 'teh')).toHaveLength(1);
       await first.textbox.click();
       cursorIn(first.view, 'teh');
@@ -377,7 +364,6 @@ describe('spelling menu: other decorations on the same word', () => {
     });
     await expect.poll(() => screen.container.querySelectorAll('.cm-spellingError').length).toBeGreaterThan(0);
     await frames();
-    // Every piece of "teh" is under the misspelling and the insertion; parts under the comment and the selection.
     const classes = new Set<string>();
     const pieces = [...screen.container.querySelectorAll<HTMLElement>('.cm-spellingError')];
     expect(pieces.map((p) => p.textContent).join('')).toBe('teh');
@@ -386,7 +372,6 @@ describe('spelling menu: other decorations on the same word', () => {
       piece.querySelectorAll('*').forEach((el) => el.classList.forEach((c) => classes.add(c)));
     }
     expect([...classes]).toEqual(expect.arrayContaining(['cm-spellingError', 'cm-review-insert', 'cm-review-comment', 'cm-remoteSelection']));
-    // Both lines are drawn: the insertion's solid one and the misspelling's wavy one.
     const insert = screen.container.querySelector<HTMLElement>('.cm-review-insert');
     expect(getComputedStyle(insert ?? document.body).textDecorationStyle).toBe('solid');
     expect(getComputedStyle(pieces[0] ?? document.body).textDecorationStyle).toBe('wavy');

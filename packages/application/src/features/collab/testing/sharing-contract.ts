@@ -3,24 +3,13 @@ import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError } from '../../
 import { SharingDeniedError, SharingUnavailableError, type SharePerson, type ShareRole, type SharingPort } from '../sharing-port';
 import { registrar, type ContractOptions } from '../../../shared/testing/contracts/helpers';
 
-/**
- * What the sharing suite needs beyond the port: files in known states, a way
- * to script the provider's file chooser, and failures. For the Drive adapter,
- * the Drive simulator and a Picker stand-in do it.
- */
 export interface SharingHarness {
   sharing: SharingPort;
-  /** This account's email. */
   email: string;
-  /** A file this account owns, shared with nobody yet. */
   ownedFile(): string | Promise<string>;
-  /** A file another account owns and shared with this account as `role`. */
   sharedWithMe(role: ShareRole): string | Promise<string>;
-  /** A remote id that names no file this account can see. */
   missingFile(): string | Promise<string>;
-  /** What the next file chooser that requestAccess opens does: the user approves, the user closes it, it cannot load, or it stays open. */
   nextChooser(outcome: 'grant' | 'cancel' | 'unavailable' | 'hold'): void | Promise<void>;
-  /** Every later call fails until `failWith(null)`: 'auth' — no valid token; 'network' — the request does not get through. */
   failWith(failure: 'auth' | 'network' | null): void | Promise<void>;
 }
 
@@ -40,13 +29,11 @@ const C = {
   copies: 'answers are copies',
 } as const;
 
-/** Every case of the suite, for `expectedFailures`. */
 export const SHARING_CASES: readonly string[] = Object.values(C);
 
 const BOB = 'bob@example.test';
 const CY = 'cy@example.test';
 
-/** Email and role, after checking the other fields' types: a provider may or may not know a person's name. */
 function shape(p: SharePerson): { email: string | null; role: SharePerson['role'] } {
   expect(typeof p.id).toBe('string');
   expect(p.name === null || typeof p.name === 'string').toBe(true);
@@ -56,11 +43,6 @@ function shape(p: SharePerson): { email: string | null; role: SharePerson['role'
 const byEmail = (people: readonly SharePerson[]) =>
   people.map((p) => ({ email: p.email, role: p.role })).sort((a, b) => ((a.email ?? '') < (b.email ?? '') ? -1 : 1));
 
-/**
- * Registers the SharingPort contract. Every SharingPort adapter must pass it.
- * `factory` is called once per test and must return a harness for a signed-in
- * account with a working chooser and no failure set.
- */
 export function sharingContract(factory: () => SharingHarness | Promise<SharingHarness>, options?: ContractOptions): void {
   describe('SharingPort contract', () => {
     const test = registrar(it, options, SHARING_CASES);
@@ -171,7 +153,6 @@ export function sharingContract(factory: () => SharingHarness | Promise<SharingH
       await expect(h.sharing.people(id)).rejects.toBeInstanceOf(RemoteNetworkError);
       await expect(h.sharing.invite(id, BOB, 'editor')).rejects.toBeInstanceOf(RemoteNetworkError);
       await h.failWith(null);
-      // A failed call changed nothing.
       expect(byEmail(await h.sharing.people(id))).toEqual([{ email: h.email, role: 'owner' }]);
     });
 
@@ -196,7 +177,6 @@ export function sharingContract(factory: () => SharingHarness | Promise<SharingH
         (o) => (outcome = o),
         (e: unknown) => (outcome = e),
       );
-      // Adapters under test settle on microtasks.
       const settle = async () => {
         for (let i = 0; i < 50; i++) await Promise.resolve();
       };

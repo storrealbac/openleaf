@@ -7,16 +7,10 @@ import { useServices } from '../../composition/services';
 import { forgetKey, isOffline, keyHeld, referenceError, useReferenceAccount, type ReferenceError } from './model';
 import { AccountSummary, ErrorLine, KeyForm, firstField } from './parts';
 
-/**
- * The connect and forget steps, shared by the account dialog and the "New file
- * from Zotero" dialog: the state of one key form (never the key itself). `open`:
- * the dialog is shown.
- */
 export function useConnect(open: boolean): {
   account: ReferenceAccount | null;
   connecting: boolean;
   forgetting: boolean;
-  /** The device holds a key this page is not connected with, or may: "Forget key" goes with the key form. */
   held: boolean;
   error: ReferenceError | null;
   setError(error: ReferenceError | null): void;
@@ -33,14 +27,11 @@ export function useConnect(open: boolean): {
   const [connecting, setConnecting] = useState(false);
   const [forgetting, setForgetting] = useState(false);
   const [error, setError] = useState<ReferenceError | null>(null);
-  // Off unless the user turns it on: the key is then forgotten with the page.
   const [remember, setRemember] = useState(false);
   const [forgetFailed, setForgetFailed] = useState(false);
   const [held, setHeld] = useState(false);
-  // Raised when the answer may have changed without the account: a connect that failed, a forget.
   const [asked, setAsked] = useState(0);
 
-  // Asked of the device while the key form is shown; connected, "Forget key" is there anyway.
   useEffect(() => {
     if (!open || account) return;
     let live = true;
@@ -94,14 +85,12 @@ export function useConnect(open: boolean): {
   return { account, connecting, forgetting, held, error, setError, remember, setRemember, connect, forget: () => void forget(), reset };
 }
 
-/** The Zotero account of this device: connect with a key, see who is connected, forget the key. */
 export function ZoteroAccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange(open: boolean): void }) {
   const c = useConnect(open);
   return (
     <ZoteroAccountDialogView
       open={open}
       onOpenChange={(next) => {
-        // Not while the key is being checked: the answer would land in a closed dialog.
         if (!next && c.connecting) return;
         if (!next) c.reset();
         onOpenChange(next);
@@ -145,7 +134,6 @@ function ZoteroAccountDialogView(props: ZoteroAccountDialogViewProps) {
       <DialogContent
         className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg"
         data-slot="zotero-account-dialog"
-        // The key field when there is one; connected, the dialog's own choice (not "Forget key" first: Done comes last, so the title).
         initialFocus={() => firstField('[data-slot="zotero-account-dialog"]', ['input[type="password"]'])}
         data-status={account ? 'connected' : connecting ? 'connecting' : 'not-connected'}
         closeLabel={connecting ? undefined : t('common:actions.close')}

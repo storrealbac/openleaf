@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DriveSimulator, type SimAccount } from '../testing/simulator';
 
-// The simulator's sharing rules on their own, through raw HTTP: several accounts, permissions per
-// file, the per-account app grant of drive.file, capabilities, and the four permission calls.
-
 const ADA: SimAccount = { email: 'ada@example.test', name: 'Ada Lovelace' };
 const BOB: SimAccount = { email: 'bob@example.test', name: 'Bob Babbage' };
 const CY: SimAccount = { email: 'cy@example.test', name: null };
@@ -38,12 +35,10 @@ async function reason(res: Response): Promise<string | undefined> {
   return error?.errors?.[0]?.reason;
 }
 
-/** A file Ada created with the app: owned by Ada, granted to the app for Ada only. */
 function adaFile(): string {
   return sim.seedFile({ name: 'P.texproj', bytes: utf8('p'), owner: ADA.email }).id;
 }
 
-/** permissions.create; `notify` null leaves sendNotificationEmail out. */
 const invite = (token: string, id: string, email: string, role: string, notify: 'true' | 'false' | null = 'true') =>
   call(token, 'POST', `/drive/v3/files/${id}/permissions?${notify === null ? '' : `sendNotificationEmail=${notify}&`}fields=${PERM_FIELDS}`, { type: 'user', role, emailAddress: email });
 
@@ -92,7 +87,6 @@ describe('DriveSimulator: drive.file is granted per account and per file', () =>
     expect(write.status).toBe(403);
     expect(await reason(write)).toBe('insufficientFilePermissions');
     expect(sim.file(id)?.bytes).toEqual(utf8('p'));
-    // Ada's own grant is untouched by Bob's.
     expect(sim.file(id)?.grantedTo.sort()).toEqual([ADA.email, BOB.email]);
   });
 
@@ -217,7 +211,6 @@ describe('DriveSimulator: permissions.create', () => {
     expect(res.status).toBe(200);
     expect(await json(res)).toEqual({ id: sim.permissionIdFor(BOB.email), type: 'user', emailAddress: BOB.email, displayName: BOB.name, role: 'writer' });
     expect(sim.notifications).toEqual([{ fileId: id, from: ADA.email, to: BOB.email, role: 'writer' }]);
-    // sendNotificationEmail defaults to true for users; false sends none.
     await invite(ada, id, CY.email, 'reader', null);
     await invite(ada, id, 'dee@example.test', 'reader', 'false');
     expect(sim.notifications.map((n) => n.to)).toEqual([BOB.email, CY.email]);
@@ -334,7 +327,6 @@ describe('DriveSimulator: permissions.update and delete', () => {
     expect((await call(bob, 'DELETE', `/drive/v3/files/${id}/permissions/${cyPid}`)).status).toBe(403);
     sim.setWritersCanShare(id, true);
     expect((await call(bob, 'DELETE', `/drive/v3/files/${id}/permissions/${cyPid}`)).status).toBe(204);
-    // Removed: the file answers 404 to Cy's app again.
     expect((await call(cy, 'GET', `/drive/v3/files/${id}`)).status).toBe(404);
   });
 
@@ -366,7 +358,6 @@ describe('DriveSimulator: permissions.update and delete', () => {
 });
 
 describe('DriveSimulator: the owner and the trash, by account (M4g)', () => {
-  /** Ada's file, shared with Bob as a writer and picked by him. */
   function sharedWithBob(): string {
     const id = adaFile();
     sim.setRole(id, BOB.email, 'writer');
@@ -380,7 +371,6 @@ describe('DriveSimulator: the owner and the trash, by account (M4g)', () => {
     expect(await json(await call(ada, 'GET', `/drive/v3/files/${id}?fields=${OWNER_FIELDS}`))).toEqual({ id, owners: [{ displayName: ADA.name, me: true }], ownedByMe: true });
     expect(await json(await call(bob, 'GET', `/drive/v3/files/${id}?fields=${OWNER_FIELDS}`))).toEqual({ id, owners: [{ displayName: ADA.name, me: false }], ownedByMe: false });
     expect((await json(await call(bob, 'GET', `/drive/v3/files?fields=files(${OWNER_FIELDS})`)))['files']).toEqual([{ id, owners: [{ displayName: ADA.name, me: false }], ownedByMe: false }]);
-    // The owner is the account that created the file.
     const created = await sim.fetch(`${sim.origin}/upload/drive/v3/files?uploadType=media&fields=id,ownedByMe,owners(displayName)`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${bob}`, 'Content-Type': 'application/octet-stream' },

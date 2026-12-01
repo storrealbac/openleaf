@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-// node tests/tools/docstrip.mjs <source.dtx> <options> <out.tex> [--bare]
-//
-// A small reimplementation of LaTeX's docstrip, used to generate an upstream
-// sample that CTAN ships only as a .dtx (acmart's samples.dtx). It does what
-// docstrip does with the default settings: keeps `%%` lines and plain lines,
-// drops other `%` lines, honours `%<*expr>`, `%</expr>`, `%<expr>line`,
-// `%<-expr>line`, `%<+expr>line` guards with `|`, `,`, `&`, `!` and parentheses,
-// copies `%<<END ... %END` blocks verbatim, and writes docstrip's default
-// preamble and postamble, stops at a line holding only `\endinput`, and skips
-// the second and later of consecutive empty lines. Trailing spaces are dropped,
-// as TeX does on input. --bare writes no preamble or postamble, for a .ins that
-// says \usepreamble\emptypreamble \usepostamble\emptypostamble (xeCJK's examples).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
@@ -65,7 +53,7 @@ function evaluate(expr) {
 const lines = readFileSync(source, 'utf8').split(/\r?\n/);
 if (lines.at(-1) === '') lines.pop();
 const output = [];
-const stack = []; // { expr, active }
+const stack = [];
 let verbatimEnd = null;
 const active = () => stack.every((s) => s.active);
 
@@ -73,8 +61,6 @@ let emptyLines = 0;
 for (const raw of lines) {
   const line = raw.replace(/ +$/, '');
   if (verbatimEnd === null) {
-    // docstrip stops at a line that is exactly \endinput, and passes on only the
-    // first of several empty input lines in a row.
     if (line === '\\endinput') break;
     emptyLines = line === '' ? emptyLines + 1 : 0;
     if (emptyLines >= 2) continue;

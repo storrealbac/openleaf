@@ -1,7 +1,3 @@
-// The route leaves `/p/<id>` and comes back while the old session's close() still waits for its compile: two sessions
-// of one project in one tab. Each test forces the order of a counterexample of the formal review
-// (session-reopen-overlap, VERDICT-cx<n>) through the fakes: the old session's engine run is held open until the new
-// session has opened (and, for cx3, saved).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, ProjectSession } from '../index';
 import type { Account } from '../shared/ports/auth';
@@ -26,12 +22,10 @@ import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 const MAIN = '\\documentclass{article}\n\\begin{document}\n\\section{One}\n\\end{document}\n';
 
-/** `holdNextUpdate()`: the next update takes effect in Drive at once, its answer reaches the caller on `release()`. */
 class HeldRemote extends MemoryRemoteStore {
   private armed = false;
   private gate: Promise<void> = Promise.resolve();
   release: () => void = () => {};
-  /** Settles once the held update has taken effect in Drive. */
   applied: Promise<void> = Promise.resolve();
   private onApplied: () => void = () => {};
 
@@ -56,12 +50,10 @@ class HeldRemote extends MemoryRemoteStore {
   }
 }
 
-/** `holdNextLoad()`: the next load reads the record when called and answers on `release()`. */
 class HeldStore extends MemoryProjectStore {
   private armed = false;
   private gate: Promise<void> = Promise.resolve();
   release: () => void = () => {};
-  /** Settles once the held load was called. */
   loading: Promise<void> = Promise.resolve();
   private onLoading: () => void = () => {};
 
@@ -93,15 +85,11 @@ interface Tab {
   remote: HeldRemote;
   compiler: FakeCompiler;
   documents: MemoryProjectDocumentPort;
-  /** Holds every engine run from now on until release(). */
   hold: () => void;
-  /** The runs held so far, oldest first; each answers when released. */
   held: (() => void)[];
-  /** Answers every held run and lets later runs through. */
   releaseAll: () => void;
 }
 
-/** One tab: one app, one compiler, one store. `linked`: signed in, the project gets a Drive file, then Drive is unreachable. */
 function tab(linked: boolean): Tab {
   const store = new HeldStore();
   const compiler = new FakeCompiler();
@@ -144,7 +132,6 @@ function tab(linked: boolean): Tab {
   };
 }
 
-/** A project with a main file; linked to Drive (which then goes offline, so no Drive copy repairs the device's). */
 async function project(t: Tab, linked: boolean): Promise<string> {
   const id = await t.app.createProject('X');
   const s = await t.app.openProject(id);
@@ -156,7 +143,6 @@ async function project(t: Tab, linked: boolean): Promise<string> {
   return id;
 }
 
-/** What the device holds for the project: its extra text files and the number of versions. */
 async function onDevice(t: Tab, id: string): Promise<{ files: string[]; versions: number }> {
   const stored = await t.store.load(id);
   if (!stored) throw new Error('project gone');
@@ -169,7 +155,6 @@ async function onDevice(t: Tab, id: string): Promise<{ files: string[]; versions
   }
 }
 
-/** Session 1 is open with a compile held in the engine. */
 async function openCompiling(t: Tab, id: string): Promise<ProjectSession> {
   const s1 = await t.app.openProject(id);
   t.hold();
@@ -195,13 +180,10 @@ describe.each([
     const id = await project(t, linked);
     const s1 = await openCompiling(t, id);
     const versionsBefore = s1.document.listVersions().length;
-    // Typed just before leaving: the autosave timer is still armed.
     s1.document.createText('e1.tex', 'E1');
     const closing = s1.close();
     const s2 = await t.app.openProject(id);
-    // The route compiles once on open; that run waits behind the held one.
     s2.compileNow();
-    // Session 1's run ends; close() flushes.
     t.held[0]?.();
     await closing;
     s2.document.createText('e2.tex', 'E2');
@@ -222,16 +204,13 @@ describe.each([
     expect((await onDevice(t, id)).files).toEqual(['e1.tex']);
     const closing = s1.close();
     const s2 = await t.app.openProject(id);
-    // The route compiles once on open; that run waits behind the held one, so it saves nothing.
     s2.compileNow();
     s2.document.createText('e2.tex', 'E2');
     await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
     expect((await onDevice(t, id)).files).toEqual(['e1.tex', 'e2.tex']);
     expect(s2.getSaveState()).toEqual({ status: 'saved' });
-    // Session 1's run ends; close() flushes.
     t.held[0]?.();
     await closing;
-    // Session 2 is clean: nothing it does later would bring E2 back before a reload.
     expect(await onDevice(t, id)).toEqual({ files: ['e1.tex', 'e2.tex'], versions: versionsBefore + 1 });
     t.releaseAll();
     await s2.close();
@@ -239,7 +218,6 @@ describe.each([
 });
 
 describe('the last run of a closed session beside the session that reopened the project (cx8, cx10)', () => {
-  /** A linked project, and a session that typed and left: its last run is uploading what it typed. */
   async function leftWithEdit(t: Tab): Promise<{ id: string; remoteId: string }> {
     const id = await project(t, true);
     t.remote.failWith(null);
@@ -248,14 +226,12 @@ describe('the last run of a closed session beside the session that reopened the 
     s1.setAutoCompile(false);
     await s1.syncNow();
     s1.document.createText('e1.tex', 'E1');
-    // The session's own upload waits for its delay: the one held is the last run's.
     t.remote.holdNextUpdate();
     await s1.close();
     await t.remote.applied;
     return { id, remoteId };
   }
 
-  /** The reopened session types, pulls what the last run uploaded and uploads its own. */
   async function reopenedUploads(t: Tab, id: string, remoteId: string): Promise<ProjectSession> {
     const s2 = await t.app.openProject(id);
     s2.setAutoCompile(false);

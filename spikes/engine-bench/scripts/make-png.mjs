@@ -1,4 +1,3 @@
-// Writes projects/article/figure.png: a 320x200 RGB gradient, no dependencies.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';

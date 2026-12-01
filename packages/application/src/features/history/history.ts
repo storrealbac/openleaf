@@ -1,56 +1,17 @@
-/*
- * Project history (M4a): ProjectSession.history, on top of the versions the
- * document already records (M2).
- *
- * Reading is open to everyone: list() reads only what listVersions gives (no
- * version's content), read() reads one version, changes() reads at most two
- * and matches files by id (VersionFile.id, fileIds), so a rename is one entry.
- *
- * Changing is for editors. A viewer gets ReadOnlyProjectError before anything
- * happens. Every restore first records a version of the project as it is
- * (createVersion with no label, so none when nothing changed since the last
- * one); that version is named BEFORE_RESTORE_LABEL when it has no name, so its
- * binary contents are kept (M2 keeps old binaries only for named versions) and
- * restoring it brings everything back. The restore itself is one change of the
- * document: collaborators receive it as an ordinary update, an editor's undo
- * reverts it, and the session saves, uploads and compiles after it as after
- * any edit (its onChange).
- *
- * Binary files. The session knows which contents it holds (hasBlob). A restore
- * leaves exactly as it is every binary file of the version whose content the
- * session lacks, together with whatever it would collide with (the file at its
- * path now, and the version's file at the path where the kept file is now), and
- * reports their paths. So the document never names a hash the session lacks.
- *
- * onChange fires when the list or a label changed: through this interface, the
- * session's own versions (automatic, named, at close), a collaborator's update
- * (the session calls check() after applying one) and a merge from Drive (after
- * a sync's merge). Typing never fires it. close() drops every listener.
- */
 import { fileChanges, type FileChange, type FileState } from '@core/domain';
 import type { ProjectHistory } from './api';
 import type { ProjectRole } from '../../shared/roles';
 import type { ProjectDocument, VersionContent, VersionFile, VersionInfo } from '../../shared/ports/project-document';
 import { ReadOnlyProjectError } from '../../shared/errors';
 
-/**
- * The name given to the version a restore records first, when that version has
- * no name. Stored as this text in the document (shared with collaborators); a
- * view shows it translated when a version's label equals it.
- */
 export const BEFORE_RESTORE_LABEL = 'Before restore';
 
-/** What the history needs from the session that owns it. */
 export interface HistoryHost {
   readonly document: ProjectDocument;
   role(): ProjectRole;
-  /** Whether this session holds the content of a binary. */
   hasBlob(hash: string): boolean;
-  /** Records a version now, with this session's author; saved and uploaded like any change. */
   recordVersion(label?: string): VersionInfo;
-  /** A label changed through this interface: saved and uploaded like any change. */
   labelled(): void;
-  /** Throws when the session is closed. */
   assertOpen(): void;
 }
 
@@ -65,7 +26,6 @@ export class SessionHistory implements ProjectHistory {
   private readonly listeners = new Set<() => void>();
   private listed: readonly VersionInfo[] = [];
   private listedKey: string | null = null;
-  /** The list as listeners last heard of it. */
   private notifiedKey: string;
   private closed = false;
 
@@ -136,7 +96,6 @@ export class SessionHistory implements ProjectHistory {
     return { restored: true };
   }
 
-  /** Tells the listeners when the list or a label changed since they last heard; true when it did. */
   check(): boolean {
     if (this.closed) return false;
     const key = keyOf(this.host.document.listVersions());
@@ -156,7 +115,6 @@ export class SessionHistory implements ProjectHistory {
     if (this.host.role() === 'viewer') throw new ReadOnlyProjectError('a viewer cannot name, create or restore versions');
   }
 
-  /** The version of the present a restore records first, named so its binaries are kept. */
   private recordPresent(): void {
     const present = this.host.recordVersion();
     if (present.label !== null) return;
@@ -175,14 +133,12 @@ export class SessionHistory implements ProjectHistory {
     }));
   }
 
-  /** A binary of a version whose content this session lacks, unless the document holds it there already. */
   private lacks(path: string, file: VersionFile, ids: ReadonlyMap<string, string>): boolean {
     if (file.kind !== 'binary' || this.host.hasBlob(file.hash)) return false;
     const now = this.host.document.listFiles().get(path);
     return !(ids.get(path) === file.id && now?.kind === 'binary' && now.hash === file.hash);
   }
 
-  /** Whether the version's file at `path` is there now, as it was. */
   private unchanged(path: string, file: VersionFile, ids: ReadonlyMap<string, string>): boolean {
     const doc = this.host.document;
     const now = doc.listFiles().get(path);
@@ -191,12 +147,6 @@ export class SessionHistory implements ProjectHistory {
     return now.kind === 'text' && now.encoding === file.encoding && doc.readText(path) === file.text;
   }
 
-  /**
-   * The file ids a restore of `version` leaves as they are, and the paths of
-   * the version it does not restore. Starts from the binaries the session
-   * lacks, then holds whatever each held file would collide with: the file at
-   * its path now, and the version's file at the path where it is now.
-   */
   private plan(version: VersionContent): { keep: ReadonlySet<string>; skipped: readonly string[] } {
     const ids = this.host.document.fileIds();
     const pathOf = new Map([...ids].map(([path, id]) => [id, path]));

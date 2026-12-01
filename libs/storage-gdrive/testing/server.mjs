@@ -1,70 +1,3 @@
-// The Drive simulator as an HTTP server, for end-to-end tests where two browser contexts must
-// see the same Drive. Loads simulator.ts through Node's built-in type stripping (Node 24).
-//
-//   node libs/storage-gdrive/testing/server.mjs <port> [options]
-//
-// Options:
-//   --token <token>[=<email>]   accept this token (repeatable), as <email> (default ada@example.test)
-//   --token-pattern <regex>     accept every token matching it, as the default account
-//   --token-prefix <prefix>=<email>[=<name>]
-//                               every token starting with <prefix> belongs to <email> (repeatable).
-//                               Kept across /__sim/reset. This is how an end-to-end run gives each
-//                               browser context its own account: a context whose fake sign-in issues
-//                               ada-token-1, ada-token-2, ... is Ada; one issuing bob-token-N is Bob.
-//   --account <email>[=<name>]  the default account (default ada@example.test=Ada Lovelace)
-//   --declines <email>          this account declines the drive.appdata scope whenever asked (repeatable; M4g)
-//
-// Two or three accounts, for M3b's end-to-end tests:
-//   node libs/storage-gdrive/testing/server.mjs 5206 \
-//     --token-prefix 'ada-token-=ada@example.test=Ada Lovelace' \
-//     --token-prefix 'bob-token-=bob@example.test=Bob Babbage' \
-//     --token-prefix 'cy-token-=cy@example.test=Cy Young'
-//
-// Drive endpoints are served at the root, as Google serves them at https://www.googleapis.com:
-// point createDriveStore's baseUrl at http://localhost:<port>. CORS is open, and Location and
-// Range are exposed, so a page on another port can call it.
-//
-// Control endpoints, under /__sim/ (answered even while "down"):
-//   GET  /__sim/health                    200 "ok"
-//   POST /__sim/reset                     forget everything
-//   POST /__sim/tokens                    {"token","email"?,"name"?,"lifetimeMs"?}: accept a token
-//   POST /__sim/reject-tokens             {"on":true|false}: every token answers 401 while on
-//   POST /__sim/down                      {"on":true|false}: drop every Drive connection while on
-//   POST /__sim/storage-full              {"on":true|false}: content writes answer 403 storageQuotaExceeded
-//   POST /__sim/fail                      {"status","reason","message"?,"domain"?,"on"?,"times"?}
-//   POST /__sim/rate-limit                {"times"?,"kind"?: "429"|"403-user"|"403-project"}
-//   GET  /__sim/files                     every file (trashed included), without content
-//   GET  /__sim/files/<id>/content        the file's bytes
-//   PUT  /__sim/files/<id>/content        another device writes these bytes
-//   POST /__sim/files/<id>/rename         {"name"}
-//   POST /__sim/files/<id>/trash          the user trashes it in Drive
-//   POST /__sim/files/<id>/delete         deleted for good
-//   POST /__sim/files/<id>/revoke-grant   the user removed the app's access to it
-//   GET  /__sim/requests                  every Drive request answered so far
-//   POST /__sim/requests/clear
-// Accounts and sharing (M3b):
-//   POST /__sim/accounts                  {"email","name"?}: an account known by name (shown in permissions)
-//   POST /__sim/token-accounts            {"prefix"|"pattern","email","name"?}: tokens of an account (until reset)
-//   GET  /__sim/files/<id>/permissions    [{"id","email","role"}], owner first
-//   POST /__sim/files/<id>/share          {"email","role":"writer"|"commenter"|"reader"|null}: shared in Drive,
-//                                         outside the app (grants the app nothing)
-//   POST /__sim/files/<id>/owner          {"email"}: ownership moves; the old owner becomes a writer
-//   POST /__sim/files/<id>/writers-can-share {"on":true|false}: Drive's "editors can share" (default on)
-//   POST /__sim/files/<id>/approve        {"email"}: the account approves the app for the file (as Picker);
-//                                         answers {"granted":false} when the file is not shared with it
-//   POST /__sim/files/<id>/open-with      {"email"}: the account opens it from Drive's "Open with" (same grant)
-//   POST /__sim/files/<id>/revoke-grant   {"email"?}: the app's grant removed for that account, or for all
-//   POST /__sim/picker/approve            {"token","fileId"}: what the Picker stand-in calls with the page's
-//                                         token; answers {"result":"granted"|"no-access"|"bad-token"}
-//   GET  /__sim/notifications             the emails Google would have sent for new permissions
-// The application data folder:
-//   POST /__sim/tokens                    also takes "scopes": [..] (beyond drive.file) the token carries
-//   POST /__sim/consent                   {"token","scope"?}: the user answers a consent window for the scope
-//                                         (default drive.appdata); answers {"result":"granted"|"declined"|"bad-token"}
-//                                         and, when granted, the token carries it from then on. What a Google
-//                                         Identity Services stand-in calls before answering the page.
-//   POST /__sim/declines                  {"email","on"?,"scope"?}: the account declines (or no longer declines) it
-//   GET  /__sim/appdata/<email>           the files in that account's hidden folder, oldest first, with content as text
 import { createServer } from 'node:http';
 import { DriveSimulator, SIM_DEFAULT_ACCOUNT } from './simulator.ts';
 
@@ -255,7 +188,6 @@ function main() {
       if (req.method === 'OPTIONS') return send(res, 204, {}, null);
       const body = await readBody(req);
       if (url.pathname.startsWith('/__sim/')) return control(sim, req.method ?? 'GET', url.pathname, body, res, accountFor);
-      // "Down": the connection drops without an answer, so the browser's fetch rejects.
       if (sim.isDown()) return req.socket.destroy();
       const headers = {};
       for (const [key, value] of Object.entries(req.headers)) {
@@ -267,7 +199,6 @@ function main() {
       sendJson(res, 500, { error: String(error instanceof Error ? error.message : error) });
     }
   });
-  // This machine only: the control endpoints and open CORS must not be reachable from the network.
   server.listen(port, 'localhost', () => {
     process.stdout.write(`drive simulator listening on http://localhost:${port}\n`);
   });

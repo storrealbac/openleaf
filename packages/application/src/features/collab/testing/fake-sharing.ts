@@ -3,15 +3,12 @@ import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError } from '../../
 import { SharingDeniedError, SharingUnavailableError, type SharePerson, type ShareRole, type SharingPort } from '../sharing-port';
 import { DEFAULT_ACCOUNT } from '../../../shared/testing/fake-auth';
 
-/** How a sharing call fails. 'denied' applies to invite, setRole and remove only. */
 export type SharingFailure = 'auth' | 'network' | 'not-found' | 'denied';
 
-/** What the provider's file chooser does when requestAccess opens it. 'hold': it stays open until the request's signal aborts. */
 export type ChooserOutcome = 'grant' | 'cancel' | 'unavailable' | 'hold';
 
 export type SharingOp = 'people' | 'invite' | 'setRole' | 'remove' | 'requestAccess';
 
-/** One call as the fake answered it. */
 export interface SharingCall {
   op: SharingOp;
   remoteId: string;
@@ -21,19 +18,11 @@ export interface SharingCall {
   outcome: 'ok' | 'cancelled' | 'unavailable' | SharingFailure;
 }
 
-/** A person to script into a file. */
 export interface ScriptedPerson { email: string | null; name?: string | null; role: SharePerson['role'] }
 
 export interface FakeSharingOptions {
-  /** This account. Default DEFAULT_ACCOUNT (ada@example.test). */
   account?: Account;
-  /**
-   * true (the default): a remote id the fake does not know is a file this
-   * account owns, shared with nobody, so a test can share any file it linked
-   * without scripting it first. false: an unknown id answers as not found.
-   */
   autoOwn?: boolean;
-  /** Called when the chooser grants access to a file, e.g. to make it readable in a MemoryRemoteStore. */
   onGrant?: (remoteId: string) => void;
 }
 
@@ -45,28 +34,11 @@ const errorFor: Record<Exclude<SharingFailure, 'denied'>, (op: SharingOp) => Err
 
 interface SharedFile {
   people: SharePerson[];
-  /** Set by setCanShare; null: decided by this account's role. */
   canShare: boolean | null;
 }
 
 const sameEmail = (a: string | null, b: string | null): boolean => a !== null && b !== null && a.toLowerCase() === b.toLowerCase();
 
-/**
- * SharingPort in memory, with Drive's rules as the core relies on them: the
- * owner cannot be removed or made an editor or viewer; only an owner or an
- * editor may change who a file is shared with (else SharingDeniedError);
- * inviting someone already listed changes their role; every answer is a copy.
- * Settles on microtasks only.
- *
- * Scripting:
- * - `addFile(remoteId, { owner?, people?, canShare? })`, `setPeople(remoteId, people)`,
- *   `setCanShare(remoteId, canShare)`: a scripted list of people per file
- *   (this account is whichever entry has its email);
- * - `nextChooser(outcome, times?)`: what the next file choosers do (default: grant);
- * - `failWith(kind)` until `failWith(null)`, `failNext(kind, times?)`;
- * Inspection: `calls`, `choosersOpened`, `granted` (remote ids, in order),
- * `peopleOf(remoteId)`.
- */
 export class FakeSharing implements SharingPort {
   readonly calls: SharingCall[] = [];
   readonly granted: string[] = [];
@@ -86,8 +58,6 @@ export class FakeSharing implements SharingPort {
     this.autoOwn = options.autoOwn ?? true;
     this.onGrant = options.onGrant;
   }
-
-  // --- SharingPort ---
 
   people(remoteId: string): Promise<SharePerson[]> {
     return this.call({ op: 'people', remoteId }, () => this.file(remoteId, 'people').people.map((p) => ({ ...p })));
@@ -150,12 +120,6 @@ export class FakeSharing implements SharingPort {
     return 'granted';
   }
 
-  // --- scripting ---
-
-  /**
-   * Scripts a file: its owner (default this account) and the other people on it.
-   * Returns the people as stored, with their ids.
-   */
   addFile(remoteId: string, script: { owner?: { email: string; name?: string | null }; people?: readonly ScriptedPerson[]; canShare?: boolean } = {}): SharePerson[] {
     const owner = script.owner ?? this.account;
     const people: SharePerson[] = [{ id: this.newId(), email: owner.email, name: owner.name ?? null, role: 'owner' }];
@@ -164,43 +128,35 @@ export class FakeSharing implements SharingPort {
     return people.map((p) => ({ ...p }));
   }
 
-  /** Replaces the people of a file (ids included), as if changed in Drive. */
   setPeople(remoteId: string, people: readonly SharePerson[]): void {
     const f = this.files.get(remoteId);
     if (f) f.people = people.map((p) => ({ ...p }));
     else this.files.set(remoteId, { people: people.map((p) => ({ ...p })), canShare: null });
   }
 
-  /** Overrides whether this account may change the sharing of a file (null: by its role). */
   setCanShare(remoteId: string, canShare: boolean | null): void {
     const f = this.files.get(remoteId) ?? this.ownNew(remoteId);
     f.canShare = canShare;
   }
 
-  /** The people of a file as stored now (copies), or null for an unknown file. */
   peopleOf(remoteId: string): SharePerson[] | null {
     return this.files.get(remoteId)?.people.map((p) => ({ ...p })) ?? null;
   }
 
-  /** What the next `times` file choosers do. After the queue: grant. */
   nextChooser(outcome: ChooserOutcome, times = 1): this {
     for (let i = 0; i < times; i++) this.choosers.push(outcome);
     return this;
   }
 
-  /** Every later call fails until failWith(null). */
   failWith(failure: SharingFailure | null): this {
     this.failure = failure;
     return this;
   }
 
-  /** The next `times` calls fail (before any failWith takes effect). */
   failNext(failure: SharingFailure, times = 1): this {
     for (let i = 0; i < times; i++) this.oneShot.push(failure);
     return this;
   }
-
-  // --- internals ---
 
   private async call<T>(record: Omit<SharingCall, 'outcome'>, op: () => T): Promise<T> {
     await Promise.resolve();
@@ -241,7 +197,6 @@ export class FakeSharing implements SharingPort {
     return f;
   }
 
-  /** The file, if this account may change its sharing; else SharingDeniedError. */
   private changeable(remoteId: string, op: SharingOp): SharedFile {
     const f = this.file(remoteId, op);
     const mine = f.people.find((p) => sameEmail(p.email, this.account.email));

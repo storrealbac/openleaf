@@ -1,6 +1,3 @@
-// e2e 115 (Review Focus 6): the dictionary cannot be downloaded. The editor works as before
-// (typing, compiling, the PDF), nothing is marked, and one quiet note at the foot of the editor
-// says spell check is unavailable: never a dialog, never more than one note.
 import { expect, test } from '@playwright/test';
 import { createProject, cursorBeforeEndDocument, expectOutcome, expectPdfText, replaceText } from './helpers';
 import { misspellings, spellNote } from './spelling';
@@ -12,7 +9,6 @@ We wrote teh first draft.
 `;
 
 test('a dictionary that cannot be downloaded leaves the editor working, unmarked, with one note', async ({ page }, testInfo) => {
-  // The browser context's routing also sees the requests of the spell check's worker.
   let refused = 0;
   await page.context().route(/\/assets\/index-[^/]*\.(dic|aff)(\?|$)/, async (route) => {
     refused++;
@@ -32,7 +28,6 @@ test('a dictionary that cannot be downloaded leaves the editor working, unmarked
   await expect(misspellings(page)).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('unavailable.png') });
 
-  // Editing and compiling go on as before.
   await cursorBeforeEndDocument(page);
   await page.keyboard.type('Still writing.\n');
   await expectPdfText(page, 'Still writing.');

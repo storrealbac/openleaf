@@ -23,7 +23,7 @@ connects. Shared rules: `AGENTS.md`.
 4. A default that is documented and is not another destination may stay; say so in your report with
    the document that states it. A fallback that keeps existing stored data readable stays.
 5. Done when both tests pass, the type check and lint pass, and the documents that describe the
-   variable (`infra/release/env.md`, the composition's header comment, the READMEs) say what now happens.
+   variable (`infra/release/env.md`, the READMEs) say what now happens.
 
 Report: the trace, what was removed, the error names, and every currently valid configuration you
 checked for unchanged behaviour.

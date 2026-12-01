@@ -37,25 +37,20 @@ import { buildConstructs, type Built, type Construct } from './build';
 import { connectMath, loadedRenderer, mathLoaderFacet, mathReady, mathRejected, type MathRenderer } from './math';
 import { visualTexts } from './texts';
 
-/** For tests: the cost of the last full build and of the last selection update, in milliseconds. */
 export const visualStats = { builds: 0, lastBuildMs: 0, selectionUpdates: 0, lastSelectionMs: 0 };
 
 interface Extras { review: unknown; diagnostics: number; revealedLine: number | null }
 
 interface VisualValue {
-  /** null: not built (the editor is hidden); the decorations are mapped until it is shown. */
   built: Built | null;
   tree: Tree | null;
   renderer: MathRenderer | null;
   readOnly: boolean;
   mousedown: boolean;
-  /** Ids shown as source because of the selection, and because of marks. */
   bySelection: ReadonlySet<number>;
   byMarks: ReadonlySet<number>;
   extras: Extras;
-  /** The replacing decorations drawn now (atomic). */
   replaced: DecorationSet;
-  /** Styles, drawn whatever is revealed. */
   styles: DecorationSet;
 }
 
@@ -65,10 +60,8 @@ function touches(selection: EditorSelection, zone: { from: number; to: number })
   return selection.ranges.some((r) => (zone.from <= r.from && zone.to >= r.from) || (zone.from <= r.to && zone.to >= r.to));
 }
 
-/** The constructs the selection shows as source (none in a read-only editor). */
 function revealedBySelection(state: EditorState, built: Built): Set<number> {
   const out = new Set<number>();
-  // Constructs with their own rule (the folded preamble, title.ts), in every editor.
   for (const c of built.custom) if (c.revealed?.(state)) out.add(c.id);
   if (state.readOnly) return out;
   const selection = state.selection;
@@ -92,7 +85,6 @@ function sameExtras(a: Extras, b: Extras): boolean {
   return a.review === b.review && a.diagnostics === b.diagnostics && a.revealedLine === b.revealedLine;
 }
 
-/** The constructs that a review mark, a diagnostic or the revealed line lies on. */
 function revealedByMarks(state: EditorState, built: Built): Set<number> {
   const spots: Spot[] = [];
   for (const m of reviewRangesOf(state)) spots.push({ from: m.from, to: m.to, point: m.kind === 'delete' || m.from === m.to });
@@ -137,7 +129,6 @@ function build(state: EditorState, renderer: MathRenderer | null, mousedown: boo
   const start = performance.now();
   const tree = syntaxTree(state);
   const built = buildConstructs(state, tree, renderer, state.facet(visualTexts));
-  // While the mouse is down the selection's part stays as it was (mapped constructs are gone: none).
   const bySelection = mousedown && previous ? new Set<number>() : revealedBySelection(state, built);
   const byMarks = revealedByMarks(state, built);
   const { replaced, styles } = assemble(built, union(bySelection, byMarks));
@@ -146,7 +137,6 @@ function build(state: EditorState, renderer: MathRenderer | null, mousedown: boo
   return { built, tree, renderer, readOnly: state.readOnly, mousedown, bySelection, byMarks, extras: extrasOf(state, diagnostics), replaced, styles };
 }
 
-/** Shows and hides only the constructs whose state changed. */
 function reveal(value: VisualValue, bySelection: ReadonlySet<number>, byMarks: ReadonlySet<number>): VisualValue {
   const built = value.built;
   if (!built) return value;
@@ -197,7 +187,6 @@ export const visualField = StateField.define<VisualValue>({
   },
   update(value, tr) {
     let { renderer, mousedown } = value;
-    // New texts (another language) or a new renderer source: everything is built again.
     let rebuild = tr.startState.facet(visualTexts) !== tr.state.facet(visualTexts);
     const loader = tr.state.facet(mathLoaderFacet);
     if (loader !== tr.startState.facet(mathLoaderFacet)) {
@@ -218,7 +207,6 @@ export const visualField = StateField.define<VisualValue>({
     }
     const shown = tr.state.field(editorShown, false) ?? true;
     if (!shown) {
-      // Hidden: nothing is built; what was drawn moves with the text, and is built again when shown.
       if (!tr.docChanged && value.built === null && renderer === value.renderer && mousedown === value.mousedown) return value;
       return { ...hiddenValue(tr.state, renderer), replaced: value.replaced.map(tr.changes), styles: value.styles.map(tr.changes) };
     }
@@ -228,7 +216,6 @@ export const visualField = StateField.define<VisualValue>({
     }
     let next: VisualValue = mousedown === value.mousedown ? value : { ...value, mousedown };
     if (tr.docChanged) {
-      // The tree did not change with the text (no parser): keep what is drawn in place.
       next = { ...next, replaced: next.replaced.map(tr.changes), styles: next.styles.map(tr.changes) };
     }
     const extras = extrasOf(tr.state, diagnostics);
@@ -248,7 +235,6 @@ export const visualField = StateField.define<VisualValue>({
   },
   provide: (field) => [
     EditorView.decorations.from(field, (v) => v.replaced),
-    // After the replacing decorations, so that marks wrap inline widgets (as Overleaf orders them).
     EditorView.decorations.from(field, (v) => v.styles),
     EditorView.atomicRanges.of((view) => view.state.field(field).replaced),
     visibleCaretPlace.compute([field], (state) => {
@@ -258,7 +244,6 @@ export const visualField = StateField.define<VisualValue>({
   ],
 });
 
-/** Where a caret at `pos` can be seen: `pos` itself, or the nearer edge of the hidden range it is in. */
 export function nearestVisible(replaced: DecorationSet, pos: number): { pos: number; side: -1 | 1 } {
   let outer: { from: number; to: number } | null = null;
   let atStart = false;
@@ -272,10 +257,8 @@ export function nearestVisible(replaced: DecorationSet, pos: number): { pos: num
   return { pos, side: atStart ? -1 : 1 };
 }
 
-/** Keys that move no cursor by themselves, and are held during a drag. */
 const MODIFIERS: ReadonlySet<string> = new Set(['Control', 'Shift', 'Alt', 'AltGraph', 'Meta']);
 
-/** The mouse button: decorations are frozen while it is down; released anywhere (also outside the editor), heard or not. */
 export const mouseFreeze: Extension = EditorView.domEventHandlers({
   mousedown(event, view) {
     if (event.button !== 0) return false;
@@ -285,7 +268,6 @@ export const mouseFreeze: Extension = EditorView.domEventHandlers({
       window.removeEventListener('dragend', release, true);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('mousemove', onMove, true);
-      // After the selection the release makes has been handled.
       setTimeout(() => {
         if (view.dom.isConnected && view.state.field(visualField, false)?.mousedown) view.dispatch({ effects: mouseDownEffect.of(false) });
       });

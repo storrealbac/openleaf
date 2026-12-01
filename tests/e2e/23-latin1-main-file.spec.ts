@@ -1,13 +1,8 @@
-// e2e 23: a Latin-1 main file (\usepackage[latin1]{inputenc}) imports as text in
-// windows-1252: it is the main file, it compiles, the editor says it is not UTF-8,
-// it exports byte for byte while unedited and in windows-1252 once edited, and a
-// character windows-1252 cannot hold is reported in the log, not lost silently.
 import { expect, test } from '@playwright/test';
 import { exportFiles } from './actions';
 import { cursorBeforeEndDocument, editor, expectOutcome, expectPdfText } from './helpers';
 import { writeZip } from './zip';
 
-/** Latin-1 bytes of `s`, whose characters are all below U+0100. */
 const latin1 = (s: string) => Uint8Array.from([...s].map((c) => c.charCodeAt(0)));
 
 const MAIN = String.raw`\documentclass{article}
@@ -30,11 +25,9 @@ test('a Latin-1 main file compiles, keeps its encoding and reports what it canno
   await expect(page.locator('[data-slot="file-encoding"]')).toHaveText('Latin-1');
   await page.screenshot({ path: testInfo.outputPath('latin1-editor.png') });
 
-  // Unedited: byte for byte.
   const unedited = await exportFiles(page);
   expect(Buffer.compare(unedited.get('talk.tex') ?? Buffer.alloc(0), Buffer.from(bytes))).toBe(0);
 
-  // "§" exists in windows-1252 (and in Latin-1, which inputenc reads); "你" does not and becomes "?".
   await cursorBeforeEndDocument(page);
   await page.keyboard.insertText('Section § and 你.\n');
   await expectPdfText(page, 'and ?.');
@@ -48,7 +41,6 @@ test('a Latin-1 main file compiles, keeps its encoding and reports what it canno
   const expected = Buffer.from(latin1(MAIN.replace('\\end{document}', 'Section § and ?.\n\\end{document}')));
   expect(Buffer.compare(edited, expected)).toBe(0);
 
-  // The encoding survives a reload.
   await page.reload();
   await expectOutcome(page, 'ok');
   await expect(page.locator('[data-slot="file-encoding"]')).toHaveText('Latin-1');

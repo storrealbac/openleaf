@@ -14,7 +14,6 @@ const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
 
 export interface PaletteActions {
   recompile(): void;
-  /** Ends the compile that runs. */
   stopCompile(): void;
   setAutoCompile(on: boolean): void;
   downloadPdf(): void;
@@ -22,33 +21,22 @@ export interface PaletteActions {
   newFile(): void;
   uploadFiles(): void;
   showLog(): void;
-  /** Shows or hides the review panel. */
   toggleReview(): void;
-  /** Shows or hides the chat pane. */
   toggleChat(): void;
-  /** "Show in PDF" at the cursor of the file shown. */
   showInPdf(): void;
   wordCount(): void;
-  /** Opens the editor settings (this device's). */
   editorSettings(): void;
-  /** Shows or hides the symbol palette below the editor. */
   toggleSymbols(): void;
-  /** Opens the editor settings at the project's spell check language. */
   spellLanguage(): void;
-  /** Turns this device's spell check on or off. */
   toggleSpellCheck(): void;
-  /** Opens the editor settings at "My words". */
   myWords(): void;
-  /** Code or visual editing, on this device (M4h). */
   setEditorMode(mode: EditorMode): void;
-  /** A formatting command on the shown editor's selection, which then has the focus. */
   format(command: FormatCommand): void;
   setEngine(engine: EngineKind): void;
   openFile(path: string): void;
   back(): void;
 }
 
-/** Ctrl/Cmd+K: every workspace command, and every file, by name. */
 export function CommandPalette({
   open,
   onOpenChange,
@@ -72,21 +60,13 @@ export function CommandPalette({
   autoCompile: boolean;
   engine: EngineKind;
   hasPdf: boolean;
-  /** A compile runs: the command that stops it is offered. */
   compiling?: boolean;
-  /** The review panel is shown: the command hides it. */
   reviewOpen?: boolean;
-  /** The chat pane is shown: the command hides it. */
   chatOpen?: boolean;
-  /** A viewer: no command that changes the project. */
   readOnly?: boolean;
-  /** The symbol palette is shown: the command hides it. Not offered to a viewer. */
   symbolsOpen?: boolean;
-  /** This device's spell check is on: the command turns it off. */
   spellCheck?: boolean;
-  /** This device's editing mode: the command switches to the other one (viewers too). */
   editorMode?: EditorMode;
-  /** The shown file is a LaTeX file this person can edit: the formatting commands are offered. */
   formatting?: boolean;
   actions: PaletteActions;
 }) {
@@ -213,7 +193,6 @@ export function CommandPalette({
                   {t('visualBar.palette.format', { command: t(`visualBar.commands.${c}`) })}
                 </CommandItem>
               ))}
-            {/* After the palette closes (it gives the focus back first), so the dialog can take it. */}
             <CommandItem onSelect={run(() => requestAnimationFrame(() => showInsertDialog('figure')))} data-command="insertFigure">
               <ImagePlus aria-hidden />
               {t('visualInsert.figure.palette')}

@@ -3,7 +3,6 @@ import { personalSyncStoreContract } from '@core/application/testing';
 import { PERSONAL_SYNC_DB, createIndexedDbPersonalSyncStore } from '../src/personal-sync';
 import { freshDbName } from './databases';
 
-/** Puts `value` as the record, bypassing the port (creating the store if new). */
 function plant(dbName: string, value: unknown): Promise<void> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(dbName, PERSONAL_SYNC_DB.version);
@@ -27,7 +26,6 @@ function plant(dbName: string, value: unknown): Promise<void> {
   });
 }
 
-// Two stores on one database stand for two tabs, or a reload.
 personalSyncStoreContract(() => {
   const dbName = freshDbName();
   return {
@@ -38,7 +36,6 @@ personalSyncStoreContract(() => {
 });
 
 describe('createIndexedDbPersonalSyncStore', () => {
-  // Every user's sync choice and base live in this database: another name would lose them.
   it('keeps its database name, personal-sync', () => {
     expect(PERSONAL_SYNC_DB.name).toBe('personal-sync');
   });

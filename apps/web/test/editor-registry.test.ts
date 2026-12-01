@@ -1,9 +1,3 @@
-// The editor registry (app/features/workspace/EditorPane.tsx): which file record the
-// editor shown for a path is bound to, after a file is deleted and made again, a
-// history restore, a rename by someone else, or a record made apart on another copy.
-// A "render" here is what EditorPane does for each open text file (registry.entry);
-// the record an entry is bound to is read from the comments its editor draws, which
-// come from the same record as the text it edits.
 import type { ProjectDocument, ProjectSession, ProjectSettings } from '@core/application';
 import { createYjsDocuments } from '@lib/collab-yjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -24,17 +18,14 @@ function registryOf(document: ProjectDocument): EditorRegistry {
   return new EditorRegistry(session, false, { selection: new ReviewSelection(), author: () => 'Ada', now: () => 0 });
 }
 
-/** The ids of the comments the editor shown for `path` draws. */
 function drawn(registry: EditorRegistry, path: string): string[] {
   return (registry.entry(path).marks?.marks() ?? []).map((m) => m.id);
 }
 
-/** A comment on the file now at `path`; its id. */
 function comment(document: ProjectDocument, path: string): string {
   return document.review.startThread(path, { from: 0, to: 1 }, 'Ada', 0, 'here').id;
 }
 
-/** Brings every change `theirs` holds to `mine` in one update, as the catch-up after a reconnect does. */
 function catchUp(mine: ProjectDocument, theirs: ProjectDocument): void {
   mine.applyUpdate(theirs.updateSince(mine.stateVector()));
 }
@@ -51,7 +42,6 @@ describe('EditorRegistry', () => {
     const first = registry.entry('main.tex');
     mine.createText('main.tex', 'Hello world');
     expect(registry.entry('main.tex')).toBe(first);
-    // A closed tab keeps its entry: reopening the same file gives the same editor.
     expect(registry.entry('main.tex')).toBe(first);
     registry.renamed('main.tex', 'thesis.tex');
     mine.rename('main.tex', 'thesis.tex');
@@ -65,7 +55,6 @@ describe('EditorRegistry', () => {
     mine.createText('main.tex', 'old');
     const registry = registryOf(mine);
     registry.entry('main.tex');
-    // The tab is closed (no drop), then the file is deleted and made again with New file.
     mine.remove('main.tex');
     mine.createText('main.tex', 'new');
     const note = comment(mine, 'main.tex');
@@ -81,7 +70,6 @@ describe('EditorRegistry', () => {
     theirs.remove('main.tex');
     theirs.createText('main.tex', 'new');
     catchUp(mine, theirs);
-    // The path is still a text file: the tab stays open.
     expect(mine.listFiles().get('main.tex')?.kind).toBe('text');
     const note = comment(mine, 'main.tex');
     expect(drawn(registry, 'main.tex')).toEqual([note]);
@@ -93,7 +81,6 @@ describe('EditorRegistry', () => {
     const version = mine.createVersion(1000);
     const registry = registryOf(mine);
     registry.entry('main.tex');
-    // Deleted with its tab open: the workspace drops the entry and closes the tab.
     mine.remove('main.tex');
     registry.drop(['main.tex']);
     mine.createText('main.tex', 'after');
@@ -124,7 +111,6 @@ describe('EditorRegistry', () => {
     catchUp(theirs, mine);
     const registry = registryOf(mine);
     registry.entry('intro.tex');
-    // The tab is closed (no drop); another copy renames the file; then New file at the old path.
     theirs.rename('intro.tex', 'old-intro.tex');
     catchUp(mine, theirs);
     mine.createText('intro.tex', 'fresh');
@@ -134,7 +120,6 @@ describe('EditorRegistry', () => {
   });
 
   it('binds an open file to the record that took its path when another copy made the same file apart', () => {
-    // Record ids are random; the greater one wins a path. Fix them so the other copy's wins.
     const idBytes = (byte: number) =>
       vi.spyOn(crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {
         if (array instanceof Uint8Array) array.fill(byte);
@@ -163,8 +148,6 @@ describe('the file list the editors are drawn from', () => {
     const first = fileList(mine);
     mine.createText('main.tex', 'edited');
     expect(nextFileList(first, mine)).toBe(first);
-    // Another copy deletes the file and makes it again; both arrive in one update. The entries look
-    // the same (one text file, utf-8), yet the list changes, so the open editor is drawn and bound again.
     theirs.remove('main.tex');
     theirs.createText('main.tex', 'new');
     catchUp(mine, theirs);

@@ -5,9 +5,6 @@ import { render } from 'vitest-browser-react';
 import { LatexEditor, showInPdfKey, type EditorApi, type LatexEditorProps } from '../src/index';
 import { REVEAL_DURATION_MS } from '../src/reveal';
 
-// Compile tools in the editor (M4d): "show in PDF" (a command with a shortcut) and
-// EditorApi.reveal (scroll, cursor, a brief mark of the line, focus only when asked).
-
 const LABEL = 'Source of main.tex';
 const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join('\n');
 
@@ -73,11 +70,9 @@ describe('EditorApi.reveal', () => {
   });
 
   it('scrolls when called as soon as the editor is ready, as a jump that opens a file does', async () => {
-    // The editor's own start-up (its size and wrapping settings) must not put the view back at the top.
     const { view } = await mount({ onReady: (api) => api.reveal(250, 0), testRevealDurationMs: Infinity });
     await expect.poll(() => view.scrollDOM.scrollTop).toBeGreaterThan(1000);
     await expect.poll(() => revealed(view).map((el) => el.textContent)).toEqual(['line 250']);
-    // And it stays there: nothing scrolls back a moment later.
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(view.scrollDOM.scrollTop).toBeGreaterThan(1000);
   });

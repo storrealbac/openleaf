@@ -1,7 +1,6 @@
 import type { CompileChoices, CompileState } from '@core/application';
 import { usePdfViewerLabels, useT } from '@lib/i18n';
 import type { PdfHighlight } from '@lib/pdf-viewer';
-// PDF.js loads when a PDF is to be shown (apps/web/CODE-SPLITTING.md).
 import { PdfViewer } from '../../lazy/pdf-viewer';
 import { Button, Progress } from '@lib/ui';
 import { useMemo, type ReactNode } from 'react';
@@ -12,18 +11,10 @@ import { DEFAULT_CHOICES } from '../compile-tools/CompileChoicesMenu';
 import { LocateNotice, type LocateNoticeState } from '../compile-tools/LocateNotice';
 import { networkErrorKey } from './CompileStatus';
 
-/** The PDF shown for a compile state: the newest one, or the last good one. */
 export function pdfOf(state: CompileState): Uint8Array | null {
   return state.status === 'idle' ? null : state.pdf;
 }
 
-/**
- * What the PDF shown is: `fresh` written by the last compile, `errors` written
- * by it with errors TeX went on past, `kept` the last one shown, kept because
- * the last compile was stopped or did not end with one (an older compile's, or a pass
- * of the last compile shown while it ran: never an older one than that), `none` no
- * PDF; `pending` while a compile runs or before.
- */
 export function pdfKind(state: CompileState, pdf: Uint8Array | null): 'none' | 'pending' | 'fresh' | 'errors' | 'kept' {
   if (pdf === null) return 'none';
   if (state.status === 'stopped') return 'kept';
@@ -32,14 +23,6 @@ export function pdfKind(state: CompileState, pdf: Uint8Array | null): 'none' | '
   return state.outcome === 'ok' ? 'fresh' : 'errors';
 }
 
-/**
- * The PDF preview, with what the PDF alone cannot say: the first engine
- * download, a kept PDF after a compile that made none (greyed, and said), a
- * fresh PDF with errors (said, with how many, not greyed), a missing main file,
- * a network error, the compile choices that are not the default (in words), and
- * a quiet note when a jump found nothing. Source and PDF: `highlight` marks a
- * located box; `onLocate` asks where a place comes from.
- */
 export function PdfPane({
   state,
   pdf,
@@ -60,7 +43,6 @@ export function PdfPane({
   onChoicesChange?(patch: Partial<CompileChoices>): void;
   highlight?: PdfHighlight | null;
   onLocate?(p: { page: number; x: number; y: number }): void;
-  /** The shown PDF's SyncTeX data is read (for the end-to-end tests: `data-locate`). */
   locateReady?: boolean;
   notice?: LocateNoticeState | null;
 }) {
@@ -137,7 +119,6 @@ export function PdfPane({
   );
 }
 
-/** The compile choices that are not the default, in words, each with a way to turn it off. */
 function ChoicesNote({ choices, onChange }: { choices: CompileChoices; onChange: ((patch: Partial<CompileChoices>) => void) | undefined }) {
   const t = useT('editor');
   if (!choices.draft && !choices.stopOnFirstError) return null;

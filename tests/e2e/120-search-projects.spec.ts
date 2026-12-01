@@ -1,6 +1,3 @@
-// e2e 120 (Review Focus 5): the search box narrows the list by any part of a name,
-// without regard to case and accents ("tesis" finds "Tésis final" and "Hipótesis");
-// a search clears the selection; clearing the search brings the whole list back.
 import { expect, test } from '@playwright/test';
 import { importProject, rowNames, selectRows, selectionBar } from './dashboard';
 
@@ -11,7 +8,6 @@ test('search matches any part of a name, without regard to case and accents', as
   for (const name of ['Tésis final', 'Hipótesis', 'Seabird counts']) await importProject(page, name);
   await expect.poll(async () => sorted(await rowNames(page))).toEqual(['Hipótesis', 'Seabird counts', 'Tésis final']);
 
-  // A selection made before a search is cleared by it.
   await selectRows(page, ['Seabird counts']);
   await expect(selectionBar(page)).toBeVisible();
 
@@ -27,12 +23,10 @@ test('search matches any part of a name, without regard to case and accents', as
   await search.fill('BIRD');
   await expect.poll(async () => rowNames(page)).toEqual(['Seabird counts']);
 
-  // Nothing found: the list says so, with a way back.
   await search.fill('pelican');
   await expect(page.locator('[data-slot="list-empty"]')).toHaveAttribute('data-kind', 'no-match');
   await expect(page.locator('[data-slot="list-empty"]')).toContainText('“pelican”');
 
-  // Clearing the search brings the whole list back.
   await page.locator('[data-slot="list-empty"]').getByRole('button', { name: 'Clear search', exact: true }).click();
   await expect(search).toHaveValue('');
   await expect.poll(async () => sorted(await rowNames(page))).toEqual(['Hipótesis', 'Seabird counts', 'Tésis final']);

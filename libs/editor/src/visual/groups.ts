@@ -11,9 +11,7 @@ import { LanguageSupport } from '@codemirror/language';
 import { NodeProp, type NodeType } from '@lezer/common';
 import { latex, latexLanguage } from 'codemirror-lang-latex';
 
-/** The groups Overleaf adds to its grammar in code, by node name. */
 const TYPE_MAP: Readonly<Record<string, readonly string[]>> = {
-  // commands that are section headings
   PartCtrlSeq: ['$SectioningCtrlSeq'],
   ChapterCtrlSeq: ['$SectioningCtrlSeq'],
   SectionCtrlSeq: ['$SectioningCtrlSeq'],
@@ -21,17 +19,14 @@ const TYPE_MAP: Readonly<Record<string, readonly string[]>> = {
   SubSubSectionCtrlSeq: ['$SectioningCtrlSeq'],
   ParagraphCtrlSeq: ['$SectioningCtrlSeq'],
   SubParagraphCtrlSeq: ['$SectioningCtrlSeq'],
-  // commands that have a "command tooltip" in Overleaf
   HrefCommand: ['$CommandTooltipCommand'],
   Include: ['$CommandTooltipCommand'],
   Input: ['$CommandTooltipCommand'],
   Subfile: ['$CommandTooltipCommand'],
   Ref: ['$CommandTooltipCommand'],
   UrlCommand: ['$CommandTooltipCommand'],
-  // text formatting that the toolbar toggles
   TextBoldCommand: ['$ToggleTextFormattingCommand'],
   TextItalicCommand: ['$ToggleTextFormattingCommand'],
-  // other text formatting
   TextSmallCapsCommand: ['$OtherTextFormattingCommand'],
   TextTeletypeCommand: ['$OtherTextFormattingCommand'],
   TextMediumCommand: ['$OtherTextFormattingCommand'],
@@ -43,7 +38,6 @@ const TYPE_MAP: Readonly<Record<string, readonly string[]>> = {
   UnderlineCommand: ['$OtherTextFormattingCommand'],
 };
 
-/** The groups of a node type: the grammar's own, then the visual mode's. */
 export function visualGroups(type: NodeType): string[] | undefined {
   const own = type.prop(NodeProp.group) ?? [];
   const added: string[] = [];
@@ -53,10 +47,8 @@ export function visualGroups(type: NodeType): string[] | undefined {
   return added.length > 0 ? [...own, ...added] : own.length > 0 ? [...own] : undefined;
 }
 
-/** codemirror-lang-latex's language with the visual mode's node groups. The same data facet, so its completion and folding still apply. */
 export const latexWithGroups = latexLanguage.configure({ props: [NodeProp.group.add(visualGroups)] });
 
-/** As `latex(config)`, with the language that carries the visual mode's groups (used in both modes). */
 export function latexSupport(config: Parameters<typeof latex>[0]): LanguageSupport {
   const support = latex(config);
   return new LanguageSupport(latexWithGroups, support.support);

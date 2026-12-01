@@ -51,19 +51,14 @@ import { editorPalettes } from '../theme';
 import type { BuildKit } from './build';
 import { shownText } from './texts';
 
-/** The `images` prop: a URL for a project file (a blob: or same-origin URL), or null when there is none or it cannot be shown. */
 export type ImagesLoader = (path: string) => Promise<string | null>;
 
 export const imagesFacet = Facet.define<ImagesLoader | null, ImagesLoader | null>({ combine: (values) => values.at(-1) ?? null });
 
-/** For tests: how many times `images` was called. */
 export const imageStats = { asks: 0 };
 
-/** Answers kept per function; sizes and heights kept by path. */
 const MAX_REMEMBERED = 2_000;
-/** How far outside the visible area an image is asked for. */
 const AHEAD_MARGIN = '400px 0px';
-/** The estimated height of an image not seen yet, and of a placeholder. */
 const IMAGE_HEIGHT = 240;
 const PLACEHOLDER_HEIGHT = 32;
 
@@ -76,7 +71,6 @@ function remember<V>(map: Map<string, V>, key: string, value: V): void {
   map.set(key, value);
 }
 
-/** Asks `images` for `path` once (per function); a throw or anything but a string is null. */
 function ask(loader: ImagesLoader, path: string): Promise<string | null> {
   let known = answers.get(loader);
   if (!known) {
@@ -97,7 +91,6 @@ function ask(loader: ImagesLoader, path: string): Promise<string | null> {
   return answer;
 }
 
-/** A URL used as an image source: blob: URLs of this page's origin, and http(s) URLs of this page's origin (relative ones resolved against the page). */
 export function usableUrl(url: string): boolean {
   let parsed: URL;
   try {
@@ -106,13 +99,11 @@ export function usableUrl(url: string): boolean {
     return false;
   }
   if (parsed.protocol !== 'blob:' && parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-  // A blob: URL's origin is the origin that made it.
   return parsed.origin === window.location.origin;
 }
 
 export type ImageSource = { kind: 'ask'; candidates: readonly string[] } | { kind: 'pdf' | 'unknown' | 'outside' };
 
-/** What LaTeX would look for, given the path as written. */
 export function imageSource(path: string): ImageSource {
   if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(path) || path.startsWith('/') || path.split('/').includes('..')) return { kind: 'outside' };
   const clean = path.replace(/^(\.\/)+/, '');
@@ -127,7 +118,6 @@ export function imageSource(path: string): ImageSource {
 
 const OPTION_KEYS = new Set(['width', 'height', 'totalheight', 'scale', 'keepaspectratio']);
 
-/** The fraction of the text's width from `width=<f>\textwidth` (or \linewidth, \columnwidth); null: none; undefined: an option this does not know. */
 export function widthFraction(options: string | null): number | null | undefined {
   if (options === null) return null;
   let fraction: number | null = null;
@@ -156,10 +146,8 @@ interface FigureTexts {
   failed: string;
 }
 
-/** The loader of each drawn figure (set while it is watched). */
 const loaderOf = new WeakMap<HTMLElement, ImageLoader>();
 
-/** An image of the project in place of its `\includegraphics` line, or a quiet placeholder. */
 export class FigureImageWidget extends WidgetType {
   readonly key: string;
 
@@ -192,7 +180,6 @@ export class FigureImageWidget extends WidgetType {
     return dom;
   }
 
-  /** The box that holds the image's place: its known size, or the right width and a 4:3 shape. */
   reserve(dom: HTMLElement): HTMLElement {
     const box = document.createElement('div');
     box.className = 'cm-ol-visual-imageBox cm-ol-visual-imagePending';
@@ -219,7 +206,6 @@ export class FigureImageWidget extends WidgetType {
     dom.replaceChildren(box);
   }
 
-  /** Shows the image at `url` (found for `path`); `current` tells whether the answer is still wanted. */
   show(view: EditorView, dom: HTMLElement, path: string, url: string, current: () => boolean): void {
     const box = dom.querySelector<HTMLElement>('.cm-ol-visual-imageBox') ?? this.reserve(dom);
     const img = document.createElement('img');
@@ -276,7 +262,6 @@ export class FigureImageWidget extends WidgetType {
   }
 }
 
-/** Stops using every image URL in `dom`. */
 function clearImages(dom: HTMLElement): void {
   for (const img of dom.querySelectorAll('img')) {
     img.removeAttribute('src');
@@ -290,10 +275,6 @@ function extensionOf(path: string): string {
   return dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
 }
 
-/**
- * The images of one view: each drawn figure is watched, and asked for when it comes within
- * AHEAD_MARGIN of the visible area (never in a hidden editor: nothing intersects there).
- */
 class ImageLoader implements PluginValue {
   readonly watched = new Map<HTMLElement, FigureImageWidget>();
   readonly tokens = new WeakMap<HTMLElement, object>();
@@ -333,7 +314,6 @@ class ImageLoader implements PluginValue {
     const widget = this.watched.get(dom);
     const source = widget?.source;
     if (!widget || source?.kind !== 'ask' || this.destroyed) return;
-    // A hidden editor asks for nothing: the observer sees nothing there; without one, this checks.
     if (!this.observer && !(this.view.state.field(editorShown, false) ?? true)) return;
     const token = {};
     this.tokens.set(dom, token);
@@ -361,7 +341,6 @@ class ImageLoader implements PluginValue {
 
   update(u: ViewUpdate): void {
     if (u.startState.facet(imagesFacet) === u.state.facet(imagesFacet)) return;
-    // A new function: every image is asked for again, and the old URLs are no longer used.
     for (const [dom, widget] of this.watched) {
       this.tokens.delete(dom);
       clearImages(dom);
@@ -383,7 +362,6 @@ class ImageLoader implements PluginValue {
 
 export const imagesPlugin = ViewPlugin.fromClass(ImageLoader);
 
-/** The quiet label in place of `\caption{`. */
 export class CaptionLabelWidget extends WidgetType {
   constructor(readonly text: string) {
     super();
@@ -405,7 +383,6 @@ export class CaptionLabelWidget extends WidgetType {
   }
 }
 
-/** The figure environment `node` stands directly in (Content > Text > Command > KnownCommand > node), or null. */
 function figureOf(node: SyntaxNode): SyntaxNode | null {
   const env = node.parent?.parent?.parent?.parent?.parent;
   return env?.name === 'FigureEnvironment' && node.parent?.parent?.parent?.parent?.name === 'Content' ? env : null;
@@ -419,7 +396,6 @@ function hasCentering(figure: SyntaxNode): boolean {
   return false;
 }
 
-/** The walk's part for figures (build.ts calls `enter` for IncludeGraphics, Caption and Centering). */
 export function figureWalker(kit: BuildKit): { enter(node: SyntaxNode): void } {
   const { state, texts } = kit;
   const slice = (from: number, to: number) => state.sliceDoc(from, to);

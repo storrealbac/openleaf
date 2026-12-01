@@ -4,27 +4,8 @@ import { EditorView } from '@codemirror/view';
 import { EmacsHandler, emacsKeys } from '@replit/codemirror-emacs';
 
 /*
- * The key table and the named commands of @replit/codemirror-emacs 6.1.0, set up again.
- *
- * The package sets them up at load time in calls marked `/*@__PURE__*\/`
- * (`EmacsHandler.bindKey(...)` for each entry of emacsKeys, and `EmacsHandler.addCommands({...})`),
- * and declares `"sideEffects": false`. A bundler that honours those annotations (Vite's, both
- * the dependency optimizer and the build) drops the calls, so in this app only plain typing
- * worked: C-f, C-k, C-y and every other key did nothing. The keys are bound again here from the
- * exported emacsKeys, and the named commands are written again after the package's source
- * (MIT, https://github.com/replit/codemirror-emacs, src/index.ts), with its kill ring, so the
- * behaviour is the package's. Differences, on purpose:
- * - exchangePointAndMark selects up to the last mark (the package computes the selection and
- *   drops it);
- * - yankRotate (M-y) needs CodeMirror's own history, as it undoes the last yank with it: with a
- *   binding's history it does nothing, instead of yanking twice;
- * - recenterTopBottom centres the cursor's line (the package cycles centre, top, bottom).
- * The package leaves insertstring, gotoline, findnext, findprevious and replace undefined
- * (their keys fall through to CodeMirror's), and so does this.
- */
-
-/*
- * The commands below are adapted from @replit/codemirror-emacs 6.1.0, whose license asks that
+ * The commands below are adapted from @replit/codemirror-emacs 6.1.0
+ * (MIT, https://github.com/replit/codemirror-emacs, src/index.ts), whose license asks that
  * this notice stay with them:
  *
  * MIT License
@@ -50,7 +31,6 @@ import { EmacsHandler, emacsKeys } from '@replit/codemirror-emacs';
  * THE SOFTWARE.
  */
 
-/** The kill ring, as the package keeps it: at most 30 texts. */
 const killRing = {
   data: [] as string[],
   add(text: string) {
@@ -235,7 +215,6 @@ const commands: Record<string, Spec> = {
         const from = range.head;
         let to = state.doc.lineAt(from).to;
         const rest = state.sliceDoc(from, to);
-        // Only white space after the cursor: the line break goes too.
         if (/^\s*$/.test(rest) && to < state.doc.length) {
           to += 1;
           text.push(`${rest}\n`);
@@ -293,14 +272,12 @@ const commands: Record<string, Spec> = {
     handler.$data.count = null;
   },
   focusCommandLine() {
-    // The package has no minibuffer (its showCommandLine is a stub): M-x does nothing.
     return undefined;
   },
 };
 
 let installed = false;
 
-/** Binds the package's keys and defines its named commands, once per page. */
 export function installEmacsCommands(): void {
   if (installed) return;
   installed = true;

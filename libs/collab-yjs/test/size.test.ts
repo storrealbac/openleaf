@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { YjsDocuments } from '../src/document';
 import { SETTINGS, ytext } from './helpers';
 
-/** Deterministic numbers in [0, 1) (xorshift32), so the recorded size reproduces. */
 function prng(seed: number): () => number {
   let x = seed >>> 0 || 1;
   return () => {
@@ -17,10 +16,6 @@ function prng(seed: number): () => number {
 
 const WORDS = ['the ', 'method ', 'converges ', 'quickly ', 'on ', 'every ', 'test ', 'case', '. ', '\\cite{x} ', '$x^2$ ', '\n'];
 
-/**
- * Typing as a person does: mostly short insertions at a cursor that drifts, some
- * deletions of a few characters, now and then a jump elsewhere in the text.
- */
 function edit(text: { length: number; insert(i: number, s: string): void; delete(i: number, n: number): void }, rand: () => number, cursor: number): number {
   let at = Math.min(cursor, text.length);
   if (rand() < 0.1) at = Math.floor(rand() * (text.length + 1));
@@ -67,15 +62,12 @@ describe('Yjs document size with history', () => {
       encodedNoVersions: plain.encode().byteLength,
       encodedWithVersions: doc.encode().byteLength,
     };
-    // The organizer reads this line from the test output.
     console.log(`[collab-yjs size] ${JSON.stringify(sizes)}`);
 
-    // Every version still reads back after the whole history, on a decoded copy too.
     const copy = new YjsDocuments().decode(doc.encode());
     const first = copy.listVersions()[0];
     expect(first).toBeDefined();
     if (first) expect(copy.readVersion(first.id).files.get('refs.bib')).toEqual({ kind: 'text', id: expect.any(String), text: '@book{x, title={X}}\n', encoding: 'utf-8' });
-    // A loose bound so a gross regression fails; the recorded numbers are the result.
     expect(sizes.encodedWithVersions).toBeLessThan(5_000_000);
   });
 });

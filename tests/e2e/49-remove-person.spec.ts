@@ -1,7 +1,3 @@
-// e2e 49 (Review Focus 2): the owner removes the second account. The dialog asks
-// first, naming the person and saying the link stops working for them. Then Bob's
-// page says his access was removed (the project stays in his browser), and the
-// file in the simulator has a new room and epoch 2, without his key.
 import { expect, test } from '@playwright/test';
 import { ADA, BOB, adaOpensSharedProject, browse, closeAll, collabState, e2eOrigin, openShareDialog, shareAndJoin, shareRow, type Browsing } from './collab';
 import { SIM, SYNC_TIMEOUT, simReset } from './drive';
@@ -36,7 +32,6 @@ test('the owner removes the second account: its page says access was removed, an
     const file = await adaOpensSharedProject(ada, request, 'Shared skuas', MAIN);
     bob = await browse(browser, testInfo, BOB, relays);
     await shareAndJoin(ada, bob, file, 'editor');
-    // Bob's key is in the file before he is removed.
     const before = await waitForAccess(request, file.id, (a) => a.editors.some((e) => e.email === BOB.email));
     expect(before.epoch).toBe(1);
 
@@ -51,7 +46,6 @@ test('the owner removes the second account: its page says access was removed, an
     await confirm.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(shareRow(dialog, BOB.email)).toHaveCount(0, { timeout: SYNC_TIMEOUT });
 
-    // Drive: no permission for Bob, and a new room at epoch 2 whose list does not hold his key.
     const permissions = (await (await request.get(`${SIM}/__sim/files/${encodeURIComponent(file.id)}/permissions`)).json()) as { email: string }[];
     expect(permissions.map((p) => p.email)).not.toContain(BOB.email);
     const after = await waitForAccess(request, file.id, (a) => a.epoch === 2);
@@ -61,13 +55,11 @@ test('the owner removes the second account: its page says access was removed, an
     const bobKeys = before.editors.filter((e) => e.email === BOB.email).map((e) => e.publicKey);
     expect(after.removed.map((r) => r.publicKey)).toEqual(expect.arrayContaining(bobKeys));
 
-    // Bob: told plainly, and the project is still in his browser.
     await expect(collabState(bob.page)).toHaveAttribute('data-status', 'access-lost', { timeout: SYNC_TIMEOUT });
     await expect(bob.page.locator('[data-slot="collab-banner"]')).toContainText('Your access to this project was removed');
     await expect(editor(bob.page)).toContainText('Skuas chase the terns.');
     await bob.page.screenshot({ path: testInfo.outputPath('access-removed.png') });
 
-    // Ada carries on in the new room.
     await adaLiveAgain(ada);
     expect((await readAccess(request, file.id))?.epoch).toBe(2);
   } finally {
@@ -75,7 +67,6 @@ test('the owner removes the second account: its page says access was removed, an
   }
 });
 
-/** Ada's dialog closes and she is live again (in the new room). */
 async function adaLiveAgain(ada: Browsing): Promise<void> {
   await ada.page.keyboard.press('Escape');
   await expect(collabState(ada.page)).toHaveAttribute('data-status', 'live', { timeout: SYNC_TIMEOUT });

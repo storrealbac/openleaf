@@ -1,26 +1,18 @@
-// The templates gallery's data. The build (apps/web/scripts/templates.ts) writes
-// /templates/templates.json (the records, in gallery order), /templates/<id>.zip and
-// /templates/<id>.png into the app's static files; this reads them.
 import type { TemplateCategory, TemplateRecord } from '../../../scripts/templates';
 import { BUILD_CONFIG } from '../../config';
 
 export type { TemplateCategory, TemplateRecord };
 
-/** The gallery's categories, in its order (as TEMPLATE_CATEGORIES of the build script, which imports Node modules). */
 export const CATEGORIES: readonly TemplateCategory[] = ['article', 'report', 'presentation', 'letter', 'cv', 'poster', 'assignment', 'bibliography'];
 
 export interface TemplateCatalog {
-  /** The records, in gallery order. Rejects when the list cannot be read. */
   list(): Promise<readonly TemplateRecord[]>;
-  /** A template's zip, as the build wrote it. */
   zip(id: string): Promise<Uint8Array>;
-  /** The URL of a template's first page as an image (it may be missing: the card still works). */
   imageUrl(id: string): string;
 }
 
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-/** The records of templates.json that are well formed; anything else is left out (the gallery never fails on one odd record). */
 export function parseCatalog(json: unknown): TemplateRecord[] {
   if (!Array.isArray(json)) return [];
   const out: TemplateRecord[] = [];
@@ -44,7 +36,6 @@ export function parseCatalog(json: unknown): TemplateRecord[] {
   return out;
 }
 
-/** The catalog the build serves at `<base>templates/`; by default under the app's own base path. */
 export function httpTemplateCatalog(base: string = BUILD_CONFIG.baseUrl): TemplateCatalog {
   const root = `${base.endsWith('/') ? base : `${base}/`}templates/`;
   return {

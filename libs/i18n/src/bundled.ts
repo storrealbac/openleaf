@@ -1,7 +1,3 @@
-// Every catalog of every language, imported statically, and an i18next instance
-// built from them, ready synchronously. Entry `@lib/i18n/bundled`: for tests
-// and build-time prerendering only. Anything that imports this file
-// bundles all the catalogs; the app's pages use `loadI18n` from `@lib/i18n`.
 import type { i18n } from 'i18next';
 import type { Language } from './languages';
 import type { Catalogs, Namespace } from './resources';
@@ -43,7 +39,6 @@ import frSelftest from '../locales/fr/selftest.json';
 import frLanding from '../locales/fr/landing.json';
 import frPrivacy from '../locales/fr/privacy.json';
 
-/** Every catalog, by language and namespace. */
 export const bundledResources: Readonly<Record<Language, Readonly<Record<Namespace, Catalogs[Namespace]>>>> = {
   en: { common: enCommon, projects: enProjects, files: enFiles, editor: enEditor, compile: enCompile, pdf: enPdf, selftest: enSelftest, landing: enLanding, privacy: enPrivacy },
   es: { common: esCommon, projects: esProjects, files: esFiles, editor: esEditor, compile: esCompile, pdf: esPdf, selftest: esSelftest, landing: esLanding, privacy: esPrivacy },
@@ -51,16 +46,10 @@ export const bundledResources: Readonly<Record<Language, Readonly<Record<Namespa
   fr: { common: frCommon, projects: frProjects, files: frFiles, editor: frEditor, compile: frCompile, pdf: frPdf, selftest: frSelftest, landing: frLanding, privacy: frPrivacy },
 };
 
-/** Some namespaces of one language, from the bundled catalogs (for a build-time loader). */
 export function bundledCatalogs(language: Language, namespaces: readonly Namespace[]): Catalogs {
   return Object.fromEntries(namespaces.map((ns) => [ns, bundledResources[language][ns]]));
 }
 
-/**
- * An i18next instance with every catalog bundled, ready synchronously.
- * For tests and prerendering a page in a known language. Does not
- * remember choices unless given a `storage`.
- */
 export function initI18n(
   language: Language = 'en',
   options: { document?: LanguageDocument | null; storage?: LanguageStorage | null } = {},

@@ -1,5 +1,3 @@
-// The editor's layout (app/routes/app-layout.tsx): its translations load before it draws anything, and the language they
-// are in (formal review, shell-bootstrap). The screens themselves are tested end to end.
 import type * as I18nModule from '@lib/i18n';
 import { chooseLanguage, createI18n, rememberLanguage, useT, type LanguageStorage } from '@lib/i18n';
 import type { i18n as I18n } from 'i18next';
@@ -10,7 +8,6 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Layout from '../app/routes/app-layout';
 
-/** The real package, the same one for every fresh page, with what the layout calls of it watched. */
 const { loadI18n, switchTo, productionServices, kept } = vi.hoisted(() => ({
   loadI18n: vi.fn<typeof I18nModule.loadI18n>(),
   switchTo: vi.fn<typeof I18nModule.chooseLanguage>(),
@@ -29,7 +26,6 @@ vi.mock('../app/composition/production', () => ({ productionServices }));
 
 const real = await keep(() => vi.importActual<typeof I18nModule>('@lib/i18n'));
 
-/** This browser's localStorage, holding only the chosen language. */
 const stored: LanguageStorage & { value: string | null } = {
   value: null,
   getItem() {
@@ -40,18 +36,15 @@ const stored: LanguageStorage & { value: string | null } = {
   },
 };
 
-/** The page, as freshly loaded. */
 async function page(): Promise<typeof Layout> {
   vi.resetModules();
   return await import('../app/routes/app-layout');
 }
 
-/** A screen of the app: its title, in the app's language. */
 function Screen() {
   return createElement('h1', null, useT('projects')('title'));
 }
 
-/** What the person sees now. */
 function draw(layout: typeof Layout): string {
   const router = createMemoryRouter([{ id: 'layout', Component: layout.default, loader: layout.clientLoader, children: [{ index: true, Component: Screen }] }], {
     hydrationData: { loaderData: { layout: null } },
@@ -59,7 +52,6 @@ function draw(layout: typeof Layout): string {
   return renderToStaticMarkup(createElement(RouterProvider, { router }));
 }
 
-/** The translations the layout got, in the order it asked for them. */
 let instances: I18n[] = [];
 
 beforeEach(() => {
@@ -115,7 +107,6 @@ describe('translations that do not arrive (shell, cx1 and cx2)', () => {
 });
 
 describe('the app’s language (shell, cx4 to cx6)', () => {
-  /** Another language picked on a public page: it has an instance of its own, which only remembers, and the switcher has a component's i18n. */
   function pickOnAPublicPage(language: 'es' | 'de'): void {
     function Switcher() {
       rememberLanguage(useTranslation('common').i18n, language);
@@ -132,7 +123,7 @@ describe('the app’s language (shell, cx4 to cx6)', () => {
     await layout.clientLoader();
     expect(draw(layout)).toContain('<h1>Proyectos</h1>');
     const { useLanguageStore } = await import('../app/state/language');
-    expect(useLanguageStore.getState().language).toBe('es'); // what the root puts on <html lang>
+    expect(useLanguageStore.getState().language).toBe('es');
     expect(loadI18n).toHaveBeenCalledTimes(1);
   });
 
@@ -161,7 +152,6 @@ describe('the app’s language (shell, cx4 to cx6)', () => {
     const html = { lang: 'en', dir: 'ltr' };
     vi.stubGlobal('document', { documentElement: html });
     await layout.clientLoader();
-    // Picked in the app; the layout has gone before its catalogs arrive.
     await chooseLanguage(instances[0] as I18n, 'es');
     expect(instances[0]?.language).toBe('es');
     expect(html).toEqual({ lang: 'en', dir: 'ltr' });

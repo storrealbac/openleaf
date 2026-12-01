@@ -4,34 +4,18 @@ import { LocateFixed, MoveHorizontal, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { HIGHLIGHT, ViewerController, type ViewerState } from './viewer';
 
-/** Every text the viewer shows. The app passes translated values. */
 export interface PdfViewerLabels {
-  /** Accessible name of the toolbar. */
   toolbar: string;
   zoomIn: string;
   zoomOut: string;
   fitWidth: string;
-  /** Shown when there is no PDF. */
   empty: string;
   pageStatus(page: number, total: number): string;
-  /**
-   * Accessible name of the scrolling area that holds the pages (it takes the
-   * focus, and the locate keys work there). Without it the area has no name.
-   */
   pages?: string;
-  /**
-   * Name of the toolbar button that asks where the center of the view comes
-   * from. Without it there is no button (the keys still work).
-   */
   locate?: string;
-  /**
-   * Announced politely when a highlight is shown. Without it nothing is
-   * announced.
-   */
   highlighted?(page: number): string;
 }
 
-/** A located box to show: scrolled into view and marked briefly. A new token shows it again. */
 export interface PdfHighlight {
   box: PdfBox;
   token: number;
@@ -41,13 +25,9 @@ export interface PdfViewerProps {
   pdf: Uint8Array | null;
   theme: 'light' | 'dark';
   labels: PdfViewerLabels;
-  onPointClick?(p: { page: number; x: number; y: number }): void;   // PDF points, origin bottom-left
-  highlight?: PdfHighlight | null;    // scrolls the box into view and marks it briefly; a new token repeats it for the same box
-  onLocate?(p: { page: number; x: number; y: number }): void;   // the user asked where this place comes from (double click, or the context key on a focused page)
-  /**
-   * For tests only: how long a highlight stays, in milliseconds,
-   * instead of about two seconds. `Infinity` holds it.
-   */
+  onPointClick?(p: { page: number; x: number; y: number }): void;
+  highlight?: PdfHighlight | null;
+  onLocate?(p: { page: number; x: number; y: number }): void;
   testHighlightDurationMs?: number;
 }
 
@@ -65,11 +45,6 @@ const visuallyHidden: CSSProperties = {
 
 const INITIAL: ViewerState = { hasDocument: false, loading: false, page: 0, total: 0, zoom: 1, fitWidth: true };
 
-/**
- * PDF preview on PDF.js: pages in one continuous scroll, rendered lazily near the
- * viewport at the device pixel ratio. A new `pdf` replaces the old one without a
- * blank frame, at the same page and offset; `pdf` may change once a second.
- */
 export function PdfViewer({ pdf, theme, labels, onPointClick, highlight = null, onLocate, testHighlightDurationMs }: PdfViewerProps): JSX.Element {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -77,7 +52,6 @@ export function PdfViewer({ pdf, theme, labels, onPointClick, highlight = null, 
   const onPointClickRef = useRef(onPointClick);
   const onLocateRef = useRef(onLocate);
   const [state, setState] = useState<ViewerState>(INITIAL);
-  // The page of the highlight on screen, and a count that makes a repeat announce again.
   const [shown, setShown] = useState<{ page: number; count: number } | null>(null);
   const countRef = useRef(0);
   const canLocate = onLocate !== undefined;
@@ -115,7 +89,6 @@ export function PdfViewer({ pdf, theme, labels, onPointClick, highlight = null, 
     };
   }, []);
 
-  // Before the highlight: a highlight given with a new PDF belongs to that PDF.
   useEffect(() => {
     controllerRef.current?.setPdf(pdf);
   }, [pdf]);

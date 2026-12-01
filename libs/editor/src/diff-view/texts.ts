@@ -4,16 +4,12 @@ import type { Text } from '@codemirror/state';
 export type LineEnding = 'crlf' | 'cr' | 'lf' | 'none';
 
 export interface PreparedTexts {
-  /** `before` and `after` with every line ending turned into `\n`. */
   before: string;
   after: string;
-  /** Equal once line endings are normalised. */
   identical: boolean;
-  /** One side uses Windows (or old Mac) line endings and the other Unix ones. */
   lineEndingsDiffer: boolean;
 }
 
-/** The line ending a text uses: Windows `\r\n` wins over a lone `\r`, which wins over `\n`. */
 export function lineEnding(text: string): LineEnding {
   if (text.includes('\r\n')) return 'crlf';
   if (text.includes('\r')) return 'cr';
@@ -21,13 +17,6 @@ export function lineEnding(text: string): LineEnding {
   return 'none';
 }
 
-/**
- * Line endings are not compared. CodeMirror splits lines on `\r\n`, `\r` and `\n` alike
- * (https://codemirror.net/docs/ref/#state.EditorState^lineSeparator), and so does LaTeX, so
- * a file whose endings changed from Windows to Unix would otherwise show every line as
- * changed while nothing in the document changed. The view says instead that the endings
- * differ (`lineEndingsDiffer`).
- */
 export function prepareTexts(before: string, after: string): PreparedTexts {
   const a = before.replace(/\r\n?/g, '\n');
   const b = after.replace(/\r\n?/g, '\n');
@@ -47,7 +36,6 @@ export interface DiffSummary {
   removed: number;
 }
 
-/** Lines a chunk covers on one side (0 when that side is empty). */
 export function chunkLines(doc: Text, from: number, to: number): number {
   if (from >= to) return 0;
   const end = Math.min(doc.length, Math.max(from, to - 1));

@@ -16,6 +16,5 @@ __vitest_browser__/
 .vitest/
 *.tsbuildinfo
 
-# Test run artifacts
 *-actual-*.png
 *-diff-*.png

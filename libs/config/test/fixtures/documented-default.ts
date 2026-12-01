@@ -1,6 +1,3 @@
-// Look-alikes that are not a stand-in destination: an adapter's own service address as the default
-// of its option (storage-gdrive, refs-zotero), a base for parsing a path, a named default, a
-// listening address, and a missing configuration value turned into an error.
 const ZOTERO_API = 'https://api.zotero.org';
 const DEFAULT_SOURCE = 'https://github.com/storrealbac/openleaf';
 declare class ConfigError extends Error {}

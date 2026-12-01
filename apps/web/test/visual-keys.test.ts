@@ -1,5 +1,3 @@
-// The formatting toolbar's keys and folding (app/features/visual/commands.ts, M4h). Apart from
-// visual.test.ts because this imports @lib/editor's key tables at run time.
 import { describe, expect, it } from 'vitest';
 import { FOLD_ORDER, TOOLBAR_GROUPS, commandOf, formatCollisionsOf, keyHintFor, visibleCount } from '../app/features/visual/commands';
 
@@ -15,7 +13,6 @@ describe('keyHintFor', () => {
     expect(keyHintFor('italic', 'vim', false)).toEqual({ label: 'Ctrl+I', insertOnly: true });
     expect(keyHintFor('bold', 'emacs', false)).toBeNull();
     expect(keyHintFor('italic', 'emacs', false)).toEqual({ label: 'Ctrl+I', aria: 'Control+I', insertOnly: false });
-    // macOS: Cmd is bound by neither mode.
     expect(keyHintFor('bold', 'vim', true)).toEqual({ label: 'Cmd+B', aria: 'Meta+B', insertOnly: false });
     expect(keyHintFor('bold', 'emacs', true)?.label).toBe('Cmd+B');
   });
@@ -43,7 +40,6 @@ describe('the toolbar', () => {
   it('shows every button when there is room, fewer as it narrows, never a negative count', () => {
     const all = FOLD_ORDER.length;
     expect(visibleCount(2000, 160)).toBe(all);
-    // 8 + 160 + 5 dividers × 9 + 13 × 30 = 603.
     expect(visibleCount(603, 160)).toBe(all);
     expect(visibleCount(602, 160)).toBeLessThan(all);
     let last = all;

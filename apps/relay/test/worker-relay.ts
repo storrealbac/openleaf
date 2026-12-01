@@ -1,9 +1,3 @@
-// Connects the relay contract suite to the Worker under test. Inside the Workers test
-// runtime there is no listening port: requests reach the Worker through
-// `exports.default.fetch()`. So the relay's URLs use a made-up host, and two adapters
-// route them: a WebSocket class that opens its socket with an upgrade request, and a
-// `fetch` that sends that host's plain HTTP requests to the Worker.
-// https://developers.cloudflare.com/workers/testing/vitest-integration/test-apis/
 import { exports } from 'cloudflare:workers';
 import type { RelayUnderTest } from '@core/relay-core/testing';
 
@@ -14,7 +8,6 @@ function event(type: string, fields: Record<string, unknown> = {}): Event {
   return Object.assign(new Event(type), fields);
 }
 
-/** The client end of a socket to the Worker, behaving like a standard WebSocket. */
 export class WorkerWebSocket extends EventTarget {
   static readonly CONNECTING = 0;
   static readonly OPEN = 1;
@@ -33,16 +26,11 @@ export class WorkerWebSocket extends EventTarget {
       .then((response) => {
         const socket = response.webSocket;
         if (response.status !== 101 || !socket) {
-          // What a browser sees when an upgrade is refused: an error, then close 1006.
           this.readyState = WorkerWebSocket.CLOSED;
           this.dispatchEvent(event('error'));
           this.dispatchEvent(event('close', { code: 1006, reason: '', wasClean: false }));
           return;
         }
-        // From compatibility date 2026-03-17 a Worker's WebSocket delivers binary frames as Blob
-        // unless binaryType is assigned before accept(); a test that checks
-        // `instanceof ArrayBuffer` would then drop every frame without a word.
-        // https://developers.cloudflare.com/changelog/post/2026-04-21-websocket-standard-binary-type/
         socket.binaryType = this.binaryType;
         socket.accept();
         this.socket = socket;
@@ -74,7 +62,6 @@ export class WorkerWebSocket extends EventTarget {
   }
 }
 
-/** Starts routing the relay's made-up host to the Worker; stop() puts `fetch` back. */
 export async function startWorkerRelay(): Promise<RelayUnderTest> {
   const original = globalThis.fetch;
   globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {

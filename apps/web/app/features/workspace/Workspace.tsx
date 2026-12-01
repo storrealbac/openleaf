@@ -39,7 +39,6 @@ import { useServices } from '../../composition/services';
 import { useAskBeforeUnload } from '../../state/before-unload';
 import { useThemeStore, type ThemeChoice } from '../../state/theme';
 import { useWorkspaceStore } from '../../state/workspace';
-// The parts opened later load then (apps/web/CODE-SPLITTING.md): same names and props as the features' own.
 import {
   ChatPane,
   CommandPalette,
@@ -88,7 +87,6 @@ import { SyncBanner } from './SyncBanner';
 
 const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
 
-/** One value of the review feed; the component draws again only when that value changes. */
 function useFeedValue<T>(feed: ReviewFeed, pick: (s: ReviewSnapshot) => T): T {
   return useSyncExternalStore(feed.subscribe, () => pick(feed.getSnapshot()));
 }
@@ -107,25 +105,21 @@ function saveBytes(bytes: Uint8Array, name: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** A safe file name for downloads, from the project name. */
 export function fileBaseName(name: string): string {
   return name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'project';
 }
 
 export interface WorkspaceProps {
   session: ProjectSession;
-  /** The compiler monitor's calls() before the session was opened: earlier runs are not counted in its stats. */
   runsSince?: number;
 }
 
-/** `/p/:id`: file tree, editor and log, PDF; or the history in place of the editor and PDF. */
 export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   const t = useT('editor');
   const { monitor, app, drive, collab } = useServices();
   const navigate = useNavigate();
   const files = useFiles(session.document);
   const settings = useSettings(session.document);
-  // The tab title follows the project name, also when it is renamed here; unread chat messages come first ("(3) ").
   const appName = t('common:appName');
   const chatUnread = useChatUnread(session.chat);
   useRereadMark(session.chat);
@@ -135,12 +129,10 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   const state = useCompileState(session);
   const stats = useCompileStats(session, monitor, runsSince);
   const compiles = useFinishedCompiles(session);
-  // Comments and track changes, per session: the selection shared by the panel and the editors, the comment being written, the snapshots.
   const { selection, drafts, feed } = useMemo(
     () => ({ selection: new ReviewSelection(), drafts: new DraftStore(), feed: new ReviewFeed(session.review, session.document, () => session.review.author()) }),
     [session],
   );
-  // Read on every render; the account's state is subscribed to so a sign-in or sign-out draws again.
   useAuthState(app.auth);
   const chatMe = useChatAuthorId(session.chat);
   const me = session.review.author();
@@ -148,7 +140,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
     () => new EditorRegistry(session, collab !== null, { selection, author: () => session.review.author(), now: Date.now }),
     [session, collab, selection],
   );
-  // Editor aids (M4e): this device's editor settings, one completion source for every editor of the project, the symbol palette.
   const editorSettings = useEditorSettings(deviceEditorSettings);
   const completion = useMemo(() => new ProjectCompletion(session.index), [session]);
   useEffect(() => completion.start(), [completion]);
@@ -158,7 +149,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
     setSettingsFocus(focus);
     setEditorSettingsOpen(true);
   }, []);
-  // Spell check (M4f): one source for every LaTeX editor of the project; a word "Add to my words" could not keep is said in words.
   const spellSource = useMemo(() => new ProjectSpellingSource(session.spelling), [session]);
   useEffect(() => spellSource.start(), [spellSource]);
   useEffect(() => spellSource.onRefused((word, why) => toast.error(t(`spellcheck.refused.${why}`, { word }))), [spellSource, t]);
@@ -173,7 +163,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   const logPanel = usePanelRef();
   const treeCommands = useRef<TreeCommands | null>(null);
 
-  // Open the main file when the project opens.
   useEffect(() => {
     const main = session.document.getSettings().mainFile;
     const list = session.document.listFiles();
@@ -181,7 +170,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
     store().reset(first);
   }, [session, store]);
 
-  // Close the editor of a file that no longer exists (it would stay detached).
   useEffect(() => {
     const gone = new Set(openFiles.filter((p) => files.get(p)?.kind !== 'text'));
     if (active !== null && !files.has(active) && !openFiles.includes(active)) gone.add(active);
@@ -190,7 +178,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
     store().removed(gone);
   }, [files, openFiles, active, registry, store]);
 
-  // The diagnostics of the last finished compile stay shown while the next one runs.
   const [lastDone, setLastDone] = useState<{ diagnostics: readonly Diagnostic[]; log: string } | null>(() => {
     const s = session.getCompileState();
     return s.status === 'done' ? { diagnostics: s.diagnostics, log: s.log } : null;
@@ -205,7 +192,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
 
   const pdf = pdfOf(state);
 
-  // Compile tools (M4d). The choices: this device's, read again after each change (the session has no listener).
   const [read, setRead] = useState(() => ({ session, choices: session.getCompileChoices() }));
   const choices: CompileChoices = read.session === session ? read.choices : session.getCompileChoices();
   const setChoices = useCallback(
@@ -217,7 +203,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   );
   const [wordCount, setWordCount] = useState<WordCount | null>(null);
   const openWordCount = useCallback(() => setWordCount(session.wordCount()), [session]);
-  // Jumps between the source and the PDF; see compile-tools/locate.ts for what they do after an edit.
   const locator = useMemo(() => new LocateModel(session), [session]);
   useEffect(() => locator.start(), [locator]);
   const subscribeLocate = useCallback((onChange: () => void) => session.locate.onChange(onChange), [session]);
@@ -240,7 +225,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
       if (!entry) return;
       store().open(path, entry.kind === 'text');
       if (focus && entry.kind === 'text') {
-        // The editor mounts on a later render when the file was not open yet.
         const focusWhenReady = (tries: number) => {
           const api = registry.api(path);
           if (api) api.focus();
@@ -291,7 +275,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
       }
       clearNotice();
       openFile(found.path, false);
-      // The editor mounts on a later frame when the file was not open yet.
       const reveal = (tries: number) => {
         const api = registry.api(found.path);
         if (api) api.reveal(found.line, found.column ?? undefined, { focus: true });
@@ -318,7 +301,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   const recompile = useCallback(() => session.compileNow(), [session]);
   const stopCompile = useCallback(() => session.stopCompile(), [session]);
   const recompileButton = useRef<HTMLButtonElement>(null);
-  // Stop goes with the compile it ends; the focus it had then goes to Recompile.
   const stopButton = useCallback(
     (button: HTMLButtonElement) => () => {
       if (document.activeElement === button) recompileButton.current?.focus();
@@ -339,8 +321,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
     }
   }, [session, settings.name, t]);
 
-  // Keyboard: Ctrl/Cmd+S or Ctrl/Cmd+Enter recompiles; Ctrl/Cmd+K or Ctrl/Cmd+Shift+P opens the palette
-  // (exactly those: editor-aids/shortcuts.ts).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const shortcut = windowShortcut(e);
@@ -356,31 +336,24 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [session, store]);
 
-  // Drive: check for other devices' changes when the tab comes back.
   useSyncOnFocus(session, drive !== null);
   const sync = useSyncState(session);
-  // A viewer (the Drive file was shared with this account to read) changes nothing.
   const role = useRole(session);
   const readOnly = role === 'viewer';
   const [shareOpen, setShareOpen] = useState(false);
-  // Zotero (M4c): the linked files are marked in the tree; "New file from Zotero" is for editors.
   const fileLinks = useFileLinks(session);
-  // The checker loads once this device's switch is on and a LaTeX file is open in an editor that can be typed in (then stays loaded).
   const latexEditorOpen = !readOnly && openFiles.some((p) => isLatexPath(p) && files.get(p)?.kind === 'text' && !fileLinks.has(p));
   const latexSeen = useLatch(latexEditorOpen, session);
   useSpellingSwitch(session, editorSettings.spellCheck && latexSeen);
   const toggleSpellCheck = useCallback(() => deviceEditorSettings.set({ spellCheck: !deviceEditorSettings.get().spellCheck }), []);
   const [zoteroOpen, setZoteroOpen] = useState(false);
-  // The history takes the place of the editor and the PDF; they stay mounted (and live) behind it.
   const [historyOpen, setHistoryOpen] = useState(false);
   const closeHistory = useCallback(() => {
     setHistoryOpen(false);
-    // Back to the control that opened it (found by its slot: the tooltip trigger owns the element's ref).
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="history-open"]')?.focus());
   }, []);
   useAskBeforeUnload(() => asksBeforeClose(session, drive !== null));
   const saveToDrive = useCallback(() => {
-    // Straight from the click when a sign-in is needed: the window may open only inside the gesture.
     const signedIn = app.auth.token() !== null ? Promise.resolve(true) : signInFromClick(app.auth);
     const pending = toast.loading(t('drive.saving'));
     signedIn
@@ -395,7 +368,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
       .catch((error: unknown) => toast.error(t(editorLinkFailure(error, 'drive.saveFailed')), { id: pending }));
   }, [app, session, t]);
 
-  // Review: the panel beside the editor, the counts in the tree, the switch's state above the editor.
   const [reviewOpen, setReviewOpen] = useState<{ focus: boolean } | null>(null);
   const reviewCounts = useFeedValue(feed, pickCounts);
   const tracking = useFeedValue(feed, pickTracking);
@@ -403,7 +375,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   useEffect(() => {
     feed.setPath(activeIsText ? active : null);
   }, [feed, active, activeIsText]);
-  // A selected item that is gone (accepted, deleted, here or by someone else) is let go quietly; resolved threads draw no mark.
   useEffect(() => {
     const apply = () => {
       const s = feed.getSnapshot();
@@ -447,7 +418,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
     }
   }, [session, feed, t]);
 
-  // Chat (M4i): the pane beside the editor; its unread count is on its button and in the title.
   const [chatOpen, setChatOpen] = useState<{ focus: boolean } | null>(null);
   const chatConnectionState = chatConnection(useCollabState(session), useOnline());
   const closeChat = useCallback(() => {
@@ -455,15 +425,12 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="chat-open"]')?.focus());
   }, []);
   const toggleChat = useCallback(() => (chatOpen ? closeChat() : setChatOpen({ focus: true })), [chatOpen, closeChat]);
-  // The chat typesets its formulas with the same MathJax as the visual mode (loaded once, on first need).
   const chatMath = useChatMathLoader(appMath);
 
-  // Visual mode (M4h): this device's choice; the formatting commands act on the shown editor and give it the focus back.
   const setEditorMode = useCallback((mode: 'source' | 'visual') => deviceEditorSettings.set({ mode }), []);
   const formattable = activeIsText && active !== null && canBeVisual(active) && !readOnly && !fileLinks.has(active);
   const formatActive = useCallback(
     (command: FormatCommand) => {
-      // After the palette closes (it gives the focus back first), so the editor keeps it.
       requestAnimationFrame(() => {
         const current = store().active;
         const api = current === null ? null : registry.api(current);
@@ -480,7 +447,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
     <div className="flex h-svh flex-col overflow-hidden bg-background">
       <header aria-label={t('topBar.label')} className="flex h-11 shrink-0 items-center gap-1 border-b px-2">
         <Tooltip>
-          {/* A link for everyone, assistive technology included: it goes to another page. */}
           <TooltipTrigger render={<Link to="/projects" aria-label={t('backToProjects')} className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} />}>
             <ArrowLeft aria-hidden />
           </TooltipTrigger>
@@ -492,12 +458,9 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
         <CollabStatus session={session} onOpenFile={(path) => openFile(path, true)} />
         <div className="ms-auto flex min-w-0 items-center gap-1">
           <CompileStatus state={state} stats={stats} compiles={compiles} onClick={() => setLogOpen(true, 'diagnostics')} />
-          {/* Beside the status, whose width changes with each compile anyway, so that the controls after it stay where
-              they are: a click meant for Recompile never lands on Stop. */}
           {state.status === 'compiling' ? (
             <Button ref={stopButton} variant="outline" size="sm" data-slot="compile-stop" title={t('stopCompile')} onClick={stopCompile}>
               <Square aria-hidden />
-              {/* Icon only below 1,536 px, like History: the bar is full at 1,280 px. */}
               <span className="sr-only 2xl:not-sr-only">{t('stopCompile')}</span>
             </Button>
           ) : null}
@@ -545,7 +508,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
           </label>
           <Button ref={recompileButton} size="sm" onClick={recompile} title={t('recompile')} disabled={state.status === 'loading-engine'}>
             <Play aria-hidden />
-            {/* Icon only below 1,280 px, where the German labels would push the bar's end out of view. */}
             <span className="sr-only xl:not-sr-only">{t('recompile')}</span>
           </Button>
           <CompileChoicesMenu choices={choices} onChange={setChoices} />
@@ -561,8 +523,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
             </TooltipTrigger>
             <TooltipContent>{t('exportZip')}</TooltipContent>
           </Tooltip>
-          {/* A toggle: pressed while the history is shown. A title, like Recompile, so its slot stays its own. */}
-          {/* A toggle, like History: pressed while the review panel is shown beside the editor. */}
           <Button
             variant={reviewOpen ? 'secondary' : 'ghost'}
             size="sm"
@@ -588,14 +548,12 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
             onClick={() => (historyOpen ? closeHistory() : setHistoryOpen(true))}
           >
             <HistoryIcon aria-hidden />
-            {/* Icon only below 1,536 px, like Share: the bar is full at 1,280 px. */}
             <span className="sr-only 2xl:not-sr-only">{t('history.open')}</span>
           </Button>
           {collab ? (
             <Tooltip>
               <TooltipTrigger render={<Button variant="outline" size="sm" onClick={() => setShareOpen(true)} onPointerEnter={sharePart.preload} onFocus={sharePart.preload} data-slot="share-open" />}>
                 <Share2 aria-hidden />
-                {/* Icon only below 1,536 px: the bar is full at 1,280 px with the live state and the people in it. */}
                 <span className="sr-only 2xl:not-sr-only">{t('share.open')}</span>
               </TooltipTrigger>
               <TooltipContent>{t('share.open')}</TooltipContent>
@@ -629,7 +587,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
       {historyOpen ? (
         <HistoryView history={session.history} document={session.document} readOnly={readOnly} onClose={closeHistory} />
       ) : null}
-      {/* A wrapper: the panel group sets its own inline display. */}
       <div className={historyOpen ? 'hidden' : 'flex min-h-0 flex-1'} data-slot="workspace-panes">
         <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
           <ResizablePanel id="files" defaultSize="17%" minSize="10%" maxSize="35%" collapsible collapsedSize="0%">
@@ -776,7 +733,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
           showLog: () => setLogOpen(true),
           toggleReview: () => (reviewOpen ? closeReview() : setReviewOpen({ focus: true })),
           toggleChat,
-          // The history hides the PDF: back to the PDF first, then the jump, once it is drawn again.
           showInPdf: () => {
             if (historyOpen) setHistoryOpen(false);
             requestAnimationFrame(() => showActiveInPdf());
@@ -786,7 +742,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
           spellLanguage: () => openEditorSettings('spellLanguage'),
           toggleSpellCheck,
           myWords: () => openEditorSettings('myWords'),
-          // After the palette closes (it gives the focus back first), so the search field can take it.
           toggleSymbols: () => requestAnimationFrame(() => setSymbolsOpen((open) => !open)),
           setEditorMode,
           format: formatActive,
@@ -799,7 +754,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   );
 }
 
-/** Said in words, not by greying alone: this account can only view the project. */
 function ReadOnlyBadge() {
   const t = useT('editor');
   return (
@@ -831,8 +785,6 @@ function ProjectName({ session, name, readOnly }: { session: ProjectSession; nam
     const trimmed = value.trim();
     if (save && trimmed && trimmed !== name) {
       session.document.setSettings({ name: trimmed });
-      // Save now rather than after the autosave delay: a rename is one deliberate act,
-      // and a reload right after it must not lose it (see the report on pagehide).
       session.flush().catch(() => {});
     }
     setEditing(false);
@@ -871,8 +823,6 @@ function ProjectName({ session, name, readOnly }: { session: ProjectSession; nam
         setValue(name);
         setEditing(true);
       }}
-      // The name gives way first when the bar is full (it is cut with an ellipsis and its title
-      // holds it whole): the controls on the right are never pushed out of the window.
       className="h-7 max-w-64 min-w-24 shrink-[1000] truncate rounded-md px-2 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <h1 className="truncate">{name}</h1>

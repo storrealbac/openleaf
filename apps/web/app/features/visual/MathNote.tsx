@@ -4,22 +4,13 @@ import { LoaderCircle, RotateCw, Sigma, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useMathStatus, type MathLoading, type MathStatus } from './math';
 
-/** A load shorter than this shows no note: it would only flicker (as the spell check's). */
 export const MATH_NOTE_DELAY_MS = 400;
 
-/** The note for the shared typesetter, while the shown editor is in visual mode. */
 export function MathNote({ math, active }: { math: MathLoading; active: boolean }) {
   const status = useMathStatus(math);
   return <MathNoteView status={status} active={active} onRetry={() => math.retry()} />;
 }
 
-/**
- * The formulas' quiet notes at the foot of the editor (M4h), over the text so the layout never
- * moves, at the start edge (the spell check's notes are at the end edge):
- * - while MathJax loads (after MATH_NOTE_DELAY_MS): a small note;
- * - when it could not be loaded: one note that formulas stay source, with "Try again" and a way
- *   to hide it. Never a dialog, never a toast. A polite live region, always there.
- */
 function MathNoteView({ status, active, onRetry }: { status: MathStatus; active: boolean; onRetry(): void }) {
   const t = useT('editor');
   const [dismissed, setDismissed] = useState(false);
@@ -33,7 +24,6 @@ function MathNoteView({ status, active, onRetry }: { status: MathStatus; active:
       setLoadingShown(false);
     };
   }, [loading]);
-  // Hidden, it stays hidden while the project is open (a retry is only offered by the note itself).
   const failed = active && status === 'failed' && !dismissed;
   return (
     <div role="status" aria-live="polite" className="pointer-events-none absolute start-3 bottom-3 z-10 flex max-w-[min(26rem,calc(50%-1.5rem))]">

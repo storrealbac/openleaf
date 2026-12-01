@@ -1,7 +1,6 @@
 # Openleaf
 
-A LaTeX editor that runs entirely in the browser. Design: `docs/superpowers/specs/2026-11-29-openleaf-design.md`.
-Current plan: `docs/superpowers/plans/2026-11-29-m1-local-editor.md`. License: AGPL-3.0-only (`LICENSE`).
+A LaTeX editor that runs entirely in the browser. License: AGPL-3.0-only (`LICENSE`).
 
 ## Requirements
 

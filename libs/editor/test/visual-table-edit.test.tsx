@@ -9,15 +9,6 @@ import type { TableAction } from '../src/visual/table/texts';
 import { frames, mount } from './mount';
 import { at, cursor, recordingBinding } from './visual-helpers';
 
-/*
- * Editing a table in the visual mode (M4h Part 2, Task 7): the cell editor, moving and
- * selecting in the grid, the toolbar's actions with literal documents before and after, one
- * undo step each, the user's edit for a tracking binding, read-only, a collaborator's edit
- * while this user is in the grid, and what becomes of the text typed in an open cell whose grid is
- * drawn again, goes or is taken for another table. The rules are at the top of src/visual/table/grid.ts.
- * Written without being run (see the task's report): the organizer runs them.
- */
-
 const R = String.raw;
 const lines = (...l: string[]): string => l.join('\n');
 const T1 = lines(R`\begin{tabular}{lc}`, R`a & b \\`, R`c & d \\`, R`\end{tabular}`);
@@ -58,7 +49,6 @@ const inputAt = (view: EditorView): HTMLTextAreaElement => {
 };
 const announced = (view: EditorView) => view.dom.querySelector('.cm-announced')?.textContent ?? '';
 const selectedCells = (view: EditorView) => [...view.contentDOM.querySelectorAll('.cm-ol-tableGrid [aria-selected="true"]')].map((td) => `${(td as HTMLElement).dataset['row']}:${(td as HTMLElement).dataset['col']}`);
-/** A collaborator's change: no user event, out of this user's history. */
 const peer = (view: EditorView, from: number, to: number, insert: string) => view.dispatch({ changes: { from, to, insert }, annotations: Transaction.addToHistory.of(false) });
 
 describe('editing a cell', () => {
@@ -75,7 +65,6 @@ describe('editing a cell', () => {
     expect(view.state.doc.toString()).toBe(doc(lines(R`\begin{tabular}{lc}`, R`a & xyz \\`, R`c & d \\`, R`\end{tabular}`)));
     expect(inputOf(view)).toBeNull();
     expect(document.activeElement).toBe(cellOf(view, 0, 1));
-    // The editor's own selection never moved into the table.
     expect(view.state.selection.main.head).toBe(head + 2);
     expect(cellOf(view, 0, 1)?.textContent).toBe('xyz');
     undo(view);
@@ -123,7 +112,6 @@ describe('editing a cell', () => {
     expect(message?.textContent).toBe(said);
     expect(message?.hidden).toBe(false);
     await expect.poll(() => announced(view)).toBe(said);
-    // Tab with the same text is refused the same way.
     await userEvent.keyboard('{Tab}');
     expect(view.state.doc.toString()).toBe(doc(T1));
     expect(document.activeElement).toBe(input);
@@ -136,7 +124,6 @@ describe('editing a cell', () => {
     await expect.poll(() => cellOf(view, 0, 0)).not.toBeNull();
     await userEvent.click(cellAt(view, 0, 0));
     await userEvent.keyboard('{Enter}');
-    // Tab from an unchanged cell (not the last one: there Tab adds a row) moves without writing.
     await userEvent.click(cellAt(view, 1, 0));
     await userEvent.keyboard('{Tab}');
     expect(inputAt(view).value).toBe('d');
@@ -356,7 +343,6 @@ describe('the toolbar', () => {
     buttonOf(view, action).click();
     expect(view.state.doc.toString()).toBe(doc(after));
     await expect.poll(() => announced(view)).toBe(said);
-    // Drawn again from the new text, the grid keeps the focus.
     expect(view.contentDOM.querySelector('.cm-ol-tableGrid')).not.toBeNull();
     undo(view);
     expect(view.state.doc.toString()).toBe(doc(before));
@@ -399,7 +385,6 @@ describe('the toolbar', () => {
     gridOf(view).select({ row: 0, column: 0 });
     await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
     expect(document.activeElement).toBe(buttonOf(view, 'rowAbove'));
-    // The selection is kept while the focus is in the toolbar: its buttons stay usable.
     await frames();
     expect(buttonOf(view, 'rowAbove').getAttribute('aria-disabled')).toBeNull();
     expect(cellOf(view, 0, 0)?.getAttribute('aria-selected')).toBe('true');
@@ -438,7 +423,6 @@ describe('the toolbar', () => {
 });
 
 describe('the user’s edit for a collaboration binding', () => {
-  /** As @lib/collab-yjs's binding: every change not from the shared text is the user's, written and (with track changes) suggested. */
   function trackingBinding(text: string) {
     const fromShared = Annotation.define<true>();
     const written: { inserted: string; deleted: number; user: boolean }[] = [];
@@ -556,7 +540,6 @@ describe('a collaborator’s edit while this user is in the grid', () => {
   });
 });
 
-/** The typed texts shown outside the document, in the panel under the text. */
 const keptTexts = (view: EditorView): string[] => [...view.dom.querySelectorAll<HTMLTextAreaElement>('.cm-panels .cm-ol-tableKept textarea')].map((a) => a.value);
 const keptPanel = (view: EditorView): HTMLElement | null => view.dom.querySelector<HTMLElement>('.cm-panels .cm-ol-tableKept');
 const keptButton = (view: EditorView, name: string): HTMLButtonElement => {
@@ -590,7 +573,6 @@ describe('a text typed in an open cell is never lost, and never saved elsewhere'
     await userEvent.fill(inputAt(view), text);
   }
   const filler = Array.from({ length: 400 }, (_, i) => `Line ${i}.`).join('\n\n');
-  /** As a wheel does, until the table is not drawn any more (one jump is not enough in Firefox). */
   async function scrolledAway(view: EditorView): Promise<void> {
     for (let y = 100; y <= 6000 && gridsIn(view).length > 0; y += 100) {
       view.scrollDOM.scrollTop = y;
@@ -702,7 +684,6 @@ describe('a text typed in an open cell is never lost, and never saved elsewhere'
       .not.toBeNull();
     await typed(view, 0, 0, 'zebra');
     peer(view, 3, 3, R`\section{`);
-    // The reader had 20 ms: it stopped before the table, so no grid is drawn.
     expect(gridsIn(view)).toHaveLength(0);
     await frames();
     expect(view.state.doc.toString()).toContain('\nzebra & b \\\\\n');
@@ -821,7 +802,6 @@ describe('a text typed in an open cell is never lost, and never saved elsewhere'
     const { view, rerender } = await visual(`Before.\n${EMPTY}${between}${lower}\nAfter.`, { diagnostics: [{ line: lowerLine, severity: 'warning', message: 'lower' }] });
     expect(gridsIn(view)).toHaveLength(1);
     await typed(view, 0, 0, 'zebra');
-    // The next compile: its diagnostic is on the upper table, none on the lower one.
     await rerender({ diagnostics: [{ line: 3, severity: 'warning', message: 'upper' }] });
     await frames();
     expect(inputOf(view)).toBeNull();

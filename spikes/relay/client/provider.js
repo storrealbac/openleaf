@@ -1,16 +1,3 @@
-// Spike provider: Yjs sync + awareness over a relay that only sees ciphertext.
-//
-// Wire frame (what the relay sees):   iv(12) || AES-GCM-256( signed )
-// signed:                            pub(32) || sig(64) || body
-// sig = Ed25519( "relay-spike/v1" || roomId || body )       -- sign, then encrypt
-// body kind 0 (envelope): u8 0, varUint nTimes, float64 changeTime*, varUint nMsgs, varUint8Array msg*
-// body kind 1 (chunk):    u8 1, varString chunkId, varUint index, varUint total, varUint8Array part
-//   (an envelope body larger than CHUNK_BYTES is split; each chunk is signed and encrypted on its own)
-// msg: varUint type (0 sync, 1 awareness, 2 hello) followed by the y-protocols payload.
-//
-// The relay cannot merge Yjs updates, so peers run the sync handshake with each other through it:
-// on connect a peer broadcasts HELLO (a sync step 1). Every peer that receives a HELLO answers
-// with sync step 2 plus its own step 1, so both sides end up with the union.
 import * as Y from "yjs";
 import * as syncProtocol from "y-protocols/sync";
 import * as awarenessProtocol from "y-protocols/awareness";
@@ -24,11 +11,9 @@ const MSG_AWARENESS = 1;
 const MSG_HELLO = 2;
 const BODY_ENVELOPE = 0;
 const BODY_CHUNK = 1;
-const CHUNK_BYTES = 192 * 1024; // relay drops anything over 256 KiB; leave room for 124 B overhead
+const CHUNK_BYTES = 192 * 1024;
 const SIG_CONTEXT = new TextEncoder().encode("relay-spike/v1");
 
-// Wall clock: all simulated clients run on one machine, so Date.now() is comparable across
-// browser contexts (performance.timeOrigin is not reliable across Firefox contexts).
 export const now = () => Date.now();
 
 export const b64u = {
@@ -71,7 +56,6 @@ function sigInput(roomIdBytes, body) {
   return out;
 }
 
-/** Sign, then encrypt. Exported so the simulation can craft hostile frames. */
 export async function sealFrame(body, { roomKey, signKey, pubRaw, roomIdBytes }) {
   const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, signKey, sigInput(roomIdBytes, body)));
   const signed = new Uint8Array(32 + 64 + body.length);
@@ -86,7 +70,6 @@ export async function sealFrame(body, { roomKey, signKey, pubRaw, roomIdBytes })
   return frame;
 }
 
-/** Build an envelope body holding one Yjs update. Exported for the tamper test. */
 export function updateEnvelopeBody(update) {
   const m = encoding.createEncoder();
   encoding.writeVarUint(m, MSG_SYNC);
@@ -99,7 +82,6 @@ export function updateEnvelopeBody(update) {
   return encoding.toUint8Array(enc);
 }
 
-/** Encrypt without signing (attacker who holds the room key splices a stolen pub+sig). */
 export async function encryptOnly(signed, roomKey) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, roomKey, signed));
@@ -109,7 +91,6 @@ export async function encryptOnly(signed, roomKey) {
   return frame;
 }
 
-/** Decrypt only (no signature check). Exported for the tamper test. */
 export async function openFrame(frame, roomKey) {
   const iv = frame.subarray(0, 12);
   return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, roomKey, frame.subarray(12)));
@@ -152,10 +133,9 @@ export class RelayProvider {
       pingsSent: 0,
       heartbeatTimeouts: 0,
     };
-    this.captured = []; // last raw frames received, for the tamper test
+    this.captured = [];
 
     this._onUpdate = (update, origin) => {
-      // Never re-send what arrived from any relay (several providers may share one doc).
       if (origin === this || origin instanceof RelayProvider) return;
       this.pendingUpdates.push(update);
       this.pendingTimes.push(now());
@@ -183,7 +163,6 @@ export class RelayProvider {
     this.ws = ws;
     let opened = false;
     const startedAt = now();
-    // A relay that accepts TCP but never answers the upgrade would leave us CONNECTING forever.
     if (this.heartbeatMs > 0) {
       setTimeout(() => {
         if (!opened && this.ws === ws) this._dropped(ws, false, 4001, "connect timeout", base, startedAt);
@@ -194,9 +173,6 @@ export class RelayProvider {
       this.attempts = 0;
       this.lastSeen = now();
       this.stats.connections.push({ relay: base, openedAt: now(), startedAt });
-      // Heartbeat: a text "ping" that the Worker answers with setWebSocketAutoResponse (does not
-      // wake the Durable Object). A relay that stops answering is treated as dead, which catches
-      // silent failures where no TCP close ever arrives.
       if (this.heartbeatMs > 0) {
         clearInterval(this.hb);
         let sinceLastPing = 0;
@@ -214,7 +190,6 @@ export class RelayProvider {
           }
         }, 500);
       }
-      // Handshake: HELLO carries sync step 1; also announce our awareness state.
       const hello = encoding.createEncoder();
       encoding.writeVarUint(hello, MSG_HELLO);
       syncProtocol.writeSyncStep1(hello, this.doc);
@@ -225,7 +200,7 @@ export class RelayProvider {
     };
     ws.onmessage = (ev) => {
       this.lastSeen = now();
-      if (typeof ev.data === "string") return; // "pong"
+      if (typeof ev.data === "string") return;
       const frame = new Uint8Array(ev.data);
       this.stats.framesRecv++;
       this.stats.bytesRecv += frame.length;
@@ -249,8 +224,6 @@ export class RelayProvider {
     if (opened && last) Object.assign(last, { closedAt: now(), code, reason });
     else this.stats.connections.push({ relay: base, failedAt: now(), startedAt, code });
     if (this.destroyed) return;
-    // Failover rule: any close moves to the next relay in the list. A browser cannot read the
-    // HTTP status of a refused upgrade (429 looks the same as a dead host), so it cannot tell why.
     this.relayIndex = (this.relayIndex + 1) % this.relays.length;
     this.attempts++;
     const delay = this.attempts <= this.relays.length ? 50 : Math.min(2000, 100 * 2 ** (this.attempts - this.relays.length));
@@ -281,7 +254,6 @@ export class RelayProvider {
     this.pendingUpdates = [];
     this.pendingTimes = [];
     this.awarenessDirty = false;
-    // Offline: drop. The HELLO handshake on reconnect re-syncs whatever was missed.
     if (msgs.length && this.connected) this._sendEnvelope(msgs, times, "batched");
   }
 
@@ -309,7 +281,6 @@ export class RelayProvider {
       }
     }
     const ws = this.ws;
-    // Keep send order: crypto is async.
     this.sendChain = this.sendChain.then(async () => {
       for (const b of bodies) {
         const frame = await sealFrame(b, { ...this.keys, roomIdBytes: this.roomIdBytes });
@@ -326,7 +297,6 @@ export class RelayProvider {
     return this.sendChain;
   }
 
-  /** Send raw bytes to the relay (tamper test). */
   sendRaw(bytes) {
     this.ws.send(bytes);
   }
@@ -375,7 +345,7 @@ export class RelayProvider {
       const index = decoding.readVarUint(dec);
       const total = decoding.readVarUint(dec);
       const part = decoding.readVarUint8Array(dec);
-      const key = `${signer}:${id}`; // all chunks of one message must come from the same signer
+      const key = `${signer}:${id}`;
       let entry = this.chunks.get(key);
       if (!entry) this.chunks.set(key, (entry = { parts: new Array(total), got: 0 }));
       if (!entry.parts[index]) {

@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// Serves build/client the way the production host will (Cloudflare static assets,
-// see wrangler.jsonc): static files; the rewrites in public/_redirects (the editor's
-// pages get __spa-fallback.html, status 200, through its address /__spa-fallback: the host
-// redirects a rewrite that names the .html file); anything else 404.html, status 404; and the
-// response headers of build/client/_headers when there is one (written only for a release).
-// Usage: node scripts/serve-build.mjs [--port 5201]
 import { createReadStream, readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -27,7 +21,6 @@ const types = {
   '.zip': 'application/zip',
 };
 
-/** `/p/*  /__spa-fallback  200` lines: a path, or a prefix ending in `*`. */
 const rewrites = readFileSync(join(root, '_redirects'), 'utf8')
   .split('\n')
   .map((line) => line.trim().split(/\s+/))
@@ -52,22 +45,12 @@ async function fileFor(urlPath) {
   }
   const rewrite = rewriteOf(urlPath);
   if (rewrite) {
-    // As the host does (seen on Cloudflare on 2026-11-30, with html_handling "auto-trailing-slash"):
-    // a page is served at its address without ".html", and a rewrite that names "/page.html" is
-    // answered with a redirect to "/page", which changes the address the app then reads.
     if (rewrite.to.endsWith('.html')) return { redirect: rewrite.to.slice(0, -'.html'.length) };
     return { path: join(root, `${rewrite.to}.html`), status: rewrite.status };
   }
   return { path: join(root, '404.html'), status: 404 };
 }
 
-/**
- * build/client/_headers, when the release step wrote one (infra/release/make-headers.mjs; the
- * normal and test builds have none, and then nothing changes). The host's rules, as Cloudflare
- * documents them: a path or a pattern with one `*`, rules in file order, a header set twice
- * joined with ", ", and `! Name` removing what an earlier rule set.
- * https://developers.cloudflare.com/pages/configuration/headers/
- */
 const headerRules = (() => {
   let text;
   try {

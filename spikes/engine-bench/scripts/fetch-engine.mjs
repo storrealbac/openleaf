@@ -1,6 +1,3 @@
-// Download BusyTeX engine assets into the shared cache (~/.cache/texwasm-spikes/),
-// one file at a time, each once; link them into vendor/busytex/.
-// Usage: node scripts/fetch-engine.mjs [--small-only] [--bundle basic|recommended|extra]
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -9,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
-// Pinned release: "Wasm assets (texlyre-busytex v1.4.X)", published 2026-08-14.
 const TAG = 'build_wasm_46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86_31802832436_1';
 const BASE = `https://github.com/TeXlyre/texlyre-busytex-build/releases/download/${TAG}`;
 const CACHE = path.join(os.homedir(), '.cache', 'texwasm-spikes', 'texlyre-busytex-build', TAG);
@@ -43,7 +39,7 @@ async function fetchOnce(name) {
     if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
   }
   await new Promise((r, j) => out.end((e) => (e ? j(e) : r())));
-  if (fs.existsSync(dest)) fs.unlinkSync(part); // another agent won the race
+  if (fs.existsSync(dest)) fs.unlinkSync(part);
   else fs.renameSync(part, dest);
   return dest;
 }

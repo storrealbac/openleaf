@@ -9,7 +9,6 @@ import { CATEGORIES, type TemplateCatalog, type TemplateCategory, type TemplateR
 
 type Listing = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; templates: readonly TemplateRecord[] };
 
-/** A template's translated name or description (keys `projects:templates.items.<id>.<field>`); its id when none is written yet. */
 function useTemplateText(): (id: string, field: 'name' | 'description') => string {
   const t = useT('projects');
   return (id, field) => t(`templates.items.${id}.${field}` as 'templates.items.article.name', { defaultValue: field === 'name' ? id : '' });
@@ -19,16 +18,9 @@ export interface TemplateGalleryProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   catalog: TemplateCatalog;
-  /** Where focus goes when the gallery closes (base-ui's finalFocus). */
   finalFocus?: true | (() => HTMLElement | null);
 }
 
-/**
- * "New project → From a template": the gallery. Categories, a card per template
- * (its first page, what it uses, and that it is free of any condition); choosing
- * one asks for the project's name, creates the project from the template's zip
- * through app.createFromTemplate, and opens it.
- */
 export function TemplateGallery({ open, onOpenChange, catalog, finalFocus = true }: TemplateGalleryProps) {
   const t = useT('projects');
   return (
@@ -67,7 +59,6 @@ function Gallery({ catalog, onCancel }: { catalog: TemplateCatalog; onCancel(): 
     };
   }, [catalog, attempt]);
 
-  // Back from the name step: focus returns to the card that was chosen.
   useEffect(() => {
     if (chosen !== null || backTo.current === null) return;
     const id = backTo.current;
@@ -183,7 +174,6 @@ function CategoryButton({ pressed, onClick, children }: { pressed: boolean; onCl
   );
 }
 
-/** The template's first page, at a fixed aspect ratio (the grid does not move while it loads); a plain page when the image is missing. */
 function TemplateImage({ src, alt }: { src: string; alt: string }) {
   const [missing, setMissing] = useState(false);
   return (

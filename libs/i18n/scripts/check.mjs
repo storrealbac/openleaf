@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-// Checks the catalogs in locales/. Usage: node scripts/check.mjs [localesDir].
-// Exits 1 and lists every problem found:
-//   - a language lacks a key that en has, or has a key en lacks;
-//   - plural keys (`_one`, `_many`, `_other` ...) do not have exactly the forms
-//     that language uses (Intl.PluralRules);
-//   - a value is the same as English and is not in same-as-english.json
-//     (`{ "*": [keys same in every language], "<lang>": [keys same in that one] }`);
-//   - a translation drops or invents an interpolation variable ({{name}}),
-//     a nested key ($t(...)) or CodeMirror's `$` placeholder;
-//   - the product name is written anywhere except common:appName;
-//   - a value is empty or not a string.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -20,7 +9,6 @@ const languages = readdirSync(dir, { withFileTypes: true })
   .sort();
 const problems = [];
 
-/** Flattens one namespace file into `ns:a.b.c` keys. Non-string leaves are reported. */
 function flatten(lang, ns, obj, prefix, out) {
   for (const [k, v] of Object.entries(obj)) {
     const key = prefix ? `${prefix}.${k}` : k;
@@ -50,14 +38,12 @@ function load(lang) {
 
 const PLURAL = /_(zero|one|two|few|many|other)$/;
 
-/** Plural base keys of a catalog: keys that have an `_other` form. */
 function pluralBases(catalog) {
   const bases = new Set();
   for (const key of catalog.keys()) if (key.endsWith('_other')) bases.add(key.slice(0, -'_other'.length));
   return bases;
 }
 
-/** The keys a language must have: en's keys, with plural groups expanded to that language's forms. */
 function expectedKeys(lang, en, enBases) {
   const forms = new Set(new Intl.PluralRules(lang).resolvedOptions().pluralCategories);
   const expected = new Set();
@@ -68,13 +54,11 @@ function expectedKeys(lang, en, enBases) {
   }
   for (const base of enBases) {
     for (const form of forms) expected.add(`${base}_${form}`);
-    // `_zero` is i18next's optional exact form for 0; if en uses it, everyone does.
     if (en.has(`${base}_zero`)) expected.add(`${base}_zero`);
   }
   return expected;
 }
 
-/** Variables a value uses: {{name}} (format suffix dropped), $t(key) and CodeMirror's `$`. */
 function variables(value) {
   const found = [];
   for (const m of value.matchAll(/\{\{\s*([^},\s]+)[^}]*\}\}/g)) found.push(`{{${m[1]}}}`);
@@ -138,7 +122,6 @@ for (const [lang, catalog] of catalogs) {
     const m = PLURAL.exec(key);
     const base = m ? key.slice(0, -m[0].length) : null;
     if (base !== null && enBases.has(base)) {
-      // A plural form may leave out {{count}} ("one file"), but may not use a variable no English form has.
       const enVars = new Set([...en.keys()].filter((k) => k.startsWith(`${base}_`)).flatMap((k) => variables(en.get(k))));
       const unknown = variables(value).filter((v) => !enVars.has(v));
       if (unknown.length > 0) problems.push(`${lang}: ${key} uses ${unknown.join(' ')}, which no English form has`);

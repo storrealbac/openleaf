@@ -1,5 +1,3 @@
-// The engine on the page's own thread (the same module the worker loads), to look inside it:
-// nothing Emscripten allocates for a call is left behind, and hostile strings are answered.
 import { describe, expect, it } from 'vitest';
 import createModule from 'hunspell-wasm/wasm/hunspell.js';
 import { assetsFor } from '../src/assets';
@@ -15,7 +13,6 @@ async function engineFor(language: 'en-US' | 'de'): Promise<{ engine: HunspellEn
 describe('the engine', () => {
   it('frees what each call allocates: 300,000 checks and 300 suggestions leave malloc where it was', { timeout: 60_000 }, async () => {
     const { engine, m } = await engineFor('de');
-    // Warm up, then see where malloc puts a block: a leak would push the next block further on.
     engine.check('Lebenslauf');
     engine.suggest('Lebenslaauf');
     const probe = (): number => {
@@ -24,7 +21,6 @@ describe('the engine', () => {
       return p;
     };
     const before = { at: probe(), bytes: m.HEAPU8.byteLength };
-    // A leak of even 8 bytes a call would move malloc 2.4 MB on.
     for (let k = 0; k < 300_000; k++) engine.check(k % 2 === 0 ? 'Berufserfahrung' : 'Lebenslaauf');
     for (let k = 0; k < 300; k++) engine.suggest(k % 2 === 0 ? 'Lebenslaauf' : 'Vorschauu');
     expect({ at: probe(), bytes: m.HEAPU8.byteLength }).toEqual(before);

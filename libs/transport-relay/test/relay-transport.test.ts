@@ -9,7 +9,6 @@ const B = 'ws://relay-b.test:8789';
 const ROOM = 'Zk3vQ9mN2pL7xR4tW8yB1cD6fH0jK5sA';
 const OTHER = 'Qw3vQ9mN2pL7xR4tW8yB1cD6fH0jK5sB';
 const START = 1_700_000_000_000;
-/** How long a new socket must stay open, when its relay says nothing, to count as open. */
 const SETTLE_MS = 50;
 
 const bytes = (...values: number[]): Uint8Array => Uint8Array.from(values);
@@ -41,7 +40,6 @@ const settle = async (ms = 0): Promise<void> => {
   await vi.advanceTimersByTimeAsync(ms);
 };
 
-/** Joins and opens both relays. */
 async function joined(options: Partial<RelayTransportOptions> = {}) {
   const { relays, transport } = setup(options);
   const r = recorder();
@@ -127,7 +125,6 @@ describe('createRelayTransport: frames', () => {
     relays.deliver(0, ROOM, bytes(1));
     relays.deliver(1, ROOM, bytes(1));
     relays.deliver(0, ROOM, bytes(2));
-    // No await: delivery is synchronous, so nothing can reorder it.
     expect(r.frames).toEqual([bytes(1), bytes(1), bytes(2)]);
     room.leave();
   });
@@ -183,7 +180,6 @@ describe('createRelayTransport: failures', () => {
     expect(relays.sent(1, ROOM)).toEqual([bytes(5)]);
     expect(relays.sent(0, ROOM)).toEqual([]);
     expect(r.frames).toEqual([bytes(6)]);
-    // Relay 0 kept trying in the meantime.
     expect(relays.created(0)).toBeGreaterThan(2);
     room.leave();
   });
@@ -260,9 +256,6 @@ describe('createRelayTransport: failures', () => {
   });
 
   it('a retry that the relay still refuses never reports open between the two refusals', async () => {
-    // Both relays refuse by completing the upgrade and closing at once with the code, so the
-    // browser fires "open" and then "close". The session treats a relay that opens as the cue to
-    // resync, so an "open" here would send a sync request every minute while the room is full.
     const { relays, transport } = setup({ random: () => 0 });
     const r = recorder();
     const room = transport.join(ROOM, r);
@@ -285,7 +278,6 @@ describe('createRelayTransport: failures', () => {
 
   for (const code of [CLOSE.roomFull, CLOSE.tooManyFromAddress]) {
     it(`a relay that refuses the first connection at once (${code}) never reports open`, async () => {
-      // As above, but with no refusal before it: "open" and the close follow each other.
       const { relays, transport } = setup({ random: () => 0 });
       const r = recorder();
       const room = transport.join(ROOM, r);
@@ -304,7 +296,6 @@ describe('createRelayTransport: failures', () => {
     const room = transport.join(ROOM, r);
     const socket = relays.latest(0, ROOM)!;
     socket.open();
-    // The browser has the relay's close frame: the socket is CLOSING, and "close" fires a round trip later.
     socket.readyState = 2;
     await settle(1_000);
     expect(r.statuses.map(([relay0]) => relay0)).not.toContain('open');
@@ -356,7 +347,6 @@ describe('createRelayTransport: failures', () => {
       expect(onRelayError).toHaveBeenCalledWith({ url: A, code });
       await settle(RELAY_TIMING.reconnectDelaysMs[0] + SETTLE_MS);
       expect(states(room.status())).toEqual(['open', 'open']);
-      // A second time within five minutes is a bug that repeats: back off.
       relays.close(0, code);
       await settle(10);
       const made = relays.created(0);
@@ -391,7 +381,6 @@ describe('createRelayTransport: failures', () => {
 
   it('starts the delays over once a socket opened and heard from its relay', async () => {
     const { relays, room } = await joined({ random: () => 0 });
-    // Fail three attempts: 1, 2, 5 s.
     relays.hold(0);
     relays.close(0, 1006);
     for (const ms of [1_000, 2_000]) {
@@ -399,7 +388,6 @@ describe('createRelayTransport: failures', () => {
       relays.close(0, 1006);
     }
     await settle(10);
-    // Now the relay answers again: the next attempt comes after 5 s and opens.
     relays.accept(0);
     await settle(5_000 + SETTLE_MS);
     expect(room.status()[0]?.state).toBe('open');
@@ -428,14 +416,9 @@ describe('createRelayTransport: failures', () => {
   });
 });
 
-/**
- * Makes relay 0 fail every attempt at once (closed with 1006 before it opens) and
- * checks the time between attempts against `bounds(delay, attempt)`.
- */
 async function expectDelays(random: () => number, bounds: (delay: number, attempt: number) => [number, number]): Promise<void> {
   const { relays, transport } = setup({ random });
   relays.fail(0);
-  // Relay 1 opens, so it draws no random number of its own.
   relays.accept(1);
   const room = transport.join(ROOM, recorder());
   const expected = [1_000, 2_000, 5_000, 15_000, 30_000, 30_000, 30_000];
@@ -446,7 +429,6 @@ async function expectDelays(random: () => number, bounds: (delay: number, attemp
   expected.forEach((d, n) => {
     const [low, high] = bounds(d, n);
     const gap = gaps[n] ?? -1;
-    // Fake timers run at whole milliseconds.
     expect(gap, `attempt ${n + 2}`).toBeGreaterThanOrEqual(Math.floor(low));
     expect(gap, `attempt ${n + 2}`).toBeLessThanOrEqual(Math.ceil(high));
   });
@@ -486,7 +468,6 @@ describe('createRelayTransport: leave', () => {
     const sockets = [...relays.sockets];
     const statuses = r.statuses.length;
     room.leave();
-    // Even a frame that the socket had already queued before close() took effect.
     sockets[0]?.onmessage?.(new MessageEvent('message', { data: bytes(1).buffer }));
     sockets[1]?.onclose?.(new CloseEvent('close', { code: 1006 }));
     await settle(120_000);
@@ -573,12 +554,10 @@ describe('createRelayTransport: the page', () => {
     relays.silence(0);
     await settle(RELAY_TIMING.heartbeatAfterMs + 10);
     expect(relays.pings(0, ROOM)).toBe(1);
-    // A hidden page: the clock moves on 50 s while no timer runs.
     vi.setSystemTime(Date.now() + 50_000);
     await settle(RELAY_TIMING.answerWithinMs);
     expect(room.status()[0]?.state).toBe('open');
     expect(relays.pings(0, ROOM)).toBe(2);
-    // The relay answers this time.
     relays.restore(0);
     (relays.latest(0, ROOM) as ScriptedSocket).message(HEARTBEAT.response);
     await settle(RELAY_TIMING.answerWithinMs + 10);

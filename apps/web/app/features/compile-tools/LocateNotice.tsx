@@ -2,21 +2,16 @@ import { useT } from '@lib/i18n';
 import { Info } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-/** Why a jump found nothing. */
 export type LocateNoticeKind = 'not-ready' | 'nothing-in-pdf' | 'nothing-in-source';
 
-/** A quiet note on a jump that found nothing, shown in the pane where the user acted. */
 export interface LocateNoticeState {
   where: 'editor' | 'pdf';
   kind: LocateNoticeKind;
-  /** Counts the notes, so the same note twice is said again. */
   token: number;
 }
 
-/** How long a note stays. */
 const NOTICE_MS = 4000;
 
-/** The note on screen and a way to show one. A new note replaces the last; a found place clears it. */
 export function useLocateNotice(): { notice: LocateNoticeState | null; show(where: LocateNoticeState['where'], kind: LocateNoticeKind): void; clear(): void } {
   const [notice, setNotice] = useState<LocateNoticeState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -47,11 +42,6 @@ const TEXT = {
   'nothing-in-source': 'compileTools.notice.nothingInSource',
 } as const;
 
-/**
- * The note at the foot of a pane: a polite live region, always there so a note
- * is announced, with the words only while there is one. Not a toast and not an
- * error: nothing went wrong, the place has no counterpart.
- */
 export function LocateNotice({ notice }: { notice: LocateNoticeState | null }) {
   const t = useT('editor');
   return (

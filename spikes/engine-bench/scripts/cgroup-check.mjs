@@ -1,4 +1,3 @@
-// Prints the cgroup of every process under this node process while a browser is open.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 

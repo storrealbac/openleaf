@@ -4,41 +4,21 @@ import { PersonalAccessError, PersonalDataNewerError, type PersonalRemotePort } 
 import { RemoteAuthError } from '../../../shared/ports/remote-store';
 import { DEFAULT_ACCOUNT } from '../../../shared/testing/fake-auth';
 
-/*
- * PersonalRemotePort in memory (M4g, Task 6). A FakePersonalCloud is Google's
- * side: one document per account (stored as the JSON the adapter would write,
- * so tests may plant anything), each with a revision that moves on every
- * write, and the accounts that decline the permission. Each FakePersonalRemote
- * is one browser on that cloud. It passes personalRemoteContract, like the real
- * adapter (libs/storage-gdrive).
- *
- * The account: the one `auth` says is signed in (none: read and write reject
- * with RemoteAuthError), or `account` when no auth is given. The permission:
- * request() grants it unless the account declines; with an auth, a sign-in
- * while askAtSignIn(true) grants it too (as the real adapter asks for it with
- * the sign-in), and a sign-out takes it away. Without the permission, read and
- * write reject with PersonalAccessError and are not counted as requests.
- */
 export class FakePersonalCloud {
-  /** The stored document of each account (lower-case email): JSON-like data and its revision. */
   readonly docs = new Map<string, { json: unknown; revision: number }>();
-  /** Accounts (lower-case email) whose user declines the permission. */
   readonly declines = new Set<string>();
   private counter = 0;
 
-  /** Another device of the same account writes this (the revision moves). */
   writeBehind(account: string, data: PersonalData | unknown): void {
     const json = isPersonalData(data) ? personalDataDocument(data) : data;
     this.docs.set(account.toLowerCase(), { json: JSON.parse(JSON.stringify(json)) as unknown, revision: ++this.counter });
   }
 
-  /** What the account's document says, read as the app reads it; null when there is none. */
   read(account: string): PersonalData | null {
     const doc = this.docs.get(account.toLowerCase());
     return doc ? parsePersonalData(doc.json) : null;
   }
 
-  /** @internal */
   nextRevision(): number {
     return ++this.counter;
   }
@@ -50,11 +30,8 @@ function isPersonalData(v: unknown): v is PersonalData {
 
 export interface FakePersonalRemoteOptions {
   cloud?: FakePersonalCloud;
-  /** Whose document this browser reads; when given, its signed-in account. */
   auth?: AuthPort;
-  /** The account when no `auth` is given. Default DEFAULT_ACCOUNT's. */
   account?: string;
-  /** The permission is already given. Default false. */
   granted?: boolean;
 }
 
@@ -62,9 +39,7 @@ export type PersonalRemoteOp = 'request' | 'read' | 'write';
 
 export class FakePersonalRemote implements PersonalRemotePort {
   readonly cloud: FakePersonalCloud;
-  /** Every call that reached the cloud (request, read, write), in order, with the outcome. */
   readonly calls: { op: PersonalRemoteOp; outcome: string }[] = [];
-  /** askAtSignIn's last value. */
   asking = false;
   private permission: boolean;
   private readonly auth: AuthPort | null;
@@ -87,32 +62,24 @@ export class FakePersonalRemote implements PersonalRemotePort {
     });
   }
 
-  // --- scripting ---
-
-  /** The next read or write rejects with `error` (each call takes one). */
   failNext(...errors: Error[]): this {
     this.failures.push(...errors);
     return this;
   }
 
-  /** The next request() rejects with `error` (the window could not open). */
   failNextRequest(error: Error = new Error('the window could not open')): this {
     this.requestFailure = error;
     return this;
   }
 
-  /** "Someone wrote first": right before the next write, another device writes `data` (the revision moves). */
   writeFirstNext(data: PersonalData | unknown): this {
     this.beforeWrite = () => this.cloud.writeBehind(this.account() ?? this.fixedAccount, data);
     return this;
   }
 
-  /** The permission taken back (in the Google account's settings). */
   revoke(): void {
     this.permission = false;
   }
-
-  // --- the port ---
 
   granted(): boolean {
     return this.permission;
@@ -178,8 +145,6 @@ export class FakePersonalRemote implements PersonalRemotePort {
   askAtSignIn(on: boolean): void {
     this.asking = on;
   }
-
-  // --- internals ---
 
   private account(): string | null {
     if (!this.auth) return this.fixedAccount;

@@ -4,10 +4,6 @@
 <body>
 <pre id="out">loading</pre>
 <script>
-// window.spike.compile({ project, engine, prefetch }) resolves to
-// { ok, exitCode, pdf (base64), log, lookups, prefetched, ready, ms }
-// Each call starts a new worker, so every call is a cold compile with empty
-// in-memory caches (run in a fresh browser context for an empty HTTP cache too).
 const ENGINE = '/engine/';
 const DRIVERS = { pdflatex: 'pdftex_bibtex8', xelatex: 'xetex_bibtex8_dvipdfmx', lualatex: 'luahbtex_bibtex8' };
 const out = document.getElementById('out');

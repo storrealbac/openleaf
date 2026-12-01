@@ -1,6 +1,3 @@
-// M4a on the Yjs adapter: authors, file ids and the restore of one file, beyond
-// the shared contract (contract.test.ts): the layouts older documents have, and
-// the CRDT properties the in-memory fake does not have.
 import { MAX_AUTHOR_LENGTH } from '@core/application';
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
@@ -10,7 +7,6 @@ import { m1State, m1Text, record, SETTINGS, ytext } from './helpers';
 
 const HASH = 'd'.repeat(64);
 
-/** Writes a version record exactly as M2 and M3 did: no `author` key. */
 function m2Version(ydoc: Y.Doc, id: string, at: number, label: string | null): void {
   const files: Record<string, string | number>[] = [];
   for (const [recordId, value] of ydoc.getMap<Y.Map<unknown>>('files')) {
@@ -40,7 +36,6 @@ describe('Yjs history: authors', () => {
     doc.createText('main.tex', 'y');
     const long = doc.createVersion(2000, 'long', 'z'.repeat(5000));
     expect((yDocOf(doc).getMap('versions').get(long.id) as Y.Map<unknown>).get('author')).toHaveLength(MAX_AUTHOR_LENGTH);
-    // No author: no key at all, as in versions recorded before M4a.
     doc.createText('main.tex', 'z');
     const none = doc.createVersion(3000);
     expect((yDocOf(doc).getMap('versions').get(none.id) as Y.Map<unknown>).has('author')).toBe(false);
@@ -57,7 +52,6 @@ describe('Yjs history: authors', () => {
     expect(old.listVersions()).toEqual([{ id: 'old-version', at: 1000, label: 'from M2', author: null }]);
     const files = old.readVersion('old-version').files;
     expect(files.get('main.tex')).toEqual({ kind: 'text', id: old.fileIds().get('main.tex'), text: 'Old text.', encoding: 'utf-8' });
-    // Unchanged since: createVersion returns it.
     expect(old.createVersion(2000).id).toBe('old-version');
     old.rename('main.tex', 'thesis.tex');
     old.createText('thesis.tex', 'New text.');
@@ -93,7 +87,6 @@ describe('Yjs history: authors', () => {
     expect(doc.listVersions()[0]?.author).toBeNull();
     r.set('author', 'q'.repeat(MAX_AUTHOR_LENGTH + 1));
     expect(doc.listVersions()[0]?.author).toBe('q'.repeat(MAX_AUTHOR_LENGTH));
-    // The version itself stays readable.
     expect(doc.readVersion(v.id).files.get('main.tex')).toMatchObject({ text: 'x' });
   });
 });
@@ -109,7 +102,6 @@ describe('Yjs history: restoreVersionFile', () => {
     text.insert(4, 'slow');
     const peer = port.decode(doc.encode());
     const peerText = ytext(peer, 'main.tex');
-    // In the middle of the part the restore leaves alone: a rewrite of the whole text would move it to the end.
     peerText.insert('The slow brown'.length, ' big');
     peerText.insert(peerText.length, ' jumps');
 
@@ -166,14 +158,12 @@ describe('Yjs history: restoreVersion with keep', () => {
     doc.setBinary('fig.png', HASH, 1);
     const v1 = doc.createVersion(1000);
     const fig = doc.fileIds().get('fig.png') ?? '';
-    // main.tex is renamed away and the image takes its path.
     doc.rename('main.tex', 'body.tex');
     doc.rename('fig.png', 'main.tex');
     const updates: Uint8Array[] = [];
     yDocOf(doc).on('update', (u: Uint8Array) => updates.push(u));
     doc.restoreVersion(v1.id, new Set([fig]));
     expect(updates).toHaveLength(1);
-    // The kept image stays at main.tex; the version's main.tex is not restored over it, so body.tex (not kept, not restorable) goes.
     expect([...doc.listFiles()]).toEqual([['main.tex', { kind: 'binary', hash: HASH, size: 1 }]]);
   });
 });

@@ -1,6 +1,3 @@
-// e2e 127: the templates gallery, reached from "New project": every template's card
-// shows its first page and opens its name step; a project made from the presentation
-// template compiles and shows its title.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -27,12 +24,10 @@ test('every template card opens; a presentation from its template compiles with 
   for (const id of IDS) {
     const name = nameOf(id);
     const card = gallery.locator(`li[data-template="${id}"]`);
-    // Its first page, loaded, with alt text that says what it is; the note that it is free of any condition.
     const image = card.getByRole('img', { name: `First page of the ${name} template`, exact: true });
     await expect(image).toBeVisible();
     await expect.poll(() => image.evaluate((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0)).toBe(true);
     await expect(card).toContainText('dedicated to the public domain (CC0)');
-    // Its button opens the name step, with the template's name to start from; Back returns to the cards.
     await card.getByRole('button', { name: `Use this template: ${name}`, exact: true }).click();
     const step = gallery.locator('[data-slot="template-name-step"]');
     await expect(step).toHaveAttribute('data-template', id);
@@ -42,7 +37,6 @@ test('every template card opens; a presentation from its template compiles with 
   }
   await page.screenshot({ path: testInfo.outputPath('gallery.png') });
 
-  // A category narrows the cards.
   await gallery.getByRole('group', { name: 'Categories', exact: true }).getByRole('button', { name: 'Presentations', exact: true }).click();
   await expect(cards).toHaveCount(1);
 

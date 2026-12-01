@@ -1,9 +1,6 @@
-// e2e 8: block the TeX Live tree: the status shows the network error text, not a
-// LaTeX error; unblock and retry: success.
 import { expect, test } from '@playwright/test';
 import { createProject, expectOutcome, expectPdfText, replaceText, status } from './helpers';
 
-// A package no blank project reads, so it must come from the tree.
 const DOC = String.raw`\documentclass{article}
 \usepackage{tikz}
 \begin{document}

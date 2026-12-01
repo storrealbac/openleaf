@@ -1,5 +1,3 @@
-// The scripting knobs of FakeAuth and MemoryRemoteStore that the core's tests
-// rely on, beyond the contracts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthCancelledError } from '../ports/auth';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError } from '../ports/remote-store';

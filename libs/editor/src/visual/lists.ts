@@ -17,7 +17,6 @@ import { visualField } from './field';
 export type ListKind = 'itemize' | 'enumerate' | 'description';
 const KINDS = new Set<string>(['itemize', 'enumerate', 'description']);
 
-/** The drawn list markers around `pos`: one whose range holds `pos` (its end excluded). */
 function markerAt(state: EditorState, pos: number): { from: number; to: number } | null {
   const v = state.field(visualField, false);
   if (!v?.built) return null;
@@ -29,11 +28,6 @@ function markerAt(state: EditorState, pos: number): { from: number; to: number }
   return null;
 }
 
-/**
- * A cursor placed before or inside a drawn list marker goes after it: a click or a move
- * forward to the marker's end, a move backward to the end of the line before (when the marker
- * starts its line), so that typing never lands before `\item`.
- */
 export const keepCursorOffMarkers = EditorState.transactionFilter.of((tr: Transaction) => {
   if (!tr.selection || tr.docChanged) return tr;
   let selection = tr.selection;
@@ -43,8 +37,6 @@ export const keepCursorOffMarkers = EditorState.transactionFilter.of((tr: Transa
     if (!marker) return;
     const previous = tr.startState.selection.ranges[index]?.head ?? range.head;
     const line = tr.startState.doc.lineAt(marker.from);
-    // Left from the item's start goes on to the line before; anything else (Home, a click, a
-    // move from elsewhere) stays after the marker.
     let pos = marker.to;
     if (!tr.isUserEvent('select.pointer') && previous === marker.to && range.head < previous) pos = marker.from === line.from && line.from > 0 ? line.from - 1 : marker.from;
     if (pos !== range.head) selection = selection.replaceRange(EditorSelection.cursor(pos, range.assoc, range.bidiLevel ?? undefined, range.goalColumn), index);
@@ -52,7 +44,6 @@ export const keepCursorOffMarkers = EditorState.transactionFilter.of((tr: Transa
   return selection === tr.selection ? tr : [tr, { selection, scrollIntoView: tr.scrollIntoView }];
 });
 
-/** A list the position is in, directly (not inside an argument, a group, a formula or another environment within it). */
 export interface ListContext { list: SyntaxNode; kind: ListKind; items: SyntaxNode[] }
 
 function nameOf(state: EditorState, edge: SyntaxNode | null): string | null {
@@ -63,7 +54,6 @@ function nameOf(state: EditorState, edge: SyntaxNode | null): string | null {
   return state.sliceDoc(open.to, close.from).trim();
 }
 
-/** The \item commands directly in the list's text, in order. */
 export function itemsOf(list: SyntaxNode): SyntaxNode[] {
   const out: SyntaxNode[] = [];
   const text = list.getChild('Content')?.getChild('Text');
@@ -74,7 +64,6 @@ export function itemsOf(list: SyntaxNode): SyntaxNode[] {
   return out;
 }
 
-/** The list whose text holds `pos` directly, or null. */
 export function listAt(state: EditorState, pos: number): ListContext | null {
   for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1); n; n = n.parent) {
     if (n.name === 'ListEnvironment') {
@@ -84,13 +73,11 @@ export function listAt(state: EditorState, pos: number): ListContext | null {
       if (nameOf(state, n.getChild('EndEnv')) !== kind) return null;
       return { list: n, kind: kind as ListKind, items: itemsOf(n) };
     }
-    // An item's own label ([term]) is still the list's text.
     if ((n.name.endsWith('Argument') && n.parent?.name !== 'Item') || n.name === 'Group' || n.name === 'NonEmptyGroup' || n.type.is('$MathContainer') || n.type.is('$Environment')) return null;
   }
   return null;
 }
 
-/** The item `pos` is in (the last one starting at or before it), and its index. */
 export function itemAt(ctx: ListContext, pos: number): { item: SyntaxNode; index: number } | null {
   let found: { item: SyntaxNode; index: number } | null = null;
   ctx.items.forEach((item, index) => {
@@ -99,13 +86,11 @@ export function itemAt(ctx: ListContext, pos: number): { item: SyntaxNode; index
   return found;
 }
 
-/** The item starts its line (white space before it only). */
 export function startsLine(state: EditorState, item: SyntaxNode): boolean {
   const line = state.doc.lineAt(item.from);
   return state.sliceDoc(line.from, item.from).trim() === '';
 }
 
-/** The lines of an item: from its first line to the line before the next item or the list's end. */
 export function itemLines(state: EditorState, ctx: ListContext, index: number): { first: Line; last: Line } | null {
   const item = ctx.items[index];
   const end = ctx.list.getChild('EndEnv');
@@ -117,7 +102,6 @@ export function itemLines(state: EditorState, ctx: ListContext, index: number): 
   return { first, last: state.doc.line(stop.number - 1) };
 }
 
-/** The leading white space of a line. */
 export function indentOf(line: Line): string {
   return /^\s*/.exec(line.text)?.[0] ?? '';
 }

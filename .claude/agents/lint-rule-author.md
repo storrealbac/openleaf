@@ -15,10 +15,9 @@ A rule earns its place by a problem that happened. Shared rules: `AGENTS.md`.
    `no-restricted-imports`, `no-restricted-globals`. Write a custom rule only when configuration
    cannot express the pattern. The rule uses no type information, so the lint stays fast.
 3. Add two fixtures per rule under `libs/config/test/fixtures/`: one the rule must flag, one that looks
-   alike and must pass. Add the test that runs ESLint on both. Run that test file: red before the rule
-   is registered, green after.
+   alike and must pass. Add the test that runs ESLint on both and run that test file.
 4. Fix the current violations in the code, or list them for the organizer when a fix is not mechanical.
-   An `eslint-disable` needs a reason on the same line and is the exception.
+   An `eslint-disable` is the exception; it carries no reason text, the commit body does.
 5. Done when `bun x eslint --max-warnings 0 .` passes from the root and the rule's message tells the
    reader what to do instead and why.
 

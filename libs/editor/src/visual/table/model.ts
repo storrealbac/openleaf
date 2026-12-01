@@ -2,41 +2,23 @@ import { parseTabular, type Tabular, type TabularCell, type TabularRow } from '@
 import { shownText } from '../texts';
 import type { TableReason } from './texts';
 
-/*
- * What the grid shows of a table: the table as parseTabular reads it (offsets relative to its
- * `\begin`), each cell's text as plain text with its styles or as its source, and whether the
- * first row is a header. Nothing here reads the source a second way: the cells, spans, borders
- * and alignment all come from parseTabular. Only the text inside one cell is looked at here,
- * to show it: a cell whose text holds anything but plain text, the escaped characters, `~` and
- * the six text styles (`\textbf` `\textit` `\emph` `\underline` `\texttt` `\textsc`) is shown
- * as its source, whole, in a monospace style. Never guessed, never markup: every text is set
- * with textContent.
- */
-
-/** A table read for drawing; `source` is the environment's text, from `\begin` to the end of `\end{..}`. */
 export interface TableModel {
   source: string;
   table: Tabular;
-  /** The first row is a header (see headerRow). */
   header: boolean;
 }
 
 export type TableRead = { kind: 'table'; model: TableModel } | { kind: 'unsupported'; reason: TableReason };
 
-/** The environments drawn as a grid (`array` is left alone: it is mathematics). */
 export const GRID_ENVIRONMENTS: ReadonlySet<string> = new Set(['tabular', 'tabular*', 'tabularx']);
 
-/** Cells show at most this many characters of their text. */
 export const SHOWN_CELL_LENGTH = 300;
 
-/** Reads already made, by source (a keystroke outside a table reads none again). */
 const reads = new Map<string, TableRead | null>();
 const MAX_READS = 200;
 
-/** For tests: how many tables were read (cache misses). */
 export const tableReadStats = { reads: 0 };
 
-/** The table environment `source` (its `\begin` at 0) read for drawing; null when it is not one of the grid's environments. */
 export function readTable(source: string): TableRead | null {
   const known = reads.get(source);
   if (known !== undefined) return known;
@@ -52,13 +34,9 @@ function readOnce(source: string): TableRead | null {
   if (name === undefined || !GRID_ENVIRONMENTS.has(name)) return null;
   const t = parseTabular(source, 0);
   if ('reason' in t) return t.reason === 'not-a-table' ? null : { kind: 'unsupported', reason: t.reason };
-  // The grammar and the reader must agree on where the table ends; otherwise it is not certain.
   if (t.from !== 0 || t.to !== source.length || !GRID_ENVIRONMENTS.has(t.environment)) return { kind: 'unsupported', reason: 'unbalanced' };
   return { kind: 'table', model: { source, table: t, header: headerRow(t) } };
 }
-
-// ---------------------------------------------------------------------------------------------
-// A cell's text
 
 export interface Run {
   text: string;
@@ -81,11 +59,9 @@ const STYLES: Readonly<Record<string, Partial<Style>>> = {
   textsc: { smallCaps: true },
 };
 const ESCAPED: Readonly<Record<string, string>> = { '&': '&', '%': '%', $: '$', '#': '#', _: '_', '{': '{', '}': '}', ' ': ' ' };
-/** Characters that mean more than themselves in LaTeX text. */
 const SPECIAL = /[\\{}$%^_#&~]/;
 const MAX_DEPTH = 10;
 
-/** The cell's text as runs of plain text with styles, or its source when it holds anything else. */
 export function cellView(text: string): CellView {
   const runs: Run[] = [];
   const ok = readRuns(text, 0, text.length, PLAIN, runs, 0);
@@ -135,7 +111,6 @@ function readRuns(s: string, from: number, to: number, style: Style, out: Run[],
   return true;
 }
 
-/** The `}` closing the `{` at `open`, before `to`; -1 when there is none or it holds a `\` other than an escape. */
 function closing(s: string, open: number, to: number): number {
   let depth = 0;
   for (let j = open; j < to; j++) {
@@ -147,7 +122,6 @@ function closing(s: string, open: number, to: number): number {
   return -1;
 }
 
-/** White space collapsed as LaTeX does, the text cut to SHOWN_CELL_LENGTH; LaTeX's dashes and quotes. */
 function tidy(runs: readonly Run[]): Run[] {
   const out: Run[] = [];
   let length = 0;
@@ -171,10 +145,6 @@ function tidy(runs: readonly Run[]): Run[] {
   return out;
 }
 
-// ---------------------------------------------------------------------------------------------
-// The header
-
-/** Every run of the cell bold (an empty cell counts as no evidence either way). */
 function allBold(cell: TabularCell): boolean | null {
   const v = cellView(cell.text);
   if ('source' in v) return false;
@@ -182,11 +152,6 @@ function allBold(cell: TabularCell): boolean | null {
   return v.runs.every((r) => r.bold);
 }
 
-/**
- * The first row is a header only when the source says so: at least two rows, a rule under the
- * first one (`\hline` or `\midrule`), and either booktabs (`\toprule` above it, `\midrule`
- * under it) or every non-empty cell of it bold. Otherwise no header semantics: not guessed.
- */
 export function headerRow(t: Tabular): boolean {
   const [first, second] = t.rows as [TabularRow | undefined, TabularRow | undefined];
   if (!first || !second || second.borderTop === 'none') return false;
@@ -195,10 +160,6 @@ export function headerRow(t: Tabular): boolean {
   return bold.some((b) => b === true) && bold.every((b) => b !== false);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Cells by logical column
-
-/** The cell covering logical column `column` of row `row`, with its first column; null when the row is short. */
 export function cellAt(t: Tabular, row: number, column: number): { cell: TabularCell; start: number; index: number } | null {
   const r = t.rows[row];
   if (!r) return null;
@@ -211,14 +172,12 @@ export function cellAt(t: Tabular, row: number, column: number): { cell: Tabular
   return null;
 }
 
-/** The logical width of a row (a short row has fewer columns than the table). */
 export function rowWidth(r: TabularRow): number {
   let w = 0;
   for (const c of r.cells) w += c.colSpan;
   return w;
 }
 
-/** The bars before and after the column letter of a `\multicolumn`'s specification. */
 export function multicolumnBars(spec: string): { left: number; right: number } {
   const s = spec.trim();
   const left = /^\|*/.exec(s)?.[0].length ?? 0;
@@ -226,7 +185,6 @@ export function multicolumnBars(spec: string): { left: number; right: number } {
   return { left, right: Math.min(right, s.length - left) };
 }
 
-/** A `\multicolumn`'s alignment letter (l, c, r; p, m, b as l). */
 export function multicolumnAlign(spec: string): 'l' | 'c' | 'r' | 'p' {
   const letter = /[lcrpmbX]/.exec(spec.replace(/[@!<>]\{[^{}]*\}/g, ''))?.[0];
   if (letter === 'l' || letter === 'c' || letter === 'r') return letter;

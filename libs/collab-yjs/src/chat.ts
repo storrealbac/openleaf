@@ -2,61 +2,16 @@ import * as Y from 'yjs';
 import type { ChatDocument, ChatDocumentFactory } from '@core/application';
 import { MAX_CHAT_ID_LENGTH, MAX_CHAT_MESSAGES, chatView, parseChatMessage, type ChatMessage } from '@core/domain';
 
-/*
- * ChatDocument on Yjs (M4i): a Y.Doc of its own, never the project's.
- *
- * Layout: getArray('chat'), a list of plain values, each one entry:
- *   a message version   { id, author: { id, name }, at, text, editedAt }   (a post, or an edit)
- *   a removal           { removed: id }
- * Anything else in the array (written by another device) is an entry nobody
- * can read: it is not shown, and authorsOf names it as nobody.
- *
- * What is shown is the domain's chatView(every version held, every id
- * removed). Yjs makes two copies that hold the same updates hold the same
- * array, whatever the order the updates came in or how often; chatView then
- * makes the same list from the same entries, whatever their order. An edit
- * pushes a new version of the id and deletes the versions this copy held of
- * it; a removal deletes them all and pushes the removal, which hides any
- * version that arrives later. Every value read from the array, an update or a
- * file goes through parseChatMessage, and is never trusted to have its type.
- *
- * Origins tell the changes apart: LOCAL for post, edit and remove (onChange
- * 'local', and the transaction's own update goes out through onUpdate);
- * REMOTE for applyUpdate and MERGE for merge (onChange 'remote', never
- * onUpdate: the room checks that every version in a sender's update names
- * the sender, and a merge carries other people's messages); LOAD for decode,
- * before anyone listens. What merge and decode add is under this copy's own
- * Yjs client, and reaches a peer only through encodeUpdateSince (an answer,
- * whose authors the room does not check).
- *
- * The saved form (encode) is CHAT_FILE_MARKER, then the format byte, then the Yjs
- * update of a fresh document holding the shown messages (at most
- * MAX_CHAT_MESSAGES and MAX_CHAT_BYTES, by chatView) and the removed ids (the
- * last MAX_CHAT_MESSAGES of them): no deleted entry, no older version, no
- * tombstone. A fresh document has a fresh Yjs client, so a copy decoded from
- * a file and a live copy that never saw it share no Yjs history; merge adds a
- * version only when this copy holds no equal one, and chatView shows one
- * message per id. decode reads the file's entries and stamps them again under
- * the new copy's client, as the in-memory fake does.
- */
-
 const ROOT = 'chat';
 
-/** Starts every saved chat: a zero byte, then "chat-yjs", then a zero byte; the format byte follows. */
 export const CHAT_FILE_MARKER = Uint8Array.of(0x00, 0x63, 0x68, 0x61, 0x74, 0x2d, 0x79, 0x6a, 0x73, 0x00);
-/** The format byte this version writes and reads. */
 export const CHAT_FILE_FORMAT = 1;
 
-/** Who authorsOf names for an entry it cannot read: no account's email (it holds a NUL), so the room refuses the update. */
 export const UNREADABLE_AUTHOR = '\u0000unreadable';
 
-/** Origin of post, edit and remove. */
 export const CHAT_LOCAL_ORIGIN = Symbol('collab-yjs chat local');
-/** Origin of applyUpdate (a peer's change). */
 export const CHAT_REMOTE_ORIGIN = Symbol('collab-yjs chat remote');
-/** Origin of merge (another saved chat). */
 export const CHAT_MERGE_ORIGIN = Symbol('collab-yjs chat merge');
-/** Origin of decode (a saved chat read into a fresh copy). */
 const CHAT_LOAD_ORIGIN = Symbol('collab-yjs chat load');
 
 type Entry = { kind: 'version'; m: ChatMessage } | { kind: 'removal'; id: string } | { kind: 'unreadable' };
@@ -65,11 +20,6 @@ const UNREADABLE: Entry = { kind: 'unreadable' };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/**
- * What one value of the array is. Objects are read once: Yjs hands out the
- * same object for an entry every time (its content array), so the reading is
- * kept against it.
- */
 const readings = new WeakMap<object, Entry>();
 
 function classify(value: unknown): Entry {
@@ -90,7 +40,6 @@ function classify(value: unknown): Entry {
   return entry;
 }
 
-/** The value stored for a version: a plain object of its own (Yjs keeps the object it is given). */
 function versionValue(m: ChatMessage): Record<string, unknown> {
   const value = { id: m.id, author: { id: m.author.id, name: m.author.name }, at: m.at, text: m.text, editedAt: m.editedAt };
   readings.set(value, { kind: 'version', m });
@@ -106,13 +55,10 @@ function removalValue(id: string): Record<string, unknown> {
 const sameVersion = (a: ChatMessage, b: ChatMessage): boolean =>
   a.id === b.id && a.at === b.at && a.text === b.text && a.editedAt === b.editedAt && a.author.id === b.author.id && a.author.name === b.author.name;
 
-/** What a copy holds, read from its array. */
 interface Index {
-  /** Every version, in the array's order. */
   versions: ChatMessage[];
   byId: Map<string, ChatMessage[]>;
   removed: Set<string>;
-  /** The removed ids in the array's order, once each (encode keeps the last MAX_CHAT_MESSAGES). */
   removals: string[];
 }
 
@@ -143,7 +89,6 @@ function indexOf(values: readonly unknown[]): Index {
   return index;
 }
 
-/** A saved chat as read from a file: its messages (each parsed) and its removed ids; null for bytes in no format this reads. */
 function readSaved(bytes: Uint8Array): { messages: ChatMessage[]; removed: string[] } | null {
   if (bytes.length < CHAT_FILE_MARKER.length + 1) return null;
   for (let i = 0; i < CHAT_FILE_MARKER.length; i++) if (bytes[i] !== CHAT_FILE_MARKER[i]) return null;
@@ -151,7 +96,6 @@ function readSaved(bytes: Uint8Array): { messages: ChatMessage[]; removed: strin
   const update = bytes.subarray(CHAT_FILE_MARKER.length + 1);
   const doc = new Y.Doc();
   try {
-    // Decoded whole first: Y.applyUpdate can apply part of a malformed update before it throws.
     Y.decodeUpdate(update);
     Y.applyUpdate(doc, update);
     const index = indexOf(doc.getArray<unknown>(ROOT).toArray());
@@ -174,9 +118,7 @@ function withMarker(update: Uint8Array): Uint8Array {
 export class YjsChatDocument implements ChatDocument {
   readonly ydoc = new Y.Doc();
   private readonly array: Y.Array<unknown> = this.ydoc.getArray<unknown>(ROOT);
-  /** What the array holds, read again lazily after a change this copy did not index itself. */
   private index: Index | null = emptyIndex();
-  /** Set while post's transaction runs: post indexed its version already. */
   private indexed = false;
   private view: readonly ChatMessage[] | null = null;
   private readonly changeListeners = new Set<(origin: 'local' | 'remote') => void>();
@@ -195,7 +137,6 @@ export class YjsChatDocument implements ChatDocument {
 
   post(message: ChatMessage): void {
     if (this.destroyed) return;
-    // A message that is not one (as a receiver would read it) is not written: every copy would drop it.
     const m = parseChatMessage(message);
     if (!m) return;
     const index = this.held();
@@ -260,11 +201,6 @@ export class YjsChatDocument implements ChatDocument {
     }
   }
 
-  /**
-   * Decodes the whole update before applying it (Y.applyUpdate can apply part
-   * of a malformed update before it throws), as YjsProjectDocument does.
-   * Structs whose base this copy lacks are held by Yjs until it arrives.
-   */
   applyUpdate(update: Uint8Array): void {
     try {
       Y.decodeUpdate(update);
@@ -312,12 +248,6 @@ export class YjsChatDocument implements ChatDocument {
     this.ydoc.transact(() => this.array.push(values), CHAT_MERGE_ORIGIN);
   }
 
-  /**
-   * Reads the update without applying it. A version names its author; a
-   * removal, a deleted entry and a delete set name none; any other content
-   * (an entry that is no message, a nested type, a map entry, text, a root
-   * other than the chat) names UNREADABLE_AUTHOR, so the room refuses it.
-   */
   authorsOf(update: Uint8Array): readonly string[] | null {
     let decoded: ReturnType<typeof Y.decodeUpdate>;
     try {
@@ -330,7 +260,6 @@ export class YjsChatDocument implements ChatDocument {
       if (!(struct instanceof Y.Item)) continue;
       const content: unknown = struct.content;
       if (content instanceof Y.ContentDeleted) continue;
-      // Decoded, not integrated: a root's parent is its name, an entry placed by its neighbours has none.
       const parent: unknown = struct.parent;
       const inChat = parent === null || parent === ROOT;
       if (!inChat || struct.parentSub !== null || !(content instanceof Y.ContentAny || content instanceof Y.ContentJSON)) {
@@ -358,7 +287,6 @@ export class YjsChatDocument implements ChatDocument {
     this.view = [];
   }
 
-  /** Writes a saved chat into this fresh copy (decode), under its own client; nobody listens yet. */
   load(saved: { messages: readonly ChatMessage[]; removed: readonly string[] }): void {
     const removed = new Set(saved.removed);
     const values: unknown[] = [];
@@ -367,14 +295,11 @@ export class YjsChatDocument implements ChatDocument {
     if (values.length > 0) this.ydoc.transact(() => this.array.push(values), CHAT_LOAD_ORIGIN);
   }
 
-  // --- inside ---
-
   private held(): Index {
     this.index ??= indexOf(this.array.toArray());
     return this.index;
   }
 
-  /** Deletes every version of `id` this copy holds (inside a transaction). */
   private deleteVersionsOf(id: string): void {
     const values = this.array.toArray();
     for (let i = values.length - 1; i >= 0; i--) {
@@ -397,7 +322,6 @@ export class YjsChatDocument implements ChatDocument {
   };
 }
 
-/** ChatDocumentFactory on Yjs. */
 export class YjsChatDocuments implements ChatDocumentFactory {
   create(): YjsChatDocument {
     return new YjsChatDocument();

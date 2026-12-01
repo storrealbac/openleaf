@@ -1,6 +1,3 @@
-// What the Zotero screens share: the errors they show, the key's shape, the
-// libraries' labels, and the hooks that follow the device's account and the
-// project's file links.
 import {
   LinkTargetChangedError,
   NotLinkedError,
@@ -21,7 +18,6 @@ import {
 import { normalizePath } from '@core/domain';
 import { useEffect, useState } from 'react';
 
-/** Every failure the Zotero screens can show, each with its own words and what to do. */
 export type ReferenceErrorKind =
   | 'keyEmpty'
   | 'keyShape'
@@ -42,16 +38,12 @@ export type ReferenceErrorKind =
 
 export interface ReferenceError {
   kind: ReferenceErrorKind;
-  /** busy: how long Zotero asked to wait. */
   retryAfterMs?: number;
-  /** collectionGone: the collection's name as the link or the list knew it (someone's own text). */
   collection?: string;
 }
 
-/** Zotero's keys are 24 letters and digits; the adapter accepts 16 to 64 and refuses anything else before sending it. */
 export const KEY_SHAPE = /^[A-Za-z0-9]{16,64}$/;
 
-/** Checks a pasted key before anything is sent. Null when it may be sent. */
 export function keyProblem(raw: string): ReferenceError | null {
   const key = raw.trim();
   if (key === '') return { kind: 'keyEmpty' };
@@ -59,11 +51,6 @@ export function keyProblem(raw: string): ReferenceError | null {
   return null;
 }
 
-/**
- * What a failed call means to the person, from what the port rejected with and
- * where it happened: `connect` (checking a pasted key), or a call made with the
- * device's key (`connected` says whether there is one).
- */
 export function referenceError(error: unknown, where: { connect?: boolean; connected: boolean; collection?: string | null }): ReferenceError {
   if (error instanceof ReferenceAuthError) {
     if (where.connect) return { kind: error instanceof ReferenceKeyRemovedError ? 'keyForgotten' : 'wrongKey' };
@@ -80,11 +67,6 @@ export function referenceError(error: unknown, where: { connect?: boolean; conne
   return { kind: 'other' };
 }
 
-/**
- * A collection that cannot be found: is it the collection, or its whole library,
- * that is gone? One cheap request (the libraries the key can read) says which.
- * Without an answer, the collection is named.
- */
 export async function whichIsGone(references: ReferenceSourcePort, libraryId: string, collection: string | null): Promise<ReferenceError> {
   if (collection === null) return { kind: 'libraryGone' };
   try {
@@ -95,7 +77,6 @@ export async function whichIsGone(references: ReferenceSourcePort, libraryId: st
   }
 }
 
-/** "Forget key": null once the key is gone from the device, else what to say. This page's own key is gone either way. */
 export async function forgetKey(references: ReferenceSourcePort): Promise<ReferenceError | null> {
   try {
     await references.forget();
@@ -105,10 +86,6 @@ export async function forgetKey(references: ReferenceSourcePort): Promise<Refere
   }
 }
 
-/**
- * Whether "Forget key" goes with the key form: the device holds a key this page is not connected with (it could not be
- * checked, or another tab was not allowed to remove it), or the last "Forget key" here failed, whatever the device says.
- */
 export async function keyHeld(references: ReferenceSourcePort, forgetFailed: boolean): Promise<boolean> {
   try {
     return (await references.remembered()) || forgetFailed;
@@ -117,17 +94,14 @@ export async function keyHeld(references: ReferenceSourcePort, forgetFailed: boo
   }
 }
 
-/** The browser says it is offline (a hint only: a failed request still says why). */
 export function isOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
-/** The default file name of a new linked file. */
 export const DEFAULT_BIB_PATH = 'references.bib';
 
 export type BibPathProblem = 'invalid' | 'folder' | 'binary';
 
-/** The path a new linked file goes to, or what is wrong with the name typed. */
 export function checkBibPath(raw: string, files: ReadonlyMap<string, { kind: 'text' | 'binary' }>): { path: string } | { problem: BibPathProblem; path?: string } {
   let path: string;
   try {
@@ -141,18 +115,15 @@ export function checkBibPath(raw: string, files: ReadonlyMap<string, { kind: 'te
   return { path };
 }
 
-/** A collection with its depth, in tree order (parents before children, names sorted). */
 export interface CollectionRow {
   collection: ReferenceCollection;
   depth: number;
 }
 
-/** The collections of a library as a tree, flattened: each one under its parent, indented by depth. */
 export function collectionTree(collections: readonly ReferenceCollection[]): CollectionRow[] {
   const ids = new Set(collections.map((c) => c.id));
   const children = new Map<string | null, ReferenceCollection[]>();
   for (const c of collections) {
-    // A parent the list does not have (deleted meanwhile): shown at the top.
     const parent = c.parentId !== null && ids.has(c.parentId) ? c.parentId : null;
     const list = children.get(parent) ?? [];
     list.push(c);
@@ -170,25 +141,20 @@ export function collectionTree(collections: readonly ReferenceCollection[]): Col
     }
   };
   walk(null, 0);
-  // A cycle the service should never send: whatever is left, at the top.
   for (const c of collections) if (!seen.has(c.id)) out.push({ collection: c, depth: 0 });
   return out;
 }
 
-/** A library's label: "My library" (translated) for the user's own, its name for a group. */
 export function libraryLabel(library: ReferenceLibrary, myLibrary: string): string {
   return library.kind === 'user' ? myLibrary : library.name;
 }
 
-/** Who refreshed a linked file, as said in the bar: the name, or the translated "someone not signed in". */
 export function refreshedByLabel(link: FileLink, anonymous: string): string {
   return link.refreshedBy === SIGNED_OUT_AUTHOR || link.refreshedBy.trim() === '' ? anonymous : link.refreshedBy;
 }
 
-/** Shown in a list: at most this many keys, then "and n more". */
 export const MAX_KEYS_SHOWN = 8;
 
-/** The device's Zotero account, following connect, restore and forget. */
 export function useReferenceAccount(references: ReferenceSourcePort): ReferenceAccount | null {
   const [account, setAccount] = useState<ReferenceAccount | null>(() => references.account());
   useEffect(() => {
@@ -200,7 +166,6 @@ export function useReferenceAccount(references: ReferenceSourcePort): ReferenceA
 
 const NO_LINKS: ReadonlyMap<string, FileLink> = new Map();
 
-/** The project's linked files, by path, following links made, refreshed and removed here or by a collaborator. */
 export function useFileLinks(session: ProjectSession | null): ReadonlyMap<string, FileLink> {
   const [links, setLinks] = useState<ReadonlyMap<string, FileLink>>(() => session?.references.links() ?? NO_LINKS);
   useEffect(() => {
@@ -214,7 +179,6 @@ export function useFileLinks(session: ProjectSession | null): ReadonlyMap<string
   return links;
 }
 
-/** Whether the browser says it is online, following its events. */
 export function useOnline(): boolean {
   const [online, setOnline] = useState(() => !isOffline());
   useEffect(() => {

@@ -1,6 +1,3 @@
-// useT(namespace): keys of that namespace bare, keys of any other namespace as
-// `ns:key`, both typed. The type half of this test is `tsc` (bun run typecheck):
-// a wrong key in either form is a compile error, marked below with @ts-expect-error.
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nextProvider } from 'react-i18next';
 import { describe, expect, it } from 'vitest';
@@ -18,7 +15,6 @@ function Probe() {
   );
 }
 
-// Never called: only type-checked.
 export function useWrongKeys() {
   const t = useT('editor');
   return [

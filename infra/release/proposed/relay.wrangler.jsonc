@@ -1,9 +1,3 @@
-// PROPOSED replacement for apps/relay/wrangler.jsonc on the day of publishing (not applied:
-// existing deploy files are not edited in place). Changes against the current file, each with
-// its reason, are listed in infra/release/proposed/README.md:
-//   1. ALLOWED_ORIGINS: the production origin only, written in the file.
-//   2. A custom domain, openleaf-relay.seba.zip (the zone is on Cloudflare); no workers.dev
-//      address and no preview URLs.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "openleaf-relay",
@@ -11,15 +5,10 @@
   "compatibility_date": "2026-11-20",
   "send_metrics": false,
   "observability": { "enabled": false },
-  // Served at wss://openleaf-relay.seba.zip/r/<room>. A first-level name of seba.zip, like the
-  // TeX files' host, so the zone's Universal SSL certificate covers it as well as the certificate
-  // the custom domain creates. https://developers.cloudflare.com/workers/configuration/routing/custom-domains/
   "routes": [{ "pattern": "openleaf-relay.seba.zip", "custom_domain": true }],
   "workers_dev": false,
   "preview_urls": false,
   "vars": {
-    // The site only. The localhost origins of the development file would let any local build use
-    // the production relay's daily quota.
     "ALLOWED_ORIGINS": "https://openleaf.seba.zip"
   },
   "durable_objects": {

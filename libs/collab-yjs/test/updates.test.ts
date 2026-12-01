@@ -31,7 +31,6 @@ function collect(doc: ProjectDocument): Uint8Array[] {
   return out;
 }
 
-/** Two copies of one project, as two devices hold it. */
 function pair(text = 'base'): [YjsProjectDocument, YjsProjectDocument] {
   const a = new YjsDocuments().create(SETTINGS);
   a.createText('main.tex', text);
@@ -39,7 +38,6 @@ function pair(text = 'base'): [YjsProjectDocument, YjsProjectDocument] {
   return [a, b];
 }
 
-/** Sends every update `from` makes to `to` as soon as it is made, as a live room would. */
 function link(from: ProjectDocument, to: ProjectDocument): void {
   from.onLocalUpdate((u) => to.applyUpdate(u));
 }
@@ -143,8 +141,6 @@ describe('applyUpdate', () => {
   it('throws on bytes that are not an update and changes nothing, also for a cut-off real update', () => {
     const [a, b] = pair('hello world');
     const updates = collect(a);
-    // One update that inserts and deletes: cut before its end, Yjs alone would
-    // integrate the insertion and then fail on the deletions.
     yDocOf(a).transact(() => {
       ytext(a, 'main.tex').insert(11, '!');
       ytext(a, 'main.tex').delete(0, 6);
@@ -233,7 +229,6 @@ describe('undo with peers', () => {
     expect(a.readText('main.tex')).toBe('B base');
     expect(b.readText('main.tex')).toBe('B base');
     expect(viewB.state.doc.toString()).toBe('B base');
-    // A second undo in A has nothing left to revert: B's edit stays.
     await userEvent.keyboard('{Control>}z{/Control}');
     expect(a.readText('main.tex')).toBe('B base');
   });

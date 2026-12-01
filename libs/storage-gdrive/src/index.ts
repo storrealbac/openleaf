@@ -1,9 +1,3 @@
-/*
- * AuthPort on Google Identity Services (token model, scope drive.file only),
- * RemoteProjectStorePort on the Drive v3 REST API over fetch, and SharingPort on
- * Drive permissions and Google Picker. The Drive simulator every test runs against
- * is `@lib/storage-gdrive/testing`; the Picker stand-in is `@lib/storage-gdrive/testing/picker`.
- */
 export {
   createGoogleAuth,
   DRIVE_FILE_SCOPE,
@@ -43,5 +37,4 @@ export {
   type DriveSharing,
   type DriveSharingOptions,
 } from './sharing';
-// One person's own data in the app's hidden folder in their Drive.
 export { createDrivePersonalRemote, DRIVE_APPDATA_SCOPE, PERSONAL_FILE_NAME, type DrivePersonalRemoteOptions, type PersonalRemoteAuth } from './personal-remote';

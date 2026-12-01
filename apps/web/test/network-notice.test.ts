@@ -1,5 +1,3 @@
-// What the PDF pane and the compile status say after a compile whose download failed. A part of the app itself (the
-// engine's worker) that a deploy removed never comes by trying again, only by reloading the page.
 import type { CompileState } from '@core/application';
 import type { Language } from '@lib/i18n';
 import { initI18n } from '@lib/i18n/bundled';

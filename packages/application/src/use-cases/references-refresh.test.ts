@@ -1,7 +1,3 @@
-// ProjectSession.references when two fetches, or a fetch and a collaborator's change, cross: the export is
-// held open by the test and answered late, in the order the formal review found (references-refresh cx1 to
-// cx6). A change made on the session's document while an export is held stands for a collaborator's update
-// arriving over the relay: the relay applies exactly that change to this document.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ports, ProjectSession } from '../index';
 import type { ReferenceExport, ReferenceSourceRef } from '../features/references/reference-source-port';
@@ -30,7 +26,6 @@ type ExportOptions = Parameters<FakeReferenceSource['export']>[1];
 interface Held {
   source: ReferenceSourceRef;
   opts: ExportOptions;
-  /** What the service answers now: the export as the library is at this moment. */
   answer(): Promise<ReferenceExport | null>;
   resolve(value: ReferenceExport | null): void;
 }
@@ -61,7 +56,6 @@ async function setup() {
   s.setAutoCompile(false);
   const real = source.export.bind(source);
   const held: Held[] = [];
-  /** From now on every export waits until the test answers it. */
   const hold = (): void => {
     source.export = (src, opts) =>
       new Promise((resolve) => {
@@ -81,7 +75,6 @@ function updates(s: ProjectSession): Uint8Array[] {
   return out;
 }
 
-/** The call's outcome, resolved or rejected, without throwing. */
 const outcome = <T,>(p: Promise<T>): Promise<{ value: T } | { error: unknown }> => p.then((value) => ({ value }), (error: unknown) => ({ error }));
 
 const never = (): never => {
@@ -107,11 +100,9 @@ describe('references: two refreshes of one file cross (cx1)', () => {
     await s.references.link('refs.bib', thesis, NAMES);
     hold();
     service.changeLibrary();
-    // Ada's refresh: the service answers at the library's version 2; its body is still on its way.
     const ada = outcome(s.references.refresh('refs.bib'));
     await vi.advanceTimersByTimeAsync(0);
     const older = await heldAt(held, 0).answer();
-    // Someone adds an item in Zotero; Bob's refresh (a second bar, another device) gets version 3 and writes it.
     service.changeLibrary();
     const bob = s.references.refresh('refs.bib');
     await vi.advanceTimersByTimeAsync(0);
@@ -121,7 +112,6 @@ describe('references: two refreshes of one file cross (cx1)', () => {
     heldAt(held, 1).resolve(newer);
     expect((await bob).status).toBe('updated');
     const sent = updates(s);
-    // Ada's body arrives last.
     heldAt(held, 0).resolve(older);
     const result = await ada;
     expect(s.document.readText('refs.bib')).toBe(newer?.text);
@@ -143,14 +133,12 @@ describe('references: two refreshes of one file cross (cx1)', () => {
     const second = s.references.refresh('refs.bib');
     await vi.advanceTimersByTimeAsync(0);
     const newer = await heldAt(held, 1).answer();
-    // The earlier refresh answers with the newer version, and its write lands first: the later one, older, is not written.
     heldAt(held, 0).resolve(newer);
     expect((await first).status).toBe('updated');
     heldAt(held, 1).resolve(older);
     expect(await second).toEqual({ status: 'unchanged' });
     expect(s.document.readText('refs.bib')).toBe(newer?.text);
     expect(s.references.links().get('refs.bib')?.version).toBe('3');
-    // And the older first, the newer last: both written, the file ends at the newer.
     service.changeLibrary();
     const third = s.references.refresh('refs.bib');
     await vi.advanceTimersByTimeAsync(0);
@@ -173,12 +161,10 @@ describe('references: a link onto a free path that a collaborator takes during t
   it('a file a collaborator creates at that path meanwhile is kept, with no link; the link writes nothing', async () => {
     const { s, held, hold } = await setup();
     hold();
-    // Ada: New file from Zotero, the default name, free when she clicked Create.
     expect(s.document.listFiles().has('references.bib')).toBe(false);
     const ada = outcome(s.references.link('references.bib', thesis, NAMES));
     await vi.advanceTimersByTimeAsync(0);
     const answer = await heldAt(held, 0).answer();
-    // Bob uploads his own references.bib while Ada's export is on its way.
     const bobs = '@book{bob, title={Bob typed this}}\n';
     s.document.createText('references.bib', bobs);
     const sent = updates(s);
@@ -193,7 +179,6 @@ describe('references: a link onto a free path that a collaborator takes during t
 
   it("a collaborator's linked file renamed onto that path meanwhile keeps its text and its link", async () => {
     const { s, held, hold } = await setup();
-    // Bob's file, linked to another collection.
     await s.references.link('pa.bib', reading, { library: 'Ada Lovelace', collection: 'Reading list' });
     const bobsText = s.document.readText('pa.bib');
     const bobsLink = s.references.links().get('pa.bib');
@@ -220,11 +205,9 @@ describe('references: a replace of a linked file that a collaborator refreshes d
     const { service, s, held, hold } = await setup();
     await s.references.link('refs.bib', thesis, NAMES);
     hold();
-    // Bob confirmed the replace of refs.bib from the same collection: answered at version 1, its body slow.
     const bob = outcome(s.references.link('refs.bib', thesis, NAMES));
     await vi.advanceTimersByTimeAsync(0);
     const older = await heldAt(held, 0).answer();
-    // Zotero moves on, and Ada's refresh writes version 2.
     service.changeLibrary();
     const ada = s.references.refresh('refs.bib');
     await vi.advanceTimersByTimeAsync(0);
@@ -240,7 +223,6 @@ describe('references: a replace of a linked file that a collaborator refreshes d
     expect(s.document.readText('refs.bib')).toBe(newer?.text);
     expect(s.references.links().get('refs.bib')).toEqual(link);
     expect(sent).toEqual([]);
-    // Done, and what it reports is the file: the five entries of version 2.
     expect(result).toMatchObject({ value: { entries: 5 } });
     await s.close();
   });
@@ -282,7 +264,6 @@ describe('references: a replace of a linked file that a collaborator refreshes d
     heldAt(held, 0).resolve(await heldAt(held, 0).answer());
     expect((await newer).entries).toBe(6);
     expect(s.references.links().get('refs.bib')?.version).toBe('3');
-    // The reading list, onto the file that a refresh wrote meanwhile: still the file, and the source, that was confirmed.
     const other = s.references.link('refs.bib', reading, READING);
     await vi.advanceTimersByTimeAsync(0);
     service.changeLibrary();
@@ -304,7 +285,6 @@ describe('references: a replace of a file that stops being the one that was conf
     const { s, held, hold } = await setup();
     await s.references.link('refs.bib', thesis, NAMES);
     hold();
-    // Ada confirmed the replace of refs.bib with the whole library; Bob, with the reading list. Bob's lands first.
     const ada = outcome(s.references.link('refs.bib', { ...thesis, collectionId: null }, { library: 'Ada Lovelace', collection: null }));
     const bob = s.references.link('refs.bib', reading, READING);
     await vi.advanceTimersByTimeAsync(0);
@@ -373,7 +353,6 @@ describe('references: a target that changes while the question is open, before t
     for (const [i, [name, change]] of changes.entries()) {
       const path = `refs${i}.bib`;
       await s.references.link(path, thesis, NAMES);
-      // "Replace?": the question is open, and a collaborator changes the file before the answer.
       const confirmed = there(s, path);
       change(path);
       const before = { files: [...s.document.listFiles().keys()], text: s.document.listFiles().has(path) ? s.document.readText(path) : null, links: s.references.links() };
@@ -406,9 +385,7 @@ describe('references: a target that changes while the question is open, before t
     await s.references.refresh('refs.bib');
     await s.references.link('refs.bib', reading, READING, { confirmed });
     expect(s.references.links().get('refs.bib')?.collectionId).toBe(reading.collectionId);
-    // Someone else linked it to the reading list since the first question: the same source as is wanted.
     expect(await outcome(s.references.link('refs.bib', reading, READING, { confirmed }))).toMatchObject({ value: { entries: 2 } });
-    // And a free path that still is free is written.
     await s.references.link('new.bib', reading, READING, { confirmed: null });
     expect(s.references.links().has('new.bib')).toBe(true);
     await s.close();
@@ -430,7 +407,6 @@ describe('references: edit rights lost during a fetch (cx3)', () => {
     const newFile = await heldAt(held, 0).answer();
     const newer = await heldAt(held, 1).answer();
     expect(newer?.version).toBe('2');
-    // Drive takes the right to edit away, and a sync learns it; then it gives the right back.
     remote.setCanEdit(remoteId, false);
     await s.syncNow();
     expect(s.getRole()).toBe('viewer');
@@ -439,7 +415,6 @@ describe('references: edit rights lost during a fetch (cx3)', () => {
     await s.syncNow();
     expect(s.getRole()).toBe('editor');
     const sent = updates(s);
-    // Their bodies arrive last.
     heldAt(held, 0).resolve(newFile);
     heldAt(held, 1).resolve(newer);
     const results = [await link, await refresh];
@@ -447,9 +422,7 @@ describe('references: edit rights lost during a fetch (cx3)', () => {
     expect(s.document.readText('refs.bib')).toBe(text);
     expect(sent).toEqual([]);
     expect(results).toEqual([{ error: expect.any(ReadOnlyProjectError) }, { error: expect.any(ReadOnlyProjectError) }]);
-    // Stopped at once, not when the bodies came.
     expect(aborted).toEqual([true, true]);
-    // What is started after the right came back is fetched and written.
     const later = s.references.refresh('refs.bib');
     await vi.advanceTimersByTimeAsync(0);
     expect(heldAt(held, 2).opts?.signal?.aborted).toBe(false);

@@ -1,45 +1,16 @@
-/*
- * Comments and track changes (M4b): ProjectSession.review, on top of the
- * document's review section (DocumentReview).
- *
- * Reading is open to everyone. Changing is for editors: a viewer gets
- * ReadOnlyProjectError before anything happens, so nothing changes, is saved
- * or is sent.
- *
- * The author of everything written here is the account's name, else its email,
- * else SIGNED_OUT_AUTHOR (a project used signed out, never shared). "One's own
- * message" is a message whose author equals that author; editing or deleting
- * another's throws NotOwnMessageError. A courtesy rule, not a security one:
- * every editor can already change the whole document.
- *
- * Every change is one change of the document. The session saves and uploads
- * after it as after any edit: it listens to the document's review.onChange,
- * which also fires for a collaborator's update and a merge from Drive, so those
- * are saved here too. A compile runs only when the text changed (a rejection,
- * which fires the document's onChange); a comment or an accept does not compile.
- * acceptAll and rejectAll are one change each, for collaborators and for undo.
- *
- * onChange fires when threads, suggestions or the switch changed, here, by a
- * collaborator or by a merge from Drive, and when the text changed (ranges
- * move with it). close() drops every listener.
- */
 import { MAX_NAME_LENGTH, cutText, type TextRange } from '@core/domain';
 import type { ProjectReview } from './api';
 import type { ProjectRole } from '../../shared/roles';
 import type { CommentMessage, CommentThread, FileTrackedChange, ProjectDocument } from '../../shared/ports/project-document';
 import { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from '../../shared/errors';
 
-/** A thread, message or suggestion id that is not there: never was, or a collaborator just removed it. Nothing changed. */
 export class ReviewItemGoneError extends Error {}
 
-/** What the review needs from the session that owns it. */
 export interface ReviewHost {
   readonly document: ProjectDocument;
   role(): ProjectRole;
-  /** The account's name, else its email; null when signed out. */
   account(): string | null;
   now(): number;
-  /** Throws when the session is closed. */
   assertOpen(): void;
 }
 
@@ -149,7 +120,6 @@ export class SessionReview implements ProjectReview {
     for (const off of this.unsubscribe) off();
   }
 
-  /** The author this session writes, cut as the document stores it. */
   author(): string {
     return cutText(this.host.account() ?? SIGNED_OUT_AUTHOR, MAX_NAME_LENGTH);
   }

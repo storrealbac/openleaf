@@ -1,4 +1,3 @@
-// The scripting knobs the core's tests rely on, beyond the contract.
 import { describe, expect, it, vi } from 'vitest';
 import { CompilerNetworkError, type ToolResult } from '../compiler-port';
 import { FakeCompiler } from './fake-compiler';
@@ -100,7 +99,6 @@ describe('FakeCompiler errors, as the engine has them (M4d)', () => {
       const r = await compile(new FakeCompiler(), 'Before.\n\\input{chapters/missing}\n\\section{After}', { haltOnError: halt });
       expect(r.exitCode).toBe(1);
       expect(r.log).toContain("! LaTeX Error: File `chapters/missing.tex' not found.");
-      // What the real engine writes (packages/domain/src/log-fixtures.real.test-data.ts, missing-input): the line after the stop.
       expect(r.log).toMatch(/Enter file name: \n! Emergency stop\.\n<read \*> \n[^\n]*\nl\.4 \\input\{chapters\/missing\}/);
       expect(r.log).toMatch(GAVE_UP);
       expect(r.outputs.has('main.pdf')).toBe(false);
@@ -121,4 +119,3 @@ describe('FakeCompiler errors, as the engine has them (M4d)', () => {
     expect(new TextDecoder().decode(r.outputs.get('main.pdf'))).toContain('(After) Tj');
   });
 });
-

@@ -1,12 +1,7 @@
-// Days and times of versions, in the UI language and the given time zone (the
-// browser's own by default; tests fix one so their results do not depend on
-// where they run).
 import type { VersionInfo } from '@core/application';
 
 export interface DayGroup {
-  /** The calendar day, `YYYY-MM-DD` in the time zone. */
   day: string;
-  /** "today", "yesterday", or the day written out in the language. */
   heading: { kind: 'today' | 'yesterday' } | { kind: 'date'; text: string };
   versions: readonly VersionInfo[];
 }
@@ -14,11 +9,9 @@ export interface DayGroup {
 const DAY_MS = 24 * 3600 * 1000;
 
 function dayKey(at: number, timeZone: string | undefined): string {
-  // en-CA writes a date as YYYY-MM-DD.
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
 }
 
-/** Versions (newest first) grouped by the day they were recorded on, newest day first. */
 export function groupByDay(versions: readonly VersionInfo[], now: number, language: string, timeZone?: string): DayGroup[] {
   const today = dayKey(now, timeZone);
   const yesterday = dayKey(now - DAY_MS, timeZone);
@@ -37,12 +30,10 @@ export function groupByDay(versions: readonly VersionInfo[], now: number, langua
   return groups;
 }
 
-/** A time of day: `14:05`, `2:05 PM`. */
 export function formatTime(at: number, language: string, timeZone?: string): string {
   return new Intl.DateTimeFormat(language, { timeZone, timeStyle: 'short' }).format(at);
 }
 
-/** A day and time: `29 Nov 2026, 14:05`. */
 export function formatWhen(at: number, language: string, timeZone?: string): string {
   return new Intl.DateTimeFormat(language, { timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(at);
 }

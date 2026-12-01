@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DriveSimulator, type SimAccount } from '../testing/simulator';
 
-// The simulator on its own, through raw HTTP as the adapter (or a buggy adapter) would send it.
-// It must be as strict as Drive: a lenient simulator lets bugs through every other test.
-
 const ADA: SimAccount = { email: 'ada@example.test', name: 'Ada Lovelace' };
 const KIB256 = 256 * 1024;
 const FIVE_MIB = 5 * 1024 * 1024;
@@ -389,11 +386,8 @@ describe('DriveSimulator: resumable uploads', () => {
     expect(first.status).toBe(308);
     expect(first.headers.get('Range')).toBe(`bytes=0-${KIB256 - 1}`);
     expect(first.headers.get('Location')).toBeNull();
-    // Not a multiple of 256 KiB and not the last chunk.
     expect((await put(location, bytes.subarray(KIB256, KIB256 + 100), { 'Content-Range': `bytes ${KIB256}-${KIB256 + 99}/${total}` })).status).toBe(400);
-    // Starting anywhere but the next byte.
     expect((await put(location, bytes.subarray(0, KIB256), { 'Content-Range': `bytes 0-${KIB256 - 1}/${total}` })).status).toBe(400);
-    // A body that does not match its Content-Range.
     expect((await put(location, bytes.subarray(KIB256, KIB256 + 5), { 'Content-Range': `bytes ${KIB256}-${total - 1}/${total}` })).status).toBe(400);
     const last = await put(location, bytes.subarray(KIB256), { 'Content-Range': `bytes ${KIB256}-${total - 1}/${total}` });
     expect(last.status).toBe(200);
@@ -541,10 +535,8 @@ describe('DriveSimulator: quota, rate limits, failures', () => {
     expect(made.status).toBe(200);
     expect(await body(made)).toEqual({ id });
     expect((await make(id)).status).toBe(409);
-    // In a resumable upload too, when the session starts.
     const session = await call('POST', '/upload/drive/v3/files?uploadType=resumable', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...META, id }) });
     expect(session.status).toBe(409);
-    // An id Drive did not give, or gave to another account, is refused.
     expect((await make('my-own-id')).status).toBe(400);
     const other = sim.issueToken({ email: 'bob@example.test', name: 'Bob' });
     const theirs = (await body(await call('GET', '/drive/v3/files/generateIds?count=1', { auth: `Bearer ${other}` })))['ids'] as string[];

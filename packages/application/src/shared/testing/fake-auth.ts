@@ -1,53 +1,26 @@
 import { AuthCancelledError, type Account, type AuthPort, type AuthState } from '../ports/auth';
 
-/** How long before the token's end token() stops handing it out and the state becomes `expired` (the port promises 60 more seconds). */
 export const TOKEN_MARGIN_MS = 60_000;
 
 export const DEFAULT_ACCOUNT: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 export const DEFAULT_TOKEN_LIFETIME_MS = 3_600_000;
 
 export interface FakeAuthOptions {
-  /** The account a sign-in grants unless the outcome names another. Default DEFAULT_ACCOUNT. */
   account?: Account;
-  /** How long a granted token lives. Default one hour, as Google's. */
   lifetimeMs?: number;
-  /** Start signed in (no window counted). Default false. */
   signedIn?: boolean;
-  /** Clock. Default Date.now, so Vitest fake timers control it. */
   now?: () => number;
-  /**
-   * What tokens start with; a counter follows. Default 'fake-token-'. Two accounts
-   * that talk to one remote stand-in need different prefixes, or it cannot tell them apart.
-   */
   tokenPrefix?: string;
 }
 
-/** What the next sign-in window does. */
 export type SignInOutcome =
   | { kind: 'grant'; account?: Account; lifetimeMs?: number }
   | { kind: 'cancel' }
   | { kind: 'fail'; error: Error }
-  /** The window stays open until the test calls `pendingSignIn.grant()` or `.cancel()`. */
   | { kind: 'hold' };
 
-/**
- * AuthPort for tests, with a token that really expires.
- *
- * - `signIn()` "opens a window" (counted in `windowsOpened`), goes to
- *   `signing-in` before it returns, and settles on a microtask with the next
- *   scripted outcome (default: grant). Set outcomes with `nextSignIn()`,
- *   `cancelNextSignIn()`, `failNextSignIn()` or `holdNextSignIn()`.
- * - The token's end is `expiresAt`: 60 s before it, a timer (setTimeout, so fake
- *   timers drive it) moves the state to `expired`, and `token()` returns null from
- *   then on. Nothing ever opens a window by itself.
- * - `grant()` signs in with no window (a test hook standing in for a user who
- *   signed in), `expire()` ends the token now, `revoke()` signs out as if the
- *   user removed the app's access.
- */
 export class FakeAuth implements AuthPort {
-  /** Sign-in windows opened so far (signIn() calls that were not joined to an open one). */
   windowsOpened = 0;
-  /** Tokens handed out so far; each grant issues a new one. */
   tokensIssued = 0;
 
   private state: AuthState = { status: 'signed-out' };
@@ -70,8 +43,6 @@ export class FakeAuth implements AuthPort {
     if (options.signedIn) this.issue(this.account, this.lifetimeMs, false);
   }
 
-  // --- AuthPort ---
-
   getState(): AuthState {
     this.checkExpiry();
     return copyState(this.state);
@@ -85,7 +56,6 @@ export class FakeAuth implements AuthPort {
   }
 
   signIn(): Promise<void> {
-    // A second call while the window is open joins it rather than opening another.
     if (this.pending) return this.pending;
     this.checkExpiry();
     this.windowsOpened++;
@@ -122,7 +92,6 @@ export class FakeAuth implements AuthPort {
     return this.pending;
   }
 
-  /** Loads nothing, opens nothing, changes no state. */
   prepare(): void {}
 
   async signOut(): Promise<void> {
@@ -135,40 +104,31 @@ export class FakeAuth implements AuthPort {
     return this.state.status === 'signed-in' ? this.currentToken : null;
   }
 
-  // --- scripting ---
-
-  /** Queue what the next sign-in windows do, in order. Unscripted windows grant. */
   nextSignIn(...outcomes: SignInOutcome[]): this {
     this.outcomes.push(...outcomes);
     return this;
   }
 
-  /** The user closes the next sign-in window: signIn() rejects with AuthCancelledError. */
   cancelNextSignIn(): this {
     return this.nextSignIn({ kind: 'cancel' });
   }
 
-  /** The next sign-in fails with `error` (a blocked popup, a provider error). */
   failNextSignIn(error: Error = new Error('the sign-in window could not open')): this {
     return this.nextSignIn({ kind: 'fail', error });
   }
 
-  /** The next sign-in window stays open until `pendingSignIn` is granted or cancelled. */
   holdNextSignIn(): this {
     return this.nextSignIn({ kind: 'hold' });
   }
 
-  /** The open held window, or null. */
   get pendingSignIn(): { grant: (account?: Account, lifetimeMs?: number) => void; cancel: () => void } | null {
     return this.held;
   }
 
-  /** Signs in with no window, as if the user had just done it. Counts no window. */
   grant(account: Account = this.account, lifetimeMs: number = this.lifetimeMs): void {
     this.issue(account, lifetimeMs, true);
   }
 
-  /** Ends the token now: the state becomes `expired` (when signed in) and token() returns null. */
   expire(): void {
     if (this.state.status !== 'signed-in') return;
     const { account } = this.state;
@@ -176,18 +136,14 @@ export class FakeAuth implements AuthPort {
     this.set({ status: 'expired', account });
   }
 
-  /** The user removed the app's access: signed out, no token. */
   revoke(): void {
     this.clearToken();
     if (this.state.status !== 'signed-out') this.set({ status: 'signed-out' });
   }
 
-  /** Listeners currently subscribed, so a test can check nothing leaks after close(). */
   get listenerCount(): number {
     return this.listeners.size;
   }
-
-  // --- internals ---
 
   private issue(account: Account, lifetimeMs: number, notify: boolean): void {
     this.clearToken();
@@ -203,7 +159,6 @@ export class FakeAuth implements AuthPort {
     }, Math.max(0, lifetimeMs - TOKEN_MARGIN_MS));
   }
 
-  /** Moves a signed-in state in its token's last TOKEN_MARGIN_MS, or past its end, to `expired`. */
   private checkExpiry(): void {
     if (this.state.status === 'signed-in' && this.now() >= this.state.expiresAt - TOKEN_MARGIN_MS) this.expire();
   }

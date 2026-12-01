@@ -7,31 +7,10 @@ import { prepareTexts } from './diff-view/texts';
 
 export interface DiffViewProps { before: string; after: string; beforeLabel: string; afterLabel: string; mode: 'unified' | 'side-by-side'; language?: 'latex' | 'bibtex' | 'plain' }
 
-// Layout that must hold even where the page's stylesheet was not built from this file.
 const ROOT_STYLE: CSSProperties = { display: 'flex', flexDirection: 'column', flex: '1 1 0', minHeight: 0, minWidth: 0, height: '100%' };
 const HOST_STYLE: CSSProperties = { flex: '1 1 0', minHeight: 0, minWidth: 0, overflow: 'hidden', position: 'relative' };
 const COLUMNS_STYLE: CSSProperties = { display: 'grid', gridTemplateColumns: '1fr 1fr' };
 
-/**
- * A read-only view of what changed from `before` to `after`, on @codemirror/merge.
- *
- * - `unified`: one column, the removed lines above the added ones; `side-by-side`: two
- *   aligned columns, `before` on the left. The labels head the columns, or form a legend.
- * - Every changed line carries a `+` or `−` in a gutter and, for screen readers, the
- *   words "Added line" or "Removed line". Next and previous change are buttons and
- *   Alt+ArrowDown / Alt+ArrowUp in the text; each move is announced ("Change 2 of 3",
- *   with its lines added and removed).
- * - Unchanged stretches are collapsed: a click on one expands it, and a toggle shows all.
- * - Line endings are normalised before comparing (a note says when they differ), and
- *   identical texts show a "no changes" message instead of an empty view.
- * - Light or dark follows the kit's `dark` class on an ancestor (the app sets it on <html>).
- *
- * The CodeMirror views are created on mount and destroyed on unmount. A change of
- * labels or language updates them in place; new texts get a new state in the same
- * unified view, or a new side-by-side view (the old one destroyed); a change of mode
- * swaps the view and scrolls the new one to the line that was at the top.
- * The texts are shown as text only, never parsed as markup.
- */
 export function DiffView(props: DiffViewProps): JSX.Element {
   const { before, after, beforeLabel, afterLabel, mode, language = 'latex' } = props;
   const t = useT('editor');
@@ -61,7 +40,6 @@ export function DiffView(props: DiffViewProps): JSX.Element {
     [beforeLabel, afterLabel, t],
   );
 
-  // Declared before the effect that feeds it, so the controller exists when that runs.
   useLayoutEffect(() => {
     const parent = host.current;
     if (!parent) return;
@@ -76,7 +54,6 @@ export function DiffView(props: DiffViewProps): JSX.Element {
   useLayoutEffect(() => {
     const c = controller.current;
     if (!c) return;
-    // Identical texts: no view. The status is not shown then, and the next update reports a new one.
     if (texts.identical) c.clear();
     else c.update({ before: texts.before, after: texts.after, mode, language, expanded, labels, phrases });
   }, [texts, mode, language, expanded, labels, phrases]);

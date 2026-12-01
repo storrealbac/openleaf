@@ -1,10 +1,8 @@
-// Each rule of spell-text.ts with its test.
 import { describe, expect, it } from 'vitest';
 import { MAX_SPELL_WORD_LENGTH, spellWords, type SpellWord } from './spell-text';
 
 const words = (text: string): string[] => spellWords(text).map((w) => w.word);
 
-/** Every word's position gives back the word as written (with ’ made '). */
 function positionsHold(text: string, found: readonly SpellWord[]): void {
   for (const w of found) expect(text.slice(w.from, w.to).replace(/’/g, "'")).toBe(w.word);
 }
@@ -148,7 +146,6 @@ describe('spellWords: commands', () => {
   });
 
   it('\\texttt holds code: skipped (decision)', () => {
-    // A plain word, so that only this rule can skip it (a word with an underscore is skipped anyway).
     expect(words('call \\texttt{printff} now and \\texttt{fooo_bar} too')).toEqual(['call', 'now', 'and', 'too']);
   });
 
@@ -274,7 +271,6 @@ describe('spellWords: tolerant', () => {
 });
 
 describe('spellWords: time', () => {
-  /** The best of three runs, in ms. */
   const time = (text: string): number => {
     let best = Infinity;
     for (let r = 0; r < 3; r++) {
@@ -335,7 +331,6 @@ describe('spellWords: time', () => {
     const ms = time(text);
     const count = spellWords(text).length;
     console.info(`spell-text: ordinary prose (${(text.length / 1e6).toFixed(2)} MB, ${count} words) in ${ms.toFixed(1)} ms`);
-    // Generous here (tests run beside other work); the measured figure is in the report.
     expect(ms).toBeLessThan(250);
   });
 });

@@ -1,4 +1,3 @@
-// The steps of the interface's clock (app/state/clock.ts) do not change the texts drawn from it.
 import { formatRelativeTime } from '@lib/i18n';
 import { describe, expect, it } from 'vitest';
 import { dayKey } from '../app/features/chat/model';

@@ -15,13 +15,7 @@ import { useTheme } from '../state/theme';
 let loading: Promise<I18n> | null = null;
 let instance: I18n | null = null;
 
-/**
- * The editor's pages load their catalogs before rendering; nothing here is prerendered. Catalogs that do not arrive
- * are asked for again by the next navigation, or by the person (TextsFailed). A language picked on a public page since
- * is the app's from here on; one that cannot be loaded leaves the app in the one it is in.
- */
 export async function clientLoader() {
-  // `document: null`: the root puts the language and its direction on <html>, which may be showing a public page when a change arrives.
   loading ??= loadI18n({ namespaces: ['projects', 'files', 'editor', 'compile', 'pdf', 'selftest'], document: null });
   const asked = loading;
   try {
@@ -36,7 +30,6 @@ export async function clientLoader() {
   return null;
 }
 
-/** Shown while the catalogs load (no text: there is no language yet). */
 function Blank() {
   return <div className="min-h-svh bg-background" aria-busy="true" />;
 }
@@ -45,7 +38,6 @@ export function HydrateFallback() {
   return <Blank />;
 }
 
-/** The catalogs did not arrive: said in the person's language, without them. */
 function TextsFailed() {
   const texts = textsWithoutCatalogs(preferredLanguage());
   const { revalidate, state } = useRevalidator();
@@ -73,7 +65,6 @@ export default function AppLayout() {
     i18n.on('languageChanged', sync);
     return () => i18n.off('languageChanged', sync);
   }, [setLanguage]);
-  // On every page of the app: a project that was left is still being uploaded.
   useAskBeforeUnload(() => instance !== null && productionServices(instance.language).app.lastRunsInFlight() > 0);
   if (!instance) return <TextsFailed />;
   return (

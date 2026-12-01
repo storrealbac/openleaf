@@ -1,23 +1,15 @@
 import { fingerprint } from './text';
 import type { CompilePlan, EngineKind, RunObservation, Tool } from './types';
 
-/** The plan's timing constant: never more than this many engine runs per compile. */
 export const MAX_ENGINE_RUNS = 5;
 
-/** Files whose change during an engine run means the engine must run again. */
 const AUX_TYPE = /\.(?:aux|toc|lof|lot|out|nav|snm|bbl|ind)$/;
 
 const decoder = new TextDecoder();
 
-/**
- * What the planner remembers. Fingerprints and helper keys carry over between
- * compiles (startPlan with `previous`); the counters are per compile.
- */
 interface Memory {
   readonly kind: 'openleaf-compile-plan/1';
-  /** Fingerprints of aux-type files at the last observation. */
   readonly aux: Readonly<Record<string, string>>;
-  /** Input keys at the last run of each helper; null when it never ran. */
   readonly biber: string | null;
   readonly bibtex: string | null;
   readonly makeindex: string | null;
@@ -48,15 +40,6 @@ export function startPlan(engine: EngineKind, mainFile: string, previous?: Compi
   return { engine, mainFile, memory };
 }
 
-/**
- * The tool to run next, given what the last one did (null before the first run).
- * Rules: start with the engine. After an engine run, run each helper whose inputs
- * changed since its last run (biber: the .bcf and the .bib files it names;
- * bibtex: the citation lines and .bib files of a main .aux with \bibdata;
- * makeindex: the .idx), then the engine again; with no helper due, rerun the
- * engine only if an aux-type file changed during that run. A non-zero engine
- * exit ends the plan, and so does the MAX_ENGINE_RUNS cap.
- */
 export function nextStep(plan: CompilePlan, last: RunObservation | null): { step: Tool | null; plan: CompilePlan } {
   const memory = isMemory(plan.memory) ? plan.memory : FRESH;
   const done = (m: Memory) => ({ step: null, plan: { ...plan, memory: { ...m, ended: true } } });
@@ -96,7 +79,6 @@ function dueHelper(m: Memory, files: ReadonlyMap<string, Uint8Array>, base: stri
   return null;
 }
 
-/** A fingerprint of everything the helper reads; null when it has nothing to do. */
 function helperKey(tool: 'biber' | 'bibtex' | 'makeindex', files: ReadonlyMap<string, Uint8Array>, base: string): string | null {
   if (tool === 'makeindex') {
     const idx = files.get(`${base}.idx`);
@@ -113,7 +95,6 @@ function helperKey(tool: 'biber' | 'bibtex' | 'makeindex', files: ReadonlyMap<st
   const mainText = decoder.decode(mainAux);
   const bibdata = /\\bibdata\{([^}]*)\}/.exec(mainText)?.[1];
   if (bibdata === undefined) return null;
-  // \include'd chapters write their own .aux files, which BibTeX also reads.
   const others = [...files.keys()].filter((p) => p.endsWith('.aux') && p !== `${base}.aux`).sort();
   const lines = [mainText, ...others.map((p) => decoder.decode(files.get(p)))]
     .flatMap((t) => t.split('\n'))

@@ -1,7 +1,3 @@
-// e2e 45: with two editors typing in the room, only one of them uploads the
-// content to Drive (the saver); the other stands by and records the saver's saves.
-// Each page's requests to the simulator are counted, which tells the accounts apart
-// (the simulator's own request log does not record the account).
 import { expect, test } from '@playwright/test';
 import { ADA, BOB, adaOpensSharedProject, browse, closeAll, collabState, countContentUploads, cursorAtEndOf, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { SYNC_TIMEOUT, expectSync, simReset } from './drive';
@@ -41,7 +37,6 @@ test('two editors type; the Drive file gets content uploads from one account onl
     const bobUploads = countContentUploads(bob.page);
     await shareAndJoin(ada, bob, file, 'editor');
 
-    // Settled: Bob's key is listed (his registering upload is done), both are in step with Drive, one of them saves.
     await expectSync(ada.page, 'synced');
     await expectSync(bob.page, 'synced');
     await expect(collabState(ada.page)).toHaveAttribute('data-saver', /^(me|peer)$/);
@@ -59,7 +54,6 @@ test('two editors type; the Drive file gets content uploads from one account onl
       await expect(editor(bob.page)).toContainText(`Ada ${round}.`);
     }
 
-    // Drive ends up with everything both typed.
     await expect
       .poll(async () => (await projectFile(request, file.id)).get('main.tex')?.toString('utf8') ?? '', { timeout: SYNC_TIMEOUT })
       .toMatch(/Ada 3\.[\s\S]*Bob 3\./);

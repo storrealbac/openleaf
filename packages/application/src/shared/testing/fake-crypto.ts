@@ -11,7 +11,6 @@ const K = new Uint32Array([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-/** Plain TypeScript SHA-256 (FIPS 180-4). Slow but dependency-free, for the core's tests. */
 export function sha256Hex(bytes: Uint8Array): string {
   const bitLength = bytes.length * 8;
   const padded = new Uint8Array(Math.ceil((bytes.length + 9) / 64) * 64);
@@ -92,7 +91,6 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-/** xorshift128 bytes, seeded from 16 bytes. */
 function keystream(seed: Uint8Array, length: number): Uint8Array {
   const view = new DataView(seed.buffer, seed.byteOffset, 16);
   let x = view.getUint32(0) || 1;
@@ -116,46 +114,19 @@ function keystream(seed: Uint8Array, length: number): Uint8Array {
 
 const TAG_BYTES = 16;
 
-/** The tag: a hash over key, nonce, associated data (with its length) and ciphertext. */
 function tagOf(key: Uint8Array, nonce: Uint8Array, associated: Uint8Array, body: Uint8Array): Uint8Array {
   return sha256Bytes(concat(encoder.encode('fake-aead-tag'), key, nonce, u32(associated.length), associated, body)).subarray(0, TAG_BYTES);
 }
 
-/**
- * Device secrets by public key (hex), for every FakeCrypto in this JavaScript
- * realm. Module-private, so a test can make a signature only through the
- * instance that owns the key, as with a real non-extractable key.
- */
 const secrets = new Map<string, Uint8Array>();
 let instances = 0;
 
 export interface FakeCryptoOptions {
-  /** Seed of randomBytes. Default: different for every instance (an instance counter), so two sessions never draw the same nonces. */
   seed?: number;
-  /** Names this instance's device key pair. Two instances with the same name share one device key (one device, two tabs). Default: unique per instance. */
   device?: string;
-  /** Stands in for a browser without AES-GCM or Ed25519: encrypt, decrypt, deviceKey and sign reject with CryptoUnavailableError, verify answers false. */
   unavailable?: boolean;
 }
 
-/**
- * CryptoPort for tests. IT GIVES NO SECURITY: the cipher is an xorshift stream
- * keyed by a SHA-256 of key and nonce, the tag a truncated SHA-256, the
- * signature a SHA-256 keyed by a secret held in this module. What it does give
- * is the port's observable behaviour:
- * - decrypt rejects with DecryptError for another key, nonce or associated
- *   data, and for any changed, added or removed byte of the ciphertext or tag;
- * - verify is true only for the public key of the instance that signed and the
- *   exact bytes signed; it never throws;
- * - each instance has its own device key unless `device` names a shared one;
- * - randomBytes is deterministic per seed, and different across instances by default;
- * - every method settles on microtasks only (no timers), so tests with fake timers do not hang.
- * SHA-256 is real (FIPS 180-4).
- *
- * Inspection: `calls` (sha256Hex), `encryptions`, `decryptions`,
- * `decryptFailures`, `signatures`, `verifications`, and `nonceReuses` (encrypt
- * calls that reused a nonce with the same key, which the protocol must never do).
- */
 export class FakeCrypto implements CryptoPort {
   calls = 0;
   encryptions = 0;

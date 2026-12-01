@@ -1,5 +1,3 @@
-// The wire layout and the pacing of collab.ts, on their own. The sessions in a
-// room are tested in collab-session.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeCrypto } from '../../shared/testing/fake-crypto';
 import {
@@ -85,7 +83,7 @@ describe('frames', () => {
     expect(await verifyInner(crypto, { ...keys, epoch: 2 }, inner)).toBe(false);
     expect(await verifyInner(crypto, { ...keys, roomId: 's'.repeat(32) }, inner)).toBe(false);
     const moved = inner.header.slice();
-    moved[22] = 1; // chunk index
+    moved[22] = 1;
     expect(await verifyInner(crypto, keys, { ...inner, header: moved })).toBe(false);
     const retyped = inner.header.slice();
     retyped[0] = 2;
@@ -101,7 +99,6 @@ describe('frames', () => {
     for (const f of frames) expect(f.length).toBeLessThanOrEqual(CHUNK_BODY_BYTES + FRAME_OVERHEAD);
     const inners = await Promise.all(frames.map(async (f) => parseInner(await openFrame(crypto, keys, f))));
     expect(inners.map((i) => [i?.index, i?.count, i?.signed])).toEqual([[0, 3, false], [1, 3, false], [2, 3, false]]);
-    // Every frame has its own nonce.
     expect(new Set(frames.map((f) => f.subarray(1, 13).join())).size).toBe(3);
     expect(crypto.nonceReuses).toBe(0);
   });
@@ -116,7 +113,7 @@ describe('frames', () => {
     badFlags[1] = 2;
     expect(parseInner(badFlags)).toBeNull();
     const badIndex = plain.slice();
-    badIndex[23] = 1; // index 1 of count 1
+    badIndex[23] = 1;
     expect(parseInner(badIndex)).toBeNull();
     const badType = plain.slice();
     badType[0] = 99;
@@ -139,7 +136,6 @@ describe('Pacer', () => {
     expect(sent).toHaveLength(25);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(sent.map((s) => s.n)).toEqual(Array.from({ length: 200 }, (_, i) => i));
-    // No window of one second holds more than 25.
     for (const s of sent) expect(sent.filter((t) => t.at >= s.at && t.at < s.at + 1000).length).toBeLessThanOrEqual(25);
     expect(pacer.waiting).toBe(0);
     expect(vi.getTimerCount()).toBe(0);

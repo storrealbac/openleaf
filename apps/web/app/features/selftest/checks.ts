@@ -8,20 +8,16 @@ export type CheckId = 'webassembly' | 'storage' | 'crypto' | 'packageServer' | '
 
 export interface CheckOutcome {
   ok: boolean;
-  /** Plain technical detail (not translated): sizes, versions, error messages. */
   details?: string;
 }
 
 export interface Check {
   id: CheckId;
-  /** Not part of this version: shown as "not configured", never run. */
   notConfigured?: boolean;
-  /** Skipped when any of these failed. */
   needs?: readonly CheckId[];
   run?(): Promise<CheckOutcome>;
 }
 
-/** A tiny valid WebAssembly module: the 8-byte header. */
 const WASM_HEADER = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
 
 const HELLO = String.raw`\documentclass{article}
@@ -49,23 +45,14 @@ function waitForDone(subscribe: (l: (s: CompileState) => void) => () => void, ti
   });
 }
 
-/** What this build is set up with, for the collaboration and Google rows. */
 export interface SelftestConfig {
-  /** The relays the page's rooms use (VITE_RELAY_URLS, or an end-to-end page's own), or why they are not valid. */
   relays: RelaySetting;
-  /** Which Google settings are set; their values are never shown. */
   google: { clientId: boolean; apiKey: boolean; appId: boolean };
 }
 
 const RELAY_TIMEOUT_MS = 10_000;
 const RESEND_MS = 500;
 
-/**
- * Opens two sockets to a new random room on one relay and passes one frame from
- * the first to the second. Resolves with the time it took; rejects with what went
- * wrong. Both sockets are closed in every case. Nothing readable is sent: the
- * frame is random bytes, and the room is used once.
- */
 export function relayRoundTrip(base: string, timeoutMs = RELAY_TIMEOUT_MS): Promise<number> {
   const room = toBase64url(crypto.getRandomValues(new Uint8Array(24)));
   const url = `${base.replace(/\/+$/, '')}/r/${room}`;
@@ -84,9 +71,7 @@ export function relayRoundTrip(base: string, timeoutMs = RELAY_TIMEOUT_MS): Prom
       for (const s of sockets) {
         try {
           s.close();
-        } catch {
-          // Already closed.
-        }
+        } catch {}
       }
       if (error) reject(error);
       else resolve(performance.now() - started);
@@ -110,7 +95,6 @@ export function relayRoundTrip(base: string, timeoutMs = RELAY_TIMEOUT_MS): Prom
       socket.onopen = () => {
         opened++;
         if (opened < 2) return;
-        // Sent again until it arrives: the relay may still be adding the second socket to the room.
         send();
         resend = setInterval(send, RESEND_MS);
       };
@@ -126,10 +110,6 @@ export function relayRoundTrip(base: string, timeoutMs = RELAY_TIMEOUT_MS): Prom
   });
 }
 
-/**
- * The relay row. Absent: "not configured", as before. A ConfigError: the row fails with the error,
- * and no relay is contacted, not even the list's valid entries. Otherwise a round trip through each.
- */
 export function relayCheck(relays: RelaySetting, roundTrip: (relay: string) => Promise<number> = relayRoundTrip): Check {
   if (relays instanceof ConfigError) return { id: 'relay', run: () => Promise.resolve({ ok: false, details: String(relays) }) };
   if (relays.kind === 'absent') return { id: 'relay', notConfigured: true };
@@ -150,11 +130,6 @@ export function relayCheck(relays: RelaySetting, roundTrip: (relay: string) => P
   };
 }
 
-/**
- * The checks `/selftest` runs in the visitor's browser. `app` stores projects in
- * memory (composition/selftest.ts), so the visitor's projects are never touched;
- * the storage check uses its own throwaway database.
- */
 export function browserChecks({
   app,
   compiler,
@@ -163,7 +138,6 @@ export function browserChecks({
 }: {
   app: App;
   compiler: CompilerPort;
-  /** A ConfigError fails the TeX files' row with it, and nothing is fetched. */
   assetsBaseUrl: string | ConfigError;
   config?: SelftestConfig;
 }): Check[] {
@@ -190,9 +164,7 @@ export function browserChecks({
         try {
           const estimate = await navigator.storage?.estimate?.();
           if (estimate?.quota) quota = `quota ${Math.round(estimate.quota / 1e6)} MB, used ${Math.round((estimate.usage ?? 0) / 1e6)} MB`;
-        } catch {
-          // Not every browser reports an estimate.
-        }
+        } catch {}
         return { ok, details: quota || undefined };
       },
     },
@@ -262,7 +234,6 @@ export function browserChecks({
       ? {
           id: 'google',
           async run() {
-            // Nothing is asked of Google here: the page only says what this build is set up with.
             const picker = config.google.apiKey && config.google.appId ? 'set' : `missing ${[config.google.apiKey ? null : 'API key', config.google.appId ? null : 'app id'].filter(Boolean).join(' and ')}`;
             return { ok: true, details: `client id set; Picker (approving files shared with you): ${picker}` };
           },
@@ -283,7 +254,6 @@ export function initialRows(checks: readonly Check[]): CheckRow[] {
   return checks.map((c) => ({ id: c.id, status: c.notConfigured ? 'notConfigured' : 'pending', ms: null, details: null }));
 }
 
-/** Runs the checks in order, reporting every row change. */
 export async function runChecks(checks: readonly Check[], onRows: (rows: CheckRow[]) => void): Promise<CheckRow[]> {
   let rows = initialRows(checks);
   const set = (id: CheckId, patch: Partial<CheckRow>) => {

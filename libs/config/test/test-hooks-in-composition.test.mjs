@@ -1,10 +1,8 @@
-// Proves openleaf/test-hooks-in-composition: the end-to-end globals are read only in page-hooks.ts.
 import { describe, expect, it } from 'vitest';
 import { ruleErrors } from './lint-fixture.mjs';
 
 const RULE = 'openleaf/test-hooks-in-composition';
 
-// The first call loads ESLint and the whole configuration; see boundaries.test.mjs.
 describe('end-to-end test globals', { timeout: 30_000 }, () => {
   it('fails when a composition module, a feature, the core or an adapter reads one', async () => {
     for (const path of [
@@ -15,7 +13,7 @@ describe('end-to-end test globals', { timeout: 30_000 }, () => {
       'libs/storage-gdrive/src/fixture.ts',
     ]) {
       const errors = await ruleErrors(RULE, 'reads-test-hook.ts', path);
-      expect(errors.map((e) => e.line), path).toEqual([3, 4, 5, 6]);
+      expect(errors.map((e) => e.line), path).toEqual([2, 3, 4, 5]);
       expect(errors[0]?.message, path).toContain('page-hooks.ts');
     }
   });

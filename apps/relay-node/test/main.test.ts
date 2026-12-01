@@ -1,5 +1,3 @@
-// Starts the real entry point, src/main.ts, as the Dockerfile and the end-to-end tests do,
-// and checks that a wrong setting ends the process before it listens.
 import { spawn } from 'node:child_process';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
@@ -8,10 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 const MAIN = fileURLToPath(new URL('../src/main.ts', import.meta.url));
 const RELAY_VARIABLES = ['PORT', 'HOST', 'ALLOWED_ORIGINS', 'TRUST_PROXY_HEADER', 'HEARTBEAT_MS'];
-/** A process that has not ended by then is taken to be listening. */
 const END_WITHIN_MS = 10_000;
 
-/** A port nothing listens on right now. */
 async function freePort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -21,7 +17,6 @@ async function freePort(): Promise<number> {
   return address.port;
 }
 
-/** The status a WebSocket request to a room gets, or null when nothing answers there. */
 function upgradeStatus(port: number, origin: string): Promise<number | null> {
   return new Promise((resolve) => {
     const asked = request({
@@ -45,7 +40,6 @@ function upgradeStatus(port: number, origin: string): Promise<number | null> {
 
 interface Outcome { code: number | null; ended: boolean; stdout: string; stderr: string }
 
-/** Runs main.ts with exactly `relayEnv` for the relay's variables; kills it if it is still running after the wait. `whileUp` runs once it listens, and then it is stopped. */
 function runMain(relayEnv: Record<string, string>, whileUp?: () => Promise<void>): Promise<Outcome> {
   const env: Record<string, string | undefined> = { ...process.env };
   for (const name of RELAY_VARIABLES) delete env[name];

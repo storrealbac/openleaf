@@ -1,7 +1,3 @@
-// The engine's own SyncTeX data and PDF, read as the app reads them: the
-// archive adapter's gunzip, pdfPageHeights with its inflate, parseSynctex,
-// sourceToPdf and pdfToSource, and the session's projectPaths. One engine at a
-// time on one worker; about 2 runs per engine.
 import { afterAll, describe, expect, it } from 'vitest';
 import { pdfToSource, sourceToPdf, type PdfBox } from '@core/domain';
 import type { CompilerPort, ToolResult } from '@core/application';
@@ -14,19 +10,18 @@ const ENGINES = ['pdflatex', 'xelatex', 'lualatex'] as const;
 
 const PROJECT = {
   'main.tex': [
-    '\\documentclass{article}', // 1
-    '\\begin{document}', // 2
-    'Alphamain opening words.', // 3
-    '', // 4
-    '\\input{chapters/one}', // 5
-    '', // 6
-    'Betamain after the input.', // 7
-    '\\clearpage', // 8
-    'Gammamain on page two.', // 9
-    '\\end{document}', // 10
+    '\\documentclass{article}',
+    '\\begin{document}',
+    'Alphamain opening words.',
+    '',
+    '\\input{chapters/one}',
+    '',
+    'Betamain after the input.',
+    '\\clearpage',
+    'Gammamain on page two.',
+    '\\end{document}',
     '',
   ].join('\n'),
-  // Each text its own paragraph, so a click in one never lands on a neighbour on the same line.
   'chapters/one.tex': ['Deltaone text of chapter one.', '', '\\input{chapters/deep/two}', ''].join('\n'),
   'chapters/deep/two.tex': ['% a comment', 'Epsilondeep text two levels down.', '', ''].join('\n'),
 };
@@ -50,13 +45,9 @@ describe('SyncTeX data from the real engine', () => {
         expect(result.exitCode, result.log).toBe(0);
         const st = readSynctex(result.outputs);
 
-        // Two A4 pages (this TeX Live's default paper), from the PDF itself.
         expect(st.index.pages).toBe(2);
         expect(st.heights).toEqual([841.89, 841.89]);
 
-        // Every project file maps back; the tree's files (the class, its .clo) map to nothing. The
-        // engine also lists main.aux, under the project root: it maps to a path the project has no
-        // text file for, which the session's locate answers with nothing (its hasText check).
         const mapped = [...st.paths.values()].filter((p): p is string => p !== null).sort();
         expect(mapped, JSON.stringify([...st.paths])).toEqual(['chapters/deep/two.tex', 'chapters/one.tex', 'main.aux', 'main.tex']);
         for (const [name, path] of st.paths) if (path === null) expect(name, name).not.toMatch(/project_dir/);
@@ -79,17 +70,14 @@ describe('SyncTeX data from the real engine', () => {
           expect(box.y).toBeGreaterThan(0);
           expect(box.y + box.height).toBeLessThan(841.89);
           if (page === 1) tops.push(box.y);
-          // And back: the middle of the box is that line of that file.
           const { x, y } = center(box);
           const back = pdfToSource(st.index, box.page, x, y);
           expect(back, `${path}:${line} back`).not.toBeNull();
           expect(st.paths.get(back?.file ?? ''), JSON.stringify({ box, back, boxes })).toBe(path);
           expect(back?.line).toBe(line);
         }
-        // Origin at the bottom left: text further down the page has a smaller y.
         expect(tops).toEqual([...tops].sort((a, b) => b - a));
 
-        // Draft mode, on a document that never loads graphicx: the same job name, outputs and SyncTeX data.
         const draft = await run(true);
         expect(draft.exitCode, draft.log).toBe(0);
         expect([...draft.outputs.keys()].sort()).toEqual([...result.outputs.keys()].sort());
@@ -99,10 +87,6 @@ describe('SyncTeX data from the real engine', () => {
     );
   }
 
-  // An \input file that ends inside a paragraph: TeX breaks that paragraph into lines back in the
-  // file that did the \input and tags the line's box there; the records inside still say the \input
-  // file, and pdfToSource answers with them (packages/domain/src/synctex-inputs.test.ts has the
-  // same case, and its mirrors, on all three engines).
   it(
     'pdflatex: a click on text at the end of an \\input file whose paragraph ends in the parent maps to the \\input file',
     async () => {

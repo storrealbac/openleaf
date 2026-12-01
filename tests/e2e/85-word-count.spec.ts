@@ -1,7 +1,3 @@
-// e2e 85: the word count of a known document shows the expected figures (worked
-// out by hand, and checked against countWords in packages/domain/src/word-count.test.ts
-// on the same text), lists the words of each file, says what is counted, and names
-// the \input file the project does not have.
 import { expect, test } from '@playwright/test';
 import { importAndCompile } from './compile-tools';
 
@@ -28,7 +24,6 @@ Their dives reach $v = 24$ metres per second.
 };
 
 test('the word count shows the figures of a known document and names a missing \\input file', async ({ page }, testInfo) => {
-  // chapters/missing.tex is not there, so the compile ends with an error; the count does not need it.
   await importAndCompile(page, 'Seabird count', FILES);
 
   await page.getByRole('banner', { name: 'Project toolbar' }).getByRole('button', { name: 'More actions', exact: true }).click();
@@ -40,11 +35,8 @@ test('the word count shows the figures of a known document and names a missing \
   const totals = dialog.getByRole('definition');
   const figure = (term: string) => dialog.locator('[data-count]', { has: page.getByRole('term').filter({ hasText: term }) }).getByRole('definition');
   await expect(totals).toHaveCount(5);
-  // Words: 6 + 6 in main.tex (not the comment, not the formula) and 7 in puffins.tex.
   await expect(figure('Words in the text')).toHaveText('19');
-  // The section's 4 words and the \title's 3 (texcount counts \title as a heading).
   await expect(figure('Words in headings')).toHaveText('7');
-  // The caption's 4 and the footnote's 3.
   await expect(figure('Words in captions and footnotes')).toHaveText('7');
   await expect(figure('Inline formulas')).toHaveText('1');
   await expect(figure('Displayed formulas')).toHaveText('1');

@@ -23,7 +23,6 @@ const hold = Number.POSITIVE_INFINITY;
 let tokens = 0;
 const hl = (box: PdfBox) => ({ box, token: (tokens += 1) });
 
-/** Where the mark must be for a box drawn in black on the page: the ink, plus the padding on each side. */
 function expectMarkOver(ink: Rect, mark: Rect) {
   const p = HIGHLIGHT.padPx;
   const want = { left: ink.left - p, top: ink.top - p, right: ink.right + p, bottom: ink.bottom + p };
@@ -94,7 +93,6 @@ describe('highlight: where the mark is drawn', () => {
     const before = scroller().scrollTop;
     await userEvent.click(page.getByRole('button', { name: 'Zoom in' }));
     await waitRendered(2);
-    // The zoom keeps the center of the view in place, as without a mark.
     expect(scroller().scrollTop).not.toBe(before);
     expectMarkOver(inkRect(2, 'bottom'), rectOf(onlyMark()));
   });
@@ -126,7 +124,6 @@ describe('highlight: scrolling', () => {
     await tick(100);
     expect(scroller().scrollTop).toBe(0);
     expect(scroller().scrollLeft).toBe(0);
-    // A box in the middle of the view, away from both edges, does not move it either.
     const box = MIXED.bottom[0];
     const s = scroller();
     const p1 = pageEl(1);
@@ -186,7 +183,7 @@ describe('highlight: scrolling', () => {
     await tick(50);
     const away = scroller().scrollTop;
     await update({ highlight: { box: { ...box }, token: 41 } });
-    await update({ pdf: fx('mixed') }); // identical bytes, new array
+    await update({ pdf: fx('mixed') });
     await tick(200);
     expect(scroller().scrollTop).toBe(away);
     await update({ highlight: { box, token: 42 } });
@@ -322,7 +319,6 @@ describe('highlight: a new PDF', () => {
     await waitRendered(1);
     const old = pageEl(3);
     await update({ pdf: fx('solid-b'), highlight: hl({ page: 3, x: 100, y: 600, width: 200, height: 40 }) });
-    // Never drawn on the old document's page.
     expect(old.querySelector('[data-slot="pdf-highlight"]')).toBeNull();
     await swapped(3, old);
     await vi.waitFor(() => expect(marks()).toHaveLength(1));

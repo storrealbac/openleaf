@@ -1,5 +1,3 @@
-// What the person sees when a page cannot be shown: an error thrown while it is drawn, or data that did not arrive
-// (formal review, shell-bootstrap cx9). React Router draws the root route's own boundary, or its default one.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -12,7 +10,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The page at this address, whose data or drawing failed. */
 function draw(path: string, error: unknown): string {
   const ErrorBoundary = (root as { ErrorBoundary?: () => React.ReactNode }).ErrorBoundary;
   const router = createMemoryRouter([{ id: 'root', path: '*', Component: () => 'the page', ...(ErrorBoundary ? { ErrorBoundary } : {}) }], {

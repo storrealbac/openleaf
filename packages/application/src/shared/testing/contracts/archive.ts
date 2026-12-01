@@ -11,27 +11,18 @@ const INFLATE_STORED = 'inflate: undoes zlib data of stored blocks';
 const INFLATE_DEFLATED = 'inflate: undoes zlib data written by another tool, as in a PDF';
 const INFLATE_REFUSES = 'inflate: throws on bytes that are not zlib, and on a bad checksum';
 
-/** The names of the M4d cases, for `expectedFailures`. */
 export const ARCHIVE_GZIP_CASES: readonly string[] = [GUNZIP_STORED, GUNZIP_DEFLATED, GUNZIP_REFUSES, INFLATE_STORED, INFLATE_DEFLATED, INFLATE_REFUSES];
 
-/** 265 bytes of SyncTeX preamble (four Input lines, then Content:), the text the vectors below hold. */
 const SYNCTEX_TEXT = `${'SyncTeX Version:1\nInput:1:/home/web_user/project_dir/./main.tex\n'.repeat(4)}Content:\n`;
-/** SYNCTEX_TEXT by Node's zlib.gzipSync, level 9. */
 const GZIP_HEX =
   '1f8b08000000000002030baecc4b0e498d50084b2d2acecccfb332e4f2cc2b282db132b4d2cfc8cf4dd52f4f4d8a2f2d4e2dd22f28cacf4a4d2e894fc92cd2d7d3cf4dccccd32b49ade00a1ee2fa9df3f34a52f34aacb800373122ab09010000';
-/** SYNCTEX_TEXT by Node's zlib.deflateSync, level 9, as pdfTeX writes a FlateDecode stream. */
 const ZLIB_HEX =
   '78da0baecc4b0e498d50084b2d2acecccfb332e4f2cc2b282db132b4d2cfc8cf4dd52f4f4d8a2f2d4e2dd22f28cacf4a4d2e894fc92cd2d7d3cf4dccccd32b49ade00a1ee2fa9df3f34a52f34aacb800f7c95e1c';
 
 export interface ArchiveContractOptions extends ContractOptions {
-  /**
-   * Also check reading a ZIP made by a common tool (Python's zipfile) with
-   * deflated entries. Default true; only the core's stored-only fake turns it off.
-   */
   deflate?: boolean;
 }
 
-/** A 652-byte ZIP written by Python's zipfile: a `proj/` directory entry and two deflated files. */
 const DEFLATED_ZIP_HEX =
   '504b0304140000000000000021000000000000000000000000000500000070726f6a2f504b0304140000000800728e7d5d18' +
   'c182353e000000200100000d00000070726f6a2f6d61696e2e7465788b49c94f2ecd4dcd2b49ce492c2eae4e2c2ac94cce49' +
@@ -58,12 +49,6 @@ function asMap(entries: readonly ArchiveEntry[]): Map<string, Uint8Array> {
   return new Map(entries.map((e) => [e.path, e.bytes]));
 }
 
-/**
- * Registers the ArchivePort contract. Every ArchivePort adapter must pass it.
- * `factory` is called once per test. The M4d cases (gunzip, inflate) are named
- * in ARCHIVE_GZIP_CASES; `options.expectedFailures` marks those an adapter
- * cannot pass yet.
- */
 export function archiveContract(
   factory: () => ArchivePort | Promise<ArchivePort>,
   options: ArchiveContractOptions = {},
@@ -82,7 +67,6 @@ export function archiveContract(
 
     test(GUNZIP_DEFLATED, async () => {
       const archive = await factory();
-      // An adapter that reads stored blocks only (the core's fake) has no case here.
       if (!deflate) return;
       expect(text(archive.gunzip(hexToBytes(GZIP_HEX)))).toBe(SYNCTEX_TEXT);
     });

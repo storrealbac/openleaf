@@ -5,7 +5,6 @@ import { afterEach, expect } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { LatexEditor, type EditorApi, type LatexEditorProps } from '../src/index';
 
-/** Shared by the tests of the editor aids: mounts one editor, with the English catalog. */
 export const LABEL = 'Source of main.tex';
 const i18n = initI18n('en', { document: null });
 
@@ -57,10 +56,8 @@ export async function mount(props: Partial<LatexEditorProps> = {}, size: { heigh
   };
 }
 
-/** Two frames: CodeMirror has read the DOM and drawn. */
 export const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
-/** Puts the cursor at the `|` of `text` (removed from the text). */
 export function cursorAt(view: EditorView, text: string): void {
   const pos = text.indexOf('|');
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text.replace('|', '') }, selection: { anchor: pos } });

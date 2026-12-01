@@ -7,12 +7,6 @@ import { marksAre, afterPause, standInSource } from './spelling-source';
 import { at, cursor, drawnText, isHidden } from './visual-helpers';
 import { standInMath } from './visual-docs';
 
-/*
- * The visual mode beside the editor's other features (Task 2, Step 4): review marks and
- * comments, collaborators' cursors, completion, spell check, diagnostics, the revealed line,
- * and Vim and Emacs motions. The rule: nothing drawn here hides any of them.
- */
-
 function marks(list: readonly ReviewMark[]): ReviewMarksSource {
   return { marks: () => list, onChange: () => () => undefined };
 }
@@ -48,7 +42,6 @@ describe('review marks and comments', () => {
     const { view } = await visual(HEADING, { reviewMarks: marks([{ kind: 'delete', id: 'd', from: pos, to: pos, text: 'old ', author: 'Ada', color: '#d9480f' }]) });
     await expect.poll(() => view.contentDOM.querySelector('.cm-review-deletion') !== null).toBe(true);
     expect(isHidden(view, 0, 9)).toBe(true);
-    // The mark shows a preview of the removed text, without the space at its end.
     expect(view.contentDOM.querySelector('.cm-review-deletion')?.textContent).toBe('old');
   });
 
@@ -57,7 +50,6 @@ describe('review marks and comments', () => {
     const { view } = await visual(HEADING, { reviewMarks: marks([{ kind: 'delete', id: 'd', from: pos, to: pos, text: 'sub', author: 'Ada', color: '#d9480f' }]) });
     await expect.poll(() => view.contentDOM.querySelector('.cm-review-deletion') !== null).toBe(true);
     expect(isHidden(view, 0, 9)).toBe(false);
-    // The removed "sub" is drawn inside the command's name, so the source reads \ + sub + section{…}.
     expect(drawnText(view)).toContain('section{Results and more}');
   });
 
@@ -104,15 +96,13 @@ describe('review marks and comments', () => {
 describe('collaborators’ cursors', () => {
   it('never shows a construct’s source, and are drawn at the nearer visible edge of hidden markup', async () => {
     const text = 'start \\textbf{bold} end\nz';
-    const inside = text.indexOf('textbf') + 2; // inside the hidden `\textbf{`
+    const inside = text.indexOf('textbf') + 2;
     const source = cursors([{ id: '1', name: 'Ada', color: '#d9480f', anchor: inside, head: inside }]);
     const { view } = await visual(text, { remoteCursors: source });
     await expect.poll(() => view.contentDOM.querySelector('.cm-remoteCaret') !== null).toBe(true);
     expect(isHidden(view, text.indexOf('\\textbf'), text.indexOf('bold'))).toBe(true);
-    // Drawn just before the hidden markup (the nearer edge), so it is seen.
     const caret = view.contentDOM.querySelector('.cm-remoteCaret');
     expect(view.posAtDOM(caret as Node)).toBe(text.indexOf('\\textbf'));
-    // A caret in visible text stays where it is; a move does not move this user's cursor.
     source.set([{ id: '1', name: 'Ada', color: '#d9480f', anchor: text.indexOf('end'), head: text.indexOf('end') }]);
     await expect.poll(() => view.posAtDOM(view.contentDOM.querySelector('.cm-remoteCaret') as Node)).toBe(text.indexOf('end'));
     expect(view.state.selection.main.head).toBe(view.state.doc.length);
@@ -143,7 +133,6 @@ describe('completion', () => {
     startCompletion(view);
     await expect.poll(() => completionStatus(view.state)).toBe('active');
     expect(currentCompletions(view.state).map((c) => c.label)).toContain('knuth84');
-    // CodeMirror ignores Enter for 75 ms after a list opens (interactionDelay).
     await new Promise((r) => setTimeout(r, 120));
     await userEvent.keyboard('{Enter}');
     expect(view.state.doc.toString()).toContain('\\cite{knuth84}');
@@ -209,7 +198,6 @@ describe('Vim and Emacs', () => {
       heads.push(view.state.selection.main.head);
     }
     expect(view.state.selection.main.head).toBeGreaterThanOrEqual(at(view, 'end'));
-    // Never back, never the same place twice in a row (stuck).
     for (let i = 1; i < heads.length; i++) expect(heads[i], `step ${i}`).toBeGreaterThan(heads[i - 1] ?? -1);
     for (let i = 0; i < 60 && view.state.selection.main.head > 0; i++) await userEvent.keyboard(back);
     expect(view.state.selection.main.head).toBe(0);
@@ -224,7 +212,6 @@ describe('Vim and Emacs', () => {
     await cursor(view, at(view, 'six') + 1);
     await userEvent.keyboard('{Enter}');
     expect(view.state.doc.toString()).toBe(TEXT);
-    // Vim's Enter moved the cursor down to the next line, "seven"; A appends there.
     expect(view.state.doc.lineAt(view.state.selection.main.head).text).toContain('seven');
     await userEvent.keyboard('A{Enter}new{Escape}');
     expect(view.state.doc.toString()).toContain('\\item seven\n  \\item new');

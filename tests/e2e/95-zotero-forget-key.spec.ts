@@ -1,7 +1,3 @@
-// e2e 95 (Review Focus 1): a key remembered on this device brings the account back
-// after a reload; "Forget key" removes it from the device: after the next reload the
-// account is not connected, the key is in no storage of the page, and no request
-// carries a key.
 import { expect, test } from '@playwright/test';
 import { createProject } from './helpers';
 import { openNewFromZotero, storedText, submitKey, useZotero, zoteroClearRequests, zoteroFixture, zoteroRequests, zoteroReset } from './zotero';
@@ -15,14 +11,12 @@ test('"Forget key" removes the key from the device: after a reload nothing is co
   const F = await zoteroFixture(request);
   await createProject(page, 'Zotero forget');
 
-  // Connect, remembering the key on this device.
   let dialog = await openNewFromZotero(page);
   await submitKey(dialog, F.keys.good, { remember: true });
   await expect(dialog).toHaveAttribute('data-stage', 'choose');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 
-  // A reload: the remembered key brings the account back (one request, with the key in its header).
   await zoteroClearRequests(request);
   await page.reload();
   dialog = await openNewFromZotero(page);
@@ -32,7 +26,6 @@ test('"Forget key" removes the key from the device: after a reload nothing is co
   expect(restored[0]?.path).toBe('/keys/current');
   expect(restored[0]?.key).toBe(F.keys.good);
 
-  // Forget the key, from the same dialog.
   await dialog.getByRole('button', { name: 'Forget key', exact: true }).click();
   await expect(dialog).toHaveAttribute('data-stage', 'connect');
   await expect(page.getByText('The Zotero key was forgotten on this device.')).toBeVisible();
@@ -40,7 +33,6 @@ test('"Forget key" removes the key from the device: after a reload nothing is co
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 
-  // Another reload: not connected, nothing stored, and no request carries a key (none is made at all).
   await zoteroClearRequests(request);
   await page.reload();
   dialog = await openNewFromZotero(page);

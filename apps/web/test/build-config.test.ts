@@ -107,7 +107,6 @@ describe('the Google values', () => {
 
 describe('the build check (vite.config.ts)', () => {
   const PRODUCTION = { PROD: true, VITE_ASSETS_BASE_URL: 'https://openleaf-tex.seba.zip/tl2026.1.0-b63c4427d457/', VITE_RELAY_URLS: 'wss://openleaf-relay.seba.zip' };
-  // libs/testing/src/layers.ts, TEST_BUILD.
   const SELFTEST = { PROD: true, VITE_E2E_HOOKS: '1', VITE_GOOGLE_CLIENT_ID: '', VITE_GOOGLE_API_KEY: '', VITE_GOOGLE_APP_ID: '', VITE_RELAY_URLS: '', VITE_ASSETS_BASE_URL: 'http://localhost:5190/' };
 
   it('passes the production and the self-test builds', () => {

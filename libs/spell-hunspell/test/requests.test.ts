@@ -1,6 +1,3 @@
-// Nothing leaves the browser: opening a language fetches the engine and that language's two
-// files from the page's own origin, and nothing else (besides the worker's own modules, which a
-// build puts in one chunk).
 import { describe, expect, it } from 'vitest';
 import { commands } from 'vitest/browser';
 import { SPELL_LANGUAGES } from '@core/application';
@@ -28,7 +25,6 @@ describe('requests', () => {
       expect(seen.every((url) => new URL(url).origin === location.origin), seen.join('\n')).toBe(true);
       const data = [...new Set(seen.filter(isData))].sort();
       expect(data).toEqual([want.wasm, want.aff, want.dic].sort());
-      // Every other request is a JavaScript module of the worker, from the same server.
       for (const url of seen.filter((u) => !isData(u))) expect(url, url).toMatch(/\.(ts|js|mjs)(\?|$)|\/@vite\/|\/@id\/|\/@fs\//);
       for (const other of SPELL_LANGUAGES.filter((l) => l !== language && !(language === 'de' && l === 'fr'))) {
         const theirs = assetsFor(other);

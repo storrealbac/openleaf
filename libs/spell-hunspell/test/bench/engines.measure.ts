@@ -1,8 +1,3 @@
-// Task 2, Step 1: the engine measured in a module worker in headless Chromium. Both candidates
-// were measured with this file (hunspell-asm 4.0.2 through a worker like wasm.worker.ts calling its
-// loadModule); the figures of both are at the top of src/index.ts. Only the one chosen is kept.
-// Not part of `vitest run`; run alone with
-//   cd libs/spell-hunspell && bun x vitest run --config vitest.measure.config.ts
 import { describe, expect, it } from 'vitest';
 import { SPELL_LANGUAGES, type SpellLanguage } from '@core/application';
 import { SPELL_SAMPLES } from '@core/application/testing';
@@ -24,7 +19,6 @@ async function bytes(url: string): Promise<ArrayBuffer> {
   return r.arrayBuffer();
 }
 
-/** 10,000 words: 9,000 stems of the dictionary (spread over the file) and 1,000 of them misspelled. */
 function wordsOf(dic: ArrayBuffer): string[] {
   const lines = new TextDecoder().decode(dic).split('\n').slice(1);
   const stems = lines.map((l) => l.split('/')[0]?.split('\t')[0]?.trim() ?? '').filter((w) => w.length > 1 && !/\s/.test(w));

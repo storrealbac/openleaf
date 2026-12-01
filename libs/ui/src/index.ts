@@ -1,5 +1,3 @@
-// Public API of @lib/ui: the shadcn/ui components (style base-nova) and helpers.
-// Import from '@lib/ui'; deep imports '@lib/ui/components/<name>' also work.
 export { cn } from './lib/utils';
 export * from './components/alert-dialog';
 export * from './components/badge';

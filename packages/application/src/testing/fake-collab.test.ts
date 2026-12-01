@@ -1,5 +1,3 @@
-// The M3b scripting knobs of FakeCrypto, FakeSharing, MemoryRemoteStore and
-// the memory document's presence, beyond their contracts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryptoUnavailableError } from '../shared/ports/crypto';
 import { RemoteNotFoundError } from '../shared/ports/remote-store';
@@ -143,8 +141,6 @@ describe('MemoryProjectDocumentPort presence', () => {
     a.presence.setUser({ name: 'Ada', color: '#d9480f' });
     now = 31_000;
     vi.advanceTimersByTime(3_000);
-    // At the check with now 31,000, b drops a (31 s of silence by that clock),
-    // then a's renewal, due by the same clock, brings it back.
     expect(b.presence.peers()).toHaveLength(1);
     a.destroy();
     now = 70_000;

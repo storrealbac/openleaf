@@ -1,8 +1,3 @@
-// Relay spike simulation (Playwright). Usage:
-//   node sim.mjs <scenario> [--duration=120] [--reps=3] [--sizes=2,5] [--windows=0,50,100,200,500]
-// Scenarios: matrix, attack, latejoin, failover-stop, failover-429, failover-429-partial,
-//            firefox, hibernation, handler, all
-// Starts its own static server (5183), Node relay (8788) and `wrangler dev` (8787).
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -14,7 +9,6 @@ import { chromium, firefox } from "playwright";
 import WebSocket from "ws";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-// WORKER_URL=wss://relay-spike.<subdomain>.workers.dev points the runs at a deployed Worker.
 const WORKER = process.env.WORKER_URL ?? "ws://127.0.0.1:8787";
 const NODE = "ws://127.0.0.1:8788";
 const PAGE = "http://127.0.0.1:5183/index.html";
@@ -30,7 +24,6 @@ const b64u = (buf) => Buffer.from(buf).toString("base64url");
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 fs.mkdirSync(path.join(DIR, "results"), { recursive: true });
 
-// ---------- infrastructure ----------
 async function build() {
   await esbuild.build({
     entryPoints: [path.join(DIR, "client/provider.js")],
@@ -86,13 +79,12 @@ async function startWorker() {
 async function stopWorker() {
   if (!workerChild) return;
   try {
-    process.kill(-workerChild.pid, "SIGKILL"); // whole process group: pnpm, wrangler, workerd
+    process.kill(-workerChild.pid, "SIGKILL");
   } catch {}
   workerChild = null;
   for (let i = 0; i < 50 && (await httpStatus("http://127.0.0.1:8787/room/probe")) !== 0; i++) await sleep(100);
 }
 
-// ---------- keys and clients ----------
 async function makeIdentity() {
   const kp = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   return {
@@ -164,7 +156,6 @@ function writeResult(name, data) {
   log(`wrote results/${name}.json`);
 }
 
-// ---------- scenarios ----------
 async function runRoom(browser, { size, batch, durationS, relays, label }) {
   const room = await makeRoom(label, size);
   const clients = [];
@@ -173,7 +164,7 @@ async function runRoom(browser, { size, batch, durationS, relays, label }) {
 }
 
 async function typeAndMeasure(rooms, durationS) {
-  await sleep(3000); // let handshakes settle
+  await sleep(3000);
   const before = await Promise.all(rooms.map((r) => Promise.all(r.clients.map((c) => ev(c, () => window.spike.stats())))));
   const t0 = await ev(rooms[0].clients[0], () => window.spike.now());
   await Promise.all(rooms.flatMap((r) => r.clients.map((c) => ev(c, () => window.spike.startTyping(5)))));
@@ -256,7 +247,6 @@ async function matrix() {
 }
 
 async function handler() {
-  // Relay-side cost per message, measured on the Node relay (workerd freezes clocks inside handlers).
   const browser = await chromium.launch();
   const out = [];
   for (const w of [0, 100, 200]) {
@@ -275,11 +265,11 @@ async function handler() {
 async function attack() {
   const browser = await chromium.launch();
   const room = await makeRoom("attack", 2);
-  const mallory = await makeIdentity(); // holds the room key, not in the allowed list
+  const mallory = await makeIdentity();
   const A = await openClient(browser, room, 0, { batch: 50 });
   const B = await openClient(browser, room, 1, { batch: 50 });
   const M = await openClient(browser, room, 2, { batch: 50, identity: mallory, allow: [...room.ids.map((x) => x.pk), mallory.pk] });
-  const outsider = await openClient(browser, room, 3, { batch: 50, identity: mallory, key: b64u(randomBytes(32)) }); // wrong room key
+  const outsider = await openClient(browser, room, 3, { batch: 50, identity: mallory, key: b64u(randomBytes(32)) });
   await ev(A, () => window.spike.text.insert(0, "hello from A. "));
   await sleep(1500);
   const drops = async () => ({ A: (await ev(A, () => window.spike.stats())).dropped, B: (await ev(B, () => window.spike.stats())).dropped });
@@ -287,12 +277,10 @@ async function attack() {
   const tests = [];
   const d0 = await drops();
 
-  // 1. Unknown signing key: Mallory edits with her own (unlisted) key.
   await ev(M, () => window.spike.text.insert(0, "EVIL1"));
   await sleep(1500);
   tests.push({ test: "unknown signing key", evilVisible: await has("EVIL1"), drops: await drops() });
 
-  // 2. Ciphertext bit flip by someone without the room key.
   await ev(M, async () => {
     const f = new Uint8Array(window.spike.provider.captured.at(-1));
     f[f.length - 20] ^= 0x01;
@@ -301,7 +289,6 @@ async function attack() {
   await sleep(1000);
   tests.push({ test: "ciphertext bit flip", drops: await drops() });
 
-  // 3. Room-key holder splices A's pub+signature onto her own payload.
   await ev(M, (pk) => (window.__A_PK = pk), room.ids[0].pk);
   const spliced = await ev(M, async () => {
     const s = window.spike;
@@ -325,12 +312,10 @@ async function attack() {
   tests.at(-1).evilVisible = await has("EVIL2");
   tests.at(-1).drops = await drops();
 
-  // 4. Outsider with the wrong room key edits.
   await ev(outsider, () => window.spike.text.insert(0, "EVIL3"));
   await sleep(1000);
   tests.push({ test: "wrong room key", evilVisible: await has("EVIL3"), drops: await drops() });
 
-  // 5. Replay of a valid frame from A (accepted by design; Yjs updates are idempotent).
   const lenBefore = await ev(B, () => window.spike.textLength());
   await ev(M, async () => {
     const s = window.spike;
@@ -342,7 +327,6 @@ async function attack() {
   await sleep(1000);
   tests.push({ test: "replay of a valid frame", textLengthBefore: lenBefore, textLengthAfter: await ev(B, () => window.spike.textLength()), drops: await drops() });
 
-  // Honest traffic still flows.
   await ev(B, () => window.spike.text.insert(0, "B still works. "));
   const conv = await converged([A, B]);
   const pass =
@@ -396,7 +380,6 @@ async function latejoin() {
   return out.every((x) => x.identical);
 }
 
-// Wait until every client holds everything any client had at the snapshot.
 async function reconvergeAfter(clients, snaps, timeoutMs = 30000) {
   const t0 = Date.now();
   const need = {};
@@ -423,17 +406,16 @@ async function failover(kind) {
   const snaps = await Promise.all(clients.map((c) => ev(c, () => window.spike.svMap())));
   const tFail = Date.now();
   if (kind === "stop") await stopWorker();
-  else if (kind === "freeze") process.kill(-workerChild.pid, "SIGSTOP"); // silent failure: sockets stay open, nothing answers
+  else if (kind === "freeze") process.kill(-workerChild.pid, "SIGSTOP");
   else {
-    const q = kind === "429" ? `on=1&room=${room.room}` : "on=1"; // partial: existing sockets stay open
+    const q = kind === "429" ? `on=1&room=${room.room}` : "on=1";
     log(await (await fetch(`http://127.0.0.1:8787/__debug/overcap?${q}`)).json());
   }
   const rc = await reconvergeAfter(clients, snaps);
-  const reconvergeMs = rc == null ? null : Date.now() - tFail; // measured from the moment of failure
-  // A brand-new client joins while the primary is down / over cap.
+  const reconvergeMs = rc == null ? null : Date.now() - tFail;
   const tLate = Date.now();
   const late = await openClient(browser, room, 5, { batch: 100, hb: HB, mode: MODE });
-  const lateConnectMs = Date.now() - tLate; // page load + failed primary attempt + secondary open
+  const lateConnectMs = Date.now() - tLate;
   await ev(late, () => window.spike.startTyping(5));
   const lateSnaps = await Promise.all(clients.map((c) => ev(c, () => window.spike.svMap())));
   const lateCatchUpMs = await reconvergeAfter([late], lateSnaps, 15000);
@@ -489,7 +471,6 @@ async function firefoxRun() {
 }
 
 async function hibernation() {
-  // Two raw sockets in one room, idle past the 10 s hibernation threshold, then talk again.
   const room = `hib-${randomBytes(4).toString("hex")}`;
   const info = async () => (await fetch(`http://127.0.0.1:8787/__debug/room/${room}`)).json();
   const open = () =>
@@ -516,18 +497,13 @@ async function hibernation() {
   writeResult("hibernation", res);
 }
 
-// ---------- cost projection (no servers needed) ----------
-// Rules (Cloudflare docs, 2026-11-29): free plan 100,000 DO requests/day and 13,000 GB-s/day;
-// incoming WebSocket messages billed 20:1; a request is needed to create each WebSocket;
-// duration is wall clock x 128 MB while active or idle-but-not-hibernatable; idle hibernatable
-// objects are not billed. Hibernation happens after ~10 s idle.
 function project() {
   const m = JSON.parse(fs.readFileSync(path.join(DIR, "results/matrix.json"), "utf8"));
   const h = JSON.parse(fs.readFileSync(path.join(DIR, "results/handler.json"), "utf8"));
-  const usPerMsg = Math.max(...h.map((x) => x.handlerUsPerMessage)); // measured on Node, 5-peer fan-out
-  const GB = 0.128; // Cloudflare's own examples use 128 MB / 1 GB = 0.128
+  const usPerMsg = Math.max(...h.map((x) => x.handlerUsPerMessage));
+  const GB = 0.128;
   const typists = 5;
-  const connectsPerHour = typists; // assume each typist opens one socket per room-hour
+  const connectsPerHour = typists;
   const rows = [];
   for (const w of [...new Set(m.results.map((r) => r.batchMs))].sort((a, b) => a - b)) {
     const runs = m.results.filter((r) => r.size === typists && r.batchMs === w);
@@ -535,11 +511,11 @@ function project() {
     const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
     const msgsPerHour = mean(runs.map((r) => r.roomIncomingPerMin)) * 60;
     const requests = msgsPerHour / 20 + connectsPerHour;
-    const awakeUpper = Math.max(...runs.map((r) => r.roomGapMs.max)) < 10000 ? 3600 : null; // never idle 10 s
+    const awakeUpper = Math.max(...runs.map((r) => r.roomGapMs.max)) < 10000 ? 3600 : null;
     const gbsUpper = awakeUpper * GB;
     const activeLowerS = (msgsPerHour * usPerMsg) / 1e6;
     const gbsLower = activeLowerS * GB;
-    const gbsPessimistic = (msgsPerHour * 1e-3) * GB; // 1 ms billed per message
+    const gbsPessimistic = (msgsPerHour * 1e-3) * GB;
     const byReq = 100000 / requests;
     rows.push({
       batchMs: w,
@@ -574,7 +550,6 @@ if (scenario === "project") {
   process.exit(0);
 }
 
-// ---------- main ----------
 await build();
 const staticServer = await startStatic();
 const nodeRelay = await startNodeRelay();

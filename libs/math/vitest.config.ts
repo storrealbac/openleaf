@@ -3,9 +3,6 @@ import { mathOptimizeDeps } from './optimize-deps.js';
 import type { BrowserCommand } from 'vitest/node';
 import { browserTest } from '@lib/config/vitest/browser';
 
-// Two browser commands (they run here in Node, beside Playwright) record every request the test
-// page makes, as Playwright's browser context sees them: what test/requests.test.ts asserts on.
-// (Copied from libs/spell-hunspell/vitest.config.ts.)
 interface RequestLike {
   url(): string;
 }
@@ -37,10 +34,8 @@ const takeRequestLog: BrowserCommand<[], string[]> = () => {
 
 export default defineConfig(
   mergeConfig(browserTest(), {
-    // Every MathJax module and dynamic font file, found up front (see optimize-deps.js).
     optimizeDeps: { include: mathOptimizeDeps() },
     test: {
-      // One file at a time: the request log and the timing test want the page to themselves.
       fileParallelism: false,
       browser: { commands: { startRequestLog, takeRequestLog } },
     },

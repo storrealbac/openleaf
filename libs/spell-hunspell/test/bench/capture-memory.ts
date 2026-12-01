@@ -1,5 +1,3 @@
-// Captures the WebAssembly memory of whatever module the worker instantiates next, so both
-// candidates are measured the same way (the size of their linear memory after loading).
 let captured: WebAssembly.Memory | null = null;
 
 function remember(exports: WebAssembly.Exports): void {
@@ -23,7 +21,6 @@ export function captureWasmMemory(): () => number | null {
       return result;
     };
   }
-  // A module that imports its memory (hunspell-asm's glue makes it with `new WebAssembly.Memory`).
   const Memory = WebAssembly.Memory;
   (WebAssembly as { Memory: unknown }).Memory = function (descriptor: WebAssembly.MemoryDescriptor) {
     const made = new Memory(descriptor);

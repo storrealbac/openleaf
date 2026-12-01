@@ -13,12 +13,9 @@ import {
 import type { OrganizationPort } from '../organization-port';
 import { registrar, type ContractOptions } from '../../../shared/testing/contracts/helpers';
 
-/** What organizationContract needs: a port on a device that holds nothing, another tab (or a reload) on the same device, and a way to plant a record. */
 export interface OrganizationHarness {
   organization: OrganizationPort;
-  /** Another tab on the same device, or the same page reloaded. */
   make(): OrganizationPort;
-  /** Stores `value` as the device's record, bypassing the port (a record written by an older or broken version, or by hand). */
   plant(value: unknown): void | Promise<void>;
 }
 
@@ -34,14 +31,12 @@ const C = {
   odd: 'keys such as __proto__ are stored and read back as ordinary keys',
 } as const;
 
-/** The case names of organizationContract, for `expectedFailures`. */
 export const ORGANIZATION_CASES: readonly string[] = Object.values(C);
 
 const RED = TAG_COLORS[1] ?? '';
 
 const settle = (ms = 50): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Waits (real time, up to a second) until `done` holds. */
 async function until(done: () => boolean): Promise<void> {
   for (let k = 0; k < 100 && !done(); k++) await settle(10);
 }
@@ -55,7 +50,6 @@ function sample(): Organization {
   return withProjectsTrashed(o, ['local:b'], true);
 }
 
-/** Registers the OrganizationPort contract. `factory` gives a fresh device for each test. Real timers throughout. */
 export function organizationContract(factory: () => OrganizationHarness | Promise<OrganizationHarness>, options?: ContractOptions): void {
   describe('OrganizationPort contract', () => {
     const test = registrar(it, options, ORGANIZATION_CASES);
@@ -146,7 +140,6 @@ export function organizationContract(factory: () => OrganizationHarness | Promis
       const h = await factory();
       await h.plant({ tags: [{ id: 't1', name: 'Kept', color: RED }, { id: 't2', name: '', color: RED }], tagged: { 'local:a': ['t1', 't2'] }, archived: ['local:z', 5], trashed: [] });
       expect(await h.organization.load()).toEqual({ tags: [{ id: 't1', name: 'Kept', color: RED }], tagged: { 'local:a': ['t1'] }, archived: ['local:z'], trashed: [], left: [] });
-      // And an update starts from what was read.
       const next = await h.organization.update((o) => withProjectsTrashed(o, ['local:z'], true));
       expect(next.archived).toEqual([]);
       expect(next.trashed).toEqual(['local:z']);

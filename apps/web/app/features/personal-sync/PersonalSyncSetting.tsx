@@ -9,26 +9,17 @@ import { prepareSignIn, useAuthState } from '../drive/hooks';
 import { usePersonalSyncState } from './hooks';
 import { formatSyncedAt, offersRetry, shownOf, statusKey, switchEnabled, switchOn, type PersonalSyncShown } from './model';
 
-/** Where the switch is shown: the dashboard's side list (under the tags), or the editor settings (beside "My words"). */
 export type PersonalSyncPlace = 'dashboard' | 'editor';
 
 interface PersonalSyncViewProps {
   place: PersonalSyncPlace;
   shown: PersonalSyncShown;
-  /** Signed in to Google now: "Try again" needs it. */
   signedIn: boolean;
-  /** Straight from the click: turnOn() opens Google's window inside it. */
   onTurnOn(): void;
   onTurnOff(): void;
-  /** Loads Google's script ahead of the click (prepareSignIn). */
   prepare?: { onPointerEnter(): void; onFocus(): void };
 }
 
-/**
- * The switch "Keep my tags and my words in my Google Drive": what it means in one
- * sentence, then where it stands in words (role="status"), what turning it off does while it is on,
- * and "Try again" after a declined permission or an error. The same view in both places.
- */
 function PersonalSyncView({ place, shown, signedIn, onTurnOn, onTurnOff, prepare }: PersonalSyncViewProps) {
   const t = useT('projects');
   const { i18n } = useTranslation();
@@ -114,10 +105,6 @@ function StatusIcon({ shown }: { shown: PersonalSyncShown }) {
   }
 }
 
-/**
- * The switch wired to the app: shown only where Google Drive can be used at all (services.drive),
- * and nowhere outside the app's services (the public pages).
- */
 export function PersonalSyncSetting({ place }: { place: PersonalSyncPlace }) {
   const services = useOptionalServices();
   if (!services?.drive) return null;
@@ -132,12 +119,9 @@ function ConnectedPersonalSync({ app, place }: { app: App; place: PersonalSyncPl
   const signedIn = auth.status === 'signed-in';
   const shown = shownOf({ state, signedIn, signingIn: auth.status === 'signing-in', asking, turnedOff });
   const turnOn = () => {
-    // First, with nothing before it: Google's window may open only inside this click. turnOn never rejects.
     const done = app.personalSync.turnOn();
     setTurnedOff(false);
     setAsking(true);
-    // turnOn reports its failures through the sync state; the second handler only keeps a
-    // rejection, should one ever come, from going unhandled.
     const stopAsking = () => setAsking(false);
     void done.then(stopAsking, stopAsking);
   };

@@ -1,7 +1,3 @@
-// The workspace's parts that load the first time they are opened. Each wrapper has the name
-// and the props of the component it stands for, so the workspace renders it as before; the
-// features themselves still export their components.
-// Every boundary, and how to add one: apps/web/CODE-SPLITTING.md.
 import type { ProjectSession } from '@core/application';
 import type { ComponentProps } from 'react';
 import type { ChatPane as ChatPaneComponent } from '../features/chat/ChatPane';
@@ -18,24 +14,19 @@ import type { InsertTableDialog as InsertTableDialogComponent } from '../feature
 import type { CommandPalette as CommandPaletteComponent } from '../features/workspace/CommandPalette';
 import { feature, Lazy } from './feature';
 
-// One chunk each. The history brings the merge view (@codemirror/merge) with it.
 export const historyPart = feature('history', () => import('../features/history/HistoryView'));
 export const reviewPart = feature('review', () => import('../features/review/ReviewPanel'));
 export const chatPart = feature('chat', () => import('../features/chat/ChatPane'));
 export const sharePart = feature('share', () => import('../features/collab/ShareDialog'));
 export const wordCountPart = feature('word-count', () => import('../features/compile-tools/WordCountDialog'));
-// The editor settings with the project's spell check language, "My words" and the personal sync setting.
 export const settingsPart = feature('editor-settings', () => import('../features/spelling/ProjectEditorSettings'));
 export const zoteroPart = feature('zotero', () => import('../features/references/NewFromZoteroDialog'));
 export const palettePart = feature('command-palette', () => import('../features/workspace/CommandPalette'));
 export const symbolsPart = feature('symbols', () => import('../features/editor-aids/SymbolPalette'));
-// The visual mode's formatting toolbar and the dialogs it opens.
 export const formatToolbarPart = feature('format-toolbar', () => import('../features/visual/FormatToolbar'));
-// "Insert figure" and "Insert table": each loads when its dialog is first opened.
 export const insertFigurePart = feature('insert-figure', () => import('../features/visual/InsertFigureDialog'));
 export const insertTablePart = feature('insert-table', () => import('../features/visual/InsertTableDialog'));
 
-/** For the More menu: what it opens. */
 export function preloadMoreMenu(): void {
   palettePart.preload();
   wordCountPart.preload();
@@ -114,7 +105,6 @@ export function SymbolPalette(props: ComponentProps<typeof SymbolPaletteComponen
   );
 }
 
-/** Same height, border and background as the toolbar (FormatToolbar.tsx): nothing below it moves when it arrives. */
 const TOOLBAR_BOX = { reserve: 'h-9 shrink-0 border-b bg-background' };
 
 export function FormatToolbar(props: ComponentProps<typeof FormatToolbarComponent>) {
@@ -125,7 +115,6 @@ export function FormatToolbar(props: ComponentProps<typeof FormatToolbarComponen
   );
 }
 
-/** Rendered only while its dialog is open (the editor pane mounts it then), so it is always wanted. */
 export function InsertFigureDialog(props: ComponentProps<typeof InsertFigureDialogComponent>) {
   return (
     <Lazy part={insertFigurePart} wanted wait="overlay" onClose={props.onClosed}>
@@ -134,7 +123,6 @@ export function InsertFigureDialog(props: ComponentProps<typeof InsertFigureDial
   );
 }
 
-/** As InsertFigureDialog. */
 export function InsertTableDialog(props: ComponentProps<typeof InsertTableDialogComponent>) {
   return (
     <Lazy part={insertTablePart} wanted wait="overlay" onClose={props.onClosed}>
@@ -143,11 +131,6 @@ export function InsertTableDialog(props: ComponentProps<typeof InsertTableDialog
   );
 }
 
-/**
- * Switches the spell check off and on again: the session then tries to load it again. The same
- * two calls as `retrySpelling` in features/spelling/ProjectEditorSettings.tsx, kept here so that
- * the editor's "Try again" does not have to fetch the settings dialog first.
- */
 export function retrySpelling(session: ProjectSession): void {
   session.spelling.setEnabled(false);
   session.spelling.setEnabled(true);

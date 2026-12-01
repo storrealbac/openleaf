@@ -1,8 +1,3 @@
-// The package's main entry (`@lib/i18n`) must not import a catalog statically:
-// whatever imports it would then bundle every catalog of every language. Only
-// `@lib/i18n/bundled` (tests, build-time prerendering) may.
-// Follows the static `import ... from` / `export ... from` graph of src/ (type-only
-// imports erase at build time and are skipped; `import()` is a separate chunk).
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -18,9 +13,7 @@ function resolveLocal(from: string, spec: string): string | null {
     try {
       readFileSync(candidate);
       return candidate;
-    } catch {
-      // try the next
-    }
+    } catch {}
   }
   return null;
 }

@@ -6,50 +6,42 @@ import { pseudoRandomBytes, registrar, utf8, type ContractOptions } from './help
 const REMOTE_KEEPS = 'remote: the Drive link is saved and loaded back';
 const REMOTE_CHANGES = 'remote: a later save replaces the link, and null clears it';
 
-/** The names of the M2 cases, for `expectedFailures`. */
 export const PROJECT_STORE_REMOTE_CASES: readonly string[] = [REMOTE_KEEPS, REMOTE_CHANGES];
 
 const ACCESS_KEEPS = 'access: the access list is saved and loaded back, and left out of the listing';
 const ACCESS_CHANGES = 'access: a later save replaces the access list, and null clears it';
 const ACCESS_ABSENT = 'access: a project saved with no access field loads with access null';
 
-/** The names of the M3b cases, for `expectedFailures`. */
 export const PROJECT_STORE_ACCESS_CASES: readonly string[] = [ACCESS_KEEPS, ACCESS_CHANGES, ACCESS_ABSENT];
 
 const LINK_SHOWN = 'link: list and load show the remoteId of a linked project, taken from remote, not from the caller';
 const LINK_CLEARED = 'link: after a save that unlinks the project, list shows remoteId null';
 const LINK_OLD = 'link: a record saved before remoteId existed lists remoteId null';
 
-/** The names of the M3b link cases, for `expectedFailures`. */
 export const PROJECT_STORE_LINK_CASES: readonly string[] = [LINK_SHOWN, LINK_CLEARED, LINK_OLD];
 
 const ROLE_KEEPS = 'role: the remote link keeps canEdit, false as well as true';
 const ROLE_OLD = 'role: a link saved before canEdit existed loads with canEdit true';
 
-/** The names of the M3b role cases, for `expectedFailures`. */
 export const PROJECT_STORE_ROLE_CASES: readonly string[] = [ROLE_KEEPS, ROLE_OLD];
 
 const COMPILE_KEEPS = 'compile: the compile choices are saved and loaded back, and a later save replaces them';
 const COMPILE_OLD = 'compile: a project saved with no compile field loads with both choices false';
 
-/** The names of the M4d cases, for `expectedFailures`. */
 export const PROJECT_STORE_COMPILE_CASES: readonly string[] = [COMPILE_KEEPS, COMPILE_OLD];
 
 const OWNER_KEEPS = "owner: the link keeps the Drive file's owner (mine, someone else's, unknown) and a later save replaces it";
 const OWNER_OLD = 'owner: a link saved before owner existed loads with owner null';
 const OWNER_LISTED = 'owner: list and load show owner and canEdit taken from the link (null and true when not linked), not from the caller';
 
-/** The names of the M4g cases, for `expectedFailures`. */
 export const PROJECT_STORE_OWNER_CASES: readonly string[] = [OWNER_KEEPS, OWNER_OLD, OWNER_LISTED];
 
-/** The link without owner: the cases before M4g do not look at it. */
 function linkOf(remote: StoredProject['remote'] | undefined): unknown {
   if (!remote) return remote;
   const { owner: _owner, ...rest } = remote;
   return rest;
 }
 
-/** The meta without remoteId: the cases before M3b do not look at it. */
 const plain = (m: ProjectMeta) => ({ id: m.id, name: m.name, updatedAt: m.updatedAt, sizeBytes: m.sizeBytes });
 const listed = async (store: ProjectStorePort) => (await store.list()).map(plain);
 
@@ -95,20 +87,9 @@ function expectSameProject(actual: StoredProject | null, expected: StoredProject
   expect(new Map(actual.aux)).toEqual(new Map(expected.aux));
   expect([...actual.prefetch]).toEqual([...expected.prefetch]);
   expect(linkOf(actual.remote)).toEqual(linkOf(expected.remote));
-  // Compared only when the case sets one, so the cases before M3b hold for an adapter that has no access field yet.
   if (expected.access !== null) expect(actual.access).toEqual(expected.access);
-  // The compile choices are compared by the M4d cases only, for the same reason.
 }
 
-/**
- * Registers the ProjectStorePort contract. Every ProjectStorePort adapter must
- * pass it. `factory` is called once per test and must return an empty store
- * (for a persistent store, use a fresh database name per call). The M2 cases
- * (the `remote` link) are named in PROJECT_STORE_REMOTE_CASES, the M3b cases
- * (the `access` list) in PROJECT_STORE_ACCESS_CASES; `options.expectedFailures`
- * marks those an adapter cannot pass yet; the M4d cases (the `compile`
- * choices) are in PROJECT_STORE_COMPILE_CASES.
- */
 export function projectStoreContract(
   factory: () => ProjectStorePort | Promise<ProjectStorePort>,
   options?: ContractOptions,
@@ -136,7 +117,6 @@ export function projectStoreContract(
       expect((await store.load('p3'))?.remote).toEqual(unknown);
       await store.save(project('p2', 4, { remote: { ...(theirs as NonNullable<Remote>), owner: { name: 'Bob B.', me: false } } }));
       expect((await store.load('p2'))?.remote?.owner).toEqual({ name: 'Bob B.', me: false });
-      // The loaded owner is a copy.
       const loaded = await store.load('p1');
       if (loaded?.remote?.owner) loaded.remote.owner.name = 'changed';
       expect((await store.load('p1'))?.remote?.owner).toEqual({ name: 'Ada Lovelace', me: true });
@@ -144,7 +124,6 @@ export function projectStoreContract(
 
     test(OWNER_OLD, async () => {
       const store = await factory();
-      // What a caller written before M4g passes: a link with no owner field.
       await store.save(project('p1', 1, { remote: LINK }));
       expect((await store.load('p1'))?.remote).toEqual({ ...(LINK as NonNullable<Remote>), owner: null });
       expect((await store.list())[0]?.owner).toBeNull();
@@ -154,7 +133,6 @@ export function projectStoreContract(
       const store = await factory();
       const theirs: Remote = { ...(LINK as NonNullable<Remote>), canEdit: false, owner: { name: 'Bob', me: false } };
       const linked = project('p1', 1000, { remote: theirs });
-      // A caller that left the meta stale: the store goes by remote.
       await store.save({ ...linked, meta: { ...linked.meta, owner: { name: 'Stale', me: true }, canEdit: true } });
       await store.save(project('p2', 2000, { meta: { id: 'p2', name: 'Project p2', updatedAt: 2000, sizeBytes: 1234, remoteId: null, owner: { name: 'Stale', me: false }, canEdit: false } }));
       const metas = new Map((await store.list()).map((m) => [m.id, [m.owner, m.canEdit]]));
@@ -171,7 +149,6 @@ export function projectStoreContract(
       expect((await store.load('p2'))?.compile).toEqual({ stopOnFirstError: false, draft: true });
       await store.save(project('p1', 3, { compile: { stopOnFirstError: false, draft: true } }));
       expect((await store.load('p1'))?.compile).toEqual({ stopOnFirstError: false, draft: true });
-      // The loaded choices are a copy.
       const loaded = await store.load('p1');
       if (loaded) loaded.compile.draft = false;
       expect((await store.load('p1'))?.compile.draft).toBe(true);
@@ -179,7 +156,6 @@ export function projectStoreContract(
 
     test(COMPILE_OLD, async () => {
       const store = await factory();
-      // What a caller written before M4d passes: no compile field at all.
       const old: Partial<StoredProject> = project('p1', 1);
       delete old.compile;
       await store.save(old as StoredProject);
@@ -193,14 +169,12 @@ export function projectStoreContract(
       await store.save(project('p2', 2, { remote: LINK }));
       expect(linkOf((await store.load('p1'))?.remote)).toEqual(viewer);
       expect((await store.load('p2'))?.remote?.canEdit).toBe(true);
-      // An editor again: a later save replaces it.
       await store.save(project('p1', 3, { remote: { ...viewer, canEdit: true } }));
       expect((await store.load('p1'))?.remote?.canEdit).toBe(true);
     });
 
     test(ROLE_OLD, async () => {
       const store = await factory();
-      // What a caller written before canEdit existed passes: a link of four fields.
       const { remoteId, revision, syncedAt, syncedFingerprint } = LINK as NonNullable<Remote>;
       await store.save(project('p1', 1, { remote: { remoteId, revision, syncedAt, syncedFingerprint } as NonNullable<Remote> }));
       expect(linkOf((await store.load('p1'))?.remote)).toEqual(LINK);
@@ -209,7 +183,6 @@ export function projectStoreContract(
     test(LINK_SHOWN, async () => {
       const store = await factory();
       const linked = project('p1', 1000, { remote: LINK });
-      // A caller that left meta.remoteId stale: the store goes by remote.
       await store.save({ ...linked, meta: { ...linked.meta, remoteId: 'stale-id' } });
       await store.save(project('p2', 2000));
       const ids = new Map((await store.list()).map((m) => [m.id, m.remoteId]));
@@ -229,7 +202,6 @@ export function projectStoreContract(
 
     test(LINK_OLD, async () => {
       const store = await factory();
-      // What a caller written before M3b passes: a meta with no remoteId, no link.
       const old = project('p1', 1);
       const meta: Partial<ProjectMeta> = { ...old.meta };
       delete meta.remoteId;
@@ -248,7 +220,6 @@ export function projectStoreContract(
       expect(loaded?.access).toEqual(ROTATED);
       expect((await store.load('p2'))?.access).toBeNull();
       expect(await listed(store)).toEqual([project('p2', 2000).meta, shared.meta].map(plain));
-      // The loaded list is a copy.
       const first = loaded?.access?.editors[0];
       if (first) first.email = 'changed@example.test';
       expect((await store.load('p1'))?.access).toEqual(ROTATED);
@@ -266,7 +237,6 @@ export function projectStoreContract(
 
     test(ACCESS_ABSENT, async () => {
       const store = await factory();
-      // What a caller written before M3b passes: no access field at all.
       const old: Partial<StoredProject> = project('p1', 1);
       delete old.access;
       await store.save(old as StoredProject);
@@ -283,7 +253,6 @@ export function projectStoreContract(
       await store.save(project('p2', 2000));
       expectSameProject(await store.load('p1'), linked);
       expect((await store.load('p2'))?.remote).toBeNull();
-      // The link is not part of the listing.
       expect(await listed(store)).toEqual([project('p2', 2000).meta, linked.meta].map(plain));
     });
 
@@ -297,8 +266,6 @@ export function projectStoreContract(
       expect((await store.load('p1'))?.remote).toBeNull();
     });
 
-    // Two writers of one record (two tabs, a tab and the dashboard): a save names the write counter it last read or
-    // wrote, and the store writes only when the record still has it.
     it('writes: a load gives the write counter, and a save with the current one writes and gives the next', async () => {
       const store = await factory();
       await store.save(project('p1', 1));
@@ -310,7 +277,6 @@ export function projectStoreContract(
       expect(next).not.toBe(writes);
       expect((await store.load('p1'))?.state).toEqual(utf8('second'));
       expect((await store.load('p1'))?.writes).toBe(next);
-      // The counter just written is the current one: the same writer saves again.
       expect(await store.save(project('p1', 3, { state: utf8('third') }), { writes: next ?? 0 })).toMatchObject({ status: 'saved' });
       expect((await store.load('p1'))?.state).toEqual(utf8('third'));
     });
@@ -319,7 +285,6 @@ export function projectStoreContract(
       const store = await factory();
       await store.save(project('p1', 1, { state: utf8('first') }));
       const writes = (await store.load('p1'))?.writes ?? 0;
-      // Another writer saves in between, checked or not.
       await store.save(project('p1', 2, { state: utf8('theirs'), remote: LINK }), { writes });
       const result = await store.save(project('p1', 3, { state: utf8('mine') }), { writes });
       const now = await store.load('p1');
@@ -356,19 +321,15 @@ export function projectStoreContract(
       expect(overwritten?.state).toEqual(utf8('theirs'));
       expect(linkOf(overwritten?.remote)).toEqual(LINK);
       expect(overwritten?.chat).toEqual(utf8('their chat'));
-      // Its counter is new: the writer it replaced finds its own counter stale.
       expect(stale && stale.status === 'saved' ? stale.writes : null).toBe((await store.load('p1'))?.writes);
       const after = await store.load('p1');
       expect(await store.save(project('p1', 5), { writes: (after?.writes ?? 0) + 1 })).toMatchObject({ status: 'changed' });
-      // On a removed record it puts it back, and says nothing was there.
       await store.remove('p1');
       const back = await store.save(project('p1', 6, { state: utf8('back') }), { writes: after?.writes ?? 0, urgent: true });
       expect(back && back.status === 'saved' ? back.overwritten : 'none').toBeNull();
       expect((await store.load('p1'))?.state).toEqual(utf8('back'));
     });
 
-    // Page hide: an urgent save goes before a checked one that still waits for its read. Which of the two the store did
-    // first is its own matter; neither is lost, and neither writer is left with a counter that is not the record's.
     it('writes: an urgent save issued beside a checked one of the same writer stands, and the checked one counts as saved', async () => {
       const store = await factory();
       const writer = Symbol('session');
@@ -381,7 +342,6 @@ export function projectStoreContract(
       const now = await store.load('p1');
       expect(now?.state).toEqual(utf8('urgent'));
       expect(now?.writes).toBe(urgent && urgent.status === 'saved' ? urgent.writes : null);
-      // What the urgent save replaced, when that was the checked one's, is told by its counter.
       const replaced = urgent && urgent.status === 'saved' ? urgent.overwritten : null;
       if (replaced) expect(replaced.writes).toBe(answer && answer.status === 'saved' ? answer.writes : null);
       expect(await store.save(project('p1', 4, { state: utf8('next') }), { writes: now?.writes ?? 0, writer })).toMatchObject({ status: 'saved' });
@@ -400,8 +360,6 @@ export function projectStoreContract(
       else expect(answer).toEqual({ status: 'changed', writes: urgent && urgent.status === 'saved' ? urgent.writes : null });
     });
 
-    // The record an urgent save replaced comes back without its blobs; the writer merges it by loading the record
-    // again, so those blobs must still load until that writer's next checked save, which drops what it does not carry.
     it("writes: the blobs of the record an urgent save replaced still load after it, until a later checked save drops them", async () => {
       const store = await factory();
       const shared = 'ab'.repeat(32);
@@ -409,22 +367,18 @@ export function projectStoreContract(
       const figure = pseudoRandomBytes(500, 11);
       await store.save(project('p1', 1));
       const writes = (await store.load('p1'))?.writes ?? 0;
-      // Another writer adds a blob and saves, checked.
       const added = await store.save(project('p1', 2, { blobs: new Map([[shared, pseudoRandomBytes(300, 3)], [theirs, figure]]) }), { writes });
       expect(added).toMatchObject({ status: 'saved' });
-      // This writer still holds the older counter and saves urgently, without that blob.
       const urgent = await store.save(project('p1', 3, { state: utf8('mine') }), { writes, urgent: true });
       expect(urgent && urgent.status === 'saved' ? urgent.overwritten : null).toBeTruthy();
       const after = await store.load('p1');
       expect(after?.state).toEqual(utf8('mine'));
       expect(after?.blobs.get(theirs)).toEqual(figure);
       expect(after?.blobs.get(shared)).toEqual(pseudoRandomBytes(300, 3));
-      // The writer's next checked save, without that blob, drops it.
       expect(await store.save(project('p1', 4, { state: utf8('merged') }), { writes: after?.writes ?? 0 })).toMatchObject({ status: 'saved' });
       expect([...((await store.load('p1'))?.blobs.keys() ?? [])]).toEqual([shared]);
     });
 
-    // The person's last choice of where the project is saved, so that an older session cannot undo it by a save.
     it('link: when the person last chose where the project is saved is kept with the record, linked or not, and 0 when never', async () => {
       const store = await factory();
       await store.save(project('p1', 1, { remote: LINK, linkChosenAt: 1_700_000_000_500 }));
@@ -433,10 +387,8 @@ export function projectStoreContract(
       const kept = await store.load('p1');
       expect(kept?.remote).toBeNull();
       expect(kept?.linkChosenAt).toBe(1_700_000_000_900);
-      // Given back by an urgent save that replaced it, like the rest of the record.
       const urgent = await store.save(project('p1', 3, { remote: LINK }), { writes: (kept?.writes ?? 0) + 1, urgent: true });
       expect(urgent && urgent.status === 'saved' ? urgent.overwritten?.linkChosenAt : null).toBe(1_700_000_000_900);
-      // A record saved without one (before it existed, or by an older version): never chosen.
       expect((await store.load('p1'))?.linkChosenAt ?? 0).toBe(0);
     });
 
@@ -444,15 +396,12 @@ export function projectStoreContract(
       const store = await factory();
       expect(await store.addLinked?.(project('p1', 1, { remote: LINK }))).toBe('p1');
       expectSameProject(await store.load('p1'), project('p1', 1, { remote: LINK }));
-      // Another writer downloaded the same file meanwhile: nothing written, the first one's id.
       expect(await store.addLinked?.(project('p2', 2, { remote: LINK, blobs: new Map([['cd'.repeat(32), utf8('theirs')]]) }))).toBe('p1');
       expect(await store.load('p2')).toBeNull();
-      // Another file is another project; and once unlinked or removed, the file may be added again.
       expect(await store.addLinked?.(project('p3', 3, { remote: { ...LINK, remoteId: 'drive-file-9' } as Remote }))).toBe('p3');
       await store.save(project('p1', 4, { remote: null }));
       expect(await store.addLinked?.(project('p4', 5, { remote: LINK }))).toBe('p4');
       expect((await store.list()).map((m) => m.id)).toEqual(['p4', 'p1', 'p3']);
-      // Saved like any other: its counter is what load gives.
       const added = await store.load('p4');
       expect(await store.save(project('p4', 6, { remote: LINK }), { writes: added?.writes ?? 0 })).toMatchObject({ status: 'saved' });
     });
@@ -531,7 +480,6 @@ export function projectStoreContract(
       await store.save(project('a', 1));
       await store.save(project('b', 2, { remote: { ...(LINK as NonNullable<Remote>), owner } }));
       expect(await store.remove('a')).toMatchObject({ id: 'a', name: 'Project a', remoteId: null });
-      // A save issued before the removal, and not answered yet, is in what it tells.
       const writes = (await store.load('b'))?.writes ?? 0;
       const saving = store.save(project('b', 3, { remote: { ...(LINK as NonNullable<Remote>), remoteId: 'drive-file-9', canEdit: false, owner: { name: 'Bob', me: false } } }), { writes });
       const removed = await store.remove('b');
@@ -581,14 +529,8 @@ const CHAT_ABSENT = 'chat: a project saved with no chat field loads with chat nu
 const MARK_KEEPS = 'read mark: a mark is kept per project and given back; none gives null; a later mark replaces it';
 const MARK_APART = 'read mark: a mark is not part of the project: a save neither needs nor changes it';
 
-/** The names of the M4i cases (registered by projectStoreChatContract). */
 export const PROJECT_STORE_CHAT_CASES: readonly string[] = [CHAT_KEEPS, CHAT_ABSENT, MARK_KEEPS, MARK_APART];
 
-/**
- * The M4i cases of the ProjectStorePort contract: the `chat` part of a stored
- * project and this device's read marks. Registered on their own, so an adapter
- * opts in once it has them; every adapter must then pass them.
- */
 export function projectStoreChatContract(factory: () => ProjectStorePort | Promise<ProjectStorePort>, options?: ContractOptions): void {
   describe('ProjectStorePort contract: chat (M4i)', () => {
     const test = registrar(it, options, PROJECT_STORE_CHAT_CASES);
@@ -633,7 +575,6 @@ export function projectStoreChatContract(factory: () => ProjectStorePort | Promi
     test(MARK_APART, async () => {
       const store = await factory();
       const { read, set } = marks(store);
-      // A mark for a project the store does not hold yet (opened from Drive, not saved yet) is kept.
       await set('p1', { id: 'm-3', at: 3 });
       await store.save(project('p1', 1, { chat: utf8('chat') }));
       expect(await read('p1')).toEqual({ id: 'm-3', at: 3 });

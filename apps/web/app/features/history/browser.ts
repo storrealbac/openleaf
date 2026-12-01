@@ -1,39 +1,18 @@
-// What the history view shows, kept apart from React so its cost can be counted
-// (test/history.test.ts): which version is selected, what it is compared with,
-// the files that changed between the two, and the two sides of one file.
-//
-// Cost (Review Focus 3): opening reads nothing but history.list(). Selecting a
-// version asks history.changes() once, for that version and the one it is
-// compared with (by default the version before it), and reads those two
-// versions (history.read) for the first changed file's diff. Contents are
-// cached by version id (a version's content never changes), so selecting
-// another file of the same pair reads nothing more. Moving through the list by
-// keyboard reads nothing: only a selection does.
-//
-// The project is live while the history is open. A comparison with the project
-// as it is now is computed again shortly after the document changes (a
-// collaborator's edit, a restore), so it never shows a past state as current.
-// Comparisons between two versions are fixed and cached.
 import type { DocEntry, ProjectDocument, ProjectHistory, VersionContent, VersionFile } from '@core/application';
 import type { FileChange } from '@core/domain';
 
-/** A point in the project's history: before anything, a version, or the project as it is now. */
 export type Point = { kind: 'start' } | { kind: 'now' } | { kind: 'version'; id: string };
-/** What a selected point is compared with: by default the version before it. */
 export type Compare = { kind: 'previous' } | { kind: 'now' } | { kind: 'version'; id: string };
 
-/** One side of a file in a comparison. */
 export type FileSide = { kind: 'text'; path: string; text: string } | { kind: 'binary'; path: string; size: number };
 
 export interface FileView {
   key: string;
   change: FileChange;
-  /** Null when the file is not on that side (added, or removed). */
   before: FileSide | null;
   after: FileSide | null;
 }
 
-/** What the last action of the view did, said until the next selection or action. */
 export type ActionResult =
   | { kind: 'restored'; version: string; skipped: readonly string[] }
   | { kind: 'file-restored'; version: string; path: string; restored: boolean };
@@ -41,7 +20,6 @@ export type ActionResult =
 export interface BrowserState {
   selected: Point | null;
   compare: Compare;
-  /** The older side of the comparison, and the newer one. */
   from: Point;
   to: Point;
   changes: readonly FileChange[] | null;
@@ -49,10 +27,8 @@ export interface BrowserState {
   result: ActionResult | null;
 }
 
-/** What the browser needs of the document: the project as it is now. */
 export type LiveFiles = Pick<ProjectDocument, 'listFiles' | 'readText' | 'onChange'>;
 
-/** How long after the last change of the document a comparison with now is computed again. */
 export const NOW_REFRESH_MS = 300;
 const CONTENT_CACHE = 8;
 
@@ -64,13 +40,11 @@ const pointKey = (p: Point): string => (p.kind === 'version' ? `v:${p.id}` : p.k
 const idOf = (p: Point): string | null => (p.kind === 'version' ? p.id : null);
 export const samePoint = (a: Point | null, b: Point | null): boolean => a !== null && b !== null && pointKey(a) === pointKey(b);
 
-/** The path a changed file has on the older side, or null when it is not there. */
 export function beforePath(c: FileChange): string | null {
   if (c.kind === 'added') return null;
   return c.kind === 'renamed' ? c.from : c.path;
 }
 
-/** The path a changed file has on the newer side, or null when it is not there. */
 export function afterPath(c: FileChange): string | null {
   return c.kind === 'removed' ? null : c.path;
 }
@@ -90,11 +64,6 @@ export class HistoryBrowser {
 
   getState = (): BrowserState => this.state;
 
-  /**
-   * The browser listens to the history and the document while it has a
-   * listener (useSyncExternalStore subscribes and unsubscribes it), so it needs
-   * no separate disposal and survives React's double effects in development.
-   */
   subscribe = (listener: () => void): (() => void) => {
     if (this.listeners.size === 0) this.attach();
     this.listeners.add(listener);
@@ -123,7 +92,6 @@ export class HistoryBrowser {
         }, NOW_REFRESH_MS);
       }),
     );
-    // Whatever changed while nobody listened.
     this.refresh(true);
   }
 
@@ -133,13 +101,11 @@ export class HistoryBrowser {
     this.timer = null;
   }
 
-  /** Selects a version, or the project now, compared with what comes before it. Shows its first changed file. */
   select(point: Point): void {
     if (samePoint(point, this.state.selected) && this.state.compare.kind === 'previous') return;
     this.compute(point, { kind: 'previous' }, null, null);
   }
 
-  /** Compares the selected point with another one (or again with the one before it). */
   compareWith(compare: Compare): void {
     const selected = this.state.selected;
     if (selected === null) return;
@@ -153,12 +119,10 @@ export class HistoryBrowser {
     this.set({ ...s, file: this.fileView(change, s.from, s.to) });
   }
 
-  /** A named version of the project now (editors only: throws ReadOnlyProjectError for a viewer). */
   create(name: string) {
     return this.history.create(name);
   }
 
-  /** Names or renames a version; null removes the name. */
   rename(id: string, name: string | null): void {
     this.history.label(id, name);
   }
@@ -181,7 +145,6 @@ export class HistoryBrowser {
     if (this.state.result !== null) this.set({ ...this.state, result: null });
   }
 
-  /** The comparison again, after the list or the document changed; `fresh` recomputes a comparison with now. */
   private refresh(fresh: boolean): void {
     const s = this.state;
     if (s.selected === null) return;
@@ -198,7 +161,6 @@ export class HistoryBrowser {
     this.set({ selected, compare, from, to, changes, file: change ? this.fileView(change, from, to) : null, result });
   }
 
-  /** The two sides, older first. A selected point is compared with the version before it unless told otherwise. */
   private resolve(selected: Point, compare: Compare): { from: Point; to: Point } {
     const list = this.history.list();
     const rank = (p: Point): number => {
@@ -247,7 +209,6 @@ export class HistoryBrowser {
   private content(id: string): VersionContent {
     const hit = this.contents.get(id);
     if (hit) {
-      // Most recently used last.
       this.contents.delete(id);
       this.contents.set(id, hit);
       return hit;
@@ -268,10 +229,8 @@ export class HistoryBrowser {
   }
 }
 
-/** How many versions the list shows per page: the rest waits behind "Show older versions". */
 export const PAGE_SIZE = 50;
 
-/** A version's name as typed: trimmed and cut to `max` characters (whole code points); empty means no name. */
 export function cleanName(input: string, max: number): string | null {
   const trimmed = Array.from(input.trim()).slice(0, max).join('').trim();
   return trimmed === '' ? null : trimmed;

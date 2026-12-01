@@ -5,7 +5,6 @@ import { PAGE_HEIGHTS, wordPlaces } from './synctex.positions.test-data';
 
 const ENGINES = ['pdflatex', 'xelatex', 'lualatex'] as const;
 
-/** The engine's name of a project file: the engine writes `<project dir>/./<path>`. */
 function engineName(index: SynctexIndex, path: string): string {
   const name = index.files.find((f) => f === path || f.endsWith(`/${path}`));
   if (name === undefined) throw new Error(`no input named like ${path} in ${index.files.join(', ')}`);
@@ -33,9 +32,6 @@ describe.each(ENGINES)('real SyncTeX data from %s', (engine) => {
     expect(index.files.some((f) => f.endsWith('/article.cls'))).toBe(true);
   });
 
-  // The expected box: the one the word is drawn in. A point 1 pt right of the
-  // word's start and 1 pt above its baseline is inside the word's glyphs.
-  // Longline23 and Longline24 are further on in line 31, whose first box is at Longline1.
   const firsts = words.filter((w) => w.word !== 'Longline23' && w.word !== 'Longline24');
   it.each(firsts.map((w) => [w.word, w] as const))('sourceToPdf: the line of %s answers first with the box the word is drawn in', (_, w) => {
     const boxes = box(w.file, w.line);
@@ -43,7 +39,6 @@ describe.each(ENGINES)('real SyncTeX data from %s', (engine) => {
     expect(boxes[0], JSON.stringify(boxes)).toSatisfy((b: PdfBox) => contains(b, w.page, w.x + 1, w.y + 1));
   });
 
-  // The expected line: where the word is in the source (or where SyncTeX tags it, for display math).
   it.each(words.map((w) => [w.word, w] as const))('pdfToSource: a point on %s maps back to its file and line', (_, w) => {
     const place = pdfToSource(index, w.page, w.x + 2, w.y + 2);
     expect(place).not.toBeNull();
@@ -65,9 +60,7 @@ describe.each(ENGINES)('real SyncTeX data from %s', (engine) => {
   it('a blank line, a comment and a \\section whose argument is on the next line answer with the next line that set a box', () => {
     const methods = box('main.tex', 9);
     for (const line of [6, 7, 8]) expect(box('main.tex', line)[0], `line ${line}`).toEqual(methods[0]);
-    // The formula on line 13 sets nothing of its own: display math is tagged at \end{equation}.
     expect(box('main.tex', 13)[0]).toEqual(box('main.tex', 14)[0]);
-    // The blank line after the long paragraph answers with the next paragraph, never with the paragraph's last line.
     const omega = words[12];
     if (!omega) throw new Error('fixture words missing');
     expect(contains(box('main.tex', 32)[0], 4, omega.x + 1, omega.y + 1)).toBe(true);
@@ -77,18 +70,15 @@ describe.each(ENGINES)('real SyncTeX data from %s', (engine) => {
     expect(box('main.tex', 1)).toEqual([]);
     expect(box('main.tex', 500)).toEqual([]);
     expect(sourceToPdf(index, 'nowhere.tex', 5)).toEqual([]);
-    expect(sourceToPdf(index, 'main.tex', 5)).toEqual([]); // not as the engine wrote it
+    expect(sourceToPdf(index, 'main.tex', 5)).toEqual([]);
   });
 
   it('pdfToSource: the nearest box within a short distance, else nothing', () => {
     const alpha = words[0];
     if (!alpha) throw new Error('fixture words missing');
-    // Between two lines of the long paragraph (baselines 12 pt apart): the line just above or below.
     const between = pdfToSource(index, 3, 100, 227.5);
     expect(between?.line).toBe(31);
-    // Just left of the text block, level with Alphastart.
     expect(pdfToSource(index, 1, 38, alpha.y + 2)?.line).toBe(5);
-    // A corner of the page, and pages that do not exist.
     expect(pdfToSource(index, 1, 3, 3)).toBeNull();
     expect(pdfToSource(index, 0, 100, 100)).toBeNull();
     expect(pdfToSource(index, 5, 100, 100)).toBeNull();
@@ -122,13 +112,11 @@ describe.each(ENGINES)('real SyncTeX data from %s', (engine) => {
   });
 });
 
-// Hand-written data in the format of synctex(5), for what the real data does not show.
 const PRE = (unit = 1, mag = 1000, x = 0, y = 0): string =>
   `SyncTeX Version:1\nInput:1:./a.tex\nInput:2:/abs//b.tex\nOutput:pdf\nMagnification:${mag}\nUnit:${unit}\nX Offset:${x}\nY Offset:${y}\nContent:\n`;
 const POST = '!40\nPostamble:\nCount:9\n!20\nPost scriptum:\n';
 const SP_PER_BP = 65781.76;
 
-/** One page with one hbox on line 3 of a.tex: 100 bp from the left, baseline 200 bp from the top, 50 bp wide, 8 bp high, 2 bp deep. */
 const oneBox = (unit = 1, mag = 1000, x = 0, y = 0, post = POST): string => {
   const s = (bp: number): number => Math.round((bp * SP_PER_BP) / unit / (mag / 1000));
   return (
@@ -142,22 +130,19 @@ describe('the format', () => {
   it('converts scaled units measured from the top into PDF points from the bottom left', () => {
     const index = parseSynctex(oneBox(), { pageHeights: [400] });
     const [b] = sourceToPdf(index, './a.tex', 3);
-    // The hbox that holds the line's records.
     expect(b?.page).toBe(1);
     expect(b?.x).toBeCloseTo(100, 2);
     expect(b?.width).toBeCloseTo(50, 2);
-    expect(b?.y).toBeCloseTo(400 - 202, 2); // bottom of the box: baseline plus depth, from the bottom
+    expect(b?.y).toBeCloseTo(400 - 202, 2);
     expect(b?.height).toBeCloseTo(10, 2);
     expect(pdfToSource(index, 1, 120, 400 - 198)).toEqual({ file: './a.tex', line: 3, column: null });
   });
 
   it('applies the unit, the magnification and the offsets of the preamble', () => {
-    // An old file: 8192 sp per unit, magnification 2000, offsets in units.
     const index = parseSynctex(oneBox(8192, 2000, 100, 200), { pageHeights: [400] });
     const [b] = sourceToPdf(index, './a.tex', 3);
     const offX = (100 * 8192) / SP_PER_BP;
     const offY = (200 * 8192) / SP_PER_BP;
-    // Within the rounding of the data to whole units of 8192 sp (0.25 pt at magnification 2000).
     expect(Math.abs((b?.x ?? 0) - (100 + offX))).toBeLessThan(0.3);
     expect(Math.abs((b?.y ?? 0) - (400 - 202 - offY))).toBeLessThan(0.3);
     expect(Math.abs((b?.width ?? 0) - 50)).toBeLessThan(0.3);
@@ -214,7 +199,6 @@ describe('the format', () => {
   });
 });
 
-/** A pdfTeX-like file of `pages` pages, 40 lines each, a dozen words a line, from 30 chapter files. */
 function bigSynctex(pages: number): { text: string; records: number } {
   const parts: string[] = ['SyncTeX Version:1\nInput:1:/p/./main.tex\n'];
   for (let f = 2; f <= 31; f++) parts.push(`Input:${f}:/p/./chapters/c${f}.tex\n`);
@@ -250,7 +234,6 @@ describe('a 300-page document', () => {
     const index = parseSynctex(text);
     const parseMs = Date.now() - t0;
     expect(index.pages).toBe(300);
-    // Generous bounds for a slow machine; the measured figures are in the report.
     expect(parseMs).toBeLessThan(3000);
 
     const t1 = Date.now();

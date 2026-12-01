@@ -1,11 +1,3 @@
-// The M4c cases of the ProjectDocumentPort contract: file links (a file that
-// comes from a reference manager, and from where). Registered by
-// projectDocumentContract.
-//
-// That a document from before M4c reads as having no links depends on the
-// adapter's old format, so the adapter that has stored documents tests that
-// with a state of its own (libs/collab-yjs). The memory fake never ships, so no
-// state in an old format of its exists.
 import { expect } from 'vitest';
 import { MAX_LINK_TEXT_LENGTH, type FileLink, type ProjectDocument, type ProjectDocumentPort, type ProjectSettings } from '../../ports/project-document';
 
@@ -26,7 +18,6 @@ const L = {
   limits: 'links: names and the author are cut to their limit, never inside a surrogate pair',
 } as const;
 
-/** The names of the M4c cases, for `expectedFailures`. */
 export const PROJECT_DOCUMENT_LINK_CASES: readonly string[] = Object.values(L);
 
 type Factory = () => ProjectDocumentPort | Promise<ProjectDocumentPort>;
@@ -44,7 +35,6 @@ function collect(doc: ProjectDocument): Uint8Array[] {
   return updates;
 }
 
-/** A link as a refresh writes one. */
 export function sampleLink(patch: Partial<FileLink> = {}): FileLink {
   return {
     provider: 'zotero',
@@ -82,7 +72,6 @@ export function linkCases(test: (name: string, fn: () => Promise<void>) => void,
     const link = sampleLink();
     doc.setFileLink('refs.bib', link);
     expect(links(doc)).toEqual(new Map([['refs.bib', link]]));
-    // The map is a copy: changing it changes nothing.
     (doc.fileLinks() as Map<string, FileLink>).clear();
     expect(doc.fileLinks().size).toBe(1);
     const other = sampleLink({ libraryId: 'group:12', libraryName: 'Engine group', collectionId: null, collectionName: null, format: 'biblatex', version: '7' });
@@ -90,7 +79,6 @@ export function linkCases(test: (name: string, fn: () => Promise<void>) => void,
     expect(links(doc)).toEqual(new Map([['refs.bib', other]]));
     doc.setFileLink('refs.bib', null);
     expect(links(doc)).toEqual(new Map());
-    // Clearing a file that has none does nothing.
     expect(() => doc.setFileLink('main.tex', null)).not.toThrow();
   });
 
@@ -125,7 +113,6 @@ export function linkCases(test: (name: string, fn: () => Promise<void>) => void,
     expect(doc.fileLinks().get('new.bib')).toEqual(link);
     expect(seen).toEqual([['new.bib']]);
     expect(updates).toHaveLength(1);
-    // Replacing a file's text, and its link, in one change too; the file keeps its id.
     const id = doc.fileIds().get('old.bib');
     doc.setFileLink('old.bib', link, 'Old text, Ünïcode');
     expect(doc.readText('old.bib')).toBe('Old text, Ünïcode');
@@ -144,7 +131,6 @@ export function linkCases(test: (name: string, fn: () => Promise<void>) => void,
     doc.setFileLink('refs.bib', sampleLink());
     expect(seen).toEqual([['refs.bib']]);
     expect(contentOf(doc)).toEqual(before);
-    // No change of content: a version recorded now is the one before.
     expect(doc.createVersion(2000).id).toBe(v.id);
     expect(doc.readVersion(v.id).files.get('refs.bib')).toMatchObject({ kind: 'text', text: '@book{lovelace, title={Notes}}\n' });
     doc.setFileLink('refs.bib', null);
@@ -219,13 +205,11 @@ export function linkCases(test: (name: string, fn: () => Promise<void>) => void,
     for (const u of updates) live.applyUpdate(u);
     expect(links(live)).toEqual(new Map([['refs.bib', link]]));
     expect(liveEvents).toEqual([['refs.bib']]);
-    // An unlink travels the same way.
     const more = collect(doc);
     doc.setFileLink('refs.bib', null);
     for (const u of more) live.applyUpdate(u);
     expect(links(live)).toEqual(new Map());
     expect(liveEvents).toEqual([['refs.bib'], ['refs.bib']]);
-    // updateSince carries it to a copy that has neither.
     const late = port.decode(base.encode());
     late.applyUpdate(doc.updateSince(late.stateVector()));
     expect(links(late)).toEqual(links(doc));
@@ -246,7 +230,6 @@ export function linkCases(test: (name: string, fn: () => Promise<void>) => void,
     expect(links(a)).toEqual(links(b));
     const winner = a.fileLinks().get('refs.bib');
     expect([la, lb]).toContainEqual(winner);
-    // The later write wins: setting again on one copy, after it has seen the other's, decides.
     b.setFileLink('refs.bib', la);
     a.merge(b.encode());
     expect(a.fileLinks().get('refs.bib')).toEqual(la);
@@ -275,7 +258,6 @@ export function linkCases(test: (name: string, fn: () => Promise<void>) => void,
     const cut = 'x'.repeat(MAX_LINK_TEXT_LENGTH - 1);
     expect(got).toMatchObject({ libraryName: cut, collectionName: cut, refreshedBy: cut });
     expect(MAX_LINK_TEXT_LENGTH).toBe(200);
-    // Ids and the version are not cut: one that long is not a link.
     expect(() => doc.setFileLink('refs.bib', sampleLink({ libraryId: 'x'.repeat(MAX_LINK_TEXT_LENGTH + 1) }))).toThrow();
   });
 }

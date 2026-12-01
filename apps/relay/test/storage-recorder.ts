@@ -1,7 +1,3 @@
-// Records every call to Durable Object storage made anywhere in this test isolate.
-// The Worker, its Durable Objects and the tests share one isolate in the Workers test
-// runtime, and the storage objects of every Durable Object share their prototypes, so
-// wrapping the prototypes' methods once catches a call from any room.
 import { runInDurableObject } from 'cloudflare:test';
 
 const WRAPPED = Symbol('relay-test-wrapped');
@@ -25,10 +21,6 @@ function wrapPrototype(label: string, target: object, calls: string[]): void {
   Reflect.set(proto, WRAPPED, true);
 }
 
-/**
- * Wraps DurableObjectStorage, its SQL API and its synchronous KV API. Uses `probe`
- * (a stub of a room no test uses) only to reach the shared prototypes.
- */
 export async function recordStorageCalls(probe: DurableObjectStub): Promise<string[]> {
   const calls: string[] = [];
   await runInDurableObject(probe, (_instance, state) => {

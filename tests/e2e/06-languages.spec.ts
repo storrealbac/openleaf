@@ -1,4 +1,3 @@
-// e2e 6: switch through the four languages: visible strings and <html lang> change.
 import { expect, test } from '@playwright/test';
 
 const PROJECTS_TITLE = { en: 'Projects', es: 'Proyectos', de: 'Projekte', fr: 'Projets' } as const;
@@ -19,7 +18,6 @@ test('the UI switches language on the projects page and on the public pages', as
     current = next;
   }
 
-  // Public pages: one URL per language, prerendered.
   for (const [path, lang] of [['/', 'en'], ['/es', 'es'], ['/de/privacy', 'de'], ['/fr', 'fr']] as const) {
     const response = await page.request.get(path);
     expect(await response.text()).toContain(`lang="${lang}"`);

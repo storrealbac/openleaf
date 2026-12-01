@@ -1,7 +1,3 @@
-// e2e 140: Ada posts a chat message in her shared project; Bob, a second account
-// with edit access, sees it at once with Ada's name, announced politely; it is saved
-// in the project file in Drive; after both reload, both still see it. Same set-up
-// as e2e 41 (Drive simulator, two relays).
 import { expect, test } from '@playwright/test';
 import { CHAT_LIVE, chatButton, chatGroupOf, chatLog, chatMessage, expectChatFile, openChat, postMessage } from './chat';
 import { ADA, BOB, adaOpensSharedProject, browse, closeAll, e2eOrigin, shareAndJoin, type Browsing } from './collab';
@@ -38,38 +34,29 @@ test('a chat message reaches a second account at once, is saved, and is there af
     bob = await browse(browser, testInfo, BOB, relays);
     await shareAndJoin(ada, bob, file, 'editor');
 
-    // Bob has his pane open before Ada writes: empty, with a text box (he is an editor).
     const bobPane = await openChat(bob.page);
     await expect(chatLog(bobPane)).toBeVisible();
     await expect(bobPane.locator('[data-slot="chat-empty"]')).toBeVisible();
     await expect(bobPane).toHaveAttribute('data-connection', 'live');
 
-    // Ada's pane opens with the focus in its text box.
     const adaPane = await openChat(ada.page);
     await expect(adaPane.getByRole('textbox', { name: 'Message to everyone in the project', exact: true })).toBeFocused();
     await postMessage(ada.page, MESSAGE);
-    // Her own message: not announced to her.
     await expect(adaPane.locator('[data-slot="chat-announce"]')).toHaveText('');
     await expect(chatGroupOf(adaPane, MESSAGE).locator('[data-slot="chat-author"]')).toHaveText('Ada Lovelace');
 
-    // Bob sees it at once, with Ada's name, and hears it once, politely.
     await expect(chatMessage(bobPane, MESSAGE)).toBeVisible({ timeout: CHAT_LIVE });
     await expect(chatGroupOf(bobPane, MESSAGE).locator('[data-slot="chat-author"]')).toHaveText('Ada Lovelace');
     await expect(bobPane.locator('[data-slot="chat-announce"]')).toHaveText(`Ada Lovelace wrote: ${MESSAGE}`);
-    // Not his: nothing to edit; an editor may still delete it.
     const bobsCopy = chatMessage(bobPane, MESSAGE);
     await expect(bobsCopy.getByRole('button', { name: /^Edit your message/ })).toHaveCount(0);
     await expect(bobsCopy.getByRole('button', { name: /^Delete the message by Ada Lovelace sent at / })).toHaveCount(1);
-    // His pane is open and the page shown: read at once, so no count.
     await expect(chatButton(bob.page)).toHaveAttribute('data-unread', '0');
 
-    // Saved with the project in Drive.
     await expectChatFile(request, file.id, MESSAGE, true);
     await ada.page.screenshot({ path: testInfo.outputPath('ada-posted.png') });
     await bob.page.screenshot({ path: testInfo.outputPath('bob-received.png') });
 
-    // Both reload (which signs the fake account out): the message is still there, with its author's name.
-    // (Each page saves to this browser on every change, and again when the page is hidden.)
     for (const p of [ada, bob]) {
       await expect(saveStatus(p.page)).toHaveAttribute('data-status', 'saved');
       await p.page.reload();

@@ -1,5 +1,3 @@
-// The knobs of MemoryRelayHub that the core's collaboration tests rely on,
-// beyond the transport contract.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RelayStatus, Room, RoomHandlers } from '../collab-transport-port';
 import { MemoryRelayHub, type MemoryCollabTransport } from './memory-relay-hub';
@@ -32,7 +30,6 @@ describe('MemoryRelayHub', () => {
     vi.useRealTimers();
   });
 
-  /** Three browsers in one room, every relay open. */
   async function room(options: ConstructorParameters<typeof MemoryRelayHub>[0] = {}) {
     const hub = new MemoryRelayHub(options);
     const [ta, tb, tc] = [hub.transport('a'), hub.transport('b'), hub.transport('c')];
@@ -222,7 +219,6 @@ describe('MemoryRelayHub', () => {
     expect(vi.getTimerCount()).toBeGreaterThan(0);
     a.room.leave();
     b.room.leave();
-    // c still holds its own delivery and silence timers.
     expect(vi.getTimerCount()).toBeGreaterThan(0);
     c.room.leave();
     expect(vi.getTimerCount()).toBe(0);

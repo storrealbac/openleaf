@@ -4,11 +4,9 @@ import { pdfPageHeights } from './pdf-pages';
 const encoder = new TextEncoder();
 const latin1 = (s: string): Uint8Array => Uint8Array.from(s, (c) => c.charCodeAt(0));
 
-/** Node's zlib, reached without Node's types (this package is typed for the browser). */
 const zlib = (globalThis as unknown as { process: { getBuiltinModule(id: 'node:zlib'): { deflateSync(b: Uint8Array): Uint8Array; inflateSync(b: Uint8Array): Uint8Array } } }).process.getBuiltinModule('node:zlib');
 const inflate = (b: Uint8Array): Uint8Array => new Uint8Array(zlib.inflateSync(b));
 
-/** A classic PDF (xref table, every object at the top level) of these objects, numbered from 1. */
 function plainPdf(objects: readonly string[], root = 1): Uint8Array {
   let body = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';
   const offsets: number[] = [];
@@ -23,17 +21,12 @@ function plainPdf(objects: readonly string[], root = 1): Uint8Array {
   return latin1(body);
 }
 
-/**
- * A PDF laid out as pdfTeX, LuaTeX and xdvipdfmx write theirs: the page tree in
- * a compressed object stream, a binary content stream before it, and a
- * compressed xref stream holding the /Root.
- */
 function compressedPdf(): Uint8Array {
   const inStream = [
-    '<< /Type /Catalog /Pages 3 0 R >>', // 2
-    '<< /Type /Pages /Kids [5 0 R 4 0 R] /Count 2 /MediaBox [0 0 340.157 283.465] >>', // 3
-    '<< /Type /Page /Parent 3 0 R /Contents 1 0 R >>', // 4: the second page, inheriting the box
-    '<< /Type /Page /Parent 3 0 R /MediaBox [0 0 595.276 841.89] /Contents 1 0 R >>', // 5: the first page
+    '<< /Type /Catalog /Pages 3 0 R >>',
+    '<< /Type /Pages /Kids [5 0 R 4 0 R] /Count 2 /MediaBox [0 0 340.157 283.465] >>',
+    '<< /Type /Page /Parent 3 0 R /Contents 1 0 R >>',
+    '<< /Type /Page /Parent 3 0 R /MediaBox [0 0 595.276 841.89] /Contents 1 0 R >>',
   ];
   let header = '';
   let data = '';
@@ -42,7 +35,6 @@ function compressedPdf(): Uint8Array {
     data += `${obj}\n`;
   });
   const objstm = zlib.deflateSync(encoder.encode(header + data));
-  // Bytes that look like objects, inside a stream the reader must step over by its /Length.
   const binary = latin1('9 0 obj << /Type /Page /MediaBox [0 0 1 1] >> endobj \x00\xff\x10 endstream');
   const parts: (string | Uint8Array)[] = [
     '%PDF-1.5\n',
@@ -73,13 +65,13 @@ describe('pdfPageHeights', () => {
 
   it('follows the page tree in order, inheriting the MediaBox, through nested and indirect nodes', () => {
     const pdf = plainPdf([
-      '<< /Type /Catalog /Pages 2 0 R >>', // 1
-      '<< /Type /Pages /Kids [4 0 R 3 0 R] /Count 3 /MediaBox 7 0 R >>', // 2
-      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 200.5] >>', // 3: last page
-      '<< /Type /Pages /Parent 2 0 R /Kids [6 0 R 5 0 R] /Count 2 >>', // 4
-      '<< /Type /Page /Parent 4 0 R >>', // 5: second page, inherits [0 0 300 400]
-      '<< /Type /Page /Parent 4 0 R /MediaBox [ 0 0 595.28 841.89 ] >>', // 6: first page
-      '[0 0 300 400]', // 7
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [4 0 R 3 0 R] /Count 3 /MediaBox 7 0 R >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 200.5] >>',
+      '<< /Type /Pages /Parent 2 0 R /Kids [6 0 R 5 0 R] /Count 2 >>',
+      '<< /Type /Page /Parent 4 0 R >>',
+      '<< /Type /Page /Parent 4 0 R /MediaBox [ 0 0 595.28 841.89 ] >>',
+      '[0 0 300 400]',
     ]);
     expect(pdfPageHeights(pdf, inflate)).toEqual([841.89, 400, 200.5]);
   });

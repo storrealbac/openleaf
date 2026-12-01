@@ -1,35 +1,6 @@
 import type { BibEntry, IndexedLabel, ProjectIndex } from '@core/application';
 import type { CompletionItem, CompletionSource } from '@lib/editor';
 
-/*
- * The app's CompletionSource (M4e), from the session's project index.
- *
- * - labels(): the key, with the heading, caption or equation nearby as `detail` and
- *   where it is (`path:line`) as `info`.
- * - citations(): the key, with author, year and title in a short `detail`
- *   ("Knuth, 1984. The TeXbook") and every author, the entry type and the file in
- *   `info`.
- * - files(kind): paths relative to the project root, sorted: images and PDFs for
- *   graphics, `.tex` files for \input and \include, `.bib` files for the bibliography.
- *   The editor fixes the extensions itself.
- *
- * Each editor gets forFile(path): a small view, the same object for that path, that
- * leaves the file itself out of the `.tex` list (a file that inputs itself never
- * compiles). Everything else, and every cache, is shared by the open editors of the
- * project.
- *
- * Speed: the editor builds its list once per array it is given, so each list here is
- * the same array while the index's list it comes from is the same array (the index
- * keeps its lists while nothing changed). Nothing is read on a keystroke: the editor
- * asks when a list opens, and the index answers from memory. start() listens to the
- * index (after its pause, here or from a collaborator) only to let go of what was
- * derived from lists that are gone; a new label is offered the next time a list opens,
- * without a compile and without polling.
- *
- * Text from the project's files (keys, contexts, names, titles) is plain text for the
- * editor; control characters are dropped and long values cut.
- */
-
 const DETAIL_MAX = 120;
 const INFO_MAX = 400;
 const GRAPHICS = /\.(png|jpe?g|pdf|eps)$/i;
@@ -39,13 +10,11 @@ const BIB = /\.bib$/i;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]+/g;
 
-/** Plain text on one line, cut to `max` characters (with an ellipsis). */
 export function plain(text: string, max: number): string {
   const one = text.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim();
   return one.length > max ? `${one.slice(0, max - 1).trimEnd()}…` : one;
 }
 
-/** The family name of "Donald E. Knuth" or "Knuth, Donald E.": a short form for a list. */
 export function familyName(name: string): string {
   const comma = name.indexOf(',');
   if (comma > 0) return name.slice(0, comma).trim();
@@ -53,7 +22,6 @@ export function familyName(name: string): string {
   return words[words.length - 1] ?? name;
 }
 
-/** "Knuth", "Knuth & Lamport", "Knuth et al." (BibTeX's own "et al." for `and others`). */
 function authorsShort(authors: readonly string[]): string {
   const names = authors.filter((a) => a !== 'et al.').map(familyName);
   if (names.length === 0) return '';
@@ -91,7 +59,6 @@ const wanted: Record<FileKind, (f: IndexedFile) => boolean> = {
 
 const byPath = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** One list derived from one array of the index, kept while that array is current. */
 class Derived<From, To> {
   private from: From | null = null;
   private to: readonly To[] = [];
@@ -113,17 +80,14 @@ export class ProjectCompletion implements CompletionSource {
     tex: new Derived<readonly IndexedFile[], CompletionItem>((fs) => fileItems(fs, 'tex', null)),
     bib: new Derived<readonly IndexedFile[], CompletionItem>((fs) => fileItems(fs, 'bib', null)),
   };
-  /** The `.tex` list without the file itself, by path. */
   private readonly texWithout = new Map<string, Derived<readonly IndexedFile[], CompletionItem>>();
   private readonly views = new Map<string, CompletionSource>();
   private lastFiles: readonly IndexedFile[] | null = null;
 
   constructor(private readonly index: ProjectIndex) {}
 
-  /** Listens to the index until the returned function is called. */
   start(): () => void {
     return this.index.onChange(() => {
-      // Files came, went or were renamed: the per-file lists of old paths can go.
       const files = this.index.files();
       if (files !== this.lastFiles) {
         this.lastFiles = files;
@@ -146,7 +110,6 @@ export class ProjectCompletion implements CompletionSource {
     return this.fileLists[kind].get(this.index.files());
   }
 
-  /** The source for the editor of `path`: the same object for the same path. */
   forFile(path: string): CompletionSource {
     let view = this.views.get(path);
     if (!view) {

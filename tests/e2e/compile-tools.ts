@@ -1,14 +1,3 @@
-// Shared steps of e2e 80 to 85: compile tools (apps/web/app/features/compile-tools).
-//
-// Source to PDF: the editor's "Show in PDF" (Ctrl/Cmd+Alt+Enter, or the button of
-// that name above the editor) rings the box in the PDF (`[data-slot="pdf-highlight"]`
-// inside its `[data-slot="pdf-page"]`) for about two seconds. PDF to source: a
-// double click on a page opens the file, puts the cursor on the line, rings it
-// (`.cm-revealedLine`) and gives the editor the focus. A jump that finds nothing
-// says so at the foot of the pane (`[data-slot="locate-notice"]`). The PDF pane
-// says when its SyncTeX data is read: `data-locate="ready"` on `[data-slot="pdf-pane"]`.
-// The compile choices are the menu "Compile options" beside Recompile; the
-// compile status counts finished compiles in `data-compiles`.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,7 +10,6 @@ import { crc32, writeZip } from './zip';
 const scratch = mkdtempSync(join(tmpdir(), 'e2e-compile-tools-'));
 const enc = (s: string) => new TextEncoder().encode(s);
 
-/** Imports a project from a zip of these files (text or bytes) through the projects page and waits for its first compile to end. */
 export async function importAndCompile(page: Page, name: string, files: Record<string, string | Uint8Array>): Promise<void> {
   const zip = writeZip(Object.entries(files).map(([path, body]) => ({ path, bytes: typeof body === 'string' ? enc(body) : body })));
   await page.goto('/projects');
@@ -30,29 +18,23 @@ export async function importAndCompile(page: Page, name: string, files: Record<s
   await expect(status(page)).toHaveAttribute('data-status', 'done', { timeout: COMPILE_TIMEOUT });
 }
 
-/** The PDF pane. */
 export const pdfPane = (page: Page): Locator => page.locator('[data-slot="pdf-pane"]');
 
-/** Waits until the SyncTeX data of the PDF shown is read. */
 export async function expectLocateReady(page: Page): Promise<void> {
   await expect(pdfPane(page)).toHaveAttribute('data-locate', 'ready', { timeout: COMPILE_TIMEOUT });
 }
 
-/** The compiles finished so far on this page. */
 export async function finishedCompiles(page: Page): Promise<number> {
   return Number((await status(page).getAttribute('data-compiles')) ?? '0');
 }
 
-/** Waits until more than `before` compiles have finished. */
 export async function expectCompiledAfter(page: Page, before: number): Promise<void> {
   await expect.poll(() => finishedCompiles(page), { timeout: COMPILE_TIMEOUT }).toBeGreaterThan(before);
   await expect(status(page)).toHaveAttribute('data-status', 'done', { timeout: COMPILE_TIMEOUT });
 }
 
-/** The "Compile options" menu button (its name says "(changed)" while a choice is not the default). */
 export const choicesButton = (page: Page): Locator => page.locator('[data-slot="compile-choices"]');
 
-/** Sets a compile choice through the menu, waits for the compile it starts, and closes the menu. */
 export async function setChoice(page: Page, name: 'Stop at the first error' | 'Draft mode', on: boolean): Promise<void> {
   const before = await finishedCompiles(page);
   await choicesButton(page).click();
@@ -68,7 +50,6 @@ export async function setChoice(page: Page, name: 'Stop at the first error' | 'D
   if (checked !== on) await expectCompiledAfter(page, before);
 }
 
-/** Reads the state of both choices from the menu, then closes it. */
 export async function readChoices(page: Page): Promise<{ stop: boolean; draft: boolean }> {
   await choicesButton(page).click();
   const stop = page.getByRole('menuitemcheckbox', { name: 'Stop at the first error', exact: true });
@@ -80,13 +61,10 @@ export async function readChoices(page: Page): Promise<{ stop: boolean; draft: b
   return out;
 }
 
-/** The words above the PDF that name the choices not at their default. */
 export const choicesNote = (page: Page): Locator => page.locator('[data-slot="compile-choices-note"]');
 
-/** The quiet note of a jump that found nothing. */
 export const locateNotice = (page: Page): Locator => page.locator('[data-slot="locate-notice"]');
 
-/** Presses "Show in PDF" (Ctrl+Alt+Enter, Cmd+Option+Enter on macOS) in the focused editor. */
 export async function pressShowInPdf(page: Page): Promise<void> {
   await page.keyboard.press('ControlOrMeta+Alt+Enter');
 }
@@ -102,7 +80,6 @@ interface PdfWord {
   pageHeight: number;
 }
 
-/** Every word of a PDF with its box, from `pdftotext -bbox` (points, from the top left of its page). */
 export function pdfWords(pdf: Buffer): PdfWord[] {
   const path = join(scratch, `${Date.now()}-${Math.random().toString(36).slice(2)}.pdf`);
   writeFileSync(path, pdf);
@@ -121,11 +98,6 @@ export function pdfWords(pdf: Buffer): PdfWord[] {
   return out;
 }
 
-/**
- * Double-clicks `word` where the viewer draws it: its box from the PDF's own text
- * (pdftotext), scaled to the page element on screen. The viewer has no text layer,
- * so the word cannot be found in the page's DOM.
- */
 export async function doubleClickWord(page: Page, pdf: Buffer, word: string): Promise<void> {
   const found = pdfWords(pdf).find((w) => w.text === word);
   if (!found) throw new Error(`"${word}" is not a word of the PDF`);
@@ -138,7 +110,6 @@ export async function doubleClickWord(page: Page, pdf: Buffer, word: string): Pr
   await page.mouse.dblclick(box.x + ((found.xMin + found.xMax) / 2) * k, box.y + ((found.yMin + found.yMax) / 2) * k);
 }
 
-/** How many images a PDF draws, from `pdfimages -list` (one line per image after the two header lines). */
 export function pdfImageCount(pdf: Buffer): number {
   const path = join(scratch, `${Date.now()}-${Math.random().toString(36).slice(2)}.pdf`);
   writeFileSync(path, pdf);
@@ -156,16 +127,11 @@ function chunk(type: string, data: Uint8Array): Buffer {
   return Buffer.concat([head.subarray(0, 4), body, crc]);
 }
 
-/**
- * A valid PNG of `side` x `side` pixels of noise (8-bit RGB, no alpha): it does not
- * compress, so its bytes in a PDF are about side² x 3. Seeded, so every run makes
- * the same image.
- */
 export function noisePng(side: number): Buffer {
   let seed = 0x2545f491;
   const raw = Buffer.alloc(side * (side * 3 + 1));
   for (let row = 0, at = 0; row < side; row++) {
-    raw[at++] = 0; // filter: none
+    raw[at++] = 0;
     for (let i = 0; i < side * 3; i++) {
       seed ^= seed << 13;
       seed ^= seed >>> 17;
@@ -176,8 +142,8 @@ export function noisePng(side: number): Buffer {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(side, 0);
   header.writeUInt32BE(side, 4);
-  header[8] = 8; // bit depth
-  header[9] = 2; // colour type: RGB
+  header[8] = 8;
+  header[9] = 2;
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', header),

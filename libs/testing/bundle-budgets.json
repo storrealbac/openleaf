@@ -1,5 +1,4 @@
 {
-  "$comment": "Compressed (gzip -9) JavaScript and CSS each page needs before it is usable, in bytes. Checked by libs/testing/bin/bundle-size.mjs in the static layer against the last build of apps/web. source: measured = a few percent above the first measured build (2026-11-30: landing 235.6 KB, projects 503.4 KB, editor 768.6 KB, editor with a PDF 1,272.0 KB), so that a later change cannot grow a page unseen; plan = the M5 plan's Budgets table. The plan's targets were 200 KB for the landing page and 1.2 MB for the editor with a PDF: both are missed, by 36 KB and 72 KB (apps/web/CODE-SPLITTING.md says what is still in each first load). What each page counts: libs/testing/src/bundle-size.ts.",
   "budgets": {
     "landing": { "max": 245000, "source": "measured" },
     "projects": { "max": 525000, "source": "measured" },

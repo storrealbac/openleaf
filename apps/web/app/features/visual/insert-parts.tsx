@@ -6,19 +6,12 @@ import { Info } from 'lucide-react';
 import { useMemo, type Ref } from 'react';
 import { labelProblem, loadedPackages, captionProblem, type CaptionProblem, type LabelProblem, type NeededPackage } from './insert-latex';
 
-/*
- * What the two insert dialogs share: the caption and label fields with their
- * errors, the line that says a package is missing, and the project's labels and packages.
- */
-
-/** The project's labels (from its index), each with the first file that defines it. */
 export function projectLabels(session: ProjectSession): ReadonlyMap<string, string> {
   const out = new Map<string, string>();
   for (const l of session.index.labels()) if (!out.has(l.key)) out.set(l.key, l.path);
   return out;
 }
 
-/** The packages the project's LaTeX files load (.tex, .sty, .cls), read once per change of the file list. */
 export function useLoadedPackages(session: ProjectSession, files: ReadonlyMap<string, DocEntry>): ReadonlySet<string> {
   return useMemo(() => {
     const texts: string[] = [];
@@ -26,15 +19,12 @@ export function useLoadedPackages(session: ProjectSession, files: ReadonlyMap<st
       if (entry.kind !== 'text' || !/\.(tex|ltx|sty|cls)$/i.test(path)) continue;
       try {
         texts.push(session.document.readText(path));
-      } catch {
-        // A file removed meanwhile: nothing to read.
-      }
+      } catch {}
     }
     return loadedPackages(texts);
   }, [session, files]);
 }
 
-/** The label's problem, with the file that has it already for a duplicate. */
 export function checkLabel(label: string, labels: ReadonlyMap<string, string>): { problem: LabelProblem; path?: string } | null {
   const problem = labelProblem(label, new Set(labels.keys()));
   if (!problem) return null;
@@ -43,7 +33,6 @@ export function checkLabel(label: string, labels: ReadonlyMap<string, string>): 
 
 export const checkCaption = (caption: string): CaptionProblem | null => captionProblem(caption);
 
-/** An error said in words next to its field (aria-describedby points here). */
 export function FieldError({ id, children }: { id: string; children: string | null }) {
   if (children === null) return null;
   return (
@@ -53,7 +42,6 @@ export function FieldError({ id, children }: { id: string; children: string | nu
   );
 }
 
-/** Said while the file cannot be edited: the dialog stays, with what was typed, and inserts nothing. */
 export function InsertBlocked({ blocked }: { blocked: boolean }) {
   const t = useT('editor');
   if (!blocked) return null;
@@ -64,7 +52,6 @@ export function InsertBlocked({ blocked }: { blocked: boolean }) {
   );
 }
 
-/** "Needs \usepackage{…} in the preamble.": a note, not an error; nothing is changed in the preamble. */
 export function NeedsPackage({ name }: { name: NeededPackage }) {
   const t = useT('editor');
   return (
@@ -89,7 +76,6 @@ export function useLabelError(): (checked: { problem: LabelProblem; path?: strin
   };
 }
 
-/** The caption and label fields, each with its hint and its error. */
 export function CaptionAndLabel({
   id,
   caption,

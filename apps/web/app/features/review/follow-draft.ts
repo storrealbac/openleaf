@@ -2,7 +2,6 @@ import type { ProjectDocument } from '@core/application';
 import { useEffect } from 'react';
 import type { DraftStore } from './model';
 
-/** Keeps the comment being written on its text while the file changes (here or from a collaborator). */
 export function useFollowDraft(drafts: DraftStore, document: ProjectDocument): void {
   useEffect(
     () =>

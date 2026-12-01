@@ -43,7 +43,6 @@ import { editorPalettes } from '../theme';
 import type { BuildKit } from './build';
 import { shownText } from './texts';
 
-/** At most this many characters of a title, author or date line are shown. */
 const SHOWN_LINE_LENGTH = 300;
 
 export interface Fold {
@@ -52,7 +51,6 @@ export interface Fold {
   lines: number;
 }
 
-/** The preamble that is folded, or null (no `\documentclass` or no `\begin{document}`, or not first on their lines). */
 export function preambleFold(state: EditorState, tree: Tree): Fold | null {
   const doc = state.doc;
   const startsLine = (pos: number) => state.sliceDoc(doc.lineAt(pos).from, pos).trim() === '';
@@ -85,13 +83,10 @@ export function preambleFold(state: EditorState, tree: Tree): Fold | null {
   return null;
 }
 
-/** Opens the folded preamble (its extent), or closes it (null). */
 export const openPreamble = StateEffect.define<{ from: number; to: number } | null>();
 
 interface FoldState {
-  /** Opened by a click or Enter on its line: until the selection leaves it. */
   open: { from: number; to: number } | null;
-  /** The selection was last placed by the user (a key, a click, typing), not by a program or a document opening. */
   userPlaced: boolean;
 }
 
@@ -120,14 +115,12 @@ export const preambleState = StateField.define<FoldState>({
   },
 });
 
-/** Whether the fold `from`-`to` shows its source now: opened, or the user's selection in it. */
 function preambleRevealed(state: EditorState, from: number, to: number): boolean {
   const f = state.field(preambleState, false);
   if (f?.open && f.open.from <= to && f.open.to >= from) return true;
   if (state.readOnly) return false;
   const selection = state.selection;
   if (!touches(selection, { from, to })) return false;
-  // A cursor left at the very start by no user action (a document just opened) does not open it.
   const main = selection.main;
   if (!f?.userPlaced && selection.ranges.length === 1 && main.empty && main.head === from) return false;
   return true;
@@ -139,7 +132,6 @@ function openFold(view: EditorView): void {
   const readOnly = view.state.readOnly;
   view.dispatch({
     effects: openPreamble.of({ from: fold.from, to: fold.to }),
-    // In a read-only editor the selection shows nothing: the selection is given again so the field looks.
     selection: readOnly ? view.state.selection : { anchor: fold.from },
     userEvent: 'select',
     scrollIntoView: !readOnly,
@@ -147,7 +139,6 @@ function openFold(view: EditorView): void {
   view.focus();
 }
 
-/** The folded preamble: one quiet line, a button that opens it. */
 export class PreambleWidget extends WidgetType {
   constructor(
     readonly text: string,
@@ -166,7 +157,6 @@ export class PreambleWidget extends WidgetType {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'cm-ol-visual-preambleButton';
-    // Its name is its visible text; collapsed, and what it does as a tooltip.
     button.setAttribute('aria-expanded', 'false');
     button.title = this.hint;
     const icon = document.createElement('span');
@@ -177,7 +167,6 @@ export class PreambleWidget extends WidgetType {
     text.textContent = this.text;
     button.append(icon, text);
     dom.append(button);
-    // The mousedown is the editor's to ignore (no caret, no focus change); the click opens.
     dom.addEventListener('mousedown', (event) => event.preventDefault());
     dom.addEventListener('click', (event) => {
       if (event.button !== 0) return;
@@ -197,22 +186,13 @@ export class PreambleWidget extends WidgetType {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// The title block
-
-/** A piece of a title, an author or a date, as plain text. */
 type Piece = { kind: 'text'; text: string } | { kind: 'today' } | { kind: 'thanks' } | { kind: 'break' } | { kind: 'and' };
-/** What one line shows: text, "today's date", a left-out note's mark. */
 export type Run = { kind: 'text'; text: string } | { kind: 'today' } | { kind: 'thanks' };
-/** A title, one author or a date: its lines, or its source when it holds what this does not know. */
 export type Part = { lines: Run[][] } | { source: string };
 export interface TitleModel {
   title: Part;
-  /** One part per author; or the authors' source; empty: no `\author`. */
   authors: Part[] | { source: string };
-  /** null: `\date{}` (no date). */
   date: Part | null;
-  /** Where clicks go: the argument exists (no `\date` is today's date and is not clickable). */
   clickable: { title: boolean; author: boolean; date: boolean };
 }
 
@@ -223,7 +203,6 @@ interface Arg { from: number; to: number; inner: SyntaxNode | null }
 
 type Braced = BuildKit['braced'];
 
-/** `\name{…}` with nothing else: its argument (the content between the braces), or null. */
 function plainArg(state: EditorState, braced: Braced, node: SyntaxNode, argName: string, prefix: RegExp): Arg | null {
   const argNode = node.getChild(argName);
   const arg = braced(argNode);
@@ -232,7 +211,6 @@ function plainArg(state: EditorState, braced: Braced, node: SyntaxNode, argName:
   return { from: arg.from, to: arg.to, inner: argNode.getChild('LongArg') ?? argNode.getChild('ShortArg') };
 }
 
-/** What came before a `\maketitle`: the last `\title`, the authors, the last `\date`, and what makes it uncertain. */
 class TitleCollector {
   title: Arg | null = null;
   authors: Arg[] = [];
@@ -276,7 +254,6 @@ class TitleCollector {
   }
 }
 
-/** The pieces of an argument's content, or null when it holds anything this does not know. */
 function piecesOf(state: EditorState, braced: Braced, node: SyntaxNode | null, out: Piece[], depth = 0): boolean {
   if (!node) return true;
   if (depth > 20) return false;
@@ -291,7 +268,6 @@ function piecesOf(state: EditorState, braced: Braced, node: SyntaxNode | null, o
         out.push({ kind: 'text', text: ' ' });
         break;
       case 'Comment':
-        // `%` takes the end of its line with it: nothing is shown.
         break;
       case 'Tilde':
         out.push({ kind: 'text', text: '\u00a0' });
@@ -320,7 +296,6 @@ function commandPieces(state: EditorState, braced: Braced, command: SyntaxNode, 
   if (inner.name === 'KnownCtrlSym') {
     const sym = inner.firstChild;
     if (sym?.name !== 'LineBreak') return false;
-    // `\\` and `\\[length]`: a new line.
     out.push({ kind: 'break' });
     return true;
   }
@@ -363,12 +338,10 @@ function commandPieces(state: EditorState, braced: Braced, command: SyntaxNode, 
   return false;
 }
 
-/** LaTeX's ligatures of plain text: dashes and quotes. */
 function ligatures(text: string): string {
   return text.replace(/---/g, '—').replace(/--/g, '–').replace(/``/g, '“').replace(/''/g, '”');
 }
 
-/** Pieces to lines of runs: text joined, white space collapsed, empty lines dropped. */
 function linesOf(pieces: readonly Piece[]): Run[][] {
   const lines: Run[][] = [];
   let line: Run[] = [];
@@ -383,7 +356,6 @@ function linesOf(pieces: readonly Piece[]): Run[][] {
     for (const r of line) {
       if (r.kind !== 'text') cleaned.push(r);
       else {
-        // A tie stays a space that does not break (shownText would collapse it with the others).
         const t = shownText(ligatures(r.text).replace(/\u00a0/g, '\ue000'), SHOWN_LINE_LENGTH).replace(/\ue000/g, '\u00a0');
         if (t !== '') cleaned.push({ kind: 'text', text: t });
       }
@@ -423,7 +395,6 @@ function sourceOf(state: EditorState, arg: Arg): { source: string } {
 function titleModel(state: EditorState, braced: Braced, collected: TitleCollector): TitleModel | null {
   if (collected.uncertain || !collected.title || collected.authors.length > 1) return null;
   const titleParts = partOf(state, braced, collected.title, false);
-  // An empty title is still a title (LaTeX prints an empty line): an empty part.
   const title: Part = titleParts === null ? sourceOf(state, collected.title) : (titleParts[0] ?? { lines: [] });
   const author = collected.authors[0];
   let authors: TitleModel['authors'] = [];
@@ -438,7 +409,6 @@ function titleModel(state: EditorState, braced: Braced, collected: TitleCollecto
   return { title, authors, date, clickable: { title: true, author: author !== undefined, date: collected.date !== null } };
 }
 
-/** The arguments a click in the title block at `pos` goes to: the last `\title`, the `\author`, the `\date` before it. */
 function argumentsBefore(state: EditorState, pos: number): { title: Arg | null; author: Arg | null; date: Arg | null } {
   const braced: Braced = (arg) => {
     const open = arg?.firstChild;
@@ -472,7 +442,6 @@ function argumentsBefore(state: EditorState, pos: number): { title: Arg | null; 
   return { title: collected.title, author: collected.authors[0] ?? null, date: collected.date };
 }
 
-/** The cursor goes to the start of the argument a part of the title block came from (opening the preamble it is in). */
 function goToArgument(view: EditorView, dom: HTMLElement, part: 'title' | 'author' | 'date'): void {
   let at: number;
   try {
@@ -493,7 +462,6 @@ function goToArgument(view: EditorView, dom: HTMLElement, part: 'title' | 'autho
   view.focus();
 }
 
-/** The title block: the title, the authors and the date as plain text. */
 export class TitleBlockWidget extends WidgetType {
   readonly key: string;
 
@@ -571,12 +539,10 @@ export class TitleBlockWidget extends WidgetType {
   }
 
   override ignoreEvent(event: Event): boolean {
-    // A click on the title, the authors or the date is handled here; elsewhere the editor puts the cursor at the block's edge.
     return event.target instanceof Element && event.target.closest('[data-part]') !== null;
   }
 }
 
-/** The walk's part for the preamble and the title block (build.ts calls `enter` for Title, Author, Date, Affil, Affiliation and Maketitle). */
 export function titleWalker(kit: BuildKit): { enter(node: SyntaxNode): void } {
   const { state, texts } = kit;
   const fold = preambleFold(state, kit.tree);

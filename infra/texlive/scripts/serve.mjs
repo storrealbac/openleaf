@@ -1,16 +1,3 @@
-// Local static server for vendor/site/ (the TeX assets in the manifest layout).
-// No lookup logic: a URL path maps to a file under the root, or 404.
-//
-//   - port 5190 by default (--port <n>)
-//   - CORS for any origin: the app loads these assets from another origin
-//   - --delay <ms> holds every response that long, to imitate a network round trip
-//   - Brotli: when the client accepts br, files are sent Brotli-compressed (q11,
-//     cached in vendor/.br-cache/); --no-brotli sends raw bytes. Files that are
-//     already gzip (the index) are always sent as they are.
-//   - --log <file> appends one JSON line per request: { at, path, status, raw, sent, encoding }
-//   - Cache-Control: no-store, so every fresh browser context is a first visit
-//
-// Usage: node scripts/serve.mjs [--port 5190] [--delay 0] [--no-brotli] [--log file] [--root dir]
 import { appendFileSync, createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, relative, resolve } from 'node:path';
@@ -42,7 +29,7 @@ const CORS = {
 };
 
 function brFile(file) {
-  sizesOf(file); // creates or refreshes the cached copy
+  sizesOf(file);
   return join(VENDOR, '.br-cache', relative(VENDOR, file) + '.br');
 }
 
@@ -107,7 +94,6 @@ server.on('error', (e) => {
   console.error(`serve: ${e.message}`);
   process.exit(1);
 });
-// No host: listen on both IPv4 and IPv6 loopback, so http://localhost:5190 works either way.
 server.listen(PORT, () => {
   console.log(`serving ${ROOT} on http://localhost:${server.address().port}/ (delay ${DELAY} ms, brotli ${BROTLI ? 'on' : 'off'})`);
 });

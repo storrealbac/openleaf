@@ -16,10 +16,8 @@ import {
 import { Eye, Pencil } from 'lucide-react';
 import { displayName, initials, safeColor } from './names';
 
-/** At most this many avatars; with more people, one fewer and a "+n". */
 export const MAX_AVATARS = 3;
 
-/** A person's mark: their initials in a ring of their color. The color is never the only clue: the letters differ, and the name is beside it in the list. */
 export function Avatar({ name, color, className }: { name: string; color: string; className?: string }) {
   const c = safeColor(color);
   return (
@@ -34,11 +32,6 @@ export function Avatar({ name, color, className }: { name: string; color: string
   );
 }
 
-/**
- * The other people in the project's live session: a few avatars and "+n", in one
- * button. Its name (and its tooltip) lists everyone; its menu shows each person's
- * name, role and file, and jumps to that file.
- */
 export function PeoplePresent({ peers, onOpenFile }: { peers: readonly CollabPeer[]; onOpenFile?(path: string): void }) {
   const t = useT('editor');
   if (peers.length === 0) return null;
@@ -66,7 +59,6 @@ export function PeoplePresent({ peers, onOpenFile }: { peers: readonly CollabPee
             />
           }
         >
-          {/* The name is this whole sentence, said in full; the initials and "+n" are hidden from assistive technology. */}
           <span className="sr-only">{t('collab.people.label', { names })}</span>
           {shownAvatars.map((p, i) => (
             <Avatar key={p.id} name={p.shown} color={p.color} className={i > 0 ? '-ms-1.5' : undefined} />

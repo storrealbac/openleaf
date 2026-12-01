@@ -1,63 +1,3 @@
-/*
- * Zotero simulator: the Zotero Web API v3's rules for exactly the calls the adapter in src/ makes,
- * in memory. No test contacts Zotero; every adapter and end-to-end test of the Zotero feature runs
- * against this.
- *
- * Two ways to use it:
- * - In a browser test: `const sim = new ZoteroSimulator(); seedFixture(sim);
- *   createZoteroSource({ baseUrl: sim.origin, fetch: sim.fetch })`.
- * - As an HTTP server for end-to-end tests: `node testing/server.mjs 5207` (see server.mjs).
- *
- * This file must stay one self-contained module with erasable TypeScript only (no enums, no
- * parameter properties, no relative imports, no Node modules): server.mjs loads it with Node's
- * built-in type stripping, browser tests import it, and other packages typecheck it through
- * `@lib/refs-zotero/testing` with their own compiler options.
- *
- * Rules, and where each comes from (read 2026-11-30):
- * - https://www.zotero.org/support/dev/web_api/v3/basics (last updated 2026-07-29):
- *   the resource paths (`/users/<id>/groups`, `<prefix>/collections`, `<prefix>/items`,
- *   `<prefix>/collections/<key>/items`, `/keys/<key>`); `limit` "Required for export formats";
- *   `Total-Results`; `Link` with rel first, prev, next, last (and alternate); `Backoff: <seconds>`;
- *   429 "potentially with a Retry-After"; 503 with Retry-After; 304 for If-Modified-Since-Version;
- *   "Multi-object requests ... return a Last-Modified-Version header"; 403 for authentication.
- * - https://www.zotero.org/support/dev/web_api/v3/syncing (last updated 2022-08-14): a library-wide
- *   304 means nothing of any object type changed.
- * - The dataserver source, https://github.com/zotero/dataserver at f1df956 (2026-11-27):
- *   - controllers/ApiController.php: the CORS headers (sent when the request has an Origin; here,
- *     always); an unknown key is `403 Invalid key`; a group that does not exist is 404; the
- *     If-Modified-Since-Version check (`checkLibraryIfModifiedSinceVersion`) runs before the query
- *     parameters are parsed and needs read access to the library, and compares the LIBRARY version
- *     even for a collection's items; error bodies are plain text ("Forbidden", "Not found", "Too
- *     many requests", "Service unavailable"); 4xx and 5xx carry no Last-Modified-Version.
- *   - controllers/ItemsController.php: a library the key cannot read is `403` ("Forbidden"),
- *     checked before the collection; a collection that is not there is `404 Collection not found`.
- *   - controllers/CollectionsController.php: the same 403 for a library the key cannot read.
- *   - controllers/GroupsController.php: the group list carries no Last-Modified-Version.
- *   - model/Key.inc.php `toJSON`: `/keys/current` answers key, userID, username, displayName, name
- *     and access.user / access.groups (by group id, or `all`), leaving out an empty part.
- *   - model/Group.inc.php, model/Collection.inc.php: the JSON shapes (`data.parentCollection` is
- *     false at the top).
- *   - model/API.inc.php: `Link` URLs are absolute on the API's base URI; `Total-Results` on every
- *     v3 multi-object answer; export Content-Type `application/x-bibtex`; `itemType` takes `-` for
- *     NOT and ` || ` for OR, and a NOT also leaves out annotations (model/Items.inc.php).
- *   - model/ID.inc.php: object keys are 8 characters of 23456789ABCDEFGHIJKLMNPQRSTUVWXYZ.
- *   - model/Keys.inc.php: API keys are 24 random mixed-case letters and digits.
- * - Citation keys, https://github.com/zotero/translators/blob/master/BibTeX.js (buildCiteKey):
- *   a `Citation Key:` line in Extra, else the citationKey field, else `%a_%t_%y` lower case with
- *   everything but a-z0-9_- removed, and -1, -2 ... for a repeat within one export run (one answer).
- *   Notes and attachments are skipped by the translator (but still counted by Total-Results).
- *
- * Knowingly stricter than Zotero, so that adapter drift shows (each marked STRICT below):
- * Zotero-API-Version must be 3 (Zotero defaults to 3); a key in the URL or in Authorization is
- * refused (Zotero accepts both); unknown or repeated query parameters are refused (Zotero ignores
- * them); `limit` over 100 is refused (Zotero v3 clamps it to 100, and requires `limit` for export
- * formats only before v3, though the documentation says it is required); only GET, HEAD and OPTIONS.
- *
- * Knowingly simpler: no public groups, no trash, no `since`/`format=json` for items, no notes
- * export, a small BibTeX writer (title, journal or booktitle, author, year or date) rather than
- * the full translator, and a generated key for an item without creators that starts with `_`.
- */
-
 export type SimLibraryRef = `users/${number}` | `groups/${number}`;
 
 export interface SimUser {
@@ -67,20 +7,16 @@ export interface SimUser {
 }
 
 export interface SimKeyAccess {
-  /** Read access to the user's own library. Default true. */
   library?: boolean;
   notes?: boolean;
   write?: boolean;
-  /** Groups this key reads: every group the user is a member of, none, or these ids. Default 'all'. */
   groups?: 'all' | 'none' | readonly number[];
-  /** The key's own name, as shown in Zotero's settings. */
   name?: string;
 }
 
 export interface SimGroupInput {
   name: string;
   owner: number;
-  /** Members besides the owner. */
   members?: readonly number[];
 }
 
@@ -106,12 +42,9 @@ export interface SimItemInput {
 export interface SimRequestRecord {
   method: string;
   path: string;
-  /** The query string without `?`. */
   query: string;
-  /** The Zotero-API-Key header, or null. */
   key: string | null;
   ifModifiedSinceVersion: string | null;
-  /** 0 when the connection was dropped. */
   status: number;
   dropped: boolean;
 }
@@ -119,7 +52,6 @@ export interface SimRequestRecord {
 export interface SimHttpRequest {
   method: string;
   url: string;
-  /** Header names in lower case. */
   headers: Readonly<Record<string, string>>;
   body: Uint8Array;
 }
@@ -131,17 +63,14 @@ export interface SimHttpResponse {
 }
 
 export interface ZoteroSimulatorOptions {
-  /** Origin used by `fetch` and in `Link` URLs. Default 'https://zotero.simulator.test'. */
   origin?: string;
 }
 
 export const SIM_DEFAULT_ORIGIN = 'https://zotero.simulator.test';
-/** Where `Link: rel="alternate"` points, as Zotero points it at its website: another origin. */
 export const SIM_WEBSITE_ORIGIN = 'https://www.zotero.org';
 
 export const SIM_ALLOWED_REQUEST_HEADERS =
   'Authorization, Content-Type, If-Match, If-None-Match, If-Modified-Since-Version, If-Unmodified-Since-Version, Zotero-API-Key, Zotero-API-Version, Zotero-Schema-Version, Zotero-Write-Token';
-/** Response headers Zotero lets a cross-origin page read (Access-Control-Expose-Headers). */
 export const SIM_EXPOSED_HEADERS: readonly string[] = [
   'Backoff',
   'ETag',
@@ -162,14 +91,12 @@ const CORS: Record<string, string> = {
   'Access-Control-Expose-Headers': SIM_EXPOSED_HEADERS.join(', '),
   'Access-Control-Max-Age': '86400',
 };
-/** CORS-safelisted response headers: what a browser shows a cross-origin page besides the exposed ones. */
 const SAFELISTED = new Set(['cache-control', 'content-language', 'content-length', 'content-type', 'expires', 'last-modified', 'pragma']);
 const EXPOSED = new Set(SIM_EXPOSED_HEADERS.map((h) => h.toLowerCase()));
 
 const KEY_CHARS = '23456789ABCDEFGHIJKLMNPQRSTUVWXYZ';
 const OBJECT_KEY = /^[23456789ABCDEFGHIJKLMNPQRSTUVWXYZ]{8}$/;
 const EXPORT_FORMATS = new Set(['bibtex', 'biblatex']);
-/** Zotero's export formats this simulator does not produce: 400 "not simulated" rather than "invalid". */
 const OTHER_EXPORT_FORMATS = new Set(['bookmarks', 'coins', 'csljson', 'csv', 'mods', 'refer', 'rdf_bibliontology', 'rdf_dc', 'rdf_zotero', 'ris', 'tei', 'wikipedia', 'json', 'atom', 'keys', 'versions']);
 const ITEM_TYPES = new Set([
   'artwork', 'audioRecording', 'bill', 'blogPost', 'book', 'bookSection', 'case', 'computerProgram', 'conferencePaper',
@@ -181,7 +108,6 @@ const ITEM_TYPES = new Set([
 const NOT_EXPORTED = new Set(['note', 'attachment', 'annotation']);
 const SORTS_ITEMS = new Set(['title', 'creator', 'itemType', 'date', 'dateAdded', 'dateModified']);
 const SORTS_COLLECTIONS = new Set(['title', 'dateAdded', 'dateModified']);
-/** First-title-word stop words of BibTeX.js's citeKeyTitleBannedRe (a subset). */
 const STOP_WORDS = new Set(['a', 'an', 'the', 'some', 'from', 'on', 'in', 'to', 'of', 'do', 'with', 'der', 'die', 'das', 'ein', 'eine', 'einer', 'eines', 'einem', 'einen', 'un', 'une', 'la', 'le', 'l', 'el', 'las', 'los', 'al', 'il', 'lo', 'les', 'des', 'del', 'di', 'het', 'een']);
 const BASE_TIME = Date.UTC(2026, 0, 1);
 
@@ -256,7 +182,6 @@ function enc(text: string): Uint8Array<ArrayBuffer> {
 
 export class ZoteroSimulator {
   readonly origin: string;
-  /** Every request that reached the simulator (dropped ones too), oldest first. */
   readonly requests: SimRequestRecord[] = [];
 
   private users = new Map<number, SimUser>();
@@ -276,14 +201,6 @@ export class ZoteroSimulator {
     this.origin = (options.origin ?? SIM_DEFAULT_ORIGIN).replace(/\/+$/, '');
   }
 
-  // ---------------------------------------------------------------- transports
-
-  /**
-   * A `fetch` that answers from this simulator and never touches the network. A dropped connection
-   * (dropNext, setDown) rejects with a TypeError, as a browser's fetch does. An abort rejects with
-   * the signal's reason. Only the headers a cross-origin page could read are shown, as a browser
-   * filters them by Access-Control-Expose-Headers.
-   */
   readonly fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const request = new Request(input, init);
     const signal = init?.signal ?? null;
@@ -307,7 +224,6 @@ export class ZoteroSimulator {
     return new Response(nullBody ? null : res.body, { status: res.status, headers: shown });
   };
 
-  /** True when the next request must be dropped without an answer (server form: destroy the socket). */
   takeDrop(): boolean {
     if (this.down) return true;
     if (this.drops > 0) {
@@ -317,17 +233,14 @@ export class ZoteroSimulator {
     return false;
   }
 
-  /** Records a request the server form dropped. */
   recordDropped(method: string, url: string, headers: Readonly<Record<string, string>>): void {
     this.record(method, new URL(url), headers, 0, true);
   }
 
-  /** The delay `fetch` and the server wait before answering. */
   delay(): number {
     return this.delayMs;
   }
 
-  /** Answers one HTTP request with every header Zotero sends. Synchronous, so fake timers never stall it. */
   handle(req: SimHttpRequest): SimHttpResponse {
     const url = new URL(req.url);
     let res: SimHttpResponse;
@@ -359,8 +272,6 @@ export class ZoteroSimulator {
     return { status, headers: all, body: enc(body) };
   }
 
-  // ---------------------------------------------------------------- routing
-
   private route(req: SimHttpRequest, url: URL): SimHttpResponse {
     if (req.method === 'OPTIONS') return { status: 200, headers: { ...CORS }, body: enc('') };
     const injected = this.injected[0];
@@ -372,9 +283,7 @@ export class ZoteroSimulator {
       return this.answer(injected.status, headers, injected.body);
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
-    // STRICT: Zotero defaults to v3; the adapter must say so on every request.
     if (req.headers['zotero-api-version'] !== '3') throw new HttpError(400, 'The simulator requires Zotero-API-Version: 3');
-    // STRICT: Zotero accepts both; the adapter must send the key only in Zotero-API-Key.
     if (url.searchParams.has('key')) throw new HttpError(400, 'The simulator refuses an API key in the URL');
     if (req.headers['authorization'] !== undefined) throw new HttpError(400, 'The simulator refuses an Authorization header');
     const keyText = req.headers['zotero-api-key'];
@@ -410,7 +319,6 @@ export class ZoteroSimulator {
     const route = /^\/(?:(items)(\/top)?|(collections)(\/top)?|collections\/([^/]+)\/(items|collections)(\/top)?)$/.exec(rest);
     if (!route) throw new HttpError(404, 'Not found');
     const readable = key !== null && this.canRead(key, ref);
-    // Zotero checks If-Modified-Since-Version before parsing parameters, and only with read access.
     const ims = req.headers['if-modified-since-version'];
     if (ims !== undefined && readable && record.version <= Number(ims)) {
       return { status: 304, headers: { ...CORS, 'Zotero-API-Version': '3', ...(this.backoffSeconds !== null ? { Backoff: String(this.backoffSeconds) } : {}) }, body: enc('') };
@@ -470,7 +378,6 @@ export class ZoteroSimulator {
     return this.answer(status, { 'Content-Type': 'application/json', ...headers }, JSON.stringify(value, null, 2));
   }
 
-  /** The Link header as model/API.inc.php buildLinkHeader writes it, absolute on this origin. */
   private link(url: URL, start: number, limit: number, total: number): string {
     const at = (s: number): string => {
       const p = new URLSearchParams();
@@ -545,9 +452,6 @@ export class ZoteroSimulator {
     };
   }
 
-  // ---------------------------------------------------------------- accounts and libraries
-
-  /** Forgets everything: users, keys, groups, libraries, knobs and the request log. */
   reset(): void {
     this.users.clear();
     this.keys.clear();
@@ -564,7 +468,6 @@ export class ZoteroSimulator {
     this.keyCounter = 0;
   }
 
-  /** A user and their (empty) library. */
   addUser(user: SimUser): void {
     if (!Number.isInteger(user.userId) || user.userId <= 0) throw new Error('userId must be a positive integer');
     this.users.set(user.userId, { ...user });
@@ -572,7 +475,6 @@ export class ZoteroSimulator {
     if (!this.libraries.has(ref)) this.libraries.set(ref, { ref, version: 1, collections: new Map(), items: new Map() });
   }
 
-  /** Accepts `key` for `userId` with these permissions. Keys are 24 letters and digits in Zotero. */
   addKey(key: string, userId: number, access: SimKeyAccess = {}): void {
     if (!/^[A-Za-z0-9]+$/.test(key)) throw new Error('a Zotero key is letters and digits only');
     if (!this.users.has(userId)) throw new Error(`no user ${userId}`);
@@ -580,12 +482,10 @@ export class ZoteroSimulator {
     this.keys.set(key, { userId, name: access.name ?? 'Openleaf', library: access.library ?? true, notes: access.notes ?? false, write: access.write ?? false, groups: Array.isArray(groups) ? [...groups] : (groups as 'all' | 'none') });
   }
 
-  /** The user revoked the key on zotero.org: from now on it answers 403 Invalid key. */
   revokeKey(key: string): void {
     this.keys.delete(key);
   }
 
-  /** A group with its (empty) library. */
   addGroup(groupId: number, group: SimGroupInput): void {
     if (!Number.isInteger(groupId) || groupId <= 0) throw new Error('groupId must be a positive integer');
     this.groups.set(groupId, { id: groupId, name: group.name, owner: group.owner, members: new Set([group.owner, ...(group.members ?? [])]), version: 1, created: this.tick() });
@@ -599,18 +499,15 @@ export class ZoteroSimulator {
     group.version++;
   }
 
-  /** The group was deleted on zotero.org: its paths answer 404. */
   removeGroup(groupId: number): void {
     this.groups.delete(groupId);
     this.libraries.delete(`groups/${groupId}`);
   }
 
-  /** The library's version (Last-Modified-Version). */
   version(lib: SimLibraryRef): number {
     return this.mustLibrary(lib).version;
   }
 
-  /** Items in the library (or one collection); `regularOnly` leaves out notes, attachments and annotations. */
   itemCount(lib: SimLibraryRef, opts: { collection?: string; regularOnly?: boolean } = {}): number {
     let items = [...this.mustLibrary(lib).items.values()];
     if (opts.collection !== undefined) items = items.filter((i) => i.collections.has(opts.collection ?? ''));
@@ -647,7 +544,6 @@ export class ZoteroSimulator {
     c.dateModified = this.tick();
   }
 
-  /** Deletes the collection and its subcollections; their items stay in the library, as in Zotero. */
   deleteCollection(lib: SimLibraryRef, key: string): void {
     const record = this.mustLibrary(lib);
     if (!record.collections.has(key)) throw new Error(`no collection ${key}`);
@@ -715,10 +611,6 @@ export class ZoteroSimulator {
     this.bump(record);
   }
 
-  /**
-   * `count` generated items, the same for the same library state: varied authors, titles and years;
-   * every third with a stored citation key (`gen<n>`), the rest with a generated one.
-   */
   generateItems(lib: SimLibraryRef, count: number, opts: { collection?: string; citationKeys?: 'stored' | 'generated' | 'mixed' } = {}): string[] {
     const keys: string[] = [];
     const mode = opts.citationKeys ?? 'mixed';
@@ -740,48 +632,34 @@ export class ZoteroSimulator {
     return keys;
   }
 
-  /**
-   * After `pages` more export pages of this library are answered, run `change` (default: add one
-   * generated item), so the next page carries a newer Last-Modified-Version.
-   */
   changeAfterPages(lib: SimLibraryRef, pages: number, change?: () => void): void {
     this.mustLibrary(lib);
     this.changes.push({ lib, pages, change: change ?? (() => void this.generateItems(lib, 1)) });
   }
 
-  // ---------------------------------------------------------------- knobs
-
-  /** Sends `Backoff: <seconds>` on every answer while set (null stops it). */
   setBackoff(seconds: number | null): void {
     this.backoffSeconds = seconds;
   }
 
-  /** The next `times` requests (default 1) answer 429 or 503, with `Retry-After` unless null. */
   waitNext(opts: { status: 429 | 503; retryAfterSeconds: number | null; times?: number }): void {
     this.injected.push({ status: opts.status, retryAfterSeconds: opts.retryAfterSeconds, body: opts.status === 429 ? 'Too many requests' : 'Service unavailable', remaining: opts.times ?? 1 });
   }
 
-  /** The next `times` requests (default 1) answer `status` with `body` (default Zotero's text for it). */
   failNext(opts: { status: number; body?: string; times?: number }): void {
     this.injected.push({ status: opts.status, retryAfterSeconds: null, body: opts.body ?? defaultText(opts.status), remaining: opts.times ?? 1 });
   }
 
-  /** The next `times` requests lose their connection: fetch rejects with a TypeError. */
   dropNext(times = 1): void {
     this.drops += times;
   }
 
-  /** While on, every request loses its connection. */
   setDown(on: boolean): void {
     this.down = on;
   }
 
-  /** Every answer waits `ms` first (setTimeout, so fake timers control it). */
   setDelay(ms: number): void {
     this.delayMs = Math.max(0, ms);
   }
-
-  // ---------------------------------------------------------------- internals
 
   private mustLibrary(lib: SimLibraryRef): LibraryRecord {
     const record = this.libraries.get(lib);
@@ -816,52 +694,32 @@ export class ZoteroSimulator {
   }
 }
 
-// ---------------------------------------------------------------- the fixture
-
-/** Ids and keys of `seedFixture`. Keys are 24 letters and digits, as Zotero's are. */
 export const SIM_FIXTURE = {
   users: {
     ada: { userId: 1001, username: 'ada', displayName: 'Ada Lovelace' },
     charles: { userId: 1002, username: 'charles', displayName: 'Charles Babbage' },
   },
   groups: {
-    /** Ada owns it. */
     engine: { id: 2001, name: 'Analytical Engine' },
-    /** Charles owns it; Ada is a member. */
     babbage: { id: 2002, name: 'Babbage Notes' },
-    /** Charles's alone: no key of Ada's can read it. */
     lab: { id: 2003, name: 'Private Lab' },
   },
   keys: {
-    /** Ada: her library and every group. */
     good: 'SimGoodKey00000000000001',
-    /** Ada: her library and the engine group only. */
     someGroups: 'SimSomeGroups00000000001',
-    /** Ada: her library, no groups. */
     noGroups: 'SimNoGroups0000000000001',
-    /** Ada: every group, not her own library. */
     groupsOnly: 'SimGroupsOnly00000000001',
-    /** Charles: his library and every group. */
     charles: 'SimCharlesKey00000000001',
-    /** Not a key Zotero knows. */
     wrong: 'SimWrongKey0000000000001',
   },
   collections: {
-    /** In Ada's library. */
     thesis: 'THES2345',
-    /** Inside thesis. */
     chapter2: 'CHAP2345',
     reading: 'READ2345',
-    /** In the engine group. */
     plans: 'PLAN2345',
   },
 } as const;
 
-/**
- * The fixture every test and the server start from: Ada and Charles, three groups, Ada's nested
- * collections, `userItems` generated items in Ada's library (default 12: the first 4 in thesis, the
- * next 2 in chapter2) and `groupItems` in each group (default 5, the first 2 of the engine group in plans).
- */
 export function seedFixture(sim: ZoteroSimulator, opts: { userItems?: number; groupItems?: number } = {}): void {
   const F = SIM_FIXTURE;
   sim.addUser(F.users.ada);
@@ -897,8 +755,6 @@ const GEN_ADJECTIVES = ['Analytical', 'Difference', 'Notes on', 'A theory of', '
 const GEN_NOUNS = ['engines', 'numbers', 'cards', 'patterns', 'tables', 'machines', 'algebra', 'mills', 'stores', 'looms', 'series'];
 const GEN_FIRST = ['Ada', 'Charles', 'Mary', 'Luigi', 'George', 'Augustus', 'Grace', 'Alan'];
 const GEN_LAST = ['Lovelace', 'Babbage', 'Somerville', 'Menabrea', 'Boole', 'De Morgan', 'Hopper', 'Turing', 'Müller', 'Ñúñez'];
-
-// ---------------------------------------------------------------- helpers
 
 function defaultText(status: number): string {
   switch (status) {
@@ -938,14 +794,12 @@ function abortableSleep(ms: number, signal: AbortSignal | null): Promise<void> {
 function parseParams(url: URL): Map<string, string> {
   const params = new Map<string, string>();
   for (const [k, v] of url.searchParams) {
-    // STRICT: Zotero takes the last of repeated parameters.
     if (params.has(k)) throw new HttpError(400, `Parameter '${k}' given more than once`);
     params.set(k, v);
   }
   return params;
 }
 
-/** STRICT: Zotero ignores parameters it does not know. */
 function checkParams(params: Map<string, string>, allowed: readonly string[]): void {
   for (const k of params.keys()) if (!allowed.includes(k)) throw new HttpError(400, `Unknown parameter '${k}' (the simulator refuses parameters this request does not take)`);
 }
@@ -961,7 +815,6 @@ function paging(params: Map<string, string>): { limit: number; start: number } {
   let limit = 25;
   if (limitText !== undefined) {
     if (!/^\d+$/.test(limitText) || Number(limitText) < 1) throw new HttpError(400, "'limit' must be a whole number from 1 to 100");
-    // STRICT: Zotero v3 clamps a larger limit to 100.
     if (Number(limitText) > 100) throw new HttpError(400, "'limit' cannot be greater than 100");
     limit = Number(limitText);
   }
@@ -1048,7 +901,6 @@ function keyPart(text: string): string {
     .replace(/[^a-z0-9_-]/g, '');
 }
 
-/** BibTeX.js buildCiteKey: Extra's `Citation Key:`, else the field, else %a_%t_%y. */
 function citeKey(item: ItemRecord): string {
   const fromExtra = /^\s*citation key\s*:\s*(\S+)\s*$/im.exec(item.extra)?.[1];
   if (fromExtra) return fromExtra;
@@ -1058,7 +910,6 @@ function citeKey(item: ItemRecord): string {
   return `${author}_${keyPart(word)}_${year(item.date)}`;
 }
 
-/** One export run: the items of one answer, keys made unique within it as the translator does. */
 function exportItems(items: readonly ItemRecord[], format: 'bibtex' | 'biblatex'): string {
   const used = new Set<string>();
   let out = '';

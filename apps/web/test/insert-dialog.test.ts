@@ -1,7 +1,3 @@
-// Which insert dialog is drawn over which file (app/features/visual/insert-dialog.ts): a dialog
-// belongs to the file it was opened in. A "render" here is what EditorPane does: it reads the shown
-// file, draws the dialog over it, and then says which file it shows. A dialog that stays drawn keeps
-// what was typed in it (its fields are its own state); one that is not drawn loses it.
 import type { ProjectDocument, ProjectSettings } from '@core/application';
 import { createYjsDocuments } from '@lib/collab-yjs';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -27,7 +23,6 @@ class Pane {
     this.render();
   }
 
-  /** The dialog drawn, and the one drawn after the effect of that render. */
   render(): [InsertDialogKind | null, InsertDialogKind | null] {
     const file = shownFileOf(this.document, this.document.listFiles(), this.active, { readOnly: this.readOnly, linked: false });
     const drawn = dialogOver(useInsertDialog.getState(), file);
@@ -60,7 +55,6 @@ describe('the insert dialogs', () => {
     expect(pane.render()).toEqual(figure);
     theirs.remove('a.tex');
     catchUp(mine, theirs);
-    // The removed file is still the active one for this render; then the next open file is.
     expect(pane.render()).toEqual(none);
     pane.active = 'b.tex';
     expect(pane.render()).toEqual(none);

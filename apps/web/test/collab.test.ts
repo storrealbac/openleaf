@@ -60,7 +60,6 @@ describe('share links', () => {
 
 describe('what the Share dialog shows', () => {
   it('asks to save to Drive until the project has a file there, whatever else is true', () => {
-    // During the first upload the account is signed in and online, and there is no file to ask about yet.
     expect(shareStage({ linked: false, signedIn: true, online: true })).toBe('not-in-drive');
     expect(shareStage({ linked: false, signedIn: false, online: false })).toBe('not-in-drive');
   });
@@ -90,7 +89,6 @@ describe('names from other browsers', () => {
 });
 
 describe('the question before the tab closes (unsaved-guard)', () => {
-  /** A project open in the editor, in Google Drive unless `local`. `asks`: whether closing the tab now asks. */
   async function open(options: { local?: boolean; driveOn?: boolean } = {}) {
     const store = new MemoryProjectStore();
     const remote = new MemoryRemoteStore();
@@ -191,7 +189,6 @@ describe('the question before the tab closes (unsaved-guard)', () => {
   });
 
   describe('a save this browser refused (cx8)', () => {
-    /** The browser refuses every save from now on, until the returned function is called. */
     function storageFull(h: Awaited<ReturnType<typeof open>>): () => void {
       const save = h.store.save.bind(h.store);
       h.store.save = () => Promise.reject(Object.assign(new Error('full'), { name: 'QuotaExceededError' }));
@@ -223,13 +220,11 @@ describe('the question before the tab closes (unsaved-guard)', () => {
         new Promise((_resolve, reject) => {
           answer = reject;
         });
-      // The tab is switched away from: the page saves again, and the browser has not answered yet.
       const hidden = h.session.flush().catch(() => {});
       expect([h.states(), h.asks()]).toEqual([['saving', 'local-only'], true]);
       answer(new Error('full'));
       await hidden;
       expect([h.states(), h.asks()]).toEqual([['error', 'local-only'], true]);
-      // The next edit, and its autosave.
       h.edit();
       await vi.advanceTimersByTimeAsync(5_000);
       expect([h.states(), h.asks()]).toEqual([['saving', 'local-only'], true]);
@@ -239,7 +234,6 @@ describe('the question before the tab closes (unsaved-guard)', () => {
       free();
       await h.session.flush();
       expect([h.states(), h.asks()]).toEqual([['saved', 'local-only'], false]);
-      // A save that was not refused before asks nothing.
       h.edit();
       void h.session.flush();
       expect([h.states(), h.asks()]).toEqual([['saving', 'local-only'], false]);
@@ -297,13 +291,11 @@ describe('which projects are in Drive', () => {
       ['a', null],
       ['b', 'file-b'],
     ]);
-    // No project is loaded to find out.
     store.load = () => Promise.reject(new Error('loaded'));
     expect([...(await driveServices(store).linkedProjects())]).toEqual(['b']);
   });
 });
 
-/** Drive, with downloads that wait until the test answers them: with the file, or with an error. */
 class HeldDownloads extends MemoryRemoteStore {
   readonly waiting: ((answer: 'file' | Error) => void)[] = [];
   override download(remoteId: string): ReturnType<MemoryRemoteStore['download']> {
@@ -316,7 +308,6 @@ class HeldDownloads extends MemoryRemoteStore {
 describe('the join screen', () => {
   const BOB = { email: 'bob@example.test', name: 'Bob Babbage' };
 
-  /** The app with a file in Drive whose downloads the test answers, signed in as FakeAuth's account. */
   async function heldApp() {
     const auth = new FakeAuth({ signedIn: true });
     const remote = new HeldDownloads();
@@ -342,9 +333,7 @@ describe('the join screen', () => {
     doc.destroy();
     const { remoteId } = remote.seed('Shared.texproj', bytes);
     const app = createApp(ports);
-    /** What the screen was told, in order: 'opened', or the phase of a failure. */
     const told: string[] = [];
-    /** The screen's open of the link, as far as Drive. */
     const open = async (via: 'link' | 'open-with') => {
       openLink({ auth, via, approved: () => false, open: () => app.openRemoteProject(remoteId), opened: () => told.push('opened'), failed: (next) => told.push(next.phase) });
       await vi.advanceTimersByTimeAsync(0);
@@ -404,7 +393,6 @@ describe('the join screen', () => {
   });
 
   describe('a request for Google\'s chooser', () => {
-    /** A request that Google answers only when the test says so; `told` is what the screen hears, in order. */
     function held(auth: FakeAuth) {
       const google: { granted: () => void; fails: (e: Error) => void; signal: AbortSignal | null } = { granted: () => {}, fails: () => {}, signal: null };
       const told: string[] = [];
@@ -428,7 +416,6 @@ describe('the join screen', () => {
       expect(told).toEqual([]);
       cancel();
       expect(told).toEqual(['cancelled']);
-      // The chooser is told to close.
       expect(google.signal?.aborted).toBe(true);
       google.fails(new SharingUnavailableError('requestAccess: Google Picker did not start (this browser blocks it here)'));
       await vi.advanceTimersByTimeAsync(0);
@@ -465,7 +452,6 @@ describe('the join screen', () => {
     });
 
     it('Escape gives it up, wherever the page has the focus, except in a menu of the page or while a text is being composed', () => {
-      /** A key press as the page's window sees it, pressed inside an element that matches `inside`. */
       const press = (page: EventTarget, key: string, o: { inside?: string; composing?: boolean } = {}) => {
         const e = new Event('keydown');
         Object.assign(e, { key, isComposing: o.composing ?? false });
@@ -533,7 +519,6 @@ describe('the join screen', () => {
   });
 
   it('offers the sign-in when the open is refused for a token in its last minute, instead of a spinner with no control', async () => {
-    // Signed in less than an hour ago: 30 s are left, so token() gives nothing and the state says expired.
     const auth = new FakeAuth({ signedIn: true, lifetimeMs: 30_000 });
     let n = 0;
     const ports: Ports = {
@@ -552,7 +537,6 @@ describe('the join screen', () => {
       now: () => Date.now(),
     };
     const app = createApp(ports);
-    // The link is opened in that minute: the screen's automatic open runs and is refused.
     const error = await app.openRemoteProject('file-1').then(
       () => null,
       (e: unknown) => e,

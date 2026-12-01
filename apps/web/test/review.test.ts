@@ -1,7 +1,3 @@
-// The review panel's model (app/features/review/model.ts): order and sections,
-// the file tree's counts, coalesced reading, announcements, the selection given
-// to the editors, and the range of a comment being written. The screen itself is
-// tested end to end (tests/e2e/70 to 79).
 import type { Ports, ProjectSession } from '@core/application';
 import { createApp } from '@core/application';
 import {
@@ -67,7 +63,6 @@ async function openSession(): Promise<ProjectSession> {
   return session;
 }
 
-/** Stands in for an editor: the memory document's own helper, so review anchors move as with Yjs. */
 function edit(session: ProjectSession, from: number, removedLength: number, inserted: string): void {
   (session.document as unknown as { editText(path: string, from: number, removedLength: number, inserted: string): void }).editText('main.tex', from, removedLength, inserted);
 }
@@ -77,7 +72,6 @@ const at = (word: string) => {
   return { from, to: from + word.length };
 };
 
-/** A feed whose reads run when `flush` is called. */
 function manualFeed(session: ProjectSession, me = ADA) {
   let pending: (() => void) | null = null;
   const feed = new ReviewFeed(session.review, session.document, () => me, (run) => {
@@ -106,9 +100,7 @@ describe('sections and counts', () => {
     const resolved = review.startThread('main.tex', at('fish'), 'Done.');
     review.setResolved(resolved.id, true);
     const detached = review.startThread('main.tex', at('nest'), 'On the cliffs?');
-    // Delete the commented word: the thread is detached.
     edit(session, at('nest').from, 'nest '.length, '');
-    // Grace's tracked insertion after "Gannets".
     edit(session, 7, 0, 'X');
     session.document.review.record('main.tex', { from: 7, removed: '', inserted: 'X' }, GRACE, NOW);
 
@@ -146,7 +138,6 @@ describe('ReviewFeed', () => {
     const item = first.open[0] as ThreadView;
     expect(item.id).toBe(thread.id);
 
-    // Typing before the thread moves its range, three times: one read, nothing new to draw.
     for (const ch of 'abc') edit(session, 0, 0, ch);
     expect(pending()).toBe(true);
     expect(calls).toBe(0);
@@ -154,7 +145,6 @@ describe('ReviewFeed', () => {
     expect(feed.getSnapshot()).toBe(first);
     expect(calls).toBe(0);
 
-    // A reply is new: the thread's object changes, and listeners hear once.
     session.review.reply(thread.id, 'Arctic terns.');
     flush();
     expect(calls).toBe(1);
@@ -208,7 +198,6 @@ describe('ReviewFeed', () => {
 });
 
 describe('the panel’s confirmations', () => {
-  /** Grace's tracked insertion of `inserted` at `from`, as her copy records it and the relay brings it. */
   function suggest(session: ProjectSession, from: number, inserted: string): void {
     edit(session, from, 0, inserted);
     session.document.review.record('main.tex', { from, removed: '', inserted }, GRACE, NOW);
@@ -224,7 +213,6 @@ describe('the panel’s confirmations', () => {
       flush();
       const listed = session.review.changes('main.tex').map((c) => c.id);
       const dialog = confirmAll(kind, 'main.tex', feed.getSnapshot());
-      // While the dialog is open, Grace types a word with tracking on; it reaches this copy.
       suggest(session, session.document.readText('main.tex').indexOf('Terns'), 'Arctic ');
       const added = session.review.changes('main.tex').filter((c) => !listed.includes(c.id));
       expect(added).toHaveLength(1);
@@ -244,7 +232,6 @@ describe('the panel’s confirmations', () => {
     const view = feed.getSnapshot().open[0] as ThreadView;
     expect(view.messages).toHaveLength(1);
     const dialog = confirmThread(view);
-    // While the dialog is open, Grace replies; her reply reaches this copy.
     session.document.review.reply(thread.id, GRACE, NOW, 'Arctic terns, I think.');
     confirmed(session.review, dialog);
     expect(session.review.threads('main.tex').flatMap((t) => t.messages.map((m) => m.text))).toContain('Arctic terns, I think.');
@@ -276,7 +263,6 @@ describe('the panel’s confirmations', () => {
     if (shown.kind === 'changed') confirmed(session.review, shown.confirm);
     expect(session.review.threads('main.tex')).toEqual([]);
 
-    // A listed suggestion a collaborator accepted meanwhile is no reason to stop.
     suggest(session, 0, 'A ');
     suggest(session, session.document.readText('main.tex').length - 1, ' Z');
     flush();
@@ -324,7 +310,6 @@ describe('ReviewSelection', () => {
     expect(wrapped.marks()).toBe(one);
     selection.setHidden(new Set(['c2']));
     expect(wrapped.marks().map((m) => m.id)).toEqual(['c1', 'i1']);
-    // The same set again: nobody is told.
     selection.setHidden(new Set(['c2']));
     expect(heard).toBe(2);
     off();
@@ -344,18 +329,17 @@ describe('ReviewSelection', () => {
 describe('a comment being written', () => {
   it('follows typing before, inside and after its text', () => {
     const before = 'Gannets dive for fish.';
-    const range = { from: 8, to: 12 }; // dive
+    const range = { from: 8, to: 12 };
     expect(mapRange(range, before, `Big ${before}`)).toEqual({ from: 12, to: 16 });
     expect(mapRange(range, before, before.replace('dive', 'diXve'))).toEqual({ from: 8, to: 13 });
     expect(mapRange(range, before, `${before} More.`)).toEqual(range);
-    // Typed at either edge: outside.
     expect(mapRange(range, before, before.replace('dive', 'Xdive'))).toEqual({ from: 9, to: 13 });
     expect(mapRange(range, before, before.replace('dive ', 'diveX '))).toEqual({ from: 8, to: 12 });
   });
 
   it('shrinks when part of its text goes, and is gone when all of it goes', () => {
     const before = 'Gannets dive for fish.';
-    const range = { from: 8, to: 16 }; // dive for
+    const range = { from: 8, to: 16 };
     expect(mapRange(range, before, 'Gannets dive.')).toEqual({ from: 8, to: 12 });
     expect(mapRange(range, before, 'Gannets fish.')).toBeNull();
     expect(mapRange(range, before, 'Gone.')).toBeNull();

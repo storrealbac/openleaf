@@ -52,19 +52,12 @@ export interface FileTreeProps {
   session: ProjectSession;
   files: ReadonlyMap<string, DocEntry>;
   mainFile: string;
-  /** Open a file in the editor pane (and focus its editor when `focus`). */
   onOpen(path: string, focus: boolean): void;
-  /** Called before the document renames, so open editors follow. */
   onBeforeRename(from: string, to: string): void;
-  /** Filled with the tree's commands, for the command palette. */
   commandsRef?: RefObject<TreeCommands | null>;
-  /** A viewer's tree: files open and binaries download; nothing is created, renamed, removed or uploaded. */
   readOnly?: boolean;
-  /** Open comment threads plus pending suggestions per file (files with none are absent): shown beside the file's name. */
   reviewCounts?: ReadonlyMap<string, number>;
-  /** Files linked to a reference manager (M4c), by path: marked in the tree. */
   links?: ReadonlyMap<string, FileLink>;
-  /** "New file from Zotero", beside the other new-file controls (editors). Absent: not offered. */
   onNewFromZotero?: () => void;
 }
 
@@ -82,10 +75,6 @@ type DialogState =
 
 const IMAGE = /\.(png|jpe?g|gif|svg|webp|bmp|pdf|eps)$/i;
 
-/**
- * Uploads files into a folder: text files as text (UTF-8, or windows-1252 as on import), others as binaries. An upload
- * onto a file linked to Zotero unlinks it, so that a later refresh does not replace the uploaded text.
- */
 export async function addFiles(session: ProjectSession, folder: string, list: readonly File[]): Promise<number> {
   let added = 0;
   for (const file of list) {
@@ -101,7 +90,6 @@ export async function addFiles(session: ProjectSession, folder: string, list: re
   return added;
 }
 
-/** The project's files: open, create, rename, delete, upload. */
 const NO_COUNTS: ReadonlyMap<string, number> = new Map();
 const NO_LINKS: ReadonlyMap<string, FileLink> = new Map();
 
@@ -166,8 +154,6 @@ export function FileTree({ session, files, mainFile, onOpen, onBeforeRename, com
     session.document.createText(path, '');
     dropEmptyFolders([path]);
     setDialog(null);
-    // Shown now; focused once the dialog has closed (PathDialog's onCreated), since
-    // a modal dialog keeps the focus inside it until then.
     onOpen(path, false);
   };
 
@@ -484,7 +470,6 @@ function FileRow({
   isMain: boolean;
   readOnly: boolean;
   reviewCount: number;
-  /** Linked to a reference manager: marked, and read-only in the editor. */
   linked: boolean;
   onOpen(path: string, focus: boolean): void;
   onAction(action: TreeAction): void;
@@ -520,8 +505,6 @@ function FileRow({
             <span className="sr-only">{t('editor:review.count', { count: reviewCount })}</span>
           </span>
         ) : null}
-        {/* The badge takes only the room the name leaves (no width of its own), so the name wins.
-            Without room for the whole star, the star wraps onto a second line, which is clipped. */}
         {isMain ? (
           <span className="flex h-4 min-w-0 grow basis-0 flex-wrap justify-end overflow-hidden text-muted-foreground" title={t('tree.mainFileBadge')}>
             <span className="h-4 w-0" aria-hidden />
@@ -565,7 +548,6 @@ function RowMenu({ label, items }: { label: string; items: readonly MenuItem[] }
             size="icon-xs"
             aria-label={label}
             title={label}
-            // Takes no room until the row is hovered or the button focused or open, so names keep the width.
             className="h-6 w-0 min-w-0 overflow-hidden opacity-0 group-hover/row:ms-1 group-hover/row:w-6 group-hover/row:opacity-100 focus-visible:ms-1 focus-visible:w-6 focus-visible:opacity-100 aria-expanded:ms-1 aria-expanded:w-6 aria-expanded:opacity-100"
           />
         }
@@ -603,14 +585,12 @@ function PathDialog({
   emptyFolders: readonly string[];
   onClose(): void;
   onNewFile(path: string): void;
-  /** After the dialog that created a file has closed. */
   onCreated(path: string): void;
   onNewFolder(path: string): void;
   onRename(from: string, to: string): void;
 }) {
   const t = useT('files');
   const open = state !== null && state.kind !== 'delete';
-  /** The file this dialog just created, to focus once it has closed. */
   const created = useRef<string | null>(null);
   const exists = (path: string) =>
     files.has(path) || pathsUnder(files, path).length > 0 || emptyFolders.includes(path);
@@ -646,7 +626,6 @@ function PathDialog({
         if (!o && path !== null) onCreated(path);
       }}
     >
-      {/* A created file's editor takes the focus: do not hand it back to the button that opened the dialog. */}
       <DialogContent closeLabel={t('common:actions.close')} finalFocus={() => created.current === null}>
         <DialogHeader>
           <DialogTitle className="break-all">{title}</DialogTitle>
@@ -698,7 +677,6 @@ function PathForm({
   validate(path: string): string | null;
   onSubmit(path: string): void;
   onCancel(): void;
-  /** Select the name after this many characters of folder prefix (null: caret at the end). */
   selectBaseName: number | null;
 }) {
   const t = useT('files');

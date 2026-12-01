@@ -7,17 +7,6 @@ import { userEvent } from 'vitest/browser';
 import type { CompletionSource, FormatCommand, FormatState } from '../src/index';
 import { mount } from './mount';
 
-/*
- * EditorApi.format for headings, lists, formulas, links and references, and what every
- * command shares: one undo step, the user's edit for a binding, nothing in a read-only
- * editor; and onFormatState. The toggles have their own file (format-toggle.test.tsx).
- *
- * The selection is written into the document: `<` where it starts and `>` where it ends, or
- * `|` for a cursor. Indentation is CodeMirror's default unit, two spaces.
- *
- * Both modes: the commands work on the text only, so these run in the default (source)
- * mode. When the visual mode's `mode` prop is merged, add `{ mode: 'visual' }` to MODES.
- */
 const MODES: readonly object[] = [{}];
 
 function place(view: EditorView, marked: string): void {
@@ -43,7 +32,6 @@ function shown(view: EditorView): string {
   return empty ? `${doc.slice(0, from)}|${doc.slice(from)}` : `${doc.slice(0, from)}<${doc.slice(from, to)}>${doc.slice(to)}`;
 }
 
-/** [what, command, before, after] */
 type Case = [string, FormatCommand, string, string];
 
 const SECTION: FormatCommand = { kind: 'heading', level: 'section' };
@@ -207,7 +195,6 @@ describe('format: read-only', () => {
   it.each(EVERY.map((c) => [JSON.stringify(c), c] as const))('%s does nothing in a read-only editor', async (_name, command) => {
     const text = '\\section{A}\n\\begin{itemize}\n  \\item One\n  \\item Two\n\\end{itemize}';
     const { view, api } = await mount({ initialText: text, readOnly: true });
-    // The cursor in the second item, with "Two" selected.
     const two = text.indexOf('Two');
     view.dispatch({ selection: { anchor: two, head: two + 3 } });
     api().format(command);
@@ -236,13 +223,12 @@ describe('format: one undo step', () => {
   it.each(EVERY.map((c) => [JSON.stringify(c), c] as const))('%s is one undo step', async (_name, command) => {
     const text = 'One two\n\\begin{itemize}\n  \\item A\n  \\item B\n\\end{itemize}';
     const { view, api } = await mount({ initialText: text });
-    // On "B", the second item (so indent has an item before it).
     const b = text.indexOf('B');
     view.dispatch({ selection: { anchor: b, head: b + 1 } });
     const depth = undoDepth(view.state);
     api().format(command);
     const after = view.state.doc.toString();
-    if (after === text) return; // outdent at the outermost level: nothing to undo
+    if (after === text) return;
     expect(undoDepth(view.state)).toBe(depth + 1);
     undo(view);
     expect(view.state.doc.toString()).toBe(text);
@@ -265,7 +251,6 @@ describe('format: one undo step', () => {
 });
 
 describe('format: the user’s edit for a collaboration binding', () => {
-  /** As @lib/collab-yjs's binding: every change not from the shared text is the user's, written and (with track changes) suggested. */
   function trackingBinding(text: string) {
     const fromShared = Annotation.define<true>();
     const written: { inserted: string; deleted: number; user: boolean }[] = [];
@@ -325,7 +310,6 @@ describe('onFormatState', () => {
   it('reports the state at the cursor once at start and then when it changes', async () => {
     const states: FormatState[] = [];
     const { view } = await mount({ initialText: TEXT, onFormatState: (s) => states.push(s) });
-    // At the start of the text: in \section's name.
     expect(states).toEqual([state({ heading: 'section' })]);
     const places: [number, FormatState][] = [
       [at('Intro'), state({ heading: 'section' })],

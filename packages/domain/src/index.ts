@@ -1,4 +1,3 @@
-// Public API of @core/domain.
 export type {
   CompilePlan,
   Diagnostic,

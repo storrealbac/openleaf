@@ -1,4 +1,3 @@
-// Writes projects/thesis/chapters/ch1..ch5.tex (self-written text plus lipsum filler).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

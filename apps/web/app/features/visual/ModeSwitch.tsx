@@ -6,14 +6,6 @@ import { useId, useRef, type KeyboardEvent } from 'react';
 
 const MODES: readonly EditorMode[] = ['source', 'visual'];
 
-/**
- * "Code | Visual" (M4h), in the editor's tab bar: a radio group named "Editing mode", one tab
- * stop; the arrow keys move between the two and choose (as radio buttons do). The choice is this
- * device's (editor-aids/settings.ts) and applies to every open LaTeX editor at once.
- *
- * `unavailable`: the shown file is not LaTeX (a .bib, a text file). It stays in code; the group
- * says why in words (its description, and a tooltip), and the radios cannot be chosen.
- */
 export function ModeSwitch({
   mode,
   onChange,

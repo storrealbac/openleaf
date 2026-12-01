@@ -1,4 +1,3 @@
-// The messages between the page and a spell check worker. One worker holds one language.
 import type { SpellAssets } from './assets';
 
 export type ToWorker =

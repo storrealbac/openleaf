@@ -52,7 +52,6 @@ import {
 import { AccountSummary, ErrorLine, KeyForm, KeyWarnings, firstField } from './parts';
 import { useConnect } from './ZoteroAccountDialog';
 
-/** The collection select's value for "the whole library" (collection ids are Zotero's 8-character keys). */
 const WHOLE = '__whole-library__';
 const FORMATS: readonly BibFormat[] = ['bibtex', 'biblatex'];
 
@@ -61,13 +60,11 @@ export interface NewFromZoteroDialogProps {
   files: ReadonlyMap<string, DocEntry>;
   open: boolean;
   onOpenChange(open: boolean): void;
-  /** Opens the linked file in the editor once the dialog has closed. */
   onOpenFile(path: string): void;
 }
 
 type Loaded<T> = { key: string; value: T | null; error: ReferenceError | null };
 
-/** "New file from Zotero": choose a library, a collection, the format and the name; fetch with progress; then the warnings about keys. */
 export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpenFile }: NewFromZoteroDialogProps) {
   const t = useT('editor');
   const { app } = useServices();
@@ -91,7 +88,6 @@ export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpen
   const runs = useRef(0);
   const opened = useRef<string | null>(null);
 
-  // A fetch in flight stops when the dialog goes (this person became a viewer, the project closed): nobody would see its end.
   useEffect(
     () => () => {
       run.current?.controller.abort(new DOMException('The fetch was cancelled', 'AbortError'));
@@ -100,7 +96,6 @@ export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpen
     [],
   );
 
-  // The libraries the key can read, once per opening and account (and again on a retry).
   const librariesKey = `${open}:${account?.userId ?? ''}:${attempt}`;
   useEffect(() => {
     if (!open || !account) return;
@@ -117,7 +112,6 @@ export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpen
   const libraryId = libraryList?.value?.some((l) => l.id === chosenLibrary) ? chosenLibrary : (libraryList?.value?.[0]?.id ?? null);
   const library = libraryList?.value?.find((l) => l.id === libraryId) ?? null;
 
-  // The collections of the chosen library. A group the key cannot read says so here, before any fetch.
   const collectionsKey = `${librariesKey}:${libraryId ?? ''}`;
   useEffect(() => {
     if (!open || !account || libraryId === null) return;
@@ -147,13 +141,11 @@ export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpen
   };
 
   const openChange = (next: boolean) => {
-    // Not by accident while fetching, nor while the key is checked: Cancel stops a fetch.
     if (!next && (progress !== null || c.connecting)) return;
     if (!next) reset();
     onOpenChange(next);
   };
 
-  /** `confirmed`: what was there when the person said so (null: nothing). */
   const start = (target: string, confirmed: LinkTarget | null) => {
     if (!library || !account) return;
     const id = ++runs.current;
@@ -208,7 +200,6 @@ export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpen
   const cancel = () => {
     const current = run.current;
     if (!current) return;
-    // At once: the screen goes back, and the fetch is stopped; nothing was written.
     run.current = null;
     current.controller.abort(new DOMException('The fetch was cancelled', 'AbortError'));
     setProgress(null);
@@ -305,14 +296,12 @@ interface NewFromZoteroDialogViewProps {
   onInvalidKey(error: ReferenceError): void;
   onClearKeyError(): void;
   onForget(): void;
-  /** 'loading', the list, or null when it could not be loaded (librariesError says why). */
   libraries: readonly ReferenceLibrary[] | 'loading' | null;
   librariesError: ReferenceError | null;
   libraryId: string | null;
   onLibraryChange(id: string): void;
   collections: readonly CollectionRow[] | 'loading' | null;
   collectionsError: ReferenceError | null;
-  /** null: the whole library. */
   collectionId: string | null;
   onCollectionChange(id: string | null): void;
   format: BibFormat;
@@ -320,13 +309,10 @@ interface NewFromZoteroDialogViewProps {
   path: string;
   onPathChange(path: string): void;
   pathProblem: { problem: BibPathProblem; path?: string } | null;
-  /** The last fetch failed: why, and the form stays as it was. */
   error: ReferenceError | null;
-  /** The last fetch was cancelled: nothing was written. */
   cancelled: boolean;
   progress: { done: number; total: number | null } | null;
   result: { path: string; entries: number; keys: BibKeyReport; source: string } | null;
-  /** A file is at the chosen path: replace it? */
   confirmReplace: string | null;
   onConfirmReplace(): void;
   onCancelReplace(): void;
@@ -346,7 +332,6 @@ function NewFromZoteroDialogView(props: NewFromZoteroDialogViewProps) {
         className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg"
         data-slot="zotero-new-file"
         data-stage={stage}
-        // The key field, else the library: never "Forget key", which comes first in the choice.
         initialFocus={() => firstField('[data-slot="zotero-new-file"]', ['input[type="password"]', '[data-slot="zotero-library"]', '[data-slot="zotero-fetch"]'])}
         closeLabel={fetching || props.connecting ? undefined : t('common:actions.close')}
       >
@@ -374,7 +359,6 @@ function NewFromZoteroDialogView(props: NewFromZoteroDialogViewProps) {
         ) : (
           <Choose {...props} />
         )}
-        {/* Nested in the dialog, so that the dialog does not make the confirmation inert (both are modal). */}
         <AlertDialog open={confirmReplace !== null} onOpenChange={(o) => (o ? null : props.onCancelReplace())}>
           {confirmReplace !== null ? (
             <AlertDialogContent>
@@ -567,7 +551,6 @@ function Fetching({ progress, onCancel }: { progress: { done: number; total: num
         {t('references.progress.fetching')}
       </div>
       <Progress value={total === null || total === 0 ? null : Math.min(100, (done / total) * 100)} aria-label={t('references.progress.fetching')} aria-valuetext={text} />
-      {/* Said to screen readers as it moves, politely. */}
       <p role="status" aria-live="polite" data-slot="zotero-progress" className="text-sm tabular-nums">
         {text}
       </p>

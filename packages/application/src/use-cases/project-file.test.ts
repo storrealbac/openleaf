@@ -33,18 +33,12 @@ const text = (b: Uint8Array | undefined) => (b ? new TextDecoder().decode(b) : '
 const bytesOf = (length: number, seed: number) => Uint8Array.from({ length }, (_, i) => (i * seed + 7) % 256);
 
 const MAIN = '\\documentclass{article}\n\\begin{document}\nCaf\u00e9.\n\\end{document}\n';
-/** "café\n" in windows-1252. */
 const LATIN1 = Uint8Array.from([0x63, 0x61, 0x66, 0xe9, 0x0a]);
 
 function filePorts() {
   return { archive: new FakeArchive(), documents: new MemoryProjectDocumentPort() };
 }
 
-/**
- * A project with a UTF-8 and a Latin-1 text, a current binary, a binary only
- * a labelled version uses, one only an unlabelled version uses, and a blob
- * nothing uses.
- */
 function sample() {
   const ports = filePorts();
   const doc = ports.documents.create({ name: 'Paper', mainFile: 'main.tex', engine: 'pdflatex' });
@@ -197,7 +191,6 @@ describe('the chat part (M4i)', () => {
     expect(byPath(await s.ports.archive.unzip(bytes)).get(CHAT_PATH)).toEqual(chat);
     const out = await decodeProjectFile(s.ports, bytes);
     expect(out.chat).toEqual(chat);
-    // The chat is not a project file, and the document is unchanged by it.
     expect(out.state).toEqual(s.doc.encode());
   });
 

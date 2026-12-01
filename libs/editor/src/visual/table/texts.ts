@@ -1,41 +1,28 @@
 import type { TabularUnsupported } from '@core/domain';
 
-/** Why a table is left as source: parseTabular's reasons, and a table sharing its first or last line with other text. */
 export type TableReason = Exclude<TabularUnsupported['reason'], 'not-a-table'> | 'inline';
 
-/** The toolbar's actions (actions.ts). */
 export type TableAction =
   | 'rowAbove' | 'rowBelow' | 'columnLeft' | 'columnRight' | 'deleteRow' | 'deleteColumn'
   | 'alignLeft' | 'alignCenter' | 'alignRight' | 'bordersOn' | 'bordersOff' | 'merge' | 'split' | 'source';
 
-/** Why an action cannot be made now (its button is disabled with this as its description). */
 export type TableRefusal =
   | 'onlyRow' | 'onlyColumn' | 'mergedInTheWay' | 'widthColumn' | 'alreadyOn' | 'alreadyOff'
   | 'oneRowToMerge' | 'twoCellsToMerge' | 'notMerged' | 'cannot';
 
-/** Why a cell's new text is not saved. */
 export type CellRefusal = 'braces' | 'ampersand' | 'rowEnd' | 'shape' | 'stale';
 
-/** Why a cell's text is kept outside its cell: refused, or the cell changed, its table went, or the file became read-only. */
 export type KeptReason = CellRefusal | 'changed' | 'gone' | 'readOnly';
 
-/** What the table editor says, in the UI language (the `visualTable` block of the editor catalog). */
 export interface VisualTableTexts {
-  /** The grid's name: "Table, 3 rows by 2 columns". */
   table(rows: number, columns: number): string;
-  /** The toolbar's name. */
   toolbar: string;
-  /** Each action's short visible text, and what it does (its tooltip). */
   action(action: TableAction): string;
   actionHint(action: TableAction): string;
   refusal(refusal: TableRefusal): string;
-  /** The quiet line above a table left as source. */
   reason(reason: TableReason): string;
-  /** The cell editor's name: "Cell, row 2, column 3". */
   cellEditor(row: number, column: number): string;
-  /** Under the cell editor when its text is not saved. */
   cellRefusal(refusal: CellRefusal): string;
-  /** Announced through the editor's live region once a change is made. */
   rowAdded(row: number): string;
   rowDeleted(row: number): string;
   rowsDeleted(from: number, to: number): string;
@@ -48,19 +35,14 @@ export interface VisualTableTexts {
   merged: string;
   split: string;
   cellsCleared: string;
-  /** Said when a collaborator changed the cell this user was editing (the editor closes). */
   cellChangedByOther: string;
-  /** The panel under the document with the texts that are not saved in their cells. */
   kept: {
-    /** Its name, and the name of the field that shows a text. */
     label: string;
     text: string;
     reason(reason: KeptReason): string;
-    /** Announced when a text comes to the panel: the reason, and where the text is. */
     said(reason: string): string;
     copy: string;
     copied: string;
-    /** Announced when the clipboard refused: the text is selected. */
     copyFailed: string;
     close: string;
   };
@@ -118,7 +100,6 @@ const CHANGED_BY_OTHER = 'Someone else changed this cell: your edit was closed.'
 const KEPT_GONE = 'Not saved: the table is gone or can no longer be read.';
 const KEPT_READ_ONLY = 'Not saved: this file can no longer be edited here.';
 
-/** English, for an editor given no table texts (tests of single modules). */
 export const ENGLISH_TABLE_TEXTS: VisualTableTexts = {
   table: (rows, columns) => `Table, ${rows} by ${columns}`,
   toolbar: 'Table',
@@ -158,7 +139,6 @@ export const TABLE_REFUSALS: readonly TableRefusal[] = Object.keys(REFUSALS) as 
 export const TABLE_REASONS: readonly TableReason[] = Object.keys(REASONS) as TableReason[];
 export const CELL_REFUSAL_KINDS: readonly CellRefusal[] = Object.keys(CELL_REFUSALS) as CellRefusal[];
 
-/** The keys of the `visualTable` catalog block that hold no variable, by action, refusal and reason (LatexEditor.tsx reads them). */
 export const TABLE_ACTION_KEYS: Readonly<Record<TableAction, string>> = {
   rowAbove: 'rowAbove', rowBelow: 'rowBelow', columnLeft: 'columnLeft', columnRight: 'columnRight', deleteRow: 'deleteRow', deleteColumn: 'deleteColumn',
   alignLeft: 'alignLeft', alignCenter: 'alignCenter', alignRight: 'alignRight', bordersOn: 'bordersOn', bordersOff: 'bordersOff', merge: 'merge', split: 'split', source: 'source',
@@ -167,10 +147,8 @@ export const TABLE_REASON_KEYS: Readonly<Record<TableReason, string>> = {
   nested: 'nested', multirow: 'multirow', 'unknown-column': 'unknownColumn', unbalanced: 'unbalanced', verbatim: 'verbatim', 'too-large': 'tooLarge', inline: 'inline',
 };
 
-/** A translate function as LatexEditor's: a key of the editor catalog and its variables. */
 export type TableTranslate = (key: string, vars?: Record<string, number | string>) => string;
 
-/** The texts from the editor catalog's `visualTable` block. */
 export function tableTextsFrom(t: TableTranslate): VisualTableTexts {
   const k = (key: string) => `visualTable.${key}`;
   return {
@@ -208,7 +186,6 @@ export function tableTextsFrom(t: TableTranslate): VisualTableTexts {
   };
 }
 
-/** Every text once, with sample values: tells when the language changed (LatexEditor's texts key). */
 export function tableTextsSample(texts: VisualTableTexts): string[] {
   return [
     texts.table(2, 3),

@@ -1,5 +1,3 @@
-// Minimal zip writer (stored) and reader (stored and deflated) for the tests,
-// so the fixtures are built from bytes the test controls.
 import { inflateRawSync } from 'node:zlib';
 
 const table = new Uint32Array(256).map((_, n) => {
@@ -19,7 +17,6 @@ export interface Entry {
   bytes: Uint8Array;
 }
 
-/** A zip with every entry stored. Names are written as given (so backslashes stay). */
 export function writeZip(entries: readonly Entry[]): Buffer {
   const parts: Buffer[] = [];
   const central: Buffer[] = [];
@@ -59,7 +56,6 @@ export function writeZip(entries: readonly Entry[]): Buffer {
   return Buffer.concat([...parts, dir, end]);
 }
 
-/** Reads every file entry of a zip (stored or deflated). */
 export function readZip(zip: Buffer): Map<string, Buffer> {
   let eocd = zip.length - 22;
   while (eocd >= 0 && zip.readUInt32LE(eocd) !== 0x06054b50) eocd--;

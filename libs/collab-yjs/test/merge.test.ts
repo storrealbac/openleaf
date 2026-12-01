@@ -14,14 +14,12 @@ describe('Yjs merge', () => {
     a.createText('main.tex', `\\section{Results}\n${PARAGRAPH}\n`);
     const b = new YjsDocuments().decode(a.encode());
 
-    // A, offline: inserts a word inside the paragraph and fixes another.
     const ta = ytext(a, 'main.tex');
     const at = a.readText('main.tex').indexOf('converges');
     ta.insert(at, 'always ');
     const q = a.readText('main.tex').indexOf('quickly');
     ta.delete(q, 'quickly'.length);
     ta.insert(q, 'fast');
-    // B, offline: edits the same sentence, nearby.
     const tb = ytext(b, 'main.tex');
     const m = b.readText('main.tex').indexOf('the method');
     tb.delete(m, 'the method'.length);
@@ -106,7 +104,6 @@ describe('Yjs merge', () => {
     const before = a.encode();
     const events = record(a);
     expect(() => a.merge(port.create(SETTINGS).encode())).toThrow(DifferentProjectError);
-    // A Y.Doc that is not a project document at all.
     const stranger = new Y.Doc();
     stranger.getText('t').insert(0, 'hello');
     expect(() => a.merge(Y.encodeStateAsUpdate(stranger))).toThrow(/not a collab-yjs/);
@@ -143,7 +140,6 @@ describe('Yjs merge: documents saved by M1 (no project key)', () => {
     expect(b.readText('main.tex')).toBe('A: Hello world (B)');
     expect(b.listVersions().map((v) => v.label)).toEqual(['on a']);
 
-    // The key is derived, never written: a third copy made from either still matches both.
     expect(yDocOf(a).getMap('meta').get('project')).toBeUndefined();
     const c = port.decode(a.encode());
     expect(() => c.merge(b.encode())).not.toThrow();

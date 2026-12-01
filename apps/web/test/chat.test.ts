@@ -1,8 +1,3 @@
-// The chat pane's model (app/features/chat/model.ts and hooks.ts chatConnection):
-// days and groups, which messages are drawn, cutting a long message without
-// breaking a link or a formula, which arrival is announced, the title and the
-// counter, refusals in words, Enter while composing. The screen itself is tested
-// end to end (tests/e2e/140 to 145).
 import { ChatError, NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR, type ChatMessage } from '@core/application';
 import { MAX_CHAT_MESSAGE_LENGTH, chatSegments } from '@core/domain';
 import { describe, expect, it } from 'vitest';
@@ -42,12 +37,12 @@ function msg(author: { id: string; name: string }, at: number, text = 'hello'): 
 describe('groupMessages', () => {
   it('splits by day in the time zone, then by author and by a gap of five minutes', () => {
     const list = [
-      msg(ADA, NOW - DAY), // yesterday
+      msg(ADA, NOW - DAY),
       msg(ADA, NOW - 30 * MIN),
-      msg(ADA, NOW - 29 * MIN), // same group
-      msg(ADA, NOW - 29 * MIN + GROUP_GAP_MS), // five minutes later: a new group
+      msg(ADA, NOW - 29 * MIN),
+      msg(ADA, NOW - 29 * MIN + GROUP_GAP_MS),
       msg(BOB, NOW - 10 * MIN),
-      msg(ADA, NOW - 9 * MIN), // another author between: a new group
+      msg(ADA, NOW - 9 * MIN),
     ];
     const days = groupMessages(list, 'UTC');
     expect(days.map((d) => d.key)).toEqual(['2026-11-28', '2026-11-29']);
@@ -58,7 +53,6 @@ describe('groupMessages', () => {
       [BOB.id, 1],
       [ADA.id, 1],
     ]);
-    // A group keeps its first message's id as its key.
     expect(days[1]?.groups[0]?.key).toBe(list[1]?.id);
   });
 
@@ -66,7 +60,6 @@ describe('groupMessages', () => {
     const midnight = Date.UTC(2026, 10, 29, 0, 0, 0);
     const days = groupMessages([msg(ADA, midnight - MIN), msg(ADA, midnight)], 'UTC');
     expect(days).toHaveLength(2);
-    // In another time zone the same two messages are one day.
     expect(groupMessages([msg(ADA, midnight - MIN), msg(ADA, midnight)], 'America/Santiago')).toHaveLength(1);
   });
 
@@ -99,7 +92,6 @@ describe('which messages are drawn', () => {
     expect(windowStart(list, anchor)).toBe(first - CHAT_PAGE);
     const more = [...list, msg(BOB, NOW)];
     expect(windowStart(more, anchor)).toBe(first - CHAT_PAGE);
-    // Down to the first message, and no further.
     expect(earlierAnchor(list, 10)).toBe(list[0]?.id);
   });
 

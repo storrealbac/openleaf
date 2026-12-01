@@ -1,7 +1,3 @@
-// e2e 75: two accounts with edit access type with track changes on (Ada turns it
-// on; Bob's workspace says so at once, the switch being the project's). Each
-// insertion is a suggestion carrying its author's name; Ada accepts Bob's, and
-// Bob sees his suggestion go while Ada's stays. Same set-up as e2e 41.
 import { expect, test } from '@playwright/test';
 import { ADA, BOB, adaOpensSharedProject, browse, closeAll, cursorAtEndOf, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { simReset } from './drive';
@@ -43,7 +39,6 @@ test('two people type with tracking on; each suggestion has its author; one acce
     await shareAndJoin(ada, bob, file, 'editor');
 
     await turnTrackingOn(ada.page);
-    // The switch is the project's: Bob's workspace says it is on, with the control to turn it off.
     await expect(trackingIndicator(bob.page)).toBeVisible({ timeout: LIVE });
     await expect(trackingIndicator(bob.page).getByRole('button', { name: 'Turn off', exact: true })).toBeVisible();
 
@@ -66,7 +61,6 @@ test('two people type with tracking on; each suggestion has its author; one acce
       await expect(changes(panel, 'insert')).toHaveCount(1, { timeout: LIVE });
       await expect(changes(panel, 'insert').getByRole('button', { name: /^Insertion by Ada Lovelace/ })).toBeVisible();
     }
-    // Accepting keeps the text: both edits are in both copies.
     for (const page of [ada.page, bob.page]) {
       await expect.poll(() => documentText(page), { timeout: LIVE }).toContain('Gannets fish offshore. Typed by Ada.');
       await expect.poll(() => documentText(page), { timeout: LIVE }).toContain('Puffins nest in burrows. Typed by Bob.');

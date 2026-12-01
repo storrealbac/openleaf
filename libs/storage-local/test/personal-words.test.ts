@@ -4,8 +4,6 @@ import { personalWordsContract } from '@core/application/testing';
 import { createIndexedDbPersonalWords, PERSONAL_WORDS_DB } from '../src/index';
 import { freshDbName } from './databases';
 
-// Each test gets a database no other uses; `make` is another tab on it (its own connections and
-// its own BroadcastChannel object, as a second tab of the same origin has).
 personalWordsContract(() => {
   const name = freshDbName();
   return { words: createIndexedDbPersonalWords(name), make: () => createIndexedDbPersonalWords(name) };
@@ -34,7 +32,6 @@ describe('personal words in IndexedDB', () => {
     a.onChange(() => inA++);
     b.onChange(() => inB++);
     const words = Array.from({ length: 20 }, (_, k) => `word${String(k).padStart(2, '0')}`);
-    // Each word is added by both tabs at the same moment: one of them changes the list.
     await Promise.all(words.flatMap((w) => [a.add(w), b.add(w)]));
     expect(await a.words()).toEqual(words);
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -43,7 +40,6 @@ describe('personal words in IndexedDB', () => {
 
   it('never holds more than MAX_PERSONAL_WORDS, even with two tabs adding the last one at once', { timeout: 60_000 }, async () => {
     const name = freshDbName();
-    // Fill directly to one below the limit, in one transaction.
     await new Promise<void>((resolve, reject) => {
       const req = indexedDB.open(name, PERSONAL_WORDS_DB.version);
       req.onupgradeneeded = () => req.result.createObjectStore(PERSONAL_WORDS_DB.store);

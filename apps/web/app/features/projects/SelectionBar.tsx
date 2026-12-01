@@ -5,11 +5,6 @@ import { Archive, ArchiveRestore, ChevronDown, Download, LogOut, Plus, RotateCcw
 import { atTagLimit, tagCoverage, wouldPassProjectLimit, type ListActions, type RemovalKinds, removalVerb } from './model';
 import { TagSwatch } from './TagSwatch';
 
-/**
- * The actions on the selected projects (as Overleaf's project tools): download,
- * archive or unarchive, trash or restore, tags, and in the trash list "delete",
- * "leave" or both. Says how many are selected; the screen announces the count.
- */
 export function SelectionBar({
   count,
   keys,

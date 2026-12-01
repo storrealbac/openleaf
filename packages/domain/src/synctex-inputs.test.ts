@@ -1,7 +1,3 @@
-// \input files that begin or end inside a paragraph of the file that inputs
-// them (real data, synctex-inputs.real.test-data.ts): TeX breaks the
-// paragraph into lines, and tags the line boxes, in the outer file; the
-// records inside still say where each piece of text came from.
 import { describe, expect, it } from 'vitest';
 import { parseSynctex, pdfToSource, sourceToPdf, type SynctexIndex } from './synctex';
 import { REAL_INPUTS_SYNCTEX } from './synctex-inputs.real.test-data';
@@ -25,17 +21,14 @@ describe.each(ENGINES)('\\input inside a paragraph, from %s', (engine) => {
   });
 
   it('a click past the end of the text of an \\input file whose paragraph ends in its parent gives the \\input file', () => {
-    // The engine test's click: the middle of the box sourceToPdf gives for that line, right of the text.
     const [box] = sourceToPdf(index, nameOf(index, 'chapters/deep/two.tex'), 2);
     if (!box) throw new Error('no box for chapters/deep/two.tex:2');
     const place = pdfToSource(index, 1, box.x + box.width / 2, box.y + box.height / 2);
     expect({ file: pathOf(place?.file), line: place?.line }).toEqual({ file: 'chapters/deep/two.tex', line: 2 });
-    // And further right, near the margin.
     expect(pathOf(pdfToSource(index, 1, box.x + box.width - 2, box.y + box.height / 2)?.file)).toBe('chapters/deep/two.tex');
   });
 
   it('the space after an \\input, before the parent\'s next word, gives that word\'s line', () => {
-    // Between "words." of chapters/inline2.tex (ends near 361 pt) and Thetamain (starts at 375.4 pt).
     const place = pdfToSource(index, 1, 372, 661.3);
     expect({ file: pathOf(place?.file), line: place?.line }).toEqual({ file: 'main.tex', line: 11 });
   });

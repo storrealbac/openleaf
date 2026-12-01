@@ -5,12 +5,6 @@ import { reveal } from '../src/reveal';
 import { frames, mount } from './mount';
 import { at, cursor, drawnText, hiddenRanges, isHidden, recordingBinding } from './visual-helpers';
 
-/*
- * The preamble folded into one line, the title block where `\maketitle` stands, and the
- * abstract's heading (M4h Part 2, Task 6). The rules are at the top of src/visual/title.ts.
- * Written without being run (see the task's report): the organizer runs them.
- */
-
 const DOC = String.raw`% !TEX program = pdflatex
 \documentclass{article}
 \usepackage{graphicx}
@@ -28,7 +22,6 @@ Body text.
 \end{document}
 `;
 
-/** The folded range of DOC: the \documentclass line to the line before \begin{document}. */
 const FOLD = { from: DOC.indexOf('\\documentclass'), to: DOC.indexOf('\\begin{document}') - 1 };
 
 function marks(list: readonly ReviewMark[]): ReviewMarksSource {
@@ -46,7 +39,6 @@ async function visual(text: string, props: Parameters<typeof mount>[0] = {}) {
   return m;
 }
 
-/** The preamble's own fold is drawn. (An open preamble still draws what is inside it, such as a bold word of the title, so "nothing hidden in it" is not the question.) */
 const folded = (view: Parameters<typeof hiddenRanges>[0], fold = FOLD) => hiddenRanges(view).some((r) => r.from === fold.from && r.to === fold.to);
 
 describe('the preamble', () => {
@@ -55,12 +47,10 @@ describe('the preamble', () => {
     expect(folded(view)).toBe(true);
     expect(drawnText(view)).toContain('Preamble: 7 lines');
     expect(drawnText(view)).not.toContain('\\usepackage');
-    // What comes before \documentclass is not part of it.
     expect(drawnText(view)).toContain('% !TEX program = pdflatex');
     const button = view.contentDOM.querySelector('.cm-ol-visual-preamble button');
     expect(button?.getAttribute('aria-expanded')).toBe('false');
     expect(button?.textContent).toContain('Preamble: 7 lines');
-    // \begin{document} and \end{document} are quiet labels like the other environments' lines.
     const labels = [...view.contentDOM.querySelectorAll('.cm-ol-visual-envLabel')].map((e) => e.textContent);
     expect(labels).toEqual(expect.arrayContaining(['Document', 'End of document']));
     expect(view.state.doc.toString()).toBe(DOC);
@@ -110,7 +100,6 @@ describe('the preamble', () => {
     await userEvent.keyboard('{Enter}');
     await frames();
     expect(folded(view)).toBe(false);
-    // Enter opened it; it inserted no line break.
     expect(view.state.doc.toString()).toBe(DOC);
   });
 
@@ -122,9 +111,6 @@ describe('the preamble', () => {
     expect(folded(view)).toBe(true);
     await userEvent.keyboard('{ArrowUp}');
     await frames();
-    // One move takes the cursor over the folded line to the line above it, never onto a line
-    // inside it, and the preamble stays folded (it opens on a click, on Enter on its line, or
-    // when the cursor is put in it; see the tests above).
     expect(view.state.selection.main.head).toBeLessThan(FOLD.from);
     expect(folded(view)).toBe(true);
     await userEvent.keyboard('{ArrowDown}');
@@ -146,7 +132,6 @@ describe('the preamble', () => {
     await expect.poll(() => folded(comment.view)).toBe(false);
     const insertion = await visual(DOC, { reviewMarks: marks([{ kind: 'insert', id: 'i', from: pos, to: pos + 8, author: 'Ada', color: '#d9480f' }]) });
     await expect.poll(() => folded(insertion.view)).toBe(false);
-    // Line 3 is \usepackage.
     const diagnostic = await visual(DOC, { diagnostics: [{ line: 3, severity: 'error', message: 'File not found' }] });
     await expect.poll(() => folded(diagnostic.view)).toBe(false);
     const revealed = await visual(DOC, { readOnly: true });
@@ -217,17 +202,14 @@ describe('the title block', () => {
     expect(block?.getAttribute('role')).toBe('group');
     expect(block?.getAttribute('aria-label')).toBe('Title block');
     expect(isHidden(view, at(view, '\\maketitle'), at(view, '\\maketitle') + 10)).toBe(true);
-    // A title over two lines is one line of text; \textbf's text is kept, plain; \thanks is a mark.
     const title = block?.querySelector('.cm-ol-visual-title');
     expect(title?.textContent).toBe('A Long Title*');
     const thanks = title?.querySelector('.cm-ol-visual-thanks');
     expect(thanks?.getAttribute('aria-label')).toBe('A note (\\thanks) is left out here');
     expect(title?.textContent).not.toContain('Funded');
-    // \and separates authors; \\ separates lines within one.
     const authors = [...(block?.querySelectorAll('.cm-ol-visual-author') ?? [])];
     expect(authors.map((a) => a.textContent)).toEqual(['Ann Smith', 'Bob JonesUniversity']);
     expect(authors[1]?.querySelector('br')).not.toBeNull();
-    // \today is said in words.
     expect(block?.querySelector('.cm-ol-visual-date')?.textContent).toBe('today’s date');
     expect(view.state.doc.toString()).toBe(DOC);
   });
@@ -274,7 +256,6 @@ describe('the title block', () => {
   it('no \\date is today’s date, as in LaTeX; an empty \\date is no date', async () => {
     const none = await visual('\\title{T}\n\\maketitle\nz');
     expect(none.view.contentDOM.querySelector('.cm-ol-visual-date .cm-ol-visual-today')?.textContent).toBe('today’s date');
-    // Not clickable: there is no argument to go to.
     expect(none.view.contentDOM.querySelector('.cm-ol-visual-date')?.hasAttribute('data-part')).toBe(false);
     const empty = await visual('\\title{T}\n\\date{}\n\\maketitle\nz');
     expect(empty.view.contentDOM.querySelector('.cm-ol-visual-titleBlock')).not.toBeNull();
@@ -287,7 +268,6 @@ describe('the title block', () => {
     const { view } = await visual('\\title{On \\foo{x} and $y$}\n\\author{<b>Ann</b> \\and Bob}\n\\maketitle\nz');
     const source = view.contentDOM.querySelector('.cm-ol-visual-title .cm-ol-visual-titleSource');
     expect(source?.textContent).toBe('On \\foo{x} and $y$');
-    // Authors are text: markup in them is shown as written, never made into elements.
     const authors = [...view.contentDOM.querySelectorAll('.cm-ol-visual-author')].map((a) => a.textContent);
     expect(authors).toEqual(['<b>Ann</b>', 'Bob']);
     expect(view.contentDOM.querySelector('.cm-ol-visual-titleBlock b')).toBeNull();

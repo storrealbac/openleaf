@@ -1,5 +1,3 @@
-// Returning visitor: same browser context (IndexedDB kept), second page load.
-// Measures what Emscripten's EM_PRELOAD_CACHE saves. Writes results/revisit.json.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';

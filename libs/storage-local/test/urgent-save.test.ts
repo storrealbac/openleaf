@@ -1,7 +1,3 @@
-// An urgent save (page hide) issued while another transaction of the same store waits for a read. IndexedDB runs them in
-// creation order: when the page goes, a transaction that waits for a callback never ends, and whatever is behind it is
-// lost with it (measured in Chromium, formal review 2026-12-01). So nothing may be in front of an urgent save that still
-// waits for this page; what gave way runs again behind it, and answers as having come after it.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ProjectStorePort, SaveResult, StoredProject } from '@core/application';
 import { createIndexedDbStore } from '../src/index';
@@ -30,18 +26,15 @@ function project(id: string, text: string, overrides: Partial<StoredProject> = {
 const text = async (store: ProjectStorePort, id = 'p') => new TextDecoder().decode((await store.load(id))?.state);
 const writesOf = async (store: ProjectStorePort, id = 'p') => (await store.load(id))?.writes ?? 0;
 
-/** Bytes whose buffer has been transferred away: IndexedDB refuses to store them. */
 function detachedBytes(): Uint8Array {
   const bytes = new Uint8Array(16);
   structuredClone(bytes.buffer, { transfer: [bytes.buffer] });
   return bytes;
 }
 
-/** Every transaction created since the test began, and what has been asked of it. */
 interface Seen {
   stores: string[];
   mode: IDBTransactionMode;
-  /** 'open': it can end only after the page ran some callback of it. */
   state: 'open' | 'committed' | 'aborted' | 'ended';
   puts: string[];
 }
@@ -93,16 +86,11 @@ afterEach(() => {
   IDBObjectStore.prototype.put = originals.put;
 });
 
-/** Settles in the task that creates a transaction like this one, before any of its requests can be answered. */
 const created = (mode: IDBTransactionMode, ...stores: string[]) =>
   new Promise<void>((resolve) => {
     waits.push({ matches: (s) => s.mode === mode && s.stores.join() === stores.sort().join(), resolve });
   });
 
-/**
- * Issues an urgent save in this task and says what it left in front of it, and whether it is issued whole: both puts
- * made and the commit asked for, before any later task or microtask runs.
- */
 function urgent(store: ProjectStorePort, writes: number, saved = project('p', 'at page hide'), writer: symbol = EDITOR): { answer: Promise<SaveResult | void>; inFront: string[]; whole: boolean } {
   const before = [...seen.values()];
   const answer = store.save(saved, { writes, urgent: true, writer });
@@ -115,7 +103,6 @@ function urgent(store: ProjectStorePort, writes: number, saved = project('p', 'a
 }
 
 describe('an urgent save behind a transaction that waits for its read', () => {
-  /** Each starts, in the test's task, work of the store that holds a transaction open; `check` says that work was done all the same. */
   const cases: { what: string; start: (store: ProjectStorePort, dbName: string) => Promise<{ after: () => Promise<void> }> }[] = [
     {
       what: 'a checked save of the same project and writer',
@@ -260,7 +247,6 @@ describe('what a checked save that gave way to an urgent one answers', () => {
     expect(await checked).toEqual({ status: 'saved', writes: landed && landed.status === 'saved' ? landed.writes : null });
     expect(await text(store)).toBe('at page hide');
     expect((await store.load('p'))?.blobs.get(HASH_A)).toEqual(encoder.encode('image'));
-    // No conflict on the writer's next save.
     const next = await checked;
     expect(await store.save(project('p', 'next'), { writes: next && next.status === 'saved' ? next.writes : 0, writer: EDITOR })).toMatchObject({ status: 'saved' });
   });
@@ -326,7 +312,6 @@ describe('what a checked save that gave way to an urgent one answers', () => {
   });
 });
 
-/** Takes `owner` and `canEdit` out of a listing record, as code from before M4g saved it. */
 function withoutCanEdit(dbName: string, id: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(dbName);
@@ -353,10 +338,6 @@ function withoutCanEdit(dbName: string, id: string): Promise<void> {
 }
 
 describe.skipIf(typeof document === 'undefined')('in a document that goes (an iframe that is removed), in a real browser', () => {
-  /**
-   * The store of a page of its own: its database connection belongs to the iframe, and goes with it. Only the opening
-   * needs the iframe's indexedDB.
-   */
   async function storeOfFrame(dbName: string): Promise<{ store: ProjectStorePort; frame: HTMLIFrameElement }> {
     const frame = document.createElement('iframe');
     document.body.append(frame);
@@ -374,9 +355,6 @@ describe.skipIf(typeof document === 'undefined')('in a document that goes (an if
     return { store, frame };
   }
 
-  // Proves that the urgent write reaches the database although the document that issued it is gone before any callback
-  // of the transaction in front could run. It is not a page close: the process lives on (the measurement of closes,
-  // navigations and crashes was made outside the repository).
   for (let round = 0; round < 5; round++) {
     it(`an urgent save issued in the task of a checked save, the document removed at once, is stored (${round + 1} of 5)`, async () => {
       const dbName = freshDbName();

@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { MAX_PERSONAL_WORD_LENGTH, PersonalWordError, type PersonalWordsPort } from '../personal-words-port';
 import { registrar, type ContractOptions } from '../../../shared/testing/contracts/helpers';
 
-/** What personalWordsContract needs: a port on a device that holds no words, and another tab (or a page reload) on the same device. */
 export interface PersonalWordsHarness {
   words: PersonalWordsPort;
-  /** Another tab on the same device, or the same page reloaded. */
   make(): PersonalWordsPort;
 }
 
@@ -18,7 +16,6 @@ const C = {
   change: 'onChange fires in this tab and in another for a real change, once, and not for a change that changes nothing; its unsubscribe works',
 } as const;
 
-/** The case names of personalWordsContract, for `expectedFailures`. */
 export const PERSONAL_WORDS_CASES: readonly string[] = Object.values(C);
 
 async function rejection(p: Promise<unknown>): Promise<unknown> {
@@ -32,12 +29,10 @@ async function rejection(p: Promise<unknown>): Promise<unknown> {
 
 const settle = (ms = 50): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Waits (real time, up to a second) until `done` holds. */
 async function until(done: () => boolean): Promise<void> {
   for (let k = 0; k < 100 && !done(); k++) await settle(10);
 }
 
-/** Registers the PersonalWordsPort contract. `factory` gives a fresh device for each test. Real timers throughout. */
 export function personalWordsContract(factory: () => PersonalWordsHarness | Promise<PersonalWordsHarness>, options?: ContractOptions): void {
   describe('PersonalWordsPort contract', () => {
     const test = registrar(it, options, PERSONAL_WORDS_CASES);

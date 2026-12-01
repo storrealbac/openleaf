@@ -1,5 +1,3 @@
-// e2e 46: the editor that saves for the room closes its tab; the other, which stood
-// by, takes over and uploads its new change to Drive within 40 s.
 import { expect, test } from '@playwright/test';
 import { ADA, BOB, adaOpensSharedProject, browse, closeAll, collabState, cursorAtEndOf, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { expectSync, simReset } from './drive';
@@ -41,16 +39,13 @@ test('the saver closes its tab; the other uploads within 40 s', async ({ browser
     const [saver, standby] = adaSaves ? [ada, bob] : [bob, ada];
     await expect(collabState(standby.page)).toHaveAttribute('data-saver', 'peer');
 
-    // The saver's tab goes away (no goodbye: the page is just closed).
     await saver.page.close();
 
-    // The one left types; nobody else can save it.
     await cursorAtEndOf(standby.page, 'Shags and cormorants.');
     await standby.page.keyboard.type(' Saved by the one who stayed.');
     await expect
       .poll(async () => (await projectFile(request, file.id)).get('main.tex')?.toString('utf8') ?? '', { timeout: 40_000, intervals: [1_000] })
       .toContain('Saved by the one who stayed.');
-    // It saves for itself now.
     await expect(collabState(standby.page)).toHaveAttribute('data-saver', 'me', { timeout: 30_000 });
     await expectSync(standby.page, 'synced');
   } finally {

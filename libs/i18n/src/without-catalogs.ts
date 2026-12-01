@@ -1,12 +1,8 @@
-// What the app says when the catalogs themselves did not arrive, or nothing else can be drawn. In the code, in every
-// language: these few texts cannot be fetched, and they must not bring a catalog into the main entry (test/entry-imports.test.ts).
 import type { Language } from './languages';
 
 export interface TextsWithoutCatalogs {
-  /** The app's texts did not arrive. */
   textsFailed: string;
   retry: string;
-  /** A page could not be shown, whatever the reason. */
   pageFailed: string;
   reload: string;
   projects: string;

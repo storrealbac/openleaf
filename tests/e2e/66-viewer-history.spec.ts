@@ -1,6 +1,3 @@
-// e2e 66: a second account with view access (Cy) opens the history of Ada's shared
-// project: the versions Ada named, with her name, and their diffs; no control that
-// names or restores. Same set-up as e2e 44 (Drive simulator, two relays).
 import { expect, test } from '@playwright/test';
 import { ADA, CY, adaOpensSharedProject, browse, closeAll, cursorAtEndOf, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { expectSync, simReset } from './drive';
@@ -57,7 +54,6 @@ test('a viewer browses the history and its diffs, and has no naming or restoring
     await expect(fileItem(view, 'changed', 'main.tex')).toHaveAttribute('aria-current', 'true');
     await expect(diff(view).locator('.cm-changedLine', { hasText: 'Typed by Ada.' })).toHaveCount(1);
 
-    // Nothing that names or restores, for the selected version, its file or the project now.
     for (const name of ['Name the current state', 'Name this version', 'Rename', 'Remove the name', 'Restore this version', 'Restore this file']) {
       await expect(view.getByRole('button', { name, exact: true })).toHaveCount(0);
     }

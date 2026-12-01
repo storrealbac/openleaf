@@ -1,4 +1,3 @@
-// e2e 4: a CJK document on XeLaTeX: the PDF text contains 你好世界.
 import { test } from '@playwright/test';
 import { createProject, expectOutcome, expectPdfText, replaceText } from './helpers';
 

@@ -1,5 +1,3 @@
-// loadMath's life cycle: one load shared by concurrent calls, the same renderer after it, a failed
-// load rejected and tried again by the next call, and a signal that stops a caller's wait.
 import { describe, expect, it } from 'vitest';
 import { createMathLoader } from '../src/loader';
 import type { MathEngineModule, MathRenderer } from '../src/types';

@@ -14,7 +14,6 @@ function record(doc: ProjectDocument): ChangeEvent[] {
   return events;
 }
 
-/** Sends every change `from` has that `to` lacks, as a network peer would. */
 function sync(from: Y.Doc, to: Y.Doc): void {
   Y.applyUpdate(to, Y.encodeStateAsUpdate(from, Y.encodeStateVector(to)));
 }
@@ -84,7 +83,6 @@ describe('Yjs project document', () => {
   });
 
   it('reads a text record saved before encodings existed as UTF-8', () => {
-    // Format 1 as M1 wrote it: no `encoding` key on text records.
     const old = new Y.Doc();
     old.getMap('meta').set('format', 1);
     const settings = old.getMap('settings');
@@ -128,7 +126,6 @@ describe('Yjs project document', () => {
     sync(yDocOf(local), remote);
     const events = record(local);
 
-    // A peer types into main.tex, straight on its Y.Doc.
     const files = remote.getMap<Y.Map<unknown>>('files');
     const main = [...files.values()].find((r) => r.get('path') === 'main.tex');
     (main?.get('text') as Y.Text).insert(5, ' world');
@@ -136,7 +133,6 @@ describe('Yjs project document', () => {
     expect(local.readText('main.tex')).toBe('Hello world');
     expect(events).toEqual([{ paths: ['main.tex'], settings: false }]);
 
-    // A peer renames a folder and changes the engine through its own ProjectDocument.
     events.length = 0;
     const peer = port.decode(Y.encodeStateAsUpdate(remote));
     peer.rename('sec', 'part');
@@ -190,7 +186,6 @@ describe('Yjs project document', () => {
     });
     doc.destroy();
     expect(destroyed).toBe(true);
-    // A late update reaching the destroyed Y.Doc reaches no listener.
     const other = createYjsDocuments().create(SETTINGS);
     other.createText('late.tex', 'x');
     sync(yDocOf(other), ydoc);

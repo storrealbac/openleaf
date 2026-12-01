@@ -1,7 +1,3 @@
-// Formatters used inside catalog strings, as `{{value, bytes}}` and
-// `{{value, duration}}`, and a relative-time helper for "edited 5 minutes ago".
-// All of them format in the UI language through Intl.
-
 const BYTE_UNITS = [
   { unit: 'byte', size: 1 },
   { unit: 'kilobyte', size: 1e3 },
@@ -9,7 +5,6 @@ const BYTE_UNITS = [
   { unit: 'gigabyte', size: 1e9 },
 ] as const;
 
-/** A byte count in the largest decimal unit that keeps it at 1 or more: `12.3 MB`. */
 export function formatBytes(bytes: number, language: string): string {
   let pick: (typeof BYTE_UNITS)[number] = BYTE_UNITS[0];
   for (const u of BYTE_UNITS) if (Math.abs(bytes) >= u.size) pick = u;
@@ -21,7 +16,6 @@ export function formatBytes(bytes: number, language: string): string {
   }).format(bytes / pick.size);
 }
 
-/** A duration given in milliseconds: `42 ms` below a second, `1.2 s` from there on. */
 export function formatDuration(ms: number, language: string): string {
   const seconds = Math.abs(ms) >= 1000;
   return new Intl.NumberFormat(language, {
@@ -42,11 +36,6 @@ const TIME_UNITS = [
   { unit: 'second', ms: 1000 },
 ] as const;
 
-/**
- * How long ago (or how far ahead) `then` is from `now`, both in epoch
- * milliseconds, in words: "5 minutes ago", "yesterday", "hace 3 días".
- * For `projects:list.editedAt`'s `{{when}}`.
- */
 export function formatRelativeTime(then: number, now: number, language: string): string {
   const diff = then - now;
   const format = new Intl.RelativeTimeFormat(language, { numeric: 'auto' });

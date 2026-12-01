@@ -1,4 +1,3 @@
-// Stand-in destinations for a missing value: the shape that shipped http://localhost:5190/ (9a58c36).
 declare const env: Record<string, string | undefined>;
 export const ASSETS = import.meta.env['VITE_ASSETS_BASE_URL'] ?? 'http://localhost:5190/';
 export const RELAY = (urls: string | undefined) => urls || `ws://127.0.0.1:${8788}`;

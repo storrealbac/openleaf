@@ -1,8 +1,3 @@
-// The room's rotation after a removal, step by step (formal review,
-// collab-room-rotation): the rotation's upload and the others' Drive reads are
-// held, refused or failed, relays go down, sessions close half-way. Several
-// simulated browsers, each with its own ports, sharing one Drive stand-in and
-// one MemoryRelayHub.
 import { withProjectsTrashed, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, CollabState, Ports, ProjectSession } from '../index';
@@ -40,23 +35,15 @@ const deferred = () => {
 };
 const doc = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
 
-/** One account's view of the shared Drive stand-in, with its own write delay (fake timers) and held or failed answers. */
 class AccountRemote implements RemoteProjectStorePort {
   canEdit = true;
   revoked = false;
-  /** Uploads answer after this long: the write lands in Drive at the end of it. */
   updateDelayMs = 0;
-  /** Uploads wait for this before they reach Drive. */
   beforeUpdate: Promise<void> | null = null;
-  /** Uploads that reached Drive answer only after this. */
   updateAnswer: Promise<void> | null = null;
-  /** The next upload reaches Drive and its answer is lost on the way back. */
   loseAnswer = false;
-  /** Uploads end with this error, and nothing reaches Drive. */
   updateError: Error | null = null;
-  /** Downloads answer only after this. */
   beforeDownload: Promise<void> | null = null;
-  /** Downloads end with this error. */
   downloadError: Error | null = null;
   readonly ops: string[] = [];
 
@@ -72,7 +59,6 @@ class AccountRemote implements RemoteProjectStorePort {
       throw new RemoteNotFoundError(`${op}: access removed`);
     }
     if (write && !this.canEdit) {
-      // As Drive answers it: the same as for a file whose access was removed.
       this.ops.push(`${op}:read-only`);
       throw new RemoteNotFoundError(`${op}: this account may only read the file`);
     }
@@ -106,7 +92,6 @@ class AccountRemote implements RemoteProjectStorePort {
   async update(remoteId: string, bytes: Uint8Array, expectedRevision: string) {
     this.check('update', false);
     const now = this.drive.file(remoteId)?.meta;
-    // As Drive: the revision is compared before the write that a viewer is refused.
     if (!now || now.revision === expectedRevision) this.check('update', true);
     if (this.updateDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.updateDelayMs));
     if (this.beforeUpdate) await this.beforeUpdate;
@@ -200,7 +185,6 @@ async function accessOf(b: Browser): Promise<ProjectAccess> {
   return a;
 }
 
-/** An update that would set main.tex to `text` on `target` (newer than what it holds), made from a copy of `from`. */
 function forgedUpdate(from: Browser, target: Browser, text: string): Message {
   const copy = from.ports.documents.decode(from.session.document.encode()) as MemoryProjectDocument;
   copy.setText('main.tex', text);
@@ -209,16 +193,13 @@ function forgedUpdate(from: Browser, target: Browser, text: string): Message {
   return { type: 'update', seq: 99, replyTo: null, updates: [update] };
 }
 
-/** The file in Drive, opened. */
 async function driveFile(w: World, b: Browser) {
   const { bytes } = await w.drive.download(w.remoteId);
   return decodeProjectFile(b.ports, bytes);
 }
 
-/** The epoch of the access list in Drive. */
 const driveEpoch = async (w: World, b: Browser): Promise<number> => (await driveFile(w, b)).access?.epoch ?? 0;
 
-/** The main.tex text of the file in Drive. */
 async function driveText(w: World, b: Browser): Promise<string | null> {
   const content = await driveFile(w, b);
   const d = b.ports.documents.decode(content.state);
@@ -229,7 +210,6 @@ async function driveText(w: World, b: Browser): Promise<string | null> {
   }
 }
 
-/** The main.tex text of the browser's stored record. */
 async function storedText(b: Browser): Promise<string | null> {
   const stored = await b.store.load(b.session.id);
   if (!stored) return null;
@@ -241,7 +221,6 @@ async function storedText(b: Browser): Promise<string | null> {
   }
 }
 
-/** Seals a message as `from`'s device and puts its frames in a room, as from a socket no transport owns. */
 async function inject(w: World, from: Browser, access: ProjectAccess, message: Message): Promise<void> {
   const frames = await sealMessage(from.crypto, roomKeys(access), 'c'.repeat(32), 1, message, { signerKey: await from.crypto.deviceKey() });
   for (const f of frames) w.hub.inject(access.roomId, f);
@@ -252,7 +231,6 @@ async function closeAll(w: World): Promise<void> {
   await tick(0);
 }
 
-/** Every frame of b is being sealed for as long as the test says: until the returned function is called. */
 function holdSealing(b: Browser): () => void {
   const sealing = deferred();
   const encrypt = b.crypto.encrypt.bind(b.crypto);
@@ -263,7 +241,6 @@ function holdSealing(b: Browser): () => void {
   return sealing.release;
 }
 
-/** Once the owner removes someone, that person's account is refused by Drive (as Drive does). */
 function refuseOnRemove(owner: Browser, removed: Browser): void {
   owner.sharing.remove = ((remove) => async (remoteId: string, personId: string) => {
     await remove(remoteId, personId);
@@ -271,11 +248,9 @@ function refuseOnRemove(owner: Browser, removed: Browser): void {
   })(owner.sharing.remove.bind(owner.sharing));
 }
 
-/** Two editors, the saver and the one who stands by, and c, whom one of the two removes. */
 async function twoAndCarol() {
   const w = await room(['b', 'c']);
   const [a, b, c] = w.browsers as [Browser, Browser, Browser];
-  // c cannot save: one of a and b is the saver.
   (c.ports.auth as FakeAuth).expire();
   await tick(1_000);
   const s = a.session.getCollabState();
@@ -283,7 +258,6 @@ async function twoAndCarol() {
   return { w, c, saver, standby };
 }
 
-/** Owner a (sharing on) and the editors named, settled: everyone listed and in room 1. */
 async function room(names: readonly string[] = ['b', 'c']): Promise<World> {
   const w: World = { hub: new MemoryRelayHub(), drive: new MemoryRemoteStore(), references: new FakeReferenceService(), remoteId: '', browsers: [] };
   const a = makeBrowser(w, 'a');
@@ -321,7 +295,6 @@ describe('rotation after a removal while another editor registers its key (cx6)'
     await a.session.invite('d@example.test', 'editor');
     const old = await accessOf(a);
 
-    // d opens the project on a device whose key is not listed: it joins room 1, and its registration takes a second to reach Drive.
     const d = makeBrowser(w, 'd');
     d.remote.updateDelayMs = 1_000;
     d.session = await d.app.openProject(await d.app.openRemoteProject(w.remoteId));
@@ -331,15 +304,12 @@ describe('rotation after a removal while another editor registers its key (cx6)'
     expect(d.transport.rooms()).toEqual([old.roomId]);
     expect((await accessOf(a)).editors.map((e) => e.email)).not.toContain('d@example.test');
 
-    // The owner removes c while d's registration is on its way. The owner's write takes two seconds, so d's lands
-    // first: the rotation's upload is refused, its pull merges d's key, and the merged list is written again.
     a.remote.updateDelayMs = 2_000;
     refuseOnRemove(a, c);
     const removal = a.session.removePerson(carol.id);
     await tick(5_000);
     await removal;
     expect(a.remote.ops).toContain('update:stale');
-    // d's registration was written as it was, not refused.
     expect(d.remote.ops.slice(0, 2)).toEqual(['download:ok', 'update:ok']);
     const next = await accessOf(a);
     expect(next.epoch).toBe(2);
@@ -347,11 +317,9 @@ describe('rotation after a removal while another editor registers its key (cx6)'
     expect(next.editors.map((e) => e.email).sort()).toEqual(['a@example.test', 'b@example.test', 'd@example.test']);
     expect(a.transport.rooms()).toEqual([next.roomId]);
 
-    // Three seconds later d has left room 1 for the new room.
     await tick(3_000);
     expect(d.transport.rooms()).toEqual([next.roomId]);
 
-    // What c sends into room 1 now is applied by no one who stays, and never reaches Drive.
     const before = fp(d);
     await inject(w, c, old, forgedUpdate(c, d, doc('FORGED BY C')));
     await tick(SEND_WINDOW_MS + 1_000);
@@ -359,7 +327,6 @@ describe('rotation after a removal while another editor registers its key (cx6)'
     expect(fp(d)).toBe(before);
     await d.session.syncNow();
     expect(await driveText(w, a)).not.toBe(doc('FORGED BY C'));
-    // All of it within d's first periodic Drive check.
     expect(Date.now() - opened).toBeLessThan(REMOTE_CHECK_MS);
 
     await closeAll(w);
@@ -378,7 +345,6 @@ describe('the rotating editor and the removed key (cx1, cx2, cx3)', () => {
     a.remote.updateAnswer = answer.promise;
     const removal = a.session.removePerson(carol.id);
     await tick(100);
-    // The rotation is in Drive; the owner does not know it yet and is still in the old room.
     expect(await driveEpoch(w, a)).toBe(2);
     expect(a.transport.rooms()).toEqual([old.roomId]);
     const before = fp(a);
@@ -393,7 +359,6 @@ describe('the rotating editor and the removed key (cx1, cx2, cx3)', () => {
     await tick(1_000);
     const next = await accessOf(a);
     expect(a.transport.rooms()).toEqual([next.roomId]);
-    // Someone who joins the new room, and the file in Drive after the owner's next save, hold nothing of it.
     const d = makeBrowser(w, 'd');
     d.session = await d.app.openProject(await d.app.openRemoteProject(w.remoteId));
     watch(d);
@@ -413,7 +378,6 @@ describe('the rotating editor and the removed key (cx1, cx2, cx3)', () => {
     const [a, c] = w.browsers as [Browser, Browser];
     const carol = await a.session.invite('c@example.test', 'editor');
     const old = await accessOf(a);
-    // c cannot save, so the owner is the one who does and its next try uploads.
     (c.ports.auth as FakeAuth).expire();
     await tick(1_000);
     refuseOnRemove(a, c);
@@ -425,18 +389,15 @@ describe('the rotating editor and the removed key (cx1, cx2, cx3)', () => {
       (e: unknown) => String(e),
     );
     await tick(100);
-    // The upload is on its way: nothing c writes now is applied.
     editor(c).setText('main.tex', doc('Typed by c during the first try.'));
     await tick(SEND_WINDOW_MS + 100);
     expect(a.session.document.readText('main.tex')).toBe(doc('Start.'));
-    // It failed: c is an editor of the room again, and nothing it wrote is missing.
     gate.release();
     expect(await removal).toContain('Drive is not answering');
     await tick(1_000);
     expect(a.transport.rooms()).toEqual([old.roomId]);
     expect(a.session.document.readText('main.tex')).toBe(doc('Typed by c during the first try.'));
 
-    // The sync tries again: from then on nothing c writes is applied, also once Drive has taken it.
     gate = deferred();
     a.remote.beforeUpdate = gate.promise;
     a.remote.updateError = null;
@@ -458,13 +419,8 @@ describe('the rotating editor and the removed key (cx1, cx2, cx3)', () => {
 });
 
 describe('a remaining editor between `moved` and its read of Drive (cx11)', () => {
-  /** The text of a file in a browser's document, or null without the file. */
   const textOf = (b: Browser, path: string): string | null => (b.session.document.listFiles().has(path) ? b.session.document.readText(path) : null);
 
-  /**
-   * Owner a removes c; `moved` reached b and d, whose reads of Drive are set up by `reads`. Then d, who stays, writes
-   * d.tex in the old room, and c forges main.tex there.
-   */
   async function afterMoved(reads: (b: Browser, d: Browser) => void) {
     const w = await room(['b', 'c', 'd']);
     const [a, b, c, d] = w.browsers as [Browser, Browser, Browser, Browser];
@@ -480,7 +436,6 @@ describe('a remaining editor between `moved` and its read of Drive (cx11)', () =
     expect(d.transport.rooms()).toEqual([old.roomId]);
     d.session.document.createText('d.tex', 'from d\n');
     await tick(SEND_WINDOW_MS + 100);
-    // d is cut off: what it sent into the old room is all that b can have of it.
     w.hub.disconnect(d.transport);
     await inject(w, c, old, forgedUpdate(c, b, doc('FORGED BY C')));
     await tick(100);
@@ -500,7 +455,6 @@ describe('a remaining editor between `moved` and its read of Drive (cx11)', () =
     expect(b.transport.rooms()).toEqual([next.roomId]);
     expect(textOf(b, 'main.tex')).toBe(doc('Start.'));
     expect(textOf(b, 'd.tex')).toBe('from d\n');
-    // Everyone left, and the file in Drive, end with d's text and without c's.
     await tick(UPLOAD_DEBOUNCE_MS + TAKEOVER_MS + ANNOUNCE_MS);
     expect(textOf(a, 'd.tex')).toBe('from d\n');
     expect(textOf(a, 'main.tex')).toBe(doc('Start.'));
@@ -532,7 +486,6 @@ describe('a remaining editor between `moved` and its read of Drive (cx11)', () =
     expect([textOf(b, 'main.tex'), textOf(b, 'd.tex')]).toEqual([doc('Start.'), null]);
     await tick(HOLD_MS);
     expect([textOf(b, 'main.tex'), textOf(b, 'd.tex')]).toEqual([doc('FORGED BY C'), 'from d\n']);
-    // A `moved` every half minute would otherwise stop the room for good.
     await inject(w, c, old, { type: 'moved', epoch: 9 });
     await inject(w, c, old, forgedUpdate(c, b, doc('SECOND')));
     await tick(100);
@@ -571,7 +524,6 @@ describe('a remaining editor between `moved` and its read of Drive (cx11)', () =
 });
 
 describe('the owner closes the project before the answer of its rotation (cx5)', () => {
-  /** Owner a removes c; the rotation is in Drive and its answer held when `close` runs. */
   async function closedDuringRotation(before: (w: World, a: Browser) => void, during: (w: World, a: Browser) => Promise<unknown>) {
     const w = await room(['b', 'c']);
     const [a, b, c] = w.browsers as [Browser, Browser, Browser];
@@ -618,7 +570,6 @@ describe('the owner closes the project before the answer of its rotation (cx5)',
       },
       async (world, a) => {
         await tick(0);
-        // `moved` is sealed and goes nowhere; then the connection is back; then `leaving` is sealed.
         sealing[0].release();
         await tick(0);
         expect(sealed).toBe(2);
@@ -657,7 +608,6 @@ describe('the owner closes the project before the answer of its rotation (cx5)',
 });
 
 describe('a rotation made with no relay reachable (cx7)', () => {
-  /** Owner a removes c while every relay is down; Drive takes the rotation. */
   async function rotatedOffline() {
     const w = await room(['b', 'c']);
     const [a, b, c] = w.browsers as [Browser, Browser, Browser];
@@ -671,7 +621,6 @@ describe('a rotation made with no relay reachable (cx7)', () => {
     await tick(100);
     const next = await accessOf(a);
     expect(next.epoch).toBe(2);
-    // The new room is not held back.
     expect(a.transport.joins).toContain(next.roomId);
     expect(b.transport.rooms()).toEqual([old.roomId]);
     return { w, a, b, old, next };
@@ -687,13 +636,11 @@ describe('a rotation made with no relay reachable (cx7)', () => {
     editor(a).setText('main.tex', doc('In the new room.'));
     await tick(SEND_WINDOW_MS + 100);
     expect(b.session.document.readText('main.tex')).toBe(doc('In the new room.'));
-    // All the owner said in the old room is `moved`.
     const said = new Set<string>();
     for (const f of w.hub.sent(a.transport).filter((x) => x.roomId === old.roomId)) {
       said.add(parseInner(await openFrame(new FakeCrypto(), roomKeys(old), f.bytes))?.type ?? 'unreadable');
     }
     expect([...said]).toEqual(['moved']);
-    // It waits in the old room no longer than the others' own check takes.
     await tick(MOVED_RETRY_MS);
     expect(a.transport.rooms()).toEqual([next.roomId]);
     await closeAll(w);
@@ -704,7 +651,6 @@ describe('a rotation made with no relay reachable (cx7)', () => {
     await tick(10_000);
     w.hub.relayUp(0);
     w.hub.relayUp(1);
-    // Less than the send window: `moved` still waits for whoever joins.
     await tick(SEND_WINDOW_MS / 2);
     await a.session.close();
     expect(a.transport.rooms()).toEqual([]);
@@ -724,7 +670,6 @@ describe('a rotation made with no relay reachable (cx7)', () => {
     await closed.a.session.close();
     expect(closed.a.transport.rooms()).toEqual([]);
     await closeAll(closed.w);
-    // Only the accounts' token-expiry timers (FakeAuth's own) are left: three per world.
     expect(vi.getTimerCount()).toBe(6);
   });
 });
@@ -736,7 +681,6 @@ describe('closing while a leave is in progress (cx8)', () => {
     const releaseSealing = holdSealing(b);
     editor(b).setText('main.tex', doc('Being sent.'));
     await tick(SEND_WINDOW_MS + 100);
-    // Drive refuses the file to b: it leaves the room for good, after that frame.
     b.remote.revoked = true;
     await b.session.syncNow();
     expect(b.session.getCollabState()).toEqual({ status: 'access-lost' });
@@ -750,13 +694,11 @@ describe('closing while a leave is in progress (cx8)', () => {
 });
 
 describe('a rotation that Drive took and whose answer was lost', () => {
-  /** Owner a removes c; Drive takes the rotation, a is told that it failed and tries again by itself. */
   async function answerLost() {
     const w = await room(['b', 'c']);
     const [a, b, c] = w.browsers as [Browser, Browser, Browser];
     const carol = await a.session.invite('c@example.test', 'editor');
     await a.session.invite('d@example.test', 'editor');
-    // Nobody else saves, so nothing but the owner's own tries moves the file.
     for (const x of [b, c]) (x.ports.auth as FakeAuth).expire();
     await tick(1_000);
     const old = await accessOf(a);
@@ -783,7 +725,6 @@ describe('a rotation that Drive took and whose answer was lost', () => {
 
   it('also when someone else wrote the file in between: the others are told, not left to their own check', async () => {
     const { w, a, b } = await answerLost();
-    // d opens the project from Drive, in the new room, and registers its key before the owner's next try.
     const d = makeBrowser(w, 'd');
     d.session = await d.app.openProject(await d.app.openRemoteProject(w.remoteId));
     watch(d);
@@ -805,7 +746,6 @@ describe('a rotation decided while an earlier upload is on its way', () => {
     await tick(1_000);
     const old = await accessOf(a);
     refuseOnRemove(a, c);
-    // The owner's text is on its way to Drive when it removes c; the rotation is written after it.
     const first = deferred();
     a.remote.beforeUpdate = first.promise;
     editor(a).setText('main.tex', doc('On its way.'));
@@ -818,7 +758,6 @@ describe('a rotation decided while an earlier upload is on its way', () => {
     a.remote.beforeUpdate = second.promise;
     first.release();
     await tick(1_000);
-    // Drive has the text and still the old list: nobody was told to go anywhere.
     expect(await driveText(w, a)).toBe(doc('On its way.'));
     expect(await driveEpoch(w, a)).toBe(1);
     expect(a.transport.rooms()).toEqual([old.roomId]);
@@ -838,7 +777,6 @@ describe('a rotation by an editor who is not the saver', () => {
   it('whose first write fails is written at the next try, without waiting for the turn to save', async () => {
     const w = await room(['b', 'c']);
     const [a, b, c] = w.browsers as [Browser, Browser, Browser];
-    // c cannot save: one of a and b is the saver, and the other one removes c.
     (c.ports.auth as FakeAuth).expire();
     await tick(1_000);
     const saver = (x: Browser): string | null => {
@@ -857,7 +795,6 @@ describe('a rotation by an editor who is not the saver', () => {
     const next = (await driveFile(w, a)).access;
     expect(next?.epoch).toBe(2);
     for (const x of [a, b]) expect(x.transport.rooms()).toEqual([next?.roomId]);
-    // Its own turn to save has not changed: text typed by the one who stands by is not uploaded by it.
     await tick(ANSWER_WAIT_MS + ANNOUNCE_MS);
     const [standbyNow] = [a, b].filter((x) => saver(x) === 'peer');
     if (!standbyNow) throw new Error('no one stands by');
@@ -879,7 +816,6 @@ describe('leaving a project in a room, and the tab closes while the goodbye is o
     const releaseSealing = holdSealing(a);
     editor(a).setText('main.tex', doc('Typed just before leaving.'));
     const closing = a.session.close();
-    // The tab goes here: no timer runs, and what is sealed never ends.
     expect(await storedText(a)).toBe(doc('Typed just before leaving.'));
     releaseSealing();
     await closing;
@@ -910,7 +846,6 @@ describe('leaving a project in a room, and the tab closes while the goodbye is o
 });
 
 describe("leaving the project while Drive is taking someone's rights away", () => {
-  /** From now on Drive takes a removal, or a role, and its answer comes after release(). */
   function heldAnswers(by: Browser, c: Browser): { release: () => void } {
     const gate = deferred();
     const remove = by.sharing.remove.bind(by.sharing);
@@ -945,7 +880,6 @@ describe("leaving the project while Drive is taking someone's rights away", () =
     await tick(10);
     const closing = by.session.close();
     await tick(10);
-    // The room is left at once, whatever Drive does.
     expect(by.transport.rooms()).toEqual([]);
     gate.release();
     expect(await done).toBe('done');
@@ -1002,7 +936,6 @@ describe("leaving the project while Drive is taking someone's rights away", () =
       await tick(CLOSE_ANSWER_MS);
       expect(closed).toBe(true);
       await closing;
-      // Nothing is on its way any more: the tab does not ask.
       expect(saver.app.lastRunsInFlight()).toBe(0);
       gate.release();
       expect(await removal).toBe('done');
@@ -1057,7 +990,6 @@ describe("leaving the project while Drive is taking someone's rights away", () =
       saver.remote.beforeUpdate = upload.promise;
       const closing = saver.session.close();
       await tick(100);
-      // The text's upload is still on its way as Drive answers the removal.
       gate.release();
       await removal;
       await closing;
@@ -1112,7 +1044,6 @@ describe("leaving the project while Drive is taking someone's rights away", () =
     await removal;
     await tick(5_000);
     expect(await saver.store.load(saver.session.id)).toBeNull();
-    // What was typed after the delete is kept (cx4).
     editor(saver).setText('main.tex', doc('Typed after the delete.'));
     await tick(5_000);
     expect(await storedText(saver)).toBe(doc('Typed after the delete.'));
@@ -1180,7 +1111,6 @@ describe("leaving the project while Drive is taking someone's rights away", () =
 });
 
 describe('an editor who is not the saver leaves before its rotation is in Drive (cx15)', () => {
-  /** What c, removed, writes in the old room after that: the other editor does not apply it, and Drive does not hold it. */
   async function expectHarmless(w: World, c: Browser, other: Browser, old: ProjectAccess): Promise<void> {
     const next = (await driveFile(w, other)).access;
     expect(next?.epoch).toBe(2);

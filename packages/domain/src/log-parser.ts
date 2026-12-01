@@ -1,10 +1,7 @@
 import type { Diagnostic } from './types';
 
-/** TeX wraps log lines at this many columns (texmf.cnf max_print_line). */
 const WRAP_COLUMNS = 79;
-/** How far past a `!` line to look for its `l.<n>` context line. */
 const ERROR_LOOKAHEAD = 20;
-/** How many lines of box content may follow an Overfull/Underfull line. */
 const BOX_LOOKAHEAD = 10;
 
 const ERROR_LINE = /^! (.*)$/;
@@ -19,12 +16,6 @@ const FOLLOW_ON_ERRORS = ['Emergency stop.', '==> Fatal error occurred, no outpu
 
 interface Frame { file: string | null }
 
-/**
- * Turns a TeX engine log into diagnostics. Tracks the file stack through the
- * `(file` / `)` pairs TeX prints, so each message is attributed to the file
- * that was being read. Paths under the project root come back project-relative;
- * TeX Live paths come back as printed.
- */
 export function parseLatexLog(log: string, mainFile: string): Diagnostic[] {
   const lines = unwrap(log.replace(/\r\n?/g, '\n').split('\n'));
   const out: Diagnostic[] = [];
@@ -76,7 +67,6 @@ export function parseLatexLog(log: string, mainFile: string): Diagnostic[] {
     if (BOX.test(line)) {
       const at = BOX_LINES.exec(line);
       out.push({ severity: 'info', file: current(), line: at ? Number(at[1]) : null, message: line.trim() });
-      // The box's content follows, up to a blank line; it may hold unbalanced parentheses.
       for (let k = 0; k < BOX_LOOKAHEAD && i + 1 < lines.length && (lines[i + 1] ?? '').trim() !== ''; k++) i++;
       continue;
     }
@@ -86,7 +76,6 @@ export function parseLatexLog(log: string, mainFile: string): Diagnostic[] {
   return out;
 }
 
-/** Rejoins lines TeX broke at exactly WRAP_COLUMNS characters. */
 function unwrap(lines: readonly string[]): string[] {
   const out: string[] = [];
   let pending = '';
@@ -100,19 +89,15 @@ function unwrap(lines: readonly string[]): string[] {
   return out;
 }
 
-/** The `l.<n>` line after an error at `start`, and the last line of its context. */
 function findContextLine(lines: readonly string[], start: number): { line: number; end: number } | null {
   for (let j = start + 1; j < lines.length && j <= start + ERROR_LOOKAHEAD; j++) {
     const text = lines[j] ?? '';
     const ctx = CONTEXT_LINE.exec(text);
     if (ctx) {
-      // TeX prints the rest of the source line below, indented.
       const next = lines[j + 1] ?? '';
       const end = /^\s/.test(next) ? j + 1 : j;
       return { line: Number(ctx[1]), end };
     }
-    // A missing file (`Enter file name:` in nonstop mode) ends in "! Emergency stop." and the
-    // `l.<n>` follows that: it is still this error's line. Any other error starts its own.
     const bang = ERROR_LINE.exec(text);
     if (bang && FOLLOW_ON_ERRORS.includes((bang[1] ?? '').trim())) continue;
     if (bang || FILE_LINE_ERROR.test(text)) return null;
@@ -120,7 +105,6 @@ function findContextLine(lines: readonly string[], start: number): { line: numbe
   return null;
 }
 
-/** Pushes a frame for every `(`, pops one for every `)`. */
 function scanFiles(line: string, stack: Frame[], paths: PathMapper): void {
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
@@ -148,7 +132,6 @@ function looksLikeFile(token: string): boolean {
   return /\.[A-Za-z][A-Za-z0-9]{0,7}$/.test(token) && !token.includes(',');
 }
 
-/** Maps log paths to project-relative ones, learning the project root from the main file. */
 class PathMapper {
   private root: string | null = null;
 

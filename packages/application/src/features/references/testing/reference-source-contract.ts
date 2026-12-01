@@ -12,32 +12,14 @@ import {
 } from '../reference-source-port';
 import { registrar, type ContractOptions } from '../../../shared/testing/contracts/helpers';
 
-/**
- * What referenceSourceContract needs to drive one adapter and the service
- * behind it (a simulator, or the in-memory fake's service). Where adapters
- * cannot be driven the same way, the harness hides the difference.
- *
- * The service holds: a user whose own library has items in a collection
- * (`refs.collection()`) that has a sub-collection (`refs.nested()`); two
- * groups the user reads (`libraries.engine`, `libraries.babbage`); a group
- * the user cannot read (`libraries.forbidden`); a group id that does not
- * exist (`libraries.missing`).
- */
 export interface ReferenceSourceHarness {
-  /** A source not yet connected, on a device that remembers nothing. */
   source: ReferenceSourcePort;
-  /** Another source on the same service and device: a page reload, or another tab. */
   make(): ReferenceSourcePort;
   keys: {
-    /** Reads the user's library and every group the user is in. */
     good: string;
-    /** Not a key the service knows. */
     wrong: string;
-    /** Reads the user's library, no group. */
     noGroupAccess: string;
-    /** Reads the user's library and one of the two groups (`libraries.engine`). */
     someGroups: string;
-    /** Reads every group but not the user's own library. */
     noLibraryAccess: string;
   };
   libraries: { user: string; engine: string; babbage: string; forbidden: string; missing: string };
@@ -49,22 +31,14 @@ export interface ReferenceSourceHarness {
     missingGroup(): ReferenceSourceRef;
   };
   script: {
-    /** Gives the user's library exactly `n` items (none in collections). */
     libraryWithItems(n: number): void;
-    /** Adds an item to the user's library; its version goes up. */
     changeLibrary(): void;
-    /** Deletes the collection of `refs.collection()`. */
     deleteCollection(): void;
-    /** The service stops accepting `keys.good`. */
     revokeGoodKey(): void;
-    /** The next request is answered "wait" for longer than the source will sit out. */
     busy(): void;
-    /** The service cannot be reached while on. */
     down(on: boolean): void;
-    /** Every request takes this long (real time). */
     slow(ms: number): void;
   };
-  /** How many requests the service has received so far. */
   requests(): number;
 }
 
@@ -94,7 +68,6 @@ const C = {
   progress: 'export reports progress in entries: never going back, ending at the number exported',
 } as const;
 
-/** The case names of referenceSourceContract, for `expectedFailures`. */
 export const REFERENCE_SOURCE_CASES: readonly string[] = Object.values(C);
 
 async function rejection(p: Promise<unknown>): Promise<unknown> {
@@ -108,10 +81,6 @@ async function rejection(p: Promise<unknown>): Promise<unknown> {
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Registers the ReferenceSourcePort contract. `factory` gives a fresh harness
- * (a fresh service and device) for each test. Real timers throughout.
- */
 export function referenceSourceContract(factory: () => ReferenceSourceHarness | Promise<ReferenceSourceHarness>, options?: ContractOptions): void {
   describe('ReferenceSourcePort contract', () => {
     const test = registrar(it, options, REFERENCE_SOURCE_CASES);
@@ -128,7 +97,6 @@ export function referenceSourceContract(factory: () => ReferenceSourceHarness | 
       expect(h.source.account()).toEqual(account);
       expect(seen).toEqual([account]);
       expect(h.requests()).toBe(1);
-      // A copy: changing it changes nothing.
       (h.source.account() as ReferenceAccount).name = 'changed';
       expect(h.source.account()).toEqual(account);
       off();
@@ -181,7 +149,6 @@ export function referenceSourceContract(factory: () => ReferenceSourceHarness | 
       expect(later.account()).toEqual(account);
       expect(seen).toEqual([account]);
       expect(h.requests()).toBe(before + 1);
-      // The restored key works.
       expect((await later.libraries())[0]?.id).toBe(h.libraries.user);
     });
 
@@ -303,7 +270,6 @@ export function referenceSourceContract(factory: () => ReferenceSourceHarness | 
       expect(parseBibEntries(blx.text)).toHaveLength(blx.entries);
       expect(blx.text).toMatch(/\bdate = /);
       expect(blx.version).toBe(bib.version);
-      // The same keys in both.
       expect(parseBibEntries(blx.text).map((e) => e.key).sort()).toEqual(parseBibEntries(bib.text).map((e) => e.key).sort());
     });
 
@@ -363,7 +329,6 @@ export function referenceSourceContract(factory: () => ReferenceSourceHarness | 
       expect(await rejection(h.source.collections(h.libraries.missing))).toBeInstanceOf(ReferenceNotFoundError);
       h.script.deleteCollection();
       expect(await rejection(h.source.export(h.refs.collection()))).toBeInstanceOf(ReferenceNotFoundError);
-      // The rest of the library is still there.
       expect(await h.source.export(h.refs.library())).not.toBeNull();
     });
 
@@ -378,7 +343,6 @@ export function referenceSourceContract(factory: () => ReferenceSourceHarness | 
       expect(await rejection(h.source.libraries())).toBeInstanceOf(ReferenceNetworkError);
       expect(await rejection(h.source.collections(h.libraries.user))).toBeInstanceOf(ReferenceNetworkError);
       expect(await rejection(h.source.export(h.refs.library()))).toBeInstanceOf(ReferenceNetworkError);
-      // The key is kept: back up, it works.
       h.script.down(false);
       expect(h.source.account()).not.toBeNull();
       expect(await h.source.export(h.refs.library())).not.toBeNull();

@@ -1,6 +1,3 @@
-// e2e 100: a label typed in one file is offered after \ref{ in another, with the
-// heading it labels, without a compile; the choice goes in and the reference
-// compiles to the section's number.
 import { expect, test } from '@playwright/test';
 import { editorOf, fileRow } from './actions';
 import { cursorAtEndOf } from './collab';
@@ -23,14 +20,12 @@ test('a label from another file is offered after \\ref{ with its heading, and co
   await importAndCompile(page, 'Label completion', { 'main.tex': MAIN, 'chapters/habitats.tex': CHAPTER });
   await expectOutcome(page, 'ok');
 
-  // The label, typed in the chapter (the brace closes itself as it is typed, and `}` steps over it).
   await fileRow(page, 'chapters/habitats.tex').click();
   await expect(editorOf(page, 'chapters/habitats.tex')).toBeVisible();
   await cursorAtEndOf(page, '\\section{Quokka habitats}');
   await page.keyboard.type('\\label{sec:habitats}');
   await expect(lineWith(page, '\\section{Quokka habitats}')).toHaveText('\\section{Quokka habitats}\\label{sec:habitats}');
 
-  // In main.tex, \ref{ offers it with its heading.
   await fileRow(page, 'main.tex').click();
   await expect(editorOf(page, 'main.tex')).toBeVisible();
   await cursorAtEndOf(page, 'Habitats:');
@@ -44,6 +39,5 @@ test('a label from another file is offered after \\ref{ with its heading, and co
   await page.keyboard.type('.');
   expect(await documentText(page)).toContain('Habitats: Section~\\ref{sec:habitats}.');
 
-  // The reference resolves (two passes of the engine): the section's number, no "??".
   await expectPdfText(page, 'Habitats: Section 1.');
 });

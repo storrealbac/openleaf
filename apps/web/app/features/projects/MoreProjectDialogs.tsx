@@ -1,4 +1,3 @@
-// The dialogs of a project in the list: rename, copy, remove, and what an import reports. Loaded on demand (lazy/projects.tsx).
 import { MAX_PROJECT_NAME_LENGTH } from '@core/application';
 import type { ListedProject } from '@core/domain';
 import { useT } from '@lib/i18n';
@@ -78,12 +77,6 @@ export function CopyProjectDialog({
   );
 }
 
-/**
- * "Delete" or "Leave" from the trash list, for one project or a selection. Says
- * what happens to each kind: a Drive file of this account goes to Drive's trash;
- * a project only in this browser is removed for good; someone else's leaves this
- * list and this browser, and nothing changes for its owner.
- */
 export function RemoveDialog({
   projects,
   busy,

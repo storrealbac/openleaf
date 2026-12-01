@@ -1,10 +1,8 @@
-// Proves openleaf/no-fallback-destination: a missing value is a ConfigError, not another address.
 import { describe, expect, it } from 'vitest';
 import { ruleErrors } from './lint-fixture.mjs';
 
 const RULE = 'openleaf/no-fallback-destination';
 
-// The first call loads ESLint and the whole configuration; see boundaries.test.mjs.
 describe('stand-in destinations', { timeout: 30_000 }, () => {
   it('fails on a loopback fallback anywhere in shipped code, and on any address standing in for a configuration value', async () => {
     for (const path of [
@@ -16,7 +14,7 @@ describe('stand-in destinations', { timeout: 30_000 }, () => {
       'apps/relay/src/index.ts',
     ]) {
       const errors = await ruleErrors(RULE, 'fallback-destination.ts', path);
-      expect(errors.map((e) => e.line), path).toEqual([3, 4, 5, 8, 9]);
+      expect(errors.map((e) => e.line), path).toEqual([2, 3, 4, 7, 8]);
       expect(errors[0]?.message, path).toContain('ConfigError');
     }
   });

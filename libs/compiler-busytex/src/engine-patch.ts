@@ -1,24 +1,3 @@
-// Changes to the engine (busytex.js and busytex.wasm of texlyre-busytex 1.4.1),
-// applied as the worker loads it.
-//
-// 1. Fetched files keep their own names. The engine saves a file its lookup
-//    hook fetched as `/tmp/texlive_remote/<format>_<name>` and hands that path
-//    to kpathsea. LuaTeX names a TFM font after the file it read, so `cmr10`
-//    became the font `3_cmr10`, which no font map lists: any LuaLaTeX document
-//    with math stopped with "font 3_cmr10 at 600 not found". The patch saves
-//    the file as `/tmp/texlive_remote/<format>/<name>` instead.
-//
-// 2. A larger heap ceiling. The build caps its WebAssembly memory at 576 MiB
-//    (9216 pages, in the wasm memory section and in getHeapMax of busytex.js).
-//    LuaLaTeX with acmart 2.22 (tagging, luamml, Libertine) needs about that
-//    much at its peak: when an allocation would cross the cap, malloc returns
-//    NULL and LuaTeX stops with "TeX capacity exceeded, sorry [token memory
-//    size=1648299]" (it could not grow its token array by a fifth), or the
-//    engine aborts mid-page. The peak varies a little from run to run, so the
-//    same document passed some runs and failed others. Both places now allow
-//    ENGINE_MAX_MEMORY; the heap still grows only as a run needs it.
-
-/** New heap ceiling: 2 GiB less one page, the most the engine's 32-bit JavaScript glue addresses. */
 export const ENGINE_MAX_MEMORY = 2 ** 31 - 65536;
 const BUILD_MAX_MEMORY = 603979776;
 const PAGE = 65536;
@@ -43,7 +22,6 @@ const SOURCE_PATCHES: SourcePatch[] = [
   },
 ];
 
-/** busytex.js with both changes above. Throws when the engine's code is not the expected build. */
 export function patchBusytexSource(code: string): string {
   let out = code;
   for (const p of SOURCE_PATCHES) {
@@ -80,12 +58,6 @@ function leb(value: number): number[] {
   return out;
 }
 
-/**
- * The start of busytex.wasm with the memory section's maximum raised to
- * `maxBytes`, or null while `head` does not yet reach the end of that section
- * (the caller passes more bytes). Throws when the module is not the expected
- * build: one memory, defined in the module, with the build's maximum.
- */
 export function patchWasmMemoryMax(head: Uint8Array, maxBytes = ENGINE_MAX_MEMORY): Uint8Array<ArrayBuffer> | null {
   const fail = (why: string): never => {
     throw new Error(`busytex.wasm is not the expected build: ${why}`);
@@ -122,7 +94,6 @@ export function patchWasmMemoryMax(head: Uint8Array, maxBytes = ENGINE_MAX_MEMOR
   }
 }
 
-/** busytex.wasm's bytes as a stream, with the memory maximum raised (see patchWasmMemoryMax). */
 export function wasmMemoryPatchStream(maxBytes = ENGINE_MAX_MEMORY): TransformStream<Uint8Array, Uint8Array> {
   let head: Uint8Array | null = new Uint8Array(0);
   return new TransformStream<Uint8Array, Uint8Array>({

@@ -6,17 +6,11 @@ import { EditorSettingsDialog, type EditorSettingsFocus } from '../editor-aids/E
 import type { EditorSettings } from '../editor-aids/settings';
 import { useLearnedWords, useSpellingState } from './hooks';
 
-/** Switches the spell check off and on again: the session then tries to load it again. */
 export function retrySpelling(session: ProjectSession): void {
   session.spelling.setEnabled(false);
   session.spelling.setEnabled(true);
 }
 
-/**
- * The workspace's editor settings, with the project's spell check (M4f). It follows the
- * spell check's state and "My words" itself, so their changes (a loading dictionary's
- * progress above all) draw this dialog again, not the workspace.
- */
 export function ProjectEditorSettings({
   session,
   readOnly,
@@ -27,7 +21,6 @@ export function ProjectEditorSettings({
   focus,
 }: {
   session: ProjectSession;
-  /** A viewer: sees the project's language, cannot change it. */
   readOnly: boolean;
   open: boolean;
   onOpenChange(open: boolean): void;

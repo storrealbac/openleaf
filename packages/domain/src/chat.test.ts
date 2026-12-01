@@ -42,13 +42,11 @@ describe('limits', () => {
     const minute = Array.from({ length: 29 }, (_, i) => now - i * 1000);
     expect(withinRate(minute, now)).toBe(true);
     expect(withinRate([...minute, now - 59_999], now)).toBe(false);
-    // Exactly a minute ago no longer counts for the minute.
     expect(withinRate([...minute, now - 60_000], now)).toBe(true);
     const hour = Array.from({ length: 299 }, (_, i) => now - 60_000 - i * 10_000);
     expect(withinRate(hour, now)).toBe(true);
     expect(withinRate([...hour, now - 3_599_999], now)).toBe(false);
     expect(withinRate([...hour, now - 3_600_000], now)).toBe(true);
-    // Later times do not count against an earlier message.
     expect(withinRate(Array.from({ length: 40 }, (_, i) => now + 1 + i), now)).toBe(true);
   });
 });
@@ -121,9 +119,7 @@ describe('chatView: what every client shows', () => {
     expect(shown).toHaveLength(30);
     expect(ids(shown)).toEqual(ids(burst.slice(0, 30)));
     expect(ids(chatView([...burst].reverse(), []))).toEqual(ids(shown));
-    // Another author is not held back.
     expect(chatView([...burst, msg('bob', base + 500, 'hi', 'bob@example.test')], [])).toHaveLength(31);
-    // A minute later the author may write again.
     expect(chatView([...burst, msg('later', base + 60_000)], [])).toHaveLength(31);
     const hour = Array.from({ length: 310 }, (_, i) => msg(`h${String(i).padStart(3, '0')}`, base + i * 10_000));
     expect(chatView(hour, [])).toHaveLength(300);
@@ -151,7 +147,6 @@ describe('unread', () => {
     expect(unread(list, { id: 'c', at: 3 }, 'me@example.test')).toBe(1);
     expect(unread(list, { id: 'd', at: 3 }, 'me@example.test')).toBe(0);
     expect(unread(list, null, 'bob@example.test')).toBe(2);
-    // A mark on a message that was removed since still divides by time and id.
     expect(unread(list, { id: 'bz', at: 2 }, 'me@example.test')).toBe(2);
   });
 });
@@ -200,7 +195,6 @@ describe('chatSegments', () => {
     const segs = chatSegments(hostile);
     expect(segs.some((s) => s.kind === 'link')).toBe(false);
     expect(segs).toEqual([text(`<img src=x onerror=alert(1)> javascript:alert(document.cookie) ${'w'.repeat(9_000)} `), math('\\href{javascript:alert(1)}{x}')]);
-    // Nothing is lost or added: the text of the segments rebuilds the message.
     const rebuilt = segs.map((s) => (s.kind === 'math' ? `$${s.tex}$` : s.text)).join('');
     expect(rebuilt).toBe(hostile);
   });
@@ -210,7 +204,6 @@ describe('chatSegments', () => {
     const segs = chatSegments(hostile);
     expect(segs.filter((s) => s.kind === 'link').map((s) => s.href)).toEqual(['https://ok.example/']);
     expect(segs.filter((s) => s.kind === 'math').map((s) => s.tex)).toEqual(['\\href{javascript:alert(1)}{x}']);
-    // Everything is kept, character for character.
     const rebuilt = segs.map((s) => (s.kind === 'math' ? `$${s.tex}$` : s.text)).join('');
     expect(rebuilt).toBe(hostile);
   });

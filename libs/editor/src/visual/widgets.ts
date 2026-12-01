@@ -1,22 +1,7 @@
 import { WidgetType } from '@codemirror/view';
 
-/*
- * The small things drawn in place of markup. Plain DOM; every text in them comes from the
- * document or the UI language and is set as text, never as markup. Clicks inside them reach
- * CodeMirror (ignoreEvent false), which puts the cursor at the construct's edge, and that shows
- * its source.
- *
- * Assistive technology:
- * - a chip (citation, reference, label, footnote) is named: role img with "Citation: key";
- * - an environment's quiet label is real text in the UI language ("Figure", "End of figure"),
- *   read as part of the text, since it says where a block starts and ends;
- * - a list marker and the line-break sign are hidden (aria-hidden): the item's text and the
- *   line that follows are what is read.
- */
-
 export type ChipKind = 'cite' | 'ref' | 'label' | 'footnote';
 
-/** A citation, reference, label or footnote: its key or text in a small mark. */
 export class ChipWidget extends WidgetType {
   constructor(
     readonly kind: ChipKind,
@@ -45,7 +30,6 @@ export class ChipWidget extends WidgetType {
   }
 }
 
-/** The begin or end line of a labelled environment: a quiet line of its own (the abstract's begin line: a heading). */
 export class EnvironmentLabelWidget extends WidgetType {
   constructor(
     readonly text: string,
@@ -72,7 +56,6 @@ export class EnvironmentLabelWidget extends WidgetType {
   }
 }
 
-/** A list item's marker: a bullet, a number or a description's indent; hidden from assistive technology. */
 export class ItemMarkerWidget extends WidgetType {
   constructor(
     readonly marker: string,
@@ -102,7 +85,6 @@ export class ItemMarkerWidget extends WidgetType {
   }
 }
 
-/** `~`: a space that does not break. */
 export class TildeWidget extends WidgetType {
   override eq(): boolean {
     return true;
@@ -120,7 +102,6 @@ export class TildeWidget extends WidgetType {
   }
 }
 
-/** `\\`: a small sign at the end of the line; hidden from assistive technology. */
 export class LineBreakWidget extends WidgetType {
   override eq(): boolean {
     return true;

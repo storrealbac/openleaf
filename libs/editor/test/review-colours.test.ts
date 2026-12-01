@@ -4,11 +4,6 @@ import { markLineColour, reviewBackgrounds, reviewColours } from '../src/review-
 import { editorPalettes } from '../src/theme';
 import { contrast, luminance } from './contrast';
 
-// Every text colour the editor draws (its plain text, the gutter grey and each colour of its
-// highlight style) must reach 4.5:1 (WCAG 1.4.3) on every background the review marks add,
-// and the lines that tell the marks apart 3:1 (WCAG 1.4.11), computed from the same
-// constants the extension uses.
-
 describe('review mark colours', () => {
   for (const theme of ['light', 'dark'] as const) {
     const c = reviewColours[theme];
@@ -44,7 +39,6 @@ describe('review mark colours', () => {
       for (const colour of [...PRESENCE_COLORS, '#ffffff', '#000000', '#ffd43b', '#868e96', '#0a0a0a']) {
         const line = markLineColour(colour, theme);
         expect(line).toMatch(/^#[0-9a-f]{6}$/);
-        // An insertion has no fill: on the cursor's line its underline sits on the band.
         for (const background of [c.page, c.band, ...reviewBackgrounds(c)]) {
           expect(contrast(line, background), `${colour} -> ${line} on ${background}`).toBeGreaterThanOrEqual(3);
         }

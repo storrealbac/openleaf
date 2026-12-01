@@ -1,6 +1,3 @@
-// e2e 73: with track changes on, deleted text leaves the file (and the PDF) and is
-// shown struck through where it was, and as a suggestion in the panel. Rejecting
-// the deletion puts the text back, in the editor and in the PDF.
 import { expect, test } from '@playwright/test';
 import { createProject, documentText, expectOutcome, expectPdfText, replaceText } from './helpers';
 import { changes, expectPdfLacks, selectPhrase, turnTrackingOn } from './review';
@@ -24,12 +21,10 @@ test('a tracked deletion is struck through, gone from the PDF, and back after re
   await selectPhrase(page, REMOVED);
   await page.keyboard.press('Backspace');
 
-  // Out of the file, shown struck through where it was.
   await expect.poll(() => documentText(page)).toContain('Puffins nest in burrows.');
   const widget = page.locator('[data-editor-path]:not([hidden]) .cm-review-deletion');
   await expect(widget).toHaveCount(1);
   await expect(widget).toContainText('on the high cliffs');
-  // One suggestion, with the whole removed text.
   const panel = page.getByRole('region', { name: 'Review', exact: true });
   const deletion = changes(panel, 'delete');
   await expect(deletion).toHaveCount(1);

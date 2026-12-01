@@ -1,5 +1,3 @@
-// render: what is typeset, what is rejected (null), macros and their isolation, labels, display and
-// inline, the accessible name, the colour, the one stylesheet.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { loadMath, type MathRenderer } from '../src/index';
@@ -19,7 +17,6 @@ describe('typesetting', () => {
     const mml = el.querySelector('mjx-assistive-mml math');
     expect(mml).not.toBeNull();
     expect(mml?.textContent?.replace(/\s/g, '')).toContain('x2+y2=z2');
-    // The visual part is hidden from assistive technology; the MathML is not.
     expect(visual(el)?.getAttribute('aria-hidden')).toBe('true');
     expect(el.querySelector('mjx-assistive-mml')?.getAttribute('aria-hidden')).toBeNull();
   });
@@ -28,7 +25,6 @@ describe('typesetting', () => {
     const el = shown(math, '\\frac{a}{b}\n  + c');
     expect(el.getAttribute('role')).toBe('math');
     expect(el.getAttribute('aria-label')).toBe('\\frac{a}{b} + c');
-    // As the browser's accessibility tree sees it (Playwright's role and name computation).
     const found = page.getByRole('math', { name: '\\frac{a}{b} + c', exact: true }).elements();
     expect(found).toHaveLength(1);
     expect(found[0]).toBe(el);
@@ -43,7 +39,6 @@ describe('typesetting', () => {
     expect(getComputedStyle(inline).display).not.toBe('block');
     expect(block.querySelector('mjx-assistive-mml')?.getAttribute('display')).toBe('block');
     expect(inline.querySelector('mjx-assistive-mml')?.getAttribute('display')).toBe('inline');
-    // Display style: the limits go above and below a larger sum, so the block is taller.
     expect(block.querySelector('mjx-math')?.getBoundingClientRect().height ?? 0).toBeGreaterThan(inline.querySelector('mjx-math')?.getBoundingClientRect().height ?? 0);
   });
 
@@ -136,7 +131,6 @@ describe('rejected formulas give null', () => {
 
 describe('preamble macros', () => {
   const R = '\\newcommand{\\R}{\\mathbb{R}}';
-  /** Whether the formula's MathML has a double-struck letter (MathJax may write ℝ or R with mathvariant). */
   const blackboard = (el: HTMLElement | null): boolean => {
     const mml = el?.querySelector('mjx-assistive-mml')?.innerHTML ?? '';
     return /double-struck|ℝ/.test(mml);
@@ -175,7 +169,6 @@ describe('preamble macros', () => {
     expect(rendered(math, 'x \\in \\R', { macros: R })).not.toBeNull();
     expect(rendered(math, 'x \\in \\R', { macros: '' })).toBeNull();
     expect(rendered(math, 'x \\in \\R', { macros: '\\newcommand{\\N}{\\mathbb{N}}' })).toBeNull();
-    // Another project defining \R differently sees its own definition, and the first one still its.
     const other = rendered(math, '\\R', { macros: '\\newcommand{\\R}{\\mathcal{R}}' });
     const first = rendered(math, '\\R', { macros: R });
     expect(other).not.toBeNull();
@@ -188,7 +181,6 @@ describe('preamble macros', () => {
     expect(rendered(math, '\\Q', { macros: R })).toBeNull();
     expect(rendered(math, '\\def\\Z{z} \\Z', { macros: '' })).not.toBeNull();
     expect(rendered(math, '\\Z', { macros: '' })).toBeNull();
-    // A \renewcommand of a preamble macro inside a formula does not change it for the next one.
     rendered(math, '\\renewcommand{\\R}{r} \\R', { macros: R });
     expect(blackboard(rendered(math, '\\R', { macros: R }))).toBe(true);
   });
@@ -204,7 +196,6 @@ describe('preamble macros', () => {
 });
 
 describe('unsafe commands', () => {
-  // Each is either unknown to this build (null), or typeset with what it asks for removed.
   const rejected: [string, string][] = [
     ['\\href', '\\href{https://example.com}{x}'],
     ['\\url', '\\url{https://example.com}'],
@@ -233,8 +224,6 @@ describe('unsafe commands', () => {
     const el = shown(math, '\\mmlToken{mi}[href="javascript:alert(1)" style="background:url(https://example.com/a.png)" class="evil" id="evil"]{x}');
     expect(el.querySelector('[href], a')).toBeNull();
     expect(el.querySelector('#evil, .evil')).toBeNull();
-    // MathJax keeps the formula's source as inert text in its own data-latex attributes: the
-    // words may survive there and nowhere else, neither in another attribute nor in the text shown.
     const live = [...el.querySelectorAll('*')]
       .flatMap((n) => [...n.attributes].filter((at) => !at.name.startsWith('data-latex')).map((at) => `${at.name}=${at.value}`))
       .join('\n');

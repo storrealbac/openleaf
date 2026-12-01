@@ -54,7 +54,6 @@ const ICONS: Readonly<Record<ToolbarCommand, LucideIcon>> = {
   insertTable: Table,
 };
 
-/** Whether a command is shown pressed for the state at the cursor; undefined: not a toggle. */
 function pressedOf(c: ToolbarCommand, state: FormatState | null): boolean | undefined {
   switch (c) {
     case 'bold':
@@ -69,17 +68,6 @@ function pressedOf(c: ToolbarCommand, state: FormatState | null): boolean | unde
   }
 }
 
-/**
- * The formatting toolbar above the text (M4h), for an editable LaTeX file in both modes: the text
- * style (a select), bold, italic, lists, indent and outdent, formulas, link, citation and
- * reference. It shows the state at the cursor (`state`, from the editor's onFormatState).
- *
- * Keyboard: one tab stop (role toolbar); Left and Right (Home, End) move between its controls.
- * Every button has a name and a tooltip with its key where it has one (true for the chosen key
- * bindings). A button keeps the editor's focus and selection (mousedown does nothing), and
- * `onFormat` gives the focus back to the text. When it is too narrow for every button, the least
- * used fold into "More formatting" instead of wrapping or overflowing.
- */
 export function FormatToolbar({
   state,
   onFormat,
@@ -88,11 +76,8 @@ export function FormatToolbar({
   keyBindings = 'default',
 }: {
   state: FormatState | null;
-  /** Runs the command on the editor's selection and gives the editor the focus. */
   onFormat(command: FormatCommand): void;
-  /** Opens "Insert figure" or "Insert table" (the dialog gives the focus back to the text when it closes). */
   onInsert(command: InsertCommand): void;
-  /** Gives the editor the focus (after the select or the menu closed on a choice). */
   onFocusText(): void;
   keyBindings?: KeyBindingsChoice;
 }) {
@@ -102,7 +87,6 @@ export function FormatToolbar({
   const [shown, setShown] = useState(FOLD_ORDER.length);
   const [active, setActive] = useState('heading');
   const chosen = useRef(false);
-  /** An insert command chosen in "More formatting": its dialog opens once the menu has closed. */
   const inserting = useRef<InsertCommand | null>(null);
 
   useLayoutEffect(() => {
@@ -134,7 +118,6 @@ export function FormatToolbar({
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    // Keys from the select's list or the menu (portalled, but React bubbles them here) are theirs.
     if (!e.currentTarget.contains(target) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-toolbar-item]')];
     const at = items.findIndex((item) => item.contains(target));
@@ -195,7 +178,6 @@ export function FormatToolbar({
         >
           <SelectValue placeholder={t('visualBar.heading.mixed')} />
         </SelectTrigger>
-        {/* After a choice the focus goes back to the text (onOpenChangeComplete), not to the select. */}
         <SelectContent finalFocus={() => !chosen.current}>
           {HEADING_LEVELS.map((l) => (
             <SelectItem key={l} value={l} data-level={l}>
@@ -227,7 +209,6 @@ export function FormatToolbar({
                         data-toolbar-item={c}
                         data-command={c}
                         tabIndex={tab(c)}
-                        // Keep the editor's focus and selection: the command acts on them.
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => run(c)}
                       />
@@ -291,7 +272,6 @@ export function FormatToolbar({
                   </>
                 );
                 const choose = () => {
-                  // A dialog opens after the menu has closed (its focus first goes back to "More formatting").
                   if (isInsertCommand(c)) {
                     inserting.current = c;
                     return;

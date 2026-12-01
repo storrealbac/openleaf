@@ -1,7 +1,3 @@
-// Spike relay on Node: same wire behavior as worker/src/index.ts.
-// Join a room by URL path (/room/<id>), broadcast each binary message to every other socket
-// in the room, hold nothing after the last socket closes. Also counts messages and handler time
-// so the Worker's billed duration can be estimated (workerd freezes Date.now() inside handlers).
 import http from "node:http";
 import { WebSocketServer } from "ws";
 
@@ -10,7 +6,6 @@ const MAX_PEERS = 32;
 const MAX_MESSAGE_BYTES = 256 * 1024;
 const MAX_MESSAGES_PER_SECOND = 50;
 
-/** @type {Map<string, Set<import('ws').WebSocket>>} */
 const rooms = new Map();
 const stats = { messages: 0, bytesIn: 0, handlerNs: 0n, closedForLimit: {} };
 
@@ -68,7 +63,6 @@ function join(roomId, ws) {
     const t0 = process.hrtime.bigint();
     stats.messages++;
     if (!isBinary) {
-      // Heartbeat, same as the Worker's setWebSocketAutoResponse("ping" -> "pong").
       if (data.toString() === "ping") return ws.send("pong");
       return closeFor(ws, 1003, "binary only");
     }
@@ -90,7 +84,7 @@ function join(roomId, ws) {
 
   ws.on("close", () => {
     peers.delete(ws);
-    if (peers.size === 0) rooms.delete(roomId); // hold nothing after the last socket closes
+    if (peers.size === 0) rooms.delete(roomId);
   });
   ws.on("error", () => {});
 }

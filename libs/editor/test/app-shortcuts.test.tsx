@@ -5,16 +5,10 @@ import { userEvent } from 'vitest/browser';
 import type { KeyBindings } from '../src/index';
 import { frames, mount } from './mount';
 
-/*
- * The app's compile shortcut (Mod-Enter, bound by apps/web on `window`) must not edit the
- * text: CodeMirror's default keymap binds it to insertBlankLine.
- */
-
 const TEXT = 'first line\nsecond line';
 const COMPILE = '{Control>}{Enter}{/Control}';
 
 let compiles = 0;
-// As the app's listener: Ctrl or Cmd with Enter and no Alt, whatever the editor did.
 const onWindowKey = (e: KeyboardEvent) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.altKey) compiles++;
 };
@@ -23,14 +17,12 @@ afterEach(() => {
   compiles = 0;
 });
 
-/** A stand-in for the collaboration binding: every change it would write (and track) is recorded. */
 function trackingBinding() {
   const written: ViewUpdate[] = [];
   const extension = ViewPlugin.define((view) => {
     queueMicrotask(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: TEXT } }));
     return {
       update(u: ViewUpdate) {
-        // The fill above is the binding's own; anything after it is a change the user made.
         if (u.docChanged && u.startState.doc.length > 0) written.push(u);
       },
     };

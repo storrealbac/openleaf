@@ -24,7 +24,6 @@ function copy(): YjsProjectDocument {
   return doc;
 }
 
-/** A peer running plain y-protocols, which can send any state it likes. */
 function rawPeer(state: unknown): { bytes: Uint8Array; id: string; awareness: Awareness } {
   const awareness = new Awareness(new Y.Doc());
   foreign.push(awareness);
@@ -32,7 +31,6 @@ function rawPeer(state: unknown): { bytes: Uint8Array; id: string; awareness: Aw
   return { bytes: encodeAwarenessUpdate(awareness, [awareness.clientID]), id: String(awareness.clientID), awareness };
 }
 
-/** One awareness entry in y-protocols' layout, written by hand: varuint client, varuint clock, JSON string. */
 function entry(client: number, clock: number, state: unknown): number[] {
   const out: number[] = [];
   const varuint = (n: number) => {
@@ -170,7 +168,6 @@ describe('presence', () => {
     a.presence.onPeers((p) => seen.push(p.length));
     a.presence.setUser(ADA);
     a.presence.applyRemote(Uint8Array.from([1, ...entry(7, 1, { user: ADA })]));
-    // The same state again with a newer clock: a renewal, not a change.
     a.presence.applyRemote(Uint8Array.from([1, ...entry(7, 2, { user: ADA })]));
     expect(seen).toEqual([1]);
   });

@@ -1,9 +1,3 @@
-// Smoke test for the harness. Makes no request to Google: every non-localhost
-// request is aborted and counted, and Google's scripts are stubbed in case B.
-//
-// A: config.local.js absent -> page shows "config missing", probe buttons disabled, no console errors.
-// B: fake config + stubbed Google scripts -> "Ready", buttons enabled, ?file= fills the field,
-//    a probe clicked without a token logs "no-token", still no console errors.
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 

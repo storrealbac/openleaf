@@ -43,35 +43,21 @@ import {
 
 export interface ChatPaneProps {
   chat: ProjectChat;
-  /** The author id the session writes (ProjectChat.authorId; null: none can be given): its own messages can be edited. */
   me: string | null;
-  /** A viewer reads the messages and is offered nothing that writes. */
   readOnly: boolean;
-  /** How the chat reaches the others (hooks.ts chatConnection). */
   connection: ChatConnection;
   onClose(): void;
-  /** The pane is on screen (false while the history covers it): messages are marked read only then. */
   active?: boolean;
-  /** The text box (a viewer: the heading) takes the focus when the pane opens. */
   focusOnOpen?: boolean;
-  /** Typesets formulas; without it they show as their source. */
   math?: MathLoader;
 }
 
-/** How a person's name is shown: the signed-out author translated, hidden characters dropped. */
 function useNameOf(): (name: string) => string {
   const t = useT('editor');
   const anonymous = t('chat.anonymous');
   return useCallback((name: string) => (isSignedOutName(name) ? anonymous : displayName(name, anonymous)), [anonymous]);
 }
 
-/**
- * The project's chat, beside the editor (M4i): the messages by day and author,
- * the last page first and older ones on scrolling up; a text box for editors
- * (Enter sends, Shift+Enter breaks the line); edit and delete; what the
- * connection means for the messages written now. The list is a `log`; a new
- * message from someone else is said once, politely, through one status line.
- */
 export function ChatPane({ chat, me, readOnly, connection, onClose, active = true, focusOnOpen = false, math }: ChatPaneProps) {
   const t = useT('editor');
   const { i18n } = useTranslation();
@@ -80,7 +66,6 @@ export function ChatPane({ chat, me, readOnly, connection, onClose, active = tru
   const messages = useChatMessages(chat);
   const canPost = useCanPost(chat);
   useMarkRead(chat, active);
-  // An editor's chat this version cannot read (ChatError 'unreadable'): nothing to show, nothing to write.
   const [refusedUnreadable, setRefusedUnreadable] = useState(false);
   const unreadable = !readOnly && (!canPost || refusedUnreadable);
   const canWrite = !readOnly && !unreadable;
@@ -95,7 +80,6 @@ export function ChatPane({ chat, me, readOnly, connection, onClose, active = tru
   const [announcement, setAnnouncement] = useState('');
   const [newBelow, setNewBelow] = useState(false);
 
-  // Opened from its control: the text box takes the focus (a viewer's: the heading).
   const focusFirst = useRef(focusOnOpen);
   useEffect(() => {
     if (!focusFirst.current) return;
@@ -105,13 +89,11 @@ export function ChatPane({ chat, me, readOnly, connection, onClose, active = tru
     requestAnimationFrame(() => (box.current ?? heading.current)?.focus());
   }, []);
 
-  // Which messages are drawn: the last page, or from the anchor the user scrolled back to.
   const [firstId, setFirstId] = useState<string | null>(null);
   const start = windowStart(messages, firstId);
   const visible = useMemo(() => messages.slice(start), [messages, start]);
   const days = useMemo(() => groupMessages(visible), [visible]);
 
-  // Scrolling: stay at the bottom when a message arrives only if the view was there; keep the place when older ones load.
   const atBottom = useRef(true);
   const restore = useRef<{ height: number; top: number } | null>(null);
   const justPosted = useRef(false);
@@ -153,7 +135,6 @@ export function ChatPane({ chat, me, readOnly, connection, onClose, active = tru
       atBottom.current = true;
       return;
     }
-    // Something newer than what was last at the bottom (not a removal, not an older page): say so, do not jump.
     if (before.id !== last.id && (last.at > before.at || (last.at === before.at && last.id > before.id))) setNewBelow(true);
   }, [last]);
 
@@ -165,10 +146,8 @@ export function ChatPane({ chat, me, readOnly, connection, onClose, active = tru
     if (el.scrollTop < 48 && start > 0) loadEarlier();
   };
 
-  // Another person's new message, said once and politely; never one's own.
   useEffect(() => {
     const watcher = new ArrivalWatcher();
-    // What is there when the pane opens is not news.
     watcher.next(chat.messages(), me);
     return chat.onChange(() => {
       const arrival = watcher.next(chat.messages(), me);
@@ -176,7 +155,6 @@ export function ChatPane({ chat, me, readOnly, connection, onClose, active = tru
     });
   }, [chat, me, nameOf, t]);
 
-  /** Runs a change; a refusal is said in words under the text box. */
   const act = useCallback((run: () => void, length = 0): boolean => {
     try {
       run();
@@ -270,7 +248,6 @@ export function ChatPane({ chat, me, readOnly, connection, onClose, active = tru
           <div
             ref={scroller}
             role="log"
-            // Announcements go through the one status line below, so one's own posts and older pages are never read out.
             aria-live="off"
             aria-label={t('chat.listLabel')}
             tabIndex={0}
@@ -390,7 +367,6 @@ interface GroupProps {
   math: MathLoader | undefined;
 }
 
-/** One author's run of messages: the name and the first time once, then each message. */
 const Group = memo(function Group({ group, name, me, canWrite, editing, actions, language, math }: GroupProps) {
   const own = group.authorId === me;
   return (
@@ -451,7 +427,6 @@ function Message({ message, first, name, own, canEdit, canDelete, editing, actio
       data-edited={edited}
       className="group/message flex min-w-0 flex-col gap-0.5"
     >
-      {/* Who and when, for a screen reader, on the messages after a group's first (whose heading line says it). */}
       {first ? null : (
         <span className="sr-only">
           {name}, {time}:
@@ -503,7 +478,6 @@ function Message({ message, first, name, own, canEdit, canDelete, editing, actio
   );
 }
 
-/** A message's text, from chatSegments; a long one cut, with a way to read all of it. */
 function MessageText({ text, math }: { text: string; math: MathLoader | undefined }) {
   const t = useT('editor');
   const [open, setOpen] = useState(false);
@@ -580,7 +554,6 @@ function EditBox({ initial, onCancel, onSave }: { initial: string; onCancel(): v
   );
 }
 
-/** The text box: Enter sends, Shift+Enter breaks the line, nothing is sent while an input method composes. */
 function Composer({
   box,
   onPost,

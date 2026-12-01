@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SIM_EXPOSED_HEADERS, SIM_FIXTURE, ZoteroSimulator, seedFixture } from '../testing/simulator';
 
-// The simulator's own rules, each against what Zotero documents or its dataserver does.
-// Sources are listed at the top of testing/simulator.ts.
-
 const K = SIM_FIXTURE.keys;
 const ADA = SIM_FIXTURE.users.ada.userId;
 const G = SIM_FIXTURE.groups;
@@ -207,7 +204,6 @@ describe('ZoteroSimulator: export', () => {
     const biblatex = await (await get(sim, `/users/${ADA}/items?format=biblatex&limit=100&sort=dateAdded&direction=asc`)).text();
     expect(biblatex).toContain('\tjournaltitle = {Icarus},');
     expect(biblatex).toContain('\tdate = {2019-03-01},');
-    // Deterministic: the same library gives the same text.
     expect(await (await get(sim, `/users/${ADA}/items?format=bibtex&limit=100&sort=dateAdded&direction=asc`)).text()).toBe(bib);
   });
 

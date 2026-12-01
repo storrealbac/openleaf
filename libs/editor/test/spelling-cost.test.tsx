@@ -4,9 +4,6 @@ import { spellingStats } from '../src/spelling';
 import { mount } from './mount';
 import { afterPause, standInSource, wait } from './spelling-source';
 
-// What the spell check costs on a 1 MB file (Review Focus 3): finding the words once per pause,
-// off the keystroke path, and a keystroke that never waits for it.
-
 function megabyte(): string {
   const para =
     'The quick brown fox jumps over the lazy dog, as the \\emph{careful} reader sees in \\cite{knuth84} and $x_{maxx}$ here; teh end. % a comment\n';
@@ -25,7 +22,6 @@ describe('spelling: the cost on 1 MB', () => {
   it('finds the words of 1 MB in well under 50 ms, once per pause, and sends only the visible ones', async () => {
     const text = megabyte();
     expect(text.length).toBeGreaterThan(1_000_000);
-    // Warm (as after the first pass of a session); the first, cold run is measured by the editor below.
     const runs: number[] = [];
     for (let i = 0; i < 5; i++) {
       const t = performance.now();
@@ -38,10 +34,8 @@ describe('spelling: the cost on 1 MB', () => {
     await expect.poll(() => s.checks.length, { timeout: 3000 }).toBe(1);
     expect(spellingStats.finds).toBe(finds + 1);
     const firstPass = { find: spellingStats.lastFindMs, pass: spellingStats.lastPassMs };
-    // About 130,000 words in the file; a screenful is sent.
     expect(s.checks[0]?.length).toBeLessThan(100);
 
-    // Typing: a keystroke is CodeMirror's own work; nothing of the spell check runs in it.
     const keys: number[] = [];
     const findsBefore = spellingStats.finds;
     for (let i = 0; i < 20; i++) {
@@ -66,9 +60,6 @@ describe('spelling: the cost on 1 MB', () => {
       keystrokeMaxMs: +Math.max(...keys).toFixed(2),
     };
     console.info(`spelling cost on ${text.length} characters: ${JSON.stringify(report)}`);
-    // Review Focus 3: finding the words of 1 MB under 50 ms (the median of warm runs; alone on
-    // this machine about 8 to 12 ms). One whole pass is a single measure, slower when the other
-    // test files run beside this one: a loose bound, the figures are in the log.
     expect(median(runs)).toBeLessThan(50);
     expect(pause.pass).toBeLessThan(150);
     expect(median(keys)).toBeLessThan(16);

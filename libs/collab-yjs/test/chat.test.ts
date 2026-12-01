@@ -1,6 +1,3 @@
-// The Yjs chat beyond the shared contract (test/contract.test.ts): what the
-// room relies on (authorsOf, origins), the saved format, and that the live
-// document drops the text of what was edited or removed.
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { MemoryChatDocumentFactory } from '@core/application/fakes';
@@ -22,7 +19,6 @@ function collect(doc: YjsChatDocument): Uint8Array[] {
   return out;
 }
 
-/** The update of one transaction on a bare Y.Doc: what a misbehaving client could send. */
 function rawUpdate(write: (doc: Y.Doc) => void): Uint8Array {
   const doc = new Y.Doc();
   const got: { update: Uint8Array | null } = { update: null };
@@ -35,7 +31,6 @@ function rawUpdate(write: (doc: Y.Doc) => void): Uint8Array {
   return got.update;
 }
 
-/** A saved chat file around the state of a bare Y.Doc. */
 function fileOf(write: (doc: Y.Doc) => void, format = CHAT_FILE_FORMAT): Uint8Array {
   const doc = new Y.Doc();
   write(doc);
@@ -71,7 +66,6 @@ describe('YjsChatDocument', () => {
       expect(updates).toHaveLength(2);
       const mixed = Y.mergeUpdates(updates);
       expect([...(b.authorsOf(mixed) ?? [])].sort()).toEqual([ADA.id, BOB.id]);
-      // An answer from a copy that holds both: the same two.
       expect([...(b.authorsOf(a.encodeUpdateSince(b.encodeStateVector())) ?? [])].sort()).toEqual([ADA.id, BOB.id]);
       expect(b.messages()).toEqual([]);
       expect(b.encodeStateVector()).toEqual(f.create().encodeStateVector());
@@ -98,7 +92,6 @@ describe('YjsChatDocument', () => {
       for (const [name, update, expected] of cases) {
         expect({ name, authors: doc.authorsOf(update) }).toEqual({ name, authors: expected });
       }
-      // The room compares in lower case: nobody's email lower-cases to it.
       expect(UNREADABLE_AUTHOR.toLowerCase()).toBe(UNREADABLE_AUTHOR);
       expect(UNREADABLE_AUTHOR).toContain('\u0000');
       expect(doc.messages()).toEqual([]);
@@ -139,11 +132,9 @@ describe('YjsChatDocument', () => {
       b.merge(saved.encode());
       expect(ids(b)).toEqual(['a1', 'c1']);
       expect(fromB).toEqual([]);
-      // Bob's own post goes out alone: what b holds of Ada and Carol is not in it.
       b.post(msg('b1', T0 + 2, 'from Bob', BOB));
       expect(fromB).toHaveLength(1);
       expect(b.authorsOf(fromB[0] ?? new Uint8Array())).toEqual([BOB.id]);
-      // What merge added reaches a peer through an answer (whose authors the room does not check).
       a.applyUpdate(b.encodeUpdateSince(a.encodeStateVector()));
       expect(ids(a)).toEqual(['a1', 'c1', 'b1']);
       expect(fromA).toHaveLength(1);
@@ -184,7 +175,6 @@ describe('YjsChatDocument', () => {
       for (const u of fromB) a.applyUpdate(u);
       a.post(msg('a2', T0 + 10));
       for (const u of fromA.slice(1)) b.applyUpdate(u);
-      // Carol comes back: each side asks for what it lacks by state vector.
       c.applyUpdate(a.encodeUpdateSince(c.encodeStateVector()));
       a.applyUpdate(c.encodeUpdateSince(a.encodeStateVector()));
       b.applyUpdate(c.encodeUpdateSince(b.encodeStateVector()));
@@ -208,7 +198,6 @@ describe('YjsChatDocument', () => {
       expect(x.ydoc.getArray('chat').length).toBe(4);
       expect(ids(x)).toEqual(['m']);
       expect(y.messages()).toEqual(x.messages());
-      // The file again adds nothing: every version and removal in it is held.
       const events: string[] = [];
       x.onChange((o) => events.push(o));
       x.merge(file);
@@ -291,10 +280,8 @@ describe('YjsChatDocument', () => {
       );
       expect(f.canRead(file)).toBe(true);
       const doc = f.decode(file);
-      // Equal times: by id.
       expect(doc.messages()).toEqual([{ ...good, id: 'extra' }, good]);
       expect(doc.messages()[0]).not.toHaveProperty('script');
-      // The removal it read is kept: a late copy stays hidden.
       doc.post(msg('gone', T0 + 1));
       expect(ids(doc)).toEqual(['extra', 'ok']);
       doc.destroy();
@@ -337,7 +324,6 @@ describe('YjsChatDocument', () => {
     doc.merge(other.encode());
     expect(calls).toBe(0);
     expect(doc.messages()).toEqual([]);
-    // Listeners added afterwards are not kept either.
     doc.onChange(() => calls++);
     expect(calls).toBe(0);
     other.destroy();

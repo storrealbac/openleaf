@@ -18,11 +18,6 @@ export interface ListCounts {
 
 const ICONS: Record<ListName, typeof FolderOpen> = { all: FolderOpen, owned: User, shared: Users, archived: Archive, trashed: Trash2 };
 
-/**
- * The side list: the five lists with their counts, then the tags (each with its
- * count and a menu to rename, recolour or delete it), "New tag", and the projects
- * with no tag. The current one is marked with aria-current, not by colour alone.
- */
 export function SideList({
   filter,
   counts,

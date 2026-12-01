@@ -57,7 +57,6 @@ describe('parseBibEntries: entries and fields', () => {
 
   it('skips @comment, @preamble and text between entries, even when they contain @ and braces', () => {
     const text = 'Some notes, an email a@b.c here.\n@comment{ jabref-meta: @article{fake, title={no}} }\n@preamble{ "\\newcommand{\\noop}[1]{}" }\n% @book{commented,}\n@article{real, title={Yes}}';
-    // A line comment is no comment in BibTeX: text outside an entry is skipped, but an @ there starts an entry.
     expect(parseBibEntries(text).map((e) => e.key)).toEqual(['commented', 'real']);
   });
 
@@ -78,7 +77,6 @@ describe('parseBibEntries: entries and fields', () => {
       'A. Dürer',
       'et al.',
     ]);
-    // AND in capitals separates too; "and" inside a word does not.
     expect(one('@misc{k, author = {Andersen, Hans AND Sandberg, Ina}}').authors).toEqual(['Hans Andersen', 'Ina Sandberg']);
   });
 
@@ -92,7 +90,6 @@ describe('parseBibEntries: entries and fields', () => {
 
   it('a missing comma between fields, a missing key, a field without a value', () => {
     expect(one('@article{k, title = {T}\n author = {A, B}\n year = {2000}}')).toMatchObject({ title: 'T', authors: ['B A'], year: '2000' });
-    // No key: that entry is skipped, the next one is read.
     expect(parseBibEntries('@article{title = {No key}}\n@article{ok, title = {OK}}').map((e) => e.key)).toEqual(['ok']);
     expect(parseBibEntries('@article{, title = {No key}}').map((e) => e.key)).toEqual([]);
     expect(one('@article{k, title = , year = 2000}')).toMatchObject({ title: null, year: '2000' });
@@ -145,7 +142,6 @@ describe('parseBibEntries: time', () => {
     return parts.join('\n');
   };
 
-  /** The best of three runs, in ms. */
   const time = (text: string): number => {
     let best = Infinity;
     for (let r = 0; r < 3; r++) {
@@ -199,7 +195,6 @@ describe('plainBibText', () => {
   it('turns a field value into plain text', () => {
     expect(plainBibText('{\\"U}ber {\\em} \\textbf{fett}')).toBe('Über \\em fett');
     expect(plainBibText('\\{literal braces\\}')).toBe('{literal braces}');
-    // What Zotero's export writes for \, ^ and ~ in a title.
     expect(plainBibText('a\\textbackslash{}b\\textasciicircum{}c\\textasciitilde{}d')).toBe('a\\b^c~d');
   });
 });

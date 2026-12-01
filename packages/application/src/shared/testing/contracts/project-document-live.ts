@@ -1,11 +1,3 @@
-// The M3b cases of the ProjectDocumentPort contract: incremental updates and
-// presence, what a live room is built on. Registered by projectDocumentContract.
-//
-// Like the merge cases, these hold for any document that converges, including
-// the in-memory fake (whole files, later write wins). That a deletion is part
-// of the state vector is not required: a Yjs state vector does not carry
-// deletions, and the session repairs a lost deletion through its sequence
-// numbers instead.
 import { expect, vi } from 'vitest';
 import type { PresencePeer, PresenceUser, ProjectDocument, ProjectDocumentPort, ProjectSettings } from '../../ports/project-document';
 import { utf8 } from './helpers';
@@ -30,7 +22,6 @@ const L = {
   destroy: 'presence: destroy leaves no timer, and no listener is called afterwards',
 } as const;
 
-/** The names of the M3b cases, for `expectedFailures`. */
 export const PROJECT_DOCUMENT_LIVE_CASES: readonly string[] = Object.values(L);
 
 type ChangeEvent = { paths: ReadonlySet<string>; settings: boolean };
@@ -41,7 +32,6 @@ function record(doc: ProjectDocument): ChangeEvent[] {
   return events;
 }
 
-/** Settings, file list, texts and versions, comparable with toEqual. */
 function snapshot(doc: ProjectDocument) {
   const files = [...doc.listFiles()].sort(([a], [b]) => a.localeCompare(b));
   return {
@@ -52,7 +42,6 @@ function snapshot(doc: ProjectDocument) {
   };
 }
 
-/** Every update this copy makes, from now on. */
 function collect(doc: ProjectDocument): Uint8Array[] {
   const updates: Uint8Array[] = [];
   doc.onLocalUpdate((u) => updates.push(u.slice()));
@@ -65,14 +54,12 @@ function collectPresence(doc: ProjectDocument): Uint8Array[] {
   return updates;
 }
 
-/** Applies and empties a list of presence updates. */
 function forward(updates: Uint8Array[], to: ProjectDocument): void {
   for (const u of updates.splice(0)) to.presence.applyRemote(u);
 }
 
 type Factory = () => ProjectDocumentPort | Promise<ProjectDocumentPort>;
 
-/** Two copies of one project: the second decoded from the first, in another port instance. */
 async function twoCopies(factory: Factory): Promise<[ProjectDocument, ProjectDocument]> {
   const a = (await factory()).create(SETTINGS);
   a.createText('main.tex', 'base');
@@ -163,7 +150,6 @@ export function liveCases(test: (name: string, fn: () => Promise<void>) => void,
     expect(b.readText('y.tex')).toBe('y');
     expect(events.length).toBeGreaterThan(0);
     expect(fired).toEqual([]);
-    // A local change on b still fires.
     b.createText('z.tex', 'z');
     expect(fired.length).toBeGreaterThan(0);
   });
@@ -222,7 +208,6 @@ export function liveCases(test: (name: string, fn: () => Promise<void>) => void,
       forward(fromA, b);
       expect(b.presence.peers()).toEqual([]);
       expect(seen.at(-1)).toEqual([]);
-      // a learned nothing about itself.
       expect(a.presence.peers()).toEqual([]);
     } finally {
       a.destroy();
@@ -301,7 +286,6 @@ export function liveCases(test: (name: string, fn: () => Promise<void>) => void,
       const seen: PresencePeer[][] = [];
       b.presence.onPeers((peers) => seen.push([...peers]));
       a.presence.setUser(ADA);
-      // Delivered once; a's later renewals are not passed on.
       forward(fromA, b);
       expect(b.presence.peers()).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(29_000);
@@ -309,7 +293,6 @@ export function liveCases(test: (name: string, fn: () => Promise<void>) => void,
       await vi.advanceTimersByTimeAsync(5_000);
       expect(b.presence.peers()).toEqual([]);
       expect(seen.at(-1)).toEqual([]);
-      // a kept itself alive: it renewed its presence on its own while it had a user.
       expect(fromA.length).toBeGreaterThan(0);
     } finally {
       for (const d of docs) d.destroy();

@@ -132,7 +132,6 @@ describe('exportZip', () => {
     expect([...entries.keys()]).toEqual(['latexmkrc', 'main.tex']);
     expect(text(entries.get('latexmkrc'))).toContain('$pdf_mode = 5;');
 
-    // Importing the export again keeps the engine, even without the fontspec hint.
     const plain = '\\documentclass{article}\\begin{document}x\\end{document}';
     const rc = entries.get('latexmkrc') ?? new Uint8Array();
     const { id: id2 } = await app.importZip('Xe2', await archive.zip([{ path: 'main.tex', bytes: utf8(plain) }, { path: 'latexmkrc', bytes: rc }]));

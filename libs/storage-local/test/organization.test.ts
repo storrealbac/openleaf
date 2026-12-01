@@ -6,7 +6,6 @@ import { freshDbName } from './databases';
 
 const RED = TAG_COLORS[1] ?? '';
 
-/** Runs `fn` in one transaction on a raw connection to the organization database, creating its store if new. */
 function raw<T>(dbName: string, mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(dbName, ORGANIZATION_DB.version);
@@ -33,7 +32,6 @@ function raw<T>(dbName: string, mode: IDBTransactionMode, fn: (store: IDBObjectS
 const plant = (dbName: string, value: unknown) => raw(dbName, 'readwrite', (store) => store.put(value, ORGANIZATION_DB.record));
 const stored = (dbName: string) => raw<unknown>(dbName, 'readonly', (store) => store.get(ORGANIZATION_DB.record));
 
-// Two ports on one database stand for two tabs; their BroadcastChannels are separate objects, as in two tabs.
 organizationContract(() => {
   const dbName = freshDbName();
   return {
@@ -63,7 +61,6 @@ describe('createIndexedDbOrganization', () => {
     await plant(dbName, junk);
     expect(await createIndexedDbOrganization(dbName).load()).toEqual(EMPTY_ORGANIZATION);
     expect(await stored(dbName)).toEqual(junk);
-    // An update that changes nothing leaves it too.
     await createIndexedDbOrganization(dbName).update((o) => o);
     expect(await stored(dbName)).toEqual(junk);
   });

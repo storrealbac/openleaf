@@ -58,117 +58,40 @@ export { showInPdfKey } from './reveal';
 export interface EditorApi {
   revealLine(line: number): void;
   focus(): void;
-  /**
-   * Scrolls to `line` (1-based, clamped to the text), puts the cursor at `column` (0-based,
-   * clamped to the line; its start when not given) and marks the line briefly (a ring, not a
-   * colour alone; see reveal.ts). Takes the focus only with `{ focus: true }`.
-   */
   reveal(line: number, column?: number, options?: { focus?: boolean }): void;
-  /** Runs "show in PDF" at the cursor, as its shortcut does (for the app's own control); nothing without onShowInPdf. */
   showInPdf(): void;
-  /**
-   * Inserts `text` at the cursor, replacing the selection (at every cursor when there are
-   * several), as one undo step of its own, as typing it would (the same user event, so it is
-   * a tracked edit when track changes is on). The cursor goes `cursorOffset` characters into
-   * the inserted text (clamped to it; its end when not given), so `\frac{}{}` with offset 6
-   * leaves it in the first braces. Does not take the focus. Nothing in a read-only editor.
-   */
   insert(text: string, opts?: { cursorOffset?: number }): void;
-  /** A toolbar command on the selection, in both modes: one undo step, the user's edit for tracking, nothing in a read-only editor (format.ts). */
   format(command: FormatCommand): void;
 }
 export interface LatexEditorProps {
-  binding?: Extension;          // supplies the document content, for example a Yjs binding
-  initialText?: string;         // used when there is no binding
+  binding?: Extension;
+  initialText?: string;
   diagnostics: readonly EditorDiagnostic[];
-  /**
-   * The user cannot change the text (typing, paste, drop, cut, undo, redo, commands);
-   * changes a binding brings from peers still appear. Announced as read-only.
-   */
   readOnly?: boolean;
-  remoteCursors?: RemoteCursorSource;   // other people's cursors in this file, for example from @lib/collab-yjs remoteCursorSource
+  remoteCursors?: RemoteCursorSource;
   theme: 'light' | 'dark';
-  ariaLabel: string;            // accessible name of the editing area
-  phrases?: Readonly<Record<string, string>>;   // translations for CodeMirror's own panels (EditorState.phrases)
-  /**
-   * Comments and tracked changes in this file, for example from @lib/collab-yjs reviewMarksSource.
-   * Drawn in a read-only editor too. See review-marks.ts for how each kind is drawn and reached.
-   */
+  ariaLabel: string;
+  phrases?: Readonly<Record<string, string>>;
   reviewMarks?: ReviewMarksSource;
-  /** A mark was clicked or reached by keyboard (next, previous, open at the cursor). */
   onSelectMark?(id: string): void;
-  /**
-   * The user asked to comment on the selection (the control beside it, or Mod-Alt-m).
-   * Neither is offered without this prop or in a read-only editor.
-   */
   onAddComment?(range: TextRange): void;
-  /**
-   * The user asked where the cursor's line is in the PDF (the shortcut showInPdfKey,
-   * Mod-Alt-Enter). Line 1-based, column 0-based. Offered in a read-only editor too.
-   * Not offered without this prop.
-   */
   onShowInPdf?(place: { line: number; column: number }): void;
-  /**
-   * For tests only: how long a revealed line stays marked, in milliseconds,
-   * instead of about two seconds. `Infinity` holds it.
-   */
   testRevealDurationMs?: number;
-  /**
-   * Where labels, citation keys and file paths are completed from (completion.ts). Without it
-   * only LaTeX commands and environments are completed.
-   */
   completion?: CompletionSource;
-  /**
-   * Whether the completion list opens by itself as the user types (the default). False: it
-   * opens only on request (Ctrl-Space; M-/ with Emacs keys), still with the `completion`
-   * source's items. Changes in place.
-   */
   completeWhileTyping?: boolean;
-  /** Vim or Emacs keys instead of CodeMirror's (key-bindings.ts). Changes in place, keeping the text, selection and undo history. */
   keyBindings?: KeyBindings;
-  /** The text size in CSS pixels, 8 to 48; 14 when not given. Changes in place, keeping the text at the top of the view. */
   fontSize?: number;
-  /** Long lines wrap at the edge of the editor (the default) or scroll sideways. Changes in place. */
   lineWrapping?: boolean;
-  /**
-   * Where words are checked (spelling.ts). Absent: nothing is checked. Not used in a read-only
-   * editor. Misspellings get a wavy underline; on one, the context menu (and Mod-., Shift-F10, the
-   * context menu key) opens a menu of suggestions. A new object, or a new `key`, forgets every
-   * answer and checks again; the same object with the same key keeps them. Changes in place.
-   */
   spelling?: SpellingSource;
-  /**
-   * 'source' (the default) or 'visual': the same text, drawn with headings, styled text, lists,
-   * chips for citations and references, and typeset formulas wherever the selection is not
-   * (visual/field.ts). The text never changes. Changes in place, keeping the text at the top of
-   * the view (also in a hidden editor, which builds nothing until it is shown); announced.
-   */
   mode?: EditorMode;
-  /**
-   * Formulas in visual mode: called once, when a formula is first to be drawn (never in source
-   * mode, never in a hidden editor); the renderer then typesets synchronously, returning null for
-   * a formula it rejects (shown as source with a quiet mark). Absent: formulas stay source. The
-   * editor does not import a math library. Changes in place.
-   */
   math?: MathLoader;
-  /** What the toolbar shows as pressed at the selection: called at start and whenever it changes (format.ts). */
   onFormatState?(state: FormatState): void;
-  /**
-   * The project's images in visual mode (visual/figures.ts): given a path relative to the
-   * project root as `\includegraphics` names it (an extension added as LaTeX would), a URL of
-   * that file (a blob: or same-origin URL; anything else is not shown), or null when there is
-   * none or it cannot be shown. Asked once per path, only for images near the visible area of a
-   * shown editor. Absent: placeholders. A new function asks again for every image; the old URLs
-   * stop being used (revoking them is the app's). Changes in place.
-   */
   images?: (path: string) => Promise<string | null>;
   onReady?(api: EditorApi): void;
 }
 
 const HOST_STYLE = { height: '100%', width: '100%', overflow: 'hidden' } as const;
 
-// Placeholders for the values a review text takes, filled in when it is used. Control
-// characters, so a name or a text (cleaned of them) can never contain one.
 const AUTHOR = '\u0001a';
 const TEXT = '\u0001t';
 const INDEX = '\u0001i';
@@ -176,7 +99,6 @@ const TOTAL = '\u0001n';
 
 type EditorT = ReturnType<typeof useT<'editor'>>;
 
-/** The review texts in the current language, with placeholders: plain strings, cheap to compare. */
 function reviewTemplates(t: EditorT) {
   return {
     comment: t('reviewMarks.comment', { author: AUTHOR }),
@@ -191,10 +113,6 @@ function reviewTemplates(t: EditorT) {
   };
 }
 
-/**
- * The review texts. `t` is read when a text is used (the counted ones need i18next's plural
- * forms); `templates` changes with the language, which is what rebuilds the texts.
- */
 function reviewTexts(templates: ReturnType<typeof reviewTemplates>, t: EditorT): ReviewTexts {
   const fill = (template: string, values: Record<string, string>) =>
     Object.entries(values).reduce((text, [placeholder, value]) => text.split(placeholder).join(value), template);
@@ -218,7 +136,6 @@ function reviewTexts(templates: ReturnType<typeof reviewTemplates>, t: EditorT):
 }
 const NO_PHRASES: Readonly<Record<string, string>> = {};
 
-/** What the spelling keys say, in the current language. Read when a text is used. */
 function spellingTexts(t: EditorT): SpellingTexts {
   return {
     reached: (word, index, total) => t('spelling.reached', { word, index, total }),
@@ -236,10 +153,8 @@ function spellingMenuTexts(t: EditorT): SpellingMenuTexts {
   };
 }
 
-/** The menu on a misspelling, while open and while it closes. */
 interface SpellingMenuState {
   open: boolean;
-  /** The source it was opened for: not shown for another one, or once the prop is gone. */
   source: SpellingSource;
   target: SpellingTarget;
   anchor: SpellingAnchor;
@@ -247,7 +162,6 @@ interface SpellingMenuState {
   learnable: boolean;
 }
 
-/** What the Vim and Emacs modes say, in the current language. */
 function keyBindingTexts(t: EditorT): KeyBindingTexts {
   return {
     modeLine: t('keyBindings.modeLine'),
@@ -263,7 +177,6 @@ function keyBindingTexts(t: EditorT): KeyBindingTexts {
   };
 }
 
-/** What the visual mode says, in the current language. Read when a text is used. */
 function visualTextsFor(t: EditorT): VisualTexts {
   return {
     citation: (keys) => t('visual.citation', { keys }),
@@ -291,10 +204,6 @@ function visualTextsFor(t: EditorT): VisualTexts {
   };
 }
 
-/**
- * What a formatted paste in visual mode says (visual/paste.ts). Not part of visualTextsKey: the
- * visual texts change with every language, which already reconfigures the mode, and this with it.
- */
 function visualPasteTextsFor(t: EditorT): PasteTexts {
   return {
     control: t('visualPaste.control'),
@@ -320,7 +229,6 @@ function visualPasteTextsFor(t: EditorT): PasteTexts {
   };
 }
 
-/** The visual mode's texts as one string, to tell when the language changed. */
 function visualTextsKey(t: EditorT): string {
   const texts = visualTextsFor(t);
   return JSON.stringify([
@@ -371,36 +279,24 @@ function apiFor(view: EditorView, revealDurationMs: () => number | undefined, on
   };
 }
 
-/**
- * CodeMirror 6 editor for one LaTeX file. Mount one per open file: `initialText` and
- * `binding` are read when the view is created (a new `binding` recreates the view);
- * `diagnostics`, `readOnly`, `remoteCursors`, `theme`, `ariaLabel`, `phrases`, `reviewMarks`, the
- * review callbacks, `onShowInPdf`, `completion`, `completeWhileTyping`, `keyBindings`, `fontSize`, `lineWrapping` and
- * `spelling`, `mode` and `math` update in place. Review texts, the modes' texts and the visual mode's texts come from the `editor` catalog of @lib/i18n.
- */
 export function LatexEditor(props: LatexEditorProps): JSX.Element {
   const { binding, diagnostics, readOnly = false, remoteCursors, theme, ariaLabel, phrases = NO_PHRASES, reviewMarks } = props;
   const { completion, completeWhileTyping = true, keyBindings = 'default', fontSize, lineWrapping = true, spelling, mode = 'source', math } = props;
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const t = useT('editor');
-  // The texts in the current language as one string: the review is reconfigured when it changes.
   const templatesKey = JSON.stringify(reviewTemplates(t));
   const keyTextsKey = JSON.stringify(keyBindingTexts(t));
   const visualKey = visualTextsKey(t);
   const commentable = props.onAddComment !== undefined && !readOnly;
   const showsInPdf = props.onShowInPdf !== undefined;
-  // Latest props, read when the view is (re)created, without making the view depend on them.
-  // Declared before the effect that creates the view, so it runs first.
   const latest = useRef({ props, readOnly, remoteCursors, phrases, diagnostics, t, commentable, hasBinding: binding !== undefined });
   const clamped = useRef(false);
-  /** The size and wrapping the current view has: set when it is created, and by the two effects that change them. */
   const shown = useRef<{ fontSize: number | undefined; lineWrapping: boolean; visual: { mode: EditorMode; math: MathLoader | undefined; texts: string } }>({
     fontSize: undefined,
     lineWrapping: true,
     visual: { mode: 'source', math: undefined, texts: '' },
   });
-  /** The visual mode's settings now, read through `latest`. */
   const visualSettings = (): VisualSettings => ({
     mode: latest.current.props.mode ?? 'source',
     math: latest.current.props.math,
@@ -411,7 +307,6 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
   useLayoutEffect(() => {
     latest.current = { props, readOnly, remoteCursors, phrases, diagnostics, t, commentable, hasBinding: binding !== undefined };
   });
-  /** The review settings now. The callbacks read the props when called, so a new function on every render reconfigures nothing. */
   const reviewOptions = (): ReviewOptions => ({
     texts: reviewTexts(reviewTemplates(latest.current.t), latest.current.t),
     source: latest.current.props.reviewMarks,
@@ -420,14 +315,10 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     selectMark: (id) => latest.current.props.onSelectMark?.(id),
     addComment: (range) => latest.current.props.onAddComment?.(range),
   });
-  // The menu on a misspelling. `menuRequest` counts the menus opened, so suggestions that arrive
-  // for an earlier one (or after the menu closed) are dropped; `closeReason` decides the focus.
   const [menu, setMenu] = useState<SpellingMenuState | null>(null);
   const menuRequest = useRef(0);
   const closeReason = useRef('');
-  /** The menu opener of the latest render, for the spell check's config (which lives as long as its compartment). */
   const openMenuRef = useRef<(view: EditorView, source: SpellingSource, request: SpellingMenuRequest) => void>(() => undefined);
-  /** The spell check's settings now, or null without a source or in a read-only editor. Read through `latest`. */
   const spellingConfig = (): SpellingConfig | null => {
     const source = latest.current.props.spelling;
     if (!source || latest.current.readOnly) return null;
@@ -437,7 +328,6 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
       openMenu: (view, request) => openMenuRef.current(view, source, request),
     };
   };
-  /** Opens the menu and fetches the suggestions then (never before), saying what it holds. */
   const openSpellingMenu = (view: EditorView, source: SpellingSource, request: SpellingMenuRequest) => {
     const id = ++menuRequest.current;
     const word = request.target.word;
@@ -480,13 +370,10 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     if (!view || !source?.learn) return;
     try {
       source.learn(word);
-    } catch {
-      // The source reports its own failures; the marks go anyway, as the user asked.
-    }
+    } catch {}
     forgetMisspelling(view, word);
     announceIn(view, latest.current.t('spelling.learned', { word: shownWord(word) }));
   };
-  /** The "show in PDF" callback: reads the prop when called, so a new function on every render reconfigures nothing. */
   const showInPdf = (): ((place: { line: number; column: number }) => void) | null =>
     latest.current.props.onShowInPdf ? (place) => latest.current.props.onShowInPdf?.(place) : null;
 
@@ -511,9 +398,6 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
       visual: visualSettings(),
     };
     const reapplyWhenTextArrives = EditorView.updateListener.of((update) => {
-      // Diagnostics that arrived before the document (a binding fills it after mount)
-      // were clamped to the lines that existed then; place them again once it grows.
-      // Deferred: an update listener must not dispatch while the update runs.
       if (update.docChanged && clamped.current) {
         queueMicrotask(() => {
           if (viewRef.current === update.view) applyDiagnostics(update.view);
@@ -569,26 +453,21 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.review.reconfigure(reviewExtension(reviewOptions())) });
-    // reviewOptions reads the values listed here through `latest`.
   }, [templatesKey, reviewMarks, commentable, binding]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.showInPdf.reconfigure(showInPdfExtension(showInPdf())) });
-    // showInPdf reads the prop through `latest`; only whether it is given matters here.
   }, [showsInPdf, binding]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: compartments.spelling.reconfigure(spellingExtension(spellingConfig())) });
-    // spellingConfig reads the prop and readOnly through `latest`.
   }, [spelling, readOnly, binding]);
 
-  // The same source with a new key: the marks and the answers are void (spelling.ts reads the key).
   const spellingKey = spelling?.key;
   useEffect(() => {
     viewRef.current?.dispatch({ effects: spellingKeyCheck.of(null) });
   }, [spellingKey]);
 
-  // The menu closes when the editor scrolls under it (it is anchored where the word was).
   const menuOpen = menu?.open === true;
   useEffect(() => {
     const view = viewRef.current;
@@ -596,7 +475,6 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     const close = () => closeSpellingMenu('scroll');
     view.scrollDOM.addEventListener('scroll', close, { passive: true });
     return () => view.scrollDOM.removeEventListener('scroll', close);
-    // closeSpellingMenu only uses refs and the state setter.
   }, [menuOpen]);
 
   useEffect(() => {
@@ -614,13 +492,8 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
   useEffect(() => {
     const view = viewRef.current;
     view?.dispatch({ effects: compartments.keyBindings.reconfigure(keyBindingsExtension({ mode: keyBindings, texts: keyBindingTexts(latest.current.t) })) });
-    // The texts are read through `latest`; keyTextsKey changes with the language.
   }, [keyBindings, keyTextsKey, binding]);
 
-  // Size and wrapping change the height of the lines: the text at the top of the view stays there.
-  // Only on a change. A view is created with the values of that moment, and a dispatch here at
-  // start-up would put the scroll position back where it was, undoing a reveal() made in onReady
-  // (a jump that opens a file).
   useEffect(() => {
     const view = viewRef.current;
     if (!view || Object.is(shown.current.fontSize, fontSize)) return;
@@ -635,14 +508,10 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     view.dispatch({ effects: [compartments.lineWrapping.reconfigure(lineWrappingExtension(lineWrapping)), view.scrollSnapshot()] });
   }, [lineWrapping, binding]);
 
-  // The mode: the text at the top of the view stays there (headings and formulas change the
-  // lines' heights). A hidden editor reads no scroll position: its place is kept by keep-place.ts
-  // and put back, after the visual mode has built, when it is shown again. Announced on a change.
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
     const now = { mode, math, texts: visualKey };
-    // Only on a change: the view was created with the values of that moment.
     if (shown.current.visual.mode === now.mode && shown.current.visual.math === now.math && shown.current.visual.texts === now.texts) return;
     const switched = shown.current.visual.mode !== mode;
     shown.current.visual = now;
@@ -651,10 +520,8 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     if (switched && view.scrollDOM.clientHeight > 0) effects.push(view.scrollSnapshot());
     if (switched && view.dom.isConnected) effects.push(EditorView.announce.of(mode === 'visual' ? settings.texts.visualMode : settings.texts.sourceMode));
     view.dispatch({ effects });
-    // visualSettings reads the props and the texts through `latest`; visualKey changes with the language.
   }, [mode, math, visualKey, binding]);
 
-  // The project's images (visual/figures.ts): a new function is asked again for every image.
   const images = props.images;
   const shownImages = useRef(images);
   useEffect(() => {
@@ -662,7 +529,6 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
     if (!view || shownImages.current === images) return;
     shownImages.current = images;
     view.dispatch({ effects: compartments.mode.reconfigure(visualExtension(visualSettings())) });
-    // visualSettings reads `images` through `latest`.
   }, [images, binding]);
 
   useEffect(() => {
@@ -680,8 +546,6 @@ export function LatexEditor(props: LatexEditorProps): JSX.Element {
         ref={host}
         data-slot="latex-editor"
         data-theme={theme}
-        // Inline size, so the editor fills its parent and scrolls inside even where the
-        // page's stylesheet was not built from this file.
         style={HOST_STYLE}
         className={theme === 'dark' ? 'dark' : undefined}
       />

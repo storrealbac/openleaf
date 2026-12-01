@@ -1,5 +1,3 @@
-// Pieces the Zotero screens share: the line that says what went wrong, the key
-// form, who is connected, and the warnings about citation keys.
 import type { BibKeyReport, ReferenceAccount } from '@core/application';
 import { useT } from '@lib/i18n';
 import { Button, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Label, Switch } from '@lib/ui';
@@ -7,14 +5,8 @@ import { CircleAlert, ExternalLink, Eye, EyeOff, KeyRound, LoaderCircle, LogOut,
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { MAX_KEYS_SHOWN, keyProblem, type ReferenceError } from './model';
 
-/**
- * Zotero's page for a new private key (research Z1:
- * docs/superpowers/research/2026-11-30-reference-managers.md). Public; it asks the
- * user to sign in to zotero.org first.
- */
 export const ZOTERO_NEW_KEY_URL = 'https://www.zotero.org/settings/keys/new';
 
-/** The first of these fields inside the dialog, for its initial focus; else the dialog's own choice. */
 export function firstField(dialog: string, selectors: readonly string[]): HTMLElement | true {
   for (const selector of selectors) {
     const found = document.querySelector<HTMLElement>(`${dialog} ${selector}`);
@@ -23,7 +15,6 @@ export function firstField(dialog: string, selectors: readonly string[]): HTMLEl
   return true;
 }
 
-/** A wait asked for by Zotero, in words: seconds below 90 s, else minutes. */
 function useBusyText(): (ms: number) => string {
   const t = useT('editor');
   return (ms) => {
@@ -32,7 +23,6 @@ function useBusyText(): (ms: number) => string {
   };
 }
 
-/** What went wrong, and what to do, in words. */
 export function ErrorLine({ error, className }: { error: ReferenceError; className?: string }) {
   const t = useT('editor');
   const busy = useBusyText();
@@ -56,31 +46,18 @@ export function ErrorLine({ error, className }: { error: ReferenceError; classNa
 }
 
 export interface KeyFormProps {
-  /** The key is being checked with Zotero. */
   connecting: boolean;
   error: ReferenceError | null;
   remember: boolean;
   onRememberChange(on: boolean): void;
-  /**
-   * Checks the key with Zotero. Resolves true when connected. The key is passed
-   * straight through: it is kept in no state, and the field is cleared once connected.
-   */
   onConnect(key: string): Promise<boolean>;
-  /** A problem with the key as typed, found before anything is sent. */
   onInvalid(error: ReferenceError): void;
-  /** The key was edited after a failure: the failure no longer applies. */
   onClearError(): void;
-  /** The device holds a key this page is not connected with: "Forget key" is offered here too. */
   held: boolean;
   forgetting: boolean;
   onForget(): void;
 }
 
-/**
- * Explains the key, links to Zotero's key page, and takes the pasted key in a
- * password field (shown on request, never stored by this form or offered to a
- * password manager) with "Remember on this device", off unless the user turns it on.
- */
 export function KeyForm({ connecting, error, remember, onRememberChange, onConnect, onInvalid, onClearError, held, forgetting, onForget }: KeyFormProps) {
   const t = useT('editor');
   const id = useId();
@@ -98,7 +75,6 @@ export function KeyForm({ connecting, error, remember, onRememberChange, onConne
       field.focus();
       return;
     }
-    // onConnect reports its own failures and resolves false; a rejection counts as one of them.
     void onConnect(field.value.trim())
       .catch(() => false)
       .then((connected) => {
@@ -132,7 +108,6 @@ export function KeyForm({ connecting, error, remember, onRememberChange, onConne
           <InputGroupInput
             ref={input}
             id={`${id}-key`}
-            // The field the dialog is for; the explanation above is read before it by screen readers.
             autoFocus
             type={shown ? 'text' : 'password'}
             autoComplete="off"
@@ -212,7 +187,6 @@ function ForgetButton({ forgetting, disabled = false, onForget }: { forgetting: 
   );
 }
 
-/** Who is connected and what the key can read, with "Forget key". */
 export function AccountSummary({ account, forgetting, onForget, compact = false }: { account: ReferenceAccount; forgetting: boolean; onForget(): void; compact?: boolean }) {
   const t = useT('editor');
   const groups = account.groupAccess === 'all' ? 'groupsAll' : account.groupAccess === 'some' ? 'groupsSome' : 'groupsNone';
@@ -233,7 +207,6 @@ export function AccountSummary({ account, forgetting, onForget, compact = false 
   );
 }
 
-/** Warnings about citation keys after a link or a refresh: never an error, and each one says why it matters. */
 export function KeyWarnings({ keys }: { keys: BibKeyReport }) {
   const t = useT('editor');
   const id = useId();

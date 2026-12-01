@@ -1,32 +1,10 @@
 #!/usr/bin/env bash
-# WRITTEN, NEVER RUN. Draft for a build machine (see README.md).
-# Do not run this on the development computer: it downloads about 7 GB, needs
-# about 60 GB of disk and keeps 4 cores busy for about an hour.
-#
-# Builds the TeX engine the app uses today (TeXlyre BusyTeX, release
-# build_wasm_46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86_31802832436_1) from its
-# sources, following upstream's CI workflow build-wasm.yml step by step, with
-# every download pinned and checked. Meant to run inside the container of
-# ./Dockerfile (Emscripten 5.0.4); writes everything under $WORK (default /work).
-#
-# Output: $WORK/out/  busytex.{js,wasm}, busytex_{pipeline,worker,biber}.js,
-#         biber.{js,wasm,data}, texlive-basic.{js,data}, versions.txt,
-#         SHA256SUMS, build-info.txt
-#
-# Environment:
-#   WORK=/work             where everything goes
-#   RECIPE_SHA256=<hex>    expected SHA-256 of the recipe archive (unknown when written:
-#                          leave empty on the first run, then record the printed value)
-#   ISO_URL=<url>          the TeX Live 2026 ISO (default: CTAN; after TeX Live 2027 is
-#                          out, the historic archive, see README.md)
-#   KEEP_SOURCES=1         keep the ISO and its extracted repository (differs from upstream's CI)
 set -euo pipefail
 
 WORK=${WORK:-/work}
 RECIPE_COMMIT=46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86
 RECIPE_URL=https://codeload.github.com/TeXlyre/texlyre-busytex-build/tar.gz/$RECIPE_COMMIT
 RECIPE_SHA256=${RECIPE_SHA256:-}
-# Upstream fetches the branch archive refs/heads/tags/texlive-2026.0; this is the commit it points to.
 TEXLIVE_COMMIT=f26cc5ed05a1f784d1e694fe5b9cfc3ce992c03d
 TEXLIVE_URL=https://codeload.github.com/TeX-Live/texlive-source/tar.gz/$TEXLIVE_COMMIT
 ISO_URL=${ISO_URL:-https://mirror.ctan.org/systems/texlive/Images/texlive2026.iso}
@@ -36,7 +14,6 @@ FONTS_TAG=texlive-full-2026.1.0
 BIBER_TAG=build_biber_wasm_46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86_31801675700_21
 EXPECTED_EMSCRIPTEN=5.0.4
 
-# SHA-256 of release assets, as GitHub's release API reports them (read 2026-11-30).
 declare -A SHA=(
   [native/busytex]=bb1ceebf056fe84dee0dfa4b5c7900cdc5b35375d0b94eb7970eeb2d22e9d980
   [native/busytex.tar]=bddb19bb7ad386b429b15dcbc2bca0fb37c8191236434fe6f501fa770a96f0f2
@@ -57,19 +34,17 @@ declare -A SHA=(
   [biber/biber.data]=9ea1357e6180477479b5edfe17538ba655ebebc03142a195d85fb1d47899df21
   [fontconfig]=dbabc038d41cfc3f14da1b173ae103ba7cc678efb17e091b9e801c6286b3f684
 )
-# The engine in use today, to compare with at the end (not a pass/fail check).
 STOCK_WASM_SHA256=8d1988fc58cd1611c3cbd6bd986c3e607e5ff44f1d94252207ff7aae4cee72e0
 STOCK_JS_SHA256=875b87795162cb26b15bd93cffa2e8739bcb900d623ab904029b39402508a1a4
 
-SRC=$WORK/src            # upstream's recipe checkout; the Makefile runs here
-DL=$WORK/downloads       # every download, checked
+SRC=$WORK/src
+DL=$WORK/downloads
 OUT=$WORK/out
 LOG=$WORK/build-info.txt
 
 step() { printf '\n==== %s  [%s]\n' "$*" "$(date -u +%H:%M:%S)" | tee -a "$LOG"; }
 die() { echo "build.sh: $*" >&2; exit 1; }
 
-# fetch URL DEST [SHA256]: download once (to DEST.part, then rename), check the hash if given.
 fetch() {
   local url=$1 dest=$2 want=${3:-}
   mkdir -p "$(dirname "$dest")"
@@ -101,8 +76,6 @@ fi
 cd "$SRC"
 
 step "3. Native build tools ($NATIVE_TAG)"
-# Pre-place and check them; make download-native then skips existing files (wget -nc)
-# and only sets modes and links the host's icupkg and pkgdata.
 for f in busytex busytex.tar; do
   fetch "$GH/$NATIVE_TAG/$f" "build/native/$f" "${SHA[native/$f]}"
 done
@@ -115,8 +88,6 @@ done
 make URLRELEASE="$GH/$NATIVE_TAG" download-native
 
 step "4. TeX Live sources (texlive-source $TEXLIVE_COMMIT), expat, fontconfig; XeTeX font-index patch"
-# The fontconfig archive is checked before make extracts it from the same URL (make re-downloads;
-# this only proves the URL still serves the expected bytes).
 fetch "$GH/fontconfig-2.13.96/fontconfig-2.13.96.tar.gz" "$DL/fontconfig-2.13.96.tar.gz" "${SHA[fontconfig]}"
 fetch "$TEXLIVE_URL" "$DL/texlive-source.tar.gz"
 fetch "https://github.com/libexpat/libexpat/releases/download/R_2_5_0/expat-2.5.0.tar.gz" "$DL/expat-2.5.0.tar.gz"

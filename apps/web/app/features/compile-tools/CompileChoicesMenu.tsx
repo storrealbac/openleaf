@@ -8,12 +8,6 @@ export const DEFAULT_CHOICES: CompileChoices = { stopOnFirstError: false, draft:
 
 export const isDefault = (c: CompileChoices): boolean => !c.stopOnFirstError && !c.draft;
 
-/**
- * The compile choices, beside Recompile: a menu of two switches, kept on this
- * device for this project (a viewer may change their own). While either is not
- * the default the trigger carries a dot and says "changed" in its name; the PDF
- * pane says which one in words.
- */
 export function CompileChoicesMenu({
   choices,
   onChange,

@@ -28,11 +28,6 @@ export type TagDialogState =
   | { kind: 'new'; applyTo: readonly string[] }
   | { kind: 'edit'; tag: Tag; focus: 'name' | 'color' };
 
-/**
- * New tag, or rename and recolour one. A name is trimmed, 1 to 50 characters,
- * and unique without regard to case: a refused name says why. The colour is one
- * of TAG_COLORS, each a named radio button.
- */
 export function TagDialog({
   state,
   tags,
@@ -165,7 +160,6 @@ function TagForm({
   );
 }
 
-/** Deleting a tag asks first and says how many projects carry it (they are not deleted). */
 export function DeleteTagDialog({
   tag,
   count,

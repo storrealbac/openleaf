@@ -1,7 +1,3 @@
-// Adapter behaviour beyond the CompilerPort contract: one tool run per call, the
-// tree client (index, persistence, prefetch), network failures and progress.
-// Each test that needs a fresh worker disposes the previous one first, so at
-// most one engine (about 1.2 GB) is alive at a time.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CompilerNetworkError, type CompilerPort } from '@core/application';
 import { createBusytexCompiler, type TexAssetManifest } from '../src/index';
@@ -11,7 +7,6 @@ const TIMEOUT = 180_000;
 const TIKZ =
   '\\documentclass{article}\n\\usepackage{tikz}\n\\IfFileExists{no-such-file-in-the-tree.cfg}{}{}\n\\begin{document}\n\\tikz \\draw (0,0) -- (1,1);\n\\end{document}\n';
 const BOOKTABS = '\\documentclass{article}\n\\usepackage{booktabs}\n\\begin{document}\n\\begin{tabular}{l}\\toprule a\\\\\\bottomrule\\end{tabular}\n\\end{document}\n';
-/** Reads a package from the tree, then never ends: the macro expands to itself. */
 const LOOP = '\\documentclass{article}\n\\usepackage{booktabs}\n\\begin{document}\n\\def\\a{\\a}\\a\n\\end{document}\n';
 const REF = '\\documentclass{article}\n\\begin{document}\n\\section{A}\\label{a}\nSee \\ref{a}.\n\\end{document}\n';
 const CITE = '\\documentclass{article}\n\\begin{document}\nSee \\cite{knuth}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n';
@@ -21,8 +16,6 @@ const BIB = '@book{knuth, author = {Donald E. Knuth}, title = {The TeXbook}, pub
 let compiler: CompilerPort | null = null;
 function fresh(): CompilerPort {
   compiler?.dispose();
-  // No default prefetch here: these tests count the requests the run itself makes.
-  // test/default-prefetch.test.ts covers the defaults.
   compiler = createBusytexCompiler({ assetsBaseUrl: ASSETS, defaultPrefetch: false });
   return compiler;
 }
@@ -38,13 +31,12 @@ describe('one tool run per run() call', () => {
       const c = fresh();
       const ref = await c.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': REF }) });
       expect(ref.exitCode, ref.log).toBe(0);
-      // A second pass would have resolved the reference and dropped this warning.
       expect(ref.log).toContain('There were undefined references');
 
       const cite = await c.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': CITE, 'refs.bib': BIB }) });
       expect(cite.exitCode, cite.log).toBe(0);
       expect(cite.outputs.has('main.bbl')).toBe(false);
-      expect(cite.outputs.has('main.log')).toBe(false); // the log is in `log`, not echoed as a file
+      expect(cite.outputs.has('main.log')).toBe(false);
     },
     TIMEOUT,
   );
@@ -52,7 +44,6 @@ describe('one tool run per run() call', () => {
   it(
     'after a run that stopped at an error and wrote no PDF, a good document on the same engine gives a PDF',
     async () => {
-      // The compiler contract goes on past its error, to the end of the run. Here TeX stops half way.
       const c = compiler ?? fresh();
       const bad = await c.run({
         tool: 'pdflatex',
@@ -67,7 +58,6 @@ describe('one tool run per run() call', () => {
       const good = await c.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': REF }) });
       expect(good.exitCode, good.log).toBe(0);
       expect(new TextDecoder().decode(good.outputs.get('main.pdf')?.subarray(0, 5))).toBe('%PDF-');
-      // A new engine in place of the failed one would have been downloaded.
       expect((await serverLog()).filter((r) => r.path.startsWith('/engine/'))).toEqual([]);
     },
     TIMEOUT,
@@ -93,17 +83,14 @@ describe('tree client', () => {
       expect(tree.length).toBe(first.treeFetches);
       expect(tree.every((r) => r.status === 200)).toBe(true);
       expect(tree.some((r) => r.path.includes('no-such-file-in-the-tree'))).toBe(false);
-      // Index misses include the project's own aux files and optional .cfg lookups.
       expect((await serverLog()).filter((r) => r.status === 404)).toEqual([]);
 
-      // Same worker, second run: everything is in memory.
       await resetServerLog();
       const again = await c.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': TIKZ }) });
       expect(again.treeFetches).toBe(0);
       expect(again.fetchedTexFiles.length).toBe(first.fetchedTexFiles.length);
       expect(await serverLog()).toEqual([]);
 
-      // A new worker with an empty cache, given the first run's list as prefetch.
       c.dispose();
       await clearTexCache();
       const p = fresh();
@@ -126,8 +113,6 @@ describe('tree client', () => {
   it(
     'hands files fetched by an earlier worker back to a new one from the persistent cache',
     async () => {
-      // The previous test left the tikz files in the Cache API. A new worker is
-      // what a page reload gives: the engine's own in-memory cache is gone.
       compiler?.dispose();
       compiler = null;
       const c = fresh();
@@ -156,7 +141,6 @@ describe('network failure', () => {
       await block('/texmf/');
       const req = { tool: 'pdflatex' as const, mainFile: 'main.tex', files: files({ 'main.tex': BOOKTABS }) };
       await expect(c.run(req)).rejects.toBeInstanceOf(CompilerNetworkError);
-      // A blocked prefetch fails the same way.
       await expect(
         c.run({ ...req, prefetch: ['tex/latex/siunitx/siunitx.sty'] }),
       ).rejects.toBeInstanceOf(CompilerNetworkError);
@@ -247,7 +231,6 @@ describe('the engine load', () => {
       }
       const ready = told.findIndex((m) => m.type === 'ready');
       const open = told.slice(0, ready).flatMap((m) => (m.type === 'downloads' ? [m.open] : []));
-      // The index and the scripts at least, one after the other or at once; the count never goes below none.
       expect(open[0]).toBe(1);
       expect(open.length).toBeGreaterThan(4);
       expect(Math.min(...open.map((n) => n ?? -1))).toBe(0);
@@ -265,7 +248,6 @@ describe('a stalled engine download', () => {
       compiler = null;
       await stall('/engine/busytex.wasm');
       await resetServerLog();
-      // Only the page's timers: the worker's downloads run in real time.
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const c = fresh();
       try {
@@ -301,7 +283,6 @@ describe('abort', () => {
         .run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': LOOP }) }, { signal: stop.signal })
         .catch((error: unknown) => error);
       const behind = c.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': REF }) });
-      // TeX itself asks for the package, so once the server has the request TeX runs.
       await expect.poll(async () => (await serverLog()).some((r) => r.path.endsWith('/booktabs.sty')), { timeout: 60_000 }).toBe(true);
       stop.abort(reason);
       expect(await looping).toBe(reason);
@@ -325,14 +306,12 @@ describe('warmUp', () => {
       const progress: { loadedBytes: number; totalBytes: number | null }[] = [];
       await resetServerLog();
       await c.warmUp((p) => progress.push(p));
-      // Every engine file is downloaded once (the stock pipeline fetches the core loader twice).
       const paths = (await serverLog()).map((r) => r.path);
       expect(paths.filter((p) => p === `/${manifest.core.loader}`)).toHaveLength(1);
       expect(paths.filter((p) => p === '/engine/busytex.wasm')).toHaveLength(1);
       expect(progress.length).toBeGreaterThan(0);
       for (const p of progress) expect(p.totalBytes).toBe(expected);
       const last = progress.at(-1);
-      // The wasm is always downloaded (no HTTP cache here); core data may come from Emscripten's IndexedDB cache.
       expect(last?.loadedBytes ?? 0).toBeGreaterThanOrEqual(sizes['engine/busytex.wasm']?.raw ?? 1);
       expect(last?.loadedBytes ?? 0).toBeLessThanOrEqual(expected);
       c.dispose();

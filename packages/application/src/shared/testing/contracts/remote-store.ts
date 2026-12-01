@@ -11,50 +11,28 @@ import { pause, pseudoRandomBytes, registrar, utf8, type ContractOptions } from 
 
 const READ_ONLY = 'canEdit: a file shared with this account as a viewer says canEdit false in list and download';
 
-/** The names of the M3b cases, for `expectedFailures`. */
 export const REMOTE_STORE_CAN_EDIT_CASES: readonly string[] = [READ_ONLY];
 
 const OWNER_MINE = 'owner: a file this account created says owner me, with a name, in create, list and download';
 const OWNER_OTHER = "owner: a file another account owns says me false with its owner's name; trash rejects with RemoteAuthError and the file stays";
 
-/** The names of the M4g cases, for `expectedFailures`. */
 export const REMOTE_STORE_OWNER_CASES: readonly string[] = [OWNER_MINE, OWNER_OTHER];
 
-/** The meta without owner: the cases before M4g do not look at it. */
 const plainMeta = (m: RemoteProjectMeta): Omit<RemoteProjectMeta, 'owner'> => {
   const { owner: _owner, ...rest } = m;
   return rest;
 };
 
-/**
- * What the remote store suite needs beyond the port: making the remote fail,
- * and changing it the way another device or the user in Drive would.
- */
 export interface RemoteStoreHarness {
   store: RemoteProjectStorePort;
-  /**
-   * Every later call fails until `failWith(null)`:
-   * 'auth' — no valid token, or the provider rejects it;
-   * 'network' — the request does not get through;
-   * 'quota' — the user's storage is full (no retry is expected to help).
-   */
   failWith(failure: 'auth' | 'network' | 'quota' | null): void | Promise<void>;
-  /** Another device writes new content to the file: its revision moves. */
   writeBehind(remoteId: string, bytes: Uint8Array): void | Promise<void>;
-  /** The file is deleted, or access to it removed, outside this store. */
   removeBehind(remoteId: string): void | Promise<void>;
-  /** The file's owner makes this account a viewer of the file, outside this store. */
   makeReadOnly(remoteId: string): void | Promise<void>;
-  /**
-   * M4g. Another account (named `ownerName`) creates a file and shares it with this account as an editor; returns its
-   * meta as this account sees it. Optional so that a harness written before M4g still type-checks; without it the
-   * owner case fails (mark it in `expectedFailures`).
-   */
   shareFromOther?(name: string, bytes: Uint8Array, ownerName: string): RemoteProjectMeta | Promise<RemoteProjectMeta>;
 }
 
 const ALL_BYTES = Uint8Array.from({ length: 256 }, (_, i) => i);
-/** Long enough for a clock with millisecond resolution to move on. */
 const TICK_MS = 5;
 
 async function expectNotFound(store: RemoteProjectStorePort, remoteId: string, revision: string): Promise<void> {
@@ -64,13 +42,6 @@ async function expectNotFound(store: RemoteProjectStorePort, remoteId: string, r
   expect((await store.list()).map((m) => m.remoteId)).not.toContain(remoteId);
 }
 
-/**
- * Registers the RemoteProjectStorePort contract. Every RemoteProjectStorePort
- * adapter must pass it. `factory` is called once per test and must return a
- * harness over an empty remote, already authorised. The M3b cases are named
- * in REMOTE_STORE_CAN_EDIT_CASES; `options.expectedFailures` marks those an
- * adapter cannot pass yet.
- */
 export function remoteProjectStoreContract(
   factory: () => RemoteStoreHarness | Promise<RemoteStoreHarness>,
   options?: ContractOptions,
@@ -116,7 +87,6 @@ export function remoteProjectStoreContract(
       expect((await h.store.download(mine.remoteId)).meta.canEdit).toBe(true);
     });
 
-    // An id taken before a create, so that one whose answer is lost is tried again with the same id.
     it('id: a create with an id from newFileId makes the file with that id; every id is a new one', async () => {
       const { store } = await factory();
       const ids = [await store.newFileId?.(), await store.newFileId?.()];

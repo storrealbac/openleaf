@@ -1,5 +1,3 @@
-// ProjectSession.chat (M4i) on one device, and on devices that meet only
-// through Drive. The room cases are in collab-session.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_FUTURE_MS, type ChatMessage } from '@core/domain';
 import type { Ports, ProjectSession } from '../index';
@@ -68,10 +66,8 @@ async function open(d: Device): Promise<ProjectSession> {
   return session;
 }
 
-/** The session's chat document (internal): stands for what a collaborator's message brings. */
 const chatDoc = (s: ProjectSession): ChatDocument => (s as unknown as { chatPart: { doc: ChatDocument } }).chatPart.doc;
 const theirs = (id: string, at: number, text: string, author = { id: 'bob@example.test', name: 'Bob' }): ChatMessage => ({ id, author, at, text, editedAt: null });
-/** A message comes in from the room or from Drive. */
 function arrives(s: ProjectSession, message: ChatMessage): void {
   const peer = new MemoryChatDocumentFactory().create();
   peer.post(message);
@@ -212,7 +208,6 @@ describe('ProjectChat on one device', () => {
     const d = device(new MemoryRemoteStore());
     const s = await open(d);
     s.setAutoCompile(true);
-    // A version now, so the automatic one that the text typed in open() armed does not fall in the wait below.
     s.createVersion('before the chat');
     await tick(COMPILE_DEBOUNCE_MS + AUTOSAVE_DEBOUNCE_MS + 1_000);
     const runs = d.compiler.runs.length;
@@ -253,7 +248,6 @@ describe('ProjectChat on one device', () => {
     s.chat.markRead();
     expect(s.chat.unread()).toBe(0);
     expect(calls).toBe(1);
-    // Not written into the chat, so not sent; the store keeps it apart from the project (no project save for it).
     expect(sent).toEqual([]);
     expect(d.store.saves).toBe(saves);
     await tick(0);
@@ -272,21 +266,17 @@ describe('ProjectChat on one device', () => {
     const d = device(new MemoryRemoteStore());
     const s = await open(d);
     await tick(0);
-    // Read, from somebody whose clock is ahead.
     arrives(s, theirs('b2', Date.now() + 60_000, 'ahead'));
     s.chat.markRead();
     expect(s.chat.unread()).toBe(0);
     await tick(0);
-    // Written meanwhile by somebody who was offline, and by somebody whose clock is right.
     arrives(s, theirs('b0', Date.now() - 30_000, 'written offline'));
     expect(s.chat.unread()).toBe(1);
     arrives(s, theirs('b1', Date.now(), 'now'));
     expect(s.chat.unread()).toBe(2);
-    // The same message brought again (a Drive merge), and one dated after the mark: each counts once.
     arrives(s, theirs('b1', Date.now(), 'now'));
     arrives(s, theirs('b3', Date.now() + 61_000, 'after the mark'));
     expect(s.chat.unread()).toBe(3);
-    // A removed one counts no more.
     s.chat.remove('b0');
     expect(s.chat.unread()).toBe(2);
     let calls = 0;
@@ -294,10 +284,8 @@ describe('ProjectChat on one device', () => {
     s.chat.markRead();
     expect(s.chat.unread()).toBe(0);
     expect(calls).toBe(1);
-    // Nothing new: nothing changes, and nobody is told.
     s.chat.markRead();
     expect(calls).toBe(1);
-    // Only an earlier one arrived: the mark stays, and the pane's count goes away all the same.
     arrives(s, theirs('b4', Date.now() - 1, 'earlier still'));
     expect(s.chat.unread()).toBe(1);
     calls = 0;
@@ -322,7 +310,6 @@ describe('ProjectChat on one device', () => {
     expect(s.chat.unread()).toBe(1);
     s.chat.markRead();
     expect(s.chat.unread()).toBe(0);
-    // One's own message from another device is never unread.
     arrives(s, theirs('a1', Date.now() - 1, 'from my other device', { id: 'ada@example.test', name: 'Ada Lovelace' }));
     expect(s.chat.unread()).toBe(0);
     await s.close();
@@ -378,7 +365,6 @@ describe('ProjectChat on one device', () => {
     arrives(s, theirs('b2', Date.now() + 2, 'two'));
     arrives(s, theirs('b3', Date.now() + 3, 'three'));
     expect(s.chat.unread()).toBe(3);
-    // The other tab showed "two" and what is before it.
     await d.store.setReadMark(s.id, { id: 'b2', at: Date.now() + 2 });
     expect(s.chat.unread()).toBe(3);
     let calls = 0;
@@ -387,13 +373,11 @@ describe('ProjectChat on one device', () => {
     await tick(0);
     expect(s.chat.unread()).toBe(2);
     expect(calls).toBe(1);
-    // Nothing new in the store: nobody is told.
     s.chat.rereadMark();
     await tick(0);
     expect(calls).toBe(1);
     s.chat.markRead();
     expect(s.chat.unread()).toBe(0);
-    // A store that cannot say changes nothing.
     d.store.readMark = () => Promise.reject(new Error('the database is gone'));
     s.chat.rereadMark();
     await tick(0);
@@ -441,7 +425,6 @@ describe('the chat in the project file and in a Drive merge', () => {
     sb.setAutoCompile(false);
     await tick(0);
     expect(texts(sb)).toEqual(['first, by Ada']);
-    // Both write while apart; each uploads (a chat-only change is a reason to save), and the later one merges.
     sb.chat.post('by Bob');
     await tick(1_000);
     sa.chat.post('second, by Ada');
@@ -453,7 +436,6 @@ describe('the chat in the project file and in a Drive merge', () => {
     await sa.syncNow();
     expect(texts(sa)).toEqual(['first, by Ada', 'by Bob', 'second, by Ada']);
     expect(sb.chat.messages()).toEqual(sa.chat.messages());
-    // A removal reaches the file and the other device; nothing of the message is left in the file.
     sb.chat.remove(sa.chat.messages()[0]?.id ?? '');
     await sb.syncNow();
     await sa.syncNow();
@@ -481,7 +463,6 @@ describe('the chat in the project file and in a Drive merge', () => {
     s.setAutoCompile(false);
     await tick(0);
     expect(texts(s)).toEqual(['second']);
-    // Within the two minutes, by the right clock.
     await tick(60_000);
     s.chat.edit(id, 'third');
     await s.syncNow();
@@ -515,7 +496,6 @@ describe('the chat in the project file and in a Drive merge', () => {
     expect(second.chat.messages()).toEqual([]);
     expect(second.chat.canPost()).toBe(false);
     expect(() => second.chat.post('x')).toThrow(ChatError);
-    // A text change is saved and uploaded; the chat part goes back as it was.
     (second.document as MemoryProjectDocument).setText('main.tex', tex('Changed by an older tab.'));
     await tick(AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 1_000);
     await second.syncNow();

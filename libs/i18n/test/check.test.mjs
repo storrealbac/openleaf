@@ -1,4 +1,3 @@
-// Runs scripts/check.mjs on small catalogs written to a temporary folder.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,11 +9,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const checker = resolve(here, '../scripts/check.mjs');
 const made = [];
 
-/**
- * Writes catalogs and runs the checker on them.
- * @param {Record<string, Record<string, unknown>>} catalogs `{ en: { common: {...} }, es: {...} }`
- * @param {unknown} [allowlist] contents of same-as-english.json, if any
- */
 function check(catalogs, allowlist) {
   const dir = mkdtempSync(join(tmpdir(), 'i18n-check-'));
   made.push(dir);

@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-// bun run selftest [layer ...] [--full]
-//
-// Runs the self-test layers in order (static, core, adapters, e2e;
-// corpus only with --full), streams each command's output, prints one table
-// with layer, status and duration, and exits 1 if any layer failed.
-// Layers are defined in ../src/layers.ts. Each step runs in its own folder
-// (step.cwd, relative to the repository root) or at the root.
 import { spawn } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -13,7 +6,6 @@ import { TEST_CONCURRENCY, formatTable, selectLayers } from '../src/layers.ts';
 
 const root = resolve(import.meta.dirname, '..', '..', '..');
 
-// Nothing phones home during a self-test.
 const env = {
   ...process.env,
   DO_NOT_TRACK: '1',
@@ -49,8 +41,6 @@ try {
   process.exit(2);
 }
 
-// The two relays run the relay contract suite in a real runtime (workerd, and Node with
-// real sockets), so they run with the adapters. relay-core itself runs in the core layer.
 const relayTests = {
   label: 'turbo run test --filter=@app/relay --filter=@app/relay-node',
   command: 'bun',

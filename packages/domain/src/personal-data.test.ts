@@ -36,7 +36,6 @@ const BLUE = TAG_COLORS[6] ?? '';
 
 const pd = (organization: Organization, words: readonly string[] = []): PersonalData => ({ organization, words });
 
-/** The base of most cases: one tag "Thesis" (t1, red) on remote:A; remote:Z archived; the word "alpha". */
 function baseOrg(): Organization {
   let o = withTag(EMPTY_ORGANIZATION, { name: 'Thesis', color: RED }, 't1');
   o = withProjectsTagged(o, ['remote:A'], 't1', true);
@@ -44,7 +43,6 @@ function baseOrg(): Organization {
 }
 const BASE = pd(baseOrg(), ['alpha']);
 
-/** Applies an edit to the base's organization. */
 const edit = (change: (o: Organization) => Organization, words: readonly string[] = BASE.words): PersonalData => pd(change(BASE.organization), words);
 
 describe('mergePersonalData: tags', () => {
@@ -286,7 +284,6 @@ describe('mergePersonalData: whole values', () => {
     expect(shared.organization.archived).toEqual(['remote:Z']);
     expect(shared.organization.tags).toEqual(result.organization.tags);
     expect(shared.words).toEqual(result.words);
-    // Nothing to leave out: the same object.
     expect(shareablePersonalData(BASE)).toBe(BASE);
   });
 
@@ -341,9 +338,6 @@ describe('parsePersonalData and the document', () => {
   });
 });
 
-// --- the randomized test ---
-
-/** xorshift32 in [0, 1), so a failure reproduces from its seed. */
 function random(seed: number): () => number {
   let x = seed >>> 0 || 1;
   return () => {
@@ -406,15 +400,12 @@ function randomEdit(d: Device, rand: () => number, counter: { n: number }): void
   }
 }
 
-/** One sync of a device against Drive's document, checking that nothing the device added since its base is lost. */
 function sync(d: Device, drive: { data: PersonalData }): void {
   const base = d.base;
   const dev = d.data;
   const merged = mergePersonalData(base, dev, drive.data);
   const msg = `${d.name}: base ${JSON.stringify(base)} device ${JSON.stringify(dev)} drive ${JSON.stringify(drive.data)} merged ${JSON.stringify(merged)}`;
-  // Words added on the device since the base.
   for (const w of dev.words) if (!base.words.includes(w)) expect(merged.words, msg).toContain(w);
-  // Tags created on the device since the base: by id, or by name when they became one with another.
   const names = new Map(merged.organization.tags.map((t) => [caseKey(t.name), t.id]));
   const idOf = (id: string): string | undefined => {
     if (merged.organization.tags.some((t) => t.id === id)) return id;
@@ -424,10 +415,8 @@ function sync(d: Device, drive: { data: PersonalData }): void {
   for (const t of dev.organization.tags) {
     if (!base.organization.tags.some((b) => b.id === t.id)) expect(idOf(t.id), msg).toBeDefined();
   }
-  // Projects left on the device since the base.
   const left = new Set(merged.organization.left);
   for (const key of dev.organization.left) if (!base.organization.left.includes(key)) expect(left.has(key), msg).toBe(true);
-  // Projects tagged on the device since the base (unless left: a left project leaves its tags).
   for (const [key, ids] of Object.entries(dev.organization.tagged)) {
     if (left.has(key)) continue;
     for (const id of ids) {
@@ -437,7 +426,6 @@ function sync(d: Device, drive: { data: PersonalData }): void {
       expect(merged.organization.tagged[key] ?? [], msg).toContain(to);
     }
   }
-  // Archive and trash changed on the device, where Drive left them as in the base.
   for (const key of KEYS) {
     if (left.has(key)) continue;
     const was = flagOf(base.organization, key);
@@ -463,10 +451,8 @@ describe('mergePersonalData: two devices, random changes offline, random syncs',
       for (let round = 0; round < rounds; round++) {
         for (let k = Math.floor(rand() * 8); k > 0; k--) randomEdit(a, rand, counter);
         for (let k = Math.floor(rand() * 8); k > 0; k--) randomEdit(b, rand, counter);
-        // Syncs in a random order, some devices more than once, some not at all this round.
         for (let k = Math.floor(rand() * 4); k > 0; k--) sync(rand() < 0.5 ? a : b, drive);
       }
-      // Then each syncs: a, b, a. Both must end equal to Drive's document.
       sync(a, drive);
       sync(b, drive);
       sync(a, drive);

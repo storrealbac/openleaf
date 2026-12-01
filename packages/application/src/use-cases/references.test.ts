@@ -1,5 +1,3 @@
-// ProjectSession.references (M4c) on one device, and on two devices that meet only
-// through Drive. The room cases are in collab-session.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseBibEntries } from '@core/domain';
 import type { Ports, ProjectSession } from '../index';
@@ -106,7 +104,6 @@ describe('references: link', () => {
     const progress: [number, number | null][] = [];
     const linking = s.references.link('refs.bib', thesis(), NAMES, { onProgress: (d, t) => progress.push([d, t]) });
     await tick(50);
-    // Nothing is written while the export is on its way.
     expect(s.document.listFiles().has('refs.bib')).toBe(false);
     expect(sent).toEqual([]);
     await tick(100);
@@ -115,7 +112,6 @@ describe('references: link', () => {
     const text = s.document.readText('refs.bib');
     expect(parseBibEntries(text)).toHaveLength(4);
     expect(result.entries).toBe(4);
-    // The fixture's thesis items: two stored keys, two made up as name_word_year.
     expect(result.keys).toEqual({ duplicates: [], caseDuplicates: [], generatedLooking: 2 });
     expect(s.references.links()).toEqual(
       new Map([
@@ -129,7 +125,6 @@ describe('references: link', () => {
             collectionName: 'Thesis',
             format: 'bibtex',
             version: service.version(),
-            // When the export arrived, 100 ms in.
             refreshedAt: 1_800_000_000_100,
             refreshedBy: 'Ada Lovelace',
           },
@@ -172,7 +167,6 @@ describe('references: link', () => {
     const remoteId = remote.files()[0]?.meta.remoteId ?? '';
     const real = d.source.export.bind(d.source);
     let release = (): void => {};
-    // A port that does not watch the signal: its answer arrives anyway, when released.
     d.source.export = async (src) => {
       await new Promise<void>((r) => {
         release = r;
@@ -189,7 +183,6 @@ describe('references: link', () => {
     expect(await cancelled).toBe(reason);
     const demoted = rejection(s.references.link('refs.bib', thesis(), NAMES));
     await tick(0);
-    // Drive takes the right to edit away while the export is on its way.
     remote.setCanEdit(remoteId, false);
     await s.syncNow();
     expect(s.getRole()).toBe('viewer');
@@ -362,10 +355,8 @@ describe('references: whose key, and who may', () => {
     expect(error).toBeInstanceOf(ReferenceAuthError);
     expect(service.requests).toBe(before);
     expect(sb.document.readText('refs.bib')).not.toContain('Added on another device');
-    // Bob's own key, which cannot read Ada's library: refused by the service, nothing changes.
     await bob.source.connect(FAKE_REFERENCE_KEYS.other, { remember: false });
     expect(await rejection(sb.references.refresh('refs.bib'))).toBeInstanceOf(ReferenceAuthError);
-    // A key that can read it: refreshed, under Bob's name.
     await bob.source.connect(FAKE_REFERENCE_KEYS.good, { remember: false });
     expect((await sb.references.refresh('refs.bib')).status).toBe('updated');
     expect(sb.references.links().get('refs.bib')?.refreshedBy).toBe('Bob');
@@ -419,7 +410,6 @@ describe('references: whose key, and who may', () => {
     expect(service.requests).toBe(before);
     expect(sent).toEqual([]);
     expect(sv.references.links().size).toBe(1);
-    // Reading is open to everyone.
     expect(sv.references.entries()).toHaveLength(4);
     await s.close();
     await sv.close();
@@ -460,16 +450,13 @@ describe('references: links, entries, onChange, saving and close', () => {
     expect(all.at(-1)).toMatchObject({ path: 'hand.bib', key: 'hand', title: 'By hand', year: '1999', line: 1 });
     expect(new Set(all.map((e) => e.path))).toEqual(new Set(['big.bib', 'hand.bib']));
     expect(bigReads()).toBe(1);
-    // Typing in other files: nothing is read again, and the same list comes back.
     for (let i = 0; i < 50; i++) doc.setText('main.tex', `keystroke ${i}`);
     expect(s.references.entries()).toBe(all);
     expect(bigReads()).toBe(1);
-    // A change in hand.bib reads hand.bib again, not big.bib.
     doc.setText('hand.bib', '@book{hand2, title={Again}}');
     const next = s.references.entries();
     expect(next.at(-1)?.key).toBe('hand2');
     expect(bigReads()).toBe(1);
-    // Renamed out of .bib: gone from the entries.
     s.document.rename('hand.bib', 'hand.txt');
     expect(s.references.entries()).toHaveLength(5000);
     await s.close();

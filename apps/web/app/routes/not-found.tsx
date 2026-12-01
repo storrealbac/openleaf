@@ -5,11 +5,6 @@ import { useEffect } from 'react';
 import { Link } from 'react-router';
 import { AppHeader } from '../features/settings/AppHeader';
 
-/**
- * Any path no other route matches, in the app's language. The static host serves
- * it for missing files too: build/client/404.html is the app's SPA shell
- * (scripts/write-404.mjs), which boots and lands here.
- */
 export default function NotFound() {
   const t = useT();
   useEffect(() => {
@@ -27,7 +22,6 @@ export default function NotFound() {
           <p className="text-sm text-muted-foreground">{t('errors.notFoundBody')}</p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
-          {/* Links styled as buttons: they navigate, so they keep the link role. */}
           <Link to="/" className={buttonVariants({ variant: 'outline' })}>
             {t('nav.home')}
           </Link>

@@ -1,5 +1,3 @@
-// Shared by the highlight and locate tests: mounting, finding pages, and finding
-// what a page shows from its pixels, independently of the viewer's own math.
 import { expect, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
@@ -31,7 +29,6 @@ export async function mount(props: Props) {
   const base: PdfViewerProps = { pdf: null, theme: 'light', labels };
   let current: PdfViewerProps = { ...base, ...props };
   const screen = await render(<Box {...current} />);
-  /** Re-renders with these props changed and the others kept. */
   const update = async (next: Props) => {
     current = { ...current, ...next };
     await screen.rerender(<Box {...current} />);
@@ -53,7 +50,6 @@ export function pageEl(n: number): HTMLElement {
 
 export const isRendered = (n: number): boolean => document.querySelector(`[data-slot="pdf-page"][data-page="${n}"]`)?.hasAttribute('data-rendered') ?? false;
 
-/** Waits until page `n` shows a canvas drawn at its current size. */
 export async function waitRendered(n: number) {
   await vi.waitFor(
     () => {
@@ -80,17 +76,12 @@ export interface Rect {
   bottom: number;
 }
 
-/**
- * The client rectangle of the pixels on page `n` whose gray value is in
- * [min, max], within the given part of the page. Found in the canvas pixels.
- */
 export function inkRect(n: number, half: 'top' | 'bottom' | 'middle', min = 0, max = 40): Rect {
   const canvas = pageEl(n).querySelector('canvas');
   if (!canvas) throw new Error(`page ${n} has no canvas`);
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('no 2d context');
   const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  // 'middle' is the band from 10 % to 90 % of the height, clear of the boxes near the edges.
   const y0 = half === 'bottom' ? Math.floor(height / 2) : half === 'middle' ? Math.floor(height * 0.1) : 0;
   const y1 = half === 'top' ? Math.floor(height / 2) : half === 'middle' ? Math.floor(height * 0.9) : height;
   let l = Infinity;
@@ -115,7 +106,6 @@ export function inkRect(n: number, half: 'top' | 'bottom' | 'middle', min = 0, m
   return { left: rect.left + l * sx, top: rect.top + t * sy, right: rect.left + r * sx, bottom: rect.top + b * sy };
 }
 
-/** The visible area of the scroll container, in client coordinates. */
 export function viewRect(): Rect {
   const s = scroller();
   const r = s.getBoundingClientRect();
@@ -132,7 +122,6 @@ export function rectOf(el: Element): Rect {
   return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
 }
 
-/** The zoom percentage the toolbar shows. */
 function shownZoom(): number {
   const spans = Array.from(document.querySelectorAll('[role="toolbar"] span'));
   for (const s of spans) {
@@ -142,7 +131,6 @@ function shownZoom(): number {
   return 0;
 }
 
-/** Clicks "Zoom in" until the zoom percentage shown reaches `percent`. */
 export async function zoomInTo(percent: number) {
   for (let i = 0; i < 20; i += 1) {
     if (shownZoom() >= percent) return;
@@ -153,7 +141,6 @@ export async function zoomInTo(percent: number) {
   throw new Error(`could not zoom to ${percent} %`);
 }
 
-/** The last call of `fn` was at this page and point, within `tol` PDF points (a CSS pixel is up to 1.5 pt at the zooms used). */
 export function expectLastPoint(fn: { mock: { lastCall?: unknown[] | undefined } }, want: { page: number; x: number; y: number }, tol = 2) {
   const got = fn.mock.lastCall?.[0] as { page: number; x: number; y: number } | undefined;
   expect(got, 'called').toBeDefined();

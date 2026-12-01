@@ -1,5 +1,3 @@
-// ProjectSession.review (M4b) on one device, and on two devices that meet only
-// through Drive. The room cases are in collab-session.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_NAME_LENGTH, beforeEdit } from '@core/domain';
 import type { Ports, ProjectSession } from '../index';
@@ -27,7 +25,6 @@ import { inMemoryPorts } from '../testing/in-memory-ports';
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const tex = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
 const BODY = tex('The quick brown fox.');
-/** Where "quick" starts in BODY. */
 const Q = BODY.indexOf('quick');
 
 interface Device {
@@ -70,7 +67,6 @@ async function open(d: Device): Promise<ProjectSession> {
   return session;
 }
 
-/** A tracked edit, as the editor binding makes and records it. */
 function typed(s: ProjectSession, author: string, from: number, removedLength: number, inserted: string): void {
   const doc = editor(s);
   const before = beforeEdit(doc.review.changes('main.tex'), from, removedLength);
@@ -121,7 +117,6 @@ describe('review: reading, the author, the own-message rule (step 4)', () => {
     expect(() => s.review.deleteMessage(t.id, theirs.id)).toThrow(NotOwnMessageError);
     expect(s.review.threads()).toEqual(before);
     expect(updates).toEqual([]);
-    // One's own: fine.
     s.review.editMessage(t.id, t.messages[0]?.id ?? '', 'Mine, edited.');
     s.review.deleteMessage(t.id, t.messages[0]?.id ?? '');
     expect(s.review.threads()[0]?.messages.map((m) => m.text)).toEqual(['Theirs.']);
@@ -139,13 +134,11 @@ describe('review: reading, the author, the own-message rule (step 4)', () => {
     s.review.setTracking(true);
     expect(s.review.isTracking()).toBe(true);
     expect(calls).toBe(2);
-    // Typing moves ranges: listeners hear of it.
     editor(s).editText('main.tex', 0, 0, '% ');
     expect(calls).toBe(3);
     expect(s.review.threads()[0]?.range).toEqual({ from: Q + 2, to: Q + 7 });
     s.review.setResolved(t.id, true);
     expect(calls).toBe(4);
-    // close() drops the listeners at once, before its last save; a change made meanwhile reaches none.
     const closing = s.close();
     editor(s).editText('main.tex', 0, 0, '%');
     await closing;
@@ -179,7 +172,6 @@ describe('review: the two additions of M4c', () => {
     typed(s, 'Ada Lovelace', Q, 0, 'very ');
     const own = t.messages[0]?.id ?? '';
     const gone = s.review.startThread('main.tex', { from: 0, to: 3 }, 'Soon gone.');
-    // Removed as a collaborator's update would remove it: straight in the document.
     s.document.review.deleteThread(gone.id);
     const before = { threads: s.review.threads(), changes: s.review.changes() };
     const sent: Uint8Array[] = [];
@@ -260,7 +252,6 @@ describe('review: changes, saves, uploads and compiles (step 4)', () => {
       expect(d.compiler.runs.length).toBe(runs);
     }
 
-    // A tracked edit compiles (the text changed); accepting it does not; rejecting one does.
     typed(s, 'Ada Lovelace', Q, 0, 'very ');
     await settle();
     expect(d.compiler.runs.length).toBeGreaterThan(runs);

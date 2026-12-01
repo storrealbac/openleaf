@@ -4,34 +4,20 @@ import { createZoteroSource } from '../src/index';
 import { SIM_FIXTURE, ZoteroSimulator, seedFixture, type SimLibraryRef, type SimRequestRecord } from '../testing/simulator';
 import { freshDbName } from './databases';
 
-/*
- * The harness every test of this package uses, shaped so that the core's `referenceSourceContract`
- * suite can take it as its subject later: it gives a source, the keys to connect it with, the
- * sources to export, and the knobs that script the service. Nothing in it is specific to a test.
- */
-
 export interface ZoteroHarness {
   sim: ZoteroSimulator;
-  /** The device's database: a second `make()` on it is the same device after a reload, or another tab. */
   dbName: string;
-  /** A source not yet connected. */
   source: ReferenceSourcePort;
-  /** Another source on the same simulator and device. */
   make(opts?: { maxWaitMs?: number; fetch?: typeof fetch }): ReferenceSourcePort;
-  /** Connects `source` (default the good key, not remembered). */
   connected(key?: string, opts?: { remember: boolean }): Promise<ReferenceSourcePort>;
   keys: {
     good: string;
     wrong: string;
-    /** Reads the user's library, no group. */
     noGroupAccess: string;
-    /** Reads one group of two. */
     someGroups: string;
-    /** Reads every group but not the user's own library. */
     noLibraryAccess: string;
   };
   libraries: { user: string; engine: string; babbage: string; forbidden: string; missing: string };
-  /** Sources to export, as the port names them. */
   refs: {
     library(format?: 'bibtex' | 'biblatex'): ReferenceSourceRef;
     collection(format?: 'bibtex' | 'biblatex'): ReferenceSourceRef;
@@ -40,12 +26,9 @@ export interface ZoteroHarness {
     missingGroup(): ReferenceSourceRef;
   };
   script: {
-    /** Gives the user's library exactly `n` items (none in collections). */
     libraryWithItems(n: number): void;
-    /** Adds an item to the user's library (its version goes up). */
     changeLibrary(): void;
     deleteCollection(): void;
-    /** The library changes after `pages` more export pages. */
     changeDuringExport(pages: number): void;
     revokeGoodKey(): void;
     wait(status: 429 | 503, retryAfterSeconds: number | null, times?: number): void;
@@ -55,9 +38,7 @@ export interface ZoteroHarness {
     down(on: boolean): void;
     slow(ms: number): void;
   };
-  /** Requests the service received (dropped ones too). */
   requests(): readonly SimRequestRecord[];
-  /** The user library's version, as the service has it now. */
   version(): string;
 }
 
@@ -104,7 +85,6 @@ export function createZoteroHarness(opts: { userItems?: number; maxWaitMs?: numb
     },
     script: {
       libraryWithItems(n) {
-        // The fixture's own items are removed so the library has exactly n.
         const keys = itemKeysOf(sim);
         for (const k of keys) sim.deleteItem(USER_LIB, k);
         sim.generateItems(USER_LIB, n);
@@ -125,22 +105,16 @@ export function createZoteroHarness(opts: { userItems?: number; maxWaitMs?: numb
   };
 }
 
-/** The item keys of the user's library, read through the simulator's own export of item keys. */
 function itemKeysOf(sim: ZoteroSimulator): string[] {
   return sim.itemKeys(USER_LIB);
 }
 
-// Captured before any test fakes timers. Reading a Response body takes a real task, not a
-// microtask, so fake time must be advanced in steps with real tasks run between them, or a timer
-// the adapter sets after reading a body would be skipped over.
 const realSetTimeout = globalThis.setTimeout;
 
-/** Lets real tasks (Response bodies, IndexedDB) run. */
 export async function settle(): Promise<void> {
   for (let i = 0; i < 3; i++) await new Promise((r) => realSetTimeout(r, 0));
 }
 
-/** Advances fake time by `ms` in steps, letting real tasks run between steps. */
 export async function advance(ms: number, step = 250): Promise<void> {
   await settle();
   for (let left = ms; left > 0; left -= step) {
@@ -149,7 +123,6 @@ export async function advance(ms: number, step = 250): Promise<void> {
   }
 }
 
-/** Wraps a fetch to count how many requests are in flight at once. */
 export function countingFetch(inner: typeof fetch): { fetch: typeof fetch; max: () => number; urls: string[] } {
   let now = 0;
   let max = 0;
@@ -167,7 +140,6 @@ export function countingFetch(inner: typeof fetch): { fetch: typeof fetch; max: 
   return { fetch: wrapped, max: () => max, urls };
 }
 
-/** Wraps a fetch to hold every request until `open()`; `reached` resolves when the first one is made. */
 export function heldFetch(inner: typeof fetch): { fetch: typeof fetch; reached: Promise<void>; open(): void; count(): number } {
   let calls = 0;
   let reach = (): void => {};
@@ -183,10 +155,6 @@ export function heldFetch(inner: typeof fetch): { fetch: typeof fetch; reached: 
   return { fetch: wrapped, reached, open, count: () => calls };
 }
 
-/**
- * Resolves once every source made so far on this device has been told of the next forget(): a channel
- * hears a message after the channels made before it. Call it before the forget().
- */
 export function forgetTold(dbName: string): Promise<void> {
   const probe = new BroadcastChannel(`${dbName}:forget`);
   return new Promise((resolve) => {
@@ -197,10 +165,6 @@ export function forgetTold(dbName: string): Promise<void> {
   });
 }
 
-/**
- * Holds the next IndexedDB handler set as `name` (one event of one operation) until `release()`: a tab too busy, or
- * frozen, to handle it, while the database has long done the work. `reached` resolves when the event is there.
- */
 export function holdNextEvent(proto: IDBTransaction | IDBRequest, name: 'oncomplete' | 'onsuccess'): { reached: Promise<void>; release(): void } {
   const own = Object.getOwnPropertyDescriptor(proto, name);
   const set = own?.set;

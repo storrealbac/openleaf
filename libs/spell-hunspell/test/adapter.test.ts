@@ -1,5 +1,3 @@
-// The adapter beyond the contract: encodings, order, cancel, closing, a worker that dies, a
-// failed download, no WebAssembly, progress in bytes. Real engine, real dictionaries, real workers.
 import { afterEach, describe, expect, it } from 'vitest';
 import { SpellUnavailableError, type SpellChecker } from '@core/application';
 import { assetsFor, createHunspellSpellCheck } from '../src/index';
@@ -30,8 +28,6 @@ describe('the Hunspell adapter', () => {
   it('non-ASCII letters reach the engine and come back intact, in every language', async () => {
     const port = createHunspellSpellCheck();
     const cases = [
-      // dictionary-en and -en-gb are built with SCOWL's --accents=strip: no word has a non-ASCII
-      // letter, so "café" is wrong and its first suggestion is the plain spelling.
       { language: 'en-US', right: ['cafe', "don't"], wrong: ['café', 'naïve'], typo: 'café', expect: 'cafe' },
       { language: 'en-GB', right: ['cafe', 'colour'], wrong: ['café'], typo: 'café', expect: 'cafe' },
       { language: 'es', right: ['niño', 'señor', 'también', 'acción'], wrong: ['nino', 'senor'], typo: 'montañaa', expect: 'montaña' },
@@ -171,7 +167,6 @@ describe('the Hunspell adapter', () => {
     const de = await createHunspellSpellCheck().open('de', { onProgress: (p) => seen.push(p) });
     open.push(de);
     const last = seen.at(-1);
-    // The bytes of the three files as the server sends them (the engine, the .aff, the .dic).
     const files = assetsFor('de');
     const sizes = await Promise.all([files.wasm, files.aff, files.dic].map(async (url) => (await (await fetch(url)).arrayBuffer()).byteLength));
     expect(last?.loaded).toBe(sizes.reduce((a, b) => a + b, 0));

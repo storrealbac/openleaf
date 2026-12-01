@@ -36,7 +36,6 @@ export interface RowHandlers {
   remove(p: ListedProject): void;
 }
 
-/** A native checkbox in the app's look; `indeterminate` is set on the element (aria-checked "mixed"). */
 function Checkbox({ label, checked, indeterminate = false, disabled = false, onChange }: { label: string; checked: boolean; indeterminate?: boolean; disabled?: boolean; onChange(on: boolean): void }) {
   return (
     <input
@@ -74,12 +73,6 @@ function SortHeader({ sort, by, onSort, className, children }: { sort: ListSort;
   );
 }
 
-/**
- * The project table: a real table with column headers, sortable by name, owner
- * and last change (aria-sort says which and how); each row's checkbox and menu
- * are named by its project. Names are other people's text: plain, cut with an
- * ellipsis, the full name in the link's name and on hover.
- */
 export function ProjectTable({
   rows,
   headingId,
@@ -241,7 +234,6 @@ function TagChips({ names }: { names: readonly { id: string; name: string; color
   );
 }
 
-/** Where a project is saved, in words and with an icon (never by colour alone). */
 function WhereSaved({ where, busy }: { where: 'local' | 'linked' | 'remote'; busy: boolean }) {
   const t = useT('projects');
   return (

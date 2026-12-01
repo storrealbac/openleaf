@@ -1,7 +1,3 @@
-// e2e 60: naming the current state twice, with an edit between: the history lists
-// both, newest first, with their names and the name of the signed-in account
-// (FakeAuth's default account, Ada Lovelace, through the Drive simulator). The
-// view opens with the focus in the list and closes back to the History control.
 import { expect, test } from '@playwright/test';
 import { openProject, signIn, simReset, useDrive } from './drive';
 import { createProject, editor, replaceText } from './helpers';
@@ -34,7 +30,6 @@ test('two named versions are listed newest first, with their names and who recor
   await replaceText(page, TWO);
 
   const view = await openHistory(page);
-  // The focus is in the version list: on its first item, the project as it is now.
   await expect(view.locator('[data-slot="history-now"]')).toBeFocused();
   await nameCurrentState(page, 'Second draft');
 
@@ -43,10 +38,8 @@ test('two named versions are listed newest first, with their names and who recor
   await expect(named.nth(0)).toHaveAttribute('data-label', 'Second draft');
   await expect(named.nth(1)).toHaveAttribute('data-label', 'First draft');
   for (const i of [0, 1]) await expect(named.nth(i).locator('[data-slot="history-version-author"]')).toHaveText('by Ada Lovelace');
-  // Both were recorded today.
   await expect(view.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
   await expect(view.getByRole('list', { name: 'Today', exact: true }).locator('[data-slot="history-version"][data-label]')).toHaveCount(2);
-  // The list is operable by keyboard: one tab stop, arrows move, Enter selects.
   const now = view.locator('[data-slot="history-now"]');
   const newest = view.locator('[data-slot="history-version"]').first();
   await now.focus();

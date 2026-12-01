@@ -1,24 +1,6 @@
 import { EMPTY_PERSONAL_SYNC_RECORD, parsePersonalSyncRecord, type PersonalSyncRecord, type PersonalSyncStorePort } from '@core/application';
 import { personalDataDocument } from '@core/domain';
 
-/*
- * PersonalSyncStorePort (M4g, Task 6) in IndexedDB: whether this device keeps one person's own data in their Google
- * Drive, the base of the last sync (what it wrote to Drive) with the account it belongs to, and the device write a sync
- * has not finished. A database of its own (never the projects database or the organization's), as organization.ts and
- * personal-words.ts do it.
- *
- * One object store, one record at a fixed key, stored as plain data (the base as the document Drive holds). What is
- * read always goes through parsePersonalSyncRecord, so a record written by hand or by another version loads with what
- * is right in it, or as EMPTY_PERSONAL_SYNC_RECORD; reading never rewrites it.
- *
- * Two tabs: each operation opens the database, runs one transaction and closes, so no tab holds it open; every
- * connection closes itself on `versionchange`. A save replaces the whole record in one readwrite transaction, so a
- * load sees one save or the other, never half of each. An update reads and writes in one readwrite transaction, so a
- * save of another tab is either before it (and seen) or after it, never in between.
- *   https://developer.mozilla.org/en-US/docs/Web/API/IDBTransaction
- *   https://developer.mozilla.org/en-US/docs/Web/API/IDBDatabase/versionchange_event
- */
-
 export const PERSONAL_SYNC_DB = { name: 'personal-sync', version: 1, store: 'sync', record: 'current' } as const;
 
 function openDb(name: string): Promise<IDBDatabase> {
@@ -34,7 +16,7 @@ function openDb(name: string): Promise<IDBDatabase> {
       resolve(db);
     };
     req.onerror = () => reject(req.error ?? new Error(`could not open the ${name} database`));
-    req.onblocked = () => undefined; // waits for the other tab's connection to close
+    req.onblocked = () => undefined;
   });
 }
 
@@ -49,9 +31,7 @@ async function run<T>(name: string, mode: IDBTransactionMode, body: (store: IDBO
       } catch (error) {
         try {
           tx.abort();
-        } catch {
-          // Already finishing.
-        }
+        } catch {}
         reject(error instanceof Error ? error : new Error(String(error)));
         return;
       }
@@ -63,7 +43,6 @@ async function run<T>(name: string, mode: IDBTransactionMode, body: (store: IDBO
   }
 }
 
-/** The record as plain data for the store. */
 function plain(record: PersonalSyncRecord): unknown {
   const pending = record.pending;
   return {
@@ -98,10 +77,6 @@ export function createIndexedDbPersonalSyncStore(dbName: string = PERSONAL_SYNC_
   };
 }
 
-/**
- * The get and the put in one readwrite transaction: IndexedDB runs readwrite transactions on one store one after the
- * other, so no other tab's save lands between them.
- */
 async function update(dbName: string, change: (current: PersonalSyncRecord) => PersonalSyncRecord): Promise<PersonalSyncRecord> {
   const db = await openDb(dbName);
   try {

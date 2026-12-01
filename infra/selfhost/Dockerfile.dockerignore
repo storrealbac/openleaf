@@ -1,4 +1,3 @@
-# Used by BuildKit for infra/selfhost/Dockerfile (a Dockerfile-specific ignore file).
 **/node_modules
 **/vendor
 **/dist

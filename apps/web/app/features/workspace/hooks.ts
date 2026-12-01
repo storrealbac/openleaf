@@ -8,7 +8,6 @@ export function useCompileState(session: ProjectSession): CompileState {
   return useSyncExternalStore(subscribe, () => session.getCompileState());
 }
 
-/** The document's file list, updated on every change that touches paths. */
 export function useFiles(document: ProjectDocument): ReadonlyMap<string, DocEntry> {
   const [list, setList] = useState(() => fileList(document));
   useEffect(() => {
@@ -21,7 +20,6 @@ export function useFiles(document: ProjectDocument): ReadonlyMap<string, DocEntr
   return list.files;
 }
 
-/** The file list, and the id of the record behind each path. */
 export interface FileListing {
   readonly files: ReadonlyMap<string, DocEntry>;
   readonly ids: ReadonlyMap<string, string>;
@@ -31,12 +29,6 @@ export function fileList(document: ProjectDocument): FileListing {
   return { files: document.listFiles(), ids: document.fileIds() };
 }
 
-/**
- * The file list after a change. Text edits change no entry: `previous` itself is
- * kept, so nothing re-renders. Another record at a path (the file deleted and made
- * again, restored from history, or made apart on another copy) gives new maps even
- * when the entries look the same, so the editor shown for that path is bound again.
- */
 export function nextFileList(previous: FileListing, document: ProjectDocument): FileListing {
   const next = fileList(document);
   const sameFiles = next.files.size === previous.files.size && [...next.files].every(([p, entry]) => sameEntry(previous.files.get(p), entry));
@@ -63,7 +55,6 @@ export function useSettings(document: ProjectDocument): ProjectSettings {
 
 export type { CompileStats } from './model';
 
-/** The stats of the session's latest compile (CompileStatsCounter); `since`: the monitor's calls() when it was opened. */
 export function useCompileStats(session: ProjectSession, monitor: CompilerMonitor, since = 0): CompileStats | null {
   const [stats, setStats] = useState<CompileStats | null>(null);
   const [counter] = useState(() => new CompileStatsCounter(setStats));
@@ -71,7 +62,6 @@ export function useCompileStats(session: ProjectSession, monitor: CompilerMonito
   return stats;
 }
 
-/** How many compiles finished since the session opened here (for the end-to-end tests: `data-compiles`). */
 export function useFinishedCompiles(session: ProjectSession): number {
   const [count, setCount] = useState(() => (session.getCompileState().status === 'done' ? 1 : 0));
   useEffect(

@@ -1,22 +1,8 @@
-// Anchored text for the in-memory ProjectDocument (memory-project-document.ts):
-// a text file's characters, each with an id, deleted ones kept as tombstones,
-// so review records can anchor to characters and move with the text the way
-// Yjs relative positions do (the real adapter is libs/collab-yjs):
-//   - a range runs from before its first character to after its last; text
-//     typed strictly inside it is inside, text typed at its start or end is not;
-//   - text typed at offset p goes after every tombstone that follows the p-th
-//     visible character (Yjs skips deleted items before inserting);
-//   - a point (a deletion's position) sits before a tombstone;
-//   - rejecting a deletion revives its very characters, as a Yjs redo does
-//     (relative positions follow redone items).
-
-/** [id, character (one UTF-16 code unit), 1 when deleted]. Treated as immutable. */
 export type El = readonly [string, string, 0 | 1];
 
 const isHigh = (c: number): boolean => c >= 0xd800 && c <= 0xdbff;
 const isLow = (c: number): boolean => c >= 0xdc00 && c <= 0xdfff;
 
-/** The characters of `text` with ids derived from `prefix`: the same on every copy that derives them from the same slot. */
 export function derive(text: string, prefix: string): El[] {
   const out: El[] = new Array<El>(text.length);
   for (let i = 0; i < text.length; i++) out[i] = [`${prefix}${i.toString(36)}`, text.charAt(i), 0];
@@ -29,10 +15,8 @@ export const visibleText = (els: readonly El[]): string => {
   return s;
 };
 
-/** A read-only view with an index, built once per use. */
 export class Anchors {
   private readonly index = new Map<string, number>();
-  /** before[i]: visible characters before seq index i. */
   private readonly before: Int32Array;
   private readonly visible: string[] = [];
 
@@ -59,7 +43,6 @@ export class Anchors {
     return this.index.has(id);
   }
 
-  /** Seq index of an element, or -1. */
   indexOf(id: string): number {
     return this.index.get(id) ?? -1;
   }
@@ -69,14 +52,12 @@ export class Anchors {
     return i < 0 || this.els[i]?.[2] === 1;
   }
 
-  /** The id of the visible character at `offset`. Throws outside the text. */
   visibleAt(offset: number): string {
     const id = this.visible[offset];
     if (id === undefined) throw new Error(`no character at ${offset}`);
     return id;
   }
 
-  /** The range from before `start` to after `end`, or null when either is unknown. */
   range(start: string, end: string): { from: number; to: number } | null {
     const a = this.indexOf(start);
     const b = this.indexOf(end);
@@ -86,13 +67,11 @@ export class Anchors {
     return { from, to: Math.max(from, to) };
   }
 
-  /** The offset before element `id`, or null when unknown. */
   point(id: string): number | null {
     const i = this.indexOf(id);
     return i < 0 ? null : (this.before[i] ?? 0);
   }
 
-  /** Visible characters between seq indexes a and b, inclusive. */
   visibleBetween(a: number, b: number): string[] {
     const out: string[] = [];
     for (let i = Math.max(0, a); i <= b && i < this.els.length; i++) {
@@ -103,12 +82,6 @@ export class Anchors {
   }
 }
 
-/**
- * Replaces `removedLength` visible characters at `from` with `inserted`, as
- * Yjs does: the removed characters become tombstones, the new ones go right
- * before the next visible character. Returns the new sequence and the ids of
- * the removed characters, in order.
- */
 export function editEls(els: readonly El[], from: number, removedLength: number, inserted: string, newId: () => string): { els: El[]; removed: string[] } {
   const out = els.slice() as El[];
   const removed: string[] = [];
@@ -142,17 +115,14 @@ export function editEls(els: readonly El[], from: number, removedLength: number,
   return { els: out, removed };
 }
 
-/** Brings deleted characters back where they are. */
 export function revive(els: readonly El[], ids: ReadonlySet<string>): El[] {
   return els.map((e) => (e[2] === 1 && ids.has(e[0]) ? ([e[0], e[1], 0] as El) : e));
 }
 
-/** Deletes the visible characters among `ids`. */
 export function bury(els: readonly El[], ids: ReadonlySet<string>): El[] {
   return els.map((e) => (e[2] === 0 && ids.has(e[0]) ? ([e[0], e[1], 1] as El) : e));
 }
 
-/** Tombstones with `text` inserted right before the visible character at `offset` (a deletion whose characters this copy never had). */
 export function insertTombstones(els: readonly El[], offset: number, text: string, newId: () => string): { els: El[]; ids: string[] } {
   let at = els.length;
   let seen = 0;
@@ -171,7 +141,6 @@ export function insertTombstones(els: readonly El[], offset: number, text: strin
   return { els: out, ids: tombs.map((e) => e[0]) };
 }
 
-/** The smallest replacement turning `cur` into `next`, never cutting a surrogate pair. */
 export function smallestEdit(cur: string, next: string): { from: number; removedLength: number; inserted: string } | null {
   if (cur === next) return null;
   let start = 0;

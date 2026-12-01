@@ -5,18 +5,12 @@ import { EMPTY_PERSONAL_SYNC_RECORD, type PersonalSyncStorePort } from '../perso
 import { RemoteAuthError, RemoteNetworkError } from '../../../shared/ports/remote-store';
 import { registrar, type ContractOptions } from '../../../shared/testing/contracts/helpers';
 
-/** What personalRemoteContract needs: a port for a signed-in account with no document yet and no permission given. */
 export interface PersonalRemoteHarness {
   remote: PersonalRemotePort;
-  /** What the user answers to the next request(): give the permission, or decline it (close the window, untick it). */
   answerNext(answer: 'grant' | 'decline'): void;
-  /** Another device of the account writes this document (the revision moves). */
   writeBehind(data: PersonalData): void | Promise<void>;
-  /** Stores `json` as the document, bypassing the port (a document of an older, newer or broken version). */
   plant(json: unknown): void | Promise<void>;
-  /** The next call to the remote fails as given. */
   failNext(failure: 'network' | 'auth'): void;
-  /** How many requests reached the app's hidden folder so far (listing, reading or writing it). */
   folderRequests(): number;
 }
 
@@ -31,7 +25,6 @@ const C = {
   failures: 'a network failure rejects with RemoteNetworkError, a refused sign-in with RemoteAuthError',
 } as const;
 
-/** The case names of personalRemoteContract, for `expectedFailures`. */
 export const PERSONAL_REMOTE_CASES: readonly string[] = Object.values(C);
 
 const RED = TAG_COLORS[1] ?? '';
@@ -43,7 +36,6 @@ function sample(word = 'Kubernetes'): PersonalData {
   return { organization: o, words: [word] };
 }
 
-/** Registers the PersonalRemotePort contract. `factory` gives a fresh account for each test. */
 export function personalRemoteContract(factory: () => PersonalRemoteHarness | Promise<PersonalRemoteHarness>, options?: ContractOptions): void {
   describe('PersonalRemotePort contract', () => {
     const test = registrar(it, options, PERSONAL_REMOTE_CASES);
@@ -129,10 +121,8 @@ export function personalRemoteContract(factory: () => PersonalRemoteHarness | Pr
   });
 }
 
-/** What personalSyncStoreContract needs: a store on a device that holds nothing, the same store after a reload, a way to plant a record. */
 export interface PersonalSyncStoreHarness {
   store: PersonalSyncStorePort;
-  /** The same device, another tab or a reload. */
   make(): PersonalSyncStorePort;
   plant(value: unknown): void | Promise<void>;
 }
@@ -146,10 +136,8 @@ const S = {
   update: 'update changes the record as stored now (another tab\'s save included) in one step; a change that throws writes nothing',
 } as const;
 
-/** The case names of personalSyncStoreContract. */
 export const PERSONAL_SYNC_STORE_CASES: readonly string[] = Object.values(S);
 
-/** Registers the PersonalSyncStorePort contract. */
 export function personalSyncStoreContract(factory: () => PersonalSyncStoreHarness | Promise<PersonalSyncStoreHarness>, options?: ContractOptions): void {
   describe('PersonalSyncStorePort contract', () => {
     const test = registrar(it, options, PERSONAL_SYNC_STORE_CASES);
@@ -189,8 +177,6 @@ export function personalSyncStoreContract(factory: () => PersonalSyncStoreHarnes
       expect(loaded.syncedAt).toBe(5);
     });
 
-    // What a page that goes during a sync leaves for the next one (personal-sync.ts). Without it the record is, to the
-    // byte, the one a release that does not know it wrote.
     test(S.pending, async () => {
       const h = await factory();
       const record = { choice: 'on' as const, base: sample(), account: 'ada@example.test', syncedAt: 1 };
@@ -209,8 +195,6 @@ export function personalSyncStoreContract(factory: () => PersonalSyncStoreHarnes
       }
     });
 
-    // The rule the sync relies on with several tabs: a choice another tab stored is never overwritten by a change made
-    // from an older read.
     test(S.update, async () => {
       const h = await factory();
       const other = h.make();

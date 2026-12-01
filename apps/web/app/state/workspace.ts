@@ -2,15 +2,10 @@ import { create } from 'zustand';
 
 export type LogTab = 'diagnostics' | 'raw';
 
-/** View state of the open workspace (one per page). Reset when a project opens. */
 interface WorkspaceState {
-  /** Text files with a mounted editor, in the order they were opened. */
   openFiles: readonly string[];
-  /** The file shown in the editor pane (a text file or a binary preview), or null. */
   active: string | null;
-  /** Folders created in the tree that hold no file yet (the document has no empty folders). */
   emptyFolders: readonly string[];
-  /** Folders collapsed in the tree. */
   collapsed: readonly string[];
   logOpen: boolean;
   logTab: LogTab;

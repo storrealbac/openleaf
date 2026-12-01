@@ -1,9 +1,7 @@
-/** Thrown by normalizePath for empty, absolute or parent-escaping paths. */
 export class InvalidPathError extends Error {
   override name = 'InvalidPathError';
 }
 
-/** Project-relative, forward slashes, no `.` segments. Throws InvalidPathError. */
 export function normalizePath(raw: string): string {
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f]/.test(raw)) throw new InvalidPathError(`control character in path: ${JSON.stringify(raw)}`);
@@ -24,7 +22,6 @@ export function normalizePath(raw: string): string {
   return out.join('/');
 }
 
-/** Extensions whose files are edited as text (when their bytes are valid UTF-8). */
 const TEXT_EXTENSIONS = new Set([
   'tex', 'ltx', 'latex', 'sty', 'cls', 'clo', 'def', 'cfg', 'fd', 'dtx', 'ins',
   'bib', 'bst', 'bbx', 'cbx', 'lbx', 'dbx', 'bbl', 'ist', 'xdy',
@@ -34,7 +31,6 @@ const TEXT_EXTENSIONS = new Set([
   'el',
 ]);
 
-/** Extensionless file names that are text. */
 const TEXT_NAMES = new Set(['latexmkrc', '.latexmkrc', 'makefile', 'readme', 'license', 'copying']);
 
 export function isTextPath(path: string): boolean {

@@ -24,7 +24,6 @@ function open(doc: ProjectDocument, path: string, extra: Extension = []): Editor
   return view;
 }
 
-/** Two linked copies: document updates and presence flow both ways at once, as in a live room. */
 function room(text: string): [YjsProjectDocument, YjsProjectDocument] {
   const a = new YjsDocuments().create(SETTINGS);
   a.createText('main.tex', text);
@@ -132,7 +131,6 @@ describe('a read-only editor', () => {
     const view = open(a, 'main.tex', mode.of(EditorState.readOnly.of(false)));
     view.dispatch({ changes: { from: 5, insert: '!' }, userEvent: 'input.type' });
     expect(a.readText('main.tex')).toBe('hello!');
-    // The same view turns read-only: its undo history still holds the edit above.
     view.dispatch({ effects: mode.reconfigure(readOnly) });
     view.dispatch({ changes: { from: 0, insert: 'x' }, userEvent: 'input.type' });
     view.dispatch({ changes: { from: 0, insert: 'y' } });
@@ -145,7 +143,6 @@ describe('a read-only editor', () => {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(a.readText('main.tex')).toBe('hello!');
     expect(view.state.doc.toString()).toBe('hello!');
-    // Once writable again, undo works: the history was kept, not lost.
     view.dispatch({ effects: mode.reconfigure(EditorState.readOnly.of(false)) });
     view.focus();
     await userEvent.keyboard('{Control>}z{/Control}');

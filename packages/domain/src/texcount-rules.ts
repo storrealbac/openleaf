@@ -1,12 +1,3 @@
-// texcount 3.1.1 rule tables (https://mirrors.ctan.org/support/texcount/texcount.pl):
-// which arguments of a macro are text and which are not, what each environment
-// is, and the rules of the packages texcount knows. Moved here unchanged from
-// word-count.ts, so the word count (which follows them as texcount does) and
-// the spell check (spell-text.ts, which reads them as "is this argument
-// running text") share one reading of LaTeX. The word count copies the maps
-// before it changes them; nobody else changes them.
-
-// Parser states, as texcount numbers them.
 export const IGNORE = -1;
 export const MATH = -2;
 export const FLOAT = -10;
@@ -22,13 +13,11 @@ export const TO_HEADER = 4;
 export const TO_FLOAT = 5;
 export const TO_INLINE = 6;
 export const TO_DISPLAY = 7;
-/** Rule markers: an optional [...] argument follows; no option gobbling. */
 export const OPTION = -1000;
 export const NOOPTION = -1001;
 
 export type Counter = 'words' | 'headers' | 'captions' | 'inlineMath' | 'displayMath' | 'headerCount' | 'floatCount';
 
-/** A macro's parameters: how many to ignore, or one state per parameter (OPTION: the next one is an optional [...]). */
 export type Rule = number | readonly number[];
 const O = OPTION;
 
@@ -36,7 +25,6 @@ export const MACROS = new Map<string, Rule>();
 const rule = (r: Rule, ...names: string[]): void => {
   for (const n of names) MACROS.set(n, r);
 };
-// %TeXpreamble and %TeXfloatinc are part of %TeXmacro too.
 rule([TO_HEADER], '\\title');
 rule([OTHER_TEXT], '\\thanks');
 rule([XXX, XXX], '\\newcommand', '\\renewcommand');
@@ -67,7 +55,6 @@ rule([IGNORE, TEXT], '\\parbox', '\\raisebox');
 rule([OTHER_TEXT], '\\marginpar', '\\footnote', '\\footnotetext');
 rule([TO_HEADER], '\\part', '\\chapter', '\\section', '\\subsection', '\\subsubsection', '\\paragraph', '\\subparagraph');
 rule([XXX, XXX, TEXT], '\\multicolumn');
-// Parameters of \begin{...}, keyed "begin<name>".
 rule(1, 'beginthebibliography', 'beginlrbox', 'beginminipage');
 rule(2, 'beginlist');
 rule([IGNORE], 'beginletter');
@@ -76,7 +63,6 @@ rule([IGNORE, XXX], 'begintabular*');
 rule([O, TEXT], 'begintheorem', 'beginthm', 'beginlemma', 'begindefinition', 'begincorollary', 'beginexample', 'beginproof', 'beginpf');
 rule([NOOPTION], 'beginverbatim');
 
-/** %TeXpreamble: the macros counted between \documentclass and \begin{document}. */
 export const PREAMBLE_MACROS = new Map<string, Rule>([
   ['\\title', [TO_HEADER]],
   ['\\thanks', [OTHER_TEXT]],
@@ -85,9 +71,7 @@ export const PREAMBLE_MACROS = new Map<string, Rule>([
   ['\\newenvironment', [XXX, XXX, XXX]],
   ['\\renewenvironment', [XXX, XXX, XXX]],
 ]);
-/** %TeXfloatinc: the macros counted in a float. */
 export const FLOAT_MACROS = new Map<string, Rule>([['\\caption', [OTHER_TEXT]]]);
-/** %TeXpackageinc: rule ['[','ignore','specialargument']. */
 export const PACKAGE_MACROS = new Set(['\\usepackage', '\\RequirePackage']);
 
 export const ENVIRONMENTS = new Map<string, number>();
@@ -102,7 +86,6 @@ envir(TO_DISPLAY, 'displaymath', 'equation', 'equation*', 'eqnarray', 'eqnarray*
 envir(TO_FLOAT, 'float', 'picture', 'figure', 'figure*', 'table', 'table*');
 envir(XALL, 'verbatim', 'tikzpicture');
 
-/** %TeXmacrocount: macros that are words (a number), or counts to add (headerCount, then a header word). */
 export type CountRule = number | readonly Counter[];
 export const MACRO_COUNTS = new Map<string, CountRule>([
   ['\\LaTeX', 1],
@@ -110,14 +93,12 @@ export const MACRO_COUNTS = new Map<string, CountRule>([
   ['beginabstract', ['headerCount', 'headers']],
 ]);
 
-/** %TeXfileinclude: input (braces optional, .tex optional), texfile (adds .tex), file (.tex optional). */
 export type IncludeKind = 'input' | 'texfile' | 'file';
 export const FILE_INCLUDES = new Map<string, IncludeKind>([
   ['\\input', 'input'],
   ['\\include', 'texfile'],
 ]);
 
-/** Package rules, applied once the package is loaded. */
 export interface PackageRules {
   macros?: Readonly<Record<string, Rule>>;
   counts?: Readonly<Record<string, CountRule>>;
@@ -166,7 +147,6 @@ export const PACKAGES: Readonly<Record<string, PackageRules>> = {
       '\\chapternumberfont': 1, '\\chaptertitlefont': 1, '\\nohang': 0,
     },
   },
-  // texcount 3.1.1 assigns setspace's rules twice; the second assignment (only \url) is the one that holds.
   setspace: { macros: { '\\url': 1 }, envirs: { singlespace: TEXT, 'singlespace*': TEXT, onehalfspace: TEXT, doublespace: TEXT, spacing: TEXT } },
   subfiles: { includes: { '\\subfile': 'file' } },
   url: { macros: { '\\url': 1, '\\urldef': 2, '\\urlstyle': 1, '\\DeclareUrlCommand': [IGNORE, XXX] } },
@@ -175,6 +155,5 @@ export const PACKAGES: Readonly<Record<string, PackageRules>> = {
   xparse: { sub: ['etoolbox'] },
 };
 
-// Words: texcount's letters are letters and digits that are not logograms (these scripts), accent macros on one, and these letter macros.
 export const LOGOGRAM = '\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}\\p{sc=Thai}\\p{sc=Lao}\\p{sc=Hangul}';
 export const LETTER_MACROS: readonly string[] = 'ae AE o O aa AA oe OE ss alpha beta gamma delta epsilon zeta eta theta iota kappa lamda mu nu xi pi rho sigma tau upsilon phi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega'.split(' ');

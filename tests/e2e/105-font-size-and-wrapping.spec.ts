@@ -1,7 +1,3 @@
-// e2e 105: the font size and line wrapping of the editor settings change every open
-// editor at once (the one shown and one in another tab), in place (the same editors,
-// not new ones), and survive a reload. A hidden editor scrolled to its end is still
-// there when its tab is shown again, before and after the change.
 import { expect, test, type Page } from '@playwright/test';
 import { editorTab, editorOf, fileRow } from './actions';
 import { importAndCompile } from './compile-tools';
@@ -18,7 +14,6 @@ const PATHS = ['main.tex', 'chapters/long.tex'];
 
 const wraps = (page: Page, path: string) => editorOf(page, path);
 
-/** Marks each mounted editor's element, to tell later whether it is still the same one. */
 async function markEditors(page: Page): Promise<void> {
   for (const path of PATHS) await page.locator(`[data-editor-path="${path}"] .cm-editor`).evaluate((el) => ((el as HTMLElement & { e2eMark?: true }).e2eMark = true));
 }
@@ -27,11 +22,6 @@ async function stillMarked(page: Page, path: string): Promise<boolean> {
   return page.locator(`[data-editor-path="${path}"] .cm-editor`).evaluate((el) => (el as HTMLElement & { e2eMark?: true }).e2eMark === true);
 }
 
-/**
- * Shows the tab of `path` and checks that its last line is in view (it was scrolled there).
- * `moment` says which of the two (hidden and shown with no change, or after a change made
- * while hidden) lost it.
- */
 async function showAndExpectEnd(page: Page, path: string, moment: string): Promise<void> {
   await editorTab(page, path).click();
   await expect(editorOf(page, path)).toBeVisible();
@@ -42,7 +32,6 @@ test('font size and wrapping change every open editor in place, and survive a re
   await importAndCompile(page, 'Editor look', { 'main.tex': MAIN, 'chapters/long.tex': LONG });
   await expectOutcome(page, 'ok');
 
-  // Both files open; the long one scrolled to its end, then hidden behind main.tex.
   await fileRow(page, 'chapters/long.tex').click();
   await expect(editorOf(page, 'chapters/long.tex')).toBeVisible();
   await editorOf(page, 'chapters/long.tex').click();
@@ -50,7 +39,6 @@ test('font size and wrapping change every open editor in place, and survive a re
   await expect(page.locator('[data-editor-path="chapters/long.tex"] .cm-line', { hasText: 'Line 300 of' })).toBeInViewport();
   await editorTab(page, 'main.tex').click();
   await expect(editorOf(page, 'main.tex')).toBeVisible();
-  // Hidden and shown again without any change: still at its end.
   await showAndExpectEnd(page, 'chapters/long.tex', 'after being hidden with no change');
   await editorTab(page, 'main.tex').click();
 
@@ -65,17 +53,14 @@ test('font size and wrapping change every open editor in place, and survive a re
   await setSwitch(dialog, 'Wrap long lines', false);
   await closeEditorSettings(page);
 
-  // Every open editor, the hidden one too, at once and in place.
   for (const path of PATHS) {
     await expect.poll(() => fontSizeOf(page, path)).toBe('20px');
     await expect(wraps(page, path)).not.toHaveClass(/cm-lineWrapping/);
     expect(await stillMarked(page, path)).toBe(true);
   }
-  // The hidden editor changed while it had no size on screen: shown again, it is still at its end.
   await showAndExpectEnd(page, 'chapters/long.tex', 'after the font size and wrapping changed while it was hidden');
   await page.screenshot({ path: testInfo.outputPath('large-no-wrap.png') });
 
-  // A reload keeps both: they are this browser's settings.
   await page.reload();
   await expectOutcome(page, 'ok');
   await fileRow(page, 'chapters/long.tex').click();

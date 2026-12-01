@@ -1,5 +1,3 @@
-// e2e 78: undo of a tracked insertion removes its text and its suggestion: a tracked
-// edit and its record are one undo step.
 import { expect, test } from '@playwright/test';
 import { cursorAtEndOf } from './collab';
 import { createProject, documentText, expectOutcome, replaceText } from './helpers';
@@ -23,7 +21,6 @@ test('undo of a tracked insertion removes the suggestion', async ({ page }, test
   await expect(changes(panel, 'insert')).toHaveCount(1);
   await expect(changes(panel, 'insert')).toContainText('Undone soon.');
 
-  // Typing may be grouped into more than one undo step: undo until the typed text is gone, and no further.
   for (let i = 0; i < 20 && (await documentText(page)).includes('Undone'); i++) {
     await page.keyboard.press('ControlOrMeta+z');
   }

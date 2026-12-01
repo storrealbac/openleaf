@@ -1,6 +1,3 @@
-// The project index (M4e): SessionIndex on its own (with a hand-run task
-// queue), then ProjectSession.index on one device, and on two devices that
-// meet only through Drive. The room case is in collab-session.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { scanLatex, type BibEntry } from '@core/domain';
 import type { Ports, ProjectSession } from '../index';
@@ -25,7 +22,6 @@ import { inMemoryPorts } from '../testing/in-memory-ports';
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
-  // performance.now stays real: the slices are timed.
   vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
 });
 afterEach(() => {
@@ -34,7 +30,6 @@ afterEach(() => {
 
 type Entry = BibEntry & { path: string };
 
-/** A stand-in for ProjectSession.references: entries() counted, onChange fired by hand. */
 class FakeReferences {
   list: readonly Entry[] = Object.freeze([]);
   reads = 0;
@@ -58,7 +53,6 @@ class FakeReferences {
   }
 }
 
-/** A document with these files, an index on it, and the index's tasks run by hand. */
 function harness(files: Record<string, string>, binaries: Record<string, number> = {}) {
   const doc = new MemoryProjectDocumentPort().create({ name: 'P', mainFile: 'main.tex', engine: 'pdflatex' });
   for (const [path, text] of Object.entries(files)) doc.createText(path, text);
@@ -68,7 +62,6 @@ function harness(files: Record<string, string>, binaries: Record<string, number>
   const index = new SessionIndex({ document: doc, references: refs, schedule: (t) => tasks.push(t) });
   let heard = 0;
   index.onChange(() => heard++);
-  /** Runs queued tasks (and the ones they queue) until none is left; returns how many ran. */
   const runTasks = (): number => {
     let n = 0;
     for (let t = tasks.shift(); t; t = tasks.shift()) {
@@ -153,9 +146,7 @@ describe('SessionIndex: the first build', () => {
     expect(h.heard()).toBe(1);
     expect(Object.values(h.counts()).every((n) => n === 1)).toBe(true);
     expect(Object.keys(h.counts())).toHaveLength(200);
-    // The citations are read in the build too, so the first list does not parse on the caller's path.
     expect(h.refs.reads).toBe(1);
-    // The list opens fast: building it once, then the same array.
     const l0 = performance.now();
     h.doc.setText('ch/000.tex', '\\label{changed}');
     vi.advanceTimersByTime(INDEX_DEBOUNCE_MS);
@@ -204,7 +195,6 @@ describe('SessionIndex: staying current', () => {
     expect(h.counts()).toEqual({ 'a.tex': 2, 'b.tex': 1, 'c.tex': 1 });
     expect(keysOf(h.index)).toContain('a.tex:2:new');
     expect(h.heard()).toBe(before + 1);
-    // Two files typed in: each scanned once, after its own pause.
     h.doc.editText('b.tex', 0, 0, 'y');
     vi.advanceTimersByTime(200);
     h.doc.editText('c.tex', 0, 0, 'z');
@@ -329,8 +319,6 @@ describe('SessionIndex: staying current', () => {
   });
 });
 
-// --- through the session ---
-
 interface Device {
   ports: Ports;
   app: ReturnType<typeof createApp>;
@@ -358,7 +346,6 @@ function device(remote: MemoryRemoteStore, email: string): Device {
 
 const counts = (s: ProjectSession) => Object.fromEntries((s.index as SessionIndex).scanCounts());
 
-/** A project of `files` chapters with 10 labels each, saved, then opened again. */
 async function bigProject(d: Device, files: number): Promise<string> {
   const id = await d.app.createProject('Thesis');
   const s = await d.app.openProject(id);
@@ -387,7 +374,6 @@ describe('ProjectSession.index', () => {
     expect(s.index.labels()).toHaveLength(2000);
     expect(heard).toBe(1);
     expect(Object.values(counts(s)).every((n) => n === 1)).toBe(true);
-    // One edit: that file, once, after the pause.
     const doc = s.document as MemoryProjectDocument;
     for (let i = 0; i < 10; i++) {
       doc.editText('chapters/c007.tex', 0, 0, i === 9 ? '\\label{typed}' : 'x');
@@ -409,7 +395,6 @@ describe('ProjectSession.index', () => {
     let heard = 0;
     s.index.onChange(() => heard++);
     s.document.createText('refs.bib', '@book{knuth, title={TeX}, year=1984}');
-    // At once for the new file (files() changed), then after the pause for its entries.
     expect(heard).toBe(1);
     await tick(INDEX_DEBOUNCE_MS);
     expect(heard).toBe(2);

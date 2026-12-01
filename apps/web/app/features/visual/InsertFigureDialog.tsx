@@ -41,28 +41,17 @@ import {
 } from './insert-latex';
 import { CaptionAndLabel, FieldError, InsertBlocked, NeedsPackage, checkCaption, checkLabel, projectLabels, useCaptionError, useLabelError, useLoadedPackages } from './insert-parts';
 
-/** The folder an uploaded image goes into, unless changed. */
 export const DEFAULT_FIGURE_FOLDER = 'figures';
 
 export interface InsertFigureDialogProps {
   session: ProjectSession;
   files: ReadonlyMap<string, DocEntry>;
-  /** A URL of a PNG or JPEG of the project for its preview (ProjectImages.urlFor); null: no preview. */
   imageUrl(path: string): string | null;
-  /** The file cannot be edited now (a viewer, a linked file): nothing is inserted or uploaded, and that is said. */
   blocked: boolean;
-  /** Inserts at the shown editor's cursor (one undo step). */
   onInsert(insertion: Insertion): void;
-  /** The dialog has closed (inserted or cancelled): the text takes the focus back. */
   onClosed(): void;
 }
 
-/**
- * "Insert figure": the entry point, mounted while it is open (and loadable on
- * demand). Reads the project's images, labels and packages, and uploads into the project as the
- * file tree does (addFiles: a binary file at folder/name; a name that exists is replaced only
- * once confirmed).
- */
 export function InsertFigureDialog({ session, files, imageUrl, blocked, onInsert, onClosed }: InsertFigureDialogProps) {
   const [open, setOpen] = useState(true);
   const images = useMemo(
@@ -105,15 +94,10 @@ interface InsertFigureDialogViewProps {
   onOpenChange(open: boolean): void;
   onOpenChangeComplete?(open: boolean): void;
   blocked: boolean;
-  /** The project's images a figure can include, sorted, with a preview URL where there is one. */
   images: readonly { path: string; url: string | null }[];
-  /** The project's labels, each with the file that defines it. */
   labels: ReadonlyMap<string, string>;
-  /** The project does not load graphicx: said in one line. */
   needsGraphicx: boolean;
-  /** A file is at this path already. */
   exists(path: string): boolean;
-  /** Adds `file` to the project at `path`; rejects when it could not be added. */
   upload(path: string, file: File): Promise<void>;
   onInsert(insertion: Insertion): void;
 }
@@ -141,7 +125,6 @@ function InsertFigureDialogView(props: InsertFigureDialogViewProps) {
   const labelError = useLabelError();
 
   const labelSet = useMemo(() => new Set(labels.keys()), [labels]);
-  // The label follows the image until the person types one.
   const label = typedLabel ?? (path === null ? '' : suggestFigureLabel(path, labelSet));
   const captionText = captionError(checkCaption(caption));
   const labelText = labelError(checkLabel(label, labels), label);
@@ -205,7 +188,6 @@ function InsertFigureDialogView(props: InsertFigureDialogViewProps) {
     if (props.blocked) return;
     setSubmitted(true);
     if (path === null || captionText !== null || labelText !== null || placementText !== null || uploading !== null) {
-      // The first field said to be wrong takes the focus.
       const first =
         path === null
           ? document.getElementById(`${id}-image-first`)
@@ -226,7 +208,6 @@ function InsertFigureDialogView(props: InsertFigureDialogViewProps) {
 
   return (
     <Dialog open={props.open} onOpenChange={(next) => props.onOpenChange(next)} onOpenChangeComplete={props.onOpenChangeComplete}>
-      {/* Closed, the text takes the focus (onOpenChangeComplete), not the button that opened it. */}
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg" data-slot="insert-figure" closeLabel={t('common:actions.close')} finalFocus={false}>
         <DialogHeader>
           <DialogTitle>{t('visualInsert.figure.title')}</DialogTitle>
@@ -399,7 +380,6 @@ function InsertFigureDialogView(props: InsertFigureDialogViewProps) {
           </DialogFooter>
         </form>
 
-        {/* Nested in the dialog, so that the dialog does not make the confirmation inert (both are modal). */}
         <AlertDialog open={replace !== null} onOpenChange={(o) => (o ? null : setReplace(null))}>
           {replace !== null ? (
             <AlertDialogContent>

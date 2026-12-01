@@ -7,22 +7,11 @@ const items = supportedLanguages.map((value) => ({ value, label: languageNames[v
 
 export interface LanguageSwitcherProps {
   className?: string;
-  /** Called after the new language is active. */
   onChange?(language: Language): void;
-  /** Called when the language could not be loaded: the UI, and this select, stay in the current one. */
   onFailed?(language: Language): void;
-  /**
-   * Instead of switching this i18n instance, remember the choice and call
-   * this (a page whose URL carries the language navigates to it). `onChange`
-   * is not called then.
-   */
   onNavigate?(language: Language): void;
 }
 
-/**
- * A select listing the UI languages, each in its own name. Choosing one
- * switches the whole UI, updates `<html lang>` and remembers the choice.
- */
 export function LanguageSwitcher({ className, onChange, onFailed, onNavigate }: LanguageSwitcherProps) {
   const { t, i18n } = useTranslation('common');
   const current: Language = isLanguage(i18n.resolvedLanguage) ? i18n.resolvedLanguage : 'en';

@@ -1,7 +1,3 @@
-// e2e 111 (Review Focus 5): the menu on a misspelling offers the right word among the engine's
-// suggestions; choosing it fixes the text and, after the compile that follows, the PDF. With
-// track changes on, a chosen suggestion is a tracked edit by this user (signed out:
-// "Anonymous"), not an untracked one, and the PDF has the new word.
 import { expect, test } from '@playwright/test';
 import { createProject, documentText, expectOutcome, expectPdfText, replaceText } from './helpers';
 import { changes, turnTrackingOn } from './review';
@@ -22,7 +18,6 @@ test('a suggestion fixes the word, and is a tracked change while tracking is on'
   await expectMarked(page, 'teh');
   await expectMarked(page, 'recieve');
 
-  // The engine's suggestions: the right word is among them (the whole list is the dictionary's).
   const menu = await openSpellingMenu(page, 'teh');
   await expect(menu.getByRole('menuitem', { name: 'Add to my words', exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('menu.png') });
@@ -32,7 +27,6 @@ test('a suggestion fixes the word, and is a tracked change while tracking is on'
   await expect(misspelling(page, 'teh')).toHaveCount(0);
   await expectPdfText(page, 'We wrote the first draft.');
 
-  // Track changes on: choosing a suggestion is a suggestion of this user's.
   await turnTrackingOn(page);
   const panel = page.getByRole('region', { name: 'Review', exact: true });
   await expect(changes(panel)).toHaveCount(0);
@@ -43,7 +37,6 @@ test('a suggestion fixes the word, and is a tracked change while tracking is on'
   await expect(insertion).toHaveCount(1);
   await expect(insertion).toContainText('receive');
   await expect(insertion.getByRole('button', { name: /^Insertion by Anonymous/ })).toBeVisible();
-  // The replaced word is a deletion by the same user, or none at all: nothing untracked, nobody else.
   const all = changes(panel);
   expect(await all.count()).toBeLessThanOrEqual(2);
   for (const item of await all.all()) await expect(item.getByRole('button', { name: /^Accept (insertion|deletion) by Anonymous$/ })).toBeVisible();

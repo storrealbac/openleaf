@@ -1,4 +1,3 @@
-// The spell check fakes (M4f) pass their own contract suites, as the real adapters will.
 import { describe, expect, it } from 'vitest';
 import { FakeSpellCheck } from './fake-spell-check';
 import { MemoryPersonalWordsDevice } from './memory-personal-words';

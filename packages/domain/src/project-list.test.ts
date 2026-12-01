@@ -45,10 +45,9 @@ const BY_NAME: ListSort = { by: 'name', descending: false };
 const keysOf = (ps: readonly ListedProject[]) => ps.map((p) => p.key);
 const view = (filter: ListFilter, query = '', sort: ListSort = BY_NAME) => ({ filter, sort, query });
 
-/** Five projects, two tags, one archived, one trashed. */
 function fixture() {
   const projects = [
-    project('local:a', 'Alpha', 50),                 // device only: mine
+    project('local:a', 'Alpha', 50),
     project('remote:b', 'Beta', 40, ME),
     project('remote:c', 'Gamma', 30, BOB),
     project('remote:d', 'Delta', 20, CLARA),
@@ -87,7 +86,6 @@ describe('the lists, as Overleaf defines them', () => {
     const { projects, o } = fixture();
     expect(keysOf(visibleProjects(projects, o, view({ list: 'archived' })))).toEqual(['remote:d']);
     expect(keysOf(visibleProjects(projects, o, view({ list: 'trashed' })))).toEqual(['local:e']);
-    // A key in both lists (data from elsewhere): trashed only.
     const both: Organization = { ...o, archived: ['local:a'], trashed: ['local:a'] };
     expect(keysOf(visibleProjects(projects, both, view({ list: 'archived' })))).toEqual([]);
     expect(keysOf(visibleProjects(projects, both, view({ list: 'trashed' })))).toEqual(['local:a']);
@@ -96,7 +94,6 @@ describe('the lists, as Overleaf defines them', () => {
   it("a tag's list and the untagged list: neither archived nor trashed", () => {
     const { projects, o } = fixture();
     expect(keysOf(visibleProjects(projects, o, view({ tag: 't1' })))).toEqual(['local:a', 'remote:c']);
-    // remote:d has t2 but is archived.
     expect(keysOf(visibleProjects(projects, o, view({ tag: 't2' })))).toEqual(['remote:c']);
     expect(keysOf(visibleProjects(projects, o, view({ tag: null })))).toEqual(['remote:b']);
     expect(visibleProjects(projects, o, view({ tag: 'no-such-tag' }))).toEqual([]);
@@ -216,7 +213,6 @@ describe('sorts', () => {
   });
 
   it("by owner: mine first, then by owner's name; ties by last change (newest first), then name, then key", () => {
-    // Mine: local:1 (300), local:5 and remote:4 (200, Notes, by key). Then Bob (remote:2), bob (remote:6), Clara.
     expect(sorted({ by: 'owner', descending: false })).toEqual(['local:1', 'local:5', 'remote:4', 'remote:2', 'remote:6', 'remote:3']);
     expect(sorted({ by: 'owner', descending: true })).toEqual(['remote:3', 'remote:6', 'remote:2', 'local:1', 'local:5', 'remote:4']);
   });
@@ -256,12 +252,10 @@ describe('tag edits', () => {
     expect(withTag(o, { name: '   ', color: BLUE }, 't2')).toBe(o);
     expect(withTag(o, { name: 'x'.repeat(51), color: BLUE }, 't2')).toBe(o);
     expect(withTag(o, { name: 'x'.repeat(50), color: BLUE }, 't2').tags).toHaveLength(2);
-    // 50 characters are code points: 50 emoji fit.
     expect(withTag(o, { name: '😀'.repeat(50), color: BLUE }, 't2').tags).toHaveLength(2);
     expect(withTag(o, { name: 'line\nbreak', color: BLUE }, 't2')).toBe(o);
     expect(withTag(o, { name: 'Pink', color: '#ff00ff' }, 't2')).toBe(o);
     expect(withTag(o, { name: 'Pink', color: BLUE }, '')).toBe(o);
-    // ß and SS are one name without regard to case.
     const s = withTag(EMPTY_ORGANIZATION, { name: 'Straße', color: RED }, 's');
     expect(withTag(s, { name: 'STRASSE', color: RED }, 's2')).toBe(s);
   });
@@ -278,7 +272,7 @@ describe('tag edits', () => {
     o = withTag(o, { name: 'Teaching', color: RED }, 't2');
     const renamed = withTagChanged(o, 't1', { name: ' Dissertation ' });
     expect(renamed.tags[0]).toEqual({ id: 't1', name: 'Dissertation', color: RED });
-    expect(withTagChanged(o, 't1', { name: 'THESIS' }).tags[0]?.name).toBe('THESIS');   // its own name in another case
+    expect(withTagChanged(o, 't1', { name: 'THESIS' }).tags[0]?.name).toBe('THESIS');
     expect(withTagChanged(o, 't1', { name: 'teaching' })).toBe(o);
     expect(withTagChanged(o, 't1', { name: '' })).toBe(o);
     expect(withTagChanged(o, 't1', { color: 'red' })).toBe(o);
@@ -389,7 +383,6 @@ describe('forget and move', () => {
     expect(moved.tagged).toEqual({ 'remote:X': ['b', 'a'] });
     expect(moved.archived).toEqual(['remote:X']);
     expect(withKeyMoved(o, 'local:x', 'local:x')).toBe(o);
-    // Trashed on the device, archived under the Drive key: the device's flag wins, once.
     const both = withKeyMoved(withProjectsArchived(withProjectsTrashed(o, ['local:x'], true), ['remote:X'], true), 'local:x', 'remote:X');
     expect(both.trashed).toEqual(['remote:X']);
     expect(both.archived).toEqual([]);
@@ -407,7 +400,6 @@ describe('withKeyCopied', () => {
     expect(archived.archived).toEqual(['remote:X', 'local:x']);
     const trashed = withKeyCopied(withProjectsTrashed(o, ['remote:X'], true), 'remote:X', 'local:x');
     expect([trashed.trashed, trashed.archived]).toEqual([['remote:X'], []]);
-    // A key that is in the trash stays there.
     const there = withKeyCopied(withProjectsTrashed(withProjectsArchived(o, ['remote:X'], true), ['local:x'], true), 'remote:X', 'local:x');
     expect([there.trashed, there.archived]).toEqual([['local:x'], ['remote:X']]);
   });

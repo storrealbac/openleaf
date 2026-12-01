@@ -5,22 +5,17 @@ import { useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } 
 import { BORDERS, MAX_TABLE_SIZE, MIN_TABLE_SIZE, isTableSize, tableLatex, type Borders, type Insertion } from './insert-latex';
 import { CaptionAndLabel, FieldError, InsertBlocked, NeedsPackage, checkCaption, checkLabel, projectLabels, useCaptionError, useLabelError, useLoadedPackages } from './insert-parts';
 
-/** The size picker's grid: rows and columns up to this; larger through the number fields. */
 export const GRID_SIZE = 8;
 export const DEFAULT_TABLE = { rows: 3, columns: 3 } as const;
 
 export interface InsertTableDialogProps {
   session: ProjectSession;
   files: ReadonlyMap<string, DocEntry>;
-  /** The file cannot be edited now (a viewer, a linked file): nothing is inserted, and that is said. */
   blocked: boolean;
-  /** Inserts at the shown editor's cursor (one undo step). */
   onInsert(insertion: Insertion): void;
-  /** The dialog has closed (inserted or cancelled): the text takes the focus back. */
   onClosed(): void;
 }
 
-/** "Insert table": the entry point, mounted while it is open (and loadable on demand). */
 export function InsertTableDialog({ session, files, blocked, onInsert, onClosed }: InsertTableDialogProps) {
   const [open, setOpen] = useState(true);
   const labels = useMemo(() => projectLabels(session), [session]);
@@ -48,9 +43,7 @@ interface InsertTableDialogViewProps {
   onOpenChange(open: boolean): void;
   onOpenChangeComplete?(open: boolean): void;
   blocked: boolean;
-  /** The project's labels, each with the file that defines it. */
   labels: ReadonlyMap<string, string>;
-  /** The project loads booktabs: no note when its rules are chosen. */
   booktabsLoaded: boolean;
   onInsert(insertion: Insertion): void;
 }
@@ -93,7 +86,6 @@ function InsertTableDialogView(props: InsertTableDialogViewProps) {
     setColumns(String(c));
   };
 
-  // The grid is one tab stop: the chosen size's cell (or the first); arrows move and choose.
   const current = { rows: Math.min(rowCount ?? 1, GRID_SIZE), columns: Math.min(columnCount ?? 1, GRID_SIZE) };
   const onGridKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const moves: Record<string, [number, number]> = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] };
@@ -122,7 +114,6 @@ function InsertTableDialogView(props: InsertTableDialogViewProps) {
 
   return (
     <Dialog open={props.open} onOpenChange={(next) => props.onOpenChange(next)} onOpenChangeComplete={props.onOpenChangeComplete}>
-      {/* Closed, the text takes the focus (onOpenChangeComplete), not the button that opened it. */}
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg" data-slot="insert-table" closeLabel={t('common:actions.close')} finalFocus={false}>
         <DialogHeader>
           <DialogTitle>{t('visualInsert.table.title')}</DialogTitle>

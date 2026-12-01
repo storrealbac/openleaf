@@ -1,5 +1,3 @@
-// "Forget key" beside the key form: offered whenever the device holds a key the page is
-// not connected with (a restore that could not check it, a forget the browser refused).
 import { FAKE_REFERENCE_KEYS, FakeReferenceDevice, FakeReferenceService, FakeReferenceSource } from '@core/application/fakes';
 import { initI18n } from '@lib/i18n/bundled';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -69,7 +67,6 @@ describe('whether the device holds a key', () => {
     expect(await forgetKey(source)).toEqual({ kind: 'forgetFailed' });
     expect(source.account()).toBeNull();
     expect(await keyHeld(source, false)).toBe(true);
-    // Also when the device cannot say what it holds.
     source.remembered = () => Promise.reject(new Error('the database cannot be read'));
     expect(await keyHeld(source, true)).toBe(true);
     expect(await keyHeld(source, false)).toBe(false);

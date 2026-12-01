@@ -1,7 +1,3 @@
-// @core/application/testing: fakes for every port and one contract suite per port.
-// A contract suite is a function that takes a factory for the adapter under test
-// and registers Vitest tests. Each fake here passes its own suite; a real adapter
-// in libs/ proves itself by passing the same suite.
 export * from './fakes';
 
 export { compilerContract, type CompilerContractOptions } from '../features/compile/testing/compiler-contract';

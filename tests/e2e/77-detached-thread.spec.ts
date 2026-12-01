@@ -1,6 +1,3 @@
-// e2e 77: deleting all the text a comment is on (track changes off) leaves the
-// thread, in its own section, marked as on deleted text, with the quote of what it
-// was on; it is no longer drawn in the editor.
 import { expect, test } from '@playwright/test';
 import { cursorAtEndOf } from './collab';
 import { createProject, documentText, expectOutcome, replaceText } from './helpers';
@@ -23,7 +20,6 @@ test('deleting the commented text leaves the thread, detached, with its quote', 
   await commentOn(page, 'shallow water', COMMENT);
   await expect(page.locator('[data-editor-path]:not([hidden]) [data-review-ids]')).not.toHaveCount(0);
 
-  // The whole line, commented text and all, goes.
   await cursorAtEndOf(page, 'Herons wade in shallow water.');
   await page.keyboard.press('Shift+Home');
   await page.keyboard.press('Backspace');
@@ -38,7 +34,6 @@ test('deleting the commented text leaves the thread, detached, with its quote', 
   await expect(detached).toContainText('On “shallow water”');
   await expect(detached).toContainText(COMMENT);
   await expect(panel.getByRole('heading', { name: 'On deleted text', exact: true })).toBeVisible();
-  // Nothing of it is drawn in the editor any more.
   await expect(page.locator('[data-editor-path]:not([hidden]) [data-review-ids]')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('detached.png') });
 });

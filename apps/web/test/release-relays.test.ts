@@ -1,5 +1,3 @@
-// The rule of infra/release/deploy.mjs that decides, after the relay Worker is published, whether
-// the previous version goes back. The script itself is never run here: it publishes.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PublishedRelayError, relayHealth, relayVerdict, type RelayHealth } from '../../../infra/release/relay-health.ts';

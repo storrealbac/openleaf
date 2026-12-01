@@ -1,4 +1,3 @@
-// e2e 10: /selftest: every check that applies to M1 passes; relay and Google show "not configured".
 import { expect, test } from '@playwright/test';
 import { COMPILE_TIMEOUT } from './helpers';
 

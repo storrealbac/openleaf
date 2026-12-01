@@ -7,11 +7,6 @@ import type { YjsProjectDocument } from '../src/document';
 import { createYjsDocuments, editorBinding, reviewMarksSource } from '../src/index';
 import { SETTINGS, ytext } from './helpers';
 
-// A large review: one file with 2,000 pending suggestions and 200 threads. Reads
-// are measured right after a keystroke (nothing cached for the file), and one
-// tracked keystroke in a bound editor is measured from dispatch to its record;
-// so are an accept and a reject of a list of 1,000.
-
 const views: EditorView[] = [];
 afterEach(() => {
   for (const v of views.splice(0)) v.destroy();
@@ -35,8 +30,6 @@ function large(): { doc: YjsProjectDocument; words: number } {
   const doc = createYjsDocuments().create(SETTINGS) as YjsProjectDocument;
   doc.createText('main.tex', Array.from({ length: words }, (_, i) => `w${i.toString(36)}`).join(' '));
   doc.review.setTracking(true);
-  // From the end backwards, so earlier offsets stay where they were: every third
-  // word gets an insertion before it, the word after it is deleted.
   const starts: number[] = [];
   let at = 0;
   for (const w of doc.readText('main.tex').split(' ')) {
@@ -101,7 +94,6 @@ describe('review section at size', () => {
       doc.review.threads('main.tex');
       threads.push(performance.now() - start);
     }
-    // Untracked typing elsewhere: the reads after it.
     const plain: number[] = [];
     doc.review.setTracking(false);
     for (let i = 0; i < 30; i++) {
@@ -129,7 +121,6 @@ describe('review section at size', () => {
       rejectListOf1000Ms: reject1000,
     };
     console.log('review at size (medians of 30):', JSON.stringify(report));
-    // Generous bounds: they catch a regression to one walk per anchor, not a slow machine.
     expect(report.trackedKeystrokeMs).toBeLessThan(30);
     expect(report.marksAfterKeystrokeMs).toBeLessThan(30);
     expect(report.marksCachedMs).toBeLessThan(1);

@@ -1,10 +1,6 @@
-// WCAG 2.x contrast (https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio), computed from the
-// colour strings the extensions use. Shared by the diff's and the review marks' colour tests.
-
 const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
-/** Relative luminance of `#rrggbb` or `oklch(L C H)`; `var(--x, fallback)` reads the fallback. */
 export function luminance(colour: string): number {
   const v = /^var\(--[\w-]+,\s*(.+)\)$/.exec(colour.trim());
   if (v?.[1]) return luminance(v[1]);
@@ -16,7 +12,6 @@ export function luminance(colour: string): number {
   }
   const ok = /^oklch\(([\d.]+)\s+([\d.]+)\s+([\d.]+)\)$/.exec(colour);
   if (ok?.[1] && ok[2] && ok[3]) {
-    // https://bottosson.github.io/posts/oklab/ : OKLab to linear sRGB.
     const [L, C, H] = [Number(ok[1]), Number(ok[2]), Number(ok[3])];
     const a = C * Math.cos((H * Math.PI) / 180);
     const b = C * Math.sin((H * Math.PI) / 180);

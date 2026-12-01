@@ -1,7 +1,3 @@
-// A production build of this adapter alone, served from a sub-path, to see what reaches the build:
-// the worker chunk, the engine's .wasm and each dictionary's .aff and .dic as their own
-// content-hashed files, nothing inlined, and every URL under the base.
-// Run: node libs/spell-hunspell/scripts/build-check.mjs [outDir]
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';

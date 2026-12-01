@@ -1,18 +1,7 @@
-// Step 2 of prepare-assets. Build vendor/texmf-pruned/ from vendor/texmf-dist/
-// as hard links (no extra disk), leaving out what the BusyTeX engines never
-// read at compile time. Writes vendor/reports/tree.json with sizes before and
-// after by top-level folder.
-//
-// The upstream archive is already free of doc/, source/, scripts/, bin/, tlpkg/.
-// Rules and reasons come from spikes/texlive-hosting/scripts/prune.mjs and are
-// kept as they were measured there.
-//
-// Usage: node scripts/prune.mjs [--force]
 import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { TREE_DIST, TREE_PRUNED, VENDOR, mb, sha256 } from './lib.mjs';
 
-/** Prefix (relative to texmf-dist) -> reason. */
 export const RULES = {
   'asymptote/': 'Asymptote has no binary in the build',
   'chktex/': 'chktex config, not a TeX input',

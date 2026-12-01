@@ -1,5 +1,3 @@
-// Catalogs that do not arrive (offline, or a deploy removed them): no page is ever drawn with raw keys, and a catalog
-// that failed is asked for again. The real catalogs, each download of one held or failed by the test.
 import type { i18n as I18n, ReadCallback } from 'i18next';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -8,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Lazy from '../src/lazy';
 import { chooseLanguage, createI18n, loadI18n, rememberLanguage, type LanguageStorage } from '../src/index';
 
-/** What stands before a catalog's download: `es/editor` fails, or waits, while it has an entry. */
 const before = vi.hoisted(() => new Map<string, () => Promise<void>>());
 const asked = vi.hoisted((): string[] => []);
 
@@ -32,7 +29,6 @@ vi.mock('../src/lazy', async (original) => {
 
 const offline = () => Promise.reject(new TypeError('Failed to fetch dynamically imported module'));
 
-/** Holds a catalog's download until the test lets it arrive. */
 function hold(catalog: string): () => void {
   let arrive = (): void => {};
   const held = new Promise<void>((resolve) => {
@@ -54,7 +50,6 @@ function memoryStorage(initial: string | null = null): LanguageStorage & { value
   };
 }
 
-/** The i18n a component gets: not the instance itself, but a Proxy of it that react-i18next makes. */
 function inAComponent(instance: I18n): I18n {
   let given: I18n | null = null;
   function Switcher() {
@@ -105,7 +100,6 @@ describe.each([
     expect(told).toEqual([]);
     expect(storage.value).toBeNull();
 
-    // Chosen again with the network back, it is asked for again.
     before.clear();
     await chooseLanguage(i18n, 'es');
     expect(i18n.language).toBe('es');

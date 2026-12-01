@@ -3,18 +3,6 @@ import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 
-/*
- * Light and dark themes built on the UI kit's tokens (libs/ui/src/styles/globals.css).
- * Colours read the kit's CSS variables, so a token change reaches the editor. Each
- * variable carries the kit's own value as a fallback, for pages that do not load
- * the kit's stylesheet. The component sets the `dark` class on its wrapper in dark
- * mode, so the kit's `.dark` tokens apply inside it whatever the page's theme.
- *
- * Syntax colours are not kit tokens (the kit is neutral grey). They are Tailwind's
- * 700 shades on light and 300 shades on dark, each above 4.5:1 contrast on the
- * editor background (WCAG AA).
- */
-
 interface Palette {
   background: string;
   foreground: string;
@@ -26,7 +14,6 @@ interface Palette {
   popover: string;
   popoverForeground: string;
   selection: string;
-  /** The band behind the cursor's line, shown only for a caret with no selection (extensions.ts). */
   activeLine: string;
   match: string;
   syntax: {
@@ -45,8 +32,6 @@ const light: Palette = {
   background: 'var(--background, oklch(1 0 0))',
   foreground: 'var(--foreground, oklch(0.145 0 0))',
   muted: 'var(--muted, oklch(0.97 0 0))',
-  // Line numbers sit on the muted active-line band too; 0.556 gives 4.4:1 there,
-  // so the gutter uses a slightly darker grey than the kit's muted foreground.
   mutedForeground: 'oklch(0.5 0 0)',
   accent: 'var(--accent, oklch(0.97 0 0))',
   border: 'var(--border, oklch(0.922 0 0))',
@@ -54,8 +39,6 @@ const light: Palette = {
   popover: 'var(--popover, oklch(1 0 0))',
   popoverForeground: 'var(--popover-foreground, oklch(0.145 0 0))',
   selection: 'oklch(0.88 0.06 255)',
-  // Not the kit's muted token: every highlight colour must reach 4.5:1 on it (amber-700 has
-  // 4.67:1 here), whatever the token becomes.
   activeLine: 'oklch(0.975 0 0)',
   match: 'oklch(0.93 0.08 95)',
   syntax: {
@@ -160,7 +143,6 @@ export function editorThemeFor(theme: 'light' | 'dark'): Extension {
   return theme === 'dark' ? [editorTheme(dark, true), highlight(dark)] : [editorTheme(light, false), highlight(light)];
 }
 
-/** The palette's leaves as `[custom property, value]` pairs, for example `--cm-ol-syntax-keyword`. */
 function paletteVariables(p: Palette): Record<string, string> {
   const out: Record<string, string> = {};
   const { syntax, ...top } = p;
@@ -169,7 +151,6 @@ function paletteVariables(p: Palette): Record<string, string> {
   return out;
 }
 
-/** A palette whose every colour reads the custom property `paletteVariables` defines. */
 function variablePalette(): Palette {
   const ref = (name: string) => `var(--cm-ol-${name})`;
   const syntax = Object.fromEntries(Object.keys(light.syntax).map((k) => [k, ref(`syntax-${k}`)])) as Palette['syntax'];
@@ -181,13 +162,6 @@ function variablePalette(): Palette {
   return { ...top, syntax };
 }
 
-/**
- * The same light and dark themes and highlighting as `editorThemeFor`, chosen by the page
- * instead of a prop: dark inside any element with the kit's `dark` class (the app sets
- * it on <html>), light otherwise. For views whose props carry no theme,
- * such as DiffView. The colours are custom properties set on the editor, light by
- * default and dark under `.dark`, so a theme switch needs no reconfiguration.
- */
 export function themeFollowingDarkClass(): Extension {
   const v = variablePalette();
   return [
@@ -197,8 +171,4 @@ export function themeFollowingDarkClass(): Extension {
   ];
 }
 
-/**
- * The editor's palettes as declared (colours as `var(--token, fallback)`, the fallback being
- * the kit's own value), for checks such as the diff's contrast test. Not for styling.
- */
 export const editorPalettes: Readonly<Record<'light' | 'dark', Readonly<Palette>>> = { light, dark };

@@ -33,12 +33,6 @@ function Command({
   )
 }
 
-/**
- * A command menu in a modal dialog. Its children are the menu's parts
- * (`CommandInput`, `CommandList`, ...): the dialog wraps them in `Command`
- * itself, so callers do not. `title` names the dialog and the search input.
- * `commandProps` reaches that `Command` (for example `filter` or `loop`).
- */
 function CommandDialog({
   title = "Command Palette",
   description = "Search for a command to run...",
@@ -64,7 +58,6 @@ function CommandDialog({
         )}
         showCloseButton={showCloseButton}
       >
-        {/* Inside the popup, so the dialog is named and described by them. */}
         <DialogHeader className="sr-only">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

@@ -1,8 +1,3 @@
-// The real check of trackEdit: random tracked edits by two authors on a text,
-// kept with the reference model of anchored ranges (review.model.test-data.ts).
-// Rejecting every pending suggestion, in any order, gives back the original
-// text exactly; accepting every one gives the text as edited. A failing case is
-// printed as code to paste into a test.
 import { describe, expect, it } from 'vitest';
 import { ReviewModel } from './review.model.test-data';
 
@@ -11,7 +6,6 @@ const RUNS = 400;
 const AUTHORS = ['Ada', 'Bob'] as const;
 const ALPHABET = 'ab c.';
 
-/** mulberry32: small, seeded, the same on every machine. */
 function random(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -35,17 +29,16 @@ function scenario(rand: () => number): { original: string; steps: Step[] } {
   const count = 1 + int(14);
   for (let i = 0; i < count; i++) {
     const author = AUTHORS[int(2)] ?? 'Ada';
-    // Often go on where this author left off, so typing and backspacing runs happen.
     const at = Math.min(length, cursor.has(author) && int(3) > 0 ? (cursor.get(author) ?? 0) : int(length + 1));
     const kind = int(6);
     let step: Step;
     if (kind <= 1 || length === 0) step = { author, from: at, removed: 0, inserted: word(kind === 0 ? 1 : 3) };
-    else if (kind === 2 && at > 0) step = { author, from: at - 1, removed: 1, inserted: '' };           // backspace
-    else if (kind === 3 && at < length) step = { author, from: at, removed: 1, inserted: '' };            // forward delete
+    else if (kind === 2 && at > 0) step = { author, from: at - 1, removed: 1, inserted: '' };
+    else if (kind === 3 && at < length) step = { author, from: at, removed: 1, inserted: '' };
     else {
       const from = int(length);
       const removed = 1 + int(Math.min(5, length - from));
-      step = { author, from, removed, inserted: kind === 5 ? word(2) : '' };                              // select, then delete or type
+      step = { author, from, removed, inserted: kind === 5 ? word(2) : '' };
     }
     if (step.removed === 0 && step.inserted === '') continue;
     steps.push(step);
@@ -61,7 +54,6 @@ function build(original: string, steps: readonly Step[]): ReviewModel {
   return m;
 }
 
-/** Runs `fn` on the model, turning any failure into one that prints the case as code. */
 function explain(m: ReviewModel, fn: () => void): void {
   try {
     fn();
@@ -109,7 +101,6 @@ describe('trackEdit property: two authors, random edits', () => {
         expect(accepting.text()).toBe(edited);
       });
     }
-    // The generator does make suggestions (a guard against a generator that tests nothing).
     expect(suggestions).toBeGreaterThan(RUNS);
   });
 

@@ -3,24 +3,13 @@ import { editTabular, parseTabular, type SourceChange, type Tabular, type Tabula
 import { cellAt, rowWidth } from './model';
 import type { CellRefusal, TableAction, TableRefusal, VisualTableTexts } from './texts';
 
-/*
- * The table editor's changes, as edits of parseTabular's model (packages/domain/src/tabular.ts).
- * Every change of a table's source goes through editTabular, on the table read from that very
- * source; an action of several edits (rows of a selection, borders on four sides) reads the
- * table again after each one, and the changes are joined into one set: one transaction, one
- * undo step. An action whose edits are null anywhere is not made at all.
- */
-
-/** A rectangle of the grid, by row and logical column, inclusive; merged cells always whole. */
 export interface Rect { r0: number; r1: number; c0: number; c1: number }
 export interface Place { row: number; column: number }
 
-/** The changes of `edits`, made one after another, as changes of `source` (the smallest ones); null when one is refused. */
 export function editsInOrder(source: string, edits: readonly TabularEdit[]): SourceChange[] | null {
   let text = source;
   let set = ChangeSet.empty(source.length);
   for (const edit of edits) {
-    // Read again from the text as it is now: offsets of an earlier read are stale.
     const t = parseTabular(text, 0);
     if ('reason' in t) return null;
     const changes = editTabular(text, t, edit);
@@ -44,10 +33,6 @@ export function apply(s: string, changes: readonly SourceChange[]): string {
   return out + s.slice(p);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The selection
-
-/** The rectangle between two places, widened until no merged cell is cut. */
 export function rectOf(t: Tabular, a: Place, b: Place): Rect {
   const rows = t.rows.length;
   const cols = t.columns.length;
@@ -75,16 +60,12 @@ export function rectOf(t: Tabular, a: Place, b: Place): Rect {
   return rect;
 }
 
-// ---------------------------------------------------------------------------------------------
-// The toolbar's actions
-
 export type Planned =
   | { ok: true; changes: SourceChange[]; announce: string; focus: Place }
   | { ok: false; refusal: TableRefusal };
 
 const range = (a: number, b: number): number[] => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
-/** Some row has a `\multicolumn` of more than one column over column c. */
 function mergedOver(t: Tabular, c: number): boolean {
   return t.rows.some((_, r) => {
     const found = cellAt(t, r, c);
@@ -111,7 +92,6 @@ function bordersEdits(rect: Rect, on: boolean): TabularEdit[] {
   return edits;
 }
 
-/** The edits an action makes for a selection, where to put the focus after, and what is announced; or why it cannot. */
 export function planAction(source: string, t: Tabular, rect: Rect, focus: Place, action: TableAction, texts: VisualTableTexts): Planned {
   const R = t.rows.length;
   const C = t.columns.length;
@@ -177,7 +157,6 @@ export function planAction(source: string, t: Tabular, rect: Rect, focus: Place,
   return { ok: false, refusal: 'cannot' };
 }
 
-/** Why `text` is not taken as a cell's new text. */
 export function cellRefusal(text: string): CellRefusal {
   let depth = 0;
   for (let i = 0; i < text.length; i++) {
@@ -186,7 +165,6 @@ export function cellRefusal(text: string): CellRefusal {
       if (text[i + 1] === '\\' && depth === 0) return 'rowEnd';
       i++;
     } else if (c === '%') {
-      // A comment hides the rest of its line, braces included.
       while (i < text.length && text[i] !== '\n') i++;
     } else if (c === '{') depth++;
     else if (c === '}' && --depth < 0) return 'braces';

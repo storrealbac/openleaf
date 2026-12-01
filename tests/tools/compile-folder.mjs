@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-// node tests/tools/compile-folder.mjs <corpus-folder> <out-dir> [--browser firefox]
-//
-// Diagnoses one corpus document by hand: imports the folder as a zip into the
-// built app (served at E2E_BASE_URL, default http://127.0.0.1:5201; start it with
-// `node apps/web/scripts/serve-build.mjs --port 5201`), compiles with the engine
-// and main file from expect.json, and writes the PDF, the raw log and a
-// screenshot to <out-dir>. Exits 0 whatever the outcome; prints the outcome.
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { chromium, firefox } from 'playwright';
@@ -52,7 +45,6 @@ try {
   }
   await page.waitForFunction(() => document.querySelector('[data-slot="compile-status"]')?.getAttribute('data-status') === 'done', null, { timeout: 300_000 });
   const started = Date.now();
-  // NO_RECOMPILE=1 keeps the result of the compiles the import and the settings started.
   if (process.env.NO_RECOMPILE !== '1') {
     await page.getByRole('button', { name: 'Recompile' }).click();
     await page.waitForFunction(() => document.querySelector('[data-slot="compile-status"]')?.getAttribute('data-status') !== 'done', null, { polling: 'raf', timeout: 10_000 });

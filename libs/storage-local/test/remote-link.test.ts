@@ -21,7 +21,6 @@ function project(id: string, updatedAt: number, overrides: Partial<StoredProject
   };
 }
 
-/** Runs one transaction on a raw connection to `dbName`, creating M1's three stores if the database is new. */
 function withRawDb(dbName: string, fn: (db: IDBDatabase) => IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(dbName, 1);
@@ -50,7 +49,6 @@ function withRawDb(dbName: string, fn: (db: IDBDatabase) => IDBTransaction): Pro
 describe('createIndexedDbStore: the remote link (M2)', () => {
   it('loads a project saved before M2, whose record has no remote key, with remote null', async () => {
     const dbName = freshDbName();
-    // Exactly the records M1 wrote: no `remote` anywhere, database version 1.
     await withRawDb(dbName, (db) => {
       const tx = db.transaction(['projects', 'contents', 'blobs'], 'readwrite');
       tx.objectStore('projects').put({ id: 'old', name: 'Old project', updatedAt: 5, sizeBytes: 7 });
@@ -65,7 +63,6 @@ describe('createIndexedDbStore: the remote link (M2)', () => {
     expect(loaded?.blobs.get(HASH_A)).toEqual(encoder.encode('image'));
     expect(await store.list()).toEqual([{ id: 'old', name: 'Old project', updatedAt: 5, sizeBytes: 7, remoteId: null, owner: null, canEdit: true }]);
 
-    // Linking it later is an ordinary save.
     expect(loaded).not.toBeNull();
     if (!loaded) return;
     await store.save({ ...loaded, remote: LINK });
@@ -113,16 +110,13 @@ describe('createIndexedDbStore: the remote link (M2)', () => {
       puts.push([this.name, args[0]]);
       return put.apply(this, args);
     };
-    // M4g: the owner travels with the link, and the caller's stale meta is ignored.
     const moved = { ...LINK, revision: 'rev-4', syncedAt: LINK.syncedAt + 1, canEdit: false, owner: { name: 'Bob', me: false } };
     const stale = project('p', 2, { remote: moved });
     let saved: ReturnType<typeof store.save>;
     try {
       saved = store.save({ ...stale, meta: { ...stale.meta, remoteId: 'stale', owner: { name: 'Stale', me: true }, canEdit: true } });
-      // Synchronously, before any task or microtask runs.
       expect(reads).toEqual([]);
       expect(commits).toHaveLength(1);
-      // The listing record already carries what the link says, written in that same synchronous step.
       expect(puts.find(([name]) => name === 'projects')?.[1]).toEqual({ id: 'p', name: 'Project p', updatedAt: 2, sizeBytes: 10, remoteId: 'drive-file-1', owner: { name: 'Bob', me: false }, canEdit: false, writes: expect.any(Number) as number });
       expect((puts.find(([name]) => name === 'contents')?.[1] as { remote: unknown }).remote).toEqual(moved);
     } finally {

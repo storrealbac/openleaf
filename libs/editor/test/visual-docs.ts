@@ -1,6 +1,5 @@
 import type { MathLoader, MathRenderer } from '../src/index';
 
-/** A document with every construct the visual mode draws, and some it leaves as source. */
 export const EVERYTHING = String.raw`\documentclass{article}
 \newcommand{\R}{\mathbb{R}}
 \DeclareMathOperator{\Tr}{Tr}
@@ -59,13 +58,6 @@ Unknown \foo{bar} and \textbf x unbraced.
 \end{document}
 `;
 
-/**
- * A stand-in for the app's renderer: a span with the source in brackets; rejects `\bad`. Counts
- * its calls. With `pending`, each element comes back empty with `data-math-pending`, as @lib/math
- * returns one whose font data is still being fetched; `settle()` then fills them (`'fill'`) or
- * marks them failed with their source as text (`'fail'`), and dispatches `math-settled` on each,
- * once. `listeners()` counts the `math-settled` listeners still attached to its elements.
- */
 export function standInMath(opts: { delayMs?: number; pending?: 'fill' | 'fail' } = {}) {
   const calls: { tex: string; display: boolean; macros: string }[] = [];
   const waiting: { el: HTMLElement; tex: string }[] = [];

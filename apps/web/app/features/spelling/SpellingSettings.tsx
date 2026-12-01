@@ -6,36 +6,22 @@ import { useId } from 'react';
 import { PersonalSyncSetting } from '../personal-sync/PersonalSyncSetting';
 import { SPELL_LANGUAGE_CHOICES, spellLanguageKey } from './language';
 
-/** What the spell check part of the editor settings shows and changes. */
 export interface SpellingSettingsProps {
-  /** This device's switch (editor-aids/settings.ts). */
   enabled: boolean;
   onEnabledChange(on: boolean): void;
-  /** The session's spell check: its status and the project's language. */
   state: SpellingState;
-  /** Changes the project's language; null for a viewer, who sees it and cannot change it. */
   onLanguageChange: ((language: SpellLanguage) => void) | null;
-  /** This person's own words, sorted. */
   words: readonly string[];
   onRemoveWord(word: string): void;
-  /** Tries to load the spell check again after it failed. */
   onRetry(): void;
-  /** The "Licenses" page. */
   licensesHref: string;
 }
 
-/** The percentage loaded, or null when the size is not known. */
 export function percentOf(progress: SpellingState['progress']): number | null {
   if (!progress || progress.total === null || progress.total <= 0) return null;
   return Math.min(100, Math.max(0, Math.round((progress.loaded / progress.total) * 100)));
 }
 
-/**
- * The spell check in the editor settings (M4f): the switch (this device's), the language
- * (the project's: an editor changes it for everyone, a viewer sees it), "My words" (this
- * device's, each with a remove button), where the spell check stands, and the licences.
- * Words come from files other people wrote: they are shown as text, never as markup.
- */
 export function SpellingSettings({ enabled, onEnabledChange, state, onLanguageChange, words, onRemoveWord, onRetry, licensesHref }: SpellingSettingsProps) {
   const t = useT('editor');
   const ids = { title: useId(), switchLabel: useId(), switchHint: useId(), language: useId(), languageHint: useId(), words: useId(), wordsHint: useId() };
@@ -144,7 +130,6 @@ export function SpellingSettings({ enabled, onEnabledChange, state, onLanguageCh
           </ul>
         )}
       </section>
-      {/* Beside "My words", the switch that keeps them (and the tags) in the user's Drive. Only where Drive can be used. */}
       <PersonalSyncSetting place="editor" />
       <a
         href={licensesHref}

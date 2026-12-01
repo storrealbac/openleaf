@@ -7,9 +7,6 @@ import { visualField, visualStats } from '../src/visual/field';
 import { frames, mount } from './mount';
 import { standInMath } from './visual-docs';
 
-// Review Focus 2: a 5,000-line chapter with 300 formulas, in this editor with a binding-like
-// extension installed (it fills the text after mount and brings a peer's edit, as y-codemirror does).
-
 export function chapter(): string {
   const lines: string[] = ['\\documentclass{book}', '\\newcommand{\\R}{\\mathbb{R}}', '\\begin{document}'];
   let formulas = 0;
@@ -42,7 +39,6 @@ function binding(text: string) {
   };
 }
 
-/** Sixty cursor moves spread over the file, each timed (the dispatch: state update and drawing). */
 function movesIn(view: EditorView, after?: () => void): number[] {
   const out: number[] = [];
   const doc = view.state.doc;
@@ -56,7 +52,6 @@ function movesIn(view: EditorView, after?: () => void): number[] {
   return out;
 }
 
-/** Twenty keystrokes at `at`, each timed. */
 function keysIn(view: EditorView, at: number): number[] {
   const out: number[] = [];
   for (let i = 0; i < 20; i++) {
@@ -80,12 +75,10 @@ describe('the visual mode: cost on 5,000 lines with 300 formulas', () => {
     const { view, rerender } = await mount({ binding: b.extension, math: m.loader }, { height: 600 });
     await expect.poll(() => view.state.doc.length).toBe(text.length);
     await frames();
-    // The same moves and keystrokes in source mode, on a tree parsed to the end, for comparison.
     forceParsing(view, view.state.doc.length, 5_000);
     const sourceMoves = movesIn(view);
     const sourceKeys = keysIn(view, view.state.doc.line(1_200).from);
 
-    // Switching to visual: the whole build, on a fully parsed tree (parsed while in source mode).
     const switches: number[] = [];
     for (let i = 0; i < 3; i++) {
       let t = performance.now();
@@ -101,27 +94,22 @@ describe('the visual mode: cost on 5,000 lines with 300 formulas', () => {
     await expect.poll(() => view.contentDOM.querySelector('.typeset') !== null, { timeout: 3000 }).toBe(true);
     const firstBuild = visualStats.lastBuildMs;
 
-    // Formulas ahead of scrolling: typeset in slices while idle, the parse moved on to the end of the file.
     const idleStart = performance.now();
     while (m.calls.length < 300 && performance.now() - idleStart < 15_000) await new Promise((r) => setTimeout(r, 50));
     const idleMs = performance.now() - idleStart;
     const parsedToEnd = syntaxTree(view.state).length === view.state.doc.length;
     const build = visualStats.lastBuildMs;
 
-    // Cursor moves, line by line and across the file, as the arrow keys and a click would.
     const selectionCosts: number[] = [];
     const moves = movesIn(view, () => selectionCosts.push(visualStats.lastSelectionMs));
-    // Typing (a full rebuild per keystroke, since the tree changes).
     const keys = keysIn(view, view.state.doc.line(2_500).from);
     const buildOnKey = visualStats.lastBuildMs;
 
-    // A peer's edit inside one formula, once every formula is typeset.
     await new Promise((r) => setTimeout(r, 300));
     const typesetBefore = mathStats.typeset;
     const formulaAt = view.state.doc.toString().indexOf('x_{17}');
     b.peer({ from: formulaAt + 2, insert: '9' });
     await new Promise((r) => setTimeout(r, 300));
-    // Only the edited formula, and none other, typeset again (the rest come from the cache or are equal widgets).
     const typesetForPeer = mathStats.typeset - typesetBefore;
 
     const report = {
@@ -147,12 +135,9 @@ describe('the visual mode: cost on 5,000 lines with 300 formulas', () => {
       parseSlices: mathStats.parses,
       longestSliceMs: +mathStats.longestSliceMs.toFixed(1),
     };
-    // The figures, for the report (the organizer reads them from the test's output).
     console.info(`visual cost: ${JSON.stringify(report)}`);
     const says = JSON.stringify(report);
     expect(parsedToEnd, says).toBe(true);
-    // A cursor move: the median well under a frame. The longest includes CodeMirror's own work
-    // (drawing the far line), which source mode pays too (sourceModeMoveMaxMs).
     expect(median(moves), says).toBeLessThan(16);
     expect(max(selectionCosts), says).toBeLessThan(16);
     expect(max(switches), says).toBeLessThan(1000);

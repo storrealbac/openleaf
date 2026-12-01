@@ -1,7 +1,3 @@
-// Editor aids (app/features/editor-aids): the completion source from the project
-// index, the editor settings kept on the device, the symbol catalog and its search,
-// and the window-level shortcuts. The screens are tested end to end
-// (tests/e2e/100 to 105).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BibEntry, IndexedLabel, ProjectIndex } from '@core/application';
@@ -18,9 +14,6 @@ import {
 import { windowShortcut, type ShortcutKey } from '../app/features/editor-aids/shortcuts';
 import { SYMBOLS } from '../app/features/editor-aids/symbol-catalog';
 import { SYMBOL_CATEGORIES, commandOf, fold, searchSymbols } from '../app/features/editor-aids/symbols';
-
-// ---------------------------------------------------------------------------------------
-// Completion
 
 type Entry = BibEntry & { path: string };
 type File = { path: string; kind: 'text' | 'binary' };
@@ -131,7 +124,6 @@ describe('ProjectCompletion', () => {
     expect(view.citations()).toBe(before.citations);
     expect(view.files('tex')).toBe(before.tex);
     expect(view.files('graphics')).toBe(before.graphics);
-    // A collaborator's label arrives (after the index's pause): offered the next time a list opens.
     idx.set({ labels: [label('a', 'main.tex', 1, ''), label('fig:new', 'main.tex', 9, 'A new figure')] });
     expect(view.labels()).not.toBe(before.labels);
     expect(view.labels().map((i) => i.label)).toEqual(['a', 'fig:new']);
@@ -150,9 +142,6 @@ describe('ProjectCompletion', () => {
     expect(idx.listeners.size).toBe(0);
   });
 });
-
-// ---------------------------------------------------------------------------------------
-// Settings
 
 class MemoryStorage implements SettingsStorage {
   readonly map = new Map<string, string>();
@@ -195,7 +184,6 @@ describe('editor settings', () => {
       mode: 'source',
     });
     expect(parseEditorSettings('{"keyBindings":"vim","fontSize":15.5}')).toMatchObject({ keyBindings: 'vim', fontSize: 14 });
-    // A user's "off" for spell check survives; a value that is not a boolean is on.
     expect(parseEditorSettings('{"spellCheck":false}').spellCheck).toBe(false);
     expect(parseEditorSettings('{"spellCheck":"no"}').spellCheck).toBe(true);
     for (const raw of ['not json', '[]', 'null', '42', '"vim"', '{"fontSize":null}']) expect(parseEditorSettings(raw)).toEqual(DEFAULT_EDITOR_SETTINGS);
@@ -222,12 +210,10 @@ describe('editor settings', () => {
     expect(store.get()).not.toBe(before);
     expect(calls).toBe(1);
     expect(new EditorSettingsStore(storage).get()).toEqual(store.get());
-    // The same values again: nothing changes, nobody is told.
     const same = store.get();
     store.set({ keyBindings: 'vim' });
     expect(store.get()).toBe(same);
     expect(calls).toBe(1);
-    // An invalid value through set is refused like a stored one.
     store.set({ fontSize: 400 });
     expect(store.get().fontSize).toBe(14);
   });
@@ -268,9 +254,6 @@ describe('editor settings', () => {
     expect(store.get().lineWrapping).toBe(false);
   });
 });
-
-// ---------------------------------------------------------------------------------------
-// Symbols
 
 const locales = join(import.meta.dirname, '../../../libs/i18n/locales');
 const namesIn = (lang: string): Record<string, string> =>
@@ -351,9 +334,6 @@ describe('searchSymbols', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------
-// The window-level shortcuts
-
 const key = (k: string, mods: Partial<Omit<ShortcutKey, 'key'>> = {}): ShortcutKey => ({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...mods });
 
 describe('windowShortcut', () => {
@@ -366,22 +346,18 @@ describe('windowShortcut', () => {
     expect(windowShortcut(key('k', { metaKey: true }))).toBe('palette');
     expect(windowShortcut(key('P', { ctrlKey: true, shiftKey: true }))).toBe('palette');
     expect(windowShortcut(key('p', { metaKey: true, shiftKey: true }))).toBe('palette');
-    // Caps Lock on.
     expect(windowShortcut(key('S', { ctrlKey: true }))).toBe('compile');
   });
 
   it('leaves the editor’s and the browser’s keys alone', () => {
-    // CodeMirror's delete line.
     expect(windowShortcut(key('K', { ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(windowShortcut(key('S', { ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(windowShortcut(key('s', { ctrlKey: true, altKey: true }))).toBeNull();
     expect(windowShortcut(key('Enter', { ctrlKey: true, shiftKey: true }))).toBeNull();
-    // The editor's "show in PDF".
     expect(windowShortcut(key('Enter', { ctrlKey: true, altKey: true }))).toBeNull();
     expect(windowShortcut(key('k', { ctrlKey: true, altKey: true }))).toBeNull();
     expect(windowShortcut(key('p', { ctrlKey: true }))).toBeNull();
     expect(windowShortcut(key('p', { ctrlKey: true, shiftKey: true, altKey: true }))).toBeNull();
-    // No modifier.
     expect(windowShortcut(key('s'))).toBeNull();
     expect(windowShortcut(key('Enter'))).toBeNull();
   });

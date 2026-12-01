@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ENGINE_MAX_MEMORY, patchBusytexSource, patchWasmMemoryMax, wasmMemoryPatchStream } from '../src/engine-patch';
 
-/** KPSE_REMOTE.pathFor as busytex.js of texlyre-busytex 1.4.1 has it. */
 const PATH_FOR = `pathFor:function (name, format) {
               var safe = name.replace(/[^a-zA-Z0-9._-]/g, '_');
               return KPSE_REMOTE.dir + '/' + format + '_' + safe;
           },`;
-/** getHeapMax as busytex.js of texlyre-busytex 1.4.1 has it. */
 const HEAP_MAX = `
   var getHeapMax = () =>
       // Stay one Wasm page short of 4GB: while e.g. Chrome is able to allocate
@@ -38,17 +36,15 @@ describe('patchBusytexSource', () => {
   });
 });
 
-/** A module with one function section and the build's memory: min 1024 pages, max 9216 (576 MiB), exported. */
 const MODULE = Uint8Array.from([
   0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
-  0x01, 0x04, 0x01, 0x60, 0x00, 0x00, // type section: () -> ()
-  0x03, 0x02, 0x01, 0x00, // function section: one function of type 0
-  0x05, 0x06, 0x01, 0x01, 0x80, 0x08, 0x80, 0x48, // memory: flags 1, min 1024, max 9216
-  0x07, 0x0a, 0x01, 0x06, 0x6d, 0x65, 0x6d, 0x6f, 0x72, 0x79, 0x02, 0x00, // export "memory"
-  0x0a, 0x04, 0x01, 0x02, 0x00, 0x0b, // code: empty body
+  0x01, 0x04, 0x01, 0x60, 0x00, 0x00,
+  0x03, 0x02, 0x01, 0x00,
+  0x05, 0x06, 0x01, 0x01, 0x80, 0x08, 0x80, 0x48,
+  0x07, 0x0a, 0x01, 0x06, 0x6d, 0x65, 0x6d, 0x6f, 0x72, 0x79, 0x02, 0x00,
+  0x0a, 0x04, 0x01, 0x02, 0x00, 0x0b,
 ]);
 
-/** The memory limits of a module, read the same way the engine's loader would see them. */
 function limits(bytes: Uint8Array): { min: number; max: number } {
   const at = bytes.indexOf(0x05, 8);
   const read = (i: number): [number, number] => {
@@ -84,7 +80,7 @@ describe('patchWasmMemoryMax', () => {
 
   it('refuses a module that is not the expected build', () => {
     const other = MODULE.slice();
-    other[25] = 0x40; // max 8192 pages
+    other[25] = 0x40;
     expect(() => patchWasmMemoryMax(other)).toThrow(/not the expected build: maximum/);
     expect(() => patchWasmMemoryMax(Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]))).toThrow(/no wasm header/);
   });

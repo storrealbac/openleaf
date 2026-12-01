@@ -21,7 +21,6 @@ import { referenceError, refreshedByLabel, useReferenceAccount, whichIsGone, typ
 import { ErrorLine, KeyWarnings } from './parts';
 import { ZoteroAccountDialog } from './ZoteroAccountDialog';
 
-/** What the bar shows under its first line. */
 export type RefreshState =
   | { kind: 'idle' }
   | { kind: 'refreshing'; done: number; total: number | null }
@@ -34,11 +33,9 @@ export interface LinkedFileBarProps {
   session: ProjectSession;
   path: string;
   link: FileLink;
-  /** A viewer: the bar and no action. */
   readOnly: boolean;
 }
 
-/** Above a linked file's editor: where it comes from, when and by whom it was refreshed; Refresh and Unlink for editors. */
 export function LinkedFileBar({ session, path, link, readOnly }: LinkedFileBarProps) {
   const t = useT('editor');
   const { app } = useServices();
@@ -51,7 +48,6 @@ export function LinkedFileBar({ session, path, link, readOnly }: LinkedFileBarPr
   const run = useRef<{ id: number; controller: AbortController } | null>(null);
   const runs = useRef(0);
 
-  // A refresh in flight stops when the bar goes (another file, the project closed).
   useEffect(
     () => () => {
       run.current?.controller.abort(new DOMException('The refresh was cancelled', 'AbortError'));
@@ -63,7 +59,6 @@ export function LinkedFileBar({ session, path, link, readOnly }: LinkedFileBarPr
   const refresh = () => {
     if (run.current) return;
     if (!references.account()) {
-      // Nothing is sent without a key: each person refreshes with their own.
       setState({ kind: 'error', error: { kind: 'noKey' } });
       return;
     }
@@ -137,9 +132,7 @@ export function LinkedFileBar({ session, path, link, readOnly }: LinkedFileBarPr
 interface LinkedFileBarViewProps {
   path: string;
   link: FileLink;
-  /** The time "refreshed … ago" counts from. */
   now: number;
-  /** An editor: Refresh, Unlink and the Zotero account are offered. */
   canEdit: boolean;
   state: RefreshState;
   onRefresh(): void;
@@ -170,7 +163,6 @@ function LinkedFileBarView(props: LinkedFileBarViewProps) {
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <BookMarked aria-hidden className="size-3.5 shrink-0 text-sky-700 dark:text-sky-400" />
-        {/* At least this wide before the controls move to a line of their own; long names wrap to two lines, then are cut. */}
         <p className="flex min-w-48 flex-1 flex-col">
           <span className="line-clamp-2 font-medium break-words" data-slot="linked-file-source" title={source}>
             {source}

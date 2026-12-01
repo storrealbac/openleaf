@@ -1,76 +1,3 @@
-/**
- * SpellCheckPort on Hunspell compiled to WebAssembly, in a module Web Worker.
- * Plan: docs/superpowers/plans/2026-11-30-m4f-spell-check.md.
- *
- * Engine: `hunspell-wasm` 0.3.0 (Rotem Dan; Hunspell under MPL-1.1 / GPL-2.0+ / LGPL-2.1+), its
- * Emscripten module called directly (src/engine.ts). Chosen over `hunspell-asm` 4.0.2 by measuring
- * both on 2026-11-30, in a module worker in headless Chromium (Playwright 1.65.1), dictionaries and
- * engine already in memory, one run each (test/bench/engines.measure.ts):
- *
- *   ready = instantiate the module + load the dictionary; memory = the module's WebAssembly memory
- *   after loading (read from its Memory object; Chromium gives no JS heap figure in a worker);
- *   check = 10,000 words (9,000 stems of the dictionary, 1,000 misspelled); suggest = one call.
- *
- *   hunspell-wasm 0.3.0 (chosen)        ready   memory    check words/s   suggest
- *     en-US  (teh)                       25 ms   17.4 MB   ~560,000        10 ms
- *     en-GB  (colourr)                   26 ms   17.4 MB   ~580,000        19 ms
- *     es     (casaa)                     38 ms   17.4 MB   ~810,000        13 ms
- *     de     (Lebenslaauf)               31 ms   17.4 MB   ~220,000        46 ms
- *     fr     (maisonn)                   44 ms   17.4 MB   ~450,000         1 ms
- *   hunspell-asm 4.0.2 (CommonJS build; its ES module build does not run in a browser)
- *     en-US                              33 ms   16.0 MB   ~850,000        11 ms
- *     en-GB                              34 ms   16.0 MB   ~770,000        22 ms
- *     es                                 48 ms   16.0 MB   ~910,000        20 ms
- *     de                                 45 ms   16.0 MB   ~320,000        49 ms
- *     fr                                 58 ms   16.0 MB   ~550,000        18 ms
- *
- *   German compounds cost more (test/bench/compounds.measure.ts, hunspell-wasm): one check of
- *   Berufserfahrung 2 ms, Donaudampfschifffahrtsgesellschaft 7 ms; one suggest for
- *   Donaudampfschifffahrt 100 ms. The stems above are mostly short words.
- *
- *   Both pass Review Focus 1 (Lebenslauf, Muttersprache, Berufserfahrung, Vorschau, finden, gehen
- *   right; Lebenslaauf wrong, with Lebenslauf first among its suggestions).
- *   Why hunspell-wasm: its ES module glue runs unchanged in a module worker. hunspell-asm's `module`
- *   entry throws in a browser ("runtimeModule is not a function": it namespace-imports a CommonJS
- *   file), so it works only through a bundler's CommonJS conversion and its `browser` field, with
- *   three more runtime packages (emscripten-wasm-loader, nanoid 2, getroot); it carries its
- *   `.wasm` as base64 inside its JavaScript (no streaming compile, the bytes held twice while
- *   loading) and Emscripten's IndexedDB file system helpers (never called, but there); its Hunspell
- *   is a January 2020 snapshot and the package has not changed since 2022, while words reach the
- *   engine from files other people wrote. hunspell-asm is smaller (Brotli 225 KB against 281 KB) and
- *   checks faster; both are far faster than a page needs (a screen holds a few hundred words).
- *
- * Bytes (scripts/sizes.mjs; gzip -9 and Brotli 11 by Node's zlib):
- *
- *   file                        raw          gzip      Brotli
- *   hunspell.wasm               811,567     436,738   264,396
- *   hunspell.js (glue)           67,406      18,321    16,296   (bundled into the worker's chunk)
- *   en-US  index.aff + .dic   3,086 + 551,762     997 + 193,142     868 + 165,910
- *   en-GB  index.aff + .dic   3,086 + 552,106     997 + 193,113     868 + 165,801
- *   es     index.aff + .dic 167,135 + 706,202  25,632 + 207,437  18,743 + 177,655
- *   de     index.aff + .dic  19,199 + 1,118,194 4,412 + 334,258   3,489 + 265,638
- *   fr     index.aff + .dic 199,870 + 1,229,133 23,622 + 315,548  18,475 + 268,358
- *
- * Behaviour:
- * - open() makes a worker for that language, which fetches the engine and that language's two
- *   files (src/assets.ts) from the page's origin and nothing else. Every open has its own worker
- *   (the session opens one language at a time); close() terminates it, which frees the module's
- *   memory, and rejects what was waiting. A worker that dies rejects its pending calls and every
- *   later one; the next open() makes a new worker.
- * - No WebAssembly or no Worker, a file that cannot be fetched, a dictionary Hunspell refuses:
- *   open() rejects with SpellUnavailableError. So does a file whose bytes are not what it should be
- *   (src/validate.ts): the single-page host answers a hashed file that a deploy removed with
- *   index.html and status 200, and that page never reaches Hunspell.
- * - Suggestions use the plain apostrophe the caller writes: the French `.aff` turns ' into ’ on
- *   output, so ’ and ʼ are made ' (a duplicate this makes is dropped, the order kept).
- * - `signal`: aborting an open terminates its worker and rejects with the signal's reason; aborting
- *   a check or a suggest rejects that call with the reason (its answer, when it comes, is dropped);
- *   later calls work. Answers come back in the order of the words given; calls are answered in the
- *   order made.
- * - Any string is answered: a word that is empty, longer than 100 UTF-16 units, or holds white
- *   space, a control or format character or half a surrogate pair is answered false, with no
- *   suggestions, without reaching the engine.
- */
 import { SpellUnavailableError, type SpellCheckPort, type SpellChecker, type SpellLanguage } from '@core/application';
 import { assetsFor, type SpellAssets } from './assets';
 import { MAX_SUGGESTIONS } from './engine';
@@ -80,9 +7,7 @@ export { assetsFor, type SpellAssets } from './assets';
 export { MISSING_NOTICES, SPELL_LICENSES, type SpellLicense } from './licenses';
 
 export interface HunspellSpellCheckOptions {
-  /** The files of a language. Default: the ones this package puts in the build. */
   assets?: (language: SpellLanguage) => SpellAssets | Promise<SpellAssets>;
-  /** Makes a worker. Default: this package's worker.ts as a module worker. */
   createWorker?: () => Worker;
 }
 
@@ -92,7 +17,6 @@ function reasonOf(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException('aborted', 'AbortError');
 }
 
-/** Waits for `p`, or rejects with the signal's reason when it is aborted first. */
 function abortable<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   if (!signal) return p;
   if (signal.aborted) return Promise.reject(reasonOf(signal));
@@ -177,7 +101,7 @@ class HunspellChecker implements SpellChecker {
   private receive(message: FromWorker): void {
     if (message.type !== 'answer' && message.type !== 'error') return;
     const p = this.pending.get(message.id);
-    if (!p) return; // cancelled: its answer is dropped
+    if (!p) return;
     this.pending.delete(message.id);
     if (message.type === 'answer') p.resolve(message.value);
     else p.reject(new Error(message.message));
@@ -193,7 +117,6 @@ class HunspellChecker implements SpellChecker {
   }
 }
 
-/** Starts a worker and loads one language into it; rejects with SpellUnavailableError, or the signal's reason. */
 function load(
   language: SpellLanguage,
   worker: Worker,
@@ -226,9 +149,7 @@ function load(
         loaded = m.loaded;
         try {
           onProgress?.({ loaded: m.loaded, total: m.total !== null && m.total >= m.loaded ? m.total : null });
-        } catch {
-          // a listener's error is not the load's
-        }
+        } catch {}
       } else if (m.type === 'ready') {
         finish();
         resolve(new HunspellChecker(language, worker));

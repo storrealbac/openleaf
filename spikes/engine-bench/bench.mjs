@@ -1,13 +1,3 @@
-// Playwright runner for the engine bench. Writes results/bench.json (or --out).
-//
-//   node bench.mjs                      all main cases + edge runs
-//   node bench.mjs --only article/pdflatex,cjk/xelatex --repeats 5
-//   node bench.mjs --skip-edge | --edge-only | --no-main
-//
-// Per case: fresh browser context -> cold compile (wrapper defaults), then 5 warm repeats
-// (no edit, wrapper defaults), 5 one-character-edit recompiles (wrapper defaults), and
-// 5 one-character-edit recompiles in "incremental" mode (aux kept, one pass).
-// Starts server.mjs itself if nothing listens on :5181.
 import { chromium, firefox } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -33,7 +23,6 @@ const EXPECT = { thesis: ['Zzyzx'], cjk: ['你好世界'], article: ['Recompilat
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
 const r0 = (x) => (x == null ? null : Math.round(x));
 
-// ---------- server ----------
 async function up() { try { return (await fetch(`${BASE}/__stats`)).ok; } catch { return false; } }
 let serverProc = null;
 if (!(await up())) {
@@ -43,7 +32,6 @@ if (!(await up())) {
 const resetStats = (label) => fetch(`${BASE}/__stats/reset?label=${encodeURIComponent(label)}`);
 const getStats = async () => (await fetch(`${BASE}/__stats`)).json();
 
-// ---------- memory: PSS of this process's browser descendants ----------
 function descendants(pid) {
   const kids = new Map();
   for (const d of fs.readdirSync('/proc')) {
@@ -75,13 +63,6 @@ function startMemSampler() {
   return { stop: () => { clearInterval(t); return { baselineMB: r0(baseline / 1e6), peakMB: r0(peak / 1e6), peakDeltaMB: r0((peak - baseline) / 1e6) }; } };
 }
 
-// ---------- CPU throttle ----------
-// CDP Emulation.setCPUThrottlingRate does not reach dedicated workers in this Chromium
-// ("Operation is only supported for pages, not workers"; see scripts/throttle-check.mjs),
-// and the engine runs in a worker. So we throttle at the OS level instead: Chromium puts
-// itself in a systemd user scope (app-org.chromium.Chromium-<pid>.scope); we cap that whole
-// scope at 100/rate % of one CPU. The engine is single-threaded, so this is about rate-x
-// slower for engine work.
 function chromiumScope() {
   for (const p of descendants(process.pid)) {
     try {
@@ -102,7 +83,6 @@ function osThrottle(rate) {
   return { method: 'systemd CPUQuota on the Chromium scope', scope, quota, cpuMax };
 }
 
-// ---------- helpers ----------
 async function openPage(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -150,7 +130,6 @@ async function runCase(browser, browserName, project, engine, { repeats = REPEAT
   const warm = await series('warm (full, no edit)', { project, engine, mode: 'full' });
   const editFull = await series('edit (full)', { project, engine, mode: 'full', edit: true });
   const editIncr = await series('edit (incremental, 1 pass)', { project, engine, mode: 'incremental', edit: true });
-  // Check the last incremental PDF still has the content.
   const lastIncr = await compile(page, { project, engine, mode: 'incremental', edit: true });
   const checkIncr = checkPdf(`${name}-incremental`, lastIncr, project);
   const memory = mem ? mem.stop() : null;
@@ -189,7 +168,6 @@ async function probes(browser) {
   const init = await page.evaluate(() => window.bench.init());
   const out = { initMs: r0(init.initMs) };
   for (const [project, engine] of [...PROBES, ['article', 'pdflatex']]) {
-    // warm up once (fills remote cache in the worker), then 5 incremental one-pass compiles
     await compile(page, { project, engine, mode: 'full' });
     const ms = [];
     let bd = null;
@@ -208,7 +186,6 @@ async function probes(browser) {
   return out;
 }
 
-// ---------- main ----------
 const results = { startedAt: new Date().toISOString(), host: { node: process.version, playwright: '1.65.1', cpus: (await import('node:os')).cpus().length, cpuModel: (await import('node:os')).cpus()[0].model, loadavgAtStart: (await import('node:os')).loadavg() }, repeats: REPEATS, cases: [], throttled: [], edge: {} };
 const prev = fs.existsSync(OUT) && flag('--merge') ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : null;
 const only = opt('--only', null)?.split(',');
@@ -234,7 +211,6 @@ try {
 }
 const edgeOn = !flag('--skip-edge') && (!only || flag('--edge-only'));
 if (edgeOn && !flag('--no-throttle')) {
-  // Throttled runs get their own browser (the only one open), so the CPU cap dies with it.
   const slow = await chromium.launch();
   try {
     for (const [p, e] of [['article', 'pdflatex'], ['thesis', 'pdflatex']]) {

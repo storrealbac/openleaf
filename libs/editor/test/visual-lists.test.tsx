@@ -4,11 +4,6 @@ import { listMarker } from '../src/visual/build';
 import { frames, mount } from './mount';
 import { at, cursor, drawnText } from './visual-helpers';
 
-/*
- * Lists in the visual mode (Task 2, Step 3): markers in place of \item (bullets by level,
- * numbers that count, LaTeX's own labels), and Enter, Tab, Shift-Tab, Backspace and Delete.
- */
-
 async function list(text: string, props: Parameters<typeof mount>[0] = {}) {
   const m = await mount({ initialText: text, mode: 'visual', ...props });
   await m.textbox.click();
@@ -40,7 +35,6 @@ describe('markers', () => {
     const { view } = await list(text);
     expect(markers(view.contentDOM)).toEqual(['•', '–', '1.', '2.', '(a)', '•']);
     for (const m of view.contentDOM.querySelectorAll('.cm-ol-visual-item')) expect(m.getAttribute('aria-hidden')).toBe('true');
-    // The \begin and \end lines are hidden while the cursor is off them.
     expect(drawnText(view)).not.toContain('\\begin');
     expect(drawnText(view)).toContain('after');
   });
@@ -219,7 +213,6 @@ describe('Backspace and Delete beside a marker', () => {
 
   it('Backspace after a description’s term deletes the term’s last letter, never a hidden bracket', async () => {
     const { view } = await list('\\begin{description}\n\\item[AB] text\n\\end{description}\nz');
-    // Right after the hidden `]`.
     await cursor(view, at(view, 'AB') + 3);
     await userEvent.keyboard('{Backspace}');
     expect(view.state.doc.toString()).toBe('\\begin{description}\n\\item[A] text\n\\end{description}\nz');

@@ -79,17 +79,17 @@ The interface is in English, Spanish, German and French, light or dark.
 ## Where your data goes
 
 ```mermaid
-flowchart LR
+flowchart TB
+  site["Static site"] -->|"the app"| browser
+  tex["TeX file server"] -->|"packages and fonts, on demand"| browser
   subgraph browser["Your browser"]
-    direction TB
-    editor["Editor and PDF viewer"]
+    direction LR
     engine["TeX Live 2026 (WebAssembly)"]
+    editor["Editor and PDF viewer"]
     store[("Projects (IndexedDB)")]
     editor --> engine
     editor --> store
   end
-  site["Static site"] -->|"the app"| browser
-  tex["TeX file server"] -->|"packages and fonts, on demand"| browser
   browser <-->|"encrypted frames"| relay["Relay"]
   browser <-->|"only if you sign in"| drive["Your Google Drive"]
   browser -->|"only with your key"| zotero["Zotero"]

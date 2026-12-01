@@ -44,10 +44,10 @@ import {
   type Message,
 } from '../features/collab/collab';
 import { createApp } from './create-app';
-import { decodeProjectFile } from '../shared/project-storage/project-file';
+import { decodeProjectFile, encodeProjectFile } from '../shared/project-storage/project-file';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
 import { INDEX_DEBOUNCE_MS, type SessionIndex } from '../features/project-index/project-index';
-import { REMOTE_CHECK_MS, TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../features/drive-sync/sync';
+import { REMOTE_CHECK_MS, TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from '../features/drive-sync/sync';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -883,6 +883,52 @@ describe('opening a shared project with something to upload that cannot be writt
     await b.session.syncNow();
     await tick(ANSWER_WAIT_MS);
     expect(live(b)?.peers).toHaveLength(1);
+    await closeAll(w);
+  });
+});
+
+describe("a session that follows another tab's new file of a shared project (J11)", () => {
+  /** The record names another file, chosen later, with a room of its own; the session meets it at its next save. */
+  async function followed(epoch: number) {
+    const w = await room(['a']);
+    const a = by(w, 'a');
+    const old = await accessOf(a);
+    const stored = await a.store.load(a.session.id);
+    if (!stored?.remote) throw new Error('not linked');
+    const other = w.drive.seed('Other.texproj', w.drive.file(w.remoteId)?.bytes ?? new Uint8Array());
+    const access: ProjectAccess = { ...old, roomId: 'f'.repeat(32), epoch };
+    const content = await decodeProjectFile(a.ports, other ? (w.drive.file(other.remoteId)?.bytes ?? new Uint8Array()) : new Uint8Array());
+    const bytes = await encodeProjectFile(a.ports, { state: content.state, blobs: content.blobs, access, chat: null }, 1);
+    const meta = w.drive.writeBehind(other.remoteId, bytes);
+    const d = a.ports.documents.decode(content.state);
+    const syncedFingerprint = syncFingerprint(d, access);
+    d.destroy();
+    await a.store.save({ ...stored, access, remote: { ...stored.remote, remoteId: other.remoteId, revision: meta.revision, syncedFingerprint }, linkChosenAt: Date.now() + 5_000 });
+    return { w, a, old, access };
+  }
+
+  it('JoinsAfterRead: it leaves the old room at once, and joins the new one once Drive has answered, not before', async () => {
+    const { w, a, access } = await followed(1);
+    w.drive.pause();
+    a.session.setCompileChoices({ draft: true });
+    await tick(5_000);
+    expect(a.transport.rooms()).toEqual([]);
+    expect(a.session.getCollabState().status).not.toBe('live');
+    w.drive.resume();
+    await tick(ANSWER_WAIT_MS);
+    expect(a.transport.rooms()).toEqual([access.roomId]);
+    await closeAll(w);
+  });
+
+  it("what Drive held of the old file's list moves nobody out of the new room, however high its epoch", async () => {
+    const { w, a, access, old } = await followed(1);
+    const sync = (a.session as unknown as { sync: { inDrive: ProjectAccess | null } }).sync;
+    sync.inDrive = { ...old, epoch: 5 };
+    a.session.setCompileChoices({ draft: true });
+    await tick(ANSWER_WAIT_MS + 1_000);
+    expect(a.transport.rooms()).toEqual([access.roomId]);
+    await tick(3 * REMOTE_CHECK_MS);
+    expect(a.transport.rooms()).toEqual([access.roomId]);
     await closeAll(w);
   });
 });

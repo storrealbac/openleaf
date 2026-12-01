@@ -1099,6 +1099,26 @@ describe("leaving the project while Drive is taking someone's rights away", () =
     await closeAll(w);
   });
 
+  it('DeletedStaysDeleted: an open editor whose removal is answered after the project was deleted elsewhere does not put it back by that; typing still does', async () => {
+    const { w, c, saver } = await twoAndCarol();
+    const carol = await saver.session.invite('c@example.test', 'editor');
+    const gate = heldAnswers(saver, c);
+    const removal = saver.session.removePerson(carol.id).catch(() => 'failed');
+    await tick(10);
+    const key = `remote:${w.remoteId}`;
+    await saver.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    await saver.app.projects.deleteOrLeave(key);
+    gate.release();
+    await removal;
+    await tick(5_000);
+    expect(await saver.store.load(saver.session.id)).toBeNull();
+    // What was typed after the delete is kept (cx4).
+    editor(saver).setText('main.tex', doc('Typed after the delete.'));
+    await tick(5_000);
+    expect(await storedText(saver)).toBe(doc('Typed after the delete.'));
+    await closeAll(w);
+  });
+
   it('a removal that Drive refuses changes nothing, and the project still closes', async () => {
     const { w, saver, standby } = await twoAndCarol();
     const carol = await standby.session.invite('c@example.test', 'editor');

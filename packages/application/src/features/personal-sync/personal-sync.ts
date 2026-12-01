@@ -32,7 +32,8 @@ import { RemoteAuthError, RemoteNetworkError, RemoteQuotaError } from '../../sha
  * Drive, and this tab shows it. A sync belongs to the account signed in when it
  * started: once another account (or none) is signed in, it writes nothing more
  * to Drive, and a sign-in of the other account syncs again with no base. Only
- * a missing permission while that same account is signed in is 'declined'.
+ * a missing permission while that same account is signed in, and while the
+ * stored choice is still 'on', is 'declined': a sync turned off stays off.
  * Before its own write to Drive has succeeded, such a check stops the sync.
  * After it, the sync still writes the device and saves the base for its
  * account (Drive already holds the merge; a base left behind would make an item
@@ -312,6 +313,28 @@ export class AppPersonalSync implements PersonalSync {
     await this.setChoice('declined');
   }
 
+  /**
+   * A sync found no permission: 'declined' is stored only over a stored 'on', decided inside the store's one-step
+   * update, so an 'off' stored by this tab or another one a moment earlier is never overwritten. The tab then takes
+   * what is stored (declined, or the other tab's off). A store that cannot be written: declined for this session, as
+   * decline() leaves it.
+   */
+  private async declineIfStillOn(): Promise<void> {
+    this.clearDebounce();
+    this.clearPull();
+    if (this.record.choice !== 'on') return;
+    await this.updateRecord(
+      (stored) => (stored.choice === 'on' ? { ...stored, choice: 'declined' } : stored),
+      (stored) => this.adopt(stored),
+    );
+    // Still 'on' only when the update failed: the stored record after it is never 'on'.
+    if (this.record.choice === 'on') {
+      this.remote?.askAtSignIn?.(false);
+      this.record = { ...this.record, choice: 'declined' };
+      this.publish();
+    }
+  }
+
   private request(when: 'now' | 'later'): void {
     if (!this.remote || this.record.choice !== 'on') return;
     this.clearDebounce();
@@ -448,11 +471,13 @@ export class AppPersonalSync implements PersonalSync {
       this.outcome = { status: 'error', reason: 'other' };
     } catch (error) {
       // No permission is the person's answer only while the account the sync is for is still signed in; signed out,
-      // expired or signing in, the adapter has no permission to show either, and that is not a decline.
+      // expired or signing in, the adapter has no permission to show either, and that is not a decline. Nor is it one
+      // once the sync was turned off (here or in another tab): turning it off stops asking for the permission, so a
+      // sign-in after it gives a session without it, and the off stays.
       if (error instanceof PersonalAccessError && !this.signedInAs(account)) return this.stopped(account);
       if (error instanceof PersonalAccessError) {
         this.syncing = false;
-        await this.decline();
+        await this.declineIfStillOn();
         return;
       }
       if (error instanceof RemoteAuthError || error instanceof RemoteNetworkError) this.outcome = { status: 'offline' };

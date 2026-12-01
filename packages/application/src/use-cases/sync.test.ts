@@ -17,7 +17,7 @@ import {
   FakeReferenceSource,
 } from '../testing/index';
 import { createApp } from './create-app';
-import { decodeProjectFile, encodeProjectFile } from './project-file';
+import { decodeProjectFile, encodeProjectFile } from '../shared/project-storage/project-file';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
 import { MAX_MERGE_ROUNDS, NETWORK_RETRY_MS, REMOTE_CHECK_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from './sync';
 import { inMemoryPorts } from '../testing/in-memory-ports';

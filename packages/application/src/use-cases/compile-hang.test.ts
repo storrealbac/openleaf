@@ -19,7 +19,7 @@ import {
   type MemoryProjectDocument,
 } from '../testing/index';
 import { createApp } from './create-app';
-import { decodeProjectFile } from './project-file';
+import { decodeProjectFile } from '../shared/project-storage/project-file';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const doc = (title: string) => `\\documentclass{article}\n\\begin{document}\n\\section{${title}}\n\\end{document}\n`;

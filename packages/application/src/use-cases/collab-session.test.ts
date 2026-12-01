@@ -44,7 +44,7 @@ import {
   type Message,
 } from './collab';
 import { createApp } from './create-app';
-import { decodeProjectFile } from './project-file';
+import { decodeProjectFile } from '../shared/project-storage/project-file';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
 import { INDEX_DEBOUNCE_MS, type SessionIndex } from '../features/project-index/project-index';
 import { TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from './sync';

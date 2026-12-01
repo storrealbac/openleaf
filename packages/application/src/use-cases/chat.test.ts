@@ -21,7 +21,7 @@ import {
   type MemoryProjectDocument,
 } from '../testing/index';
 import { createApp } from './create-app';
-import { CHAT_PATH, decodeProjectFile, encodeProjectFile } from './project-file';
+import { CHAT_PATH, decodeProjectFile, encodeProjectFile } from '../shared/project-storage/project-file';
 import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
 import { UPLOAD_DEBOUNCE_MS } from './sync';
 import { inMemoryPorts } from '../testing/in-memory-ports';

@@ -1,6 +1,6 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { ListedProject, Organization, ProjectAccess, WordCount } from '@core/domain';
+import type { ListedProject, Organization, WordCount } from '@core/domain';
 import type { ArchivePort } from './shared/ports/archive';
 import type { ChatDocumentFactory } from './features/chat/chat-document-port';
 import type { AuthPort } from './shared/ports/auth';
@@ -37,6 +37,7 @@ export type { IndexedLabel, ProjectIndex } from './features/project-index/api';
 export type { ProjectSpelling, SpellingState, SpellingStatus } from './features/spelling/api';
 export type { ProjectChat } from './features/chat/api';
 export type { ProjectRole } from './shared/roles';
+export type { ProjectFileContent } from './shared/project-storage/types';
 // The domain's types that the session's interfaces use, for the UI.
 export type { BibEntry, BibKeyReport, ChatMessage, ChatSegment, FileScan, LabelEntry, ListFilter, ListSort, ListedProject, Organization, PdfBox, Tag, WordCount } from '@core/domain';
 export { MissingPortError, createApp } from './use-cases/create-app';
@@ -46,7 +47,7 @@ export { readUnencodable, unencodableMessage } from './use-cases/project-session
 // The project file (format 1). The error classes live beside the functions, to
 // keep this module free of value imports in both directions; they are exported
 // from here unchanged.
-export { NewerFormatError, NotAProjectFileError, decodeProjectFile, encodeProjectFile } from './use-cases/project-file';
+export { NewerFormatError, NotAProjectFileError, decodeProjectFile, encodeProjectFile } from './shared/project-storage/project-file';
 // The errors several slices throw (a viewer's change, someone else's message) live in shared/.
 export { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from './shared/errors';
 export { BEFORE_RESTORE_LABEL } from './features/history/history';
@@ -95,12 +96,6 @@ export type SyncState =
   | { status: 'offline' }
   | { status: 'error'; reason: 'remote-full' | 'remote-gone' | 'other'; message: string };
 export interface RemoteListing { remote: RemoteProjectMeta; localId: string | null }   // localId when the project is already on this device
-export interface ProjectFileContent {
-  state: Uint8Array;
-  blobs: ReadonlyMap<string, Uint8Array>;
-  access: ProjectAccess | null;      // file `.project/access.json`; absent means null
-  chat: Uint8Array | null;           // file `.project/chat.bin` as it is (M4i); absent means null
-}
 export interface CollabPeer { id: string; name: string; color: string; role: ProjectRole; path: string | null }
 export type CollabState =
   | { status: 'off' }                                              // sharing is not turned on, or no relay is configured

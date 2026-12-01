@@ -1,6 +1,6 @@
 import type { App, Ports } from '../index';
 import { isSpellLanguage } from '../features/spelling/spell-check-port';
-import { importZip, storedProject } from './import-export';
+import { importZip, storedProject } from '../shared/project-storage/import-export';
 import { openSession } from './project-session';
 import { AppProjectList, rejoinProject } from './project-list';
 import { AppPersonalSync } from './personal-sync';

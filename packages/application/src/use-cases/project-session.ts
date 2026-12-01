@@ -27,7 +27,7 @@ import { SessionIndex } from '../features/project-index/project-index';
 import { SessionSpelling, spellingPorts } from '../features/spelling/spelling';
 import { ChatPart, SessionChat } from '../features/chat/chat';
 import { runCompile } from '../features/compile/compile-loop';
-import { MAX_SAVE_ROUNDS, exportEntries, referencedBlobs, storedProject } from './import-export';
+import { MAX_SAVE_ROUNDS, exportEntries, referencedBlobs, storedProject } from '../shared/project-storage/import-export';
 import { RemoteSync, runFinalSync, type FinalSync, type RemoteLink } from './sync';
 import { moveProjectKey } from './project-list';
 

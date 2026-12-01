@@ -35,7 +35,7 @@ import {
   type MemoryProjectDocument,
 } from '../testing/index';
 import { createApp } from './create-app';
-import { encodeProjectFile } from './project-file';
+import { encodeProjectFile } from '../shared/project-storage/project-file';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };

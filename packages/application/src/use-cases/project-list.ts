@@ -15,8 +15,8 @@ import type { ProjectMeta } from '../shared/ports/project-store';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../shared/ports/remote-store';
 import { copyProject } from './copy-project';
 import { ReadOnlyProjectError } from '../shared/errors';
-import { MAX_SAVE_ROUNDS, exportEntries, importZip, storedProject } from './import-export';
-import { PROJECT_FILE_EXTENSION, decodeProjectFile } from './project-file';
+import { MAX_SAVE_ROUNDS, exportEntries, importZip, storedProject } from '../shared/project-storage/import-export';
+import { PROJECT_FILE_EXTENSION, decodeProjectFile } from '../shared/project-storage/project-file';
 import { runFinalSync } from './sync';
 
 /** deleteOrLeave on a project that is not in the trash list: nothing is touched. */

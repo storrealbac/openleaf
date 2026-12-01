@@ -25,7 +25,7 @@ import {
   NotAProjectFileError,
   decodeProjectFile,
   encodeProjectFile,
-} from './project-file';
+} from '../shared/project-storage/project-file';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);

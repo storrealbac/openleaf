@@ -1,6 +1,6 @@
 import type { Ports } from '../index';
 import type { ProjectDocument } from '../shared/ports/project-document';
-import { storedProject } from './import-export';
+import { storedProject } from '../shared/project-storage/import-export';
 
 /**
  * "Make a copy" (M4g, Overleaf's rules): a new project on this device built

@@ -39,7 +39,8 @@ openleaf/
 │  │  │                        uses (compile/, locate/, references/, review/, history/, project-index/, spelling/, chat/; the others still live in use-cases/ and ports/)
 │  │  ├─ shared/               what two or more slices use: ProjectStorePort, ProjectDocumentPort,
 │  │  │                        RemoteProjectStorePort, AuthPort, CryptoPort, ArchivePort with their
-│  │  │                        fakes and contract suites; the shared errors and ProjectRole
+│  │  │                        fakes and contract suites; the shared errors and ProjectRole;
+│  │  │                        project-storage/, the owner of the stored formats (StoredProject, .texproj)
 │  │  ├─ use-cases/            CompileProject, ImportZip, ExportZip, OpenProject,
 │  │  │                        SaveProject, ShareProject, JoinProject, RecordVersion
 │  │  └─ ports/                the ports of one slice each, until that slice moves to features/:

@@ -19,7 +19,7 @@ import {
   FakeReferenceSource,
 } from '../testing/index';
 import { blankMainTex, createApp } from './create-app';
-import { encodeProjectFile } from './project-file';
+import { encodeProjectFile } from '../shared/project-storage/project-file';
 import { contentFingerprint } from './sync';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 

@@ -14,10 +14,10 @@ import {
 } from '@core/domain';
 import type { CollabState, CompileChoices, CompileState, Ports, ProjectRole, ProjectSession, SaveState, SyncState } from '../index';
 import { CompilerNetworkError } from '../features/compile/compiler-port';
-import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError } from '../ports/remote-store';
+import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError } from '../shared/ports/remote-store';
 import type { SharePerson, ShareRole } from '../ports/sharing';
-import type { ProjectDocument, VersionInfo } from '../ports/project-document';
-import type { StoredProject } from '../ports/project-store';
+import type { ProjectDocument, VersionInfo } from '../shared/ports/project-document';
+import type { StoredProject } from '../shared/ports/project-store';
 import { CollabSession } from './collab';
 import { SessionHistory } from './history';
 import { SessionReview } from './review';

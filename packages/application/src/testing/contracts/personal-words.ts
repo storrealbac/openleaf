@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_PERSONAL_WORD_LENGTH, PersonalWordError, type PersonalWordsPort } from '../../ports/personal-words';
-import { registrar, type ContractOptions } from './helpers';
+import { registrar, type ContractOptions } from '../../shared/testing/contracts/helpers';
 
 /** What personalWordsContract needs: a port on a device that holds no words, and another tab (or a page reload) on the same device. */
 export interface PersonalWordsHarness {

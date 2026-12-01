@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_FUTURE_MS, type ChatMessage } from '@core/domain';
 import type { Ports, ProjectSession } from '../index';
 import { ChatError, NotOwnMessageError, ReadOnlyProjectError } from '../index';
-import type { Account } from '../ports/auth';
+import type { Account } from '../shared/ports/auth';
 import type { ChatDocument } from '../ports/chat-document';
 import {
   FakeArchive,

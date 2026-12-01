@@ -29,10 +29,8 @@
  */
 import { fileChanges, type FileChange, type FileState } from '@core/domain';
 import type { ProjectHistory, ProjectRole } from '../index';
-import type { ProjectDocument, VersionContent, VersionFile, VersionInfo } from '../ports/project-document';
-
-/** What the editors-only members of ProjectHistory throw for a viewer. */
-export class ReadOnlyProjectError extends Error {}
+import type { ProjectDocument, VersionContent, VersionFile, VersionInfo } from '../shared/ports/project-document';
+import { ReadOnlyProjectError } from '../shared/errors';
 
 /**
  * The name given to the version a restore records first, when that version has

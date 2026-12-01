@@ -11,7 +11,7 @@ import { PersonalAccessError, PersonalDataNewerError, type PersonalRemotePort } 
 import { EMPTY_PERSONAL_SYNC_RECORD, type PersonalSyncChoice, type PersonalSyncRecord, type PersonalSyncStorePort } from '../ports/personal-sync-store';
 import { PersonalWordError, type PersonalWordsPort } from '../ports/personal-words';
 import type { OrganizationPort } from '../ports/organization';
-import { RemoteAuthError, RemoteNetworkError, RemoteQuotaError } from '../ports/remote-store';
+import { RemoteAuthError, RemoteNetworkError, RemoteQuotaError } from '../shared/ports/remote-store';
 import { organizationOf } from './project-list';
 import { spellingPorts } from './spelling';
 

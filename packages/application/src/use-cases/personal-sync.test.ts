@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_PERSONAL_DATA, TAG_COLORS, withProjectsArchived, withProjectsTagged, withTag, withTagChanged, withoutTag, type PersonalData } from '@core/domain';
 import type { App, Ports } from '../index';
-import type { Account } from '../ports/auth';
-import { RemoteNetworkError } from '../ports/remote-store';
+import type { Account } from '../shared/ports/auth';
+import { RemoteNetworkError } from '../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,

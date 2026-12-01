@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ports, ProjectSession } from '../index';
 import { ReadOnlyProjectError } from '../index';
-import type { Account } from '../ports/auth';
+import type { Account } from '../shared/ports/auth';
 import {
   FakeArchive,
   FakeAuth,

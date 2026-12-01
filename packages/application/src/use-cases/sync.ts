@@ -1,8 +1,8 @@
 import { fingerprint, mergeAccess, type ProjectAccess } from '@core/domain';
 import type { Ports, RemoteListing, SyncState } from '../index';
-import type { ProjectDocument } from '../ports/project-document';
-import type { StoredProject } from '../ports/project-store';
-import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../ports/remote-store';
+import type { ProjectDocument } from '../shared/ports/project-document';
+import type { StoredProject } from '../shared/ports/project-store';
+import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../shared/ports/remote-store';
 import { referencedBlobs, storedProject } from './import-export';
 import { decodeProjectFile, encodeProjectFile, projectFileName } from './project-file';
 import { ChatPart, chatFactoryOf, chatFingerprint, mergeChatBytes } from './chat';

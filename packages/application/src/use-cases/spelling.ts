@@ -39,9 +39,9 @@
 import { MAX_SPELL_WORD_LENGTH } from '@core/domain';
 import type { Ports, ProjectRole, ProjectSpelling, SpellingState } from '../index';
 import { MAX_PERSONAL_WORDS, personalWordProblem, PersonalWordError, type PersonalWordsPort } from '../ports/personal-words';
-import type { ProjectDocument } from '../ports/project-document';
+import type { ProjectDocument } from '../shared/ports/project-document';
 import { SpellUnavailableError, isSpellLanguage, type SpellCheckPort, type SpellChecker, type SpellLanguage } from '../ports/spell-check';
-import { ReadOnlyProjectError } from './history';
+import { ReadOnlyProjectError } from '../shared/errors';
 
 /** Engine answers kept, over every language; the cache is emptied when it is full. */
 export const SPELL_CACHE_SIZE = 50_000;

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_NAME_LENGTH, beforeEdit } from '@core/domain';
 import type { Ports, ProjectSession } from '../index';
 import { NotOwnMessageError, ReadOnlyProjectError, ReviewItemGoneError } from '../index';
-import type { Account } from '../ports/auth';
+import type { Account } from '../shared/ports/auth';
 import {
   FakeArchive,
   FakeAuth,
@@ -20,7 +20,7 @@ import {
 } from '../testing/index';
 import { createApp } from './create-app';
 import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
-import { SIGNED_OUT_AUTHOR } from './review';
+import { SIGNED_OUT_AUTHOR } from '../shared/errors';
 import { UPLOAD_DEBOUNCE_MS, contentFingerprint } from './sync';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);

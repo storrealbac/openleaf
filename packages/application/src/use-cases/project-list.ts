@@ -14,11 +14,11 @@ import {
 } from '@core/domain';
 import type { Ports, ProjectList } from '../index';
 import type { OrganizationPort } from '../ports/organization';
-import type { ProjectDocument } from '../ports/project-document';
-import type { ProjectMeta } from '../ports/project-store';
-import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../ports/remote-store';
+import type { ProjectDocument } from '../shared/ports/project-document';
+import type { ProjectMeta } from '../shared/ports/project-store';
+import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../shared/ports/remote-store';
 import { copyProject } from './copy-project';
-import { ReadOnlyProjectError } from './history';
+import { ReadOnlyProjectError } from '../shared/errors';
 import { exportEntries, importZip, storedProject } from './import-export';
 import { PROJECT_FILE_EXTENSION, decodeProjectFile } from './project-file';
 import { runFinalSync } from './sync';

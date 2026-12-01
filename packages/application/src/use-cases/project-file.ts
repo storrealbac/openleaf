@@ -1,7 +1,7 @@
 import { encodeText, parseAccess, type ProjectAccess } from '@core/domain';
 import type { Ports, ProjectFileContent } from '../index';
-import type { ArchiveEntry } from '../ports/archive';
-import type { ProjectDocument } from '../ports/project-document';
+import type { ArchiveEntry } from '../shared/ports/archive';
+import type { ProjectDocument } from '../shared/ports/project-document';
 
 /*
  * The project file, format 1 (see the M2 plan, "Contracts"). A zip holding every

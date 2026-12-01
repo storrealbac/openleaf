@@ -1,7 +1,7 @@
 import { toBase64url, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, CompileState, Ports, ProjectSession, SyncState } from '../index';
-import type { ProjectDocument } from '../ports/project-document';
+import type { ProjectDocument } from '../shared/ports/project-document';
 import {
   FakeArchive,
   FakeAuth,

@@ -1,13 +1,13 @@
-export type { ArchiveEntry, ArchivePort } from './archive';
-export { AuthCancelledError } from './auth';
-export type { Account, AuthPort, AuthState } from './auth';
+export type { ArchiveEntry, ArchivePort } from '../shared/ports/archive';
+export { AuthCancelledError } from '../shared/ports/auth';
+export type { Account, AuthPort, AuthState } from '../shared/ports/auth';
 export type { ChatDocument, ChatDocumentFactory } from './chat-document';
 export type { CollabTransportPort, RelayStatus, Room, RoomHandlers } from './collab-transport';
 export { CompilerNetworkError } from '../features/compile/compiler-port';
 export type { CompilerPort, ToolResult, ToolRun } from '../features/compile/compiler-port';
-export { CryptoUnavailableError, DecryptError } from './crypto';
-export type { CryptoPort } from './crypto';
-export { DifferentProjectError, MAX_AUTHOR_LENGTH, MAX_LINK_TEXT_LENGTH, cutAuthor, readFileLink, sameFileLink } from './project-document';
+export { CryptoUnavailableError, DecryptError } from '../shared/ports/crypto';
+export type { CryptoPort } from '../shared/ports/crypto';
+export { DifferentProjectError, MAX_AUTHOR_LENGTH, MAX_LINK_TEXT_LENGTH, cutAuthor, readFileLink, sameFileLink } from '../shared/ports/project-document';
 export type {
   CommentMessage,
   CommentThread,
@@ -30,8 +30,8 @@ export type {
   VersionContent,
   VersionFile,
   VersionInfo,
-} from './project-document';
-export type { ProjectMeta, ProjectStorePort, StoredProject } from './project-store';
+} from '../shared/ports/project-document';
+export type { ProjectMeta, ProjectStorePort, StoredProject } from '../shared/ports/project-store';
 export { ReferenceAuthError, ReferenceBusyError, ReferenceNetworkError, ReferenceNotFoundError } from './reference-source';
 export type {
   BibFormat,
@@ -42,8 +42,8 @@ export type {
   ReferenceSourcePort,
   ReferenceSourceRef,
 } from './reference-source';
-export { MAX_OWNER_NAME_LENGTH, RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf } from './remote-store';
-export type { RemoteOwner, RemoteProjectMeta, RemoteProjectStorePort } from './remote-store';
+export { MAX_OWNER_NAME_LENGTH, RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf } from '../shared/ports/remote-store';
+export type { RemoteOwner, RemoteProjectMeta, RemoteProjectStorePort } from '../shared/ports/remote-store';
 export type { OrganizationPort } from './organization';
 export { SharingDeniedError, SharingUnavailableError } from './sharing';
 export type { SharePerson, ShareRole, SharingPort } from './sharing';

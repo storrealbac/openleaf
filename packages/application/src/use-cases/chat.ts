@@ -41,10 +41,9 @@ import {
 } from '@core/domain';
 import type { Ports, ProjectChat, ProjectRole } from '../index';
 import type { ChatDocument, ChatDocumentFactory } from '../ports/chat-document';
-import type { ProjectStorePort } from '../ports/project-store';
+import type { ProjectStorePort } from '../shared/ports/project-store';
 import { MemoryChatDocumentFactory } from '../testing/memory-chat-document';
-import { ReadOnlyProjectError } from './history';
-import { NotOwnMessageError, SIGNED_OUT_AUTHOR } from './review';
+import { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from '../shared/errors';
 
 /** A message that cannot be written: an empty or too long text, too many too fast, or a chat this version cannot read. Nothing changed. */
 export class ChatError extends Error {

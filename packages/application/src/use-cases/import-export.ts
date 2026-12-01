@@ -1,8 +1,8 @@
 import { encodeText, latexmkrcFor, planImport } from '@core/domain';
 import type { Ports } from '../index';
-import type { ArchiveEntry } from '../ports/archive';
-import type { ProjectDocument } from '../ports/project-document';
-import type { StoredProject } from '../ports/project-store';
+import type { ArchiveEntry } from '../shared/ports/archive';
+import type { ProjectDocument } from '../shared/ports/project-document';
+import type { StoredProject } from '../shared/ports/project-store';
 
 const encoder = new TextEncoder();
 

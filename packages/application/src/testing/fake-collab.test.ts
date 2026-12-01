@@ -2,14 +2,14 @@
 // MemoryProjectStore, the memory document's presence and FakeAuth, beyond
 // their contracts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CryptoUnavailableError } from '../ports/crypto';
-import { RemoteAuthError } from '../ports/remote-store';
-import { FakeAuth } from './fake-auth';
-import { FakeCrypto } from './fake-crypto';
+import { CryptoUnavailableError } from '../shared/ports/crypto';
+import { RemoteAuthError } from '../shared/ports/remote-store';
+import { FakeAuth } from '../shared/testing/fake-auth';
+import { FakeCrypto } from '../shared/testing/fake-crypto';
 import { FakeSharing } from './fake-sharing';
-import { MemoryProjectDocumentPort } from './memory-project-document';
-import { MemoryProjectStore } from './memory-project-store';
-import { MemoryRemoteStore } from './memory-remote-store';
+import { MemoryProjectDocumentPort } from '../shared/testing/memory-project-document';
+import { MemoryProjectStore } from '../shared/testing/memory-project-store';
+import { MemoryRemoteStore } from '../shared/testing/memory-remote-store';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 

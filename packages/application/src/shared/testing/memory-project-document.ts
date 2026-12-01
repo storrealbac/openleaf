@@ -16,7 +16,7 @@ import {
   type VersionFile,
   type VersionInfo,
 } from '../ports/project-document';
-import { isSpellLanguage } from '../ports/spell-check';
+import { isSpellLanguage } from '../../ports/spell-check';
 import { derive, editEls, smallestEdit, visibleText, type El } from './memory-anchors';
 import { MemoryReview, fileOfValue, parseReviewValue, type ReviewValue } from './memory-review';
 

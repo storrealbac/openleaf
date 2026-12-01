@@ -16,8 +16,8 @@ import {
 } from '@core/domain';
 import type { App, Ports, ProjectSession } from '../index';
 import { NotInTrashError, ProjectNameError, ReadOnlyProjectError, UnknownProjectError } from '../index';
-import type { Account } from '../ports/auth';
-import { RemoteAuthError, RemoteNetworkError } from '../ports/remote-store';
+import type { Account } from '../shared/ports/auth';
+import { RemoteAuthError, RemoteNetworkError } from '../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,

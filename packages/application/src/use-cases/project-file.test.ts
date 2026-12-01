@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ports } from '../index';
-import type { ArchiveEntry } from '../ports/archive';
+import type { ArchiveEntry } from '../shared/ports/archive';
 import {
   FakeArchive,
   FakeAuth,

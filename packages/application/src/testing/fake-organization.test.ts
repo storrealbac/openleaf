@@ -1,6 +1,6 @@
 // The organization fake (M4g) passes its own contract suite, as the real adapter will; and the owner knobs of MemoryRemoteStore.
 import { describe, expect, it } from 'vitest';
-import { RemoteAuthError } from '../ports/remote-store';
+import { RemoteAuthError } from '../shared/ports/remote-store';
 import { MemoryOrganizationDevice, MemoryRemoteStore } from './fakes';
 import { organizationContract } from './index';
 

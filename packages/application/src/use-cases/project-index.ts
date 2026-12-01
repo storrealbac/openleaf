@@ -38,7 +38,7 @@
  */
 import { scanLatex, type BibEntry, type FileScan } from '@core/domain';
 import type { IndexedLabel, ProjectIndex, ProjectReferences } from '../index';
-import type { ProjectDocument } from '../ports/project-document';
+import type { ProjectDocument } from '../shared/ports/project-document';
 
 /** The pause in the edits to a file after which it is scanned again. */
 export const INDEX_DEBOUNCE_MS = 300;

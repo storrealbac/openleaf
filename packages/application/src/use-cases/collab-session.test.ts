@@ -5,8 +5,8 @@ import { beforeEdit, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotOwnMessageError, ReadOnlyProjectError, ReferenceAuthError, type App, type CollabState, type Ports, type ProjectSession } from '../index';
 import type { ChatDocument } from '../ports/chat-document';
-import type { Account } from '../ports/auth';
-import { RemoteAuthError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../ports/remote-store';
+import type { Account } from '../shared/ports/auth';
+import { RemoteAuthError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,

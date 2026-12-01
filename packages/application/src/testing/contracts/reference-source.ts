@@ -10,7 +10,7 @@ import {
   type ReferenceSourcePort,
   type ReferenceSourceRef,
 } from '../../ports/reference-source';
-import { registrar, type ContractOptions } from './helpers';
+import { registrar, type ContractOptions } from '../../shared/testing/contracts/helpers';
 
 /**
  * What referenceSourceContract needs to drive one adapter and the service

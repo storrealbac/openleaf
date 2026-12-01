@@ -1,5 +1,5 @@
 import type { Ports } from '../index';
-import type { ProjectDocument } from '../ports/project-document';
+import type { ProjectDocument } from '../shared/ports/project-document';
 import { storedProject } from './import-export';
 
 /**

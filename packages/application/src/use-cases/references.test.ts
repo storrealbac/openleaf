@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseBibEntries } from '@core/domain';
 import type { Ports, ProjectSession } from '../index';
 import { NotLinkedError, ReadOnlyProjectError } from '../index';
-import type { Account } from '../ports/auth';
+import type { Account } from '../shared/ports/auth';
 import { ReferenceAuthError, ReferenceNetworkError, ReferenceNotFoundError } from '../ports/reference-source';
 import {
   FAKE_REFERENCE_COLLECTIONS,

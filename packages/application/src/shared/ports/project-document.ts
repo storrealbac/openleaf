@@ -1,6 +1,6 @@
 import type { EngineKind, TextEdit, TextEncoding, TextRange, TrackedChange } from '@core/domain';
-import type { BibFormat } from './reference-source';
-import type { SpellLanguage } from './spell-check';
+import type { BibFormat } from '../../ports/reference-source';
+import type { SpellLanguage } from '../../ports/spell-check';
 export type { CutFrom, EditBefore, TextEdit, TextRange, TrackedChange, TrackOp } from '@core/domain';
 /** A text file's `encoding` is how it is written out (compile, export); documents saved before encodings existed hold UTF-8. */
 export type DocEntry = { kind: 'text'; encoding: TextEncoding } | { kind: 'binary'; hash: string; size: number };

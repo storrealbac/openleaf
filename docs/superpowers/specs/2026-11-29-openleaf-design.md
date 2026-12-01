@@ -37,11 +37,13 @@ openleaf/
 │  ├─ application/
 │  │  ├─ features/<slice>/     one use case with the port, fake, contract suite and tests only it
 │  │  │                        uses (compile/ first; the others still live in use-cases/ and ports/)
+│  │  ├─ shared/               what two or more slices use: ProjectStorePort, ProjectDocumentPort,
+│  │  │                        RemoteProjectStorePort, AuthPort, CryptoPort, ArchivePort with their
+│  │  │                        fakes and contract suites; the shared errors and ProjectRole
 │  │  ├─ use-cases/            CompileProject, ImportZip, ExportZip, OpenProject,
 │  │  │                        SaveProject, ShareProject, JoinProject, RecordVersion
-│  │  └─ ports/                CompilerPort, ProjectStorePort, ProjectDocumentPort,
-│  │                           CollabTransportPort, AuthPort, SharingPort,
-│  │                           CryptoPort, ArchivePort
+│  │  └─ ports/                the ports of one slice each, until that slice moves to features/:
+│  │                           CollabTransportPort, SharingPort, ...
 │  └─ relay-core/              wire protocol + room rules, shared by both relays and the client
 │
 ├─ libs/                       adapters (one technology each) and shared UI tech

@@ -1,26 +1,28 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
 import type { BibEntry, BibKeyReport, ChatMessage, FileChange, LabelEntry, ListedProject, Organization, PdfBox, ProjectAccess, TextRange, WordCount } from '@core/domain';
-import type { ArchivePort } from './ports/archive';
+import type { ArchivePort } from './shared/ports/archive';
 import type { ChatDocumentFactory } from './ports/chat-document';
-import type { AuthPort } from './ports/auth';
+import type { AuthPort } from './shared/ports/auth';
 import type { CollabTransportPort } from './ports/collab-transport';
 import type { CompileChoices, CompileState } from './features/compile/api';
 import type { CompilerPort } from './features/compile/compiler-port';
-import type { CryptoPort } from './ports/crypto';
-import type { CommentMessage, CommentThread, FileLink, FileTrackedChange, ProjectDocument, ProjectDocumentPort, VersionContent, VersionInfo } from './ports/project-document';
+import type { CryptoPort } from './shared/ports/crypto';
+import type { CommentMessage, CommentThread, FileLink, FileTrackedChange, ProjectDocument, ProjectDocumentPort, VersionContent, VersionInfo } from './shared/ports/project-document';
 import type { ReferenceSourcePort, ReferenceSourceRef } from './ports/reference-source';
-import type { ProjectMeta, ProjectStorePort } from './ports/project-store';
-import type { RemoteProjectMeta, RemoteProjectStorePort } from './ports/remote-store';
+import type { ProjectMeta, ProjectStorePort } from './shared/ports/project-store';
+import type { RemoteProjectMeta, RemoteProjectStorePort } from './shared/ports/remote-store';
 import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
 import type { PersonalWordsPort } from './ports/personal-words';
 import type { OrganizationPort } from './ports/organization';
 import type { SpellCheckPort, SpellLanguage } from './ports/spell-check';
 import type { PersonalRemotePort } from './ports/personal-remote';
 import type { PersonalSyncStorePort } from './ports/personal-sync-store';
+import type { ProjectRole } from './shared/roles';
 
 export * from './ports/index';
 export type { CompileChoices, CompileState } from './features/compile/api';
+export type { ProjectRole } from './shared/roles';
 // The domain's types that the session's interfaces use, for the UI.
 export type { BibEntry, BibKeyReport, ChatMessage, ChatSegment, FileScan, LabelEntry, ListFilter, ListSort, ListedProject, Organization, PdfBox, Tag, WordCount } from '@core/domain';
 export { createApp } from './use-cases/create-app';
@@ -31,10 +33,10 @@ export { readUnencodable, unencodableMessage } from './use-cases/project-session
 // keep this module free of value imports in both directions; they are exported
 // from here unchanged.
 export { NewerFormatError, NotAProjectFileError, decodeProjectFile, encodeProjectFile } from './use-cases/project-file';
-// ReadOnlyProjectError lives beside the history for the same reason.
-export { BEFORE_RESTORE_LABEL, ReadOnlyProjectError } from './use-cases/history';
-// NotOwnMessageError lives beside the review for the same reason.
-export { NotOwnMessageError, ReviewItemGoneError, SIGNED_OUT_AUTHOR } from './use-cases/review';
+// The errors several slices throw (a viewer's change, someone else's message) live in shared/.
+export { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from './shared/errors';
+export { BEFORE_RESTORE_LABEL } from './use-cases/history';
+export { ReviewItemGoneError } from './use-cases/review';
 // NotLinkedError lives beside the references for the same reason.
 export { NotLinkedError } from './use-cases/references';
 export { BUILT_IN_WORDS } from './use-cases/spelling';
@@ -82,7 +84,6 @@ export interface ProjectFileContent {
   access: ProjectAccess | null;      // file `.project/access.json`; absent means null
   chat: Uint8Array | null;           // file `.project/chat.bin` as it is (M4i); absent means null
 }
-export type ProjectRole = 'editor' | 'viewer';   // viewer: the project is linked and its remote file says canEdit false
 export interface CollabPeer { id: string; name: string; color: string; role: ProjectRole; path: string | null }
 export type CollabState =
   | { status: 'off' }                                              // sharing is not turned on, or no relay is configured

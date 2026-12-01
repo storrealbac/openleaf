@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_PERSONAL_DATA, MAX_SYNCED_WORDS, MAX_SYNCED_WORD_LENGTH } from '@core/domain';
 import { MAX_PERSONAL_WORDS, MAX_PERSONAL_WORD_LENGTH } from '../ports/personal-words';
-import { RemoteAuthError, RemoteNetworkError } from '../ports/remote-store';
+import { RemoteAuthError, RemoteNetworkError } from '../shared/ports/remote-store';
 import { DEFAULT_ACCOUNT, FakeAuth, FakePersonalCloud, FakePersonalRemote, MemoryPersonalSyncStore } from './fakes';
 import { personalRemoteContract, personalSyncStoreContract } from './index';
 

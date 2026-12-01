@@ -2,7 +2,7 @@
 // can plug them into a composition (the self-test page, stories) without
 // bundling the contract suites. Tests import them from @core/application/testing.
 export { FakeCompiler, type FakeCompilerOptions } from '../features/compile/testing/fake-compiler';
-export { MemoryProjectStore } from './memory-project-store';
+export { MemoryProjectStore } from '../shared/testing/memory-project-store';
 export {
   MemoryProjectDocumentPort,
   PRESENCE_CHECK_MS,
@@ -11,10 +11,10 @@ export {
   type MemoryPresence,
   type MemoryProjectDocument,
   type MemoryProjectDocumentPortOptions,
-} from './memory-project-document';
+} from '../shared/testing/memory-project-document';
 export { MemoryChatDocument, MemoryChatDocumentFactory } from './memory-chat-document';
-export { FakeArchive } from './fake-archive';
-export { FakeCrypto, sha256Hex, type FakeCryptoOptions } from './fake-crypto';
+export { FakeArchive } from '../shared/testing/fake-archive';
+export { FakeCrypto, sha256Hex, type FakeCryptoOptions } from '../shared/testing/fake-crypto';
 export {
   FakeAuth,
   DEFAULT_ACCOUNT,
@@ -22,7 +22,7 @@ export {
   TOKEN_MARGIN_MS,
   type FakeAuthOptions,
   type SignInOutcome,
-} from './fake-auth';
+} from '../shared/testing/fake-auth';
 export {
   MemoryRemoteStore,
   type MemoryRemoteFile,
@@ -30,7 +30,7 @@ export {
   type RemoteCall,
   type RemoteFailure,
   type RemoteOp,
-} from './memory-remote-store';
+} from '../shared/testing/memory-remote-store';
 export {
   MemoryCollabTransport,
   MemoryRelayHub,
@@ -57,8 +57,8 @@ export { FakeSpellCheck, type FakeSpellCheckOptions } from './fake-spell-check';
 export { MemoryPersonalWords, MemoryPersonalWordsDevice } from './memory-personal-words';
 export { MemoryOrganization, MemoryOrganizationDevice } from './memory-organization';
 export { onePagePdf } from '../features/compile/testing/pdf';
-export { readStoredZip, writeStoredZip, crc32 } from './zip-format';
-export { adler32, gunzipStored, gzipStored, unzlibStored, zlibStored } from './gzip-format';
+export { readStoredZip, writeStoredZip, crc32 } from '../shared/testing/zip-format';
+export { adler32, gunzipStored, gzipStored, unzlibStored, zlibStored } from '../shared/testing/gzip-format';
 export {
   FAKE_REFERENCE_COLLECTIONS,
   FAKE_REFERENCE_KEYS,

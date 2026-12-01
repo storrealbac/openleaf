@@ -1117,10 +1117,10 @@ export class CollabSession {
       if (j.farewell && j.farewell.next !== null && isOpen(j)) this.send({ type: 'moved', epoch: j.farewell.epoch }, j);
       else this.endFarewell(j);
     }
-    const said = this.outChain.then(() => this.endFarewells());
+    if (this.farewells.size > 0) this.leaves.add(this.outChain.then(() => this.endFarewells()));
     const moved = this.joined && stored && stored.epoch > this.joined.keys.epoch ? stored.epoch : null;
     await this.leaveRoom({ leaving: true, flush: true, moved });
-    await said;
+    // The one wait for them all: the leaves in progress, and the rooms moved out of.
     await Promise.allSettled(this.leaves);
     this.closed = true;
     for (const off of this.offs.splice(0)) off();

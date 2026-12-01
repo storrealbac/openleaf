@@ -919,10 +919,8 @@ class Session implements ProjectSession {
   private async doClose(): Promise<void> {
     // What the room holds back is applied before this session stops saving.
     this.collab?.applyHeld();
-    // Who saves, as the room saw it just before leaving (rule 9 and the last run below). A changed access list not in
-    // Drive yet never waits for the saver: whoever changed it writes it (a run in flight is dropped by sync.close()).
+    // Who makes the version, as the room saw it just before leaving (rule 9).
     const versions = this.makesVersions();
-    const saverOrAlone = this.sync.accessPending() || !this.collab || !this.collab.isJoined() || !this.collab.knowsPeer() || this.collab.saver() === 'me';
     this.closed = true;
     // Drive has not answered a removal yet: a last run of its own waits for it, for a while, and the tab asks before it goes.
     const answers = this.takingRights.size > 0 ? settledWithin(Promise.all(this.takingRights), CLOSE_ANSWER_MS) : null;
@@ -969,14 +967,16 @@ class Session implements ProjectSession {
       await stored;
       await this.flush();
     } finally {
-      // Content not yet in Drive goes there in one last run that close() does not wait for, and that waits for no answer.
-      const last = this.lastRun(saverOrAlone || this.sync.accessPending());
+      // Content not yet in Drive goes there in one last run that close() does not wait for, and that waits for no
+      // answer. Whoever the saver is: the room may still count one whose tab or connection is gone, and what this session
+      // was told is saved leaves nothing to write.
+      const last = this.lastRun();
       const run = last ? this.app.finalSync(last) : Promise.resolve();
       let list: FinalSync | null = null;
       if (answers) {
         await answers;
         // The list without whoever Drive just removed, when that answer is here by now.
-        list = this.sync.accessPending() ? this.lastRun(true) : null;
+        list = this.sync.accessPending() ? this.lastRun() : null;
       }
       this.document.destroy();
       this.chatPart.destroy();
@@ -996,19 +996,19 @@ class Session implements ProjectSession {
   }
 
   /** What the last run after close needs, or null when it has nothing to do, may not run or cannot be made. */
-  private lastRun(saverOrAlone: boolean): FinalSync | null {
+  private lastRun(): FinalSync | null {
     try {
-      return this.finalContent(saverOrAlone);
+      return this.finalContent();
     } catch {
       return null;
     }
   }
 
-  private finalContent(saverOrAlone: boolean): FinalSync | null {
+  private finalContent(): FinalSync | null {
     // The link as stored: the flush may have merged in a newer revision another session synced, which the run starts from.
     const link = this.remote;
     const access = this.sync.getAccess();
-    if (!link || !saverOrAlone || this.getRole() === 'viewer' || this.ports.auth.token() === null) return null;
+    if (!link || this.getRole() === 'viewer' || this.ports.auth.token() === null) return null;
     // Another file than this session synced, or none: another session saved the project elsewhere, or let the file go.
     if (this.sync.getLink()?.remoteId !== link.remoteId) return null;
     const state = this.sync.getState();

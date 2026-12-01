@@ -1368,3 +1368,73 @@ describe('another account signs in while a project is open (drive-sync-runs cx3,
     await h.session.close();
   });
 });
+
+describe('what another tab stored and did not upload (drive-sync-runs cx2)', () => {
+  /** A second tab of the project: the person types there, it is stored, and the tab goes before its upload. */
+  async function typedInAnotherTab() {
+    const h = await linked({ auth: new FakeAuth({ signedIn: true }) });
+    await tick(1_000);
+    const tab = await h.app.openProject(h.session.id);
+    tab.setAutoCompile(false);
+    await tick(10);
+    (tab.document as MemoryProjectDocument).createText('tab2.tex', 'typed in tab 2\n');
+    await tick(AUTOSAVE_DEBOUNCE_MS + 10);
+    return { h, tab };
+  }
+
+  /** The tab goes without closing its session: no last run. */
+  const gone = (tab: ProjectSession) => (tab as unknown as { sync: RemoteSync }).sync.close();
+
+  it('SyncedIsInDrive, AsksBeforeClosing: merged as a pulled link is stored, it counts as not in Drive, and is uploaded', async () => {
+    const { h, tab } = await typedInAnotherTab();
+    gone(tab);
+    await otherDeviceWrites(h, (d) => d.createText('other.tex', 'o\n'));
+    let wrong = false;
+    h.session.onSyncState((s) => {
+      wrong ||= s.status === 'synced' && h.session.document.listFiles().has('tab2.tex') && !savedUpdates(h.remote).length;
+    });
+    await h.session.syncNow();
+    expect(h.session.document.readText('tab2.tex')).toBe('typed in tab 2\n');
+    expect(wrong).toBe(false);
+    expect(h.session.hasUnsynced() || (await remoteDoc(h)).listFiles().has('tab2.tex')).toBe(true);
+    await tick(UPLOAD_DEBOUNCE_MS + 100);
+    expect((await remoteDoc(h)).readText('tab2.tex')).toBe('typed in tab 2\n');
+    expect(h.session.getSyncState().status).toBe('synced');
+    expect(h.session.hasUnsynced()).toBe(false);
+    await h.session.close();
+  });
+
+  it('SyncedIsInDrive: merged by a save that has no change of this tab behind it', async () => {
+    const { h, tab } = await typedInAnotherTab();
+    gone(tab);
+    expect(h.session.getSyncState().status).toBe('synced');
+    h.session.setCompileChoices({ draft: true });
+    await tick(10);
+    expect(h.session.document.readText('tab2.tex')).toBe('typed in tab 2\n');
+    expect(h.session.hasUnsynced()).toBe(true);
+    expect(h.session.getSyncState().status).toBe('pending');
+    // After the save of the compile that the choice starts.
+    await tick(EDIT_TO_UPLOAD + 500);
+    expect((await remoteDoc(h)).readText('tab2.tex')).toBe('typed in tab 2\n');
+    expect(h.session.hasUnsynced()).toBe(false);
+    await h.session.close();
+  });
+
+  it('what the other tab had uploaded is not uploaded again', async () => {
+    const { h, tab } = await typedInAnotherTab();
+    await tick(UPLOAD_DEBOUNCE_MS + 100);
+    expect((await remoteDoc(h)).readText('tab2.tex')).toBe('typed in tab 2\n');
+    // Its last run writes the version it made as it closed.
+    await tab.close();
+    await tick(1_000);
+    const uploads = savedUpdates(h.remote).length;
+    h.session.setCompileChoices({ draft: true });
+    await tick(10);
+    expect(h.session.document.readText('tab2.tex')).toBe('typed in tab 2\n');
+    expect(h.session.hasUnsynced()).toBe(false);
+    await tick(REMOTE_CHECK_MS + UPLOAD_DEBOUNCE_MS);
+    expect(savedUpdates(h.remote)).toHaveLength(uploads);
+    expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+});

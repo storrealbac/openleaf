@@ -1,11 +1,12 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { BibEntry, BibKeyReport, ChatMessage, Diagnostic, FileChange, LabelEntry, ListedProject, Organization, PdfBox, ProjectAccess, TextRange, WordCount } from '@core/domain';
+import type { BibEntry, BibKeyReport, ChatMessage, FileChange, LabelEntry, ListedProject, Organization, PdfBox, ProjectAccess, TextRange, WordCount } from '@core/domain';
 import type { ArchivePort } from './ports/archive';
 import type { ChatDocumentFactory } from './ports/chat-document';
 import type { AuthPort } from './ports/auth';
 import type { CollabTransportPort } from './ports/collab-transport';
-import type { CompilerPort } from './ports/compiler';
+import type { CompileChoices, CompileState } from './features/compile/api';
+import type { CompilerPort } from './features/compile/compiler-port';
 import type { CryptoPort } from './ports/crypto';
 import type { CommentMessage, CommentThread, FileLink, FileTrackedChange, ProjectDocument, ProjectDocumentPort, VersionContent, VersionInfo } from './ports/project-document';
 import type { ReferenceSourcePort, ReferenceSourceRef } from './ports/reference-source';
@@ -19,6 +20,7 @@ import type { PersonalRemotePort } from './ports/personal-remote';
 import type { PersonalSyncStorePort } from './ports/personal-sync-store';
 
 export * from './ports/index';
+export type { CompileChoices, CompileState } from './features/compile/api';
 // The domain's types that the session's interfaces use, for the UI.
 export type { BibEntry, BibKeyReport, ChatMessage, ChatSegment, FileScan, LabelEntry, ListFilter, ListSort, ListedProject, Organization, PdfBox, Tag, WordCount } from '@core/domain';
 export { createApp } from './use-cases/create-app';
@@ -144,14 +146,6 @@ export interface App {
   /** M4g Task 6: this person's tags, archive, trash, left projects and personal words, kept in their Google Drive too. */
   readonly personalSync: PersonalSync;
 }
-export type CompileState =
-  | { status: 'idle' }
-  | { status: 'loading-engine'; loadedBytes: number; totalBytes: number | null }
-  | { status: 'compiling'; pass: number; pdf: Uint8Array | null }
-  | { status: 'done'; outcome: 'ok' | 'latex-error' | 'no-main-file' | 'network-error'; pdf: Uint8Array | null;
-      /** True when the PDF shown was written by this compile; false when it is kept from an earlier one, or there is none. */
-      pdfFresh: boolean;
-      synctex: Uint8Array | null; diagnostics: readonly Diagnostic[]; log: string; passes: number; ms: number };
 export type SaveState =
   | { status: 'saved' }
   | { status: 'unsaved' }
@@ -292,8 +286,6 @@ export interface ProjectChat {
   remove(id: string): void;                                         // an editor, any message; a removed id: nothing
   unread(): number;  markRead(): void;                              // this device's
 }
-/** How this device compiles this project (M4d). Both false by default: a compile goes on past errors, and reads images. */
-export interface CompileChoices { stopOnFirstError: boolean; draft: boolean }
 export interface ProjectSession {
   readonly id: string;
   readonly document: ProjectDocument;

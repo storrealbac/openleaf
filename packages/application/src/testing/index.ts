@@ -4,7 +4,7 @@
 // in libs/ proves itself by passing the same suite.
 export * from './fakes';
 
-export { compilerContract, type CompilerContractOptions } from './contracts/compiler';
+export { compilerContract, type CompilerContractOptions } from '../features/compile/testing/compiler-contract';
 export { projectStoreChatContract, PROJECT_STORE_CHAT_CASES } from './contracts/project-store';
 export { projectStoreContract, PROJECT_STORE_ACCESS_CASES, PROJECT_STORE_COMPILE_CASES, PROJECT_STORE_OWNER_CASES, PROJECT_STORE_LINK_CASES, PROJECT_STORE_ROLE_CASES, PROJECT_STORE_REMOTE_CASES } from './contracts/project-store';
 export { projectDocumentContract, type ProjectDocumentContractOptions } from './contracts/project-document';

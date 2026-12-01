@@ -1,6 +1,6 @@
 // The scripting knobs the core's tests rely on, beyond the contract.
 import { describe, expect, it, vi } from 'vitest';
-import { CompilerNetworkError, type ToolResult } from '../ports/compiler';
+import { CompilerNetworkError, type ToolResult } from '../compiler-port';
 import { FakeCompiler } from './fake-compiler';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);

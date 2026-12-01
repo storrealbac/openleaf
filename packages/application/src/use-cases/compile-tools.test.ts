@@ -3,7 +3,7 @@ import { countWords } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CompileState, Ports, ProjectSession } from '../index';
 import type { ProjectStorePort, StoredProject } from '../ports/project-store';
-import type { ToolResult, ToolRun } from '../ports/compiler';
+import type { ToolResult, ToolRun } from '../features/compile/compiler-port';
 import {
   FakeArchive,
   FakeAuth,

@@ -1,6 +1,6 @@
 import { nextStep, parseLatexLog, startPlan, type CompilePlan, type Diagnostic, type EngineKind, type Tool } from '@core/domain';
-import type { CompileState } from '../index';
-import { CompilerNetworkError, type CompilerPort, type ToolResult } from '../ports/compiler';
+import type { CompileState } from './api';
+import { CompilerNetworkError, type CompilerPort, type ToolResult } from './compiler-port';
 
 export type DoneState = Extract<CompileState, { status: 'done' }>;
 

@@ -13,7 +13,7 @@ import {
   type WordCount,
 } from '@core/domain';
 import type { CollabState, CompileChoices, CompileState, Ports, ProjectRole, ProjectSession, SaveState, SyncState } from '../index';
-import { CompilerNetworkError } from '../ports/compiler';
+import { CompilerNetworkError } from '../features/compile/compiler-port';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError } from '../ports/remote-store';
 import type { SharePerson, ShareRole } from '../ports/sharing';
 import type { ProjectDocument, VersionInfo } from '../ports/project-document';
@@ -26,7 +26,7 @@ import { SessionLocate } from './locate';
 import { SessionIndex } from './project-index';
 import { SessionSpelling, spellingPorts } from './spelling';
 import { ChatPart, SessionChat, chatFactoryOf, readMarkOf, setReadMarkOf } from './chat';
-import { runCompile } from './compile-loop';
+import { runCompile } from '../features/compile/compile-loop';
 import { exportEntries, referencedBlobs, storedProject } from './import-export';
 import { RemoteSync, runFinalSync, type FinalSync, type RemoteLink } from './sync';
 import { moveProjectKey } from './project-list';

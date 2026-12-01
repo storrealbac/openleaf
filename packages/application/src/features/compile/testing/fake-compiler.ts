@@ -1,5 +1,5 @@
 import type { EngineKind, Tool } from '@core/domain';
-import { CompilerNetworkError, type CompilerPort, type ToolResult, type ToolRun } from '../ports/compiler';
+import { CompilerNetworkError, type CompilerPort, type ToolResult, type ToolRun } from '../compiler-port';
 import { onePagePdf } from './pdf';
 
 const encoder = new TextEncoder();

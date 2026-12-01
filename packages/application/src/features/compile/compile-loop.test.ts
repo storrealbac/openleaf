@@ -1,7 +1,7 @@
 import { startPlan } from '@core/domain';
 import { describe, expect, it } from 'vitest';
-import { FakeCompiler } from '../testing/index';
-import type { ToolResult } from '../ports/compiler';
+import { FakeCompiler } from './testing/fake-compiler';
+import type { ToolResult } from './compiler-port';
 import { runCompile, type CompileInput } from './compile-loop';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);

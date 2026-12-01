@@ -1,7 +1,7 @@
 // @core/application/fakes: the fakes alone, with no Vitest import, so the app
 // can plug them into a composition (the self-test page, stories) without
 // bundling the contract suites. Tests import them from @core/application/testing.
-export { FakeCompiler, type FakeCompilerOptions } from './fake-compiler';
+export { FakeCompiler, type FakeCompilerOptions } from '../features/compile/testing/fake-compiler';
 export { MemoryProjectStore } from './memory-project-store';
 export {
   MemoryProjectDocumentPort,
@@ -56,7 +56,7 @@ export {
 export { FakeSpellCheck, type FakeSpellCheckOptions } from './fake-spell-check';
 export { MemoryPersonalWords, MemoryPersonalWordsDevice } from './memory-personal-words';
 export { MemoryOrganization, MemoryOrganizationDevice } from './memory-organization';
-export { onePagePdf } from './pdf';
+export { onePagePdf } from '../features/compile/testing/pdf';
 export { readStoredZip, writeStoredZip, crc32 } from './zip-format';
 export { adler32, gunzipStored, gzipStored, unzlibStored, zlibStored } from './gzip-format';
 export {

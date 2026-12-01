@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { EngineKind } from '@core/domain';
-import type { CompilerPort, ToolResult } from '../../ports/compiler';
-import { text, utf8 } from './helpers';
+import type { CompilerPort, ToolResult } from '../compiler-port';
+import { text, utf8 } from '../../../testing/contracts/helpers';
 
 export interface CompilerContractOptions {
   /** Per-test timeout. Default 180 s, enough for a real engine's first download. */

@@ -126,6 +126,11 @@ export function preferredLanguage(options: Pick<LoadI18nOptions, 'storage' | 'br
   return detectLanguage({ stored: readStored(storage), browser: options.browserLanguages ?? defaultBrowserLanguages() });
 }
 
+/** The direction a language is read in, for `<html dir>`. */
+export function directionOf(language: Language): 'ltr' | 'rtl' {
+  return i18next.dir(language);
+}
+
 /** The choice in the instance's storage, which another page may have changed since the instance was made. */
 export function rememberedLanguage(instance: i18n): Language | null {
   const stored = readStored(storages.get(instance) ?? null);

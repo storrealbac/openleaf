@@ -1,4 +1,4 @@
-import { textsWithoutCatalogs } from '@lib/i18n';
+import { directionOf, textsWithoutCatalogs } from '@lib/i18n';
 import { Button, buttonVariants } from '@lib/ui';
 import { useEffect, type ReactNode } from 'react';
 import { Link, Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation, useRouteError } from 'react-router';
@@ -13,7 +13,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const lang = isPublicPath(pathname) ? languageOfPath(pathname) : appLanguage;
   return (
     // The theme class and color-scheme are set by THEME_BOOT_SCRIPT and useThemeSync, not by React.
-    <html lang={lang} suppressHydrationWarning>
+    <html lang={lang} dir={directionOf(lang)} suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />

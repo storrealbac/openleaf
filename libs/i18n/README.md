@@ -65,8 +65,9 @@ checks both forms, and that a wrong key in either form fails `tsc`.
   `rememberLanguage(i18n, 'de')` only remembers: `LanguageSwitcher` uses it
   when given `onNavigate`, for pages whose URL carries the language.
 - Both keep `<html lang>` and `<html dir>` in sync with the language, unless
-  given `document: null` (the app's root writes `lang` itself, as a page of
-  another language may be shown when a change arrives). Use
+  given `document: null` (the app's root writes both itself, `dir` with
+  `directionOf`, as a page of another language may be shown when a change
+  arrives). Use
   logical CSS properties (`ms-*`, `ps-*`, `start-*`) so right-to-left
   languages can be added later.
 - Keys are typed from the English catalogs (`CustomTypeOptions`), so a typo

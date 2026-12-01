@@ -21,7 +21,7 @@ let instance: I18n | null = null;
  * is the app's from here on; one that cannot be loaded leaves the app in the one it is in.
  */
 export async function clientLoader() {
-  // `document: null`: the root puts the language on <html>, which may be showing a public page when a change arrives.
+  // `document: null`: the root puts the language and its direction on <html>, which may be showing a public page when a change arrives.
   loading ??= loadI18n({ namespaces: ['projects', 'files', 'editor', 'compile', 'pdf', 'selftest'], document: null });
   const asked = loading;
   try {

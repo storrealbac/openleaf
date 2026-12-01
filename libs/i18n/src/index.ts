@@ -10,6 +10,7 @@ export { namespaces, type Catalogs, type Namespace, type Resources } from './res
 export {
   chooseLanguage,
   createI18n,
+  directionOf,
   loadI18n,
   preferredLanguage,
   rememberedLanguage,

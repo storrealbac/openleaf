@@ -81,6 +81,8 @@ How the folders map to hexagonal architecture:
 | `libs/` | Outside the hexagon: one adapter per technology, plus the UI kit | `packages/`, and the shared `ui`, `i18n`, `config`. Never another adapter |
 | `apps/` | Deployables: the UI calls use cases, `composition/` plugs adapters into ports | Anything |
 
+Inside `application`, a slice imports its own files, `shared/` and `domain`, and another slice only through its `api.ts` and `*-port.ts` files; `shared/` imports no slice, neither imports the barrels or `use-cases/`, and shipped code imports no `testing/` folder (`openleaf/boundaries`, with its known exceptions listed in the rule).
+
 One deliberate exception: the editor binds directly to the Yjs adapter (`y-codemirror.next` needs the Yjs text object), because routing every keystroke through a port would cost typing speed. Everything else goes through ports.
 
 ## Decisions

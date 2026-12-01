@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EMPTY_PERSONAL_DATA, TAG_COLORS, withProjectsArchived, withProjectsTagged, withTag, withTagChanged, withoutTag, type PersonalData } from '@core/domain';
+import { EMPTY_PERSONAL_DATA, TAG_COLORS, visibleProjects, withProjectsArchived, withProjectsTagged, withProjectsTrashed, withTag, withTagChanged, withoutTag, type ListFilter, type PersonalData } from '@core/domain';
 import type { App, Ports } from '../index';
 import type { Account } from '../shared/ports/auth';
 import { RemoteNetworkError } from '../shared/ports/remote-store';
@@ -41,8 +41,8 @@ interface Device {
 
 let tokenPrefix = 0;
 
-/** One browser of one account on a shared cloud. `store` and the device stores may be shared to stand for a reload. */
-function device(cloud: FakePersonalCloud, opts: { signedIn?: boolean; account?: Account; granted?: boolean; store?: MemoryPersonalSyncStore; organization?: MemoryOrganizationDevice; words?: MemoryPersonalWordsDevice } = {}): Device {
+/** One browser of one account on a shared cloud. `store` and the device stores may be shared to stand for a reload; `drive` holds the project files. */
+function device(cloud: FakePersonalCloud, opts: { signedIn?: boolean; account?: Account; granted?: boolean; store?: MemoryPersonalSyncStore; organization?: MemoryOrganizationDevice; words?: MemoryPersonalWordsDevice; drive?: MemoryRemoteStore } = {}): Device {
   const auth = new FakeAuth({ signedIn: opts.signedIn ?? true, account: opts.account ?? ADA, tokenPrefix: `t${++tokenPrefix}-` });
   const remote = new FakePersonalRemote({ cloud, auth, granted: opts.granted ?? false });
   const store = opts.store ?? new MemoryPersonalSyncStore();
@@ -57,7 +57,7 @@ function device(cloud: FakePersonalCloud, opts: { signedIn?: boolean; account?: 
     archive: new FakeArchive(),
     crypto: new FakeCrypto(),
     auth,
-    remote: new MemoryRemoteStore(),
+    remote: opts.drive ?? new MemoryRemoteStore(),
     newId: () => `id${++n}`,
     transport: new MemoryRelayHub({ relays: 0 }).transport(),
     sharing: new FakeSharing(),
@@ -454,6 +454,59 @@ describe('PersonalSync: syncing', () => {
       expect(o.tags.map((t) => t.name)).toEqual(['New']);
       expect(o.tagged).toEqual({ 'remote:F1': ['t'] });
     }
+  });
+});
+
+describe('PersonalSync: a project deleted on one computer', () => {
+  /** The keys of one list of the dashboard, as `d` shows it now. */
+  async function listed(d: Device, filter: ListFilter): Promise<string[]> {
+    const { projects, organization } = await d.app.projects.load();
+    return visibleProjects(projects, organization, { filter, sort: { by: 'name', descending: false }, query: '' }).map((p) => p.key);
+  }
+
+  it('from the trash, while another computer has a copy in its trash: it stays in the trash there, with its tags, and nothing there is deleted', async () => {
+    const cloud = new FakePersonalCloud();
+    const drive = new MemoryRemoteStore();
+    const c1 = device(cloud, { drive });
+    const c2 = device(cloud, { drive });
+    for (const c of [c1, c2]) {
+      await c.app.personalSync.turnOn();
+      await run();
+    }
+    // One project of this person, saved to Drive on the first computer and opened on the second: a copy on each.
+    const session = await c1.app.openProject(await c1.app.createProject('Thesis'));
+    session.setAutoCompile(false);
+    await session.linkToRemote();
+    const closing = session.close();
+    await run();
+    await closing;
+    const remoteId = drive.files()[0]?.meta.remoteId ?? '';
+    const key = `remote:${remoteId}`;
+    const copy = await c2.app.openRemoteProject(remoteId);
+    // Tagged and trashed on the first; the second learns both.
+    await c1.app.projects.organize((o) => withProjectsTrashed(withProjectsTagged(withTag(o, { name: 'Draft', color: RED }, 't'), [key], 't', true), [key], true));
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect(await listed(c2, { list: 'trashed' })).toEqual([key]);
+
+    await c1.app.projects.load();
+    expect(await c1.app.projects.deleteOrLeave(key)).toBe('deleted');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect(drive.file(remoteId)?.trashed).toBe(true);
+    // Gone from every list of the computer it was deleted on.
+    for (const list of ['all', 'trashed'] as const) expect(await listed(c1, { list })).toEqual([]);
+    // Still in the trash of the other, not active, with its copy and its tag.
+    expect(await listed(c2, { list: 'trashed' })).toEqual([key]);
+    expect(await listed(c2, { list: 'all' })).toEqual([]);
+    expect((await c2.ports.store.list()).map((m) => m.id)).toEqual([copy]);
+    expect((await data(c2)).organization.tagged).toEqual({ [key]: ['t'] });
+    // Its own person brings it back there, and only there it is listed.
+    await c2.app.projects.organize((o) => withProjectsTrashed(o, [key], false));
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect(await listed(c2, { list: 'all' })).toEqual([key]);
+    expect(await listed(c1, { list: 'all' })).toEqual([]);
   });
 });
 

@@ -670,10 +670,14 @@ export class Grid {
   /** Opens the cell's editor holding its source (or `initial`, a character typed on the cell). */
   openEditor(p: Place, initial?: string): void {
     if (this.readOnly) return;
+    if (this.editing && !this.commitEditor({ focus: false })) {
+      // Reached with the keyboard from another cell: a refused text stays in its editor.
+      this.editing?.area.focus();
+      return;
+    }
     const place = this.placeAt(p.row, p.column);
     const fresh = this.fresh();
     if (!place || !fresh) return;
-    if (this.editing) this.closeEditor(false);
     const at = { row: p.row, column: place.start };
     const original = textAt(this.table, at.row, at.column) ?? '';
     const text = initial ?? original;

@@ -132,11 +132,13 @@ class ZoteroSource implements ReferenceSourcePort {
     try {
       const account = await this.checkKey('connect', key, controller);
       if (generation !== this.generation) throw new ReferenceKeyRemovedError('connect: the key was removed while it was being checked');
-      if (opts.remember) await this.store.save(key);
+      let saved: string | null = null;
+      if (opts.remember) saved = await this.store.save(key);
       else await this.store.clear();
       if (generation !== this.generation) {
-        // A forget (here or in another tab) while the key was being written: make sure it is not left behind.
-        if (opts.remember) await this.store.clearIf(key);
+        // A forget (here or in another tab) while the key was being written: make sure it is not left behind. Only this
+        // save's record: the same key may have been remembered again since, by a connect made after the forget.
+        if (saved !== null) await this.store.clearSaved(saved);
         throw new ReferenceKeyRemovedError('connect: the key was removed while it was being saved');
       }
       this.install({ key, account, controller });

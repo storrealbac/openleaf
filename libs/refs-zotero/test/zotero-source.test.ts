@@ -189,7 +189,7 @@ describe('remember, restore and forget', () => {
     }
     expect(h.source.account()).toBeNull();
     await vi.waitFor(() => expect(other.account()).toBeNull());
-    expect(await dumpDatabase(h.dbName)).toEqual([{ key: h.keys.good }]);
+    expect(await dumpDatabase(h.dbName)).toMatchObject([{ key: h.keys.good }]);
     expect(await h.source.remembered()).toBe(true);
     await h.source.forget();
     expect(await dumpDatabase(h.dbName)).toEqual([]);
@@ -238,7 +238,7 @@ describe('remember, restore and forget', () => {
     late.postMessage('forgotten');
     late.close();
     await told;
-    expect(await dumpDatabase(h.dbName)).toEqual([{ key: h.keys.good }]);
+    expect(await dumpDatabase(h.dbName)).toMatchObject([{ key: h.keys.good }]);
   });
 });
 

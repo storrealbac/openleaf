@@ -7,15 +7,16 @@ const K1 = 'AAAAAAAAAAAAAAAAAAAAAAA1';
 const K2 = 'BBBBBBBBBBBBBBBBBBBBBBB2';
 
 describe('the key store', () => {
-  it('keeps one record, { key }, and nothing else', async () => {
+  it('keeps one record, { key, id }, and nothing else', async () => {
     const name = freshDbName();
     const store = createKeyStore(name);
     expect(await store.load()).toBeNull();
-    await store.save(K1);
+    const first = await store.save(K1);
     expect(await store.load()).toBe(K1);
-    expect(await dumpDatabase(name)).toEqual([{ key: K1 }]);
-    await store.save(K2);
-    expect(await dumpDatabase(name)).toEqual([{ key: K2 }]);
+    expect(await dumpDatabase(name)).toEqual([{ key: K1, id: first }]);
+    const second = await store.save(K2);
+    expect(second).not.toBe(first);
+    expect(await dumpDatabase(name)).toEqual([{ key: K2, id: second }]);
     await store.clear();
     expect(await store.load()).toBeNull();
     expect(await dumpDatabase(name)).toEqual([]);
@@ -28,6 +29,40 @@ describe('the key store', () => {
     await store.clearIf(K1);
     expect(await store.load()).toBe(K2);
     await store.clearIf(K2);
+    expect(await store.load()).toBeNull();
+  });
+
+  it('clearSaved deletes only the record that save wrote, also against the same key saved again', async () => {
+    const name = freshDbName();
+    const store = createKeyStore(name);
+    const first = await store.save(K1);
+    const again = await store.save(K1);
+    await store.clearSaved(first);
+    expect(await store.load()).toBe(K1);
+    await store.clearSaved(again);
+    expect(await store.load()).toBeNull();
+    await store.clearSaved(again);
+  });
+
+  it("an older release's record, { key }, is read and dropped as before", async () => {
+    const name = freshDbName();
+    const store = createKeyStore(name);
+    const id = await store.save(K2);
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open(name);
+      open.onerror = () => reject(open.error ?? new Error('open failed'));
+      open.onsuccess = () => {
+        const tx = open.result.transaction(KEY_DB.store, 'readwrite');
+        tx.objectStore(KEY_DB.store).put({ key: K1 }, KEY_DB.record);
+        tx.oncomplete = () => {
+          open.result.close();
+          resolve();
+        };
+      };
+    });
+    await store.clearSaved(id);
+    expect(await store.load()).toBe(K1);
+    await store.clearIf(K1);
     expect(await store.load()).toBeNull();
   });
 

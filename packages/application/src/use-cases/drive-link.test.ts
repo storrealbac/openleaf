@@ -218,6 +218,24 @@ describe('a session closed while its first link is in flight', () => {
     expect(await unknownFiles(b, id)).toEqual([]);
   });
 
+  it('final review, item 3: a close while Drive creates the file, then a link the device cannot store, ends in an error and leaves no file in Drive', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    b.remote.holdNext('create');
+    const linking = outcome(session.linkToRemote());
+    await b.remote.applied;
+    const closing = session.close();
+    await closing;
+    // The claim's read of the record fails (the browser's storage, for one).
+    vi.spyOn(b.store, 'load').mockRejectedValueOnce(new Error('storage failed'));
+    b.remote.release();
+    expect(await linking).toBe('rejected');
+    await autosave();
+    expect(await storedLink(b, id)).toBeNull();
+    expect(liveFiles(b)).toEqual([]);
+  });
+
   it('drive-link cx6: coming back and saving to Drive again while the first answer is still on the wire leaves one live file, the linked one', async () => {
     const b = browser();
     const id = await b.tab().createProject('X');

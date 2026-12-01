@@ -1,12 +1,14 @@
 import type { ProjectSession } from '@core/application';
 
 /**
- * Whether the page asks before it closes: something of the project is not in Google Drive yet (an edit, also one not
- * saved here yet; what another session left to upload) or is being uploaded. Asked when the page is about to go, not
- * derived from the states shown: a check for other devices' changes that failed (offline, the sign-in ended) with
- * nothing to upload does not ask, and an upload on its way does. Never for a project only on this device, one whose
+ * Whether the page asks before it closes. For every project, in Drive or not: while the last save in this browser failed
+ * (the page has just said that only it holds the changes), never merely because one is due or running (the save as the
+ * page goes stores it). With Drive, also while something of the project is not in it yet (an edit, also one not saved
+ * here yet; what another session left to upload) or is being uploaded. Asked when the page is about to go, not derived
+ * from the states shown: a check for other devices' changes that failed (offline, the sign-in ended) with nothing to
+ * upload does not ask, and an upload on its way does. That part is never for a project only on this device, one whose
  * Drive file is gone (nothing can be uploaded to it; it stays in this browser) or one this account can only view.
  */
-export function asksBeforeClose(session: Pick<ProjectSession, 'hasUnsynced'>, driveOn: boolean): boolean {
-  return driveOn && session.hasUnsynced();
+export function asksBeforeClose(session: Pick<ProjectSession, 'getSaveState' | 'hasUnsynced'>, driveOn: boolean): boolean {
+  return session.getSaveState().status === 'error' || (driveOn && session.hasUnsynced());
 }

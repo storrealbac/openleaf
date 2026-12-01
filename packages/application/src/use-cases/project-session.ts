@@ -17,6 +17,7 @@ import { abortable } from '../features/compile/abortable';
 import { CompilerNetworkError } from '../features/compile/compiler-port';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError } from '../shared/ports/remote-store';
 import { ProjectDeletedError } from '../shared/errors';
+import { settledWithin } from '../shared/settled-within';
 import type { SharePerson, ShareRole } from '../features/collab/sharing-port';
 import type { ProjectDocument, VersionInfo } from '../shared/ports/project-document';
 import type { StoredProject } from '../shared/ports/project-store';
@@ -1014,7 +1015,7 @@ class Session implements ProjectSession {
     const state = this.sync.getState();
     if (state.status === 'error' && state.reason === 'remote-gone') return null;
     if (this.sync.fingerprint() === link.syncedFingerprint) return null;
-    return { id: this.id, state: this.document.encode(), blobs: referencedBlobs(this.document, this.blobs), link, access, canEdit: this.sync.getCanEdit(), chat: this.chatPart.bytes() };
+    return { id: this.id, state: this.document.encode(), blobs: referencedBlobs(this.document, this.blobs), link, access, canEdit: this.sync.getCanEdit(), chat: this.chatPart.bytes(), after: this.sync.ended() };
   }
 
   // --- compile scheduling ---
@@ -1605,18 +1606,6 @@ class Session implements ProjectSession {
   private assertOpen(): void {
     if (this.closed) throw new Error('project session is closed');
   }
-}
-
-/** Resolves when `run` settles, or after `ms`. */
-function settledWithin(run: Promise<unknown>, ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    const settled = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    run.then(settled, settled);
-  });
 }
 
 /** Where a project is saved (its Drive file, or null: this device only) and when the person chose it (0: not known). */

@@ -30,6 +30,8 @@ export interface FinalSync {
   canEdit: boolean | null;
   /** M4i: the chat part as the session last held it (absent: none). */
   chat?: Uint8Array | null;
+  /** The session's run that was on its way as it closed: its write, if it lands, must not land after this run's. Never rejects. */
+  after?: Promise<void>;
 }
 
 /** The members of the composition's Ports (src/index.ts) the Drive sync uses: the same shapes, required as there. */

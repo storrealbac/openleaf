@@ -6,6 +6,7 @@ import type { StoredProject } from '../../shared/ports/project-store';
 import { holdAccount, type AccountHold } from '../../shared/account-hold';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../../shared/ports/remote-store';
 import { MAX_SAVE_ROUNDS, referencedBlobs, storedProject } from '../../shared/project-storage/import-export';
+import { settledWithin } from '../../shared/settled-within';
 import { decodeProjectFile, encodeProjectFile, projectFileName } from '../../shared/project-storage/project-file';
 import { ChatPart, chatFingerprint, mergeChatBytes } from '../chat/api';
 
@@ -17,6 +18,8 @@ export const MAX_MERGE_ROUNDS = 3;
 export const NETWORK_RETRY_MS: readonly number[] = [5_000, 15_000, 60_000];
 /** A standby editor takes over saving after this long with content still unsaved (M3b). */
 export const TAKEOVER_MS = 30_000;
+/** How long the last run after close waits for the run that was on its way then: a request that never ends must not keep it. */
+export const LAST_RUN_WAIT_MS = 60_000;
 /** The access list is re-read from Drive at most this often (M3b). */
 export const ACCESS_REREAD_MS = 10_000;
 
@@ -243,6 +246,8 @@ export class RemoteSync {
    * the next try uses it again, and takes the file an earlier one made when its answer was lost.
    */
   private fileId: { id: string; account: string | null } | null = null;
+  /** The run close() dropped: its request may still be on its way. Never rejects. */
+  private ending: Promise<void> | null = null;
   private closed = false;
   /** The generation close() ended: a link of that generation whose file Drive already made is still stored. */
   private closedGen = -1;
@@ -471,10 +476,16 @@ export class RemoteSync {
   close(): void {
     if (this.closed) return;
     this.closedGen = this.gen;
+    this.ending = this.running;
     this.closed = true;
     this.bump();
     this.unsubscribeAuth();
     this.listeners.clear();
+  }
+
+  /** Settles once the run that close() dropped has its answer from the remote; at once when there was none. */
+  ended(): Promise<void> {
+    return this.ending ?? Promise.resolve();
   }
 
   // --- runs ---
@@ -606,12 +617,13 @@ export class RemoteSync {
     const access = this.access;
     const chat = this.host.chat?.bytes() ?? null;
     const fp = this.fingerprint();
+    // The revision the snapshot was made on: one recorded while it is encoded (recordSaved) is not in it.
+    const link = this.current();
     this.mustUpload = false;
     this.uploading = gen;
     try {
       const bytes = await encodeProjectFile(this.ports, { state, blobs, access, chat }, this.ports.now());
       this.live(gen);
-      const link = this.current();
       const result = await this.ports.remote.update(link.remoteId, bytes, link.revision);
       this.live(gen);
       this.uploading = null;
@@ -1069,9 +1081,12 @@ export class RemoteSync {
  * remote file (an edit made just before leaving). It runs on its own copy of
  * the document, arms no timer, keeps no listener, and stores what it ends with
  * by merging into the stored project (so a later local save is never undone).
- * Never rejects: a failure leaves the work for the next open, as before.
+ * It starts after the run that was on its way as the session closed, whose
+ * write may still land: Drive orders no two requests. Never rejects: a failure
+ * leaves the work for the next open, as before.
  */
 export async function runFinalSync(ports: Ports, last: FinalSync): Promise<void> {
+  if (last.after) await settledWithin(last.after, LAST_RUN_WAIT_MS);
   const doc = ports.documents.decode(last.state);
   const blobs = new Map(last.blobs);
   let access = last.access;

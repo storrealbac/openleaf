@@ -190,7 +190,48 @@ describe('the question before the tab closes (unsaved-guard)', () => {
     await h.session.close();
   });
 
-  it('never for a project only on this device, one whose Drive file is gone, one this account can only view, or an app without Drive', async () => {
+  describe('a save this browser refused (cx8)', () => {
+    /** The browser refuses every save from now on, until the returned function is called. */
+    function storageFull(h: Awaited<ReturnType<typeof open>>): () => void {
+      const save = h.store.save.bind(h.store);
+      h.store.save = () => Promise.reject(Object.assign(new Error('full'), { name: 'QuotaExceededError' }));
+      return () => {
+        h.store.save = save;
+      };
+    }
+
+    it('asks for a project only on this device, from the failure (not while unsaved) until a save is stored', async () => {
+      const h = await open({ local: true });
+      const free = storageFull(h);
+      h.edit();
+      expect([h.states(), h.asks()]).toEqual([['unsaved', 'local-only'], false]);
+      await h.session.flush().catch(() => {});
+      expect([h.states(), h.asks()]).toEqual([['error', 'local-only'], true]);
+      free();
+      await h.session.flush();
+      expect([h.states(), h.asks()]).toEqual([['saved', 'local-only'], false]);
+      await h.session.close();
+    });
+
+    it('asks in an app without Drive, for a project whose Drive file is gone, and for one whose changes reached Drive', async () => {
+      const off = await open({ local: true, driveOn: false });
+      const gone = await open();
+      gone.remote.removeBehind(gone.remote.files()[0]?.meta.remoteId ?? '');
+      await gone.session.syncNow();
+      const inDrive = await open();
+      for (const h of [off, gone, inDrive]) {
+        storageFull(h);
+        h.edit();
+        await h.session.flush().catch(() => {});
+        await h.session.syncNow();
+        expect([h.session.getSaveState().status, h.asks()]).toEqual(['error', true]);
+      }
+      expect([off, gone, inDrive].map((h) => h.session.getSyncState().status)).toEqual(['local-only', 'error', 'synced']);
+      for (const h of [off, gone, inDrive]) await h.session.close().catch(() => {});
+    });
+  });
+
+  it('else never for a project only on this device, one whose Drive file is gone, one this account can only view, or an app without Drive', async () => {
     const local = await open({ local: true });
     local.edit();
     expect([local.states(), local.asks()]).toEqual([['unsaved', 'local-only'], false]);

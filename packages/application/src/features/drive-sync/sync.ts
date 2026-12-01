@@ -192,6 +192,8 @@ export class RemoteSync {
   private uploadedSeq = 0;
   /** The local side holds something the remote lacks that no user change counts (a merge result, an edit from before this session). */
   private mustUpload: boolean;
+  /** The generation of the upload on its way, until the remote answers it (it clears mustUpload as it starts); null: none. */
+  private uploading: number | null = null;
   /** True while this service merges a remote state, so the document changes it fires are not the user's. */
   private merging = false;
   /** The remote file's name as last seen. */
@@ -285,9 +287,10 @@ export class RemoteSync {
     return this.link ? { ...this.link } : null;
   }
 
-  /** Linked, and something here is not in the remote file yet. */
+  /** The remote file does not hold everything here yet: linked with something to upload, or an upload (the first one too) on its way. */
   hasUnsynced(): boolean {
-    return this.link !== null && !this.gone && this.unsynced();
+    if (this.linking) return true;
+    return this.link !== null && !this.gone && (this.unsynced() || this.uploading === this.gen);
   }
 
   /**
@@ -540,12 +543,14 @@ export class RemoteSync {
     const chat = this.host.chat?.bytes() ?? null;
     const fp = this.fingerprint();
     this.mustUpload = false;
+    this.uploading = gen;
     try {
       const bytes = await encodeProjectFile(this.ports, { state, blobs, access, chat }, this.ports.now());
       this.live(gen);
       const link = this.current();
       const result = await this.ports.remote.update(link.remoteId, bytes, link.revision);
       this.live(gen);
+      this.uploading = null;
       this.remoteName = result.meta.name;
       this.learnRole(result.meta.canEdit);
       if (!result.saved) {
@@ -562,6 +567,7 @@ export class RemoteSync {
       this.host.uploaded?.(result.meta.revision, fp, access);
       return true;
     } catch (error) {
+      if (this.uploading === gen) this.uploading = null;
       this.mustUpload ||= had;
       throw error;
     }

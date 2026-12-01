@@ -154,6 +154,12 @@ export interface ProjectSession {
   close(): Promise<void>;
   getSyncState(): SyncState;
   onSyncState(listener: (s: SyncState) => void): () => void;
+  /**
+   * Something this device holds is not in the remote file: an edit (also one not saved here yet), what is left to upload
+   * of an earlier session, or an upload on its way, the first one too. False for a project on this device only, for one
+   * whose remote file is gone, and for a viewer. The sync state does not tell: a failed check has the state of a failed upload.
+   */
+  hasUnsynced(): boolean;
   linkToRemote(): Promise<void>;        // first upload: creates the remote file
   isLinked(): boolean;                  // true once the remote file exists; false on this device only and during the first upload
   unlinkFromRemote(): Promise<void>;    // keeps the local project, forgets the remote file

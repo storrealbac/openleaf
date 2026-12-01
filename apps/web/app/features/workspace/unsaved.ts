@@ -1,25 +1,12 @@
-import type { SaveState, SyncState } from '@core/application';
+import type { ProjectSession } from '@core/application';
 
 /**
- * A linked project has changes that are not in Google Drive yet: an edit not saved
- * here yet, or a state that says Drive does not have the latest (pending, offline,
- * waiting for a sign-in, or an upload that failed). A run in progress with
- * everything saved (a check for other devices' changes) does not count, nor a
- * project only on this device, nor one whose Drive file is gone (nothing can be
- * uploaded to it; it stays in this browser).
+ * Whether the page asks before it closes: something of the project is not in Google Drive yet (an edit, also one not
+ * saved here yet; what another session left to upload) or is being uploaded. Asked when the page is about to go, not
+ * derived from the states shown: a check for other devices' changes that failed (offline, the sign-in ended) with
+ * nothing to upload does not ask, and an upload on its way does. Never for a project only on this device, one whose
+ * Drive file is gone (nothing can be uploaded to it; it stays in this browser) or one this account can only view.
  */
-export function hasChangesNotInDrive(save: SaveState, sync: SyncState): boolean {
-  switch (sync.status) {
-    case 'local-only':
-      return false;
-    case 'synced':
-    case 'syncing':
-      return save.status !== 'saved';
-    case 'error':
-      return sync.reason !== 'remote-gone';
-    case 'pending':
-    case 'offline':
-    case 'needs-sign-in':
-      return true;
-  }
+export function asksBeforeClose(session: Pick<ProjectSession, 'hasUnsynced'>, driveOn: boolean): boolean {
+  return driveOn && session.hasUnsynced();
 }

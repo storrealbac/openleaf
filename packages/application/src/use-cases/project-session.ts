@@ -448,6 +448,10 @@ class Session implements ProjectSession {
     return this.sync.onState(listener);
   }
 
+  hasUnsynced(): boolean {
+    return this.sync.hasUnsynced();
+  }
+
   linkToRemote(): Promise<void> {
     return this.sync.linkToRemote();
   }

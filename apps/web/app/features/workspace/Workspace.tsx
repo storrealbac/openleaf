@@ -36,6 +36,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
+import { useAskBeforeUnload } from '../../state/before-unload';
 import { useThemeStore, type ThemeChoice } from '../../state/theme';
 import { useWorkspaceStore } from '../../state/workspace';
 // The parts opened later load then (apps/web/CODE-SPLITTING.md): same names and props as the features' own.
@@ -79,8 +80,8 @@ import { CompileStatus } from './CompileStatus';
 import { EditorPane, EditorRegistry } from './EditorPane';
 import { useCompileState, useCompileStats, useFiles, useFinishedCompiles, useSettings } from './hooks';
 import { PdfPane, pdfOf } from './PdfPane';
-import { SaveIndicator, useSaveState } from './SaveIndicator';
-import { hasChangesNotInDrive } from './unsaved';
+import { SaveIndicator } from './SaveIndicator';
+import { asksBeforeClose } from './unsaved';
 import { SyncBanner } from './SyncBanner';
 
 const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
@@ -356,7 +357,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   // Drive: check for other devices' changes when the tab comes back.
   useSyncOnFocus(session, drive !== null);
   const sync = useSyncState(session);
-  const save = useSaveState(session);
   // A viewer (the Drive file was shared with this account to read) changes nothing.
   const role = useRole(session);
   const readOnly = role === 'viewer';
@@ -376,7 +376,7 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
     // Back to the control that opened it (found by its slot: the tooltip trigger owns the element's ref).
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="history-open"]')?.focus());
   }, []);
-  useWarnBeforeUnload(drive !== null && !readOnly && hasChangesNotInDrive(save, sync));
+  useAskBeforeUnload(() => asksBeforeClose(session, drive !== null));
   const saveToDrive = useCallback(() => {
     // Straight from the click when a sign-in is needed: the window may open only inside the gesture.
     const signedIn = app.auth.token() !== null ? Promise.resolve(true) : signInFromClick(app.auth);
@@ -795,23 +795,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
       />
     </div>
   );
-}
-
-/**
- * Asks before the tab closes while `on`: a linked project has changes that are not
- * in Google Drive yet. Never for a project only on this device, never when all is saved.
- */
-function useWarnBeforeUnload(on: boolean): void {
-  useEffect(() => {
-    if (!on) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      // Older browsers ask only when returnValue is set.
-      event.returnValue = true;
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [on]);
 }
 
 /** Said in words, not by greying alone: this account can only view the project. */

@@ -468,6 +468,19 @@ describe('createRelayTransport: leave', () => {
     expect(relays.sockets.every((s) => s.closedByClient !== null)).toBe(true);
   });
 
+  it('between "open" and counting as open: nothing is reported, no timer stays', async () => {
+    const { relays, transport } = setup();
+    const r = recorder();
+    const room = transport.join(ROOM, r);
+    relays.latest(0, ROOM)!.open();
+    await settle(SETTLE_MS - 10);
+    room.leave();
+    expect(vi.getTimerCount()).toBe(0);
+    await settle(120_000);
+    expect(r.statuses).toEqual([]);
+    expect(relays.openSockets()).toBe(0);
+  });
+
   it('during open: sockets close, a late frame or close reaches no handler', async () => {
     const { relays, r, room } = await joined();
     const sockets = [...relays.sockets];

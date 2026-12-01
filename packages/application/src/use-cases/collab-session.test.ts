@@ -782,18 +782,18 @@ describe('joining while relays open at different moments (J1, J2, J3)', () => {
   });
 });
 
-describe('opening a shared project with something to upload that cannot be written (J9, J10)', () => {
-  /** The tab goes: what it stores at page hide is stored, nothing is said in the room, and nothing of it runs any more. */
-  async function tabGoes(w: World, b: Browser): Promise<void> {
-    await b.session.flush();
-    w.hub.disconnect(b.transport);
-    const gone = b.session as unknown as { sync: { close(): void }; collab: { closed: boolean }; closed: boolean; saveTimer: ReturnType<typeof setTimeout> | null; versionTimer: ReturnType<typeof setTimeout> | null };
-    gone.sync.close();
-    gone.collab.closed = true;
-    gone.closed = true;
-    for (const timer of [gone.saveTimer, gone.versionTimer]) if (timer !== null) clearTimeout(timer);
-  }
+/** The tab goes: what it stores at page hide is stored, nothing is said in the room, and nothing of it runs any more. */
+async function tabGoes(w: World, b: Browser): Promise<void> {
+  await b.session.flush();
+  w.hub.disconnect(b.transport);
+  const gone = b.session as unknown as { sync: { close(): void }; collab: { closed: boolean }; closed: boolean; saveTimer: ReturnType<typeof setTimeout> | null; versionTimer: ReturnType<typeof setTimeout> | null };
+  gone.sync.close();
+  gone.collab.closed = true;
+  gone.closed = true;
+  for (const timer of [gone.saveTimer, gone.versionTimer]) if (timer !== null) clearTimeout(timer);
+}
 
+describe('opening a shared project with something to upload that cannot be written (J9, J10)', () => {
   async function reopen(b: Browser): Promise<void> {
     b.session = await b.app.openProject(b.session.id);
     watch(b);
@@ -883,6 +883,96 @@ describe('opening a shared project with something to upload that cannot be writt
     await b.session.syncNow();
     await tick(ANSWER_WAIT_MS);
     expect(live(b)?.peers).toHaveLength(1);
+    await closeAll(w);
+  });
+});
+
+describe('an editor that leaves with something not in Drive, whoever the saver is (J5, J6)', () => {
+  /** The saver and the one who stands by. */
+  async function two(hub?: MemoryRelayHubOptions) {
+    const w = await room(['a', 'b'], hub ? { hub } : {});
+    const [saver] = saverOf(w);
+    const standby = w.browsers.find((x) => x !== saver);
+    if (!saver || !standby) throw new Error('no saver');
+    return { w, saver, standby };
+  }
+
+  /** The text of a file in Drive, or null. */
+  async function inDrive(w: World, b: Browser, path: string): Promise<string | null> {
+    const content = await decodeProjectFile(b.ports, w.drive.file(w.remoteId)?.bytes ?? new Uint8Array());
+    const d = b.ports.documents.decode(content.state);
+    try {
+      return d.listFiles().has(path) ? d.readText(path) : null;
+    } finally {
+      d.destroy();
+    }
+  }
+
+  it("LastEditKept (J6a): the saver's tab was closed without a word; the other types a last sentence and leaves within 25 s", async () => {
+    const { w, saver, standby } = await two();
+    await tabGoes(w, saver);
+    await tick(5_000);
+    standby.session.document.createText('last.tex', 'last');
+    await tick(10_000);
+    expect(live(standby)?.saver).toBe('peer');
+    await standby.session.close();
+    await tick(1_000);
+    expect(await inDrive(w, standby, 'last.tex')).toBe('last');
+    expect(standby.app.lastRunsInFlight()).toBe(0);
+    await closeAll(w);
+  });
+
+  it('LastEditKept (J6b): it lost its own connection to the relays', async () => {
+    const { w, saver, standby } = await two();
+    w.hub.disconnect(standby.transport);
+    await tick(2_000);
+    standby.session.document.createText('last.tex', 'last');
+    await tick(2_000);
+    await standby.session.close();
+    await tick(1_000);
+    expect(await inDrive(w, standby, 'last.tex')).toBe('last');
+    await saver.session.syncNow();
+    expect(saver.session.document.readText('last.tex')).toBe('last');
+    await closeAll(w);
+  });
+
+  it("LastEditKept (J5): both leave at about the same moment, and the saver's goodbye is still on its way", async () => {
+    const { w, saver, standby } = await two();
+    w.hub.setDelay(100);
+    const first = saver.session.close();
+    await tick(10);
+    standby.session.document.createText('last.tex', 'last');
+    const second = standby.session.close();
+    await tick(2_000);
+    await first;
+    await second;
+    expect(await inDrive(w, standby, 'last.tex')).toBe('last');
+    await closeAll(w);
+  });
+
+  it('one that was told of the save has nothing to write: it leaves without an upload', async () => {
+    const { w, saver, standby } = await two();
+    standby.session.document.createText('told.tex', 'told');
+    await tick(SEND_WINDOW_MS + AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 2_000);
+    expect(standby.session.getSyncState().status).toBe('synced');
+    expect(await inDrive(w, saver, 'told.tex')).toBe('told');
+    await standby.session.close();
+    await tick(1_000);
+    expect(standby.remote.uploads()).toBe(0);
+    await closeAll(w);
+  });
+
+  it('one that leaves before the save uploads once; the saver merges it, and no edit is lost', async () => {
+    const { w, saver, standby } = await two();
+    saver.session.document.createText('mine.tex', 'mine');
+    standby.session.document.createText('last.tex', 'last');
+    await tick(SEND_WINDOW_MS + 100);
+    await standby.session.close();
+    await tick(1_000);
+    expect(standby.remote.uploads()).toBe(1);
+    await tick(AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 2_000);
+    expect(saver.session.getSyncState().status).toBe('synced');
+    expect([await inDrive(w, saver, 'mine.tex'), await inDrive(w, saver, 'last.tex')]).toEqual(['mine', 'last']);
     await closeAll(w);
   });
 });

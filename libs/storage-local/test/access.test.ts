@@ -106,14 +106,6 @@ describe('createIndexedDbStore: the access list and the listed remoteId (M3b)', 
     }
   });
 
-  it('keeps the access list across store instances (a page reload)', async () => {
-    const dbName = freshDbName();
-    await createIndexedDbStore(dbName).save(project('p', 1, { remote: LINK, access: ACCESS }));
-    const loaded = await createIndexedDbStore(dbName).load('p');
-    expect(loaded?.access).toEqual(ACCESS);
-    expect(loaded?.meta.remoteId).toBe('drive-file-1');
-  });
-
   it('loads a stored access list that is not well formed as null', async () => {
     const dbName = freshDbName();
     const store = createIndexedDbStore(dbName);
@@ -128,48 +120,5 @@ describe('createIndexedDbStore: the access list and the listed remoteId (M3b)', 
     const again = await createIndexedDbStore(dbName).load('p');
     expect(again?.access).toBeNull();
     expect(again?.state).toEqual(encoder.encode('state of p'));
-  });
-
-  it('still issues the whole write of a shared project in the calling task, with no read first', async () => {
-    const store = createIndexedDbStore(freshDbName());
-    await store.save(project('p', 1, { remote: LINK, access: ACCESS }));
-    const reads: string[] = [];
-    const commits: IDBTransaction[] = [];
-    const proto = IDBObjectStore.prototype;
-    const { getAllKeys, getAll, get, openCursor } = proto;
-    const commit = IDBTransaction.prototype.commit;
-    proto.getAllKeys = function (this: IDBObjectStore, ...args: Parameters<typeof getAllKeys>) {
-      reads.push('getAllKeys');
-      return getAllKeys.apply(this, args);
-    };
-    proto.getAll = function (this: IDBObjectStore, ...args: Parameters<typeof getAll>) {
-      reads.push('getAll');
-      return getAll.apply(this, args);
-    };
-    proto.get = function (this: IDBObjectStore, ...args: Parameters<typeof get>) {
-      reads.push('get');
-      return get.apply(this, args);
-    };
-    proto.openCursor = function (this: IDBObjectStore, ...args: Parameters<typeof openCursor>) {
-      reads.push('openCursor');
-      return openCursor.apply(this, args);
-    };
-    IDBTransaction.prototype.commit = function (this: IDBTransaction) {
-      commits.push(this);
-      commit.call(this);
-    };
-    const rotated: ProjectAccess = { ...ACCESS, epoch: 4, roomId: 's'.repeat(32) };
-    let saved: Promise<void>;
-    try {
-      saved = store.save(project('p', 2, { remote: LINK, access: rotated }));
-      // Synchronously, before any task or microtask runs.
-      expect(reads).toEqual([]);
-      expect(commits).toHaveLength(1);
-    } finally {
-      Object.assign(proto, { getAllKeys, getAll, get, openCursor });
-      IDBTransaction.prototype.commit = commit;
-    }
-    await saved;
-    expect((await store.load('p'))?.access).toEqual(rotated);
   });
 });

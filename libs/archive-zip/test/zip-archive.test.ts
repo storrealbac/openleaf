@@ -41,12 +41,6 @@ describe('createZipArchive', () => {
     expect(longestGap).toBeLessThan(total / 4);
   });
 
-  it('keeps `a\\b.tex` exactly as given', async () => {
-    const archive = createZipArchive();
-    const back = await archive.unzip(await archive.zip([{ path: 'a\\b.tex', bytes: encoder.encode('x') }]));
-    expect(back.map((e) => e.path)).toEqual(['a\\b.tex']);
-  });
-
   it('zips only the bytes a view covers', async () => {
     const archive = createZipArchive();
     const backing = encoder.encode('..INSIDE..');

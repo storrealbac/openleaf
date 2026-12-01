@@ -112,45 +112,4 @@ describe('createIndexedDbStore: the compile choices (M4d)', () => {
       db.close();
     }
   });
-
-  it('still issues the whole write in the calling task, with no read first, when the choices change', async () => {
-    const store = createIndexedDbStore(freshDbName());
-    await store.save(project('p', 1));
-    const reads: string[] = [];
-    const commits: IDBTransaction[] = [];
-    const proto = IDBObjectStore.prototype;
-    const { getAllKeys, getAll, get, openCursor } = proto;
-    const commit = IDBTransaction.prototype.commit;
-    proto.getAllKeys = function (this: IDBObjectStore, ...args: Parameters<typeof getAllKeys>) {
-      reads.push('getAllKeys');
-      return getAllKeys.apply(this, args);
-    };
-    proto.getAll = function (this: IDBObjectStore, ...args: Parameters<typeof getAll>) {
-      reads.push('getAll');
-      return getAll.apply(this, args);
-    };
-    proto.get = function (this: IDBObjectStore, ...args: Parameters<typeof get>) {
-      reads.push('get');
-      return get.apply(this, args);
-    };
-    proto.openCursor = function (this: IDBObjectStore, ...args: Parameters<typeof openCursor>) {
-      reads.push('openCursor');
-      return openCursor.apply(this, args);
-    };
-    IDBTransaction.prototype.commit = function (this: IDBTransaction) {
-      commits.push(this);
-      commit.call(this);
-    };
-    let saved: Promise<void>;
-    try {
-      saved = store.save(project('p', 2, { compile: { stopOnFirstError: true, draft: true } }));
-      expect(reads).toEqual([]);
-      expect(commits).toHaveLength(1);
-    } finally {
-      Object.assign(proto, { getAllKeys, getAll, get, openCursor });
-      IDBTransaction.prototype.commit = commit;
-    }
-    await saved;
-    expect((await store.load('p'))?.compile).toEqual({ stopOnFirstError: true, draft: true });
-  });
 });

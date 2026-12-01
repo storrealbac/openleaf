@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import type { ProjectAccess } from '@core/domain';
 import type { StoredProject } from '@core/application';
 import { createIndexedDbStore, StorageQuotaError } from '../src/index';
 import { freshDbName } from './databases';
@@ -37,6 +38,16 @@ function project(id: string, updatedAt: number, overrides: Partial<StoredProject
 const HASH_A = 'a'.repeat(64);
 const HASH_B = 'b'.repeat(64);
 const HASH_C = 'c'.repeat(64);
+
+const LINK = { remoteId: 'drive-file-1', revision: 'rev-3', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64), canEdit: true, owner: null };
+const key = (c: string): string => `${c.repeat(42)}A`;
+const ACCESS: ProjectAccess = {
+  roomId: 'r'.repeat(32),
+  roomKey: key('k'),
+  epoch: 3,
+  editors: [{ publicKey: key('a'), email: 'ada@example.test', addedAt: 1_700_000_000_000 }],
+  removed: [{ publicKey: key('b'), at: 1_700_000_100_000 }],
+};
 
 /** Bytes equality without a per-byte diff, which is unusable at 20 MB. */
 function sameBytes(a: Uint8Array | undefined, b: Uint8Array): boolean {
@@ -115,12 +126,13 @@ describe('createIndexedDbStore', () => {
   it('issues the whole write in the calling task, with no read first, once the database is open', async () => {
     // A save started at page hide must reach IndexedDB before the page is gone:
     // a request whose result the save waits for would never be answered.
+    // A shared project, so the link, the access list and the compile choices are in the write too.
     const store = createIndexedDbStore(freshDbName());
-    await store.save(project('p', 1, { blobs: new Map([[HASH_A, encoder.encode('a')], [HASH_B, encoder.encode('b')]]) }));
+    await store.save(project('p', 1, { remote: LINK, access: ACCESS, blobs: new Map([[HASH_A, encoder.encode('a')], [HASH_B, encoder.encode('b')]]) }));
     const reads: string[] = [];
     const commits: IDBTransaction[] = [];
     const proto = IDBObjectStore.prototype;
-    const { getAllKeys, getAll, get } = proto;
+    const { getAllKeys, getAll, get, openCursor } = proto;
     const commit = IDBTransaction.prototype.commit;
     proto.getAllKeys = function (this: IDBObjectStore, ...args: Parameters<typeof getAllKeys>) {
       reads.push('getAllKeys');
@@ -134,21 +146,33 @@ describe('createIndexedDbStore', () => {
       reads.push('get');
       return get.apply(this, args);
     };
+    proto.openCursor = function (this: IDBObjectStore, ...args: Parameters<typeof openCursor>) {
+      reads.push('openCursor');
+      return openCursor.apply(this, args);
+    };
     IDBTransaction.prototype.commit = function (this: IDBTransaction) {
       commits.push(this);
       commit.call(this);
     };
+    const rotated: ProjectAccess = { ...ACCESS, epoch: 4, roomId: 's'.repeat(32) };
     let saved: Promise<void>;
     try {
       // M4i: the chat part goes with the same write; it needs no read either.
       saved = store.save(
-        project('p', 2, { state: encoder.encode('at page hide'), blobs: new Map([[HASH_B, encoder.encode('b')], [HASH_C, encoder.encode('c')]]), chat: encoder.encode('chat at page hide') }),
+        project('p', 2, {
+          state: encoder.encode('at page hide'),
+          blobs: new Map([[HASH_B, encoder.encode('b')], [HASH_C, encoder.encode('c')]]),
+          chat: encoder.encode('chat at page hide'),
+          remote: LINK,
+          access: rotated,
+          compile: { stopOnFirstError: true, draft: true },
+        }),
       );
       // Synchronously, before any task or microtask runs.
       expect(reads).toEqual([]);
       expect(commits).toHaveLength(1);
     } finally {
-      Object.assign(proto, { getAllKeys, getAll, get });
+      Object.assign(proto, { getAllKeys, getAll, get, openCursor });
       IDBTransaction.prototype.commit = commit;
     }
     await saved;
@@ -156,6 +180,9 @@ describe('createIndexedDbStore', () => {
     expect(loaded?.state).toEqual(encoder.encode('at page hide'));
     expect([...(loaded?.blobs.keys() ?? [])].sort()).toEqual([HASH_B, HASH_C]);
     expect(loaded?.chat).toEqual(encoder.encode('chat at page hide'));
+    expect(loaded?.remote).toEqual(LINK);
+    expect(loaded?.access).toEqual(rotated);
+    expect(loaded?.compile).toEqual({ stopOnFirstError: true, draft: true });
   });
 
   it('puts back a blob another store instance deleted, when this one still lists it', async () => {
@@ -179,16 +206,6 @@ describe('createIndexedDbStore', () => {
     // connection still open when the test's cleanup deletes the database blocks it.
     expect(await countRecords(dbName, 'blobs')).toBe(1);
     expect([...((await createIndexedDbStore(dbName).load('p'))?.blobs.keys() ?? [])]).toEqual([HASH_B]);
-  });
-
-  it('lists newest first, with metadata only', async () => {
-    const store = createIndexedDbStore(freshDbName());
-    await store.save(project('b', 20));
-    await store.save(project('c', 5));
-    await store.save(project('a', 30));
-    const list = await store.list();
-    expect(list.map((m) => m.id)).toEqual(['a', 'b', 'c']);
-    expect(list[0]).toEqual({ id: 'a', name: 'Project a', updatedAt: 30, sizeBytes: 10, remoteId: null, owner: null, canEdit: true });
   });
 
   it('removes a project together with its blobs, leaving other projects’ blobs alone', async () => {

@@ -54,8 +54,14 @@ checks both forms, and that a wrong key in either form fails `tsc`.
   `@lib/i18n/bundled` bundles all the catalogs, so the app's browser code
   never does; `test/entry-imports.test.ts` fails if the main entry imports a
   catalog statically.
+- A catalog that does not arrive is never drawn as keys: `loadI18n` rejects
+  (call it again to ask again), and `chooseLanguage` rejects and leaves the
+  language and the remembered choice as they were. What the app says when it
+  has no catalogs is in `src/without-catalogs.ts`, in every language.
 - `chooseLanguage(i18n, 'de')` switches language and remembers the choice
-  (`localStorage`, key `ui-language`). `LanguageSwitcher` calls it.
+  (`localStorage`, key `ui-language`) once the new language's catalogs are
+  here; a later choice takes the place of one still loading.
+  `LanguageSwitcher` calls it, and `onFailed` when it rejects.
   `rememberLanguage(i18n, 'de')` only remembers: `LanguageSwitcher` uses it
   when given `onNavigate`, for pages whose URL carries the language.
 - Both keep `<html lang>` and `<html dir>` in sync with the language. Use

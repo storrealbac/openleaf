@@ -1,7 +1,7 @@
 import type { CompileChoices, PdfBox, ProjectSession, WordCount } from '@core/application';
 import type { Diagnostic, EngineKind } from '@core/domain';
 import type { FormatCommand } from '@lib/editor';
-import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
+import { languageNames, supportedLanguages, useT } from '@lib/i18n';
 import {
   Button,
   DropdownMenu,
@@ -71,6 +71,7 @@ import { FileTree, type TreeCommands } from '../file-tree/FileTree';
 import { useFileLinks } from '../references/model';
 import { useFollowDraft } from '../review/follow-draft';
 import { DraftStore, ReviewFeed, ReviewSelection, type ReviewSnapshot } from '../review/model';
+import { useChooseLanguage } from '../settings/language';
 import { useLatch, useSpellingSwitch } from '../spelling/hooks';
 import { isLatexPath } from '../spelling/language';
 import { ProjectSpellingSource } from '../spelling/source';
@@ -895,6 +896,7 @@ function MoreMenu({
 }) {
   const t = useT('editor');
   const { i18n } = useTranslation();
+  const chooseLanguage = useChooseLanguage();
   const choice = useThemeStore((s) => s.choice);
   const setChoice = useThemeStore((s) => s.setChoice);
   return (
@@ -962,7 +964,7 @@ function MoreMenu({
               value={i18n.language}
               onValueChange={(v: unknown) => {
                 const lang = supportedLanguages.find((l) => l === v);
-                if (lang) void chooseLanguage(i18n, lang);
+                if (lang) chooseLanguage(lang);
               }}
             >
               {supportedLanguages.map((l) => (

@@ -10,7 +10,7 @@ function isNamespace(value: string): value is Namespace {
  * Loads one catalog. The bundler turns this template into one chunk per
  * language and namespace, so the app downloads only what it shows.
  */
-async function loadCatalog(language: string, namespace: string): Promise<Record<string, unknown>> {
+export async function loadCatalog(language: string, namespace: string): Promise<Record<string, unknown>> {
   if (!isLanguage(language) || !isNamespace(namespace)) {
     throw new Error(`no catalog for ${language}/${namespace}`);
   }

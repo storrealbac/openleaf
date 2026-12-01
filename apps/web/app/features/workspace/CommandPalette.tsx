@@ -1,11 +1,12 @@
 import type { DocEntry } from '@core/application';
 import type { EngineKind } from '@core/domain';
-import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
+import { languageNames, supportedLanguages, useT } from '@lib/i18n';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@lib/ui';
 import type { EditorMode, FormatCommand } from '@lib/editor';
 import { ArrowLeft, ArrowRightToLine, BookA, Code, Cpu, Download, Eye, FilePlus, FileText, Heading, ImagePlus, Languages, ListTree, MessageSquare, MessagesSquare, Moon, Package, Pilcrow, Play, Sigma, SlidersHorizontal, SpellCheck, Square, Sun, Table, Upload, WholeWord } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTheme, useThemeStore } from '../../state/theme';
+import { useChooseLanguage } from '../settings/language';
 import { HEADING_LEVELS, TOOLBAR_GROUPS, commandOf, isInsertCommand, type FormatToolbarCommand } from '../visual/commands';
 import { showInsertDialog } from '../visual/insert-dialog';
 
@@ -91,6 +92,7 @@ export function CommandPalette({
 }) {
   const t = useT('editor');
   const { i18n } = useTranslation();
+  const chooseLanguage = useChooseLanguage();
   const setTheme = useThemeStore((s) => s.setChoice);
   const theme = useTheme();
   const run = (fn: () => void) => () => {
@@ -250,7 +252,7 @@ export function CommandPalette({
           {supportedLanguages
             .filter((l) => l !== i18n.language)
             .map((l) => (
-              <CommandItem key={l} lang={l} onSelect={run(() => void chooseLanguage(i18n, l))}>
+              <CommandItem key={l} lang={l} onSelect={run(() => chooseLanguage(l))}>
                 <Languages aria-hidden />
                 {languageNames[l]}
               </CommandItem>

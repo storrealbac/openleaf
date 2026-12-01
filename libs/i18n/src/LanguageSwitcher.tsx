@@ -9,6 +9,8 @@ export interface LanguageSwitcherProps {
   className?: string;
   /** Called after the new language is active. */
   onChange?(language: Language): void;
+  /** Called when the language could not be loaded: the UI, and this select, stay in the current one. */
+  onFailed?(language: Language): void;
   /**
    * Instead of switching this i18n instance, remember the choice and call
    * this (a page whose URL carries the language navigates to it). `onChange`
@@ -21,7 +23,7 @@ export interface LanguageSwitcherProps {
  * A select listing the UI languages, each in its own name. Choosing one
  * switches the whole UI, updates `<html lang>` and remembers the choice.
  */
-export function LanguageSwitcher({ className, onChange, onNavigate }: LanguageSwitcherProps) {
+export function LanguageSwitcher({ className, onChange, onFailed, onNavigate }: LanguageSwitcherProps) {
   const { t, i18n } = useTranslation('common');
   const current: Language = isLanguage(i18n.resolvedLanguage) ? i18n.resolvedLanguage : 'en';
 
@@ -36,10 +38,9 @@ export function LanguageSwitcher({ className, onChange, onNavigate }: LanguageSw
           onNavigate(value);
           return;
         }
-        // A language that cannot be switched to leaves the UI, and this select, in the current one.
         void chooseLanguage(i18n, value).then(
           () => onChange?.(value),
-          () => {},
+          () => onFailed?.(value),
         );
       }}
     >

@@ -2,7 +2,7 @@ import i18next, { type i18n, type InitOptions } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { formatBytes, formatDuration } from './format';
 import { detectLanguage, isLanguage, supportedLanguages, type Language } from './languages';
-import { lazyCatalogs } from './lazy';
+import { lazyCatalogs, loadCatalog } from './lazy';
 import type { Catalogs, Namespace } from './resources';
 
 /** Where the chosen language is remembered. `localStorage` fits. */
@@ -20,6 +20,10 @@ export interface LanguageDocument {
 export const LANGUAGE_STORAGE_KEY = 'ui-language';
 
 const storages = new WeakMap<i18n, LanguageStorage>();
+/** The instances whose catalogs are fetched on demand. */
+const onDemand = new WeakSet<i18n>();
+/** The person's choices of language on this page so far, counted: a choice still loading gives way to a later one. */
+let choices = 0;
 
 function baseOptions(): InitOptions {
   return {
@@ -116,19 +120,30 @@ export interface LoadI18nOptions {
   document?: LanguageDocument | null;
 }
 
+/** The language `loadI18n` uses: the stored choice, else the browser's, else English. */
+export function preferredLanguage(options: Pick<LoadI18nOptions, 'storage' | 'browserLanguages'> = {}): Language {
+  const storage = options.storage === undefined ? defaultStorage() : options.storage;
+  return detectLanguage({ stored: readStored(storage), browser: options.browserLanguages ?? defaultBrowserLanguages() });
+}
+
+/** The namespaces an instance has been asked for. */
+function namespacesOf(instance: i18n): readonly string[] {
+  return [instance.options.ns ?? []].flat();
+}
+
 /**
  * The app's i18next instance: language from the stored choice, else the
  * browser, else English; catalogs fetched per language and namespace on
  * demand; `<html lang>` kept in sync. Resolves once `common` and the given
- * namespaces are loaded.
+ * namespaces are loaded, and rejects when one of them does not arrive (asked
+ * again, it starts anew).
  */
 export async function loadI18n(options: LoadI18nOptions = {}): Promise<i18n> {
   const storage = options.storage === undefined ? defaultStorage() : options.storage;
-  const language =
-    options.language ??
-    detectLanguage({ stored: readStored(storage), browser: options.browserLanguages ?? defaultBrowserLanguages() });
+  const language = options.language ?? preferredLanguage(options);
   const instance = i18next.createInstance();
   instance.use(lazyCatalogs).use(initReactI18next);
+  onDemand.add(instance);
   if (storage) storages.set(instance, storage);
   await instance.init({
     ...baseOptions(),
@@ -138,6 +153,9 @@ export async function loadI18n(options: LoadI18nOptions = {}): Promise<i18n> {
     // language has every key, so only the active language's catalogs are fetched.
     fallbackLng: false,
   });
+  // i18next resolves all the same, never asks again and would draw the keys.
+  const missing = namespacesOf(instance).filter((ns) => !instance.hasResourceBundle(language, ns));
+  if (missing.length > 0) throw new Error(`could not load the catalogs ${missing.map((ns) => `${language}/${ns}`).join(', ')}`);
   wire(instance, options.document === undefined ? defaultDocument() : options.document);
   return instance;
 }
@@ -149,6 +167,7 @@ export async function loadI18n(options: LoadI18nOptions = {}): Promise<i18n> {
  */
 export function rememberLanguage(instance: i18n, language: Language): void {
   if (!isLanguage(language)) throw new Error(`unsupported language ${String(language)}`);
+  choices++;
   try {
     storages.get(instance)?.setItem(LANGUAGE_STORAGE_KEY, language);
   } catch {
@@ -158,9 +177,20 @@ export function rememberLanguage(instance: i18n, language: Language): void {
 
 /**
  * Switches the UI language because the user chose it, and remembers the
- * choice. Resolves when the new language's loaded namespaces are ready.
+ * choice, once the new language's catalogs are here for every namespace in
+ * use. Rejects when one does not arrive: the language and the remembered
+ * choice are then what they were. A choice made meanwhile takes its place.
  */
 export async function chooseLanguage(instance: i18n, language: Language): Promise<void> {
+  if (!isLanguage(language)) throw new Error(`unsupported language ${String(language)}`);
+  const choice = ++choices;
+  if (onDemand.has(instance)) {
+    // i18next switches whether or not the catalogs come, and never asks again for one that did not.
+    const needed = namespacesOf(instance).filter((ns) => !instance.hasResourceBundle(language, ns));
+    const catalogs = await Promise.all(needed.map(async (ns) => ({ ns, texts: await loadCatalog(language, ns) })));
+    if (choice !== choices) return;
+    for (const { ns, texts } of catalogs) instance.addResourceBundle(language, ns, texts);
+  }
   rememberLanguage(instance, language);
   await instance.changeLanguage(language);
 }

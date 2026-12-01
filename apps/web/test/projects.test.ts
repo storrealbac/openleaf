@@ -2,7 +2,7 @@
 // catalog parsing (app/features/templates/catalog.ts). The lists, search and sort
 // are @core/domain's and tested there; the screens are tested end to end
 // (tests/e2e/120 to 128).
-import type { ProjectMeta } from '@core/application';
+import { ProjectDeletedError, type ProjectMeta } from '@core/application';
 import { EMPTY_ORGANIZATION, MAX_TAGS, MAX_TAGS_PER_PROJECT, TAG_COLORS, counts, visibleProjects, withProjectsTagged, withTag, type ListedProject, type Organization } from '@core/domain';
 import { describe, expect, it } from 'vitest';
 import {
@@ -14,6 +14,7 @@ import {
   deviceView,
   downloadName,
   freshColor,
+  linkFailureKey,
   listActions,
   nextSort,
   removalKinds,
@@ -144,6 +145,14 @@ describe('the list before Drive answers', () => {
       { key: 'remote:rb', localId: 'b', remoteId: 'rb', name: 'Mine', updatedAt: 6, owner: { name: 'Ada', me: true }, canEdit: true },
       { key: 'remote:rc', localId: 'c', remoteId: 'rc', name: 'Old link', updatedAt: 7, owner: { name: '', me: false }, canEdit: false },
     ]);
+  });
+});
+
+describe('linkFailureKey: what a failed "Save to Google Drive" says', () => {
+  it('says the project was deleted meanwhile, and otherwise that it could not be saved', () => {
+    expect(linkFailureKey(new ProjectDeletedError('gone'))).toBe('drive.linkDeleted');
+    expect(linkFailureKey(new Error('offline'))).toBe('drive.linkFailed');
+    expect(linkFailureKey(null)).toBe('drive.linkFailed');
   });
 });
 

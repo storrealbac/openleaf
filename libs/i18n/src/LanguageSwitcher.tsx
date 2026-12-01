@@ -36,7 +36,11 @@ export function LanguageSwitcher({ className, onChange, onNavigate }: LanguageSw
           onNavigate(value);
           return;
         }
-        void chooseLanguage(i18n, value).then(() => onChange?.(value));
+        // A language that cannot be switched to leaves the UI, and this select, in the current one.
+        void chooseLanguage(i18n, value).then(
+          () => onChange?.(value),
+          () => {},
+        );
       }}
     >
       <SelectTrigger aria-label={t('language.label')} className={className}>

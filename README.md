@@ -34,6 +34,7 @@ Ports: web dev 5200, e2e preview 5201, TeX assets 5190. Port 5173 is left to the
 
 The import rules are the ESLint rule `openleaf/boundaries` (`libs/config/eslint/boundaries.js`), proved by
 `libs/config/test/boundaries.test.mjs`. Relative paths that climb into another package count too.
+Rules born of past bugs, each proved by a test beside it: `openleaf/no-unhandled-chain` (a discarded `.then`/`.finally` chain handles its rejection).
 `spikes/` is throwaway M0 code: outside the workspace, lint and tests.
 
 Packages are consumed as TypeScript source through `exports`; there is no per-package build.

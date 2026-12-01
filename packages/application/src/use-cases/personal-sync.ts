@@ -128,6 +128,7 @@ export class AppPersonalSync implements PersonalSync {
     this.words.onChange(() => this.request('later'));
     ports.auth.onState((s) => {
       this.publish();
+      // eslint-disable-next-line openleaf/no-unhandled-chain -- temporary: ready never rejects; the file's owner adds the handler
       if (s.status === 'signed-in') void this.ready.then(() => this.request('now'));
       else this.clearPull();
     });

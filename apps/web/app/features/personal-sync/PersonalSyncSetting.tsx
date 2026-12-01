@@ -138,7 +138,10 @@ function ConnectedPersonalSync({ app, place }: { app: App; place: PersonalSyncPl
     const done = app.personalSync.turnOn();
     setTurnedOff(false);
     setAsking(true);
-    void done.finally(() => setAsking(false));
+    // turnOn reports its failures through the sync state; the second handler only keeps a
+    // rejection, should one ever come, from going unhandled.
+    const stopAsking = () => setAsking(false);
+    void done.then(stopAsking, stopAsking);
   };
   const turnOff = () => {
     app.personalSync.turnOff();

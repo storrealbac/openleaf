@@ -1,6 +1,8 @@
 // Shared ESLint flat config. The repository root's eslint.config.js calls
 // openleafConfig({ rootDir }). Rules:
 //   - openleaf/boundaries: the hexagon's import rules (see ./boundaries.js)
+//   - openleaf/no-unhandled-chain: a discarded .then/.finally chain handles its rejection
+//     (see ./no-unhandled-chain.js)
 //   - i18next/no-literal-string: no literal text in JSX; text goes through @lib/i18n
 //   - no default exports, no `any`, no @ts-ignore
 import js from '@eslint/js';
@@ -9,6 +11,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import { boundariesRule } from './boundaries.js';
+import { noUnhandledChainRule } from './no-unhandled-chain.js';
 
 /** Files that frameworks require to have a default export. */
 const DEFAULT_EXPORT_ALLOWED = [
@@ -53,7 +56,9 @@ export function openleafConfig({ rootDir }) {
         globals: { ...globals.browser, ...globals.node },
       },
       linterOptions: { reportUnusedDisableDirectives: 'error' },
-      plugins: { openleaf: { rules: { boundaries: boundariesRule } } },
+      plugins: {
+        openleaf: { rules: { boundaries: boundariesRule, 'no-unhandled-chain': noUnhandledChainRule } },
+      },
       rules: {
         'openleaf/boundaries': ['error', { rootDir }],
         '@typescript-eslint/no-explicit-any': 'error',
@@ -74,6 +79,12 @@ export function openleafConfig({ rootDir }) {
       // Config files, test setup and scripts are not part of the hexagon.
       files: ['**/*.config.{js,mjs,cjs,ts,mts}', '**/scripts/**', '**/bin/**'],
       rules: { 'openleaf/boundaries': 'off' },
+    },
+    {
+      // Shipped code: a promise chain nobody keeps must handle its own rejection (fe4b52b).
+      files: ['packages/*/src/**', 'libs/*/src/**', 'apps/web/app/**'],
+      ignores: TEST_FILES,
+      rules: { 'openleaf/no-unhandled-chain': 'error' },
     },
     {
       files: DEFAULT_EXPORT_ALLOWED,

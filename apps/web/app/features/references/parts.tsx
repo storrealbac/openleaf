@@ -94,10 +94,13 @@ export function KeyForm({ connecting, error, remember, onRememberChange, onConne
       field.focus();
       return;
     }
-    void onConnect(field.value.trim()).then((connected) => {
-      if (connected && input.current) input.current.value = '';
-      else input.current?.focus();
-    });
+    // onConnect reports its own failures and resolves false; a rejection counts as one of them.
+    void onConnect(field.value.trim())
+      .catch(() => false)
+      .then((connected) => {
+        if (connected && input.current) input.current.value = '';
+        else input.current?.focus();
+      });
   };
 
   return (

@@ -544,6 +544,7 @@ class Session implements ProjectSession {
     this.registering = true;
     const next = mergeAccess(access, { ...access, editors: [{ publicKey, email, addedAt: this.ports.now() }], removed: [] });
     this.markDirty();
+    // eslint-disable-next-line openleaf/no-unhandled-chain -- temporary: the file's owner adds the handler
     void this.sync.setAccess(next).finally(() => {
       this.registering = false;
     });
@@ -567,6 +568,7 @@ class Session implements ProjectSession {
     const access = this.sync.getAccess();
     if (!collab) return;
     if (access && collab.isJoined() && collab.roomId() !== access.roomId) {
+      // eslint-disable-next-line openleaf/no-unhandled-chain -- temporary: the file's owner adds the handler
       void collab.moveTo(access).then(() => collab.saved(revision, fp));
       return;
     }

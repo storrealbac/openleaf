@@ -265,6 +265,7 @@ export class AppProjectList implements ProjectList {
       if (stored.remote) {
         // Drive's copy (its content and its file name) follows in the background, as after an editor closes; never rejects.
         const last = { id, state: doc.encode(), blobs: new Map(stored.blobs), link: stored.remote, access: stored.access, canEdit: stored.remote.canEdit, chat: stored.chat ?? null };
+        // eslint-disable-next-line openleaf/no-unhandled-chain -- temporary: runFinalSync never rejects; the file's owner adds the handler
         void runFinalSync(this.ports, last).then(() => this.emit());
       }
     } finally {

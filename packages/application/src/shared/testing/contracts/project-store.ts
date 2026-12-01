@@ -391,6 +391,22 @@ export function projectStoreContract(
       expect([...((await store.load('p1'))?.blobs.keys() ?? [])]).toEqual([shared]);
     });
 
+    // The person's last choice of where the project is saved, so that an older session cannot undo it by a save.
+    it('link: when the person last chose where the project is saved is kept with the record, linked or not, and 0 when never', async () => {
+      const store = await factory();
+      await store.save(project('p1', 1, { remote: LINK, linkChosenAt: 1_700_000_000_500 }));
+      expect((await store.load('p1'))?.linkChosenAt).toBe(1_700_000_000_500);
+      await store.save(project('p1', 2, { remote: null, linkChosenAt: 1_700_000_000_900 }));
+      const kept = await store.load('p1');
+      expect(kept?.remote).toBeNull();
+      expect(kept?.linkChosenAt).toBe(1_700_000_000_900);
+      // Given back by an urgent save that replaced it, like the rest of the record.
+      const urgent = await store.save(project('p1', 3, { remote: LINK }), { writes: (kept?.writes ?? 0) + 1, urgent: true });
+      expect(urgent && urgent.status === 'saved' ? urgent.overwritten?.linkChosenAt : null).toBe(1_700_000_000_900);
+      // A record saved without one (before it existed, or by an older version): never chosen.
+      expect((await store.load('p1'))?.linkChosenAt ?? 0).toBe(0);
+    });
+
     it('starts empty', async () => {
       const store = await factory();
       expect(await store.list()).toEqual([]);

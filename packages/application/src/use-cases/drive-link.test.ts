@@ -755,6 +755,127 @@ describe('"Save as a new file" for a shared project whose Drive file is gone (fi
   });
 });
 
+describe('"Keep on this device" counts for every session of the project (drive-link N3, trace-after2-2)', () => {
+  /** A linked project whose Drive file is gone, and a session of each tab that opened it while it was there. */
+  async function goneInTwoSessions(b: Browser, sameTab: boolean) {
+    const app = b.tab();
+    const id = await app.createProject('X');
+    const start = await app.openProject(id);
+    await start.linkToRemote();
+    await start.close();
+    await autosave();
+    const file = liveFiles(b)[0] ?? '';
+    const other = await app.openProject(id);
+    const keeper = await (sameTab ? app : b.tab()).openProject(id);
+    await vi.waitFor(() => {
+      expect(other.getSyncState()).toMatchObject({ status: 'synced' });
+    });
+    return { id, file, other, keeper };
+  }
+
+  /** The keeper finds the file gone and lets it go. */
+  async function keepHere(b: Browser, file: string, keeper: Awaited<ReturnType<App['openProject']>>): Promise<void> {
+    b.remote.removeBehind(file);
+    await keeper.syncNow();
+    await vi.waitFor(() => {
+      expect(keeper.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    });
+    await keeper.unlinkFromRemote();
+  }
+
+  for (const sameTab of [false, true]) {
+    const where = sameTab ? 'the same tab' : 'another tab';
+
+    it(`StoredLinkIsLatest: the autosave of a session in ${where} does not store the forgotten link again, and that session is device-only too`, async () => {
+      const b = browser();
+      const { id, file, other, keeper } = await goneInTwoSessions(b, sameTab);
+      other.document.createText('a.tex', 'A');
+      await keepHere(b, file, keeper);
+      expect(await storedLink(b, id)).toBeNull();
+      await autosave();
+      expect(await storedLink(b, id)).toBeNull();
+      expect(other.isLinked()).toBe(false);
+      expect(other.getSyncState()).toEqual({ status: 'local-only' });
+      await other.close();
+      await keeper.close();
+      await autosave();
+      expect(await storedLink(b, id)).toBeNull();
+    });
+
+    it(`StoredLinkIsLatest: the close of a session in ${where} does not store the forgotten link again, and its last run writes nothing to the forgotten file`, async () => {
+      const b = browser();
+      const { id, file, other, keeper } = await goneInTwoSessions(b, sameTab);
+      other.document.createText('a.tex', 'A');
+      await keepHere(b, file, keeper);
+      const calls = b.remote.calls.length;
+      await other.close();
+      await autosave();
+      expect(await storedLink(b, id)).toBeNull();
+      expect(b.remote.calls.slice(calls).filter((c) => c.remoteId === file)).toEqual([]);
+      await keeper.close();
+      expect(await storedLink(b, id)).toBeNull();
+      const doc = b.ports.documents.decode((await b.store.load(id))?.state ?? new Uint8Array());
+      expect(doc.readText('a.tex')).toBe('A');
+      doc.destroy();
+    });
+  }
+
+  it('StoredLinkIsLatest: an upload of another tab, answered after the file was let go, does not link the project again', async () => {
+    const b = browser();
+    const { id, file, other, keeper } = await goneInTwoSessions(b, false);
+    other.document.createText('a.tex', 'A');
+    await autosave();
+    b.remote.holdNext('update');
+    void other.syncNow();
+    await b.remote.applied;
+    await keepHere(b, file, keeper);
+    expect(await storedLink(b, id)).toBeNull();
+    b.remote.release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await storedLink(b, id)).toBeNull();
+    expect(other.isLinked()).toBe(false);
+    await autosave();
+    expect(await storedLink(b, id)).toBeNull();
+    await other.close();
+    await keeper.close();
+    expect(await storedLink(b, id)).toBeNull();
+  });
+
+  it('a dashboard rename after it keeps the project on this device for the tabs still open', async () => {
+    const b = browser();
+    const { id, file, other, keeper } = await goneInTwoSessions(b, false);
+    await keepHere(b, file, keeper);
+    await b.tab().projects.rename(`local:${id}`, 'New');
+    other.document.createText('a.tex', 'A');
+    await autosave();
+    expect(await storedLink(b, id)).toBeNull();
+    expect(other.isLinked()).toBe(false);
+    await other.close();
+    await keeper.close();
+  });
+
+  it('saving to Google Drive again after it makes a new file, which the other tabs take', async () => {
+    const b = browser();
+    const { id, file, other, keeper } = await goneInTwoSessions(b, false);
+    await keepHere(b, file, keeper);
+    other.document.createText('a.tex', 'A');
+    await autosave();
+    await keeper.linkToRemote();
+    const again = await storedLink(b, id);
+    expect(again).not.toBeNull();
+    expect(again).not.toBe(file);
+    other.document.createText('b.tex', 'B');
+    await autosave();
+    expect(await storedLink(b, id)).toBe(again);
+    expect(other.isLinked()).toBe(true);
+    await other.close();
+    await keeper.close();
+    await autosave();
+    expect(await storedLink(b, id)).toBe(again);
+    expect(liveFiles(b)).toEqual([again]);
+  });
+});
+
 describe('a run of an older link generation', () => {
   it("drive-link cx13: the last run after close does not link again a file the user chose to forget", async () => {
     const b = browser();

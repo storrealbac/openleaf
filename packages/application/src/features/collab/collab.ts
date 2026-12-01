@@ -104,6 +104,18 @@ export const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
 export const MAX_BLOB_BYTES = 50 * 1024 * 1024;
 export const MAX_PARTIALS_PER_SENDER = 4;
 export const MAX_BLOB_REQUEST = 16;
+/**
+ * Rule 12: the bytes of a binary that someone just added follow the update that
+ * names it, so that binary is asked for only when they did not start to arrive
+ * in this time.
+ */
+export const OFFER_WAIT_MS = 1_500;
+/**
+ * A copy of a binary still answers its askers this long after its last frame
+ * left: a request that was already on its way then is for that copy. Shorter
+ * than OFFER_WAIT_MS and ANSWER_WAIT_MS: who asks again after those did not get it.
+ */
+export const COPY_GRACE_MS = 1_000;
 /** Rule 12: a binary still missing after `everyone` is asked for again after this long, doubling each time up to BLOB_RETRY_MAX_MS. */
 export const BLOB_RETRY_MS = 30_000;
 export const BLOB_RETRY_MAX_MS = 300_000;
@@ -706,6 +718,39 @@ interface Partial {
   /** When its last chunk arrived. */
   lastAt: number;
   signer: string | null;
+  /** A blob's hash, once its first chunk arrived. */
+  hash: string | null;
+  /** A relay connection was lost since its last chunk: some of it may never come (breakCopies). */
+  broken: boolean;
+}
+
+/** A binary the files use and this session lacks. */
+interface Wanted {
+  /** Not asked for before this time: its bytes were offered and may be on their way. */
+  askAt: number;
+  /** Asked for from this time on whatever else arrives. */
+  latest: number;
+}
+
+/** A binary asked for in a request round. */
+interface Asked {
+  /** When the answer should have started to arrive. */
+  due: number;
+  /** The round's second request, to everyone, went out. */
+  everyone: boolean;
+}
+
+/** A copy of a binary that this session sends: from the request until COPY_GRACE_MS after its last frame left the Pacer. */
+interface Copy {
+  readonly hash: string;
+  /** The sessions it answers (for an offer, the peers known then). */
+  readonly askers: Set<string>;
+  /** Frames still in the Pacer. */
+  left: number;
+  /** When its last frame left. */
+  sentAt: number;
+  /** Its first frame left: a session that asks from now on cannot use it. */
+  started: boolean;
 }
 
 type AnyUpdate = Extract<Message, { type: 'update' | 'chat-update' }>;
@@ -722,6 +767,9 @@ interface Joined {
   readonly keys: RoomKeys;
   readonly room: Room;
   readonly pacer: Pacer;
+  /** The copies of binaries being sent, and the copy each of their frames belongs to. */
+  readonly copies: Set<Copy>;
+  readonly copyOf: WeakMap<Uint8Array, Copy>;
   statuses: readonly RelayStatus[];
   openedOnce: boolean;
   left: boolean;
@@ -820,7 +868,11 @@ export class CollabSession {
   /** A join request is out and no answer came yet. */
   private awaiting = false;
   private everyoneSent = false;
-  private requestedBlobs = new Set<string>();
+  private offerTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly wantedBlobs = new Map<string, Wanted>();
+  private readonly requestedBlobs = new Map<string, Asked>();
+  /** The copies being hashed, by the hash they are sent as. */
+  private readonly hashing = new Map<string, number>();
 
   private outChain: Promise<void> = Promise.resolve();
   private inChain: Promise<void> = Promise.resolve();
@@ -1019,11 +1071,29 @@ export class CollabSession {
   /** A binary was added here: send it when someone is there to get it (rule 12). */
   offerBlob(hash: string): void {
     if (!this.joined || !this.knowsPeer()) return;
-    const bytes = this.host.blob(hash);
-    if (!bytes || bytes.length > MAX_BLOB_BYTES) return;
     // The update naming the file goes first, so the receiver knows the document uses the hash.
     this.flushWindow();
-    this.send({ type: 'blob', hash, bytes });
+    const now = this.host.now();
+    this.sendCopy(hash, [...this.heard].filter(([, at]) => now - at < PRESENT_MS).map(([id]) => id));
+  }
+
+  /**
+   * Queues a copy of a binary for these sessions, unless one that serves them is
+   * queued already: one that has not started, or one that is being sent to them.
+   */
+  private sendCopy(hash: string, askers: readonly string[]): void {
+    const j = this.joined;
+    const bytes = this.host.blob(hash);
+    if (!j || !bytes || bytes.length > MAX_BLOB_BYTES) return;
+    for (const c of j.copies) if (this.host.now() - c.sentAt >= COPY_GRACE_MS) j.copies.delete(c);
+    const queued = [...j.copies].find((c) => c.hash === hash && (!c.started || askers.every((id) => c.askers.has(id))));
+    if (queued) {
+      for (const id of askers) queued.askers.add(id);
+      return;
+    }
+    const copy: Copy = { hash, askers: new Set(askers), left: 0, sentAt: Infinity, started: false };
+    j.copies.add(copy);
+    this.send({ type: 'blob', hash, bytes }, j, copy);
   }
 
   /**
@@ -1052,7 +1122,13 @@ export class CollabSession {
     const perSecond = Math.max(1, Math.floor(this.host.transport.maxFramesPerSecond / 2));
     let joined: Joined | null = null;
     const pacer = new Pacer(perSecond, () => this.host.now(), (frame) => {
-      if (joined && !joined.left) joined.room.send(frame);
+      if (!joined || joined.left) return;
+      const copy = joined.copyOf.get(frame);
+      if (copy) {
+        copy.started = true;
+        if (--copy.left === 0) copy.sentAt = this.host.now();
+      }
+      joined.room.send(frame);
     });
     const room = this.host.transport.join(access.roomId, {
       onFrame: (frame) => {
@@ -1064,7 +1140,7 @@ export class CollabSession {
         if (joined) this.status(joined, relays);
       },
     });
-    joined = { keys, room, pacer, statuses: room.status(), openedOnce: false, left: false, onOpen: null, farewell: null };
+    joined = { keys, room, pacer, copies: new Set(), copyOf: new WeakMap(), statuses: room.status(), openedOnce: false, left: false, onOpen: null, farewell: null };
     this.joined = joined;
     if (joined.statuses.some((s) => s.state === 'open')) {
       joined.openedOnce = true;
@@ -1193,13 +1269,14 @@ export class CollabSession {
     this.awaiting = false;
     this.everyoneSent = false;
     this.requestedBlobs.clear();
+    this.wantedBlobs.clear();
     this.blobRetries = 0;
     this.clearTimers();
   }
 
   private clearTimers(): void {
-    for (const t of [this.windowTimer, this.announceTimer, this.expiryTimer, this.waitTimer, this.blobWaitTimer, this.blobRetryTimer]) if (t !== null) clearTimeout(t);
-    this.windowTimer = this.announceTimer = this.expiryTimer = this.waitTimer = this.blobWaitTimer = this.blobRetryTimer = null;
+    for (const t of [this.windowTimer, this.announceTimer, this.expiryTimer, this.waitTimer, this.offerTimer, this.blobWaitTimer, this.blobRetryTimer]) if (t !== null) clearTimeout(t);
+    this.windowTimer = this.announceTimer = this.expiryTimer = this.waitTimer = this.offerTimer = this.blobWaitTimer = this.blobRetryTimer = null;
     for (const t of this.jitterTimers) clearTimeout(t);
     this.jitterTimers.clear();
     for (const e of this.editors.values()) {
@@ -1215,8 +1292,11 @@ export class CollabSession {
     const opened = relays.some((r, i) => r.state === 'open' && before[i]?.state !== 'open');
     if (opened) {
       j.openedOnce = true;
+      // With no relay open, what this session sent of a copy is lost: whoever asks for that binary now needs another one.
+      if (!before.some((s) => s.state === 'open')) for (const copy of j.copies) if (copy.started) copy.askers.clear();
       j.onOpen?.();
       this.cueMoved(j);
+      if (j === this.joined) this.breakCopies(null);
       // Rule 1: a relay opening is the cue to resync, unless a request is out already.
       if (j === this.joined && !this.awaiting) this.requestJoin();
     }
@@ -1226,7 +1306,7 @@ export class CollabSession {
   // --- sending ---
 
   /** Seals and queues one message, in production order. */
-  private send(message: Message, to: Joined | null = this.joined): void {
+  private send(message: Message, to: Joined | null = this.joined, copy: Copy | null = null): void {
     if (!to || to.left) return;
     const signed = isSignedType(message.type);
     if (signed && (this.host.role() !== 'editor' || !this.deviceKey)) return;
@@ -1238,9 +1318,15 @@ export class CollabSession {
       .then(async () => {
         const frames = await sealMessage(this.host.crypto, to.keys, this.sessionId, id, message, { signerKey: signed ? this.deviceKey : null, chunkBytes });
         if (to.left) return;
+        if (copy) {
+          copy.left = frames.length;
+          for (const f of frames) to.copyOf.set(f, copy);
+        }
         for (const f of frames) to.pacer.push(f, presence, bulk);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (copy) to.copies.delete(copy);
+      });
   }
 
   private localUpdate(update: Uint8Array): void {
@@ -1396,35 +1482,102 @@ export class CollabSession {
     this.send({ type: 'chat-request', everyone: false, target: id, vector: chat.encodeStateVector() });
   }
 
-  /** Rule 12: ask for binaries the current files use and this session lacks. */
-  private checkBlobs(): void {
-    if (!this.joined || this.awaiting) return;
-    const missing: string[] = [];
-    for (const entry of this.host.document.listFiles().values()) {
-      if (entry.kind !== 'binary' || this.host.hasBlob(entry.hash) || this.requestedBlobs.has(entry.hash) || missing.includes(entry.hash)) continue;
-      missing.push(entry.hash);
+  /** The binaries the current files use and this session lacks. */
+  private missingBlobs(): Set<string> {
+    const missing = new Set<string>();
+    for (const entry of this.host.document.listFiles().values()) if (entry.kind === 'binary' && !this.host.hasBlob(entry.hash)) missing.add(entry.hash);
+    return missing;
+  }
+
+  /**
+   * Rule 12: ask for binaries the current files use and this session lacks, but
+   * not for one whose copy is coming in or being hashed, nor yet for one that a
+   * peer just added (`live`: the update is a change its sender just made), whose
+   * bytes follow that update.
+   */
+  private checkBlobs(live = false): void {
+    if (!this.joined) return;
+    const now = this.host.now();
+    const missing = this.missingBlobs();
+    for (const hash of this.wantedBlobs.keys()) if (!missing.has(hash)) this.wantedBlobs.delete(hash);
+    for (const hash of missing) {
+      if (!this.wantedBlobs.has(hash)) this.wantedBlobs.set(hash, live ? { askAt: now + OFFER_WAIT_MS, latest: now + PARTIAL_MS } : { askAt: now, latest: now });
     }
-    if (missing.length === 0 || !this.knowsPeer()) return;
-    for (let i = 0; i < missing.length; i += MAX_BLOB_REQUEST) {
-      const hashes = missing.slice(i, i + MAX_BLOB_REQUEST);
-      for (const h of hashes) this.requestedBlobs.add(h);
+    if (missing.size === 0) return;
+    this.armBlobRetry();
+    if (this.awaiting || !this.knowsPeer()) return;
+    const ask: string[] = [];
+    for (const [hash, wanted] of this.wantedBlobs) {
+      if (this.requestedBlobs.has(hash)) continue;
+      if (this.copyComing(hash)) {
+        // Looked at again soon: the rest of the copy may be lost.
+        wanted.askAt = now + ANSWER_WAIT_MS;
+        continue;
+      }
+      // Binaries added together come one after the other: while one is coming, the next offer may still follow it.
+      if (wanted.askAt <= now && now < wanted.latest && this.blobArriving()) wanted.askAt = now + OFFER_WAIT_MS;
+      if (wanted.askAt <= now) ask.push(hash);
+    }
+    for (let i = 0; i < ask.length; i += MAX_BLOB_REQUEST) {
+      const hashes = ask.slice(i, i + MAX_BLOB_REQUEST);
+      for (const h of hashes) this.requestedBlobs.set(h, { due: now + ANSWER_WAIT_MS, everyone: false });
       this.send({ type: 'blob-request', everyone: false, hashes });
     }
-    if (this.blobWaitTimer !== null) return;
+    this.armOffer();
+    this.armBlobWait();
+  }
+
+  /** Looks again when the first offered binary should have started to arrive, or a copy that is coming in should have ended. */
+  private armOffer(): void {
+    if (this.offerTimer !== null) return;
+    const now = this.host.now();
+    let next = Infinity;
+    for (const wanted of this.wantedBlobs.values()) if (wanted.askAt > now) next = Math.min(next, wanted.askAt);
+    if (!Number.isFinite(next)) return;
+    this.offerTimer = setTimeout(() => {
+      this.offerTimer = null;
+      this.checkBlobs();
+    }, next - now);
+  }
+
+  private armBlobWait(): void {
+    if (this.blobWaitTimer !== null || this.requestedBlobs.size === 0) return;
+    const next = Math.min(...[...this.requestedBlobs.values()].map((r) => r.due));
     this.blobWaitTimer = setTimeout(() => {
       this.blobWaitTimer = null;
-      const still = [...this.requestedBlobs].filter((h) => !this.host.hasBlob(h));
-      this.requestedBlobs.clear();
-      for (let i = 0; i < still.length; i += MAX_BLOB_REQUEST) this.send({ type: 'blob-request', everyone: true, hashes: still.slice(i, i + MAX_BLOB_REQUEST) });
-      if (still.length > 0) this.armBlobRetry();
-    }, ANSWER_WAIT_MS);
+      this.blobsDue();
+    }, Math.max(1, next - this.host.now()));
+  }
+
+  /**
+   * Rule 12, the answers that did not come: first everyone is asked; after that
+   * the round is over and a later update, or the retry, starts another one. A
+   * binary whose copy is coming in or being hashed stays asked for meanwhile.
+   */
+  private blobsDue(): void {
+    const now = this.host.now();
+    const still: string[] = [];
+    for (const [hash, asked] of this.requestedBlobs) {
+      if (this.host.hasBlob(hash)) this.requestedBlobs.delete(hash);
+      else if (asked.due > now) continue;
+      else if (this.copyComing(hash)) asked.due = now + ANSWER_WAIT_MS;
+      else if (asked.everyone) this.requestedBlobs.delete(hash);
+      else {
+        still.push(hash);
+        this.requestedBlobs.set(hash, { due: now + ANSWER_WAIT_MS, everyone: true });
+      }
+    }
+    for (let i = 0; i < still.length; i += MAX_BLOB_REQUEST) this.send({ type: 'blob-request', everyone: true, hashes: still.slice(i, i + MAX_BLOB_REQUEST) });
+    if (still.length > 0) this.armBlobRetry();
+    this.armBlobWait();
   }
 
   /**
    * Rule 12 in a quiet room: the copies asked for may all be lost, and no
    * update may come to set off checkBlobs again. So while a binary is still
    * missing, a new round is asked later, backing off, and not while a copy is
-   * still coming in (it would only add another copy of the same bytes).
+   * still coming in or being hashed (it would only add another copy of the same
+   * bytes).
    */
   private armBlobRetry(): void {
     if (this.blobRetryTimer !== null || !this.joined) return;
@@ -1432,27 +1585,43 @@ export class CollabSession {
     this.blobRetryTimer = setTimeout(() => {
       this.blobRetryTimer = null;
       if (!this.joined || this.closed) return;
-      const missing = [...this.host.document.listFiles().values()].some((e) => e.kind === 'binary' && !this.host.hasBlob(e.hash));
-      if (!missing) {
+      if (this.missingBlobs().size === 0) {
         this.blobRetries = 0;
         return;
       }
-      if (this.blobArriving()) {
-        this.armBlobRetry();
-        return;
+      if (!this.blobArriving()) {
+        this.blobRetries++;
+        this.checkBlobs();
       }
-      this.blobRetries++;
-      this.checkBlobs();
-      // No round started (no peer known, a join still unanswered): wait again. A round started re-arms from its `everyone`.
-      if (this.blobWaitTimer === null) this.armBlobRetry();
+      this.armBlobRetry();
     }, wait);
   }
 
-  /** Some binary's chunks are still coming in (a partial that got a chunk less than PARTIAL_MS ago). */
+  /** A copy of this binary is coming in or being hashed. */
+  private copyComing(hash: string): boolean {
+    return this.hashing.has(hash) || this.arriving((p) => p.hash === hash);
+  }
+
+  /** Some binary's copy is coming in or being hashed. */
   private blobArriving(): boolean {
+    return this.hashing.size > 0 || this.arriving(() => true);
+  }
+
+  /** Some binary's chunks are still coming in (a partial that got a chunk less than PARTIAL_MS ago). */
+  private arriving(which: (p: Partial) => boolean): boolean {
     const now = this.host.now();
-    for (const mine of this.partials.values()) for (const p of mine.values()) if (p.type === 'blob' && now - p.lastAt < PARTIAL_MS) return true;
+    for (const mine of this.partials.values()) for (const p of mine.values()) if (p.type === 'blob' && !p.broken && now - p.lastAt < PARTIAL_MS && which(p)) return true;
     return false;
+  }
+
+  /**
+   * A relay connection was lost, this session's (null) or that peer's, or the peer
+   * left: chunks of a copy may be lost too, so the copy is not waited for. The
+   * next chunk, when none before it is missing, shows that it goes on (through
+   * the other relay), and it is waited for again (assemble).
+   */
+  private breakCopies(from: string | null): void {
+    for (const [sender, mine] of this.partials) if (from === null || sender === from) for (const p of mine.values()) p.broken = true;
   }
 
   // --- receiving ---
@@ -1566,14 +1735,16 @@ export class CollabSession {
         if (oldest === undefined) break;
         mine.delete(oldest);
       }
-      p = { type: inner.type, count: inner.count, parts: new Array<Uint8Array | undefined>(inner.count), got: 0, bytes: 0, lastAt: now, signer };
+      p = { type: inner.type, count: inner.count, parts: new Array<Uint8Array | undefined>(inner.count), got: 0, bytes: 0, lastAt: now, signer, hash: null, broken: false };
       mine.set(inner.messageId, p);
     }
     if (p.type !== inner.type || p.count !== inner.count || p.signer !== signer) return null;
     if (p.parts[inner.index]) return null;
     p.parts[inner.index] = inner.chunk;
     p.lastAt = now;
+    if (inner.type === 'blob' && inner.index === 0 && inner.chunk.length >= 32) p.hash = toHex(inner.chunk.subarray(0, 32));
     p.got++;
+    if (p.got > inner.index) p.broken = false;
     p.bytes += inner.chunk.length;
     if (p.bytes > MAX_MESSAGE_BYTES) {
       mine.delete(inner.messageId);
@@ -1605,7 +1776,7 @@ export class CollabSession {
         this.host.document.presence.applyRemote(m.bytes);
         return true;
       case 'blob-request':
-        this.onBlobRequest(m);
+        this.onBlobRequest(from, m);
         return true;
       case 'blob':
         void this.onBlob(m);
@@ -1743,7 +1914,7 @@ export class CollabSession {
     }
     if (m.seq > 0) this.track(from, signer, m.seq);
     if (m.replyTo === this.sessionId) this.answered();
-    this.checkBlobs();
+    this.checkBlobs(m.seq > 0);
     this.host.applied?.();
   }
 
@@ -1856,6 +2027,7 @@ export class CollabSession {
     if (m.counter <= Math.max(known?.counter ?? -1, this.departedCounter(from))) return false;
     if (m.leaving) {
       if (known?.gapTimer) clearTimeout(known.gapTimer);
+      this.breakCopies(from);
       this.editors.delete(from);
       this.departed.set(from, { counter: m.counter, at: now });
       this.heard.delete(from);
@@ -1884,6 +2056,11 @@ export class CollabSession {
   }
 
   private onRequest(from: string, m: Extract<Message, { type: 'sync-request' }>): void {
+    if (m.target === null) {
+      // A join: a relay of that session opened. What it was sending may be lost, and so may what it was being sent.
+      this.breakCopies(from);
+      for (const copy of this.joined?.copies ?? []) if (copy.started) copy.askers.delete(from);
+    }
     if (this.host.role() !== 'editor') return;
     if (m.target !== null) {
       if (m.target === this.sessionId) this.answer(from, m.vector);
@@ -1924,12 +2101,9 @@ export class CollabSession {
     if (snapshot) this.send({ type: 'presence', bytes: snapshot });
   }
 
-  private onBlobRequest(m: Extract<Message, { type: 'blob-request' }>): void {
+  private onBlobRequest(from: string, m: Extract<Message, { type: 'blob-request' }>): void {
     if (!m.everyone && !(this.host.role() === 'editor' && this.isAnswerer())) return;
-    for (const hash of m.hashes) {
-      const bytes = this.host.blob(hash);
-      if (bytes && bytes.length <= MAX_BLOB_BYTES) this.send({ type: 'blob', hash, bytes });
-    }
+    for (const hash of m.hashes) this.sendCopy(hash, [from]);
   }
 
   /** Rule 12: kept only when the document uses the hash, this session lacks it, and the bytes hash to it. */
@@ -1937,7 +2111,12 @@ export class CollabSession {
     if (m.bytes.length > MAX_BLOB_BYTES || this.host.hasBlob(m.hash)) return;
     const used = [...this.host.document.listFiles().values()].some((e) => e.kind === 'binary' && e.hash === m.hash);
     if (!used) return;
-    const actual = await this.host.crypto.sha256Hex(m.bytes);
+    this.hashing.set(m.hash, (this.hashing.get(m.hash) ?? 0) + 1);
+    const actual = await this.host.crypto.sha256Hex(m.bytes).finally(() => {
+      const left = (this.hashing.get(m.hash) ?? 1) - 1;
+      if (left > 0) this.hashing.set(m.hash, left);
+      else this.hashing.delete(m.hash);
+    });
     if (actual !== m.hash || this.closed || this.host.hasBlob(m.hash)) return;
     this.requestedBlobs.delete(m.hash);
     this.host.addBlob(m.hash, m.bytes);

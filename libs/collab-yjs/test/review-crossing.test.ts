@@ -316,6 +316,189 @@ describe('who makes the new suggestion', () => {
   });
 });
 
+describe('an insertion accepted while its author removes characters of it', () => {
+  it('what the author removed, and the reviewer accepted, is a pending deletion of the author, on both copies', () => {
+    const { ada, bob, id } = withInsertion();
+    tracked(ada, 'Ada', 6, 1, ''); // g
+    tracked(ada, 'Ada', 5, 1, ''); // i
+    bob.review.accept(id);
+    settle(ada, bob);
+    for (const d of [ada, bob]) expect([d.readText('main.tex'), shown(d)]).toEqual(['The b cat.', [['delete', 'Ada', 'ig']]]);
+    expect(bob.review.changes()).toEqual(ada.review.changes());
+    bob.review.reject(only(bob));
+    settle(ada, bob);
+    for (const d of [ada, bob]) expect([d.readText('main.tex'), shown(d)]).toEqual(['The big cat.', []]);
+  });
+
+  it('also when the author removed all of it, or replaced a part', () => {
+    const all = withInsertion();
+    tracked(all.ada, 'Ada', 4, 4, '');
+    all.bob.review.accept(all.id);
+    settle(all.ada, all.bob);
+    for (const d of [all.ada, all.bob]) expect([d.readText('main.tex'), shown(d)]).toEqual(['The cat.', [['delete', 'Ada', 'big ']]]);
+
+    const part = withInsertion();
+    tracked(part.ada, 'Ada', 5, 2, 'ol');
+    part.bob.review.accept(part.id);
+    settle(part.ada, part.bob);
+    for (const d of [part.ada, part.bob]) {
+      expect([d.readText('main.tex'), shown(d)]).toEqual([
+        'The bol cat.',
+        [
+          ['delete', 'Ada', 'ig'],
+          ['insert', 'Ada', 'ol'],
+        ],
+      ]);
+    }
+  });
+
+  it('not what the reviewer had not seen, or knew to be removed, nor when they rejected it', () => {
+    const unseen = withInsertion();
+    type(unseen.ada, 'Ada', 8, 'fat ');
+    tracked(unseen.ada, 'Ada', 8, 4, '');
+    unseen.bob.review.accept(unseen.id);
+    settle(unseen.ada, unseen.bob);
+    for (const d of [unseen.ada, unseen.bob]) expect([d.readText('main.tex'), shown(d)]).toEqual(['The big cat.', []]);
+
+    const known = withInsertion();
+    tracked(known.ada, 'Ada', 5, 2, '');
+    send(known.ada, known.bob);
+    known.bob.review.accept(known.id);
+    settle(known.ada, known.bob);
+    for (const d of [known.ada, known.bob]) expect([d.readText('main.tex'), shown(d)]).toEqual(['The b cat.', []]);
+
+    for (const length of [2, 4]) {
+      const rejected = withInsertion();
+      tracked(rejected.ada, 'Ada', 4, length, '');
+      rejected.bob.review.reject(rejected.id);
+      settle(rejected.ada, rejected.bob);
+      for (const d of [rejected.ada, rejected.bob]) expect([d.readText('main.tex'), shown(d)]).toEqual(['The cat.', []]);
+    }
+  });
+
+  it('not when someone else rejected it as well', () => {
+    for (const first of ['bob', 'cy'] as const) {
+      const { ada, bob, id } = withInsertion();
+      const cy = copyOf(ada);
+      tracked(ada, 'Ada', 5, 2, '');
+      bob.review.accept(id);
+      cy.review.reject(id);
+      send(first === 'bob' ? bob : cy, ada);
+      settle(ada, bob, cy);
+      for (const d of [ada, bob, cy]) expect([d.readText('main.tex'), shown(d)], first).toEqual(['The cat.', []]);
+    }
+  });
+
+  it('in as many deletions as someone else has between', () => {
+    const { ada, bob, id } = withInsertion();
+    tracked(bob, 'Bob', 5, 1, ''); // i
+    settle(ada, bob);
+    tracked(ada, 'Ada', 5, 1, ''); // g
+    tracked(ada, 'Ada', 4, 1, ''); // b
+    bob.review.accept(id);
+    settle(ada, bob);
+    for (const d of [ada, bob]) {
+      expect(shown(d)).toEqual([
+        ['delete', 'Ada', 'b'],
+        ['delete', 'Bob', 'i'],
+        ['delete', 'Ada', 'g'],
+      ]);
+    }
+    bob.review.reject(bob.review.changes().map((c) => c.id));
+    settle(ada, bob);
+    for (const d of [ada, bob]) expect([d.readText('main.tex'), shown(d)]).toEqual(['The big cat.', []]);
+  });
+
+  it('by the copy that removed them alone, once', () => {
+    const { ada, bob, id } = withInsertion();
+    const tab = copyOf(ada);
+    tracked(tab, 'Ada', 0, 0, '<');
+    settle(ada, bob, tab);
+    tracked(ada, 'Ada', 6, 2, '');
+    bob.review.accept(id);
+    send(ada, tab);
+    send(bob, tab);
+    send(bob, ada);
+    settle(ada, bob, tab);
+    for (const d of [ada, bob, tab]) {
+      expect(shown(d)).toEqual([
+        ['insert', 'Ada', '<'],
+        ['delete', 'Ada', 'ig'],
+      ]);
+    }
+  });
+});
+
+describe('an insertion resolved while someone else types inside it', () => {
+  it('is resolved whole: only what they typed is pending', () => {
+    for (const verb of ['accept', 'reject'] as const) {
+      const { ada, bob, id } = withInsertion();
+      const cy = copyOf(ada);
+      tracked(cy, 'Cy', 6, 0, 'X');
+      bob.review[verb](id);
+      settle(ada, bob, cy);
+      for (const d of [ada, bob, cy]) expect([d.readText('main.tex'), shown(d)], verb).toEqual([verb === 'accept' ? 'The biXg cat.' : 'The Xcat.', [['insert', 'Cy', 'X']]]);
+    }
+  });
+
+  it('but the part after it stays pending when the reviewer knew of it and resolved the part before', () => {
+    const { ada, bob, id } = withInsertion();
+    const cy = copyOf(ada);
+    tracked(cy, 'Cy', 6, 0, 'X');
+    send(cy, bob);
+    bob.review.accept(id);
+    settle(ada, bob, cy);
+    for (const d of [ada, bob, cy]) {
+      expect(shown(d)).toEqual([
+        ['insert', 'Cy', 'X'],
+        ['insert', 'Ada', 'g '],
+      ]);
+    }
+  });
+
+  it('and so does what the author typed in that part meanwhile', () => {
+    for (const way of ['Bob tells her', 'Cy tells her', 'Cy had it already']) {
+      const { ada, bob, id } = withInsertion();
+      const cy = copyOf(ada);
+      tracked(cy, 'Cy', 6, 0, 'X');
+      tracked(ada, 'Ada', 7, 0, 'Y');
+      bob.review.accept(id);
+      if (way === 'Cy had it already') send(ada, cy);
+      if (way !== 'Bob tells her') {
+        send(bob, cy);
+        send(cy, ada);
+      }
+      settle(ada, bob, cy);
+      for (const d of [ada, bob, cy]) {
+        expect(d.readText('main.tex'), way).toBe('The biXgY cat.');
+        expect(shown(d), way).toEqual([
+          ['insert', 'Cy', 'X'],
+          ['insert', 'Ada', 'Y'],
+        ]);
+      }
+    }
+  });
+
+  it('a deletion cut from that part is then one of accepted text', () => {
+    const { ada, bob, id } = withInsertion();
+    tracked(bob, 'Bob', 6, 1, ''); // g, cut from Ada's insertion
+    settle(ada, bob);
+    const cy = copyOf(ada);
+    tracked(cy, 'Cy', 5, 0, 'X');
+    bob.review.accept(id);
+    settle(ada, bob, cy);
+    for (const d of [ada, bob, cy]) {
+      expect(d.review.changes().map((c) => [c.kind, c.author, c.kind === 'delete' ? c.insertion : undefined])).toEqual([
+        ['insert', 'Cy', undefined],
+        ['delete', 'Bob', undefined],
+      ]);
+    }
+    bob.review.reject(bob.review.changes().map((c) => c.id));
+    settle(ada, bob, cy);
+    for (const d of [ada, bob, cy]) expect([d.readText('main.tex'), shown(d)]).toEqual(['The big cat.', []]);
+  });
+});
+
 // --- random ---
 
 const SEED = 20261201;
@@ -342,6 +525,7 @@ describe('random edits, reviews and exchanges on three copies', () => {
       const script: string[] = [];
       // Every character typed is a new one, so a character is known by itself.
       let next = 0x4e00;
+      const removed = new Set<string>();
       const seen = { accepted: new Set<string>(), rejected: new Set<string>(), struck: new Set<string>(), back: new Set<string>() };
 
       const edit = () => {
@@ -361,13 +545,14 @@ describe('random edits, reviews and exchanges on three copies', () => {
           script.push(`type ${at} ${ch}`);
           tracked(ada, 'Ada', at, 0, ch);
         } else {
-          // One of the old characters; often next to a deletion of hers.
+          // An old character, often next to a deletion of hers, or one she typed, pending or accepted.
           const deletion = pick(ada.review.changes().filter((c) => c.kind === 'delete'));
           const wanted = deletion?.kind === 'delete' && int(3) > 0 ? pick([deletion.position - 1, deletion.position]) : int(text.length);
-          if (wanted === undefined || wanted < 0 || wanted >= text.length || !ORIGINAL.includes(text.charAt(wanted))) return;
+          if (wanted === undefined || wanted < 0 || wanted >= text.length || text.charAt(wanted) === '0') return;
           // Not one brought back before: two people may bring it back at once, and then one of the two copies of it goes.
           if (seen.back.has(text.charAt(wanted))) return;
           script.push(`remove ${wanted} ${text.charAt(wanted)}`);
+          removed.add(text.charAt(wanted));
           tracked(ada, 'Ada', wanted, 1, '');
         }
       };
@@ -425,7 +610,8 @@ describe('random edits, reviews and exchanges on three copies', () => {
         for (let code = 0x4e00; code < next; code++) {
           const ch = String.fromCharCode(code);
           checked++;
-          if (!text.includes(ch)) expect(seen.rejected.has(ch), `${ch} went with no rejection that saw it`).toBe(true);
+          if (deleted.includes(ch)) expect([seen.accepted.has(ch), seen.struck.has(ch)], `${ch} is pending as deleted, accepted as text, accepted as deleted`).toEqual([true, false]);
+          else if (!text.includes(ch)) expect(seen.rejected.has(ch) || seen.struck.has(ch) || (removed.has(ch) && !seen.accepted.has(ch)), `${ch} went with nobody who saw it go`).toBe(true);
           else if (!inserted.includes(ch)) expect(seen.accepted.has(ch), `${ch} is text with no acceptance that saw it`).toBe(true);
           else expect(seen.accepted.has(ch) || seen.rejected.has(ch), `${ch} is pending though a reviewer saw it`).toBe(false);
         }

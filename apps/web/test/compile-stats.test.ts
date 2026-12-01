@@ -1,5 +1,5 @@
 // The compile stats of the workspace's model (app/features/workspace/model.ts) when the route leaves `/p/<id>` and comes
-// back while the old session's close() still waits for its compile (formal review session-reopen-overlap, VERDICT-cx4
+// back while the old session's compile is still running (formal review session-reopen-overlap, VERDICT-cx4
 // and VERDICT-cx5): the old session's run ends while the new Workspace already counts. The screen is tested end to end.
 import type { Ports, ProjectSession } from '@core/application';
 import {

@@ -13,7 +13,7 @@ import type { ChatMessage } from '@core/domain';
  * empty, beyond the author's rate by message time, two versions of one id
  * that disagree on author or time) and orders them the same way.
  *
- * Who may make a change is the session's rule (use-cases/chat.ts and the
+ * Who may make a change is the session's rule (chat.ts and the
  * room's check in collab.ts); the document stores what it is given.
  */
 export interface ChatDocument {

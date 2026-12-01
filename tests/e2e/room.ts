@@ -2,7 +2,7 @@
 // misbehaving member who holds the room key: read the access list from the
 // project file in the Drive simulator, open a raw socket to a relay, and forge a
 // content frame. The frame layout follows the wire layout documented at the top
-// of packages/application/src/use-cases/collab.ts (version 1); it is written
+// of packages/application/src/features/collab/collab.ts (version 1); it is written
 // again here on purpose, so the test checks the core against the document.
 import { createHash, webcrypto } from 'node:crypto';
 import { createRequire } from 'node:module';

@@ -157,7 +157,7 @@ Static hosting on Cloudflare: prerendered public pages + client-only editor,
 plus an R2 bucket (engine, TeX Live files)
 ```
 
-Ports live in `packages/application/ports`. Each has one adapter at first, except storage, which has two:
+Ports live in `packages/application/src`: the ones two or more flows share in `shared/ports/`, the others beside their use case as `features/<slice>/*-port.ts`; `ports/index.ts` re-exports them all. Each has one adapter at first, except storage, which has two:
 
 - `CompilerPort`: `compile(files, mainFile, engine) -> { pdf, log, synctex, diagnostics }`. Adapter: BusyTeX.
 - `ProjectStorePort`: `list`, `open`, `save(snapshot, baseRevision)`. Adapters: browser storage, Google Drive.
@@ -719,6 +719,7 @@ Fan-out per milestone (final split is set in each milestone's plan):
 | M4 | 1 to 3 per feature, features in table order |
 
 - Amended 2026-11-30, after the owner's computer ran out of memory and froze while a story test run and three agents' own tests ran together: on this machine at most one thing runs tests at any moment. Agents write code and tests without running them (their own package's type check and lint only), in as many parallel agents as the work allows, and the organizer runs every test alone, one suite at a time, when no agent is working, sending failures back to the agent that wrote the code. The story layer is run with a limited number of browsers.
+- Amended 2026-12-01, after a third run out of memory under fourteen agents that each ran a model checker beside the end-to-end tests: the rule in force is the one in `AGENTS.md` ("Rules for every agent"). One heavy command at a time on the whole machine, behind one lock: an agent runs single test files, its own package's type check and the lint through that lock; the suites (`bun run selftest`, `turbo run test`, Playwright) and the engine's tests are the organizer's, run when no agent is working. The organizer caps the session's memory at 5 GB and runs three or four agents at a time. Where the bullets above say that agents run no tests, or that an agent is done only after `bun run selftest` passes, this bullet replaces them.
 
 ## After approval
 

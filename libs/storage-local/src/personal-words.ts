@@ -21,7 +21,7 @@
 //   https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel
 import { MAX_PERSONAL_WORDS, PersonalWordError, personalWordProblem, type PersonalWordsPort } from '@core/application';
 
-/** By UTF-16 code unit, as ports/personal-words.ts's byCodeUnit (which @core/application does not export). */
+/** By UTF-16 code unit, as the personal words port's byCodeUnit (features/spelling/personal-words-port.ts) (which @core/application does not export). */
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export const PERSONAL_WORDS_DB = { name: 'personal-words', version: 1, store: 'words' } as const;

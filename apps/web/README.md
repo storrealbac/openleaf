@@ -9,7 +9,9 @@ Vite reads settings from environment variables whose name starts with `VITE_`. P
 machine in `apps/web/.env.local` (for the development server only, `.env.development.local`). Those
 files are ignored by git (`apps/web/.gitignore`); never commit them. The committed
 `apps/web/.env.development` gives the development server its TeX files' address; Vite ranks it above
-`.env.local`, so change that address in `.env.development.local` or the environment.
+`.env.local`, so change that address in `.env.development.local` or the environment. A `VITE_ASSETS_BASE_URL`
+left in an older `.env.local` is therefore ignored by the development server: move it to
+`.env.development.local`.
 
 The app reads these variables in one place, `app/config.ts`. A value it cannot use is a `ConfigError`
 that names the variable and the reason: `vite build` and the development server stop on it before

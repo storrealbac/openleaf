@@ -1,5 +1,5 @@
 // What the switch "Keep my tags and my words in my Google Drive" shows: the
-// core's PersonalSync state (@core/application, use-cases/personal-sync.ts), the Google
+// core's PersonalSync state (@core/application, features/personal-sync/personal-sync.ts), the Google
 // account's state and the screen's own "asking Google" (turnOn() still running), folded
 // into one thing to say. Pure, so it is tested on its own (apps/web/test/personal-sync.test.ts).
 import type { PersonalSyncState } from '@core/application';

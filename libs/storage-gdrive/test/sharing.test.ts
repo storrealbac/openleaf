@@ -61,7 +61,7 @@ sharingContract(() => {
     ownedFile: owned,
     sharedWithMe: (role) => shared(role === 'editor' ? 'writer' : 'reader'),
     missingFile: () => 'no-such-file',
-    nextChooser: (outcome) => picker.next(outcome),
+    nextChooser: (outcome) => picker.next(outcome === 'hold' ? 'silent' : outcome),
     failWith(failure) {
       sim.rejectTokens(failure === 'auth');
       sim.setDown(failure === 'network');
@@ -509,6 +509,50 @@ describe('createDriveSharing: requestAccess through Google Picker', () => {
     hold.cb?.({ action: 'picked', docs: [{ id }] });
     await vi.advanceTimersByTimeAsync(0);
     expect(asked.outcome).toBeInstanceOf(RemoteAuthError);
+  });
+
+  it('a request the person gives up while the script loads ends at once as cancelled, and builds no Picker', async () => {
+    vi.useFakeTimers();
+    const release: { load: (() => void) | null } = { load: null };
+    const h = setup({ loadPicker: () => new Promise((resolve) => (release.load = () => resolve(h.picker.load()))) });
+    const id = h.shared('writer', false);
+    const giveUp = new AbortController();
+    const asked = watched(h.sharing.requestAccess(id, giveUp.signal));
+    await vi.advanceTimersByTimeAsync(0);
+    giveUp.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked.outcome).toBe('cancelled');
+    release.load?.();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.picker.pickers).toEqual([]);
+    expect(h.auth.listenerCount).toBe(0);
+  });
+
+  it('a request already given up loads nothing and answers cancelled', async () => {
+    const { sharing, picker, shared } = setup();
+    await expect(sharing.requestAccess(shared('writer', false), AbortSignal.abort())).resolves.toBe('cancelled');
+    expect(picker.loads()).toBe(0);
+  });
+
+  // 'silent': Google said 'loaded' and then shows a page of its own, for good. The other two never say it.
+  it.each(['silent', 'blocked', 'never-loaded'] as const)('a Picker that answers nothing (%s) is closed when the person gives up, as cancelled, with no word about the browser', async (outcome) => {
+    vi.useFakeTimers();
+    const { auth, sharing, picker, shared } = setup();
+    const id = shared('writer', false);
+    picker.next(outcome);
+    const giveUp = new AbortController();
+    const asked = watched(sharing.requestAccess(id, giveUp.signal));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(asked.outcome).toBe('pending');
+    expect(picker.pickers[0]).toMatchObject({ visible: true, disposed: false });
+    giveUp.abort();
+    // At once, before any microtask: nothing more can be picked in it.
+    expect(picker.pickers[0]).toMatchObject({ visible: false, disposed: true });
+    await vi.advanceTimersByTimeAsync(PICKER_TIMEOUT_MS);
+    expect(asked.outcome).toBe('cancelled');
+    expect(auth.listenerCount).toBe(0);
+    // The next one is not touched by what ended the first.
+    await expect(sharing.requestAccess(id)).resolves.toBe('granted');
   });
 
   it('a new token of the same account leaves its open Picker open', async () => {

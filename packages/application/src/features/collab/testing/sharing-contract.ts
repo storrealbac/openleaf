@@ -18,8 +18,8 @@ export interface SharingHarness {
   sharedWithMe(role: ShareRole): string | Promise<string>;
   /** A remote id that names no file this account can see. */
   missingFile(): string | Promise<string>;
-  /** What the next file chooser that requestAccess opens does: the user approves, the user closes it, or it cannot load. */
-  nextChooser(outcome: 'grant' | 'cancel' | 'unavailable'): void | Promise<void>;
+  /** What the next file chooser that requestAccess opens does: the user approves, the user closes it, it cannot load, or it stays open. */
+  nextChooser(outcome: 'grant' | 'cancel' | 'unavailable' | 'hold'): void | Promise<void>;
   /** Every later call fails until `failWith(null)`: 'auth' — no valid token; 'network' — the request does not get through. */
   failWith(failure: 'auth' | 'network' | null): void | Promise<void>;
 }
@@ -36,6 +36,7 @@ const C = {
   missing: 'a missing file is not found',
   failures: 'a rejected token and a lost connection reject with RemoteAuthError and RemoteNetworkError',
   chooser: 'requestAccess: granted, cancelled, or SharingUnavailableError when the chooser cannot load',
+  giveUp: 'requestAccess: its signal closes a chooser that stays open, and answers cancelled',
   copies: 'answers are copies',
 } as const;
 
@@ -183,6 +184,29 @@ export function sharingContract(factory: () => SharingHarness | Promise<SharingH
       await expect(h.sharing.requestAccess(id)).resolves.toBe('cancelled');
       await h.nextChooser('unavailable');
       await expect(h.sharing.requestAccess(id)).rejects.toBeInstanceOf(SharingUnavailableError);
+    });
+
+    test(C.giveUp, async () => {
+      const h = await factory();
+      const id = await h.sharedWithMe('editor');
+      await h.nextChooser('hold');
+      const giveUp = new AbortController();
+      let outcome: unknown = 'still open';
+      h.sharing.requestAccess(id, giveUp.signal).then(
+        (o) => (outcome = o),
+        (e: unknown) => (outcome = e),
+      );
+      // Adapters under test settle on microtasks.
+      const settle = async () => {
+        for (let i = 0; i < 50; i++) await Promise.resolve();
+      };
+      await settle();
+      expect(outcome).toBe('still open');
+      giveUp.abort();
+      await settle();
+      expect(outcome).toBe('cancelled');
+      await h.nextChooser('grant');
+      await expect(h.sharing.requestAccess(id)).resolves.toBe('granted');
     });
 
     test(C.copies, async () => {

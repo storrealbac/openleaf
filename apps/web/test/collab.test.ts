@@ -18,7 +18,7 @@ import { collabServices, shareLink } from '../app/composition/collab';
 import { inertTransport } from '../app/composition/collab-inert';
 import { MemoryStore } from '../app/composition/fakes';
 import { driveServices } from '../app/composition/drive';
-import { afterOpenFailure, askForAccess, joinStage, openLink, phaseAfterAuth } from '../app/features/collab/join';
+import { afterOpenFailure, askForAccess, escapeCancels, joinStage, openLink, phaseAfterAuth, type ChooserAnswer } from '../app/features/collab/join';
 import { remoteIdFromHash } from '../app/features/collab/links';
 import { MAX_NAME_LENGTH, displayName, initials, safeColor } from '../app/features/collab/names';
 import { shareStage } from '../app/features/collab/share-stage';
@@ -287,6 +287,7 @@ describe('the join screen', () => {
   async function heldApp() {
     const auth = new FakeAuth({ signedIn: true });
     const remote = new HeldDownloads();
+    const sharing = new FakeSharing();
     let n = 0;
     const ports: Ports = {
       ...inMemoryPorts(),
@@ -298,7 +299,7 @@ describe('the join screen', () => {
       auth,
       remote,
       transport: new MemoryRelayHub({ relays: 0 }).transport(),
-      sharing: new FakeSharing(),
+      sharing,
       references: new FakeReferenceSource(),
       newId: () => `p${++n}`,
       now: () => Date.now(),
@@ -319,7 +320,7 @@ describe('the join screen', () => {
       remote.waiting[i]?.(what);
       await vi.advanceTimersByTimeAsync(0);
     };
-    return { auth, remote, app, told, open, answer };
+    return { auth, remote, remoteId, sharing, app, told, open, answer };
   }
 
   beforeEach(() => {
@@ -372,19 +373,85 @@ describe('the join screen', () => {
   describe('a request for Google\'s chooser', () => {
     /** A request that Google answers only when the test says so; `told` is what the screen hears, in order. */
     function held(auth: FakeAuth) {
-      const google: { granted: () => void; fails: (e: Error) => void } = { granted: () => {}, fails: () => {} };
+      const google: { granted: () => void; fails: (e: Error) => void; signal: AbortSignal | null } = { granted: () => {}, fails: () => {}, signal: null };
       const told: string[] = [];
-      askForAccess({
+      const cancel = askForAccess({
         auth,
-        ask: () =>
+        ask: (signal) =>
           new Promise((resolve, reject) => {
+            google.signal = signal;
             google.granted = () => resolve('granted');
             google.fails = reject;
           }),
         answered: (answer) => told.push(answer.kind),
       });
-      return { google, told };
+      return { google, told, cancel };
     }
+
+    it('that Google never answers ends as cancelled the moment the person gives up, and its late answers are dropped', async () => {
+      const auth = new FakeAuth({ signedIn: true });
+      const { google, told, cancel } = held(auth);
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(told).toEqual([]);
+      cancel();
+      expect(told).toEqual(['cancelled']);
+      // The chooser is told to close.
+      expect(google.signal?.aborted).toBe(true);
+      google.fails(new SharingUnavailableError('requestAccess: Google Picker did not start (this browser blocks it here)'));
+      await vi.advanceTimersByTimeAsync(0);
+      cancel();
+      expect(told).toEqual(['cancelled']);
+      expect(auth.listenerCount).toBe(0);
+    });
+
+    it('is not touched by giving up once it was answered, or once its account is gone', async () => {
+      const auth = new FakeAuth({ signedIn: true });
+      const answered = held(auth);
+      answered.google.granted();
+      await vi.advanceTimersByTimeAsync(0);
+      answered.cancel();
+      expect(answered.told).toEqual(['granted']);
+      const gone = held(auth);
+      await auth.signOut();
+      gone.cancel();
+      expect(gone.told).toEqual(['dropped']);
+    });
+
+    it('given up closes the chooser of the sharing port, and the page is where it was: the approval step, with nothing about the browser', async () => {
+      const h = await heldApp();
+      h.sharing.nextChooser('hold');
+      const told: ChooserAnswer[] = [];
+      const cancel = askForAccess({ auth: h.auth, ask: (signal) => h.app.requestRemoteAccess(h.remoteId, signal), answered: (answer) => told.push(answer) });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.sharing.calls).toEqual([]);
+      cancel();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.sharing.calls.map((c) => [c.op, c.outcome])).toEqual([['requestAccess', 'cancelled']]);
+      expect(told).toEqual([{ kind: 'cancelled' }]);
+      expect(joinStage({ drive: true, remoteId: h.remoteId, phase: 'needs-approval', auth: h.auth.getState(), cancelled: true, busy: false })).toEqual({ status: 'needs-approval', cancelled: true, busy: false });
+    });
+
+    it('Escape gives it up, wherever the page has the focus, except in a menu of the page or while a text is being composed', () => {
+      /** A key press as the page's window sees it, pressed inside an element that matches `inside`. */
+      const press = (page: EventTarget, key: string, o: { inside?: string; composing?: boolean } = {}) => {
+        const e = new Event('keydown');
+        Object.assign(e, { key, isComposing: o.composing ?? false });
+        Object.defineProperty(e, 'target', { value: { closest: (selector: string) => (o.inside !== undefined && selector.includes(o.inside) ? {} : null) } });
+        page.dispatchEvent(e);
+      };
+      const page = new EventTarget();
+      let cancels = 0;
+      const off = escapeCancels(page, () => cancels++);
+      press(page, 'Enter');
+      press(page, 'Escape', { inside: '[role="menu"]' });
+      press(page, 'Escape', { composing: true });
+      expect(cancels).toBe(0);
+      press(page, 'Escape');
+      expect(cancels).toBe(1);
+      off();
+      press(page, 'Escape');
+      expect(cancels).toBe(1);
+    });
 
     const endings: [string, (auth: FakeAuth) => void | Promise<void>][] = [
       ['signs out', (auth) => auth.signOut()],

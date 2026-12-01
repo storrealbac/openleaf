@@ -11,7 +11,9 @@
  * for collaborators, one save, one upload. Before writing they check again
  * that the session is open, the caller did not cancel, the role is still
  * editor, and (refresh) the file still has the link it had (found by file id,
- * so a rename during the fetch is followed); else nothing is written. A link
+ * so a rename during the fetch is followed); else nothing is written. Losing the
+ * right to edit, at any moment of the fetch, aborts it, and it writes nothing
+ * even when the right is back before it ends (roleChanged). A link
  * writes only onto what the caller decided on: a path that was free must still
  * be free, and a file that was there must still be that file, with the source it
  * had (or the one being fetched). A collaborator may create or rename a file onto
@@ -91,6 +93,8 @@ export class SessionReferences implements ProjectReferences {
   private closed = false;
   /** Aborted by close(): every fetch in flight stops. */
   private readonly lifetime = new AbortController();
+  /** Aborted when this person stops being an editor, and made anew for the first fetch after they are one again. */
+  private editing = new AbortController();
   private readonly unsubscribe: () => void;
 
   constructor(private readonly host: ReferencesHost) {
@@ -149,8 +153,9 @@ export class SessionReferences implements ProjectReferences {
     const doc = this.host.document;
     const decided = doc.fileIds().get(target);
     const decidedLink = doc.fileLinks().get(target);
-    const result = await this.host.source.export(source, this.fetchOptions(opts));
-    this.stillWanted(opts.signal);
+    const fetching = this.fetchOptions(opts);
+    const result = await this.host.source.export(source, fetching);
+    this.stillWanted(opts.signal, fetching.signal);
     if (!result) throw new Error('the reference manager sent no export');
     this.notBinary(target);
     const now = doc.fileLinks().get(target);
@@ -181,8 +186,9 @@ export class SessionReferences implements ProjectReferences {
     const fileId = doc.fileIds().get(path);
     if (!link || fileId === undefined) throw new NotLinkedError(`${path} is not linked to a reference manager`);
     const source: ReferenceSourceRef = { libraryId: link.libraryId, collectionId: link.collectionId, format: link.format };
-    const result = await this.host.source.export(source, { ...this.fetchOptions(opts), ifNewerThan: link.version });
-    this.stillWanted(opts.signal);
+    const fetching = this.fetchOptions(opts);
+    const result = await this.host.source.export(source, { ...fetching, ifNewerThan: link.version });
+    this.stillWanted(opts.signal, fetching.signal);
     if (!result) return { status: 'unchanged' };
     // The file, wherever it is now, with the link it had.
     const now = [...doc.fileIds()].find(([, id]) => id === fileId)?.[0];
@@ -202,6 +208,12 @@ export class SessionReferences implements ProjectReferences {
     if (this.host.document.fileLinks().has(path)) this.host.document.setFileLink(path, null);
   }
 
+  /** The session calls it when it may have learnt another role: a viewer's fetches stop for good, even if the right to edit comes back. */
+  roleChanged(): void {
+    if (this.closed || this.host.role() !== 'viewer') return;
+    this.editing.abort(new ReadOnlyProjectError('this person became a viewer during the fetch; it was cancelled'));
+  }
+
   close(): void {
     if (this.closed) return;
     this.closed = true;
@@ -211,7 +223,9 @@ export class SessionReferences implements ProjectReferences {
   }
 
   private fetchOptions(opts: { signal?: AbortSignal; onProgress?: Progress }): { signal: AbortSignal; onProgress: Progress } {
-    const signal = opts.signal ? AbortSignal.any([opts.signal, this.lifetime.signal]) : this.lifetime.signal;
+    // Only an editor gets here.
+    if (this.editing.signal.aborted) this.editing = new AbortController();
+    const signal = AbortSignal.any([...(opts.signal ? [opts.signal] : []), this.lifetime.signal, this.editing.signal]);
     return {
       signal,
       onProgress: (done, total) => {
@@ -220,10 +234,11 @@ export class SessionReferences implements ProjectReferences {
     };
   }
 
-  /** After a fetch: the caller did not cancel, the session is open, and this person may still edit. */
-  private stillWanted(signal: AbortSignal | undefined): void {
-    if (signal?.aborted) throw signal.reason;
+  /** After a fetch: the caller did not cancel, the session is open, and this person may edit and could all along (`fetching`, its signal). */
+  private stillWanted(caller: AbortSignal | undefined, fetching: AbortSignal): void {
+    if (caller?.aborted) throw caller.reason;
     this.editorsOnly();
+    if (fetching.aborted) throw fetching.reason;
   }
 
   private notBinary(path: string): void {

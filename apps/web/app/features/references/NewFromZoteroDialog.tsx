@@ -90,6 +90,15 @@ export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpen
   const runs = useRef(0);
   const opened = useRef<string | null>(null);
 
+  // A fetch in flight stops when the dialog goes (this person became a viewer, the project closed): nobody would see its end.
+  useEffect(
+    () => () => {
+      run.current?.controller.abort(new DOMException('The fetch was cancelled', 'AbortError'));
+      run.current = null;
+    },
+    [],
+  );
+
   // The libraries the key can read, once per opening and account (and again on a retry).
   const librariesKey = `${open}:${account?.userId ?? ''}:${attempt}`;
   useEffect(() => {

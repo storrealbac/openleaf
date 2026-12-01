@@ -259,7 +259,10 @@ class Session implements ProjectSession {
         claimLink: (link, known) => this.claimLink(link, known),
         merged: () => this.history.check(),
         accessChanged: (access, ownRoom) => this.accessChanged(access, ownRoom),
-        roleKnown: () => this.collabChanged(),
+        roleKnown: () => {
+          this.references.roleChanged();
+          this.collabChanged();
+        },
         uploaded: (revision, fp) => this.uploaded(revision, fp),
       },
       this.remote,
@@ -639,6 +642,8 @@ class Session implements ProjectSession {
       // The room moved away from this account, or the file is gone: leave the room for good.
       this.collab.lose();
     }
+    // A link taken from another writer's record brings its role without roleKnown.
+    this.references.roleChanged();
     this.noteCanSave();
     this.collabChanged();
   }

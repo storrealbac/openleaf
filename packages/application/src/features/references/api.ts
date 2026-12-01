@@ -11,7 +11,9 @@ import type { ReferenceSourceRef } from './reference-source-port';
  *
  * A fetch writes once: the file's text and its link change together, in one
  * change of the document, only once the whole export has arrived. A cancelled
- * or failed fetch changes nothing. The errors of the port (ReferenceAuthError,
+ * or failed fetch changes nothing. Losing the right to edit during a fetch
+ * cancels it (ReadOnlyProjectError), also when the right comes back before it
+ * ends. The errors of the port (ReferenceAuthError,
  * ReferenceNetworkError, ReferenceNotFoundError, ReferenceBusyError, the
  * signal's reason) are passed on unchanged. The key is this device's
  * (App.references): it never enters the session, the document or an error.

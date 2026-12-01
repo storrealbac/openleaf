@@ -756,3 +756,40 @@ describe('a rotation decided while an earlier upload is on its way', () => {
     await closeAll(w);
   });
 });
+
+describe('a rotation by an editor who is not the saver', () => {
+  it('whose first write fails is written at the next try, without waiting for the turn to save', async () => {
+    const w = await room(['b', 'c']);
+    const [a, b, c] = w.browsers as [Browser, Browser, Browser];
+    // c cannot save: one of a and b is the saver, and the other one removes c.
+    (c.ports.auth as FakeAuth).expire();
+    await tick(1_000);
+    const saver = (x: Browser): string | null => {
+      const s = x.session.getCollabState();
+      return s.status === 'live' ? s.saver : null;
+    };
+    const [standby, other] = saver(a) === 'peer' ? [a, b] : [b, a];
+    expect([saver(standby), saver(other)]).toEqual(['peer', 'me']);
+    const carol = await standby.session.invite('c@example.test', 'editor');
+    refuseOnRemove(standby, c);
+    standby.remote.updateError = new RemoteNetworkError('no network');
+    await expect(standby.session.removePerson(carol.id)).rejects.toThrow();
+    standby.remote.updateError = null;
+    expect(await driveEpoch(w, a)).toBe(1);
+    await tick((NETWORK_RETRY_MS[0] ?? 0) + 2_000);
+    const next = (await driveFile(w, a)).access;
+    expect(next?.epoch).toBe(2);
+    for (const x of [a, b]) expect(x.transport.rooms()).toEqual([next?.roomId]);
+    // Its own turn to save has not changed: text typed by the one who stands by is not uploaded by it.
+    await tick(ANSWER_WAIT_MS + ANNOUNCE_MS);
+    const [standbyNow] = [a, b].filter((x) => saver(x) === 'peer');
+    if (!standbyNow) throw new Error('no one stands by');
+    standbyNow.remote.ops.length = 0;
+    editor(standbyNow).setText('main.tex', doc('Typed by the one who stands by.'));
+    await tick(UPLOAD_DEBOUNCE_MS + 5_000);
+    await standbyNow.session.syncNow();
+    expect(standbyNow.remote.ops.filter((o) => o.startsWith('update'))).toEqual([]);
+    expect(await driveText(w, a)).toBe(doc('Typed by the one who stands by.'));
+    await closeAll(w);
+  });
+});

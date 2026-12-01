@@ -13,6 +13,7 @@ import {
   MemoryRemoteStore,
   FakeReferenceSource,
 } from '../testing/index';
+import { CompilerNetworkError } from '../features/compile/compiler-port';
 import { createApp } from './create-app';
 import { AUTO_VERSION_MS, AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS, readUnencodable, unencodableMessage } from './project-session';
 import { inMemoryPorts } from '../testing/in-memory-ports';
@@ -373,6 +374,17 @@ describe('ProjectSession compile outcomes', () => {
     const done = await compileAndWait(h);
     expect(done.outcome).toBe('ok');
     expect(h.compiler.runs[0]?.mainFile).toBe('paper.tex');
+  });
+
+  it('gives network-error when the engine cannot be loaded, and a retry loads it', async () => {
+    const h = await open({ main: doc('Net') });
+    const warmUp = vi.spyOn(h.compiler, 'warmUp').mockImplementation(() => Promise.reject(new CompilerNetworkError('the download stalled')));
+    expect(await compileAndWait(h)).toMatchObject({ outcome: 'network-error', diagnostics: [], pdf: null });
+    expect(h.compiler.runs).toHaveLength(0);
+    warmUp.mockRestore();
+    h.states.length = 0;
+    expect(await compileAndWait(h)).toMatchObject({ outcome: 'ok' });
+    expect(h.states[0]?.status).toBe('loading-engine');
   });
 
   it('gives network-error on CompilerNetworkError, and a retry works', async () => {

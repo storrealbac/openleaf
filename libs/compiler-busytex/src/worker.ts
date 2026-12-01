@@ -125,7 +125,10 @@ function urlOf(input: RequestInfo | URL): string {
   return input.url;
 }
 
-/** fetch() for the engine scripts: counts bytes of the big files for warmUp's progress, flags failures. */
+/**
+ * fetch() for the engine scripts: counts bytes of the big files for warmUp's progress, tells the page of every other
+ * byte while the engine loads (it gives up a load that brings none for a while), flags failures.
+ */
 function installFetch(config: WorkerConfig): void {
   const totals = config.progressTotals;
   const tracked = [config.busytexWasm, config.coreData, config.indexUrl];
@@ -155,12 +158,15 @@ function installFetch(config: WorkerConfig): void {
       onAssetFailure?.(new AssetError(url, `HTTP ${res.status}`));
       return res;
     }
-    if (!loaded.has(url) || !res.body) return res;
+    const counted = loaded.has(url);
+    if (!res.body || (!counted && !reporting)) return res;
     let body = res.body.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, controller) {
-          loaded.set(url, (loaded.get(url) ?? 0) + chunk.byteLength);
-          report();
+          if (counted) {
+            loaded.set(url, (loaded.get(url) ?? 0) + chunk.byteLength);
+            report();
+          } else if (reporting) post({ type: 'bytes' });
           controller.enqueue(chunk);
         },
       }),

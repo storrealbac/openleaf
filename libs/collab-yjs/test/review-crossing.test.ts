@@ -457,7 +457,7 @@ describe('random edits, reviews and exchanges on three copies', () => {
         const doc = docs[who] ?? first;
         const name = names[who] ?? '';
         const length = doc.readText('main.tex').length;
-        const k = int(10);
+        const k = int(11);
         if (k < 3) {
           tracked(doc, name, int(length + 1), 0, 'xyz'.slice(0, 1 + int(3)));
         } else if (k < 5 && length > 0) {
@@ -467,13 +467,17 @@ describe('random edits, reviews and exchanges on three copies', () => {
           const changes = doc.review.changes();
           const c = changes[int(changes.length)];
           if (c) doc.review[int(2) === 0 ? 'reject' : 'accept'](c.id);
+        } else if (k === 7 && length > 1) {
+          const from = int(length - 1);
+          doc.review.startThread('main.tex', { from, to: from + 1 + int(Math.min(3, length - from)) }, name, i, 'here?');
         } else {
           send(doc, docs[(who + 1 + int(2)) % 3] ?? first);
         }
       }
       settle(...docs);
-      for (const d of docs) {
+      for (const d of [...docs, copyOf(first)]) {
         expect(d.readText('main.tex'), `run ${run}`).toBe(first.readText('main.tex'));
+        expect(d.review.threads(), `run ${run}`).toEqual(first.review.threads());
         expect(d.review.changes(), `run ${run}`).toEqual(first.review.changes());
       }
     }

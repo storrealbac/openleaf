@@ -782,6 +782,35 @@ describe('a load on its way while a project changes (project-list-actions)', () 
     await expect(d.app.projects.deleteOrLeave(key)).rejects.toBeInstanceOf(UnknownProjectError);
   });
 
+  for (const fresh of [false, true]) {
+    it(`ListedOnce (cx11): a ${fresh ? '"Save as a new file"' : '"Save to Google Drive"'} that ends after its editor closed tells the list, with no tag or flag to move`, async () => {
+      const remote = new MemoryRemoteStore();
+      const d = device(remote);
+      const id = await d.app.createProject('X');
+      if (fresh) {
+        await saveToDrive(d.app, id);
+        remote.removeBehind(liveFiles(remote)[0] ?? '');
+      }
+      const s = await d.app.openProject(id);
+      s.setAutoCompile(false);
+      if (fresh) await s.syncNow();
+      const before = (await d.store.load(id))?.remote?.remoteId;
+      remote.pause();
+      const linking = s.linkToRemote();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(remote.inFlight).toBe(1);
+      await s.close();
+      // What the list finds on the device each time it is told.
+      const told: (string | null | undefined)[] = [];
+      d.app.projects.onChange(() => void d.store.load(id).then((stored) => told.push(stored?.remote?.remoteId)));
+      remote.resume();
+      await linking;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(liveFiles(remote)).not.toContain(before);
+      expect(told).toContain(liveFiles(remote)[0]);
+    });
+  }
+
   it('a store that cannot be read fails the load at once, without waiting for Drive', async () => {
     const remote = new HeldListings();
     const d = device(remote);

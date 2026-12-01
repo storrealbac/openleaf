@@ -2,7 +2,21 @@
 // catalog parsing (app/features/templates/catalog.ts). The lists, search and sort
 // are @core/domain's and tested there; the screens are tested end to end
 // (tests/e2e/120 to 128).
-import { ProjectDeletedError, type ProjectMeta } from '@core/application';
+import { ProjectDeletedError, createApp, type Ports, type ProjectMeta } from '@core/application';
+import {
+  FakeArchive,
+  FakeAuth,
+  FakeCompiler,
+  FakeCrypto,
+  FakeReferenceSource,
+  FakeSharing,
+  MemoryOrganizationDevice,
+  MemoryProjectDocumentPort,
+  MemoryProjectStore,
+  MemoryRelayHub,
+  MemoryRemoteStore,
+  inMemoryPorts,
+} from '@core/application/testing';
 import { EMPTY_ORGANIZATION, MAX_TAGS, MAX_TAGS_PER_PROJECT, TAG_COLORS, counts, visibleProjects, withProjectsTagged, withProjectsTrashed, withTag, type ListedProject, type Organization } from '@core/domain';
 import { describe, expect, it } from 'vitest';
 import {
@@ -18,6 +32,8 @@ import {
   linkFailureKey,
   listActions,
   nextSort,
+  readAgain,
+  rekeyed,
   removalKinds,
   removalVerb,
   sameFilter,
@@ -155,6 +171,75 @@ describe('the list before Drive answers', () => {
       { key: 'remote:rb', localId: 'b', remoteId: 'rb', name: 'Mine', updatedAt: 6, owner: { name: 'Ada', me: true }, canEdit: true },
       { key: 'remote:rc', localId: 'c', remoteId: 'rc', name: 'Old link', updatedAt: 7, owner: { name: '', me: false }, canEdit: false },
     ]);
+  });
+});
+
+describe('rekeyed: the rows shown, after the device was read again', () => {
+  const meta = (id: string, remoteId: string | null): ProjectMeta => ({ id, name: id, updatedAt: 9, sizeBytes: 1, remoteId, owner: remoteId === null ? null : { name: 'Ada', me: true }, canEdit: true });
+
+  it('a project saved to Drive since gets its Drive key and file', () => {
+    expect(rekeyed([local, theirs], [meta('a', 'fa')])).toEqual([theirs, { key: 'remote:fa', localId: 'a', remoteId: 'fa', name: 'a', updatedAt: 9, owner: { name: 'Ada', me: true }, canEdit: true }]);
+  });
+
+  it('is one row when Drive listed its file as another one: what Drive said of it, opened from this device', () => {
+    const asListed = project({ key: 'remote:fa', remoteId: 'fa', name: 'A in Drive', updatedAt: 20, owner: { name: 'Ada', me: true } });
+    for (const rows of [[local, asListed], [asListed, local]]) expect(rekeyed(rows, [meta('a', 'fa')])).toEqual([{ ...asListed, localId: 'a' }]);
+  });
+
+  it('a project let go of its Drive file, or saved to a new one, gets that key', () => {
+    expect(rekeyed([mineInDrive], [meta('b', null)]).map((p) => [p.key, p.remoteId, p.owner])).toEqual([['local:b', null, null]]);
+    expect(rekeyed([mineInDrive], [meta('b', 'b2')]).map((p) => [p.key, p.localId])).toEqual([['remote:b2', 'b']]);
+  });
+
+  it('a row only on this device whose project is gone from it leaves the list', () => {
+    expect(rekeyed([local, mineInDrive], [])).toEqual([mineInDrive]);
+  });
+
+  it('nothing to change: the very rows given', () => {
+    const rows = [local, mineInDrive, theirs];
+    expect(rekeyed(rows, [meta('a', null), meta('b', 'b'), meta('new', null)])).toBe(rows);
+  });
+});
+
+describe('two dashboards and "Save to Google Drive" (project-list-actions cx10)', () => {
+  it('TrashedShownTrashed: a project trashed here and saved to Drive in another tab stays in the trash list, with no request to Drive', async () => {
+    const store = new MemoryProjectStore();
+    const remote = new MemoryRemoteStore();
+    const organization = new MemoryOrganizationDevice();
+    const tab = () => {
+      const ports: Ports = {
+        ...inMemoryPorts(),
+        compiler: new FakeCompiler({ delayMs: 1 }),
+        store,
+        documents: new MemoryProjectDocumentPort(),
+        archive: new FakeArchive(),
+        crypto: new FakeCrypto(),
+        auth: new FakeAuth({ signedIn: true }),
+        remote,
+        transport: new MemoryRelayHub({ relays: 0 }).transport(),
+        sharing: new FakeSharing(),
+        references: new FakeReferenceSource(),
+        organization: organization.tab(),
+        newId: () => 'a',
+        now: () => Date.now(),
+      };
+      return createApp(ports);
+    };
+    const here = tab();
+    const id = await here.createProject('A');
+    const shown = await here.projects.load();
+    await here.projects.organize((o) => withProjectsTrashed(o, [`local:${id}`], true));
+    const other = await tab().openProject(id);
+    const told = new Promise<void>((resolve) => here.projects.onChange(resolve));
+    await other.linkToRemote();
+    await told;
+    await other.close();
+    remote.calls.length = 0;
+    const again = await readAgain(here);
+    const rows = rekeyed(shown.projects, again.metas ?? []);
+    const list = (name: 'all' | 'trashed') => visibleProjects(rows, again.organization, { filter: { list: name }, sort: DEFAULT_SORT, query: '' }).map((p) => p.key);
+    expect([list('all'), list('trashed')]).toEqual([[], [`remote:${remote.files()[0]?.meta.remoteId ?? ''}`]]);
+    expect(remote.calls).toEqual([]);
   });
 });
 

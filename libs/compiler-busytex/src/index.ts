@@ -245,7 +245,7 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
       // A script that did not arrive (no network, or a deploy removed it) gives an event with no message.
       const error = heard
         ? new Error(`engine worker failed: ${event.message}`)
-        : new CompilerNetworkError("the engine's program could not be downloaded; reload the page");
+        : new CompilerNetworkError("the engine's program could not be downloaded; reload the page", true);
       drop(e, error);
     };
     ready.catch(() => {});

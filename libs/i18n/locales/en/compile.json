@@ -15,6 +15,7 @@
     "latexErrorUnknown": "LaTeX stopped with an error. See the log.",
     "noMainFile": "No main file: no .tex file contains \\documentclass.",
     "networkError": "A TeX Live file could not be downloaded. Check your connection and try again.",
+    "appPartMissing": "A part of the app could not be downloaded. Check your connection and try again; if it still fails, reload the page.",
     "retry": "Try again",
     "stalePdf": "Showing the last PDF that compiled.",
     "downloads_one": "{{count, number}} TeX Live file downloaded",

@@ -163,7 +163,10 @@ async function attempt(
     } catch (error) {
       if (input.signal.aborted) return null;
       const message = error instanceof Error ? error.message : String(error);
-      if (error instanceof CompilerNetworkError) return { output: done('network-error', message, [], false), retryWithoutAux: false };
+      if (error instanceof CompilerNetworkError) {
+        const output = done('network-error', message, [], false);
+        return { output: error.appPartMissing ? { ...output, state: { ...output.state, appPartMissing: true } } : output, retryWithoutAux: false };
+      }
       return { output: done('latex-error', message, [{ severity: 'error', file: null, line: null, message }], false), retryWithoutAux: false };
     }
     if (input.signal.aborted) return null;

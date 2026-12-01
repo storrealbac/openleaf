@@ -24,7 +24,15 @@ export interface ToolResult {
   treeFetches: number;
   ms: number;
 }
-export class CompilerNetworkError extends Error {}
+export class CompilerNetworkError extends Error {
+  /**
+   * `appPartMissing`: what did not arrive is a part of the app itself, not of TeX. Trying again helps after a moment
+   * offline; after a deploy removed it, only reloading the page does.
+   */
+  constructor(message?: string, readonly appPartMissing = false) {
+    super(message);
+  }
+}
 export interface CompilerPort {
   warmUp(onProgress?: (p: { loadedBytes: number; totalBytes: number | null }) => void): Promise<void>;
   /**

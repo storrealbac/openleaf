@@ -17,6 +17,7 @@
     "latexErrorUnknown": "LaTeX se detuvo por un error. Consulta el registro.",
     "noMainFile": "No hay archivo principal: ningún archivo .tex contiene \\documentclass.",
     "networkError": "No se pudo descargar un archivo de TeX Live. Revisa tu conexión y vuelve a intentarlo.",
+    "appPartMissing": "No se pudo descargar una parte de la aplicación. Revisa tu conexión y vuelve a intentarlo; si sigue fallando, recarga la página.",
     "retry": "Reintentar",
     "stalePdf": "Se muestra el último PDF que compiló correctamente.",
     "downloads_one": "{{count, number}} archivo de TeX Live descargado",

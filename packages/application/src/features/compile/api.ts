@@ -14,6 +14,8 @@ export type CompileState =
   | { status: 'done'; outcome: 'ok' | 'latex-error' | 'no-main-file' | 'network-error'; pdf: Uint8Array | null;
       /** True when the PDF shown was written by this compile; false when it is kept from an earlier one, or there is none. */
       pdfFresh: boolean;
-      synctex: Uint8Array | null; diagnostics: readonly Diagnostic[]; log: string; passes: number; ms: number };
+      synctex: Uint8Array | null; diagnostics: readonly Diagnostic[]; log: string; passes: number; ms: number;
+      /** With network-error: what did not arrive is a part of the app itself (CompilerNetworkError.appPartMissing). */
+      appPartMissing?: true };
 /** How this device compiles this project (M4d). Both false by default: a compile goes on past errors, and reads images. */
 export interface CompileChoices { stopOnFirstError: boolean; draft: boolean }

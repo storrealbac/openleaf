@@ -1000,9 +1000,8 @@ class Session implements ProjectSession {
         }
         const message = error instanceof Error ? error.message : String(error);
         const network = error instanceof CompilerNetworkError;
-        this.emit(
-          this.doneState(network ? 'network-error' : 'latex-error', message, network ? [] : [{ severity: 'error', file: null, line: null, message }]),
-        );
+        const state = this.doneState(network ? 'network-error' : 'latex-error', message, network ? [] : [{ severity: 'error', file: null, line: null, message }]);
+        this.emit(network && error.appPartMissing ? { ...state, appPartMissing: true } : state);
         return;
       }
     }
@@ -1069,7 +1068,7 @@ class Session implements ProjectSession {
     outcome: 'latex-error' | 'no-main-file' | 'network-error',
     log: string,
     diagnostics: Extract<CompileState, { status: 'done' }>['diagnostics'] = [],
-  ): CompileState {
+  ): Extract<CompileState, { status: 'done' }> {
     return { status: 'done', outcome, pdf: this.pdf, pdfFresh: false, synctex: this.synctex, diagnostics, log, passes: 0, ms: 0 };
   }
 

@@ -10,6 +10,7 @@ import { CircleAlert, CloudDownload, FileWarning, History, ImageOff, OctagonPaus
 import { useTheme } from '../../state/theme';
 import { DEFAULT_CHOICES } from '../compile-tools/CompileChoicesMenu';
 import { LocateNotice, type LocateNoticeState } from '../compile-tools/LocateNotice';
+import { networkErrorKey } from './CompileStatus';
 
 /** The PDF shown for a compile state: the newest one, or the last good one. */
 export function pdfOf(state: CompileState): Uint8Array | null {
@@ -92,7 +93,7 @@ export function PdfPane({
     >
       {done?.outcome === 'network-error' ? (
         <Banner tone="error" icon={<WifiOff aria-hidden />}>
-          <span className="min-w-0 flex-1">{t('status.networkError')}</span>
+          <span className="min-w-0 flex-1">{t(networkErrorKey(done))}</span>
           <Button size="sm" variant="outline" onClick={onRetry}>
             <RotateCw aria-hidden />
             {t('status.retry')}

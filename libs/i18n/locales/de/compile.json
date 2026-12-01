@@ -15,6 +15,7 @@
     "latexErrorUnknown": "LaTeX wurde mit einem Fehler beendet. Siehe Protokoll.",
     "noMainFile": "Keine Hauptdatei: Keine .tex-Datei enthält \\documentclass.",
     "networkError": "Eine TeX-Live-Datei konnte nicht heruntergeladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+    "appPartMissing": "Ein Teil der App konnte nicht heruntergeladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut; wenn es weiterhin fehlschlägt, laden Sie die Seite neu.",
     "retry": "Erneut versuchen",
     "stalePdf": "Angezeigt wird das zuletzt erfolgreich kompilierte PDF.",
     "downloads_one": "{{count, number}} TeX-Live-Datei heruntergeladen",

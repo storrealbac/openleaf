@@ -8,6 +8,11 @@ function errorCount(state: CompileState): number {
   return state.status === 'done' ? state.diagnostics.filter((d) => d.severity === 'error').length : 0;
 }
 
+/** The text of a failed download: a missing part of the app may need the page reloaded, a TeX file never does. */
+export function networkErrorKey(state: Extract<CompileState, { status: 'done' }>): 'status.networkError' | 'status.appPartMissing' {
+  return state.appPartMissing ? 'status.appPartMissing' : 'status.networkError';
+}
+
 /** The short label and icon for a compile state (the PDF pane shows the long text). */
 export function useStatusLabel(state: CompileState): { label: string; detail: string | null; tone: 'muted' | 'busy' | 'ok' | 'error' } {
   const t = useT('compile');
@@ -35,7 +40,7 @@ export function useStatusLabel(state: CompileState): { label: string; detail: st
         };
       }
       if (state.outcome === 'no-main-file') return { label: t('editor:mainFile.none'), detail: t('status.noMainFile'), tone: 'error' };
-      return { label: t('pill.networkError'), detail: t('status.networkError'), tone: 'error' };
+      return { label: t('pill.networkError'), detail: t(networkErrorKey(state)), tone: 'error' };
     }
   }
 }

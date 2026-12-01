@@ -151,6 +151,18 @@ describe('ProjectChat on one device', () => {
     await s.close();
   });
 
+  it('an edit made after the clock was set back is the text shown (chat cx11)', async () => {
+    const s = await open(device(new MemoryRemoteStore()));
+    s.chat.post('first');
+    const id = s.chat.messages()[0]?.id ?? '';
+    await tick(120_000);
+    s.chat.edit(id, 'second');
+    vi.setSystemTime(Date.now() - 60_000);
+    s.chat.edit(id, 'third');
+    expect(texts(s)).toEqual(['third']);
+    await s.close();
+  });
+
   it('a viewer reads, and post, edit and remove throw ReadOnlyProjectError before anything changes, is saved or sent', async () => {
     const remote = new MemoryRemoteStore();
     const owner = await open(device(remote));
@@ -311,6 +323,33 @@ describe('the chat in the project file and in a Drive merge', () => {
     expect(sa.getSyncState().status).toBe('synced');
     await sa.close();
     await sb.close();
+  });
+
+  it('an edit of an edit made on a device whose clock is ahead is the text every copy ends with (chat cx10)', async () => {
+    const remote = new MemoryRemoteStore();
+    const laptop = device(remote, ADA, 'l');
+    laptop.ports.now = () => Date.now() + 120_000;
+    const onLaptop = await open(laptop);
+    onLaptop.chat.post('first');
+    const id = onLaptop.chat.messages()[0]?.id ?? '';
+    await tick(60_000);
+    onLaptop.chat.edit(id, 'second');
+    expect(onLaptop.chat.messages()[0]?.editedAt).toBe(Date.now() + 120_000);
+    await onLaptop.linkToRemote();
+    const other = device(remote, ADA, 'o');
+    const s = await other.app.openProject(await other.app.openRemoteProject(remote.files()[0]?.meta.remoteId ?? ''));
+    s.setAutoCompile(false);
+    await tick(0);
+    expect(texts(s)).toEqual(['second']);
+    // Within the two minutes, by the right clock.
+    await tick(60_000);
+    s.chat.edit(id, 'third');
+    await s.syncNow();
+    await onLaptop.syncNow();
+    expect(texts(s)).toEqual(['third']);
+    expect(texts(onLaptop)).toEqual(['third']);
+    await s.close();
+    await onLaptop.close();
   });
 
   it('Review Focus 3: a file from before chat opens with an empty chat; an unreadable chat part opens empty and is kept byte for byte', async () => {

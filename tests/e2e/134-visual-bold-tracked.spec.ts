@@ -1,7 +1,3 @@
-// e2e 134 (Review Focus 4): track changes on, bold applied from the toolbar in visual mode. The
-// result is two tracked insertions by this user (signed out: "Anonymous"), `\textbf{` and `}`,
-// nothing untracked; while they are suggestions the construct is shown as source; accepted, the
-// word is drawn bold. The editor keeps the focus through the click.
 import { expect, test } from '@playwright/test';
 import { createProject, documentText, editor, expectOutcome, replaceText } from './helpers';
 import { changes, selectPhrase, turnTrackingOn } from './review';
@@ -31,13 +27,10 @@ test('bold from the toolbar with track changes on is two tracked insertions, sho
   await expect(changes(panel)).toHaveCount(2);
   for (const item of await inserted.all()) await expect(item.getByRole('button', { name: 'Accept insertion by Anonymous', exact: true })).toBeVisible();
   await expect(panel).toContainText('\\textbf{');
-  // A suggestion inside the markup: the construct is shown as its source, markup and all (the
-  // word keeps its bold look: styles are drawn whatever is shown).
   await expect(editor(page)).toContainText('\\textbf{quokkas}');
   await expect.poll(() => documentText(page)).toContain('We like \\textbf{quokkas} very much.');
   await page.screenshot({ path: testInfo.outputPath('tracked.png') });
 
-  // Accepted, and the cursor elsewhere: drawn bold.
   for (let i = 0; i < 2; i++) await panel.getByRole('button', { name: 'Accept insertion by Anonymous', exact: true }).first().click();
   await expect(changes(panel)).toHaveCount(0);
   await editor(page).focus();

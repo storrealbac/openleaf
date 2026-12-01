@@ -1,25 +1,8 @@
-// Check worker. Runs TeXlyre's stock busytex_worker.js, loaded cross-origin
-// from the asset server, and answers the engine's missing-file lookups from the
-// filename index plus plain GETs of the static tree. Adapted from
-// spikes/texlive-hosting/web/static-worker.js; the product version is
-// libs/compiler-busytex.
-//
-// The engine's kpse_remote hook makes a synchronous XMLHttpRequest to
-// `${TEXLIVE_REMOTE_ENDPOINT}/<format>/<name>`. The worker's XMLHttpRequest is
-// replaced by a subclass that turns that URL into an index miss (instant 404,
-// no request) or a sync GET of the file's real path in the tree.
-//
-// Messages added on top of busytex_worker.js's protocol:
-//   { check_config: { manifestUrl, engine } } -> { check_ready: { manifest, names, indexBytes } }
-//   { check_bind: true }                      -> { check_bound: true }  (after initialized)
-//   { check_stats: true }                     -> { check_stats: { log } }
 'use strict';
 
 const MARKER = 'https://static-index.invalid/';
 const RealXHR = self.XMLHttpRequest;
 
-// Format number -> suffixes kpathsea tries for a name without one (texlyre-busytex-build
-// texlive-server/server.py), so the client gives the reference server's answer.
 const KPSE_EXTENSIONS = {
   0: ['.gf'], 1: ['.pk'], 3: ['.tfm'], 4: ['.afm'], 5: ['.base'], 6: ['.bib'], 7: ['.bst'], 8: ['.cnf'],
   10: ['.fmt'], 11: ['.map'], 13: ['.mf'], 16: ['.mp'], 19: ['.ocp'], 20: ['.ofm', '.tfm'], 21: ['.opl'],
@@ -30,7 +13,6 @@ const KPSE_EXTENSIONS = {
   51: ['.lua', '.luc', '.luatex', '.texlua', '.tlu'], 52: ['.fea'], 53: ['.cid', '.cidmap'],
   54: ['.mlbib', '.bib'], 55: ['.mlbst', '.bst'], 57: ['.ris'], 58: ['.bltxml'],
 };
-// Tie-break among folders holding the same basename (texmf.cnf search order, simplified).
 const TEX_PREF = {
   pdflatex: ['tex/latex/', 'tex/generic/', 'tex/'],
   xelatex: ['tex/xelatex/', 'tex/xetex/', 'tex/latex/', 'tex/generic/', 'tex/'],
@@ -130,17 +112,12 @@ class StaticIndexXHR extends RealXHR {
 }
 self.XMLHttpRequest = StaticIndexXHR;
 
-// The engine stores a fetched file as /tmp/texlive_remote/<format>_<name>, with
-// the name as asked. XeTeX asks for some fonts without an extension (the kernel's
-// "[lmroman10-regular]"), records that extension-less path in the .xdv, and
-// xdvipdfmx then looks for "<that path>.otf" and stops with "Cannot proceed
-// without the font". A symlink with the real extension makes both names work.
 function aliasExtension(name, format, path) {
   const base = path.slice(path.lastIndexOf('/') + 1);
   if (!state.FS || base.length <= name.length || base.slice(0, name.length).toLowerCase() !== name.toLowerCase()) return;
   const stored = `/tmp/texlive_remote/${format}_${name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-  try { state.FS.mkdir('/tmp/texlive_remote'); } catch { /* exists */ }
-  try { state.FS.symlink(stored, stored + base.slice(name.length)); } catch { /* exists */ }
+  try { state.FS.mkdir('/tmp/texlive_remote'); } catch {}
+  try { state.FS.symlink(stored, stored + base.slice(name.length)); } catch {}
 }
 
 let busytexOnMessage = null;
@@ -155,8 +132,6 @@ self.onmessage = async (ev) => {
       state.engine = d.check_config.engine;
       state.texmfBase = at(manifest.texmf);
       state.engineBase = at(manifest.engine.dir);
-      // busytex_worker.js imports its siblings by relative name; resolve those
-      // against the engine folder on the asset origin, not against this worker.
       const realImport = self.importScripts.bind(self);
       self.importScripts = (...urls) => realImport(...urls.map((u) => new URL(u, state.engineBase).href));
       self.importScripts('busytex_worker.js');
@@ -176,7 +151,6 @@ self.onmessage = async (ev) => {
 function route(ev) {
   const d = ev.data;
   if (d && d.check_bind) {
-    // The engine's file system, for aliasExtension(); same Module across compiles.
     self.pipeline.Module.then((M) => { state.FS = M.FS; postMessage({ check_bound: true }); });
     return undefined;
   }

@@ -26,11 +26,9 @@ describe('initI18n (bundled, synchronous)', () => {
     expect(i18n.t('pdf:zoomIn')).not.toBe('zoomIn');
   });
 
-  // The product name lives only in common:appName; every other value nests it, so it must resolve.
   it('resolves every $t(...) nested in a catalog, in every language', () => {
     for (const lang of supportedLanguages) {
       const i18n = initI18n(lang);
-      // Keys built at run time: the typed t accepts only the literal keys of the catalogs.
       const translate = i18n.t as (key: string) => string;
       const name = translate('common:appName');
       expect(name).not.toBe('appName');
@@ -95,7 +93,6 @@ describe('formatters', () => {
     expect(t('compile:status.loadingEngine', { loaded: 12_345_678, total: 30_000_000 })).toBe(
       'LaTeX-Engine wird heruntergeladen: 12,3 MB von 30 MB',
     );
-    // The project list no longer shows a size (M4g), so the small sizes are checked on the engine's line.
     expect(initI18n('en').t('compile:status.loadingEngineUnknownTotal', { loaded: 2048 })).toBe('Downloading the LaTeX engine: 2 kB');
     expect(initI18n('en').t('compile:status.loadingEngineUnknownTotal', { loaded: 512 })).toBe('Downloading the LaTeX engine: 512 byte');
   });

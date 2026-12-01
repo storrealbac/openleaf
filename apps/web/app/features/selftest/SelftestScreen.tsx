@@ -16,7 +16,6 @@ const ICONS: Record<CheckStatus, typeof CircleCheck> = {
   skipped: CircleSlash,
 };
 
-/** `/selftest`: checks the visitor's browser and lets them copy the result into a bug report. */
 export function SelftestScreen({ checks, initial }: { checks: readonly Check[]; initial?: CheckRow[] }) {
   const t = useT('selftest');
   const { i18n } = useTranslation();

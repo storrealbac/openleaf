@@ -1,11 +1,3 @@
-// e2e 53: Google's file chooser said it loaded and then shows a page of its own (its
-// sign-in, an error) that answers nothing. The person closes it with the app's own
-// "Cancel choosing the file", which Google's overlay cannot cover, or with Escape; the
-// page is back at the approval step, with nothing about the browser, and choosing again works.
-//
-// The stand-in draws nothing, so the overlay is drawn here as Google's library does it (read on
-// 2026-12-01): a background at z-index 1000 and a dialog with a frame at 1001, after everything
-// else in <body>, whose other children without an aria-hidden of their own get aria-hidden="true".
 import { expect, test, type Page } from '@playwright/test';
 import { ADA, BOB, adaOpensSharedProject, browse, closeAll, e2eOrigin, expectSignedInAs, invite, type Browsing } from './collab';
 import { SYNC_TIMEOUT, nextPicker, simReset } from './drive';
@@ -23,7 +15,6 @@ test.afterEach(async () => {
   relays = null;
 });
 
-/** Google's overlay over the whole page, with its z-index or the highest there is. */
 async function drawOverlay(page: Page, zIndex: number): Promise<void> {
   await page.evaluate((z) => {
     for (const child of document.body.children) if (!child.hasAttribute('aria-hidden')) child.setAttribute('aria-hidden', 'true');
@@ -40,7 +31,6 @@ async function drawOverlay(page: Page, zIndex: number): Promise<void> {
   }, zIndex);
 }
 
-/** The overlay goes, as the Picker's dispose() takes it away. */
 async function removeOverlay(page: Page): Promise<void> {
   await page.evaluate(() => {
     document.getElementById('google-overlay')?.remove();
@@ -82,7 +72,6 @@ Gannets dive.
       await expect(choose).toBeFocused();
     };
 
-    // The click lands only if nothing covers the control (Playwright checks what would receive it).
     for (const zIndex of [1001, 2_147_483_647]) {
       await nextPicker(page, 'silent');
       await choose.click();
@@ -93,7 +82,6 @@ Gannets dive.
       await backAtTheApprovalStep();
     }
 
-    // With the focus on Google's dialog.
     await nextPicker(page, 'silent');
     await choose.click();
     await expect(cancel).toBeVisible();
@@ -101,7 +89,6 @@ Gannets dive.
     await page.keyboard.press('Escape');
     await backAtTheApprovalStep();
 
-    // And choosing works as before.
     await choose.click();
     await expect(page).toHaveURL(/\/p\//, { timeout: SYNC_TIMEOUT });
     await expect(cancel).toHaveCount(0);

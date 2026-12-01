@@ -98,7 +98,6 @@ describe('what a failure says', () => {
     expect(await whichIsGone(source, FAKE_REFERENCE_LIBRARIES.user, 'Thesis')).toEqual({ kind: 'collectionGone', collection: 'Thesis' });
     expect(await whichIsGone(source, FAKE_REFERENCE_LIBRARIES.missing, 'Thesis')).toEqual({ kind: 'libraryGone' });
     expect(await whichIsGone(source, FAKE_REFERENCE_LIBRARIES.user, null)).toEqual({ kind: 'libraryGone' });
-    // No answer (no key here): the collection is named.
     await source.forget();
     expect(await whichIsGone(source, FAKE_REFERENCE_LIBRARIES.user, 'Thesis')).toEqual({ kind: 'collectionGone', collection: 'Thesis' });
   });
@@ -214,7 +213,6 @@ describe('an upload onto a linked file (references-refresh cx7)', () => {
       (r) => r,
       (e: unknown) => e,
     );
-    // Uploaded while the export is on its way (the file tree asked before it replaced the file).
     expect(await addFiles(session, 'bib', [new File([mine], 'refs.bib')])).toBe(1);
     answer();
     const ended = await refreshing;

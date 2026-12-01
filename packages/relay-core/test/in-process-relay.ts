@@ -1,6 +1,3 @@
-// A minimal relay built from the pure rules, only to run the contract suite inside this
-// package: it proves the suite passes against the rules, and that it fails when one rule
-// is broken. The deployable relays are apps/relay and apps/relay-node.
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
@@ -14,7 +11,6 @@ function refuse(socket: Duplex, status: number, text: string): void {
   socket.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }
 
-/** The contract suite sends the client address the way a proxy would. */
 function addressOf(request: IncomingMessage): string {
   const forwarded = request.headers['x-forwarded-for'];
   const last = (Array.isArray(forwarded) ? forwarded.join(',') : forwarded)?.split(',').pop()?.trim();

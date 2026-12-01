@@ -1,10 +1,3 @@
-// Generates src/default-prefetch.json: per engine, the tree files a hello-world
-// document reads in a fresh profile, recorded through this adapter against the
-// asset site the tests serve (TEX_ASSETS_DIR), under that site's manifest
-// version. Run after every asset build:
-//   cd libs/compiler-busytex && bun run default-prefetch
-// test/default-prefetch.test.ts fails while the file's version differs from the
-// served manifest's.
 import { it } from 'vitest';
 import { commands } from 'vitest/browser';
 import type { DefaultPrefetch, TexAssetManifest } from '../src/index';

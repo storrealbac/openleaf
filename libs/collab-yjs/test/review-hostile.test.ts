@@ -1,6 +1,3 @@
-// Review data another copy wrote is never trusted for its size or its shape: a record of a few bytes that names billions
-// of characters, or is not what it should be, costs nothing, throws nothing out of applyUpdate, and leaves the document
-// usable. Each case ends with an ordinary change going through.
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import type { YjsProjectDocument } from '../src/document';
@@ -22,7 +19,6 @@ const copyOf = (doc: YjsProjectDocument): YjsProjectDocument => port.decode(doc.
 const shown = (doc: YjsProjectDocument) =>
   doc.review.changes().map((c) => [c.kind, c.author, c.kind === 'insert' ? doc.readText(c.path).slice(c.range.from, c.range.to) : c.text]);
 
-/** Ada's pending insertion "big " in "The cat.", with "fat " that Eve does not have; or her deletion "cd" in "abcdef.", with "b" the same way. */
 function setup(kind: 'insert' | 'delete'): { ada: YjsProjectDocument; eve: YjsProjectDocument; record: Y.Map<unknown>; id: string } {
   const ada = fresh(kind === 'insert' ? 'The cat.' : 'abcdef.');
   if (kind === 'insert') tracked(ada, 'Ada', 4, 0, 'big ');
@@ -35,7 +31,6 @@ function setup(kind: 'insert' | 'delete'): { ada: YjsProjectDocument; eve: YjsPr
   return { ada, eve, record, id };
 }
 
-/** Nothing threw, and the next change arrives. */
 function goesOn(ada: YjsProjectDocument, eve: YjsProjectDocument): void {
   eve.createText('next.tex', 'next');
   send(eve, ada);
@@ -75,7 +70,6 @@ describe('a record removed with a `seen` that is not what it should be', () => {
         send(eve, ada);
         goesOn(ada, eve);
         expect(ada.readText('main.tex')).toBe(kind === 'insert' ? 'The big fat cat.' : 'aef.');
-        // A value that cannot be read counts as none (an earlier version's removal); a list of billions is a list like another.
         if (!/^gone names|^start and end/.test(name)) expect(shown(ada)).toEqual([]);
         for (const c of ada.review.changes()) ada.review.reject(c.id);
         goesOn(ada, eve);
@@ -85,7 +79,6 @@ describe('a record removed with a `seen` that is not what it should be', () => {
 
   it('the characters of a deletion another copy says it resolved: billions', () => {
     const { ada, eve, record, id } = setup('delete');
-    // Ada's own write of the runs stays the last one: what Eve says counts as what the resolution knew.
     eve.ydoc.clientID = 1;
     eve.ydoc.transact(() => {
       record.set('runs', [1, 0, BILLIONS]);

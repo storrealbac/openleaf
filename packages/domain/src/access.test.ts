@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PRESENCE_COLORS, mergeAccess, parseAccess, presenceColor, type EditorKey, type ProjectAccess, type RemovedKey } from './access';
 
-/** A valid base64url encoding of 32 bytes (43 characters, last one with its two spare bits zero). */
 const key = (c: string): string => `${c.repeat(42)}A`;
 const room = (c: string): string => c.repeat(32);
 
@@ -18,7 +17,6 @@ function access(overrides: Partial<ProjectAccess> = {}): ProjectAccess {
   return { roomId: ROOM_A, roomKey: key('k'), epoch: 1, editors: [], removed: [], ...overrides };
 }
 
-/** Deterministic integers in [0, n), so a failing input reproduces. */
 function generator(seed: number): (n: number) => number {
   let x = seed >>> 0 || 1;
   return (n) => {
@@ -31,11 +29,6 @@ function generator(seed: number): (n: number) => number {
   };
 }
 
-/**
- * An access list in the form mergeAccess returns: each key at most once per
- * list, an editor listed only when added after its latest removal, both lists
- * sorted by key. Small pools, so inputs share keys, rooms and times often.
- */
 function arbitraryAccess(rand: (n: number) => number): ProjectAccess {
   const editors: EditorKey[] = [];
   const removed: RemovedKey[] = [];
@@ -78,7 +71,6 @@ describe('mergeAccess: laws on generated inputs (seed 20261130)', () => {
   });
 
   it('the generated inputs cover the interesting cases', () => {
-    // Guards the generator: equal epochs with different rooms, re-added keys, keys listed on one side only.
     let equalEpochOtherRoom = 0;
     let reAdded = 0;
     for (const [a, b] of triples) {
@@ -134,7 +126,6 @@ describe('mergeAccess: named cases', () => {
   });
 
   it('two rotations at the same epoch pick the same room on both sides', () => {
-    // Two editors each removed someone from epoch 1 at the same time, without seeing each other's rotation.
     const base = access({ editors: [{ publicKey: K1, email: 'ada@example.test', addedAt: 1 }, { publicKey: K2, email: 'bob@example.test', addedAt: 1 }, { publicKey: K3, email: 'cy@example.test', addedAt: 1 }] });
     const byAda = mergeAccess(base, access({ roomId: ROOM_B, roomKey: key('m'), epoch: 2, removed: [{ publicKey: K3, at: 4 }] }));
     const byBob = mergeAccess(base, access({ roomId: ROOM_C, roomKey: key('n'), epoch: 2, removed: [{ publicKey: K2, at: 4 }] }));
@@ -142,7 +133,6 @@ describe('mergeAccess: named cases', () => {
     const onBob = mergeAccess(byBob, byAda);
     expect(onAda).toEqual(onBob);
     expect({ roomId: onAda.roomId, roomKey: onAda.roomKey, epoch: onAda.epoch }).toEqual({ roomId: ROOM_C, roomKey: key('n'), epoch: 2 });
-    // Both removals hold.
     expect(listed(onAda)).toEqual([K1]);
   });
 

@@ -1,6 +1,3 @@
-// Base64url without padding (RFC 4648, section 5), the form of the room id,
-// the room key and the public keys in a project's access list.
-
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const VALUES = new Map<string, number>([...ALPHABET].map((c, i) => [c, i]));
 
@@ -20,7 +17,6 @@ export function toBase64url(bytes: Uint8Array): string {
   return out;
 }
 
-/** The bytes of a base64url text without padding, or null for anything else (a bad character, a bad length, unused bits set). */
 export function fromBase64url(text: string): Uint8Array | null {
   if (text.length % 4 === 1) return null;
   const out = new Uint8Array(Math.floor((text.length * 3) / 4));
@@ -37,7 +33,6 @@ export function fromBase64url(text: string): Uint8Array | null {
       out[o++] = (value >> bits) & 0xff;
     }
   }
-  // The leftover bits must be zero, so every byte string has exactly one text.
   if ((value & ((1 << bits) - 1)) !== 0) return null;
   return out;
 }

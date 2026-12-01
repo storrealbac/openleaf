@@ -9,17 +9,12 @@ import { diffColours, type DiffColours } from './colours';
 
 export type DiffLanguage = 'latex' | 'bibtex' | 'plain';
 
-/** Settings that change in place, one compartment each, in every view of the diff. */
 export const diffCompartments = {
   language: new Compartment(),
   label: new Compartment(),
   phrases: new Compartment(),
 };
 
-/**
- * Highlighting only: the LaTeX grammar the editor uses, without its completion, linting
- * or tooltips, or the small BibTeX tokenizer.
- */
 export function languageExtension(language: DiffLanguage): Extension {
   if (language === 'latex') return latexLanguage;
   if (language === 'bibtex') return bibtexLanguage;
@@ -34,13 +29,6 @@ export function phrasesExtension(phrases: Readonly<Record<string, string>>): Ext
   return EditorState.phrases.of(phrases);
 }
 
-/**
- * Nothing in the diff is editable. EditorState.readOnly stops typing, paste, drop, cut and
- * the commands, and CodeMirror marks the content aria-readonly; the filter drops any
- * transaction that would still change the text, whatever its origin. The content stays
- * focusable (contenteditable), so a keyboard or screen reader user can move through it
- * line by line, select, copy and search. New texts replace the whole state instead.
- */
 const readOnly: Extension = [
   EditorState.readOnly.of(true),
   EditorState.transactionFilter.of((tr) => (tr.docChanged ? [] : tr)),
@@ -57,14 +45,9 @@ function colourVariables(c: DiffColours): Record<string, string> {
   };
 }
 
-// Colours of the changes (colours.ts, where their contrast is explained and tested).
-// Custom properties, so the `.dark` class of the page switches them.
 const diffTheme = EditorView.theme({
   '&': colourVariables(diffColours.light),
   '.dark &': colourVariables(diffColours.dark),
-  // Base themes of @codemirror/merge use up to four classes (`&light.cm-merge-b ...`); each
-  // rule here repeats the editor's class to match them, and a theme wins a tie over a base theme.
-  // Side by side: the before side is `cm-merge-a`, the after side and the unified view `cm-merge-b`.
   '&.cm-editor.cm-merge-a .cm-changedLine, &.cm-editor .cm-deletedChunk': { backgroundColor: 'var(--cm-ol-diff-removed)' },
   '&.cm-editor.cm-merge-b .cm-changedLine': { backgroundColor: 'var(--cm-ol-diff-added)' },
   '&.cm-editor.cm-merge-a .cm-changedText, &.cm-editor .cm-deletedChunk .cm-deletedText': {
@@ -94,7 +77,6 @@ const diffTheme = EditorView.theme({
   },
   '.cm-diffSigns [data-sign="removed"]': { color: 'var(--cm-ol-syntax-invalid)' },
   '.cm-diffSigns [data-sign="added"]': { color: 'var(--cm-ol-syntax-string)' },
-  // Visually hidden, still read by screen readers (the usual sr-only rule).
   '.cm-diffSr': {
     position: 'absolute',
     width: '1px',
@@ -117,13 +99,6 @@ export interface CommonSettings {
   previous: () => boolean;
 }
 
-/**
- * What every view of the diff installs, besides the merge extension. No line wrapping:
- * a removed block's gutter signs line up with its lines only when each takes one row,
- * and a long line scrolls sideways, as in most diff tools. Each line takes its own text
- * direction, so right-to-left lines read right to left
- * (https://codemirror.net/docs/ref/#view.EditorView^perLineTextDirection).
- */
 export function commonExtensions(settings: CommonSettings): Extension[] {
   return [
     lineNumbers(),
@@ -142,8 +117,6 @@ export function commonExtensions(settings: CommonSettings): Extension[] {
     diffCompartments.language.of(languageExtension(settings.language)),
     diffCompartments.label.of(labelExtension(settings.label)),
     diffCompartments.phrases.of(phrasesExtension(settings.phrases)),
-    // A contenteditable element is already in the tab order; the explicit tabindex lets
-    // tools that only count tabindex (axe's scrollable-region-focusable) see it.
     EditorView.contentAttributes.of({ tabindex: '0' }),
   ];
 }

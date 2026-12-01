@@ -1,9 +1,6 @@
-// e2e 25: the app when a piece of it does not arrive. It never draws raw keys, a click never ends on the browser's error
-// page or on a stack, and what is open stays open (formal review, shell-bootstrap cx1, cx3, cx8, cx9).
 import { expect, test } from '@playwright/test';
 import { createProject } from './helpers';
 
-/** A string only the English projects catalog holds. */
 const ENGLISH_PROJECTS = 'Projects are saved in this browser only.';
 
 test('without the app’s texts the page says so, and "Try again" brings the app', async ({ page }) => {
@@ -42,7 +39,6 @@ test('a language that cannot be loaded is not switched to, which is said; chosen
 test('a project opened by its address: offline, "back to projects" shows the list', async ({ page, context }) => {
   await createProject(page, 'Offline way back');
   const address = page.url();
-  // As in a tab that never had the projects page: nothing of it is in the HTTP cache.
   const cdp = await context.newCDPSession(page);
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
   await page.goto('about:blank');
@@ -56,7 +52,6 @@ test('a project opened by its address: offline, "back to projects" shows the lis
 });
 
 test('a public page that does not arrive: a sentence and a way back, no "Application Error"', async ({ page, context }) => {
-  // From the landing page, so that its code is in this document and only its data is asked for.
   await page.goto('/');
   await page.getByRole('navigation').getByRole('link', { name: 'Projects' }).click();
   await expect(page).toHaveURL(/\/projects$/);

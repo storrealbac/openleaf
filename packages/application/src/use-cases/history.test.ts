@@ -1,5 +1,3 @@
-// ProjectSession.history (M4a) on one device, and on two devices that meet
-// only through Drive. The room cases are in collab-session.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ports, ProjectSession } from '../index';
 import { ReadOnlyProjectError } from '../index';
@@ -67,7 +65,6 @@ async function open(d: Device): Promise<ProjectSession> {
 
 const editor = (s: ProjectSession) => s.document as MemoryProjectDocument;
 
-/** Every hash the document's files name is one the session holds. */
 function holdsEveryHash(s: ProjectSession): void {
   for (const [path, entry] of s.document.listFiles()) if (entry.kind === 'binary') expect(() => s.readBinary(path), path).not.toThrow();
 }
@@ -120,7 +117,6 @@ describe('history: list, read, changes (step 2)', () => {
     expect(list).toHaveLength(500);
     expect(list[0]?.at).toBe(1499);
     expect(list.at(-1)?.at).toBe(1000);
-    // The same list object while nothing changed, so a view can keep it.
     expect(s.history.list()).toBe(list);
     expect(reads).toBe(0);
     const content = s.history.read(list[10]?.id ?? '');
@@ -154,12 +150,10 @@ describe('history: list, read, changes (step 2)', () => {
       { kind: 'renamed', from: 'chapters/intro.tex', path: 'intro.tex', binary: false, changed: true },
       { kind: 'removed', path: 'new.tex', binary: false },
     ]);
-    // `to` null: the project now. Nothing changed since v2, then one edit.
     expect(s.history.changes(v2.id, null)).toEqual([]);
     editor(s).setText('main.tex', tex('Now.'));
     expect(s.history.changes(v2.id, null)).toEqual([{ kind: 'changed', path: 'main.tex', binary: false }]);
     expect(s.history.changes(v1.id, null)).toEqual([...forward.slice(0, 3), { kind: 'changed', path: 'main.tex', binary: false }, forward[3]]);
-    // `from` null: the empty state before anything.
     expect(s.history.changes(null, v1.id)).toEqual([
       { kind: 'added', path: 'fig.png', binary: true },
       { kind: 'added', path: 'gone.tex', binary: false },
@@ -183,7 +177,6 @@ describe('history: list, read, changes (step 2)', () => {
     const id = s.history.list()[0]?.id ?? '';
     s.history.label(id, 'renamed');
     expect(calls).toBe(3);
-    // A createVersion that returns the last version changes nothing.
     s.createVersion();
     expect(calls).toBe(3);
     off();
@@ -218,7 +211,6 @@ describe('history: list, read, changes (step 2)', () => {
     expect(calls).toBe(2);
     expect(sa.history.list()[0]?.label).toBe('renamed by Bob');
 
-    // close() records a last automatic version; no listener hears it.
     editor(sa).setText('main.tex', tex('Closing.'));
     await sa.close();
     expect(calls).toBe(2);
@@ -257,13 +249,11 @@ describe('history: create, label, restore, restoreFile (step 3)', () => {
     expect(result).toEqual({ skipped: [] });
     expect(s.document.readText('main.tex')).toBe(tex('Start.'));
     expect(s.document.readText('notes.tex')).toBe('Notes.');
-    // One change event for the restore itself.
     expect(events).toHaveLength(1);
     const [before, ...rest] = s.history.list();
     expect(rest[0]).toEqual(v1);
     expect(before).toMatchObject({ label: BEFORE_RESTORE_LABEL, author: 'Ada Lovelace' });
     expect(s.history.read(before?.id ?? '').files.get('main.tex')).toMatchObject({ text: tex('Rewritten.') });
-    // Restoring that one brings the newer text back.
     s.history.restore(before?.id ?? '');
     expect(s.document.readText('main.tex')).toBe(tex('Rewritten.'));
     expect(s.document.listFiles().has('notes.tex')).toBe(false);
@@ -277,7 +267,6 @@ describe('history: create, label, restore, restoreFile (step 3)', () => {
     const v2 = s.history.create('two');
     s.history.restore(v1.id);
     expect(s.history.list()).toEqual([v2, v1]);
-    // An automatic version as the last one: it is reused, and named so its binaries are kept.
     editor(s).setText('main.tex', tex('Three.'));
     const auto = s.createVersion();
     s.history.restore(v1.id);
@@ -323,7 +312,6 @@ describe('history: create, label, restore, restoreFile (step 3)', () => {
     await s.flush();
     await s.close();
 
-    // Reopened: the session holds the bytes of the current files and of named versions only.
     s = await d.app.openProject(s.id);
     s.setAutoCompile(false);
     const figNow = s.document.listFiles().get('fig.png');
@@ -421,7 +409,6 @@ describe('history: create, label, restore, restoreFile (step 3)', () => {
     expect(() => s.history.label(v1.id, 'nope')).toThrow(ReadOnlyProjectError);
     expect(() => s.history.restore(v1.id)).toThrow(ReadOnlyProjectError);
     expect(() => s.history.restoreFile(v1.id, 'main.tex')).toThrow(ReadOnlyProjectError);
-    // Browsing and comparing work.
     expect(s.history.read(v1.id).files.get('main.tex')).toMatchObject({ text: tex('Start.') });
     expect(s.history.changes(v1.id, null)).toEqual([{ kind: 'changed', path: 'main.tex', binary: false }]);
 

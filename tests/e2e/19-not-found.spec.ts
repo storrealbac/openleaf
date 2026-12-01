@@ -1,6 +1,3 @@
-// e2e 19: an unknown path is answered with status 404 and the app's own "not found"
-// page (build/client/404.html, which the static host serves for any missing file),
-// in the visitor's language, with a way back to the projects.
 import { expect, test } from '@playwright/test';
 
 test('an unknown path shows the in-app not-found page with status 404', async ({ page }) => {

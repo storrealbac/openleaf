@@ -1,19 +1,3 @@
-// A small reference model of a text with anchored review records, for the
-// tests of trackEdit (review.test.ts, review.property.test.ts). Not shipped.
-//
-// The text is a sequence of characters, each with an id; a deleted character
-// stays in the sequence as a tombstone, as in Yjs (the real adapter). Anchors
-// name characters, so they move with the text the way Yjs relative positions
-// do:
-//   - an insertion's range runs from "before its first character" to "after
-//     its last character"; a deletion's position is "before its first deleted
-//     character" (a tombstone);
-//   - text typed at offset p goes after every tombstone that follows the p-th
-//     visible character (Yjs skips deleted items before inserting), so it lands
-//     right before the next visible character;
-//   - rejecting a deletion brings its very characters back (as a Yjs redo
-//     does, which relative positions follow), so everything anchored to them
-//     sees them again.
 import { beforeEdit, trackEdit, type CutFrom, type TextEdit, type TrackOp, type TrackedChange } from './review';
 
 interface El {
@@ -29,7 +13,6 @@ type Rec =
 export class ReviewModel {
   readonly seq: El[] = [];
   readonly recs = new Map<string, Rec>();
-  /** The calls made on this model, as code that rebuilds it (for a failing case to paste into a test). */
   readonly log: string[];
   private nextEl = 0;
   private nextRec = 0;
@@ -44,7 +27,6 @@ export class ReviewModel {
     return this.seq.filter((e) => !e.gone).map((e) => e.ch).join('');
   }
 
-  /** Every record as trackEdit sees it: offsets now, empty insertions included, in text order. */
   all(): TrackedChange[] {
     const out: { c: TrackedChange; order: number }[] = [];
     for (const r of this.recs.values()) {
@@ -54,12 +36,10 @@ export class ReviewModel {
     return out.sort((a, b) => pos(a.c) - pos(b.c) || a.order - b.order).map((x) => x.c);
   }
 
-  /** What a reviewer sees: non-empty insertions and every deletion. */
   pending(): TrackedChange[] {
     return this.all().filter((c) => c.kind === 'delete' || c.range.from < c.range.to);
   }
 
-  /** A local edit by `author`, recorded with beforeEdit and trackEdit exactly as an adapter would. */
   edit(author: string, from: number, removedLength: number, inserted: string): TrackOp[] {
     this.log.push(`m.edit(${JSON.stringify(author)}, ${from}, ${removedLength}, ${JSON.stringify(inserted)});`);
     const text = this.text();
@@ -111,18 +91,10 @@ export class ReviewModel {
     this.check();
   }
 
-  /** The case so far, as code. */
   script(): string {
     return this.log.join('\n');
   }
 
-  // --- internals ---
-
-  /**
-   * Text cut from a pending insertion came back: each run of it, left to right,
-   * is recorded as text typed by that insertion's author at its time, so it
-   * joins the insertion that covers or touches it, or becomes one again.
-   */
   private restoreInsertion(elIds: readonly number[], from: CutFrom): void {
     const ids = new Set(elIds);
     const covered = (o: number) => this.pending().some((c) => c.kind === 'insert' && c.range.from <= o && o < c.range.to);
@@ -155,8 +127,6 @@ export class ReviewModel {
           break;
         }
         case 'extend-insert': {
-          // Only the anchor on the side that grew moves: the other may sit on a
-          // tombstone whose text a deletion cut from this insertion holds.
           const r = this.insertion(op.id);
           const now = this.resolve(r);
           if (now.kind !== 'insert') throw new Error('not an insertion');
@@ -215,7 +185,6 @@ export class ReviewModel {
     if (stream.length > 0) throw new Error(`deleted characters no op took: ${stream.length}`);
   }
 
-  /** The next characters of `stream`, which must spell `text`. */
   private take(stream: number[], text: string): number[] {
     const els = stream.splice(0, text.length);
     const chars = els.map((id) => this.seq[this.indexOf(id)]?.ch ?? '?').join('');
@@ -276,7 +245,6 @@ export class ReviewModel {
     return { id: r.id, kind: 'delete', position, text: r.text, author: r.author, at: r.at, ...(r.insertion ? { insertion: { ...r.insertion } } : {}) };
   }
 
-  /** Pending insertions never overlap; a deletion's characters are all tombstones that spell its text. */
   private check(): void {
     const ins = this.pending().filter((c) => c.kind === 'insert');
     for (let i = 1; i < ins.length; i++) {
@@ -293,7 +261,6 @@ export class ReviewModel {
       if (els.map((e) => e?.ch).join('') !== r.text) throw new Error(`deletion ${r.id} text does not match its characters`);
       for (const id of r.els) owner.set(id, r);
     }
-    // A pending deletion's characters are one block: no visible character and no other pending deletion's character between them.
     for (const r of this.recs.values()) {
       if (r.kind !== 'delete' || r.els.length === 0) continue;
       const idx = r.els.map((id) => this.indexOf(id));
@@ -304,7 +271,6 @@ export class ReviewModel {
         if (!e.gone || (o && o !== r)) throw new Error(`deletion ${r.id} is not one block: ${e.gone ? `${o?.id ?? ''}'s` : 'a visible'} character lies inside it`);
       }
     }
-    // A pending insertion holds no pending deletion's character, except one cut from it.
     for (const r of this.recs.values()) {
       if (r.kind !== 'insert') continue;
       const [a, b] = [this.indexOf(r.start), this.indexOf(r.end)];

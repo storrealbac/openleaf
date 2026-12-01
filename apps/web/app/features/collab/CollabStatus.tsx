@@ -7,7 +7,6 @@ import { useServices } from '../../composition/services';
 import { useCollabState } from '../drive/hooks';
 import { PeoplePresent } from './PeoplePresent';
 
-/** The live session's one line in the top bar, and the people in it. Nothing when collaboration is off. */
 export function CollabStatus({ session, onOpenFile }: { session: ProjectSession; onOpenFile?(path: string): void }) {
   const { collab } = useServices();
   const state = useCollabState(session);
@@ -42,7 +41,6 @@ function useShown(state: CollabState): Shown | null {
   }
 }
 
-/** The state as shown: an icon, a short text, the longer reason in a tooltip and for screen readers; then the people present. */
 function CollabStatusView({ state, onOpenFile }: { state: CollabState; onOpenFile?(path: string): void }) {
   const shown = useShown(state);
   if (!shown) return null;
@@ -64,7 +62,6 @@ function CollabStatusView({ state, onOpenFile }: { state: CollabState; onOpenFil
       )}
     >
       {icon}
-      {/* Shown from lg up; below, read by screen readers only. Long translations are cut; the tooltip keeps all of it. */}
       <span data-slot="collab-state-label" className="sr-only lg:not-sr-only lg:max-w-48 lg:truncate">
         {label}
       </span>
@@ -84,7 +81,6 @@ function CollabStatusView({ state, onOpenFile }: { state: CollabState; onOpenFil
   );
 }
 
-/** Under the top bar, when this account lost access: what happened and that the project is still here. */
 export function CollabBanner({ session }: { session: ProjectSession }) {
   const { collab } = useServices();
   const state = useCollabState(session);

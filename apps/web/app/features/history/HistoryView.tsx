@@ -52,9 +52,7 @@ import { formatTime, formatWhen, groupByDay } from './dates';
 
 export interface HistoryViewProps {
   history: ProjectHistory;
-  /** The project as it is now: the document of the session. */
   document: LiveFiles;
-  /** A viewer browses and compares; nothing that names or restores is shown. */
   readOnly: boolean;
   onClose(): void;
 }
@@ -72,7 +70,6 @@ function diffLanguage(path: string): 'latex' | 'bibtex' | 'plain' {
   return 'plain';
 }
 
-/** Moves the focus among the items of a roving list (one tab stop; arrows, Home and End move). */
 function onRovingKey(e: KeyboardEvent<HTMLElement>): void {
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
   const items = [...e.currentTarget.querySelectorAll<HTMLElement>(`[${ITEM}]`)];
@@ -83,7 +80,6 @@ function onRovingKey(e: KeyboardEvent<HTMLElement>): void {
   items[next]?.focus();
 }
 
-/** Keeps exactly one item of a roving list in the tab order: the focused one, else the current one, else the first. */
 function useRovingTabStop(container: RefObject<HTMLElement | null>, deps: readonly unknown[]): void {
   useEffect(() => {
     const root = container.current;
@@ -97,20 +93,14 @@ function useRovingTabStop(container: RefObject<HTMLElement | null>, deps: readon
     sync();
     root.addEventListener('focusin', sync);
     return () => root.removeEventListener('focusin', sync);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run when the items change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 }
 
-/**
- * The project's history, in place of the editor and the PDF: the versions by
- * day (newest first, the project as it is now at the top), what changed in the
- * selected one, a file's diff, and (for editors) naming and restoring.
- */
 export function HistoryView({ history, document, readOnly, onClose }: HistoryViewProps) {
   const t = useT('editor');
   const { i18n } = useTranslation();
   const language = i18n.language;
-  // It listens to the history and the document only while subscribed (below).
   const browser = useMemo(() => new HistoryBrowser(history, document), [history, document]);
   const state = useSyncExternalStore(browser.subscribe, browser.getState);
   const versions = useVersions(history);
@@ -121,14 +111,12 @@ export function HistoryView({ history, document, readOnly, onClose }: HistoryVie
   const listRef = useRef<HTMLDivElement>(null);
   const filesRef = useRef<HTMLUListElement>(null);
 
-  // The focus goes to the list when the view opens.
   useEffect(() => {
     const root = listRef.current;
     const target = root?.querySelector<HTMLElement>(`[${ITEM}][aria-current="true"]`) ?? root?.querySelector<HTMLElement>(`[${ITEM}]`);
     target?.focus();
   }, []);
 
-  // Paged: 500 versions render as 50 buttons until more are asked for.
   const visible = useMemo(() => versions.slice(0, pages * PAGE_SIZE), [versions, pages]);
   const today = useToday();
   const groups = useMemo(() => groupByDay(visible, today, language), [visible, today, language]);
@@ -138,7 +126,6 @@ export function HistoryView({ history, document, readOnly, onClose }: HistoryVie
   const byId = useMemo(() => new Map(versions.map((v) => [v.id, v])), [versions]);
   const nameOf = useCallback((v: VersionInfo): string | null => (v.label === null ? null : v.label === BEFORE_RESTORE_LABEL ? t('history.beforeRestore') : v.label), [t]);
 
-  /** A point in a sentence: "the version of 29 Nov 2026, 11:40". */
   const describe = useCallback(
     (p: Point): string => {
       if (p.kind === 'start') return t('history.point.start');
@@ -151,7 +138,6 @@ export function HistoryView({ history, document, readOnly, onClose }: HistoryVie
     },
     [byId, language, nameOf, t],
   );
-  /** A point as a short column heading: its name, or its day and time. */
   const short = useCallback(
     (p: Point): string => {
       if (p.kind === 'start') return t('history.short.start');
@@ -390,7 +376,6 @@ function VersionButton({
       </span>
       {secondary !== null ? (
         <span className={cn('w-full truncate text-xs', current ? 'text-accent-foreground' : 'text-muted-foreground')} data-slot="history-version-author">
-          {/* Written by another person's device: plain text, isolated so its direction cannot reorder what is around it. */}
           <bdi>{secondary}</bdi>
         </span>
       ) : null}
@@ -398,7 +383,6 @@ function VersionButton({
   );
 }
 
-// Said in words; the colour only groups (the destructive tint is too faint for small text).
 const KIND_VARIANT: Record<FileChange['kind'], 'secondary' | 'outline'> = {
   added: 'secondary',
   removed: 'secondary',
@@ -461,7 +445,6 @@ function Detail({
     ...(selected.kind === 'now' ? [] : [{ value: 'now', label: t('history.short.now') }]),
     ...versions.filter((v) => !(selected.kind === 'version' && selected.id === v.id)).map((v) => ({ value: `v:${v.id}`, label: describeShort(v) })),
   ];
-  // The selected version's own path of a changed file, when that version has the file.
   const selectedIsNewer = samePoint(selected, state.to);
   const pathInSelected = (c: FileChange): string | null => (selectedIsNewer ? afterPath(c) : beforePath(c));
   const file = state.file;

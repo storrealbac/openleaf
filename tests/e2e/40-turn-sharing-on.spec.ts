@@ -1,7 +1,3 @@
-// e2e 40: turning sharing on (inviting someone from the Share dialog) writes
-// .project/access.json to the project file in Drive: a room, its key, epoch 1, and
-// this device's key listed for the owner. Before that the project opens no socket;
-// after, it is live in the room. The link the dialog copies is <origin>/join#<file id>.
 import { expect, test } from '@playwright/test';
 import { ADA, BOB, browse, closeAll, collabState, e2eOrigin, openShareDialog, adaOpensSharedProject, invite, type Browsing } from './collab';
 import { SIM, simReset } from './drive';
@@ -34,7 +30,6 @@ test('inviting someone turns sharing on: the access list is in the Drive file an
 Arctic terns fly far.
 \end{document}
 `);
-    // Not shared: no access list, no collaboration state, no socket.
     expect(await readAccess(request, file.id)).toBeNull();
     await expect(collabState(ada.page)).toHaveCount(0);
     expect(sockets).toEqual([]);
@@ -47,16 +42,13 @@ Arctic terns fly far.
     expect(access.editors[0]?.publicKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(access.removed).toEqual([]);
 
-    // Google was asked to tell Bob (the simulator records the email it would send).
     const notifications = (await (await request.get(`${SIM}/__sim/notifications`)).json()) as { fileId: string; to: string }[];
     expect(notifications.some((n) => n.fileId === file.id && n.to === BOB.email)).toBe(true);
 
-    // Live in the room, alone: one socket per relay, to the room of the access list (its id is the only thing a relay learns).
     await expect(collabState(ada.page)).toHaveAttribute('data-status', 'live', { timeout: 30_000 });
     await expect(collabState(ada.page)).toHaveAttribute('data-people', '1');
     expect(new Set(sockets)).toEqual(new Set(relays.urls.map((u) => `${u}/r/${access.roomId}`)));
 
-    // Copy link: the Clipboard API inside the click, said in the dialog (also to screen readers).
     const dialog = await openShareDialog(ada.page);
     await dialog.getByRole('button', { name: 'Copy link', exact: true }).click();
     await expect(dialog.locator('[data-slot="share-copied"]')).toHaveText('Link copied.');

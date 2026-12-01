@@ -3,12 +3,6 @@ import { Button } from '@lib/ui';
 import { CircleAlert, CloudOff, LoaderCircle, LogIn } from 'lucide-react';
 import type { DriveListing } from './useProjectList';
 
-/**
- * What the list says about Google Drive, above the projects: sign in (signed out,
- * or Google asks again), Drive's projects on their way, or Drive unreachable or
- * failing (the list then shows this browser's projects only, and Retry lists
- * again). Nothing when Drive answered or is not configured.
- */
 export function DriveNotice({
   drive,
   onSignIn,

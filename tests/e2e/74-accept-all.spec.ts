@@ -1,6 +1,3 @@
-// e2e 74: three tracked insertions in one file; Accept all asks first, saying how
-// many, and then leaves the text as edited and no suggestion (none in the panel,
-// none drawn in the editor, no count in the file tree).
 import { expect, test } from '@playwright/test';
 import { cursorAtEndOf } from './collab';
 import { createProject, documentText, expectOutcome, replaceText } from './helpers';
@@ -50,6 +47,5 @@ test('accept all in a file with three suggestions leaves the text as edited and 
   expect(text).toContain('Gannets fish offshore. First.');
   expect(text).toContain('Puffins nest in burrows. Second.');
   expect(text).toContain('Terns migrate far. Third.');
-  // Tracking is still on: accepting does not turn it off.
   await expect(panel.getByRole('switch', { name: 'Track changes', exact: true })).toBeChecked();
 });

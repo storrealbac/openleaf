@@ -7,7 +7,6 @@ import { MAX_LABEL_LENGTH, labelTextColor } from '../src/remote-cursors';
 const LABEL = 'Source of main.tex';
 const TEXT = 'first line\nsecond line\nthird line';
 
-/** A cursor source the test drives by hand. */
 function source(initial: RemoteCursor[]): RemoteCursorSource & { set(next: RemoteCursor[]): void; listeners: number } {
   let cursors = initial;
   const listeners = new Set<() => void>();
@@ -65,7 +64,6 @@ describe('other people’s cursors', () => {
     const marked = selections(view.dom);
     expect(marked.map((m) => m.textContent).join('')).toBe('second');
     expect(marked[0]?.style.backgroundColor).toMatch(/^rgba\(28, 126, 214, 0\.\d+\)$/);
-    // The caret sits where the cursor is: just before "line" on the first line.
     const line = view.dom.querySelectorAll('.cm-line')[0];
     expect(line?.textContent).toBe('first Adaline');
   });
@@ -74,10 +72,8 @@ describe('other people’s cursors', () => {
     const { view } = await mount(source([ADA, BOB]));
     await vi.waitFor(() => expect(carets(view.dom)).toHaveLength(2));
     for (const c of carets(view.dom)) expect(c.getAttribute('aria-hidden')).toBe('true');
-    // CodeMirror's own live region (search results) says nothing about them.
     for (const live of view.dom.querySelectorAll('[aria-live]')) expect(live.textContent).not.toMatch(/Ada|Bob/);
     expect(view.contentDOM.getAttribute('aria-label')).toBe(LABEL);
-    // The document text is unchanged: the names are not part of it.
     expect(view.state.doc.toString()).toBe(TEXT);
   });
 

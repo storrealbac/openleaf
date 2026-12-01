@@ -1,6 +1,3 @@
-// e2e 22: an edit made just before the page goes away is saved. The text is typed and
-// the page reloaded (or the tab closed) at once, with no wait for the autosave delay:
-// only the save started at page hide can keep it.
 import { expect, test } from '@playwright/test';
 import { createProject, cursorBeforeEndDocument, editor } from './helpers';
 

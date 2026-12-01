@@ -1,6 +1,4 @@
 {
-  // Spike relay: one Worker, one SQLite-backed Durable Object class (free plan allows only SQLite).
-  // No storage calls are made. Never deploy from the spike without reading RESULT.md first.
   "name": "relay-spike",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-20",

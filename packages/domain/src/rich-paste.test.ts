@@ -1,4 +1,3 @@
-// Each rule of rich-paste.ts with its test. Expected values are worked out by hand.
 import { describe, expect, it } from 'vitest';
 import { MAX_PASTE_ITEMS, MAX_PASTE_TEXT, escapeLatex, richToLatex, type RichNode } from './rich-paste';
 
@@ -10,7 +9,6 @@ const R = String.raw;
 const NBSP = String.fromCharCode(0xa0);
 const ZWSP = String.fromCharCode(0x200b);
 
-/** The command names in a piece of LaTeX (`\name`; control symbols like `\{` skipped). */
 function commandsIn(s: string): string[] {
   const out: string[] = [];
   for (let i = 0; i < s.length; i++) {

@@ -4,112 +4,45 @@ import { ChangeSet, Facet, StateEffect, StateField, type ChangeDesc, type Editor
 import { Decoration, EditorView, keymap, ViewPlugin, type Command, type DecorationSet, type PluginValue, type ViewUpdate } from '@codemirror/view';
 import { HIDDEN } from './remote-cursors';
 
-/*
- * The spell check in the editor (M4f): which words are checked when, the marks, the keys, and
- * what the menu on a misspelling needs. The words come from spellWords (@core/domain), the
- * answers from a SpellingSource (the session's spelling, a Hunspell worker behind it). Nothing
- * here is written into the document; marks are local and never sync.
- *
- * When words are found and sent (see also the counters in spellingStats):
- * - Opening a file (or the text a binding brings into an empty editor), a new source and the
- *   editor being shown after it was hidden: a pass at once.
- * - Any change of the text, the user's or a collaborator's: a pass after SPELL_PAUSE_MS without
- *   changes. Each change restarts the wait, so nothing runs while someone keeps typing.
- * - A pass: spellWords over the whole text, once (when the browser is idle, never inside a
- *   keystroke); the marks of every word whose answer is already known are drawn at once; the
- *   words on the visible lines whose answer is not known and not already asked are sent to
- *   `check`, in one call.
- * - Scrolling (the viewport changes) with no pass waiting: the newly visible words are taken
- *   from the last pass, moved through the edits made since, and sent the same way. spellWords
- *   is not run again.
- * - A new `key` (another language, a learned word, spell check switched): every answer is
- *   forgotten, every mark goes at once, and the visible words are sent again at once.
- * - A hidden editor (an ancestor with display: none, as the app hides the files whose tab is not
- *   shown) has no visible lines: it finds and sends nothing, and checks when it is shown again.
- *
- * Answers are remembered per source, per key and per word, and shared by every editor given the
- * same source: a word answered once is never sent again for that key, wherever it appears.
- *
- * An answer and the text: an answer is about a word, not a place. When it arrives the marks are
- * drawn from the words of the last pass moved through every change made since (here or by a
- * collaborator); a word that an edit touched since the pass is not marked from it (its new form
- * is checked after the pause). A mark already drawn moves with the text, and goes at once when
- * its word is edited (typing inside it, or a letter typed against either end); it comes back
- * after the pause if the word is still wrong. The word being typed is therefore not marked
- * until the pause passes, wherever the cursor is then.
- */
-
 export interface SpellingSource {
-  /** Changes when every result is void: another language, a learned word, on or off. */
   readonly key: string;
-  /** True: spelled right. Same order as given. */
   check(words: readonly string[]): Promise<readonly boolean[]>;
-  /** Best first; the editor shows at most MAX_SUGGESTIONS. */
   suggest(word: string): Promise<readonly string[]>;
-  /** Absent: "Add to my words" is not offered. */
   learn?(word: string): void;
 }
 
-/** The pause in the edits after which the words are found and checked. */
 export const SPELL_PAUSE_MS = 1000;
-/** The menu shows at most this many suggestions. */
 export const MAX_SUGGESTIONS = 8;
-/** A word from the file is shown (in the menu and in what is announced) cut to this many code points. */
 export const MAX_SHOWN_WORD_LENGTH = 60;
-/** Answers remembered per source and key; past this the memory starts again (a book has fewer distinct words). */
 const MAX_REMEMBERED = 50_000;
 
-/**
- * The keys (besides the context menu key and Shift-F10, which open the menu on a misspelling
- * and are left to the browser elsewhere). None is bound by CodeMirror's keymaps the editor
- * installs, the app's window shortcuts (Mod-s, Mod-Enter, Mod-k, Mod-Shift-p, Mod-Alt-Enter),
- * the review keys (Mod-Alt-n, -p, -o, -m), Vim (normal and insert mode) or Emacs: measured by
- * test/spelling-keys.test.tsx. Mod-. is the "quick fix" key of VS Code.
- */
 export const spellingKeys = { menu: 'Mod-.', next: 'Mod-Alt-.', previous: 'Mod-Alt-,' } as const;
-/** The keys that open the browser's context menu: on a misspelling they open ours instead. */
 const CONTEXT_MENU_KEYS = ['ContextMenu', 'Shift-F10'] as const;
 
-/**
- * For tests: how many times the words were found (spellWords runs), how long the last and the
- * longest of those took, and how long the last whole pass took (finding, drawing the known
- * marks, picking the visible words to send), in milliseconds.
- */
 export const spellingStats = { finds: 0, lastFindMs: 0, longestFindMs: 0, lastPassMs: 0 };
 
-/** A misspelling: where it is now, and the word as spellWords gives it (’ made '). */
 export interface SpellingTarget { from: number; to: number; word: string }
-/** Where the menu opens: a rectangle in the viewport (the pointer, or the word). */
 export interface SpellingAnchor { left: number; top: number; right: number; bottom: number }
 export interface SpellingMenuRequest { target: SpellingTarget; anchor: SpellingAnchor }
 
-/** What the keys say, in the UI language. */
 export interface SpellingTexts {
   reached(word: string, index: number, total: number): string;
-  /** No misspelling among the words checked so far. */
   noneFound: string;
-  /** The menu key was pressed where there is no misspelling. */
   noneHere: string;
 }
 
 export interface SpellingConfig {
   source: SpellingSource;
-  /** Read when a text is needed, so a language change reconfigures nothing. */
   texts(): SpellingTexts;
-  /** Opens the menu (drawn by the component); the target is also kept in the state, moved with the text. */
   openMenu(view: EditorView, request: SpellingMenuRequest): void;
 }
 
 const configFacet = Facet.define<SpellingConfig, SpellingConfig | null>({ combine: (values) => values.at(-1) ?? null });
 
-// ---------------------------------------------------------------------------------------
-// The answers, shared by the editors of one source.
-
 type AnswersEvent = { kind: 'answered' } | { kind: 'learned'; word: string } | { kind: 'void' };
 interface Answers {
   readonly key: string;
   readonly known: Map<string, boolean>;
-  /** Asked and not answered yet: not asked again meanwhile. */
   readonly pending: Set<string>;
   readonly listeners: Set<(event: AnswersEvent) => void>;
 }
@@ -124,7 +57,6 @@ function readKey(source: SpellingSource): string {
   }
 }
 
-/** The answers for the source's key now; a new key voids the old ones (and tells their editors). */
 function answersFor(source: SpellingSource): Answers {
   const key = readKey(source);
   const old = answersBySource.get(source);
@@ -140,12 +72,8 @@ function remember(answers: Answers, word: string, right: boolean): void {
   answers.known.set(word, right);
 }
 
-// ---------------------------------------------------------------------------------------
-// The marks.
-
 const setMarks = StateEffect.define<{ key: string; ranges: readonly Range<Decoration>[]; replace: boolean }>();
 const dropWord = StateEffect.define<string>();
-/** Makes the field and the plugin read the source's key again (dispatched when the prop's key changes). */
 export const spellingKeyCheck = StateEffect.define<null>();
 
 interface MarksState { marks: DecorationSet; source: SpellingSource | null; key: string }
@@ -156,7 +84,6 @@ function markFor(from: number, to: number, word: string): Range<Decoration> {
 
 const SPACE = /\s/;
 
-/** Drops the marks an edit touched: inside them, or against either end with anything but white space. */
 function withoutEdited(marks: DecorationSet, tr: Transaction): DecorationSet {
   const edits: { from: number; to: number; deleted: boolean; first: string; last: string }[] = [];
   let lo = Infinity;
@@ -173,7 +100,6 @@ function withoutEdited(marks: DecorationSet, tr: Transaction): DecorationSet {
       if (e.from < to && e.to > from) return true;
       if (e.from > to || e.to < from) return false;
       if (e.deleted) return true;
-      // Text put against the end, or against the start, of the word.
       if (e.from === to && e.first !== '' && !SPACE.test(e.first)) return true;
       if (e.to === from && e.last !== '' && !SPACE.test(e.last)) return true;
       return false;
@@ -190,7 +116,6 @@ const marksField = StateField.define<MarksState>({
     const source = tr.state.facet(configFacet)?.source ?? null;
     const key = source ? readKey(source) : '';
     let marks = value.marks;
-    // Another source or another key: every mark is void, at once.
     if (source !== value.source || key !== value.key) marks = Decoration.none;
     else if (tr.docChanged && marks.size > 0) marks = withoutEdited(marks.map(tr.changes), tr);
     for (const e of tr.effects) {
@@ -208,7 +133,6 @@ const marksField = StateField.define<MarksState>({
   provide: (field) => EditorView.decorations.from(field, (value) => value.marks),
 });
 
-/** The misspellings drawn now, in document order. */
 export function misspellings(state: EditorState): SpellingTarget[] {
   const out: SpellingTarget[] = [];
   const marks = state.field(marksField, false)?.marks;
@@ -218,7 +142,6 @@ export function misspellings(state: EditorState): SpellingTarget[] {
   return out;
 }
 
-/** The misspelling at `pos` (its ends included), if one is drawn there. */
 export function misspellingAt(state: EditorState, pos: number): SpellingTarget | null {
   let found: SpellingTarget | null = null;
   state.field(marksField, false)?.marks.between(pos, pos, (from, to, d) => {
@@ -243,9 +166,6 @@ const hasMark = (marks: DecorationSet, from: number, to: number): boolean => {
   return found;
 };
 
-// ---------------------------------------------------------------------------------------
-// The menu's target: the word the menu was opened on, moved with the text, gone when edited.
-
 const setTarget = StateEffect.define<SpellingTarget | null>();
 
 const targetField = StateField.define<SpellingTarget | null>({
@@ -262,16 +182,8 @@ const targetField = StateField.define<SpellingTarget | null>({
   },
 });
 
-/** The word as spellWords gives it: typographic apostrophes made plain. */
 const asWord = (text: string) => text.replace(/’/g, "'");
 
-/**
- * Replaces the menu's word with `replacement`, as the user's edit: one undo step of its own
- * (isolateHistory, as EditApi.insert), the user event `input.replace` (the user's input, so a
- * binding records it, as one tracked replacement while track changes is on; not typing, so no
- * completion list opens), the cursor after the new word. Nothing when the word was edited since
- * the menu opened, or in a read-only editor. Does not move the focus.
- */
 export function replaceMisspelling(view: EditorView, replacement: string): boolean {
   const target = view.state.field(targetField, false);
   if (!target || view.state.readOnly || replacement === '') return false;
@@ -287,10 +199,6 @@ export function replaceMisspelling(view: EditorView, replacement: string): boole
   return true;
 }
 
-/**
- * After "Add to my words": the word is right from now on for this key, and its marks go at once
- * in every editor of the source (the source's new key then voids every answer anyway).
- */
 export function forgetMisspelling(view: EditorView, word: string): void {
   const config = view.state.facet(configFacet);
   if (!config) return;
@@ -302,9 +210,6 @@ export function forgetMisspelling(view: EditorView, word: string): void {
   view.dispatch({ effects: [dropWord.of(word), setTarget.of(null)] });
 }
 
-// ---------------------------------------------------------------------------------------
-// Finding and sending.
-
 function whenIdle(run: () => void): () => void {
   if (typeof requestIdleCallback === 'function') {
     const id = requestIdleCallback(run, { timeout: 200 });
@@ -314,7 +219,6 @@ function whenIdle(run: () => void): () => void {
   return () => clearTimeout(id);
 }
 
-/** The index of the first word that ends after `pos` (words are in order and do not overlap). */
 function firstEndingAfter(words: readonly SpellWord[], pos: number): number {
   let lo = 0;
   let hi = words.length;
@@ -329,12 +233,9 @@ function firstEndingAfter(words: readonly SpellWord[], pos: number): number {
 class SpellingView implements PluginValue {
   config: SpellingConfig | null;
   answers: Answers | null = null;
-  /** The words of the last pass, in the text as it was then, and the changes made since. */
   words: SpellWord[] | null = null;
   since: ChangeSet;
-  /** A pass has run over a text that was not empty: later changes wait for the pause. */
   checkedText = false;
-  /** A pass came due while the editor was hidden: run it when shown. */
   passWanted = false;
   destroyed = false;
   passTimer: ReturnType<typeof setTimeout> | null = null;
@@ -364,10 +265,8 @@ class SpellingView implements PluginValue {
     const sourceChanged = config?.source !== this.config?.source;
     this.config = config;
     const voided = sourceChanged || (config !== null && this.answers !== null && readKey(config.source) !== this.answers.key);
-    // Forget every answer (the field has dropped every mark).
     if (voided) this.subscribe();
     if (u.docChanged) this.schedulePass(this.checkedText ? SPELL_PAUSE_MS : 0);
-    // Check again at once.
     else if (voided) this.afterVoid();
     else if (u.viewportChanged) this.scheduleVisible(30);
   }
@@ -416,7 +315,6 @@ class SpellingView implements PluginValue {
     this.cancelPass();
     this.passTimer = setTimeout(() => {
       this.passTimer = null;
-      // Off the keystroke path: after the pause, when the browser has nothing else to do.
       this.cancelIdle = whenIdle(() => {
         this.cancelIdle = null;
         this.pass();
@@ -428,8 +326,6 @@ class SpellingView implements PluginValue {
     if (this.visibleTimer !== null) return;
     this.visibleTimer = setTimeout(() => {
       this.visibleTimer = null;
-      // While a pass is coming (someone is typing) known answers are drawn, nothing is sent:
-      // the pass sends what is unknown then.
       this.checkVisible(!this.passDue());
     }, delay);
   }
@@ -459,7 +355,6 @@ class SpellingView implements PluginValue {
     spellingStats.lastPassMs = performance.now() - started;
   }
 
-  /** After a pass: the marks of every word in the file whose answer is known. */
   drawKnown(): void {
     const answers = this.answers;
     if (!answers || !this.words) return;
@@ -468,7 +363,6 @@ class SpellingView implements PluginValue {
     this.view.dispatch({ effects: setMarks.of({ key: answers.key, ranges, replace: true }) });
   }
 
-  /** A word of the last pass where it is now, or null when an edit since touched it. */
   current(w: SpellWord): SpellWord | null {
     if (this.since.empty) return w;
     if (this.since.touchesRange(w.from, w.to)) return null;
@@ -492,7 +386,6 @@ class SpellingView implements PluginValue {
     return out;
   }
 
-  /** Draws the known misspellings on the visible lines and, with `send`, sends their unknown words in one call. */
   checkVisible(send: boolean): void {
     const answers = this.answers;
     const config = this.config;
@@ -529,7 +422,6 @@ class SpellingView implements PluginValue {
     asked.then(
       (results) => {
         settle();
-        // Destroyed, the prop removed, or another key since the question: nothing.
         if (this.destroyed || this.config?.source !== source || answersBySource.get(source) !== answers) return;
         if (!Array.isArray(results)) return;
         words.forEach((w, i) => {
@@ -538,7 +430,6 @@ class SpellingView implements PluginValue {
         });
         for (const listener of [...answers.listeners]) listener({ kind: 'answered' });
       },
-      // A failed check marks nothing; the words are asked again at the next pass or scroll.
       settle,
     );
   }
@@ -555,14 +446,10 @@ class SpellingView implements PluginValue {
 
 const spellingPlugin = ViewPlugin.fromClass(SpellingView);
 
-// ---------------------------------------------------------------------------------------
-// Keys and the pointer.
-
 function announce(view: EditorView, text: string): void {
   view.dispatch({ effects: EditorView.announce.of(text) });
 }
 
-/** A word for display: hidden characters dropped, cut to MAX_SHOWN_WORD_LENGTH code points. */
 export function shownWord(word: string): string {
   const points = Array.from(word.replace(HIDDEN, ''));
   return points.length > MAX_SHOWN_WORD_LENGTH ? `${points.slice(0, MAX_SHOWN_WORD_LENGTH).join('')}…` : points.join('');
@@ -591,9 +478,7 @@ function step(direction: 1 | -1): Command {
   };
 }
 
-/** Goes to the next misspelling after the cursor, wrapping round, among the words checked so far, and says which. */
 export const nextMisspelling: Command = step(1);
-/** Goes to the misspelling before the cursor, wrapping round. */
 export const previousMisspelling: Command = step(-1);
 
 function wordAnchor(view: EditorView, target: SpellingTarget): SpellingAnchor {
@@ -614,7 +499,6 @@ function openMenu(view: EditorView, target: SpellingTarget, anchor: SpellingAnch
   config.openMenu(view, { target, anchor });
 }
 
-/** Opens the menu on the misspelling at the cursor. False when there is none. */
 export const openMenuAtCursor: Command = (view) => {
   const target = misspellingAt(view.state, view.state.selection.main.head);
   if (!target) return false;
@@ -622,9 +506,7 @@ export const openMenuAtCursor: Command = (view) => {
   return true;
 };
 
-/** The last context menu key pressed in a view, and whether it opened our menu (its contextmenu event follows). */
 const menuKeys = new WeakMap<EditorView, { at: number; opened: boolean }>();
-/** The kind of pointer that last pressed in a view: a touch's long press is left to the browser. */
 const pointerTypes = new WeakMap<EditorView, string>();
 
 function menuKey(view: EditorView): boolean {
@@ -633,7 +515,6 @@ function menuKey(view: EditorView): boolean {
   return opened;
 }
 
-/** The misspelling under a pointer event, and the place in the text it pressed. */
 function hit(view: EditorView, event: MouseEvent): { target: SpellingTarget; pos: number } | null {
   if (!(event.target instanceof Element)) return null;
   const mark = event.target.closest('.cm-spellingError');
@@ -646,7 +527,6 @@ function hit(view: EditorView, event: MouseEvent): { target: SpellingTarget; pos
   return { target, pos };
 }
 
-/** A right press on a misspelling: a selection that holds the place stays; otherwise the cursor goes there. */
 function placeForMenu(view: EditorView, pos: number): void {
   const main = view.state.selection.main;
   if (!main.empty && main.from <= pos && pos <= main.to) return;
@@ -663,7 +543,6 @@ const pointer = EditorView.domEventHandlers({
     if (event.button !== 2 || pointerTypes.get(view) === 'touch') return false;
     const found = hit(view, event);
     if (!found) return false;
-    // The browser would move the selection (or select the word, on macOS): the rule above instead.
     event.preventDefault();
     placeForMenu(view, found.pos);
     view.focus();
@@ -677,7 +556,6 @@ const pointer = EditorView.domEventHandlers({
       event.preventDefault();
       return true;
     }
-    // A long press on a touch screen: the browser's own selection handles and menu.
     if (pointerTypes.get(view) === 'touch') return false;
     const found = hit(view, event);
     if (!found) return false;
@@ -704,13 +582,6 @@ const keys = keymap.of([
   { key: spellingKeys.previous, run: previousMisspelling, preventDefault: true },
 ]);
 
-// ---------------------------------------------------------------------------------------
-
-/**
- * The underline's colour: red-700 on light, red-400 on dark, each above 3:1 on the page, the
- * cursor's line band, a selection and a comment's fill (test/editor-colours.test.ts). The line
- * is wavy, which no other mark of the editor is: it is not told by colour alone.
- */
 export const spellingColours = { light: '#b91c1c', dark: '#f87171' } as const;
 
 const theme = EditorView.baseTheme({
@@ -719,28 +590,17 @@ const theme = EditorView.baseTheme({
     textDecorationStyle: 'wavy',
     textDecorationThickness: '1.5px',
     textDecorationSkipInk: 'none',
-    // Close under the letters. A tracked insertion's solid line (0.3em down) and a comment's
-    // dotted border sit lower: the wave touches them but all stay visible. A 1px wave would clear them but reads too faint.
     textUnderlineOffset: '1px',
   },
   '&light .cm-spellingError': { textDecorationColor: spellingColours.light },
   '&dark .cm-spellingError': { textDecorationColor: spellingColours.dark },
 });
 
-/**
- * The spell check for the editor's spelling compartment. Nothing without a config (no source,
- * or a read-only editor). The plugin and the fields are module constants, so a new config for
- * the same source (a re-render) keeps every answer, mark and timer.
- */
 export function spellingExtension(config: SpellingConfig | null): Extension {
   if (!config) return [];
   return [configFacet.of(config), marksField, targetField, spellingPlugin, pointer, keys, theme];
 }
 
-/**
- * Suggestions as the menu shows them: strings only, hidden characters dropped, trimmed, none
- * empty or longer than a word can be (MAX_SPELL_WORD_LENGTH), no repeats, at most MAX_SUGGESTIONS.
- */
 export function cleanSuggestions(list: unknown): string[] {
   if (!Array.isArray(list)) return [];
   const out: string[] = [];

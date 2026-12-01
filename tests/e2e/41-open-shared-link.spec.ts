@@ -1,8 +1,3 @@
-// e2e 41: a second account opens the share link. Signed out, the page offers to
-// sign in; Drive does not let the app read a file shared with Bob until he approves
-// it for the app, so the page asks; he approves through Google's chooser (the
-// stand-in, which grants through the simulator), and the project opens as his,
-// editable, in step with Drive, and live in the room with Ada.
 import { expect, test } from '@playwright/test';
 import { ADA, BOB, adaOpensSharedProject, browse, closeAll, e2eOrigin, expectLive, expectSignedInAs, invite, type Browsing } from './collab';
 import { SYNC_TIMEOUT, expectSync, projectRows, simReset } from './drive';
@@ -53,13 +48,11 @@ Shared with Bob.
     await expect(editor(page)).toContainText('Shared with Bob.');
     await expectPdfText(page, 'Puffins on Skomer');
     await expectSync(page, 'synced');
-    // An editor: nothing says read-only.
     await expect(page.locator('[data-slot="read-only"]')).toHaveCount(0);
     await expectLive(page, 2, 1);
     await expectLive(ada.page, 2, 1);
     await page.screenshot({ path: testInfo.outputPath('bob-opened.png') });
 
-    // On his projects page it is now a project of this browser, in Drive.
     await page.getByRole('link', { name: 'Back to projects' }).click();
     const row = projectRows(page);
     await expect(row).toHaveCount(1);

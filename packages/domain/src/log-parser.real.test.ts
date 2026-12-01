@@ -1,6 +1,3 @@
-// The log parser against real logs from the engine the app runs (TeXlyre's
-// BusyTeX build of TeX Live 2026), captured through libs/compiler-busytex. Where
-// a real log and a hand-written fixture disagree, the real log wins.
 import { describe, expect, it } from 'vitest';
 import { REAL_LOGS, REAL_LONG_PATH } from './log-fixtures.real.test-data';
 import { parseLatexLog } from './log-parser';
@@ -30,8 +27,6 @@ describe.each(ENGINES)('parseLatexLog on real %s logs', (engine) => {
     ]);
   });
 
-  // A missing file stops TeX (an emergency stop in nonstop mode): its `l.<n>` comes after "! Emergency
-  // stop.", not after the error line, and it is the error's line.
   it('a missing package is one error naming the file, in main.tex, at the line TeX was reading (l.3: it looked past \\usepackage for an option)', () => {
     const d = parsed(engine, 'missing-package');
     expect(of(d, 'error')).toEqual([
@@ -94,7 +89,6 @@ describe.each(ENGINES)('parseLatexLog on real %s logs', (engine) => {
 
   it('a file path wrapped at 79 columns is rejoined', () => {
     const log = REAL_LOGS[`${engine}/long-path`] ?? '';
-    // The engine wraps at 79 columns (max_print_line), as the parser assumes.
     expect(log.split('\n').some((l) => l.length === 79 && l.startsWith('(./chapters/'))).toBe(true);
     expect(of(parsed(engine, 'long-path'), 'error')).toEqual([
       { severity: 'error', file: REAL_LONG_PATH, line: 2, message: 'Undefined control sequence.' },

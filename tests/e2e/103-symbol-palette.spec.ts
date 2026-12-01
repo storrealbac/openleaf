@@ -1,6 +1,3 @@
-// e2e 103: the symbol palette inserts at the editor's cursor and typing goes on in the
-// text; a construct leaves the cursor in its first braces; the project compiles. For a
-// viewer of the same project the palette is absent: no control, no palette command.
 import { expect, test } from '@playwright/test';
 import { ADA, CY, adaOpensSharedProject, browse, closeAll, cursorAtEndOf, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { expectCompiledAfter, finishedCompiles } from './compile-tools';
@@ -37,8 +34,6 @@ test('a symbol goes in at the cursor and compiles; a viewer has no palette', asy
     const { page } = ada;
     await expectOutcome(page, 'ok');
 
-    // The cursor inside the formula, before its closing dollar. (The formula holds a space:
-    // two dollars with nothing between them would open a displayed formula, which does not compile.)
     await cursorAtEndOf(page, 'The angle is $ $.');
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('ArrowLeft');
@@ -50,12 +45,10 @@ test('a symbol goes in at the cursor and compiles; a viewer has no palette', asy
     await expect(theta).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('palette.png') });
     await theta.click();
-    // The editor has the focus back, and typing goes on after the symbol.
     await expect(editor(page)).toBeFocused();
     await page.keyboard.type('+1');
     await expect(lineWith(page, 'The angle is')).toHaveText('The angle is $ \\theta+1$.');
 
-    // A construct, from the search field with Enter: the cursor lands in its first braces.
     await palette.getByRole('searchbox', { name: 'Search symbols' }).fill('\\frac');
     await expect(palette.getByRole('option', { name: 'fraction, \\frac{}{}', exact: true })).toBeVisible();
     await page.keyboard.press('Enter');
@@ -67,10 +60,8 @@ test('a symbol goes in at the cursor and compiles; a viewer has no palette', asy
     await expectOutcome(page, 'ok');
     await expectPdfText(page, 'The angle is');
 
-    // Cy views the same project: no symbol control, no palette command.
     cy = await browse(browser, testInfo, CY, relays);
     await shareAndJoin(ada, cy, file, 'viewer');
-    // Cy's editor draws Ada's caret label inside the line: read the text without it.
     const cyPage = cy.page;
     await expect.poll(() => documentText(cyPage)).toContain('\\frac{a}{}');
     await expect(cy.page.locator('[data-slot="read-only"]')).toBeVisible();

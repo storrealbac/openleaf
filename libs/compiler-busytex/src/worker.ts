@@ -1,18 +1,3 @@
-// The engine worker. It is bundled with the app (a Worker cannot be built from a
-// cross-origin script URL) and pulls TeXlyre's BusyTeX code from the asset
-// origin. It is a module worker, so it can import tree-client.ts in Vite's dev
-// server too; module workers have no importScripts, so the engine's classic
-// scripts are fetched (CORS) and evaluated as global scripts.
-//
-// Each `run` message is one tool run: the engine is called directly, one
-// command, no rerun loop and no bibliography detection; the compile loop in
-// @core/application decides the passes.
-//
-// The engine looks up missing files with a synchronous XMLHttpRequest to
-// `${TEXLIVE_REMOTE_ENDPOINT}/<format>/<name>`. The worker points that endpoint
-// at a marker host and replaces XMLHttpRequest with a subclass that answers
-// those lookups from TreeClient: the index, the files in memory, or a
-// synchronous GET of the file's place in the static tree.
 import type { FailureKind, FromWorker, RunReply, RunRequest, ToWorker, WorkerConfig } from './protocol';
 import { patchBusytexSource, wasmMemoryPatchStream } from './engine-patch';
 import { BIBER_PERL_ARGS, BIBER_PERL_DIR, BIBER_PERL_MODULE, BIBER_UTF8_MODULE } from './biber-utf8';
@@ -52,7 +37,6 @@ interface BiberModule {
 
 interface BusytexBiber {
   last_output: string;
-  /** biber.js and biber.wasm, loaded or failed: kept for the next runs either way. */
   assets_promise: Promise<unknown> | null;
   work_dir: string;
   bin_biber: string;
@@ -96,9 +80,8 @@ interface WorkerScope {
 const scope = globalThis as unknown as WorkerScope;
 const post = (message: FromWorker, transfer: Transferable[] = []): void => scope.postMessage(message, transfer);
 
-/** The engine's lookups go here; no request ever reaches this host. */
 const MARKER = 'https://texlive-lookup.invalid/';
-const MEM_HEADER_SIZE = 2 ** 26; // as busytex_pipeline.js: the heap is reset to this after each command
+const MEM_HEADER_SIZE = 2 ** 26;
 
 class AssetError extends Error {
   constructor(readonly url: string, detail: string) {
@@ -115,18 +98,9 @@ let defaultPrefetch: WorkerConfig['defaultPrefetch'] = {};
 let pipeline: Pipeline | null = null;
 let memHeader: Uint8Array | null = null;
 let currentEngine: TexEngine = 'pdflatex';
-/** The engine's file system, for the extension aliases of fetched files. */
 let engineFS: EmFS | null = null;
-/**
- * Set while warmUp runs and while biber starts: a failed asset download, also one that breaks off half way, rejects
- * them at once instead of hanging. The engine's scripts do not always pass such a failure on (core.js leaves the engine
- * waiting for its data, biber.js leaves biber).
- */
 let onAssetFailure: ((error: AssetError) => void) | null = null;
-/** Downloads by the engine's scripts that are unfinished now. */
 let open = 0;
-
-// ---------- downloads ----------
 
 function urlOf(input: RequestInfo | URL): string {
   if (typeof input === 'string') return input;
@@ -134,11 +108,6 @@ function urlOf(input: RequestInfo | URL): string {
   return input.url;
 }
 
-/**
- * fetch() for the engine scripts: counts bytes of the big files for warmUp's progress, flags failures. While the
- * engine loads it also tells the page of every other byte and of the unfinished downloads: the page gives up a load
- * whose downloads bring nothing for a while.
- */
 function installFetch(config: WorkerConfig): void {
   const totals = config.progressTotals;
   const tracked = [config.busytexWasm, config.coreData, config.indexUrl];
@@ -202,7 +171,6 @@ function installFetch(config: WorkerConfig): void {
     );
     const headers = new Headers(res.headers);
     if (url === config.busytexWasm) {
-      // A higher heap ceiling (engine-patch.ts); the patch can change the length by a byte.
       body = body.pipeThrough(wasmMemoryPatchStream());
       headers.delete('content-length');
     }
@@ -211,22 +179,17 @@ function installFetch(config: WorkerConfig): void {
 }
 let stopProgress = (): void => {};
 
-/** busytex.js gets patched as it loads (engine-patch.ts); set by init. */
 let busytexJsUrl: string | null = null;
-/** The data file whose failure biber never tells of (see runBiber); set by init. */
 let biberDataUrl: string | null = null;
 
-/** Loads one of the engine's classic scripts as a global script. */
 async function loadScript(url: string): Promise<void> {
   const res = await scope.fetch(url);
   if (!res.ok) throw new AssetError(url, `HTTP ${res.status}`);
   const text = await res.text();
   const code = url === busytexJsUrl ? patchBusytexSource(text) : text;
-  // Indirect eval runs the code in global scope, as importScripts would.
   (0, eval)(`${code}\n//# sourceURL=${url}`);
 }
 
-/** Synchronous GET, for the engine's blocking lookups. */
 function syncGet(url: string): { status: number; body: ArrayBuffer | null } | null {
   const xhr = new RealXHR();
   xhr.open('GET', url, false);
@@ -239,7 +202,6 @@ function syncGet(url: string): { status: number; body: ArrayBuffer | null } | nu
   return { status: xhr.status, body: xhr.response instanceof ArrayBuffer ? xhr.response : null };
 }
 
-/** XMLHttpRequest whose requests to MARKER are answered by the tree client; all others pass through. */
 class LookupXhr extends RealXHR {
   private lookupUrl: string | null = null;
 
@@ -250,7 +212,6 @@ class LookupXhr extends RealXHR {
       return;
     }
     this.lookupUrl = href;
-    // The engine sets these before send(); own data properties keep them off the unopened native object.
     Object.defineProperty(this, 'timeout', { value: 0, writable: true, configurable: true });
     Object.defineProperty(this, 'responseType', { value: 'arraybuffer', writable: true, configurable: true });
   }
@@ -265,7 +226,6 @@ class LookupXhr extends RealXHR {
     const format = Number(rest.slice(0, slash));
     const name = decodeURIComponent(rest.slice(slash + 1));
     const answer = tree ? tree.lookup(name, format, currentEngine) : { kind: 'failed' as const };
-    // 404 makes the engine remember a miss; 0 (a failed download) does not, so a retry fetches again.
     const status = answer.kind === 'file' ? 200 : answer.kind === 'absent' ? 404 : 0;
     if (answer.kind === 'file') addExtensionAlias(name, format, answer.path);
     Object.defineProperty(this, 'status', { value: status, configurable: true });
@@ -273,12 +233,6 @@ class LookupXhr extends RealXHR {
   }
 }
 
-/**
- * After a lookup the engine saves the file under the name it asked for; when
- * that name lacks the file's extension, a link with the extension lets
- * xdvipdfmx find it too (see extensionAlias). The link may be made before the
- * engine writes its target.
- */
 function addExtensionAlias(name: string, format: number, treePath: string): void {
   const link = extensionAlias(name, format, treePath);
   const FS = engineFS;
@@ -287,12 +241,8 @@ function addExtensionAlias(name: string, format: number, treePath: string): void
   mkdirP(FS, dir);
   try {
     FS.symlink(link.stored, link.alias);
-  } catch {
-    // Already linked (analyzePath follows links, so a link to a file not yet written looks absent).
-  }
+  } catch {}
 }
-
-// ---------- init ----------
 
 async function init(config: WorkerConfig): Promise<void> {
   installFetch(config);
@@ -311,16 +261,13 @@ async function init(config: WorkerConfig): Promise<void> {
   await Promise.race([Promise.all([loadScript(config.biberLoaderJs), loadScript(config.pipelineJs)]), failed]);
   const Pipeline = scope.BusytexPipeline;
   if (!Pipeline) throw new Error('busytex_pipeline.js did not define BusytexPipeline');
-  // The core loader asks for its data file by the name it was packed under; serve the manifest's file.
   Pipeline.locateFile = (name) => (name.endsWith('.data') ? config.coreData : name);
   const noop = (): void => {};
-  // The first list feeds the pipeline's package resolver, used only by its own compile(), which
-  // this worker does not call; leaving it empty saves a second download of the core loader.
   const p = new Pipeline(
     config.busytexJs, config.busytexWasm, [], [config.coreLoader], [], noop, noop, true, loadScript,
     config.biberJs, config.biberWasm, config.biberData,
   );
-  p.print = noop; // the pipeline wraps print with console.log; the engine is chatty
+  p.print = noop;
   p.Module.catch(() => {});
   const module = await Promise.race([p.Module, failed]);
   await Promise.race([treeReady, failed]);
@@ -329,8 +276,6 @@ async function init(config: WorkerConfig): Promise<void> {
   onAssetFailure = null;
   stopProgress();
 }
-
-// ---------- one tool run ----------
 
 const ENGINES: ReadonlySet<string> = new Set(['pdflatex', 'xelatex', 'lualatex']);
 
@@ -369,7 +314,6 @@ function readTree(FS: EmFS, root: string): Map<string, Uint8Array<ArrayBuffer>> 
   return out;
 }
 
-/** Deletes everything under `dir` (files, links, folders), keeping `dir`. */
 function removeTree(FS: EmFS, dir: string): void {
   if (!FS.analyzePath(dir).exists) return;
   for (const name of FS.readdir(dir)) {
@@ -393,7 +337,6 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-/** Files the tool wrote or changed, minus its own logs (they are in `log`) and xdvipdfmx's intermediate. */
 function changedOutputs(
   after: Map<string, Uint8Array<ArrayBuffer>>,
   before: ReadonlyMap<string, Uint8Array>,
@@ -409,28 +352,6 @@ function changedOutputs(
   return out;
 }
 
-/**
- * What the engine is told to read. Normally the main file's name, as before.
- *
- * Draft: a first line of TeX instead, which LaTeX reads before the main file:
- *   \AddToHook{package/graphics/after}{\csname Gin@drafttrue\endcsname}\input main.tex
- * with -jobname set to the main file's stem, so the job name, the output
- * names, the log's `(./main.tex` and the SyncTeX inputs stay as they were.
- * Once graphics.sty has loaded (from graphicx, or from any class or package
- * that loads it), its draft flag is set: \includegraphics then reads the
- * image's size only, draws a frame of that size with the file's name, and the
- * image itself is never read into the PDF. The hook runs after the package's
- * own options, so a `final` option given to the class or to graphicx does not
- * undo it. Nothing else changes: the class and other packages get no draft
- * option (hyperref, listings and the overfull-box rules are as normal), and a
- * document that never loads graphics is compiled exactly as without draft
- * (the hook never runs). TikZ and pgf images do not go through graphics: they
- * are drawn as normal. Works the same on the three engines: the hook and the
- * flag are LaTeX's, not the driver's.
- *
- * A name TeX would read differently on that line (%, #, braces, a backslash,
- * a quote and the like) gets no draft mode rather than a broken run.
- */
 function engineInput(texName: string, stem: string, draft: boolean): string[] {
   if (!draft || /[%#{}\\^~$&"]/.test(texName)) return [texName];
   const name = texName.includes(' ') ? `"${texName}"` : texName;
@@ -452,7 +373,6 @@ async function runTool(req: RunRequest): Promise<RunReply> {
   engineFS = FS;
   t.beginRun();
   currentEngine = ENGINES.has(req.tool) ? (req.tool as TexEngine) : 'pdflatex';
-  // Best effort, and a no-op once this worker holds the files (from memory or the persistent cache).
   if (ENGINES.has(req.tool)) await t.prefetchOptional(defaultPrefetch[currentEngine] ?? []);
   try {
     await t.prefetch(req.prefetch);
@@ -474,7 +394,6 @@ async function runTool(req: RunRequest): Promise<RunReply> {
   if (req.tool === 'biber') {
     ({ exitCode, log, outputs } = await runBiber(p, req, mainDir, stem, before));
   } else {
-    // Every lookup this run makes reaches the hook, so the run's list of tree files is complete.
     module.kpse_remote_clear?.();
     removeTree(FS, REMOTE_DIR);
     const root = p.project_dir;
@@ -504,9 +423,6 @@ async function runTool(req: RunRequest): Promise<RunReply> {
     let cmd: string[];
     switch (req.tool) {
       case 'pdflatex':
-        // cp227.tcx, as TeX Live's fmtutil.cnf gives pdflatex: bytes 128-255 are written as
-        // themselves. This build's format lacks it, so UTF-8 reached the .aux, .bcf and log as
-        // ^^c3^^bc, and Biber took a .bcf value like a source map's "Grüße" literally.
         cmd = ['pdflatex', ...tex, '-translate-file=cp227.tcx','--output-format=pdf', '--fmt', p.fmt.pdftex, ...input];
         logFile = `${stem}.log`;
         break;
@@ -531,15 +447,12 @@ async function runTool(req: RunRequest): Promise<RunReply> {
     const first = exec(cmd);
     exitCode = first.exit_code;
     log = readText(FS, logFile) || `${first.stdout}${first.stderr}`;
-    // Going on past errors, xelatex still wrote the pages it could: make them a PDF too.
-    // The run keeps xelatex's non-zero exit code; xdvipdfmx's own failure is reported when it had none.
     const xdv = mainDir ? `${root}/${mainDir}/${stem}.xdv` : `${root}/${stem}.xdv`;
     if (second && (exitCode === 0 || (!halt && FS.analyzePath(xdv).exists))) {
       const dvi = exec(second);
       if (exitCode === 0) exitCode = dvi.exit_code;
       const out = `${dvi.stdout}${dvi.stderr}`.trim();
       if (out) log += `\n\n$ ${second.join(' ')}\n${out}\n`;
-      // A failed xdvipdfmx (a missing image is fatal to it) leaves the first bytes of a PDF: not a PDF.
       const pdf = mainDir ? `${root}/${mainDir}/${stem}.pdf` : `${root}/${stem}.pdf`;
       if (dvi.exit_code !== 0 && FS.analyzePath(pdf).exists) FS.unlink(pdf);
     }
@@ -565,8 +478,6 @@ async function runBiber(
   biber.last_output = '';
   let module: BiberModule;
   const failures: AssetError[] = [];
-  // biber.js asks for a failed data file once more, at once, and when that fails too its module waits for the file
-  // without end. So the start has failed when the data file did and, once biber.js had its say, nothing is on the way.
   const withoutData = new Promise<never>((_, reject) => {
     onAssetFailure = (error) => {
       failures.push(error);
@@ -577,7 +488,6 @@ async function runBiber(
   try {
     module = await Promise.race([biber.instantiate(), withoutData]);
   } catch (e) {
-    // The biber files load on first use; a failed download is a network failure, and the next run downloads them again.
     const network = failures.length > 0 || e instanceof AssetError || (e instanceof Error && /fetch|network|HTTP/i.test(e.message));
     if (network) biber.assets_promise = null;
     const waits = e instanceof AssetError && e.url === biberDataUrl;
@@ -586,7 +496,6 @@ async function runBiber(
     onAssetFailure = null;
   }
   const { FS } = module;
-  // Biber's text from XML must come out as characters (see biber-utf8.ts).
   mkdirP(FS, BIBER_PERL_DIR);
   FS.writeFile(`${BIBER_PERL_DIR}/${BIBER_PERL_MODULE}.pm`, BIBER_UTF8_MODULE);
   const root = `${biber.work_dir}/project`;
@@ -615,8 +524,6 @@ async function runBiber(
   }
   return { exitCode, log: biber.last_output, outputs };
 }
-
-// ---------- messages ----------
 
 let queue: Promise<void> = Promise.resolve();
 

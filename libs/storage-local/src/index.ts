@@ -2,55 +2,6 @@ import { ownerOf, supersededAnswer, uncountedWrites, type ProjectMeta, type Proj
 import { parseAccess } from '@core/domain';
 import { readMarksDbName, readMarksStore } from './read-marks';
 
-/**
- * Database layout (version 2):
- * - `projects`: ProjectMeta records, key path `id`. `list()` reads only this store.
- *   `remoteId` (M3b) is derived from `remote` on every save, whatever the caller's
- *   meta says. Version 1 records lacked it; the upgrade to version 2 copies it in
- *   from each record's stored `remote` (one pass over `contents`, once), so
- *   `list()` still reads nothing but this store. A record with no `remoteId`
- *   anyway lists null.
- * - `contents`: `{ state, aux, prefetch, remote, access, compile, chat }` per project, out-of-line key = project id.
- *   `remote` (M2) is the Drive link, or null. A record saved before M2 has no
- *   `remote` key and loads as null: no schema change, no migration step.
- *   `access` (M3b) is the project's access list, or null; a record saved before
- *   M3b has no `access` key, and one that parseAccess refuses, loads as null.
- *   `compile` (M4d) is this device's compile choices, `{ stopOnFirstError, draft }`.
- *   A record saved before M4d has no `compile` key and loads with both false;
- *   each choice that is not a boolean loads as false. No version step: code
- *   from before M4d reads such a record and ignores the key (a save from it
- *   drops the choices, which then load as false; nothing else is lost).
- *   `chat` (M4i) is the project's chat part as the session gives it (bytes, kept
- *   byte for byte, whatever their format), or null. A record saved before M4i
- *   has no `chat` key and loads with null; so does one whose value is not bytes.
- *   No version step: code from before M4i ignores the key (a save from it drops
- *   the chat this device held; the copy in Drive is merged back on the next sync).
- * - `blobs`: one record per binary file content, key `[projectId, sha256Hex]`, value the bytes.
- *   Scoped per project, so removing a project is one key-range delete, and a
- *   content-addressed blob a project already has is never written again.
- * M4g: the link in `contents.remote` also keeps `owner` ({ name, me } or null); a
- * link saved before M4g has none and loads with owner null. The listing record
- * also holds `owner` and `canEdit`, derived from the link on every save (null and
- * true without one), never from the caller's meta. No version step: a listing
- * record saved before M4g lacks them; for one with no link they are null and
- * true; for a linked one, `list()` reads the link from `contents` and writes the
- * two fields into the listing record, once (see `repairLinks`), so an old
- * viewer's project lists canEdit false. Code from before M4g reads the new
- * records and ignores the extra fields (a save from it drops them again, and the
- * next `list()` repairs them).
- * `contents.linkChosenAt`: when the person last chose where the project is saved (StoredProject.linkChosenAt).
- * No version step: a record without it, or with one that is not a number, loads with none (never chosen); code
- * from before it ignores the key, and a save from it drops it.
- * The listing record also holds `writes`, the record's write counter (see `save`).
- * No version step: a record saved before it has none and reads as a counter made
- * from its `updatedAt` (uncountedWrites); code from before it reads the new
- * records and ignores the field (a save from it drops it and changes `updatedAt`,
- * so a writer of this version, whether it read a counter or none, finds the
- * record changed, merges and saves again).
- * Every save and remove is a single transaction over all three stores; an
- * unchecked or urgent save is followed by a second, blobs-only transaction that
- * only repairs (see below).
- */
 export const DEFAULT_DB_NAME = 'latex-projects';
 const DB_VERSION = 2;
 const PROJECTS = 'projects';
@@ -63,19 +14,13 @@ interface ContentsRecord {
   state: Uint8Array;
   aux: [string, Uint8Array][];
   prefetch: string[];
-  /** Absent in records saved before M2. */
   remote?: RemoteLink;
-  /** Absent in records saved before M3b. */
   access?: unknown;
-  /** Absent in records saved before M4d. */
   compile?: unknown;
-  /** Absent in records saved before M4i. */
   chat?: unknown;
-  /** Absent in records saved before it existed, and in those whose link was never chosen since. */
   linkChosenAt?: unknown;
 }
 
-/** When the person last chose where the project is saved, as a field of the loaded record; none when never. */
 function readLinkChosenAt(contents: ContentsRecord): { linkChosenAt?: number } {
   const at = contents.linkChosenAt;
   return typeof at === 'number' && at > 0 ? { linkChosenAt: at } : {};
@@ -83,50 +28,34 @@ function readLinkChosenAt(contents: ContentsRecord): { linkChosenAt?: number } {
 
 type CompileChoices = StoredProject['compile'];
 
-/** The stored choices; each one that is not a boolean, or a record with none, reads as false. */
 function readCompile(value: unknown): CompileChoices {
   const record = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
   return { stopOnFirstError: record['stopOnFirstError'] === true, draft: record['draft'] === true };
 }
 
-/**
- * What `projects` holds: the meta, with `remoteId` absent in records written before version 2, and `owner`
- * and `canEdit` absent in records written before M4g.
- */
 type MetaRecord = Omit<ProjectMeta, 'remoteId' | 'owner' | 'canEdit'> & { remoteId?: unknown; owner?: unknown; canEdit?: unknown; writes?: unknown };
 
-/** A record's write counter, or what stands for it in one saved without (see uncountedWrites). */
 function writesOf(record: MetaRecord): number {
   return typeof record.writes === 'number' ? record.writes : uncountedWrites(record.updatedAt);
 }
 
-/**
- * The counter of a write that cannot read the record first (unchecked, urgent), or that replaces one without a
- * counter: one more than the writer knew, plus a random fraction, so no other write gives the same counter and a writer
- * holding an earlier one finds it stale.
- */
 function freshWrites(known: number): number {
   return Math.max(0, Math.floor(known)) + 1 + 0.001 + Math.random() * 0.998;
 }
 
-/** The stored link, or null when there is none or it is not well formed. */
 function readRemote(value: unknown): RemoteLink {
   if (typeof value !== 'object' || value === null) return null;
   const { remoteId, revision, syncedAt, syncedFingerprint, canEdit } = value as Record<string, unknown>;
   if (typeof remoteId !== 'string' || typeof revision !== 'string' || typeof syncedAt !== 'number' || typeof syncedFingerprint !== 'string') {
     return null;
   }
-  // A link saved before canEdit existed was made by an editor (M2 had no viewers): true.
-  // A link saved before owner existed (M4g), or with one that is not well formed, loads with owner null.
   return { remoteId, revision, syncedAt, syncedFingerprint, canEdit: typeof canEdit === 'boolean' ? canEdit : true, owner: ownerOf(value as { owner?: unknown }) };
 }
 
-/** What the listing shows of a link: derived from it alone, never from the caller's meta. */
 function linkFields(remote: RemoteLink): { remoteId: string | null; owner: RemoteOwner | null; canEdit: boolean } {
   return { remoteId: remote?.remoteId ?? null, owner: remote?.owner ? { ...remote.owner } : null, canEdit: remote?.canEdit ?? true };
 }
 
-/** The listed meta of a record; null when a linked record from before M4g has not been repaired yet. */
 function listedMeta(record: MetaRecord): ProjectMeta | null {
   const { id, name, updatedAt, sizeBytes } = record;
   const remoteId = typeof record.remoteId === 'string' ? record.remoteId : null;
@@ -135,17 +64,11 @@ function listedMeta(record: MetaRecord): ProjectMeta | null {
   return { id, name, updatedAt, sizeBytes, remoteId, owner: ownerOf(record), canEdit: record.canEdit };
 }
 
-/** What the listing record of a project linked before M4g says by itself: owner unknown. */
 function unrepairedMeta(record: MetaRecord): ProjectMeta {
   const { id, name, updatedAt, sizeBytes } = record;
   return { id, name, updatedAt, sizeBytes, remoteId: typeof record.remoteId === 'string' ? record.remoteId : null, owner: null, canEdit: true };
 }
 
-/**
- * The browser refused a write for lack of storage space. Its `name` is
- * `QuotaExceededError`, like the DOMException it wraps (`cause`), so callers can
- * recognise it with `instanceof` or, without importing this package, by name.
- */
 export class StorageQuotaError extends Error {
   override readonly name = 'QuotaExceededError';
   constructor(cause: unknown) {
@@ -161,17 +84,11 @@ function asError(error: unknown, fallback: string): Error {
   return new Error(fallback, { cause: error });
 }
 
-/**
- * The bytes a view covers, ready to store. IndexedDB structured-clones the
- * value when it is put, and cloning a view clones its whole buffer: a view on
- * part of a buffer is sliced first.
- */
 function ownBytes(bytes: Uint8Array): Uint8Array {
   return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice();
 }
 
 function projectBlobs(id: string): IDBKeyRange {
-  // Array keys sort after strings, so [id] <= [id, hash] <= [id, []] for every string hash.
   return IDBKeyRange.bound([id], [id, []]);
 }
 
@@ -180,11 +97,6 @@ function hashOf(key: IDBValidKey): string {
   throw new Error('unexpected key in the blobs store');
 }
 
-/**
- * Version 1 to 2: writes each listing record's `remoteId` from its project's
- * stored link, inside the upgrade transaction (the database opens only once it
- * has committed).
- */
 function addRemoteIds(tx: IDBTransaction): void {
   const projects = tx.objectStore(PROJECTS);
   const cursor = tx.objectStore(CONTENTS).openCursor();
@@ -202,7 +114,6 @@ function addRemoteIds(tx: IDBTransaction): void {
   };
 }
 
-/** Settles when the transaction commits; rejects with its error when it aborts. */
 function completion(tx: IDBTransaction, syncError: () => unknown): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
@@ -210,73 +121,24 @@ function completion(tx: IDBTransaction, syncError: () => unknown): Promise<void>
   });
 }
 
-/** An urgent save that others gave way to: whose it is, and, once it has landed, what it replaced and wrote. */
 interface UrgentSave {
   id: string;
   writer: symbol | undefined;
   landed: Promise<{ replaced: number | null; writes: number }>;
 }
 
-/** A transaction that waits for its reads: an urgent save makes it give way, then run again behind it (null: it could not be issued). */
 interface Waiting {
   yield(): void;
   again(urgent: UrgentSave | null): void;
 }
 
-/**
- * ProjectStorePort on IndexedDB. Callers must not modify a project's bytes while its save is pending.
- *
- * A save may start while the page is being hidden (pagehide), when no later task
- * is sure to run. So once the database is open, `save` issues its whole write
- * before it returns: one readwrite transaction holding only puts and deletes,
- * committed explicitly, with no request whose result it waits for. Which blobs
- * to write comes from what this store last loaded or saved for the project. A
- * second transaction then reconciles the blobs with what is really stored
- * (another tab may have changed them): it puts referenced blobs that are missing
- * and deletes unreferenced ones. If the page goes before that second step, the
- * next save does it. IndexedDB runs readwrite transactions over the same stores
- * in creation order, so overlapping saves of one project take effect in call order.
- *
- * That holds for a save without a check and for an urgent one. A checked save
- * (two writers of one record: two tabs, a tab and the dashboard) reads the
- * listing record's counter and the blob keys in its transaction and writes only
- * in that read's callback, so it is not for page hide: the session saves
- * urgently there (see SaveCheck).
- *
- * A transaction that waits for such a callback never ends when the page goes,
- * and the browser then drops what is behind it too, an urgent save with its
- * commit issued included (measured in Chromium, 2026-12-01). So an urgent save
- * first aborts every transaction of this store that still waits for its reads,
- * of any project (afterReads: the checked saves, the reconcile step, addLinked,
- * the repair of old listing records, load and list), and issues each again
- * right behind itself, in their order; a checked save of its own writer is in
- * it and is only answered. A delete stays in front (after the urgent save it
- * would delete what that one stored) and waits for nothing: its commit is asked
- * for when it is issued. What can still be in front of it: a transaction of
- * another tab, and the upgrade that opens the database.
- *
- * The reconcile step after a save leaves the
- * blobs alone once the counter moved: they then belong to the later writer.
- * After an urgent save that replaced another writer's record, it only puts
- * missing blobs and deletes none: the replaced record's blobs stay stored, so
- * the session loads them to merge that record in, and its next checked save
- * deletes those the merged project no longer uses.
- */
 export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectStorePort {
   let connection: Promise<IDBDatabase> | null = null;
-  /** The open database, for writes that must be issued before `save` returns. */
   let ready: IDBDatabase | null = null;
-  /**
-   * Blob hashes this store believes are stored, per project (from its last load or save); none after a failed save
-   * or a refused checked one, so the next save writes every blob.
-   */
   const knownBlobs = new Map<string, Set<string>>();
-  /** The blobs of each project's latest save, for the reconciling step. */
   const latestBlobs = new Map<string, ReadonlyMap<string, Uint8Array>>();
-  /** The read marks of the projects in this database (M4i). */
   const marks = readMarksStore(readMarksDbName(dbName));
 
-  /** The transactions that wait for their reads, in the order they were created. */
   const waiting = new Set<Waiting>();
 
   function forget(): void {
@@ -298,8 +160,6 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       };
       req.onsuccess = () => {
         const db = req.result;
-        // Another tab (or a test) wants to upgrade or delete the database: let it,
-        // and reopen on the next call.
         db.onversionchange = () => {
           db.close();
           forget();
@@ -316,14 +176,6 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
     return connection;
   }
 
-  /**
-   * One transaction that reads, and then writes in the callback of its last read, if it writes: `issue` makes the
-   * requests and calls `end` in that callback with what to put and what the whole resolves with; the commit is asked
-   * for right after. Until then an urgent save may abort it, to have nothing in front of it that waits for this page,
-   * and then makes it run again behind itself, unless `answer` says what it resolves with after that urgent save (one
-   * that holds its content already). `done` runs once it has committed. An aborted run has written nothing and told
-   * nothing, so running it again is the same as having come later.
-   */
   function afterReads<T>(
     db: IDBDatabase,
     mode: IDBTransactionMode,
@@ -351,9 +203,7 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
           thrown = error;
           try {
             tx.abort();
-          } catch {
-            // Already finished or aborting; the events report the outcome.
-          }
+          } catch {}
         };
         const entry: Waiting = {
           yield() {
@@ -364,7 +214,6 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
           again(urgent) {
             const answer = (urgent && options.answer?.(urgent)) ?? null;
             if (!answer) run();
-            // Rejected: the urgent save did not land, and this one runs after all.
             else answer.then(resolve, run);
           },
         };
@@ -387,7 +236,6 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
             waiting.delete(entry);
             try {
               result = { value: put() };
-              // Nothing more to wait for: with the commit asked for, no callback of this page is needed any more.
               tx.commit();
             } catch (error) {
               abort(error);
@@ -401,10 +249,8 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
     });
   }
 
-  /** The listing and contents records of a save, as they are put. */
   function records(project: StoredProject, writes: number): { meta: ProjectMeta & { writes: number }; contents: ContentsRecord } {
     const { id, name, updatedAt, sizeBytes } = project.meta;
-    // remoteId, owner and canEdit come from the link being saved, never from the caller's meta.
     const link = project.remote ? { ...project.remote, owner: ownerOf(project.remote) } : null;
     return {
       meta: { id, name, updatedAt, sizeBytes, ...linkFields(link), writes },
@@ -419,22 +265,17 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
               syncedAt: project.remote.syncedAt,
               syncedFingerprint: project.remote.syncedFingerprint,
               canEdit: project.remote.canEdit,
-              // A caller from before M4g passes none: stored as null.
               owner: link?.owner ?? null,
             }
           : null,
-        // Structured-cloned by put, so later changes to the caller's object do not reach the store.
         access: project.access ?? null,
-        // Only the two booleans; a caller from before M4d passes none, which stores both false.
         compile: readCompile((project as Partial<StoredProject>).compile),
-        // The chat part, byte for byte; a caller from before M4i passes none, which stores null.
         chat: project.chat ? ownBytes(project.chat) : null,
         ...(project.linkChosenAt ? { linkChosenAt: project.linkChosenAt } : {}),
       },
     };
   }
 
-  /** The record a read in a save's transaction found, without its blobs (the save does not read them). */
   function storedOf(meta: MetaRecord, c: ContentsRecord | undefined): StoredProject | null {
     if (!c) return null;
     const remote = readRemote(c.remote);
@@ -453,13 +294,6 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
     };
   }
 
-  /**
-   * The write of an unchecked or urgent save, all issued before this returns. Settles when the transaction does,
-   * with the counter it wrote. Urgent: whatever still waits for its read gives way first (afterReads); the listing
-   * and contents records are read first, in the same transaction (the write waits for neither), to give back what it
-   * replaced; and no blob is deleted (the record it replaced may still need them: when it was another writer's, the
-   * reconcile step keeps them too).
-   */
   function write(db: IDBDatabase, project: StoredProject, check: SaveCheck | undefined): Promise<SaveResult> {
     const { id } = project.meta;
     const yielding = check?.urgent ? [...waiting] : [];
@@ -484,15 +318,12 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       const blobs = tx.objectStore(BLOBS);
       for (const [hash, bytes] of project.blobs) if (!known.has(hash)) blobs.put(ownBytes(bytes), [id, hash]);
       if (!before) for (const hash of known) if (!project.blobs.has(hash)) blobs.delete([id, hash]);
-      // Ask for the commit now, rather than when the page next returns to the event loop.
       tx.commit();
     } catch (error) {
       thrown = error;
       try {
         tx.abort();
-      } catch {
-        // Already finished or aborting; `done` reports the outcome.
-      }
+      } catch {}
     }
     knownBlobs.set(id, new Set(project.blobs.keys()));
     latestBlobs.set(id, project.blobs);
@@ -512,18 +343,12 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         return { status: 'saved', writes, overwritten: meta ? storedOf(meta, read.contents.result as ContentsRecord | undefined) : null };
       },
       (error: unknown) => {
-        // What is stored is unknown now: the next save writes every blob, and its reconcile step cleans up.
         knownBlobs.delete(id);
         throw error;
       },
     );
   }
 
-  /**
-   * A checked save: reads the listing record and the blob keys, and only when the counter is still `check.writes`
-   * puts the records with the next counter and exactly the blob changes, then commits; one transaction, so no other
-   * write comes between the comparison and the write. Not for page hide: the write waits for the read.
-   */
   function writeChecked(db: IDBDatabase, project: StoredProject, check: SaveCheck): Promise<SaveResult> {
     const { id } = project.meta;
     return afterReads<SaveResult>(
@@ -556,8 +381,6 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
             knownBlobs.set(id, new Set(project.blobs.keys()));
             latestBlobs.set(id, project.blobs);
           } else {
-            // Another writer saved or removed the record, and may have deleted blobs this store still lists: the next
-            // unchecked or urgent save writes every blob it uses, in its own transaction.
             knownBlobs.delete(id);
           }
         },
@@ -572,12 +395,6 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
     );
   }
 
-  /**
-   * Listing records of linked projects saved before M4g lack `owner` and `canEdit`. Reads each one's link
-   * from `contents` and writes both into the listing record, in one readwrite transaction (so a save from
-   * another tab is either before it, and then the record already has them, or after it). Resolves with
-   * the repaired metas, by id, once committed.
-   */
   function repairLinks(db: IDBDatabase, ids: readonly string[]): Promise<Map<string, ProjectMeta>> {
     return afterReads(db, 'readwrite', [PROJECTS, CONTENTS], (tx, end) => {
       const projects = tx.objectStore(PROJECTS);
@@ -606,12 +423,6 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
     });
   }
 
-  /**
-   * Makes the stored blobs of `id` match its latest save, while the record is still the one that save wrote (its
-   * counter is `writes`): once another writer saved, the blobs are that writer's to keep. `keep`: the save was urgent
-   * and replaced another writer's record, whose blobs the session loads again to merge that record in; only missing
-   * blobs are put, none is deleted (the session's next checked save drops what the merged project no longer uses).
-   */
   function reconcile(db: IDBDatabase, id: string, writes: number, keep: boolean): Promise<void> {
     return afterReads(db, 'readwrite', [PROJECTS, BLOBS], (tx, end) => {
       const meta = tx.objectStore(PROJECTS).get(id);
@@ -647,7 +458,6 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       return records
         .map((r, i) => {
           const meta = metas[i] ?? repaired.get(r.id);
-          // The repair failed or the record went meanwhile.
           return meta ?? unrepairedMeta(r);
         })
         .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -689,7 +499,6 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
 
     save(project: StoredProject, check?: SaveCheck): Promise<SaveResult> {
       if (check && !check.urgent) return ready ? writeChecked(ready, project, check) : open().then((db) => writeChecked(db, project, check));
-      // Not async: with the database open, the write is issued before this returns.
       const written = ready ? write(ready, project, check) : open().then((db) => write(db, project, check));
       return written.then(async (result) => {
         if (result.status === 'saved') await reconcile(ready ?? (await open()), project.meta.id, result.writes, Boolean(result.overwritten));
@@ -726,7 +535,6 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       const db = await open();
       const tx = db.transaction([PROJECTS, CONTENTS, BLOBS], 'readwrite');
       const done = completion(tx, () => null);
-      // Read in the same transaction, before the deletes, which do not wait for it.
       const listing = tx.objectStore(PROJECTS).get(id);
       tx.objectStore(PROJECTS).delete(id);
       tx.objectStore(CONTENTS).delete(id);
@@ -739,16 +547,12 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       if (record) return listedMeta(record) ?? unrepairedMeta(record);
     },
 
-    // M4i: this device's read marks, in a database of their own (see read-marks.ts).
     readMark: (id: string) => marks.read(id),
     setReadMark: (id: string, mark: { id: string; at: number }) => marks.set(id, mark),
   };
 }
 
 export { createIndexedDbPersonalWords, PERSONAL_WORDS_DB } from './personal-words';
-// M4g: one person's arrangement of the project list, in a database of its own.
 export { ORGANIZATION_DB, createIndexedDbOrganization } from './organization';
-// M4g Task 6: the sync of one person's own data with their Drive (on/off, the base of the last sync), in a database of its own.
 export { PERSONAL_SYNC_DB, createIndexedDbPersonalSyncStore } from './personal-sync';
-// M4i: this device's chat read marks, in a database of their own beside the projects'.
 export { readMarksDbName } from './read-marks';

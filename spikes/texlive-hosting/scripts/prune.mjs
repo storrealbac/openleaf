@@ -1,10 +1,3 @@
-// Build vendor/texmf-pruned/ from vendor/texmf-dist/ (hard links, so it costs
-// no extra disk), leaving out what the BusyTeX engines never read at compile
-// time. Prints sizes before and after by top-level folder and writes
-// results/tree.json.
-//
-// The upstream archive is already free of doc/, source/, scripts/, bin/, tlpkg/.
-// Each rule below names why the engine cannot use the files.
 import { readdirSync, lstatSync, mkdirSync, linkSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +6,6 @@ const HERE = dirname(dirname(fileURLToPath(import.meta.url)));
 const SRC = join(HERE, 'vendor', 'texmf-dist');
 const DST = join(HERE, 'vendor', 'texmf-pruned');
 
-// Prefix (relative to texmf-dist) -> reason.
 export const RULES = {
   'asymptote/': 'Asymptote has no binary in the build',
   'chktex/': 'chktex config, not a TeX input',
@@ -65,7 +57,6 @@ for (const f of files) {
   if (r) { removedBy[r] ||= { bytes: 0, files: 0, reason: RULES[r] }; removedBy[r].bytes += f[1]; removedBy[r].files++; }
   else { kept.push(f); byTop[t].afterBytes += f[1]; byTop[t].afterFiles++; }
 }
-// fonts/ and tex/ split one level deeper, since they hold almost everything.
 const bySub = {};
 for (const f of files) {
   const m = f[0].match(/^(fonts|tex)\/[^/]+\//);

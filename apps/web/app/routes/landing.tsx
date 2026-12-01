@@ -12,10 +12,6 @@ export function meta({ matches }: MetaArgs) {
   return [{ title: t('meta.title') }, { name: 'description', content: t('meta.description') }];
 }
 
-/**
- * Why someone would use it, in three short points (`why.<key>` in landing.json). Name only what
- * the app has, and nothing about data or accounts that the Privacy page does not say.
- */
 const WHY = ['timeout', 'live', 'yours'] as const;
 
 export default function Landing() {
@@ -61,7 +57,6 @@ export default function Landing() {
   );
 }
 
-/** One line of the drawn source: [text, tone] pieces. */
 type Code = readonly (readonly [string, 'cmd' | 'arg' | 'text' | 'math' | 'comment'])[];
 
 const SOURCE: readonly Code[] = [
@@ -103,7 +98,6 @@ const TONE: Record<Code[number][1], string> = {
   comment: 'text-muted-foreground italic',
 };
 
-/** The drawing's own text: an example document, the same in every language. */
 const DRAWN = {
   file: 'main.tex',
   cursor: 'Bea',
@@ -112,7 +106,6 @@ const DRAWN = {
   math: ['N(t) = N', '0', '\u2009e', 'rt'],
 } as const;
 
-/** A drawing of the editor: source on the left, the PDF page on the right, a collaborator's cursor. Decorative. */
 function Preview() {
   const bar = (w: string) => <span className="block h-1.5 rounded-full bg-neutral-800/25" style={{ width: w }} />;
   return (

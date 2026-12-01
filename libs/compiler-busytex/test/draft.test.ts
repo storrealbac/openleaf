@@ -1,7 +1,3 @@
-// Draft mode on the real engine: images are not read into the PDF, their boxes
-// stay, so the layout is the same and the compile is faster. One worker, one
-// engine at a time; 1 run to make a PDF to include, then 3 per engine (a warm
-// up, then a normal and a draft run, timed).
 import { afterAll, describe, expect, it } from 'vitest';
 import { sourceToPdf } from '@core/domain';
 import type { CompilerPort, ToolResult } from '@core/application';
@@ -14,32 +10,30 @@ const ENGINES = ['pdflatex', 'xelatex', 'lualatex'] as const;
 const SIDE = 2000;
 
 const MAIN = [
-  '\\documentclass{article}', // 1
-  '\\usepackage{graphicx}', // 2
-  '\\usepackage{tikz}', // 3
-  '\\begin{document}', // 4
-  'Beforetext of the document.', // 5
-  '', // 6
-  '\\includegraphics[width=8cm]{figures/big.png}', // 7
-  '', // 8
-  '\\includegraphics[width=4cm]{figures/figure.pdf}', // 9
-  '', // 10
-  '\\tikz \\draw (0,0) -- (1,1);', // 11
-  '', // 12
-  'Aftertext of the document.', // 13
-  '\\end{document}', // 14
+  '\\documentclass{article}',
+  '\\usepackage{graphicx}',
+  '\\usepackage{tikz}',
+  '\\begin{document}',
+  'Beforetext of the document.',
+  '',
+  '\\includegraphics[width=8cm]{figures/big.png}',
+  '',
+  '\\includegraphics[width=4cm]{figures/figure.pdf}',
+  '',
+  '\\tikz \\draw (0,0) -- (1,1);',
+  '',
+  'Aftertext of the document.',
+  '\\end{document}',
   '',
 ].join('\n');
 
 const HELLO = '\\documentclass{article}\n\\begin{document}\nA page to include.\n\\end{document}\n';
 
-/** A PNG of random pixels with random alpha: it does not compress, and its alpha must be split out into a soft mask. */
 async function noisePng(side: number): Promise<Uint8Array> {
   const canvas = new OffscreenCanvas(side, side);
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('no 2d context');
   const image = ctx.createImageData(side, side);
-  // getRandomValues fills at most 64 kB per call.
   for (let at = 0; at < image.data.length; at += 65536) crypto.getRandomValues(image.data.subarray(at, at + 65536));
   ctx.putImageData(image, 0, 0);
   const blob = await canvas.convertToBlob({ type: 'image/png' });
@@ -86,7 +80,6 @@ describe('draft mode on the real engine', () => {
       async () => {
         const sources = await projectFiles();
         const run = (draft: boolean): Promise<ToolResult> => c().run({ tool: engine, mainFile: 'main.tex', files: sources, options: { draft } });
-        // Warm up: the first run fetches graphicx, tikz and the fonts from the tree.
         await run(true);
         const normal = await run(false);
         const draft = await run(true);
@@ -98,19 +91,15 @@ describe('draft mode on the real engine', () => {
         const normalPdf = normal.outputs.get('main.pdf') as Uint8Array;
         const draftPdf = draft.outputs.get('main.pdf') as Uint8Array;
 
-        // The PNG (and its soft mask) and the included PDF are in the normal PDF, not in the draft one.
         expect(xobjects(normalPdf).images).toBeGreaterThanOrEqual(1);
         expect(xobjects(normalPdf).forms).toBeGreaterThanOrEqual(1);
         expect(xobjects(draftPdf)).toEqual({ images: 0, forms: 0 });
         expect(draftPdf.length).toBeLessThan(normalPdf.length / 20);
 
-        // TikZ draws as before: the line from (0,0) to (1 cm, 1 cm) is in a content stream
-        // (28.45 in TeX points from pdfTeX and LuaTeX, 28.35 in PDF points through xdvipdfmx).
         const line = /\b28\.(?:45|34)\d*\s+28\.(?:45|34)\d*\s+l\b/;
         expect(pdfTexts(normalPdf).some((t) => line.test(t))).toBe(true);
         expect(pdfTexts(draftPdf).some((t) => line.test(t))).toBe(true);
 
-        // The same layout: same pages, the text after the images in the same place.
         const a = readSynctex(normal.outputs);
         const b = readSynctex(draft.outputs);
         expect(b.heights).toEqual(a.heights);

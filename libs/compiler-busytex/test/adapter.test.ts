@@ -1,5 +1,3 @@
-// createBusytexCompiler against workers the test answers for: no engine is started and nothing is
-// downloaded. The engine itself is covered by busytex.test.ts and contract.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CompilerNetworkError } from '@core/application';
 import { createBusytexCompiler, type TexAssetManifest } from '../src/index';
@@ -15,10 +13,8 @@ const MANIFEST: TexAssetManifest = {
   texmf: 'texmf/',
 };
 
-/** Every worker the adapter made, oldest first. */
 let workers: FakeWorker[] = [];
 
-/** An engine worker that answers only what the test says, and nothing once it is terminated. */
 class FakeWorker {
   onmessage: ((event: { data: FromWorker }) => void) | null = null;
   onerror: ((event: { message?: string }) => void) | null = null;
@@ -36,11 +32,9 @@ class FakeWorker {
   send(message: FromWorker): void {
     if (!this.terminated) this.onmessage?.({ data: message });
   }
-  /** The main files of the runs posted to this worker, in order. */
   runs(): string[] {
     return this.posted.flatMap((m) => (m.type === 'run' ? [m.req.mainFile] : []));
   }
-  /** Ends the newest run posted to this worker. */
   answer(): void {
     const last = this.posted.filter((m) => m.type === 'run').at(-1);
     if (last?.type !== 'run') throw new Error('no run was posted');
@@ -54,10 +48,8 @@ const worker = (n: number): FakeWorker => {
   return w;
 };
 
-/** Lets every promise that can settle now settle. */
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
-/** How a promise stands: pending, or what it ended with. */
 interface Watched {
   state: 'pending' | 'resolved' | 'rejected';
   value: unknown;
@@ -71,7 +63,6 @@ function watch(p: Promise<unknown>): Watched {
   return w;
 }
 
-/** A fetch that answers nothing until it is given up. */
 const hanging = (signals: AbortSignal[]) => (_url: string, init?: RequestInit) => {
   if (init?.signal) signals.push(init.signal);
   return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
@@ -198,7 +189,6 @@ describe('abort of a run', () => {
 });
 
 describe('the engine started again while the browser is offline (engine assets, cx5)', () => {
-  /** The asset host, with the browser's HTTP cache in front of it. */
   function host() {
     const h = { online: true, cached: false, asked: [] as string[] };
     vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
@@ -316,13 +306,11 @@ describe("a worker whose own script does not arrive (engine assets, cx3)", () =>
     const warm = watch(c.warmUp());
     const run1 = watch(c.run(run('main.tex')));
     await settle();
-    // What both browsers fire for a script that did not load: an event with no message.
     worker(0).onerror?.({});
     await settle();
     for (const w of [warm, run1]) {
       expect(w.state).toBe('rejected');
       expect(w.value).toBeInstanceOf(CompilerNetworkError);
-      // Of the app itself, so after a deploy only a reloaded page has it.
       expect(w.value).toMatchObject({ appPartMissing: true });
       expect(String(w.value)).not.toContain('undefined');
     }
@@ -372,7 +360,6 @@ describe('an engine load whose downloads stall (compile loop, VERDICT-cx7)', () 
     await settle();
     expect(workers).toHaveLength(2);
     expect(worker(1).posted.map((m) => m.type)).toEqual(['init']);
-    // Nothing of the stalled load reaches the new one.
     worker(0).send({ type: 'ready' });
     worker(0).send({ type: 'progress', loadedBytes: 999, totalBytes: 1000 });
     await settle();

@@ -1,12 +1,9 @@
-// e2e 15: rename a project from the editor's top bar and from the project list; the
-// new name survives a reload.
 import { expect, test } from '@playwright/test';
 import { createProject } from './helpers';
 
 test('a renamed project keeps its name after a reload', async ({ page }) => {
   await createProject(page, 'Old name');
 
-  // In the editor: click the name, type, Enter.
   await page.getByRole('button', { name: 'Old name' }).click();
   const input = page.getByRole('textbox', { name: 'Project name' });
   await input.fill('Renamed in the editor');
@@ -16,7 +13,6 @@ test('a renamed project keeps its name after a reload', async ({ page }) => {
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Renamed in the editor');
 
-  // From the project list.
   await page.goto('/projects');
   await page.getByRole('button', { name: 'Actions for Renamed in the editor' }).click();
   await page.getByRole('menuitem', { name: 'Rename' }).click();

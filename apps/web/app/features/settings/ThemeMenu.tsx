@@ -12,7 +12,6 @@ import { useTheme, useThemeStore, type ThemeChoice } from '../../state/theme';
 
 const CHOICES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
 
-/** Light, dark or the system's theme. */
 export function ThemeMenu() {
   const t = useT();
   const theme = useTheme();

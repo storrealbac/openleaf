@@ -2,9 +2,6 @@ import { defineConfig, mergeConfig } from 'vitest/config';
 import type { BrowserCommand } from 'vitest/node';
 import { browserTest } from '@lib/config/vitest/browser';
 
-// Two browser commands (they run here in Node, beside Playwright) record every request the test
-// page and its workers make, as Playwright's browser context sees them: what the "nothing leaves
-// the browser" test asserts on (test/requests.test.ts).
 interface RequestLike {
   url(): string;
 }
@@ -36,10 +33,8 @@ const takeRequestLog: BrowserCommand<[], string[]> = () => {
 
 export default defineConfig(
   mergeConfig(browserTest(), {
-    // Found up front, so Vite does not reload the page mid-run when a worker first imports it.
     optimizeDeps: { include: ['hunspell-wasm/wasm/hunspell.js'] },
     test: {
-      // One file at a time: each holds several engine workers.
       fileParallelism: false,
       browser: { commands: { startRequestLog, takeRequestLog } },
     },

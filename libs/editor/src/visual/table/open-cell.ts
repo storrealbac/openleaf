@@ -3,36 +3,20 @@ import type { EditorView } from '@codemirror/view';
 import { cellPlace, followCell, type CellLost, type CellPlace } from './cell-place';
 import type { KeptReason } from './texts';
 
-/*
- * The cells whose editor is open, outside the grids that show them: a grid is drawn again, scrolled
- * away, taken for another table or removed at any moment, and what was typed must not go with it.
- * Every document change moves the cells (cell-place.ts). A cell that cannot be written any more
- * (changed, deleted, read-only) keeps its text here until the person closes it (kept-cells.ts).
- */
-
 export interface OpenCell {
   readonly id: number;
-  /** null: the cell is lost, for the reason in `why`. */
   readonly place: CellPlace | null;
-  /** The cell's text when its editor opened, and what its editor holds now. */
   readonly original: string;
   readonly text: string;
-  /** Why the text is not saved, once that is known. */
   readonly why: KeptReason | null;
-  /** No grid shows its editor: the text is shown in the panel under the document. */
   readonly kept: boolean;
 }
 
-/** A cell's editor opened (the positions are those of the text now). */
 export const openCell = StateEffect.define<{ id: number; begin: number; source: string; row: number; column: number; original: string; text: string }>();
-/** What its editor holds now. */
 export const typeInCell = StateEffect.define<{ id: number; text: string }>();
-/** Why the text is not saved, and whether a grid shows its editor. */
 export const keepCell = StateEffect.define<{ id: number; why: KeptReason | null; kept: boolean }>();
-/** Saved, cancelled or closed: nothing is kept. */
 export const closeCell = StateEffect.define<number>();
 
-/** The text is not the cell's own. */
 export const isTyped = (cell: OpenCell): boolean => cell.text.trim() !== cell.original.trim();
 
 const lost = (cell: OpenCell, why: CellLost | 'readOnly'): OpenCell => ({ ...cell, place: null, why, kept: isTyped(cell) });
@@ -67,10 +51,8 @@ export function openCellOf(state: EditorState, id: number): OpenCell | undefined
   return state.field(openCells, false)?.find((c) => c.id === id);
 }
 
-/** Where the cell is now; null when it is lost or its table cannot be read now. */
 export function placeNow(cell: OpenCell | undefined): CellPlace | null {
   return cell?.place && cell.place.since === null ? cell.place : null;
 }
 
-/** The editors drawing themselves now (set by kept-cells.ts): nothing can be changed, and a `blur` is not the person's. */
 export const beingDrawn = new WeakSet<EditorView>();

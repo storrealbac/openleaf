@@ -1,7 +1,3 @@
-// The dashboard's own rules (app/features/projects/model.ts) and the gallery's
-// catalog parsing (app/features/templates/catalog.ts). The lists, search and sort
-// are @core/domain's and tested there; the screens are tested end to end
-// (tests/e2e/120 to 128).
 import { ProjectDeletedError, createApp, type Ports, type ProjectMeta } from '@core/application';
 import {
   FakeArchive,
@@ -96,7 +92,6 @@ describe('lists and actions', () => {
     expect(removalVerb(removalKinds([local, mineInDrive]))).toBe('delete');
     expect(removalVerb(removalKinds([theirs]))).toBe('leave');
     expect(removalVerb(removalKinds([local, theirs]))).toBe('mixed');
-    // An owner the listing did not name, guessed as someone else's: leave, never a request to Drive.
     expect(removalKinds([project({ key: 'remote:d', remoteId: 'd', owner: { name: '', me: false } })])).toEqual({ deleteDrive: 0, deleteLocal: 0, leave: 1 });
   });
 });
@@ -113,7 +108,6 @@ describe('tags', () => {
     expect(tagNameProblem('STRASSE', org.tags)).toBe('taken');
     expect(tagNameProblem('Thesis', org.tags, 't1')).toBeNull();
     expect(tagNameProblem('Notes', org.tags)).toBeNull();
-    // Every name accepted here is one the domain accepts.
     for (const name of ['Notes', ' Paper 2 ', '😀'.repeat(50)]) expect(withTag(org, { name, color: TAG_COLORS[0] ?? '' }, 'n').tags.length).toBe(3);
   });
 
@@ -140,7 +134,6 @@ describe('tags', () => {
   it('counts the projects that carry a tag in every list, the one deleted from Drive not among them', () => {
     const tagged = withProjectsTagged(org, [local.key, mineInDrive.key, theirs.key, 'remote:deleted'], 't2', true);
     const trashed = withProjectsTrashed(tagged, [mineInDrive.key, 'remote:deleted'], true);
-    // Signed out, a project in Drive only is not listed; it still carries the tag.
     expect(countTagged([local, mineInDrive], trashed, 't2')).toBe(3);
     expect(countTagged([local, mineInDrive, theirs], trashed, 't2')).toBe(3);
     expect(countTagged([], trashed, 't1')).toBe(0);
@@ -198,7 +191,6 @@ describe('rekeyed: the rows shown, after the device was read again', () => {
 
   it('a row of a Drive file that is in the trash list, whose project is gone from this device, leaves the list: it was deleted', () => {
     expect(rekeyed([mineInDrive, theirs], [], withProjectsTrashed(EMPTY_ORGANIZATION, [mineInDrive.key], true))).toEqual([theirs]);
-    // Not on this device before either: nothing says it was deleted.
     expect(rekeyed([theirs], [], withProjectsTrashed(EMPTY_ORGANIZATION, [theirs.key], true))).toEqual([theirs]);
   });
 
@@ -209,7 +201,6 @@ describe('rekeyed: the rows shown, after the device was read again', () => {
 });
 
 describe('two dashboards and "Save to Google Drive" (project-list-actions)', () => {
-  /** A project only on this device, listed by a dashboard here; `saveElsewhere` is "Save to Google Drive" on it in another tab. */
   async function dashboard() {
     const store = new MemoryProjectStore();
     const remote = new MemoryRemoteStore();
@@ -244,13 +235,11 @@ describe('two dashboards and "Save to Google Drive" (project-list-actions)', () 
       remote.calls.length = 0;
       return `remote:${remote.files()[0]?.meta.remoteId ?? ''}`;
     };
-    /** The screen's refresh: what it reads again, and the rows it shows then. */
     const refresh = async () => {
       const again = await readAgain(here);
       rows = again.metas ? rekeyed(rows, again.metas, again.organization) : rows;
       shown = again.organization;
     };
-    /** The screen's forget: the rows it knows by these keys go. */
     const forget = (keys: readonly string[]) => {
       rows = rows.filter((p) => !keys.includes(p.key));
     };
@@ -275,7 +264,6 @@ describe('two dashboards and "Save to Google Drive" (project-list-actions)', () 
     await d.here.projects.organize((o) => withProjectsTrashed(o, [d.key], true));
     await d.refresh();
     expect(d.lists()).toEqual([[], [], [inDrive]]);
-    // For every tab and the next visit: its place in the trash is under its Drive key.
     expect(d.organization.read().trashed).toEqual([inDrive]);
     const writes = d.organization.writes;
     await d.refresh();
@@ -308,7 +296,6 @@ describe('two dashboards and "Save to Google Drive" (project-list-actions)', () 
     const d = await dashboard();
     await d.here.projects.organize((o) => withProjectsTrashed(o, [d.key], true));
     const inDrive = await d.saveElsewhere();
-    // The confirmation is open on the old row; the list is read again behind it.
     await d.refresh();
     expect(d.lists()).toEqual([[], [], [inDrive]]);
     expect(await d.here.projects.deleteOrLeave(d.key)).toBe('deleted');

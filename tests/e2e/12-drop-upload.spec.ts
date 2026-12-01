@@ -1,5 +1,3 @@
-// e2e 12: files dropped on the file tree are added to the project; a dropped file
-// whose path exists asks "Replace?": cancel keeps the old file, Replace takes the new one.
 import { expect, test } from '@playwright/test';
 import { dropFiles, editorOf, exportFiles, fileRow, text, treeSection } from './actions';
 import { createProject, expectOutcome, expectPdfText } from './helpers';
@@ -18,7 +16,6 @@ test('dropping files on the tree uploads them, and asks before replacing one', a
   await expect(fileRow(page, 'chapter.tex')).toBeVisible();
   await expect(fileRow(page, 'figure.png')).toBeVisible();
 
-  // A path that exists: cancel keeps the old file.
   const replacement = String.raw`\documentclass{article}
 \begin{document}
 Replaced by a drop.
@@ -32,7 +29,6 @@ Replaced by a drop.
   await expect(ask).toBeHidden();
   await expect(editorOf(page, 'main.tex')).not.toContainText('Replaced by a drop.');
 
-  // Again, and replace: the editor shows the new text and the PDF follows.
   await dropFiles(target, [{ name: 'main.tex', bytes: text(replacement) }]);
   await ask.getByRole('button', { name: 'Replace' }).click();
   await expect(page.getByText('1 file added.')).toBeVisible();

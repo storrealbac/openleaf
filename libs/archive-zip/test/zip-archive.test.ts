@@ -13,7 +13,6 @@ describe('createZipArchive', () => {
       bytes: encoder.encode(`% file ${i}\n`.repeat(1 + (i % 20))),
     }));
 
-    // Measure the longest gap between timer ticks while zipping and unzipping.
     let longestGap = 0;
     let last = performance.now();
     const ticker = setInterval(() => {
@@ -34,10 +33,6 @@ describe('createZipArchive', () => {
     expect(back.length).toBe(5000);
     const byPath = new Map(back.map((e) => [e.path, e.bytes]));
     for (const entry of entries) expect(byPath.get(entry.path), entry.path).toEqual(entry.bytes);
-    // Relative, so a slow shared machine does not matter: fflate's zipSync +
-    // unzipSync here hold the thread for over 80% of the run in one stretch
-    // (measured 108 of 129 ms); this adapter yields every few milliseconds
-    // (measured 17 of 320 ms).
     expect(longestGap).toBeLessThan(total / 4);
   });
 
@@ -66,7 +61,6 @@ describe('createZipArchive', () => {
       { path: 'fig.PNG', bytes: png },
       { path: 'out/paper.pdf', bytes: pdf },
     ]);
-    // readStoredZip handles method 0 only and reads sizes from the central directory.
     expect(readStoredZip(zipped)).toEqual([
       { path: 'fig.PNG', bytes: png },
       { path: 'out/paper.pdf', bytes: pdf },
@@ -82,7 +76,6 @@ describe('createZipArchive', () => {
       { path: 'big.txt', bytes: big },
       { path: 'fig.png', bytes: image },
     ]);
-    // A worker transfer would detach the caller's buffer (length 0).
     expect(big).toEqual(expectedBig);
     expect(image.length).toBe(2_000_000);
 
@@ -93,7 +86,7 @@ describe('createZipArchive', () => {
         ['fig.png', image],
       ]),
     );
-    expect(zipped.length).toBeLessThan(big.length); // the text was deflated
+    expect(zipped.length).toBeLessThan(big.length);
   });
 
   it('keeps a zip independent of later writes to the entries it was given', async () => {

@@ -1,27 +1,3 @@
-// Third-party notices: which npm packages end up in what the site ships, and where their
-// licence and notice files are. Run by hand after a dependency changes, never by the build:
-//
-//   node apps/web/scripts/notices.ts
-//
-// It starts from the `dependencies` of apps/web, follows every workspace package it reaches
-// (libs/*, packages/*) through their `dependencies`, and every npm package through its own
-// `dependencies`, `optionalDependencies` (when installed) and required `peerDependencies`. It
-// never counts `devDependencies`, and it skips the few runtime-listed packages that are build
-// tools or run only while the public pages are prerendered (NOT_SHIPPED, each with its reason).
-// Each package is found the way Node finds it (Bun's links under node_modules), and its
-// name@version is checked against bun.lock. A package that ships no licence file gets the
-// text listed in DOWNLOADED (kept in infra/release/licenses/, with its URL and SHA-256), if any.
-//
-// It writes three files, all text, all regenerated whole on every run:
-//   - apps/web/app/features/spelling/third-party.generated.json: the packages, their declared
-//     licence, repository, copyright lines and the paths of their licence files (the data the
-//     Licenses page and infra/release/checks.mjs read);
-//   - apps/web/app/features/spelling/third-party-texts.generated.ts: one `?raw` import per licence
-//     file, so Vite reads the texts out of node_modules at build time and no copy is committed;
-//   - infra/release/notices-report.md: packages with no licence file, and licences that need a
-//     person to look at them (anything outside ALLOWED and the spell check's recorded licences).
-//
-// Node runs this file directly (type stripping): erasable syntax only, Node's own modules only.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -31,7 +7,6 @@ const OUT_JSON = join(ROOT, 'apps/web/app/features/spelling/third-party.generate
 const OUT_TEXTS = join(ROOT, 'apps/web/app/features/spelling/third-party-texts.generated.ts');
 const OUT_REPORT = join(ROOT, 'infra/release/notices-report.md');
 
-/** Listed as runtime dependencies, but nothing of them reaches the browser. */
 const NOT_SHIPPED: Readonly<Record<string, string>> = {
   '@lib/config': 'ESLint, TypeScript and Vitest settings; its Tailwind preset is our own CSS (AGPL-3.0, this repository)',
   '@lezer/generator': 'listed by libs/editor but imported by no file: a grammar build tool',
@@ -40,43 +15,31 @@ const NOT_SHIPPED: Readonly<Record<string, string>> = {
   '@napi-rs/canvas': 'an optional dependency of pdfjs-dist for rendering in Node; the browser build never loads it',
 };
 
-/** Shipped as CSS that Tailwind copies into the stylesheet; their own dependencies are build tools. */
 const CSS_ONLY: Readonly<Record<string, string>> = {
   tailwindcss: 'its preflight and utilities are compiled into the stylesheet; the compiler itself is a build tool',
   shadcn: 'only shadcn/tailwind.css is imported (libs/ui/src/styles/globals.css); the CLI is a build tool',
   'tw-animate-css': 'CSS imported by libs/ui/src/styles/globals.css',
 };
 
-/** Licences that need no further look (SPDX ids). */
 const ALLOWED = new Set(['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', '0BSD', 'CC0-1.0', 'Unlicense', 'MPL-2.0', 'BlueOak-1.0.0']);
-/** Recorded for the spell check in libs/spell-hunspell/src/licenses.ts (SPELL_LICENSES): reviewed there. */
 const SPELL_REVIEWED = new Set(['hunspell-wasm', 'dictionary-de', 'dictionary-en', 'dictionary-en-gb', 'dictionary-es', 'dictionary-fr']);
-/** Where to read the copyright line when the licence file names nobody (a file inside the package). */
 const COPYRIGHT_FROM: Readonly<Record<string, string>> = {
   'pdfjs-dist': 'build/pdf.mjs',
 };
 
-/** Licences outside ALLOWED that were looked at, with the conclusion. */
 const REVIEWED: Readonly<Record<string, string>> = {
   'codemirror-lang-latex': 'AGPL-3.0-or-later: compatible with the app\u2019s AGPL-3.0-only (the design chose it knowing this); its text is the AGPL-3.0 text the app ships anyway',
   'texlyre-busytex': 'AGPL-3.0-or-later: as above. Its JavaScript is not imported by the app; the engine the app loads is the WebAssembly build of the same project, listed with the TeX engine',
 };
 
-/**
- * Packages that ship no licence file, by name@version: the text downloaded from the project's own
- * repository (the owner's decision of 2026-11-30: text files only, each with its URL and SHA-256),
- * kept in infra/release/licenses/. Used only while the package itself has no licence file.
- */
 const DOWNLOADED: Readonly<Record<string, { path: string; url: string; sha256: string }>> = {
   'react-remove-scroll-bar@2.3.8': {
     path: 'infra/release/licenses/react-remove-scroll-bar/LICENSE',
-    // The repository has no tag for 2.3.8; the LICENSE file was added after 2.3.7 by this commit and is unchanged since.
     url: 'https://raw.githubusercontent.com/theKashey/react-remove-scroll-bar/7301c160fda44cb8cf2b9fdfde61efad35736196/LICENSE',
     sha256: 'a79aae0c0f21990d9d963bb3c5a79cdcea9a46f8523ba55c58d7fe776b6ebc84',
   },
 };
 
-/** Shown by entries of their own on the page (licenses.ts), so not again among the npm packages. */
 const OWN_ENTRY: Readonly<Record<string, string>> = {
   'hunspell-wasm': 'spell check (SPELL_LICENSES)',
   'dictionary-de': 'spell check (SPELL_LICENSES)',
@@ -107,7 +70,6 @@ interface PackageJson {
 }
 
 interface NoticeFile {
-  /** Repository-relative path through Bun's store (node_modules/.bun/...). */
   path: string;
   kind: 'license' | 'notice';
 }
@@ -116,21 +78,15 @@ interface ShippedPackage {
   name: string;
   version: string;
   description: string | null;
-  /** As package.json declares it; null when it declares nothing. */
   license: string | null;
   repository: string | null;
   group: Group;
-  /** Lines of the first licence file that state a copyright, joined; '' when none. */
   copyright: string;
   files: NoticeFile[];
-  /** Why the page shows it elsewhere, when it does. */
   ownEntry: string | null;
-  /** The conclusion of a person's look at a licence outside ALLOWED. */
   reviewed: string | null;
   cssOnly: string | null;
-  /** Where its licence text was downloaded from (DOWNLOADED), when the package ships none. */
   downloaded: string | null;
-  /** First workspace package or npm package that pulled it in. */
   via: string;
   inLockfile: boolean;
   attention: string | null;
@@ -144,7 +100,6 @@ function posix(path: string): string {
   return path.split(sep).join('/');
 }
 
-/** Workspace packages by name. */
 function workspace(): Map<string, string> {
   const map = new Map<string, string>();
   for (const area of ['apps', 'libs', 'packages', 'infra']) {
@@ -160,7 +115,6 @@ function workspace(): Map<string, string> {
   return map;
 }
 
-/** Where Node would find `dep` from a package in `dir`: walk up, looking in node_modules. */
 function resolveDep(dir: string, dep: string): string | null {
   let at = dir;
   for (;;) {
@@ -211,7 +165,6 @@ function noticeFiles(dir: string): NoticeFile[] {
   return files;
 }
 
-/** The lines of a licence text that state a copyright (at most four). */
 export function copyrightLines(text: string): string {
   return text
     .split(/\r?\n/)
@@ -228,7 +181,6 @@ export function copyrightLines(text: string): string {
     .join('\n');
 }
 
-/** The copyright line of the comment that opens a file listed in COPYRIGHT_FROM, marked with its file. */
 function headerLine(dir: string, name: string): string {
   const file = COPYRIGHT_FROM[name];
   if (!file) return '';
@@ -237,7 +189,6 @@ function headerLine(dir: string, name: string): string {
   return line ? `${line} (from the licence header of ${file})` : '';
 }
 
-/** When the licence file names nobody: the package's author, marked as such. */
 function authorLine(pkg: PackageJson): string {
   const author = typeof pkg.author === 'string' ? pkg.author : pkg.author?.name;
   return author ? `Author (from package.json): ${author}` : '';
@@ -251,7 +202,6 @@ function groupOf(name: string): Group {
   return 'other';
 }
 
-/** Is every way through this SPDX expression a licence that needs no look? `OR`: one branch suffices. */
 export function licenseAllowed(expr: string | null, allowed: ReadonlySet<string> = ALLOWED): boolean {
   if (!expr) return false;
   const text = expr.replace(/[()]/g, ' ').trim();
@@ -259,11 +209,6 @@ export function licenseAllowed(expr: string | null, allowed: ReadonlySet<string>
   return branches.some((branch) => branch.split(/\s+AND\s+/i).every((id) => allowed.has(id.trim())));
 }
 
-/**
- * Every name@version in bun.lock. The file is JSON with trailing commas; each entry of its
- * `packages` is an array whose first element is `name@version` (`name@workspace:<folder>` for a
- * workspace package, left out here).
- */
 function lockfileKeys(): Set<string> {
   const text = readFileSync(join(ROOT, 'bun.lock'), 'utf8');
   const lock = JSON.parse(text.replace(/,(\s*[}\]])/g, '$1')) as { packages: Record<string, unknown[]> };
@@ -321,7 +266,6 @@ function main(): void {
     const license = declaredLicense(pkg);
     const reviewed = SPELL_REVIEWED.has(name);
     let attention: string | null = null;
-    // A package with an entry of its own gets its texts there (OWN_ENTRY), not from node_modules.
     if (OWN_ENTRY[name]) attention = null;
     else if (files.length === 0) attention = 'no licence or notice file in the package';
     else if (!first) attention = 'a notice file but no licence file';
@@ -353,7 +297,6 @@ function main(): void {
 
   const packages = [...shipped.values()].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
   const data = {
-    $comment: 'Generated by apps/web/scripts/notices.ts from bun.lock and node_modules. Do not edit; run the script again.',
     lockfileSha256: lockHash,
     packages,
     excluded: [...excluded.entries()].map(([name, reason]) => ({ name, reason })).sort((a, b) => a.name.localeCompare(b.name)),
@@ -361,17 +304,11 @@ function main(): void {
   };
   writeFileSync(OUT_JSON, `${JSON.stringify(data, null, 2)}\n`);
 
-  // One ?raw import per licence file of a package the page shows itself.
   const paths = [...new Set(packages.filter((p) => !p.ownEntry).flatMap((p) => p.files.map((f) => f.path)))].sort();
   const fromHere = posix(relative(dirname(OUT_TEXTS), ROOT));
   const lines = [
-    '// Generated by apps/web/scripts/notices.ts. Do not edit; run `node apps/web/scripts/notices.ts` again.',
-    '// Each import is a licence or notice file in node_modules, read by Vite at build time (`?raw`):',
-    '// the texts are not copied into the repository. Imported only by licenses.ts, which only the',
-    '// Licenses page’s loader (run while prerendering) uses.',
     ...paths.map((p, i) => `import t${i} from '${fromHere}/${p}?raw';`),
     '',
-    '/** Licence and notice texts by their repository-relative path. */',
     'export const THIRD_PARTY_TEXTS: Readonly<Record<string, string>> = {',
     ...paths.map((p, i) => `  '${p}': t${i},`),
     '};',

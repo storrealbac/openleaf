@@ -13,10 +13,6 @@ const obs = (tool: Tool, files: Files, exitCode = 0): RunObservation => ({
   files: new Map([['main.tex', MAIN], ...Object.entries(files).map(([k, v]): [string, Uint8Array] => [k, utf8(v)])]),
 });
 
-/**
- * Drives the planner like the compile loop does: `world(tool, n)` returns the
- * files the n-th run of that tool writes, merged over the files so far.
- */
 function drive(plan: CompilePlan, world: (tool: Tool, runs: number) => { files: Files; exitCode?: number }) {
   const steps: Tool[] = [];
   const counts = new Map<Tool, number>();
@@ -46,7 +42,6 @@ describe('compile planner', () => {
   });
 
   it('runs the engine again only while an aux-type file changes', () => {
-    // Run 1 writes main.aux (new), run 2 writes the same: stop after 2.
     const { steps } = drive(startPlan(ENGINE, 'main.tex'), () => ({ files: { 'main.aux': AUX } }));
     expect(steps).toEqual(['pdflatex', 'pdflatex']);
   });
@@ -57,7 +52,6 @@ describe('compile planner', () => {
       const { steps } = drive(startPlan(ENGINE, 'main.tex'), (_t, n) => ({
         files: { 'main.aux': AUX, [path]: n === 1 ? 'first' : 'second' },
       }));
-      // run 1: everything new; run 2: the file changed again; run 3: stable.
       expect(steps).toEqual(['pdflatex', 'pdflatex', 'pdflatex']);
     },
   );
@@ -85,7 +79,6 @@ describe('compile planner', () => {
     const { steps } = drive(startPlan(ENGINE, 'main.tex'), (tool) => ({
       files: { 'main.aux': AUX, 'main.bcf': bcf, 'refs.bib': '@book{k,}', ...(tool === 'biber' ? { 'main.bbl': 'bbl' } : {}) },
     }));
-    // engine (aux+bcf new) -> biber -> engine (bbl is an input, aux stable) -> done
     expect(steps).toEqual(['pdflatex', 'biber', 'pdflatex']);
   });
 

@@ -6,51 +6,19 @@ import { onePagePdf } from './pdf';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const ENGINES: readonly Tool[] = ['pdflatex', 'xelatex', 'lualatex'];
-/** A macro defined as itself, and used. */
 const LOOPS = /\\def\\([A-Za-z]+)\{\\\1\}\s*\\\1(?![A-Za-z])/;
 
 type Response = ToolResult | Error | ((req: ToolRun) => ToolResult | Promise<ToolResult>);
 
 export interface FakeCompilerOptions {
-  /** Each run() waits this long (setTimeout, so Vitest fake timers control it). Default 0. */
   delayMs?: number;
-  /** Progress events warmUp() reports, in order. Default: 0 then 1000 of 1000 bytes. */
   warmUpProgress?: readonly { loadedBytes: number; totalBytes: number | null }[];
 }
 
-/**
- * Scriptable CompilerPort for the core's tests.
- *
- * By default it simulates the tools well enough for the compile loop:
- * - an engine run writes `<base>.pdf` (one page, showing the \section titles),
- *   `<base>.aux` (with \citation, \bibstyle, \bibdata), `<base>.bcf` when biblatex
- *   is loaded and `<base>.idx` when \makeindex is used;
- * - any control sequence starting with `\undefined` is an error at its line
- *   (`! Undefined control sequence.` and `l.<n>` in the log, exit code 1) that
- *   TeX recovers from: by default the run goes on, lists every such error and
- *   writes its PDF; with `options.haltOnError` it stops at the first one, as
- *   `--halt-on-error` does ("==> Fatal error occurred"), and writes nothing;
- * - a missing \input file is a give-up in both modes, with the log the real
- *   engine writes (the not-found error, "! Emergency stop.", then `l.<n>`, then
- *   "==> Fatal error occurred") and no output;
- * - a missing main file is an error;
- * - an engine run whose main file defines a macro as itself and uses it (`\def\a{\a}\a`) never ends, as TeX
- *   never does on it: only its signal ends it;
- * - bibtex needs `<base>.aux` with \bibdata and the .bib file, and writes `<base>.bbl`;
- * - biber needs `<base>.bcf` and writes `<base>.bbl`; makeindex needs `<base>.idx`
- *   and writes `<base>.ind`;
- * - every engine run reports the class and packages it "fetched" as
- *   `fetchedTexFiles`, and counts those not in `prefetch` as `treeFetches`.
- *
- * Override with enqueue() (one-shot answers, in order), setHandler() (every run),
- * or failNetwork() (the next runs reject with CompilerNetworkError).
- */
 export class FakeCompiler implements CompilerPort {
-  /** Every run() request, in call order. */
   readonly runs: ToolRun[] = [];
   warmUpCalls = 0;
   disposed = false;
-  /** Runs started and not yet settled. */
   inFlight = 0;
 
   private readonly queue: Response[] = [];
@@ -67,19 +35,16 @@ export class FakeCompiler implements CompilerPort {
     ];
   }
 
-  /** One-shot answers for the next runs: a result, an error to reject with, or a function. */
   enqueue(...responses: Response[]): this {
     this.queue.push(...responses);
     return this;
   }
 
-  /** Answer every run with this function (after the queue is empty). null restores the simulator. */
   setHandler(handler: ((req: ToolRun) => ToolResult | Promise<ToolResult>) | null): this {
     this.handler = handler;
     return this;
   }
 
-  /** The next `times` runs reject with CompilerNetworkError. */
   failNetwork(times = 1): this {
     this.networkFailures += times;
     return this;
@@ -105,7 +70,6 @@ export class FakeCompiler implements CompilerPort {
 
   private async answer(req: ToolRun, signal: AbortSignal | undefined): Promise<ToolResult> {
     if (this.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
-    // An aborted run takes no scripted answer: those are for the runs that end.
     signal?.throwIfAborted();
     if (this.networkFailures > 0) {
       this.networkFailures--;
@@ -124,7 +88,6 @@ export class FakeCompiler implements CompilerPort {
     this.disposed = true;
   }
 
-  /** The default simulation, public so a handler can wrap it. */
   simulate(req: ToolRun): ToolResult {
     const base = req.mainFile.replace(/\.tex$/, '');
     if (ENGINES.includes(req.tool)) return this.simulateEngine(req, base);
@@ -146,8 +109,6 @@ export class FakeCompiler implements CompilerPort {
     }
     fetched.add(`tex/latex/base/${cls[1]}.cls`);
 
-    // Walk the main file and every \input / \include, in order. Errors go to the log as they come;
-    // `stop` ends the run (a give-up, or any error with haltOnError).
     const halt = req.options?.haltOnError === true;
     const sources: { path: string; text: string }[] = [];
     let errors = 0;

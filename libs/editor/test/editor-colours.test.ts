@@ -4,10 +4,6 @@ import { spellingColours } from '../src/spelling';
 import { editorPalettes } from '../src/theme';
 import { contrast } from './contrast';
 
-// The editor's own backgrounds: the page and the band behind the cursor's line (shown only
-// for a caret with no selection, so a selection never sits on it). Every text colour of the
-// editor (plain text, the gutter grey, each highlight colour) must reach 4.5:1 on both.
-
 describe('editor colours', () => {
   for (const theme of ['light', 'dark'] as const) {
     it(`gives every text colour 4.5:1 on the page and on the cursor's line band (${theme})`, () => {
@@ -34,10 +30,6 @@ describe('editor colours', () => {
     });
   }
 
-  // The misspelling's wavy line is not text (WCAG 1.4.11): 3:1 on every background it can sit
-  // on, the page, the cursor's line band, a selection, a remote selection's tint (lighter than
-  // a selection), a comment's fills and the active mark's fill. Its shape tells it apart, not
-  // its colour.
   for (const theme of ['light', 'dark'] as const) {
     it(`gives the misspelling's line 3:1 on every background it can sit on (${theme})`, () => {
       const p = editorPalettes[theme];

@@ -14,7 +14,6 @@ function errorOf(env: Record<string, string | undefined>): RelayEnvError {
   throw new Error(`no error for ${JSON.stringify(env)}`);
 }
 
-/** A valid set to which each row adds its one wrong value. */
 const ok = { ALLOWED_ORIGINS: SITE };
 
 describe('parseRelayEnv', () => {
@@ -30,14 +29,12 @@ describe('parseRelayEnv', () => {
   });
 
   it('reads the configurations in use today as before', () => {
-    // tests/e2e/relays.ts
     expect(parseRelayEnv({ PORT: '8789', HOST: '127.0.0.1', ALLOWED_ORIGINS: 'http://127.0.0.1:5300', HEARTBEAT_MS: '5000' })).toEqual({
       port: 8789,
       host: '127.0.0.1',
       allowedOrigins: ['http://127.0.0.1:5300'],
       heartbeatMs: 5000,
     });
-    // infra/selfhost/Dockerfile and compose.yaml
     expect(parseRelayEnv({ PORT: '8788', HOST: '0.0.0.0', ALLOWED_ORIGINS: SITE, TRUST_PROXY_HEADER: 'cf-connecting-ip' })).toEqual({
       port: 8788,
       host: '0.0.0.0',
@@ -45,7 +42,6 @@ describe('parseRelayEnv', () => {
       trustProxyHeader: 'cf-connecting-ip',
       heartbeatMs: 30_000,
     });
-    // The development origins, spaces around entries, and "*".
     expect(parseRelayEnv({ ALLOWED_ORIGINS: ' http://localhost:5200 , http://localhost:5201,http://localhost:5203' }).allowedOrigins).toEqual([
       'http://localhost:5200',
       'http://localhost:5201',
@@ -58,7 +54,6 @@ describe('parseRelayEnv', () => {
   });
 
   it.each([
-    // ALLOWED_ORIGINS is required: no origin list is supplied in its place.
     ['ALLOWED_ORIGINS', {}, /ALLOWED_ORIGINS is not set/],
     ['ALLOWED_ORIGINS', { ALLOWED_ORIGINS: '' }, /ALLOWED_ORIGINS is empty/],
     ['ALLOWED_ORIGINS', { ALLOWED_ORIGINS: ' , ' }, /ALLOWED_ORIGINS entry 1 is blank/],

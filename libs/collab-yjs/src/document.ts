@@ -18,102 +18,19 @@ import type { EngineKind, TextEncoding } from '@core/domain';
 import { YjsPresence } from './presence';
 import { YjsReview } from './review/review';
 
-/*
- * Layout of the Y.Doc (format 1):
- *
- *   getMap('meta')      format: 1
- *                       project: random id, the project key (absent in documents
- *                                created before M2; see projectKey)
- *   getMap('settings')  name, mainFile, engine (one key each, so concurrent patches merge)
- *                       spellLanguage (M4f): absent in a document from before
- *                       M4f; null or one of SPELL_LANGUAGES. A preference, not
- *                       content: not in a version, and a restore leaves it.
- *                       Read back through isSpellLanguage (anything else: null)
- *   getMap('files')     file id -> Y.Map record
- *     record            path: string
- *                       kind: 'text'  + text: Y.Text
- *                                     + encoding: 'windows-1252', only for a file
- *                                       that is not UTF-8 (absent means UTF-8, as
- *                                       in every record written before encodings)
- *                       kind: 'binary' + hash: string, size: number
- *                       link: { provider, libraryId, libraryName, collectionId,
- *                               collectionName, format, version, refreshedAt,
- *                               refreshedBy }, a text file's link (M4c): one plain
- *                               value, so concurrent writes never mix fields (the
- *                               later write wins whole; Y.Map's rule for writes
- *                               neither copy had seen). In the record, so it
- *                               follows a rename and goes with the record; absent
- *                               in older records, which read as unlinked. Read
- *                               back through readFileLink: written by another
- *                               device. Not in versions (their entries are built
- *                               from path, id, kind, encoding, hash and size)
- *   getMap('versions')  version id -> Y.Map record (M2)
- *     record            at: number, label: string | null (its own key, so a label
- *                       set on one copy and a version made on another both merge)
- *                       author: string, the name its recorder gave, cut to
- *                               MAX_AUTHOR_LENGTH (M4a; absent when none was
- *                               given and in every version recorded before M4a,
- *                               which read as author null). Written by another
- *                               person's device: read back through cutAuthor,
- *                               never interpreted
- *                       snapshot: Uint8Array, Y.encodeSnapshot of the document
- *                                 just before the version was recorded
- *                       settings: { name, mainFile, engine } at that moment
- *                       files: [{ path, id, kind, encoding | hash, size }], the
- *                              file list at that moment, with each file's record id
- *                              (since M2, so every version has them). The record
- *                              id is VersionFile.id and fileIds(): it survives
- *                              renames, which is how history tells a rename from
- *                              a removal and an addition
- *   getMap('review'), getMap('reviewThreads'), getMap('reviewChanges'),
- *   getMap('reviewRevived')   comments and track changes (M4b; absent in older
- *                       documents, which read as having none). Layout in
- *                       review/review.ts
- *
- * Files are keyed by a stable random id, not by path. A rename only rewrites the
- * record's `path`, so the Y.Text, its history and every editor bound to it stay
- * the same object. Two records can claim one path after concurrent edits by two
- * peers; the record with the greatest id wins, the same on every peer.
- *
- * Garbage collection is off on every Y.Doc this module makes (`gc: false`): a
- * version's texts are read back from its snapshot, which needs the content
- * deleted since then to still exist. Documents saved before M2 were written with
- * collection on; what was deleted before they were first opened here is gone, so
- * their history starts at that first opening (they hold no versions before it).
- * Versions recorded from then on are complete: anything deleted before the first
- * version is deleted in every version too, and nothing is collected afterwards.
- *
- * Updates (M3b). onLocalUpdate passes on Yjs's own update of every transaction
- * on this Y.Doc whose origin is not MERGE_ORIGIN or REMOTE_ORIGIN: the API's
- * methods (API_ORIGIN, versions included, since they write into the document),
- * restoreVersion (RESTORE_ORIGIN), a bound editor (y-codemirror's sync origin),
- * its undo manager, and any other direct edit of the Y.Doc. merge() and
- * applyUpdate() are the only ways in for another copy's changes, and they use
- * those two origins, so a change never echoes back. applyUpdate decodes the
- * whole update before applying it (see applyUpdate), because Y.applyUpdate can
- * apply part of a malformed update before it throws.
- */
 export const FORMAT = 1;
 
 type Listener = (e: { paths: ReadonlySet<string>; settings: boolean }) => void;
 
-/** Origin of every transaction made through the ProjectDocument API. */
 export const API_ORIGIN = Symbol('collab-yjs api');
-/**
- * Origin of the transaction a restoreVersion makes. Editor bindings track it, so
- * undo in an editor bound to a restored text reverts the restore of that text.
- */
 export const RESTORE_ORIGIN = Symbol('collab-yjs restore');
-/** Origin of the transaction a merge makes. No editor's undo tracks it. */
 export const MERGE_ORIGIN = Symbol('collab-yjs merge');
-/** Origin of the transaction an applyUpdate makes (a peer's change). No editor's undo tracks it, and onLocalUpdate skips it. */
 export const REMOTE_ORIGIN = Symbol('collab-yjs remote');
 
 type FileRecord =
   | { kind: 'text'; path: string; text: Y.Text; encoding: TextEncoding }
   | { kind: 'binary'; path: string; hash: string; size: number };
 
-/** One file of a version, as stored in its record. */
 type VersionEntry =
   | { path: string; id: string; kind: 'text'; encoding: TextEncoding }
   | { path: string; id: string; kind: 'binary'; hash: string; size: number };
@@ -157,11 +74,6 @@ function readRecord(value: unknown): FileRecord | null {
   return null;
 }
 
-/**
- * The clocks of a Yjs state vector (varuint count, then varuint client and
- * clock pairs, nothing after), or throws. Stricter than Y.decodeStateVector,
- * which reads past the end of short input without complaint.
- */
 function readStateVector(bytes: Uint8Array): Map<number, number> {
   let pos = 0;
   const varuint = (): number => {
@@ -192,11 +104,9 @@ export class YjsProjectDocument implements ProjectDocument {
   private readonly settings: Y.Map<unknown>;
   private readonly versions: Y.Map<unknown>;
   readonly presence = new YjsPresence();
-  /** Comments and track changes (review/review.ts has the layout). */
   readonly review: YjsReview;
   private readonly listeners = new Set<Listener>();
   private readonly localListeners = new Set<(update: Uint8Array) => void>();
-  /** Mirror of every valid record, so a deleted record's old path is still known. */
   private readonly records = new Map<string, FileRecord>();
   private readonly byPath = new Map<string, Set<string>>();
   private pendingPaths = new Set<string>();
@@ -248,7 +158,6 @@ export class YjsProjectDocument implements ProjectDocument {
     return out;
   }
 
-  /** One transaction: the text by its smallest replacement (editors bound to it keep their place), then the link. */
   setFileLink(path: string, link: FileLink | null, text?: string): void {
     const checked = link === null ? null : readFileLink(link);
     if (link !== null && checked === null) throw new Error('not a file link');
@@ -385,8 +294,6 @@ export class YjsProjectDocument implements ProjectDocument {
     this.ydoc.destroy();
   }
 
-  // --- versions ---
-
   listVersions(): readonly VersionInfo[] {
     return this.storedVersions().map(info);
   }
@@ -397,8 +304,6 @@ export class YjsProjectDocument implements ProjectDocument {
       const last = this.storedVersions().at(-1);
       if (last && this.unchangedSince(last)) return info(last);
     }
-    // The snapshot is taken before the version record is written, so it holds
-    // exactly the files and settings listed beside it.
     const snapshot = Y.encodeSnapshot(Y.snapshot(this.ydoc));
     const settings = this.getSettings();
     const files = this.currentEntries();
@@ -438,19 +343,6 @@ export class YjsProjectDocument implements ProjectDocument {
     return { settings: { ...v.settings }, files };
   }
 
-  /**
-   * One transaction, as new changes, that makes files and settings equal to the
-   * version. A file whose record still exists keeps it (moved back to its old
-   * path when it was renamed since), so editors bound to it keep working; its
-   * text is changed in place by the smallest replacement. A file removed since
-   * gets a new record. Only what differs is written, so onChange lists exactly
-   * the paths that change.
-   *
-   * `keep` (M4a): record ids left exactly as they are. A live record among them
-   * is not touched; a file of the version among them is not restored, and
-   * neither is a file of the version whose path a kept record holds now (the
-   * kept record keeps the path, as in the in-memory fake).
-   */
   restoreVersion(id: string, keep: ReadonlySet<string> = new Set()): void {
     const v = this.version(id);
     if (this.destroyed) throw new Error('document was destroyed');
@@ -469,15 +361,6 @@ export class YjsProjectDocument implements ProjectDocument {
     }, RESTORE_ORIGIN);
   }
 
-  /**
-   * One transaction, as new changes, that makes the file at `path` equal to
-   * that version's file there, as restoreVersion does for every file: its
-   * record kept (moved back when renamed since) and its text changed by the
-   * smallest replacement, or a new record when it was removed. Any other record
-   * at `path` is removed: the restored file takes the path. Nothing else is
-   * written, so onChange names `path`, and the record's current path when it
-   * moves back.
-   */
   restoreVersionFile(id: string, path: string): void {
     const v = this.version(id);
     if (this.destroyed) throw new Error('document was destroyed');
@@ -501,7 +384,6 @@ export class YjsProjectDocument implements ProjectDocument {
     return out;
   }
 
-  /** Inside a transaction: makes the version's file `e` live, in record `was` (its live record) when given, else in a new one. */
   private restoreEntry(e: VersionEntry, was: FileRecord | undefined, text: string): void {
     const record = was ? this.files.get(e.id) : undefined;
     if (!was || !record) {
@@ -530,8 +412,6 @@ export class YjsProjectDocument implements ProjectDocument {
     }
   }
 
-  // --- updates ---
-
   onLocalUpdate(listener: (update: Uint8Array) => void): () => void {
     if (!this.destroyed) this.localListeners.add(listener);
     return () => {
@@ -539,20 +419,6 @@ export class YjsProjectDocument implements ProjectDocument {
     };
   }
 
-  /**
-   * Applies another copy's update, in one transaction with REMOTE_ORIGIN, so
-   * onChange fires once before this returns (not at all when the update brings
-   * nothing new), onLocalUpdate does not fire, and no editor's undo tracks it.
-   * An update whose base this copy lacks is held by Yjs until the base arrives.
-   *
-   * Y.applyUpdate reads the structs, integrates them, and only then reads the
-   * delete set (readUpdateV2 in yjs/src/utils/encoding.js); its transaction
-   * keeps whatever was integrated when a later read throws, so a cut-off update
-   * would be half applied. So the whole update is decoded first with
-   * Y.decodeUpdate, which reads structs and delete set alike, and bytes it
-   * cannot read are refused before anything changes. (Bytes after a complete
-   * update are ignored, by Yjs as by this check.)
-   */
   applyUpdate(update: Uint8Array): void {
     if (this.destroyed) throw new Error('document was destroyed');
     try {
@@ -572,12 +438,6 @@ export class YjsProjectDocument implements ProjectDocument {
     return Y.encodeStateAsUpdate(this.ydoc, vector);
   }
 
-  /**
-   * Whether a copy with `vector` holds an insertion this copy lacks: some client
-   * whose clock there is above the clock here. Deletions are not in a Yjs state
-   * vector, so a copy that only lacks a deletion lacks nothing by this test; the
-   * collaboration session repairs a lost deletion through its sequence numbers.
-   */
   lacks(vector: Uint8Array): boolean {
     const theirs = readStateVector(vector);
     for (const [client, clock] of theirs) if (clock > Y.getState(this.ydoc.store, client)) return true;
@@ -594,14 +454,6 @@ export class YjsProjectDocument implements ProjectDocument {
     return hashes;
   }
 
-  // --- merge ---
-
-  /**
-   * Applies another encoded state of the same project. The state is first
-   * decoded on its own and checked (format, settings, project key), so a state
-   * that is refused changes nothing. The merge is one Yjs transaction: onChange
-   * fires once, before this returns, with exactly the paths it touched.
-   */
   merge(state: Uint8Array): void {
     if (this.destroyed) throw new Error('document was destroyed');
     const incoming = decodeChecked(state);
@@ -612,14 +464,12 @@ export class YjsProjectDocument implements ProjectDocument {
     Y.applyUpdate(this.ydoc, state, MERGE_ORIGIN);
   }
 
-  /** The id and Y.Text of the text file at `path`; throws when there is none. */
   textAt(path: string): { id: string; text: Y.Text } {
     const r = this.winner(path);
     if (!r || r.record.kind !== 'text') throw new Error(`no text file at ${path}`);
     return { id: r.id, text: r.record.text };
   }
 
-  /** The path and Y.Text of record `id` while it is the live text file at its path; null otherwise. */
   liveText(id: string): { path: string; text: Y.Text } | null {
     if (this.destroyed) return null;
     const r = this.records.get(id);
@@ -627,16 +477,10 @@ export class YjsProjectDocument implements ProjectDocument {
     return { path: r.path, text: r.text };
   }
 
-  /** The current path of record `id`, or null once it is gone. */
   pathOf(id: string): string | null {
     return this.destroyed ? null : (this.records.get(id)?.path ?? null);
   }
 
-  /**
-   * Whether `text` is still the live text of record `id`: not removed, not
-   * replaced, and the record that wins its path. Text written into a record that
-   * lost its path (to one made apart on another copy) would be read by no one.
-   */
   isLive(id: string, text: Y.Text): boolean {
     if (this.destroyed) return false;
     const r = this.records.get(id);
@@ -652,7 +496,6 @@ export class YjsProjectDocument implements ProjectDocument {
     this.ydoc.transact(fn, origin);
   }
 
-  /** Every well-formed version record, oldest first (by `at`, then id, the same on every copy). */
   private storedVersions(): StoredVersion[] {
     const out: StoredVersion[] = [];
     for (const [id, value] of this.versions) {
@@ -668,7 +511,6 @@ export class YjsProjectDocument implements ProjectDocument {
     return v;
   }
 
-  /** The current file list, by path, with each winning record's id. */
   private currentEntries(): VersionEntry[] {
     const out: VersionEntry[] = [];
     for (const path of [...this.byPath.keys()].sort()) {
@@ -680,7 +522,6 @@ export class YjsProjectDocument implements ProjectDocument {
     return out;
   }
 
-  /** Whether settings, the file list (record ids included) and every text are as they were at `v`. */
   private unchangedSince(v: StoredVersion): boolean {
     const s = this.getSettings();
     if (s.name !== v.settings.name || s.mainFile !== v.settings.mainFile || s.engine !== v.settings.engine) return false;
@@ -698,12 +539,6 @@ export class YjsProjectDocument implements ProjectDocument {
     return true;
   }
 
-  /**
-   * The text of every text file of `v`, by record id. A record still in the
-   * document is read in place with Y.Text#toDelta(snapshot); the texts of records
-   * removed since are read from a copy of the document as it was, made with
-   * Y.createDocFromSnapshot. Both need the deleted content, hence `gc: false`.
-   */
   private versionTexts(v: StoredVersion): Map<string, string> {
     const out = new Map<string, string>();
     const textEntries = v.files.filter((e) => e.kind === 'text');
@@ -735,7 +570,6 @@ export class YjsProjectDocument implements ProjectDocument {
     return out;
   }
 
-  /** Deletes every record at `path` except `keep`. */
   private dropAt(path: string, keep?: string): void {
     for (const id of [...(this.byPath.get(path) ?? [])]) if (id !== keep) this.files.delete(id);
   }
@@ -801,7 +635,6 @@ export class YjsProjectDocument implements ProjectDocument {
     this.pendingSettings = true;
   };
 
-  /** One change event per Yjs transaction, whatever its origin (API, editor, remote peer). */
   private readonly flush = (): void => {
     const paths = this.pendingPaths;
     const settings = this.pendingSettings;
@@ -846,7 +679,6 @@ function parseEntry(value: unknown): VersionEntry | null {
   return null;
 }
 
-/** A version record, or null when it is not one (a record this code cannot read is skipped, never fatal). */
 function parseVersion(id: string, value: unknown): StoredVersion | null {
   if (!(value instanceof Y.Map)) return null;
   const at: unknown = value.get('at');
@@ -867,7 +699,6 @@ function parseVersion(id: string, value: unknown): StoredVersion | null {
   return { id, at, label, author: cutAuthor(value.get('author')), snapshot, settings: { name, mainFile, engine: engine as EngineKind }, files: entries };
 }
 
-/** The string content of `ytext` as it was at `snapshot` (Y.Text#toDelta with a snapshot; needs `gc: false`). */
 function textAtSnapshot(ytext: Y.Text, snapshot: Y.Snapshot): string {
   const ops: unknown = ytext.toDelta(snapshot);
   let out = '';
@@ -878,12 +709,6 @@ function textAtSnapshot(ytext: Y.Text, snapshot: Y.Snapshot): string {
 const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff;
 const isLowSurrogate = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff;
 
-/**
- * Makes `ytext` read `next` by replacing only the part between their common
- * prefix and suffix, so concurrent edits elsewhere in the text survive a merge.
- * The cut never falls inside a surrogate pair: Yjs would turn a split pair into
- * U+FFFD.
- */
 function replaceText(ytext: Y.Text, next: string): void {
   const cur = ytext.toString();
   if (cur === next) return;
@@ -900,16 +725,6 @@ function replaceText(ytext: Y.Text, next: string): void {
   if (inserted.length > 0) ytext.insert(start, inserted);
 }
 
-/**
- * The project key, which `merge` compares. A document made here since M2 holds a
- * random one in `meta.project`. A document saved before M2 has none; its key is
- * derived from the id (client and clock) of the Yjs item holding `meta.format`,
- * which its `create()` wrote once and nothing rewrites. Every copy of one old
- * project holds that same item, so every device derives the same key, without
- * writing anything; projects created apart have different items. The derived
- * key is never written into the document, so copies that did and did not pass
- * through this code still agree.
- */
 export function projectKey(ydoc: Y.Doc): string | null {
   const meta = ydoc.getMap('meta');
   const stored: unknown = meta.get('project');
@@ -918,7 +733,6 @@ export function projectKey(ydoc: Y.Doc): string | null {
   return item ? `m1:${item.id.client}:${item.id.clock}` : null;
 }
 
-/** Applies `state` to a fresh Y.Doc and checks it is one of this module's documents; throws otherwise. */
 function decodeChecked(state: Uint8Array): Y.Doc {
   const ydoc = new Y.Doc({ gc: false });
   try {
@@ -950,7 +764,6 @@ function readSettings(map: Y.Map<unknown>): ProjectSettings {
   return { name, mainFile, engine: engine as EngineKind, spellLanguage: isSpellLanguage(spellLanguage) ? spellLanguage : null };
 }
 
-/** ProjectDocumentPort on one Y.Doc per project. */
 export class YjsDocuments implements ProjectDocumentPort {
   create(settings: ProjectSettings): YjsProjectDocument {
     const ydoc = new Y.Doc({ gc: false });
@@ -967,7 +780,6 @@ export class YjsDocuments implements ProjectDocumentPort {
     return new YjsProjectDocument(ydoc);
   }
 
-  /** Garbage collection is off on the decoded Y.Doc, also for a document saved before M2 (see the layout note). */
   decode(state: Uint8Array): YjsProjectDocument {
     return new YjsProjectDocument(decodeChecked(state));
   }

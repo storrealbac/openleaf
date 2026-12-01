@@ -1,27 +1,5 @@
-// PersonalWordsPort in IndexedDB (M4f): this person's own words for the spell check, on this device.
-//
-// Its own database (PERSONAL_WORDS_DB), not the projects' one: one object store, `words`, whose
-// keys are the words themselves (out-of-line keys, the value is the word again), so a word is there
-// at most once and getAllKeys() reads them in IndexedDB's string order, which is by UTF-16 code
-// unit, the order words() promises.
-//
-// Two tabs (the reasoning of libs/refs-zotero's key store): every operation opens the database,
-// runs one transaction and closes; a tab that holds a connection closes it on `versionchange`, so
-// neither blocks a later version or a delete. An add reads the count and the word and writes it in
-// one readwrite transaction, and a remove reads and deletes in one: readwrite transactions on one
-// store never overlap, across tabs too, so two tabs adding at once never pass MAX_PERSONAL_WORDS,
-// and each knows whether it changed anything.
-//   https://developer.mozilla.org/en-US/docs/Web/API/IDBTransaction
-//
-// onChange: a change that this tab made calls its listeners once the transaction has committed,
-// then is announced on a BroadcastChannel named after the database; every other tab (another
-// object on the same channel name, in this page or another of the origin) calls its listeners on
-// that message. A channel does not deliver to the object that posted, so no tab hears itself twice.
-// No polling. The channel is open only while the tab has listeners.
-//   https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel
 import { MAX_PERSONAL_WORDS, PersonalWordError, personalWordProblem, type PersonalWordsPort } from '@core/application';
 
-/** By UTF-16 code unit, as the personal words port's byCodeUnit (features/spelling/personal-words-port.ts) (which @core/application does not export). */
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export const PERSONAL_WORDS_DB = { name: 'personal-words', version: 1, store: 'words' } as const;
@@ -39,11 +17,10 @@ function open(name: string): Promise<IDBDatabase> {
       resolve(db);
     };
     req.onerror = () => reject(req.error ?? new Error('could not open the personal words database'));
-    req.onblocked = () => undefined; // waits for another tab's connection to close
+    req.onblocked = () => undefined;
   });
 }
 
-/** Runs `body` in one transaction and resolves with what it gave once committed; always closes. */
 async function run<T>(name: string, mode: IDBTransactionMode, body: (store: IDBObjectStore, done: (value: T) => void, fail: (error: Error) => void) => void): Promise<T> {
   const db = await open(name);
   try {
@@ -144,7 +121,6 @@ class IndexedDbPersonalWords implements PersonalWordsPort {
   private changed(): void {
     this.notify();
     if (typeof BroadcastChannel === 'undefined') return;
-    // A tab with no listeners still tells the others; its own channel is opened just to post.
     const channel = this.channel ?? new BroadcastChannel(`${this.name}:changed`);
     channel.postMessage('changed');
     if (channel !== this.channel) channel.close();
@@ -154,14 +130,11 @@ class IndexedDbPersonalWords implements PersonalWordsPort {
     for (const l of [...this.listeners]) {
       try {
         l();
-      } catch {
-        // one listener's error does not stop the others
-      }
+      } catch {}
     }
   }
 }
 
-/** The personal words of this device. `name` is the database (tests use their own). */
 export function createIndexedDbPersonalWords(name: string = PERSONAL_WORDS_DB.name): PersonalWordsPort {
   return new IndexedDbPersonalWords(name);
 }

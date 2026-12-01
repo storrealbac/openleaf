@@ -1,10 +1,8 @@
-// Proves which files of apps/web/app may import the browser-only and bundle-heavy entries.
 import { describe, expect, it } from 'vitest';
 import { ruleErrors } from './lint-fixture.mjs';
 
 const RULE = '@typescript-eslint/no-restricted-imports';
 
-// The first call loads ESLint and the whole configuration; see boundaries.test.mjs.
 describe('browser-only and bundle-heavy entries in apps/web', { timeout: 30_000 }, () => {
   it('fails when a feature, a route or the composition imports the PDF viewer for a value', async () => {
     for (const path of [

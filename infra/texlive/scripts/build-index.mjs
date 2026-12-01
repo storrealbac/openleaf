@@ -1,21 +1,8 @@
-// Step 3 of prepare-assets. Write the filename index of the pruned tree and
-// link the tree into the site:
-//   vendor/site/index/texmf-index.txt.gz   gzip -9 of the line format below
-//   vendor/site/texmf/                     symlink to vendor/texmf-pruned/
-//
-// Index format (from spikes/texlive-hosting), one line per directory, like a
-// flattened ls-R, after a "# texmf-index 1" header line:
-//   <dir relative to the texmf root>\t<file>\t<file>...
-// The client lowercases each name into Map(name -> [paths]) and breaks ties
-// between duplicates with a per-format folder preference.
-//
-// The file is stored gzip-compressed and the client decompresses it with
-// DecompressionStream, so no Content-Encoding header is involved.
 import { mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { SITE, TREE_PRUNED, VENDOR, brotli, gzip, writeAtomic } from './lib.mjs';
 
-const dirs = []; // [rel, [names]]
+const dirs = [];
 function walk(abs, rel) {
   const names = [];
   const subs = [];
@@ -30,7 +17,6 @@ walk(TREE_PRUNED, '');
 
 const text = `# texmf-index 1\n${dirs.map(([d, n]) => [d, ...n].join('\t')).join('\n')}\n`;
 const raw = Buffer.from(text);
-// gzip's header carries no timestamp from zlib, so equal input gives equal bytes.
 const gz = gzip(raw);
 
 const count = new Map();
@@ -49,9 +35,7 @@ const texmfLink = join(SITE, 'texmf');
 try {
   lstatSync(texmfLink);
   rmSync(texmfLink, { recursive: false, force: true });
-} catch {
-  // not there yet
-}
+} catch {}
 mkdirSync(SITE, { recursive: true });
 symlinkSync('../texmf-pruned', texmfLink);
 

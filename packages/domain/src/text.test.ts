@@ -47,7 +47,6 @@ describe('fingerprint', () => {
   });
 });
 
-/** Every byte that windows-1252 maps to a printable character. */
 const PRINTABLE_1252 = Uint8Array.from(
   Array.from({ length: 256 }, (_, i) => i).filter((i) => i >= 0x20 && i !== 0x7f && ![0x81, 0x8d, 0x8f, 0x90, 0x9d].includes(i)),
 );
@@ -56,8 +55,8 @@ describe('decodeText and encodeText', () => {
   it('round-trips every printable windows-1252 byte exactly', () => {
     const text = decodeText(PRINTABLE_1252, 'windows-1252');
     expect(text).toContain('é');
-    expect(text).toContain('€'); // 0x80
-    expect(text).toContain('Œ'); // 0x8C
+    expect(text).toContain('€');
+    expect(text).toContain('Œ');
     expect(encodeText(text, 'windows-1252')).toEqual({ bytes: PRINTABLE_1252, unencodable: 0 });
   });
 
@@ -85,10 +84,10 @@ describe('decodeTextFile', () => {
   });
 
   it('refuses bytes that are not printable in windows-1252', () => {
-    expect(decodeTextFile(bytes(0xe9, 0x00))).toBeNull(); // NUL
-    expect(decodeTextFile(bytes(0xe9, 0x81))).toBeNull(); // undefined in windows-1252
-    expect(decodeTextFile(bytes(0xe9, 0x1b))).toBeNull(); // ESC
-    expect(decodeTextFile(bytes(0xe9, 0x7f))).toBeNull(); // DEL
-    expect(decodeTextFile(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))).toBeNull(); // a PNG header
+    expect(decodeTextFile(bytes(0xe9, 0x00))).toBeNull();
+    expect(decodeTextFile(bytes(0xe9, 0x81))).toBeNull();
+    expect(decodeTextFile(bytes(0xe9, 0x1b))).toBeNull();
+    expect(decodeTextFile(bytes(0xe9, 0x7f))).toBeNull();
+    expect(decodeTextFile(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))).toBeNull();
   });
 });

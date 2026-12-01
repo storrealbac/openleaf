@@ -3,15 +3,6 @@ import type { Extension } from '@codemirror/state';
 import { editorPalettes } from '../../theme';
 import { gridsIn } from './grid';
 
-/*
- * The table editor's part of the visual mode's compartment (index.ts): the keys that take the
- * focus from the editor's text into a drawn grid, and the grid's look.
- *
- * ArrowDown on the line just above a drawn table, or ArrowUp on the line just below it, when
- * the cursor would land on the table: the focus goes to the grid's first (or last) row instead
- * of the cursor showing the table's source. Escape in the grid comes back. Read-only editors
- * too (the grid can be read cell by cell). One cursor, no selection; Vim and Emacs come first.
- */
 function into(dir: 1 | -1): Command {
   return (view) => {
     const sel = view.state.selection;
@@ -19,7 +10,6 @@ function into(dir: 1 | -1): Command {
     const grids = gridsIn(view);
     if (grids.length === 0) return false;
     const line = view.state.doc.lineAt(sel.main.head);
-    // Only from the line's last (or first) visual line: the arrow would leave the line.
     const target = view.moveVertically(sel.main, dir > 0).head;
     const leaves = dir > 0 ? target > line.to : target < line.from;
     if (!leaves) return false;
@@ -44,7 +34,6 @@ const light = editorPalettes.light;
 const dark = editorPalettes.dark;
 const mono = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
 
-/** No colour alone says anything: a selected cell also has an inset ring; a rule is solid, a cell edge with none is dotted. */
 export const tableTheme: Extension = EditorView.baseTheme({
   '.cm-ol-table': { padding: '0.2em 0 0.4em', whiteSpace: 'normal', cursor: 'default' },
   '.cm-ol-tableBand': { display: 'flex', alignItems: 'center', gap: '0.75em', minHeight: '1.9em', visibility: 'hidden' },

@@ -1,4 +1,3 @@
-// The session's compile tools (M4d): locate, the word count and the compile choices.
 import { countWords } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CompileState, Ports, ProjectSession } from '../index';
@@ -27,7 +26,6 @@ const SP_PER_BP = 65781.76;
 const ENGINES = new Set(['pdflatex', 'xelatex', 'lualatex']);
 type Done = Extract<CompileState, { status: 'done' }>;
 
-/** A classic one-object-per-page PDF whose pages are `height` points tall. */
 function pdfOfPages(height: number, pages = 1): Uint8Array {
   const kids = Array.from({ length: pages }, (_, i) => `${i + 3} 0 R`).join(' ');
   const objects = [
@@ -44,11 +42,6 @@ function pdfOfPages(height: number, pages = 1): Uint8Array {
 }
 
 const ROOT = '/home/web_user/project_dir';
-/**
- * One page: line 3 of main.tex and line 2 of chapters/one.tex share the first
- * line box (72 pt from the left, baseline 136.8 pt from the top); a box from
- * the class file sits at 304 pt from the top.
- */
 function synctexOf(prefix = `${ROOT}/./`, main = 'main.tex'): string {
   return [
     'SyncTeX Version:1',
@@ -63,7 +56,6 @@ function synctexOf(prefix = `${ROOT}/./`, main = 'main.tex'): string {
   ].join('\n');
 }
 
-/** v (sp from the top) as y in PDF points from the bottom of a page `height` tall. */
 const yOf = (v: number, height = 500): number => height - v / SP_PER_BP;
 
 interface Harness {
@@ -105,7 +97,6 @@ async function open(options: { store?: ProjectStorePort; delayMs?: number } = {}
   return { ports, compiler, archive, store, session, editor, done: () => states.filter((s): s is Done => s.status === 'done') };
 }
 
-/** Engine runs write this SyncTeX data (gzipped) and a PDF of pages this tall. */
 function writeSynctex(h: Harness, synctex: () => string | null, height = 500): void {
   h.compiler.setHandler((req: ToolRun): ToolResult => {
     const r = h.compiler.simulate(req);
@@ -179,7 +170,7 @@ describe('locate', () => {
     writeSynctex(h, () => synctexOf());
     await compileAndWait(h);
     const locate = h.session.locate;
-    expect(locate.toSource(1, 150, yOf(20000000) + 1)).toBeNull(); // article.cls
+    expect(locate.toSource(1, 150, yOf(20000000) + 1)).toBeNull();
     expect(locate.toPdf('main.tex', 40)).toBeNull();
     expect(locate.toPdf('nowhere.tex', 1)).toBeNull();
     expect(locate.toSource(1, 5, 5)).toBeNull();
@@ -210,7 +201,6 @@ describe('locate', () => {
         [files[4], null],
       ]),
     );
-    // Names relative to the working directory, as other builds write them.
     expect(projectPaths(['./main.tex', 'chapters/one.tex', '../up.tex'], 'main.tex')).toEqual(
       new Map([['./main.tex', 'main.tex'], ['chapters/one.tex', 'chapters/one.tex'], ['../up.tex', 'up.tex']]),
     );
@@ -277,7 +267,6 @@ describe('locate', () => {
   });
 
   it('a newer compile stops the reading of an older one', async () => {
-    // No engine delay: a compile runs in microtasks, the reading in timer tasks, so they interleave as told.
     const h = await withChapter({ delayMs: 0 });
     const filler = Array.from({ length: 3 * LOCATE_SLICE_LINES }, () => '!1').join('\n');
     let which = 1;
@@ -290,7 +279,6 @@ describe('locate', () => {
     h.session.compileNow();
     await microtasks();
     expect(h.done()).toHaveLength(1);
-    // Compile 1's reading: ungzip, page heights, its first slice of parsing.
     for (let i = 0; i < 3; i++) await vi.advanceTimersToNextTimerAsync();
     expect(h.archive.gunzipCalls).toBe(1);
     expect(h.session.locate.available()).toBe(false);
@@ -299,7 +287,6 @@ describe('locate', () => {
     await microtasks();
     expect(h.done()).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(2000);
-    // Only compile 2's data was read to its end: line 30 is where its record is.
     expect(h.archive.gunzipCalls).toBe(2);
     expect(h.session.locate.toPdf('main.tex', 30)).not.toBeNull();
     expect(h.session.locate.toPdf('main.tex', 3)).toBeNull();
@@ -317,7 +304,6 @@ describe('locate', () => {
       await vi.advanceTimersToNextTimerAsync();
       tasks++;
     }
-    // At least one turn per slice of parsing: the filler alone is five slices.
     expect(tasks).toBeGreaterThanOrEqual(5);
     expect(h.session.locate.available()).toBe(true);
   });
@@ -338,9 +324,6 @@ describe('locate', () => {
 
   it('never answers a jump with the data of a PDF that is no longer shown, while a compile shows its first pass', async () => {
     const h = await withChapter();
-    // Engine runs 1 and 2 (the first compile) write data with line 3 at the first line box; runs 3
-    // and 4 (the second compile) moved it to line 30. Run 3 changes the aux file, so the planner
-    // asks for run 4 and the pane shows run 3's PDF while run 4 is held open.
     let n = 0;
     let release: () => void = () => {};
     h.compiler.setHandler((req: ToolRun): ToolResult | Promise<ToolResult> => {
@@ -364,7 +347,6 @@ describe('locate', () => {
     const state = h.session.getCompileState();
     expect(state).toMatchObject({ status: 'compiling', pass: 2 });
     expect(state.status === 'compiling' && state.pdf !== first.pdf).toBe(true);
-    // The PDF on screen is run 3's: line 3 is no longer at that box, so no answer from run 2's data.
     expect(h.session.locate.toPdf('main.tex', 3)).toBeNull();
     expect(h.session.locate.toSource(1, 100, yOf(9000000) + 1)?.line ?? 30).toBe(30);
 
@@ -377,7 +359,6 @@ describe('locate', () => {
 
   it('a compile stopped after it showed a pass: a jump uses that pass\'s data, as its PDF is shown', async () => {
     const h = await withChapter();
-    // As above: run 3 moved line 3 to line 30 and is shown; run 4 never ends.
     let n = 0;
     h.compiler.setHandler((req: ToolRun): ToolResult | Promise<ToolResult> => {
       const r = h.compiler.simulate(req);
@@ -507,7 +488,6 @@ describe('compile choices', () => {
 
   it('a project stored before the choices existed opens with both false', async () => {
     const inner = new MemoryProjectStore();
-    // A store that returns records as an adapter written before M4d would: no compile field.
     const old: ProjectStorePort = {
       list: () => inner.list(),
       save: (p) => inner.save(p),

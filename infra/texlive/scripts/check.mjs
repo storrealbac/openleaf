@@ -1,16 +1,3 @@
-// Check that the engine compiles from these assets, loaded cross-origin, and
-// measure what a first visit transfers.
-//
-// Starts serve.mjs (port 5190, or a free port when 5190 is taken) and a page
-// server on another origin. For each case, in a fresh headless Chromium context
-// (empty HTTP cache, new worker, empty engine caches), one engine pass compiles
-// the document and the asset server's log gives every byte the visit pulled.
-//
-// Cases: hello world on pdfLaTeX, XeLaTeX and LuaLaTeX; a font loaded by family
-// name on XeLaTeX; the same on LuaLaTeX.
-//
-// Usage: node scripts/check.mjs [--only <case>] [--port <n>] [--delay <ms>] [--no-brotli] [--json <file>]
-// Exit code 0 when every case passes.
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -49,7 +36,6 @@ mkdirSync(reports, { recursive: true });
 const serverLog = join(reports, 'check-requests.jsonl');
 rmSync(serverLog, { force: true });
 
-/** Start serve.mjs; resolve to its port. */
 function startAssets(port) {
   const args = [join(PKG, 'scripts', 'serve.mjs'), '--port', String(port), '--log', serverLog, '--delay', arg('--delay', '0')];
   if (process.argv.includes('--no-brotli')) args.push('--no-brotli');
@@ -75,7 +61,6 @@ try {
 }
 const ASSETS = `http://localhost:${assets.port}/`;
 
-// The page lives on its own origin (other host name and port), as the app will.
 const PAGES = { '/': 'page.html', '/worker.js': 'worker.js' };
 const pageServer = createServer((req, res) => {
   const f = PAGES[new URL(req.url, 'http://x').pathname];
@@ -119,7 +104,7 @@ for (const c of CASES) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
-  const t0 = Date.now(); // the page itself comes from the page server, not the asset server
+  const t0 = Date.now();
   await page.goto(PAGE);
   await page.waitForFunction(() => window.check);
   let r;
@@ -133,7 +118,7 @@ for (const c of CASES) {
   }
   const t1 = Date.now() + 50;
   await ctx.close();
-  await new Promise((res) => setTimeout(res, 100)); // let the server log flush
+  await new Promise((res) => setTimeout(res, 100));
   const reqs = requestsBetween(t0, t1);
   const byGroup = {};
   for (const q of reqs) {
@@ -165,7 +150,6 @@ for (const c of CASES) {
         out.checks.text = execFileSync('pdftotext', [pdfPath, '-'], { encoding: 'utf8' }).includes(c.expect);
         const fonts = execFileSync('pdffonts', [pdfPath], { encoding: 'utf8' }).trim().split('\n').slice(2).map((l) => l.split(/\s+/)[0]);
         out.pdfFonts = fonts;
-        // Subset tag "ABCDEF+" in front; xdvipdfmx adds "-Identity-H" to CID-keyed fonts.
         if (c.font) out.checks.font = fonts.some((f) => f.replace(/^[A-Z]{6}\+/, '').replace(/-Identity-[HV]$/, '') === c.font);
       } else if (c.font) {
         out.checks.font = pdf.includes(Buffer.from(c.font));

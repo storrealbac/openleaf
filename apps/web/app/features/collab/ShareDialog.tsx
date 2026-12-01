@@ -48,7 +48,6 @@ export interface ShareError {
   message: string;
 }
 
-/** What went wrong, from the error a sharing call rejected with. */
 export function shareError(error: unknown): ShareError {
   const message = error instanceof Error ? error.message : String(error);
   if (error instanceof RemoteAuthError) return { kind: 'auth', message };
@@ -76,7 +75,6 @@ function useOnline(): boolean {
   return online;
 }
 
-/** The Share dialog of a project, wired to its session. */
 export function ShareDialog({ session, name, open, onOpenChange }: { session: ProjectSession; name: string; open: boolean; onOpenChange(open: boolean): void }) {
   const t = useT('editor');
   const { app, collab } = useServices();
@@ -85,7 +83,6 @@ export function ShareDialog({ session, name, open, onOpenChange }: { session: Pr
   const role = useRole(session);
   const online = useOnline();
   const [attempt, setAttempt] = useState(0);
-  // A list belongs to one load (open, stage, attempt); another key shows as loading.
   const [loaded, setLoaded] = useState<{ key: string; people: readonly SharePerson[] | null } | null>(null);
   const [error, setError] = useState<ShareError | null>(null);
   const [email, setEmail] = useState('');
@@ -97,7 +94,6 @@ export function ShareDialog({ session, name, open, onOpenChange }: { session: Pr
   const [saving, setSaving] = useState(false);
 
   const signedIn = auth.status === 'signed-in';
-  // Read at each render: every change of the link comes with a new sync state, which renders this again.
   const linked = sync.status !== 'local-only' && session.isLinked();
   const stage = shareStage({ linked, signedIn, online });
   const me = 'account' in auth ? auth.account.email : null;
@@ -124,7 +120,6 @@ export function ShareDialog({ session, name, open, onOpenChange }: { session: Pr
     };
   }, [open, stage, session, loadKey]);
 
-  /** Closing forgets the last error and the "copied" note; the list is loaded again on the next open. */
   const openChange = (next: boolean) => {
     if (!next) {
       setError(null);
@@ -140,7 +135,6 @@ export function ShareDialog({ session, name, open, onOpenChange }: { session: Pr
   };
 
   const signIn = () => {
-    // Straight from the click: the sign-in window may open only inside the gesture.
     signInFromClick(app.auth).catch(() => toast.error(t('common:account.signInFailed')));
   };
 
@@ -156,7 +150,6 @@ export function ShareDialog({ session, name, open, onOpenChange }: { session: Pr
       .finally(() => setSaving(false));
   };
 
-  /** Sharing is turned on by inviting or copying the link (it makes the room and lists this device's key). */
   const ensureShared = async () => {
     if (role === 'editor' && !session.isShared()) await session.enableSharing();
   };
@@ -213,7 +206,6 @@ export function ShareDialog({ session, name, open, onOpenChange }: { session: Pr
   const link = remoteId && collab ? collab.shareLink(remoteId) : null;
   const copyLink = () => {
     if (!link) return;
-    // The Clipboard API inside the click; turning sharing on can follow.
     navigator.clipboard.writeText(link).then(
       () => {
         setCopied(true);
@@ -261,7 +253,6 @@ export function ShareDialog({ session, name, open, onOpenChange }: { session: Pr
   );
 }
 
-/** The Drive file id of the session's project, from the store's listing (ProjectMeta.remoteId); null while not linked. */
 function useRemoteId(session: ProjectSession, linked: boolean): string | null {
   const { app } = useServices();
   const [found, setFound] = useState<{ id: string } | null>(null);
@@ -274,7 +265,6 @@ function useRemoteId(session: ProjectSession, linked: boolean): string | null {
           const id = list.find((m) => m.id === session.id)?.remoteId ?? null;
           if (!live) return;
           if (id !== null) setFound({ id });
-          // The link is stored right after the first upload: look again shortly, a few times.
           else if (tries > 0) setTimeout(() => live && void read(tries - 1), 500);
         },
         () => {},
@@ -294,11 +284,8 @@ interface ShareDialogViewProps {
   onOpenChange(open: boolean): void;
   name: string;
   stage: ShareStage;
-  /** 'loading', the list, or null when it could not be loaded (the error says why). */
   people: readonly SharePerson[] | 'loading' | null;
-  /** This account's address, to mark its own row. */
   me: string | null;
-  /** This account may change who the project is shared with (it is an editor). */
   canManage: boolean;
   link: string | null;
   email: string;
@@ -359,7 +346,6 @@ function ShareDialogView(props: ShareDialogViewProps) {
         ) : (
           <Ready {...props} />
         )}
-        {/* Nested in the Share dialog, so that dialog does not make the confirmation inert (both are modal). */}
         <AlertDialog open={confirmRemove !== null} onOpenChange={(o) => (o ? null : props.onCancelRemove())}>
           {confirmRemove ? (
             <AlertDialogContent>
@@ -534,7 +520,6 @@ function Ready(props: ShareDialogViewProps) {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">{t('share.link.hint')}</p>
-          {/* Said to screen readers as well as shown: the toast may be missed. */}
           <p role="status" aria-live="polite" data-slot="share-copied" className="text-xs font-medium empty:hidden">
             {props.copied ? t('share.link.copied') : ''}
           </p>

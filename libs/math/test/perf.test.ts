@@ -1,5 +1,3 @@
-// Review Focus 2: a thesis chapter's 300 formulas, typeset synchronously one after another, after
-// MathJax is loaded. Prints the figure; the budget is generous for a shared CI machine.
 import { describe, expect, it } from 'vitest';
 import { loadMath } from '../src/index';
 import { clearStage, stage } from './harness';
@@ -29,7 +27,7 @@ const TEMPLATES: ((i: number) => [string, boolean])[] = [
 describe('speed', () => {
   it('300 formulas are typeset within the budget', { timeout: 120_000 }, async () => {
     const math = await loadMath();
-    math.render('x', { display: false, macros: MACROS }); // the preamble's context, made once
+    math.render('x', { display: false, macros: MACROS });
     const formulas = Array.from({ length: 300 }, (_, i): [string, boolean] => TEMPLATES[i % TEMPLATES.length]?.(i) ?? ['x', false]);
     const out: (HTMLElement | null)[] = [];
     const start = performance.now();
@@ -37,7 +35,7 @@ describe('speed', () => {
     const typeset = performance.now() - start;
     const into = performance.now();
     stage().append(...out.filter((el): el is HTMLElement => el !== null));
-    stage().getBoundingClientRect(); // layout
+    stage().getBoundingClientRect();
     const laidOut = performance.now() - into;
     const pending = out.filter((el) => el?.hasAttribute('data-math-pending')).length;
     console.log(`300 formulas: typeset ${typeset.toFixed(0)} ms (${(typeset / 300).toFixed(2)} ms each), into the page and laid out ${laidOut.toFixed(0)} ms, ${pending} pending`);

@@ -1,6 +1,3 @@
-// e2e 92: Refresh with nothing changed in Zotero says so and leaves the file as it
-// was; after the library changes in the simulator, Refresh brings the change into
-// the file and, through the compile that follows, into the PDF.
 import { expect, test } from '@playwright/test';
 import { createProject, documentText, expectPdfText, replaceText } from './helpers';
 import { adaLibrary, linkCollection, linkedBar, useZotero, zoteroAddItem, zoteroFixture, zoteroRequests, zoteroReset, zoteroUpdateItem } from './zotero';
@@ -36,7 +33,6 @@ test('Refresh says when nothing changed, and brings a change into the file and t
   await expectPdfText(page, 'Quokkasworth.');
   const before = await documentText(page);
 
-  // Nothing changed: one cheap question, the answer said in words, the file untouched.
   const bar = linkedBar(page);
   await bar.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(bar).toHaveAttribute('data-state', 'unchanged');
@@ -46,7 +42,6 @@ test('Refresh says when nothing changed, and brings a change into the file and t
   expect(asked.length).toBeGreaterThan(0);
   expect(asked.at(-1)?.status).toBe(304);
 
-  // The entry changes in Zotero (another author name), and a new entry is added to the collection.
   await zoteroUpdateItem(request, lib, item, { creators: [{ firstName: 'Ada', lastName: 'Quokkasmith' }] });
   await zoteroAddItem(request, lib, { title: 'Sketch of the engine', creators: [{ firstName: 'Luigi', lastName: 'Menabrea' }], date: '1842', citationKey: 'menabrea1842', collections: [F.collections.thesis] });
   await bar.getByRole('button', { name: 'Refresh', exact: true }).click();

@@ -1,6 +1,3 @@
-// e2e 18: the app's pages download the catalogs of the active language only; the
-// public pages bring theirs in the prerendered page, so their JavaScript holds none.
-// Client-side navigation between public pages in two languages shows the new language's text.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -8,7 +5,6 @@ import { expect, test, type Page } from '@playwright/test';
 const LOCALES = join(import.meta.dirname, '..', '..', 'libs', 'i18n', 'locales');
 type Lang = 'en' | 'es' | 'de' | 'fr';
 
-/** A catalog string, read from the catalogs themselves. */
 function text(lang: Lang, namespace: string, key: string): string {
   let node: unknown = JSON.parse(readFileSync(join(LOCALES, lang, `${namespace}.json`), 'utf8'));
   for (const part of key.split('.')) node = (node as Record<string, unknown>)[part];
@@ -16,7 +12,6 @@ function text(lang: Lang, namespace: string, key: string): string {
   return node;
 }
 
-/** Every JavaScript file the page downloads, concatenated (collected while `run` runs). */
 async function scriptsDuring(page: Page, run: () => Promise<void>): Promise<string> {
   const bodies: Promise<string>[] = [];
   const onResponse = (response: { url(): string; text(): Promise<string> }) => {
@@ -36,7 +31,6 @@ test('the projects page downloads German catalogs and no other language', async 
     await page.goto('/projects');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('de', 'projects', 'title'));
   });
-  // A string of each language's projects, files and editor catalogs.
   for (const [namespace, key] of [['projects', 'storageNote'], ['files', 'delete.fileBody'], ['editor', 'palette.placeholder']] as const) {
     expect(scripts, `de ${namespace}:${key}`).toContain(JSON.stringify(text('de', namespace, key)).slice(1, -1));
     for (const other of ['en', 'es', 'fr'] as const) {
@@ -54,7 +48,6 @@ test('a public page carries no catalog in its JavaScript, and switching language
     expect(scripts, lang).not.toContain(JSON.stringify(text(lang, 'landing', 'hero.subtitle')).slice(1, -1).slice(0, 40));
   }
 
-  // Client-side navigation to /de fetches that page's data, in German.
   await page.getByRole('combobox', { name: text('fr', 'common', 'language.label') }).click();
   await page.getByRole('option', { name: 'Deutsch' }).click();
   await expect(page).toHaveURL(/\/de$/);

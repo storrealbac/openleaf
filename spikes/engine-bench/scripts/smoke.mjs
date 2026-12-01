@@ -1,5 +1,3 @@
-// Quick manual check: one cold compile of a project in headless Chromium (or Firefox).
-// Usage: node scripts/smoke.mjs <project> <engine> [chromium|firefox] [mode]
 import { chromium, firefox } from 'playwright';
 import fs from 'node:fs';
 

@@ -7,7 +7,6 @@ import { runCompile, type CompileInput } from './compile-loop';
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const text = (b: Uint8Array | null | undefined) => (b ? new TextDecoder().decode(b) : '');
 
-/** An engine run's result with these log lines and outputs (text files). */
 function engineResult(exitCode: number, log: readonly string[], outputs: Record<string, string>): ToolResult {
   return {
     exitCode,
@@ -70,8 +69,6 @@ describe('runCompile', () => {
   });
 
   it('never ends on an older PDF than one it showed while it ran', async () => {
-    // Pass 1 writes a PDF and the planner asks for pass 2, which shows that PDF; then pass 2 fails
-    // (a tree file it needs cannot be fetched, or TeX gives up). The pane must not go back to `old`.
     const pass1 = engineResult(0, ['(./main.tex', ')'], { 'main.pdf': 'pass one', 'main.synctex.gz': 'pass one synctex', 'main.aux': '\\relax' });
     const gaveUp = engineResult(1, ['(./main.tex', '! Emergency stop.', '==> Fatal error occurred', ')'], {});
     for (const second of [new CompilerNetworkError('tree file'), gaveUp]) {
@@ -83,10 +80,8 @@ describe('runCompile', () => {
       expect(compiler.runs).toHaveLength(2);
       shown.push(text(out?.state.pdf));
       expect(shown).toEqual(['old', 'pass one', 'pass one']);
-      // The positions for a jump belong to the PDF that stays.
       expect(text(out?.state.synctex)).toBe('pass one synctex');
       expect(out?.state.pdfFresh).toBe(false);
-      // Aux files and plan are carried only from a compile whose own end is shown.
       expect(out?.aux.size).toBe(0);
     }
   });
@@ -102,7 +97,6 @@ describe('runCompile', () => {
       if (run.tool === 'bibtex') expect(run.options).toBeUndefined();
       else expect(run.options).toEqual(options);
     }
-    // Each run has its own copy.
     expect(compiler.runs[0]?.options).not.toBe(options);
   });
 
@@ -126,7 +120,6 @@ describe('runCompile', () => {
       );
       expect(out?.state).toMatchObject({ status: 'done', outcome: 'latex-error' });
       expect(text(out?.state.pdf)).toContain('(After) Tj');
-      // The new PDF never shows with the SyncTeX data of another one: this run wrote none.
       expect(out?.state.synctex).toBeNull();
       expect(out?.state.diagnostics).toEqual([expect.objectContaining({ severity: 'error', file: 'main.tex', line: 3 })]);
     });
@@ -178,7 +171,6 @@ describe('runCompile', () => {
       expect(text(first?.aux.get('main.aux'))).toContain('\\relax');
       compiler.runs.length = 0;
       await runCompile(input(compiler, { sources: new Map([['main.tex', utf8(broken)]]), aux: first?.aux, plan: first?.plan }));
-      // The aux files are those of last time: one pass.
       expect(compiler.runs).toHaveLength(1);
       expect(compiler.runs[0]?.files.get('main.aux')).toEqual(first?.aux.get('main.aux'));
     });
@@ -218,7 +210,6 @@ describe('runCompile', () => {
     });
 
     it('heals aux files carried from a compile with errors: the run writes clean ones and the compile reruns on them', async () => {
-      // A heading with an error left \foo in main.toc; the source is fixed now.
       const compiler = new FakeCompiler().enqueue(
         engineResult(1, ['(./main.tex (./main.toc', '! Undefined control sequence.', 'l.1 \\contentsline {section}{\\foo}', ')', ')'], {
           'main.pdf': 'with the toc error',

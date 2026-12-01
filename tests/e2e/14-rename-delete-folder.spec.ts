@@ -1,4 +1,3 @@
-// e2e 14: rename and delete a folder with files in it, one of them open in the editor.
 import { expect, test } from '@playwright/test';
 import { editorOf, editorTab, exportFiles, fileRow, folderRow, newFile, pageErrors, renamePath, rowAction } from './actions';
 import { createProject, cursorBeforeEndDocument, expectOutcome, expectPdfText } from './helpers';
@@ -11,13 +10,11 @@ test('rename and delete a folder whose file is open', async ({ page }, testInfo)
   await newFile(page, 'chapters/a.tex');
   await page.keyboard.insertText('First chapter.');
 
-  // main.tex inputs a file of the folder, so the PDF shows it.
   await editorTab(page, 'main.tex').click();
   await cursorBeforeEndDocument(page);
   await page.keyboard.insertText('\\input{chapters/a}\n');
   await expectPdfText(page, 'First chapter.');
 
-  // Rename the folder: both files move, the open editor follows.
   await renamePath(page, folderRow(page, 'chapters'), 'chapters', 'parts');
   await expect(folderRow(page, 'parts')).toBeVisible();
   await expect(fileRow(page, 'parts/a.tex')).toBeVisible();
@@ -39,10 +36,8 @@ test('rename and delete a folder whose file is open', async ({ page }, testInfo)
   expect(files.get('parts/a.tex')?.toString('utf8')).toBe('First chapter. Edited after the move.');
   expect(files.get('parts/b.tex')?.toString('utf8')).toBe('Second chapter.');
 
-  // The \input still names the old folder: the compile fails until main.tex follows.
   await expectOutcome(page, 'latex-error');
 
-  // Delete the folder: both files go, the open editor closes.
   await rowAction(page, folderRow(page, 'parts'), 'parts', 'Delete');
   const confirm = page.getByRole('alertdialog', { name: 'Delete parts?' });
   await expect(confirm).toContainText('The folder and the 2 files in it will be removed from the project.');

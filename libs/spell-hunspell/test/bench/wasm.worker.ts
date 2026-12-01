@@ -1,4 +1,3 @@
-// Candidate 1: hunspell-wasm 0.3.0, through src/engine.ts on its Emscripten module.
 import createModule from 'hunspell-wasm/wasm/hunspell.js';
 import { HunspellEngine, type HunspellModule } from '../../src/engine';
 import { captureWasmMemory, jsHeap } from './capture-memory';

@@ -1,18 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthCancelledError, type Account, type AuthPort, type AuthState } from '../../ports/auth';
 
-/**
- * What the auth suite needs beyond the port: a way to script what the
- * provider's sign-in window does, and to count the windows opened. For the
- * Google adapter, a stand-in for Google's script does both.
- */
 export interface AuthHarness {
   auth: AuthPort;
-  /** The next sign-in window grants a token for `account`, valid `lifetimeMs` from now. */
   grantNext(account: Account, lifetimeMs: number): void;
-  /** The user closes the next sign-in window. */
   cancelNext(): void;
-  /** Sign-in windows opened so far. */
   windowsOpened(): number;
 }
 
@@ -33,14 +25,6 @@ function signedIn(auth: AuthPort): Extract<AuthState, { status: 'signed-in' }> {
   return s;
 }
 
-/**
- * Registers the AuthPort contract. Every AuthPort adapter must pass it.
- *
- * The suite installs Vitest fake timers (Date included) before calling
- * `factory`, so the adapter must take time from Date.now and its timers from
- * setTimeout/setInterval. `factory` is called once per test and must return a
- * signed-out adapter.
- */
 export function authContract(factory: () => AuthHarness | Promise<AuthHarness>): void {
   describe('AuthPort contract', () => {
     beforeEach(() => {
@@ -100,7 +84,6 @@ export function authContract(factory: () => AuthHarness | Promise<AuthHarness>):
       expect(h.auth.getState().status).toBe('signed-in');
       expect(states).toEqual([]);
       await vi.advanceTimersByTimeAsync(1);
-      // Told by the port's own timer: a screen that shows the account and one that needs the token agree.
       expect(states).toEqual([{ status: 'expired', account: ADA }]);
       expect(h.auth.token()).toBeNull();
       expect(h.auth.getState()).toEqual({ status: 'expired', account: ADA });

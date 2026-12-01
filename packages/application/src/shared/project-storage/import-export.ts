@@ -6,19 +6,10 @@ import type { StoredProject } from '../ports/project-store';
 
 const encoder = new TextEncoder();
 
-/**
- * How many times a writer of a stored project (a session, a rename, the last sync after close) merges and saves
- * again when another writer saved in between (the store's write counter moved), before it gives up for now.
- */
 export const MAX_SAVE_ROUNDS = 5;
 
-/** Names a project may already use for its latexmk configuration. */
 const LATEXMKRC_NAMES = ['latexmkrc', '.latexmkrc'];
 
-/**
- * Imports a zip as a new stored project: planImport decides texts, binaries,
- * main file and engine; binaries are stored by their SHA-256.
- */
 export async function importZip(
   ports: Ports,
   name: string,
@@ -26,7 +17,6 @@ export async function importZip(
 ): Promise<{ id: string; skipped: readonly string[] }> {
   const entries = await ports.archive.unzip(zip);
   const plan = planImport(entries);
-  // An empty main file means "none found"; the compile loop then detects again.
   const doc = ports.documents.create({ name, mainFile: plan.mainFile ?? '', engine: plan.engine });
   try {
     const blobs = new Map<string, Uint8Array>();
@@ -45,13 +35,6 @@ export async function importZip(
   }
 }
 
-/**
- * The project's files as zip entries: texts in their own encoding (a
- * character the encoding cannot hold becomes "?", which the compile reports),
- * binaries byte for byte,
- * plus a `latexmkrc` naming the engine when it is not pdfLaTeX and the project
- * has none, so Overleaf compiles it the same way.
- */
 export function exportEntries(doc: ProjectDocument, blobs: ReadonlyMap<string, Uint8Array>): ArchiveEntry[] {
   const files = doc.listFiles();
   const entries: ArchiveEntry[] = [];
@@ -73,10 +56,6 @@ export function exportEntries(doc: ProjectDocument, blobs: ReadonlyMap<string, U
   return entries;
 }
 
-/**
- * Blobs the document still points at, through a current file or a labelled
- * version (`referencedHashes()`); others are dropped on save.
- */
 export function referencedBlobs(doc: ProjectDocument, blobs: ReadonlyMap<string, Uint8Array>): Map<string, Uint8Array> {
   const out = new Map<string, Uint8Array>();
   for (const hash of doc.referencedHashes()) {
@@ -114,7 +93,6 @@ export function storedProject(
     remote: remote ? { ...remote } : null,
     access: access ? { ...access, editors: access.editors.map((e) => ({ ...e })), removed: access.removed.map((r) => ({ ...r })) } : null,
     compile: { stopOnFirstError: compile.stopOnFirstError, draft: compile.draft },
-    // M4i: the chat part (counted in sizeBytes: the device holds it).
     chat: chat ? chat.slice() : null,
     ...(linkChosenAt > 0 ? { linkChosenAt } : {}),
   };

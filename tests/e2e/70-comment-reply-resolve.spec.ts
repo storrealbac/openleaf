@@ -1,6 +1,3 @@
-// e2e 70: a comment on a selection, a reply, resolve and reopen; the thread, its
-// reply and its state are there after a reload. Signed out, so the author is the
-// translated word for a signed-out author ("Anonymous").
 import { expect, test } from '@playwright/test';
 import { createProject, expectOutcome, replaceText } from './helpers';
 import { commentOn, expectSaved, openItems, openReview, replyTo, reviewPanel, thread } from './review';
@@ -22,13 +19,11 @@ test('a comment, a reply, resolve and reopen, all kept through a reload', async 
 
   const item = await commentOn(page, 'Puffins nest', COMMENT);
   await expect(item.getByRole('button', { name: /^Comment by Anonymous/ })).toBeVisible();
-  // The file tree counts the open thread.
   await expect(page.getByRole('navigation', { name: 'Project files' }).locator('button[title="main.tex"] [data-slot="review-count"]')).toHaveAttribute('data-count', '1');
 
   await replyTo(item, 'Anonymous', REPLY);
   await expect(item.locator('[data-slot="review-message"]')).toHaveCount(2);
 
-  // Resolved: out of the open list, into its own section (folded), back with Reopen.
   await item.getByRole('button', { name: 'Resolve the comment by Anonymous', exact: true }).click();
   const panel = reviewPanel(page);
   await expect(openItems(panel)).toHaveCount(0);
@@ -50,7 +45,6 @@ test('a comment, a reply, resolve and reopen, all kept through a reload', async 
   await expect(thread(again, COMMENT)).toContainText(REPLY);
   await expect(thread(again, COMMENT)).toContainText('On “Puffins nest”');
 
-  // Resolved, then reloaded: still resolved.
   await thread(again, COMMENT).getByRole('button', { name: 'Resolve the comment by Anonymous', exact: true }).click();
   await expect(openItems(again)).toHaveCount(0);
   await expectSaved(page);

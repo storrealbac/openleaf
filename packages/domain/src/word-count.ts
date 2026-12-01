@@ -1,33 +1,3 @@
-// Word count with the rules of texcount's defaults: TeXcount 3.1.1
-// (https://mirrors.ctan.org/support/texcount/texcount.pl and its manual,
-// support/texcount/doc/TeXcount.pdf; not in this machine's TeX Live tree,
-// and no texcount to run, so the figures are not compared with it). The parser
-// below is a port of texcount.pl's: _parse_unit, _parse_macro, _parse_envir,
-// _parse_math, __gobble_macro_parms, __new_state and the tokenizer
-// _get_next_token, with its rule tables (%TeXmacro, %TeXenvir, %TeXpreamble,
-// %TeXfloatinc, %TeXmacrocount, %TeXfileinclude and the package rules).
-// word-count.test.ts lists every rule with its test.
-//
-// What texcount does and this does not:
-// - texcount's default does not follow \input and \include (it needs -inc or
-//   -merge). This follows them, as -merge does: an included file is read in
-//   place, in the state of the place it is included from. Unlike texcount,
-//   each file is followed once only, so a file included twice counts once and
-//   a cycle ends.
-// - It counts headings, floats and the like as well as words; WordCount has
-//   only the words of headings, captions and footnotes, and the formulas.
-// - %TC: instructions other than %TC:ignore and %TC:endignore (subst, macro
-//   rules, incbib, break, ...) are skipped; it has no command-line options,
-//   no per-section subcounts, no word frequencies.
-// - The import package's \import and \subimport are not followed.
-// - Perl's \b is Unicode-aware; the \b that ends a letter macro (\ss, \ae) here is ASCII's.
-// - texcount reads a file paragraph by paragraph (fast mode): an option
-//   [...] after a command is looked for across line breaks but not past a
-//   blank line; here the same, and the few places it reads "the rest of the
-//   line" (\def, \verb, file names) look within the paragraph too.
-// - It reports errors (an unmatched brace, an unknown environment in strict
-//   mode); this goes on silently.
-
 import {
   ENVIRONMENTS,
   FILE_INCLUDES,
@@ -62,16 +32,15 @@ import {
 } from './texcount-rules';
 
 export interface WordCount {
-  words: number;            // in the running text
-  headers: number;          // words in headings
-  captions: number;         // words in captions and footnotes
-  inlineMath: number;       // how many inline formulas
-  displayMath: number;      // how many displayed formulas
-  perFile: ReadonlyMap<string, number>;   // words in the running text, by project file
-  missing: readonly string[];             // files named by \input or \include that the project does not have
+  words: number;
+  headers: number;
+  captions: number;
+  inlineMath: number;
+  displayMath: number;
+  perFile: ReadonlyMap<string, number>;
+  missing: readonly string[];
 }
 
-/** __new_state: of the old state and a rule's state, the one first in this list wins. */
 const PRIORITY = [XALL, XXX, XX, SPECARG, FLOAT, MATH, IGNORE, PREAMBLE, TO_FLOAT, TO_HEADER, TO_INLINE, TO_DISPLAY, OTHER_TEXT, HEADER_TEXT, TEXT];
 const newState = (sub: number, old: number): number => PRIORITY.find((s) => s === old || s === sub) ?? old;
 const isText = (s: number): boolean => s >= TEXT;
@@ -87,8 +56,6 @@ const TRANSITION: Readonly<Record<number, [number, Counter]>> = {
   [TO_FLOAT]: [FLOAT, 'floatCount'],
 };
 
-// Words: texcount's default word pattern, (@+|@+\{@+\}|\{@+\}@+)([\-\'\.]?(@+|\{@+\}))*, where a letter @ is
-// a letter or digit (not a logogram), an accent macro on one (\'e, \"{o}) or a letter macro (\ae, \ss, \alpha ...).
 const BASE = `(?:(?![${LOGOGRAM}])[\\p{Alphabetic}\\p{Nd}])`;
 const LETTER = `(?:${BASE}|\\\\['"\`~^=](?:${BASE}|\\{${BASE}\\})|\\\\(?:${LETTER_MACROS.join('|')})(?:\\{\\}|\\s+|\\b))`;
 const WORD = new RegExp(`(?:${LETTER}+|${LETTER}+\\{${LETTER}+\\}|\\{${LETTER}+\\}${LETTER}+)(?:[-'.]?(?:${LETTER}+|\\{${LETTER}+\\}))*`, 'uy');
@@ -150,9 +117,6 @@ class WordCounter {
     return { words, headers, captions, inlineMath, displayMath, perFile: this.perFile, missing: this.missing };
   }
 
-  // --- sources ---
-
-  /** Starts reading a project file; false when the project does not have it. */
   private enter(path: string): boolean {
     const text = this.files.get(path);
     if (text === undefined) {
@@ -165,7 +129,6 @@ class WordCounter {
     return true;
   }
 
-  /** The source being read, dropping finished ones. */
   private top(): Source | null {
     for (;;) {
       const s = this.stack.at(-1);
@@ -179,7 +142,6 @@ class WordCounter {
     return this.top() === null;
   }
 
-  /** Matches a sticky regex at the reading position, within the current paragraph; consumes it when `take`. */
   private match(re: RegExp, take = true): RegExpExecArray | null {
     const s = this.top();
     if (!s) return null;
@@ -201,8 +163,6 @@ class WordCounter {
     if (s) s.pos += n;
   }
 
-  // --- tokens (_get_next_token, next_token: comments and line breaks are skipped) ---
-
   private next(simple: boolean): Token | null {
     for (;;) {
       const s = this.top();
@@ -212,7 +172,6 @@ class WordCounter {
     }
   }
 
-  /** One token, or null for a comment or a line break. */
   private rawToken(s: Source, simple: boolean): Token | null {
     const text = s.text;
     const c = text[s.pos] ?? '';
@@ -271,8 +230,6 @@ class WordCounter {
     return { type: T_OTHER, text: c };
   }
 
-  // --- counting ---
-
   private add(counter: Counter, n = 1): void {
     this.counts[counter] += n;
     if (counter === 'words') {
@@ -281,7 +238,6 @@ class WordCounter {
     }
   }
 
-  /** __count_macrocount: true when the macro counts as words. */
   private countMacro(name: string, state: number): boolean {
     const def = this.macroCounts.get(name);
     if (def === undefined) return false;
@@ -292,9 +248,6 @@ class WordCounter {
     return true;
   }
 
-  // --- parsing ---
-
-  /** _parse_unit: one token or group (no end), or up to `end`. */
   private parseUnit(state: number, end?: string | typeof PARAM): void {
     const transition = TRANSITION[state];
     if (transition) {
@@ -306,31 +259,27 @@ class WordCounter {
     for (let t = this.next(simple); t; t = this.next(simple)) {
       if (until !== undefined && t.text === until && t.type !== T_WORD) return;
       if (state === PREAMBLE && t.text === '\\begin' && /^\{\s*document\s*\}/.test(this.rest())) state = TEXT;
-      if (state === XALL) {
-        // everything is ignored
-      } else if (t.type === T_SPACE) {
-        // nothing
-      } else if (t.type === T_BRACE && t.text === '{') {
-        this.parseUnit(state, '}');
-      } else if (t.type === T_BRACE) {
-        // an unmatched }: texcount reports it and goes on
-      } else if (t.type === T_TC) {
-        this.parseTc(t.text);
-      } else if (t.type === T_WORD) {
-        const counter = TEXT_COUNTER[state];
-        if (counter) this.add(counter);
-      } else if (state === XXX) {
-        // remaining tokens are ignored
-      } else if (t.text === '\\documentclass') {
-        this.gobbleOptions();
-        this.match(/\{\s*[^{}\s]+\s*\}/y);
-        while (!this.eof()) this.parseUnit(PREAMBLE);
-      } else if (t.type === T_MACRO) {
-        this.parseMacro(t.text, state);
-      } else if (t.text === '$') {
-        this.parseMath(state, 'inlineMath', '$');
-      } else if (t.text === '$$') {
-        if (until !== '$') this.parseMath(state, 'displayMath', '$$');
+      if (state !== XALL && t.type !== T_SPACE) {
+        if (t.type === T_BRACE) {
+          if (t.text === '{') this.parseUnit(state, '}');
+        } else if (t.type === T_TC) {
+          this.parseTc(t.text);
+        } else if (t.type === T_WORD) {
+          const counter = TEXT_COUNTER[state];
+          if (counter) this.add(counter);
+        } else if (state !== XXX) {
+          if (t.text === '\\documentclass') {
+            this.gobbleOptions();
+            this.match(/\{\s*[^{}\s]+\s*\}/y);
+            while (!this.eof()) this.parseUnit(PREAMBLE);
+          } else if (t.type === T_MACRO) {
+            this.parseMacro(t.text, state);
+          } else if (t.text === '$') {
+            this.parseMath(state, 'inlineMath', '$');
+          } else if (t.text === '$$') {
+            if (until !== '$') this.parseMath(state, 'displayMath', '$$');
+          }
+        }
       }
       if (end === undefined || end === PARAM) return;
     }
@@ -346,13 +295,11 @@ class WordCounter {
     if (/^%+TC:\s*ignore\b/i.test(text)) this.parseUnit(XALL, '%TC:endignore');
   }
 
-  /** _parse_macro. */
   private parseMacro(name: string, state: number): void {
+    if (name === '\\end' && incEnvir(state)) return;
     let r: Rule | undefined;
     if (name === '\\begin' && incEnvir(state)) {
       this.parseEnvir(state);
-    } else if (name === '\\end' && incEnvir(state)) {
-      // \end without \begin: reported by texcount, ignored
     } else if (name === '\\verb') {
       this.parseVerb();
     } else if (isParsed(state) && PACKAGE_MACROS.has(name)) {
@@ -382,14 +329,11 @@ class WordCounter {
     } else if ((r = this.macros.get(name)) !== undefined) {
       this.countMacro(name, state);
       this.gobbleParams(r, state);
-    } else if (this.countMacro(name, state)) {
-      // counted as words
-    } else {
+    } else if (!this.countMacro(name, state)) {
       this.gobbleOptions();
     }
   }
 
-  /** __gobble_macro_parms. */
   private gobbleParams(r: Rule, old: number): void {
     const states = typeof r === 'number' ? Array.from({ length: r }, () => IGNORE) : r;
     if (states.length > 0) this.gobbleModifier();
@@ -413,7 +357,6 @@ class WordCounter {
     this.match(/\*/y);
   }
 
-  /** __gobble_options: spaces and single line breaks, then [...] options, as many as there are. */
   private gobbleOptions(): void {
     for (;;) {
       this.match(/[ \t\f]*(?:(?:\r\n|\r|\n)[ \t\f]*)?/y);
@@ -431,7 +374,6 @@ class WordCounter {
     this.skip(close + 1);
   }
 
-  /** _parse_envir. */
   private parseEnvir(state: number): void {
     this.gobbleSpace();
     const m = this.match(/\{([^{}\s]+)\}[ \t\r\f]*/y);
@@ -461,7 +403,6 @@ class WordCounter {
     this.match(/[ \t\f]*(?:(?:\r\n|\r|\n)[ \t\f]*)*/y);
   }
 
-  /** _parse_include_file: reads the file name, then the file in place, once. */
   private parseInclude(kind: IncludeKind): void {
     let name: string | undefined;
     if (kind === 'input') {
@@ -495,7 +436,6 @@ class WordCounter {
   }
 }
 
-/** A project path from a folder and a name as TeX reads it: ./ and ../ resolved, doubled slashes dropped. */
 function resolve(dir: string, name: string): string {
   const out: string[] = [];
   for (const part of `${name.startsWith('/') ? '' : dir}${name}`.split('/')) {
@@ -506,10 +446,6 @@ function resolve(dir: string, name: string): string {
   return out.join('/');
 }
 
-/**
- * Counts the words of a project from its main file, following \input and
- * \include into the project's other text files (keyed by project path).
- */
 export function countWords(files: ReadonlyMap<string, string>, mainFile: string): WordCount {
   return new WordCounter(files, mainFile).run();
 }

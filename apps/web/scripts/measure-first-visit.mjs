@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-// Measures a first visit: a fresh browser profile opens /projects, creates a blank
-// project and waits for its first PDF. Prints bytes on the wire (per origin) and
-// seconds, then reloads and measures the second visit's first compile.
-//
-// The built app must be served on --app (default http://127.0.0.1:5201), built with
-// VITE_ASSETS_BASE_URL pointing at the asset server to measure (and VITE_RELAY_URLS, empty for none:
-// a build stops without it).
-//
-// Usage: node apps/web/scripts/measure-first-visit.mjs [--app http://127.0.0.1:5201]
 import { chromium } from 'playwright';
 
 const arg = (name, fallback) => {
@@ -19,8 +10,6 @@ const app = arg('--app', 'http://127.0.0.1:5201');
 const browser = await chromium.launch();
 const context = await browser.newContext();
 const page = await context.newPage();
-// Every request of the page and its workers (the engine downloads from a worker).
-// `sizes()` gives the bytes received: headers plus the encoded (compressed) body.
 const bytesByOrigin = new Map();
 let total = 0;
 let requests = 0;
@@ -33,9 +22,7 @@ context.on('requestfinished', async (request) => {
     bytesByOrigin.set(origin, (bytesByOrigin.get(origin) ?? 0) + n);
     total += n;
     requests++;
-  } catch {
-    // A request whose response was discarded.
-  }
+  } catch {}
 });
 
 async function firstPdf(label) {

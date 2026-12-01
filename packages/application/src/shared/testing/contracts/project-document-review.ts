@@ -1,16 +1,3 @@
-// The M4b cases of the ProjectDocumentPort contract: the review section
-// (comments and track changes). Registered by projectDocumentContract.
-//
-// Text is edited through `options.editText`, the way an editor edits it (a
-// local change of part of the text, so anchors move as they do while people
-// type). Tracked edits are recorded as an editor binding records them: read
-// beforeEdit(changes) before the edit, apply it, then record().
-//
-// That a document from before M4b reads as having no review data depends on
-// the adapter's old format, so the adapter that has stored documents tests that
-// with a state of its own (libs/collab-yjs). So do limits applied when reading
-// another copy's data. The memory fake never ships, so no state in an old
-// format of its exists.
 import { expect } from 'vitest';
 import { MAX_COMMENT_LENGTH, MAX_DELETED_TEXT_LENGTH, MAX_NAME_LENGTH, MAX_QUOTE_LENGTH, beforeEdit } from '@core/domain';
 import type { FileTrackedChange, ProjectDocument, ProjectDocumentPort, ProjectSettings, TextEdit } from '../../ports/project-document';
@@ -44,11 +31,9 @@ const R = {
   limits: 'review: names, comment texts, quotes and kept deleted text are cut to their limits, never inside a surrogate pair',
 } as const;
 
-/** The names of the M4b cases, for `expectedFailures`. */
 export const PROJECT_DOCUMENT_REVIEW_CASES: readonly string[] = Object.values(R);
 
 type Factory = () => ProjectDocumentPort | Promise<ProjectDocumentPort>;
-/** A local edit of a text file the way an editor makes one: `removedLength` characters at `from` replaced by `inserted`. */
 export type EditText = (doc: ProjectDocument, path: string, from: number, removedLength: number, inserted: string) => void;
 
 type ChangeEvent = { paths: ReadonlySet<string>; settings: boolean };
@@ -71,7 +56,6 @@ function collect(doc: ProjectDocument): Uint8Array[] {
   return updates;
 }
 
-/** Everything the review section shows, comparable with toEqual. */
 function reviewState(doc: ProjectDocument) {
   return { threads: doc.review.threads(), changes: doc.review.changes(), tracking: doc.review.isTracking() };
 }
@@ -81,7 +65,6 @@ function textOf(doc: ProjectDocument, c: FileTrackedChange | undefined): string 
   return c.kind === 'insert' ? doc.readText(c.path).slice(c.range.from, c.range.to) : c.text;
 }
 
-/** What the suite sees of each suggestion: kind, author, text. */
 const shown = (doc: ProjectDocument, path?: string) => doc.review.changes(path).map((c) => [c.kind, c.author, textOf(doc, c)]);
 
 export function reviewCases(test: (name: string, fn: () => Promise<void>) => void, factory: Factory, editText: EditText | undefined): void {
@@ -89,7 +72,6 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     if (!editText) throw new Error('the review cases need options.editText');
     editText(doc, path, from, removedLength, inserted);
   };
-  /** A tracked edit, recorded as an editor binding records it. */
   const tracked = (doc: ProjectDocument, path: string, author: string, at: number, from: number, removedLength: number, inserted: string): void => {
     const before = beforeEdit(doc.review.changes(path), from, removedLength);
     const removed = doc.readText(path).slice(from, from + removedLength);
@@ -97,7 +79,6 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     const e: TextEdit = { from, removed, inserted, before };
     doc.review.record(path, e, author, at);
   };
-  /** Types `text` one character at a time. */
   const type = (doc: ProjectDocument, path: string, author: string, at: number, from: number, text: string): void => {
     for (let i = 0; i < text.length; i++) tracked(doc, path, author, at + i, from + i, 0, text.charAt(i));
   };
@@ -117,7 +98,6 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
   test(R.start, async () => {
     const { doc } = await fresh();
     doc.createText('other.tex', 'Other.');
-    // Untrusted text, kept as given.
     const t = doc.review.startThread('main.tex', { from: 4, to: 9 }, '<b>Ada</b>', 1000, 'Is "quick" right?\n‮');
     expect(t).toEqual({
       id: expect.any(String),
@@ -132,7 +112,6 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     expect(doc.review.threads('other.tex')).toEqual([]);
     const earlier = doc.review.startThread('main.tex', { from: 0, to: 3 }, 'Bob', 2000, 'The?');
     const other = doc.review.startThread('other.tex', { from: 0, to: 5 }, 'Bob', 500, 'Other?');
-    // In text order, by path.
     expect(doc.review.threads().map((x) => x.id)).toEqual([earlier.id, t.id, other.id]);
     expect(doc.review.threads('main.tex').map((x) => x.id)).toEqual([earlier.id, t.id]);
   });
@@ -155,19 +134,19 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     const { doc } = await fresh('The quick brown fox.');
     const t = doc.review.startThread('main.tex', { from: 4, to: 9 }, 'Ada', 1, 'quick?');
     const range = () => doc.review.threads()[0]?.range;
-    edit(doc, 'main.tex', 0, 0, 'Oh. ');            // before
+    edit(doc, 'main.tex', 0, 0, 'Oh. ');
     expect(range()).toEqual({ from: 8, to: 13 });
-    edit(doc, 'main.tex', 10, 0, 'ii');             // inside: "quiick" -> grows
+    edit(doc, 'main.tex', 10, 0, 'ii');
     expect(doc.readText('main.tex')).toBe('Oh. The quiiick brown fox.');
     expect(range()).toEqual({ from: 8, to: 15 });
-    edit(doc, 'main.tex', 8, 0, '[');               // exactly at its start: outside
+    edit(doc, 'main.tex', 8, 0, '[');
     expect(range()).toEqual({ from: 9, to: 16 });
-    edit(doc, 'main.tex', 16, 0, ']');              // exactly at its end: outside
+    edit(doc, 'main.tex', 16, 0, ']');
     expect(doc.readText('main.tex')).toBe('Oh. The [quiiick] brown fox.');
     expect(range()).toEqual({ from: 9, to: 16 });
-    edit(doc, 'main.tex', 20, 6, '');               // after
+    edit(doc, 'main.tex', 20, 6, '');
     expect(range()).toEqual({ from: 9, to: 16 });
-    edit(doc, 'main.tex', 10, 2, '');               // deleting part of it shrinks it
+    edit(doc, 'main.tex', 10, 2, '');
     expect(range()).toEqual({ from: 9, to: 14 });
     expect(doc.review.threads()[0]).toMatchObject({ id: t.id, quote: 'quick' });
   });
@@ -177,13 +156,12 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     const two = doc.review.startThread('main.tex', { from: 4, to: 7 }, 'Ada', 1, 'two?');
     const four = doc.review.startThread('main.tex', { from: 14, to: 18 }, 'Ada', 2, 'four?');
     edit(doc, 'main.tex', 3, 0, 'x');
-    edit(doc, 'main.tex', 4, 4, '');                // " two" goes
+    edit(doc, 'main.tex', 4, 4, '');
     expect(doc.readText('main.tex')).toBe('Onex three four.');
     expect(doc.review.threads()).toEqual([
       expect.objectContaining({ id: four.id, range: { from: 11, to: 15 } }),
       expect.objectContaining({ id: two.id, range: null, quote: 'two' }),
     ]);
-    // Typing where it was does not bring it back.
     edit(doc, 'main.tex', 4, 0, 'TWO');
     expect(doc.review.threads().find((x) => x.id === two.id)?.range).toBeNull();
   });
@@ -212,11 +190,9 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     doc.remove('c.tex');
     expect(doc.review.threads().map((x) => x.id)).toEqual([ta.id]);
     expect(doc.review.changes().map((c) => c.path)).toEqual(['chapters/a.tex', 'main.tex']);
-    // A new file at the path has none of them.
     doc.createText('c.tex', 'File B.');
     expect(doc.review.threads('c.tex')).toEqual([]);
     expect(doc.review.changes('c.tex')).toEqual([]);
-    // Nor does the file brought back from a version: they went with it.
     const v = doc.createVersion(1000, 'with a');
     doc.remove('chapters');
     doc.restoreVersionFile(v.id, 'chapters/a.tex');
@@ -290,7 +266,6 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     doc.review.setResolved(t.id, true);
     doc.review.setTracking(true);
     expect(events).toEqual([]);
-    // An edit fires it, its record does not.
     tracked(doc, 'main.tex', 'Ada', 3, 0, 0, 'A ');
     expect(events).toHaveLength(1);
     doc.review.accept(doc.review.changes()[0]?.id ?? '');
@@ -352,7 +327,6 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     expect(doc.review.changes()).toEqual([
       { id: expect.any(String), kind: 'delete', path: 'main.tex', position: 11, text: 'Drop this sentence. ', author: 'Ada', at: expect.any(Number) },
     ]);
-    // Others type around it, then it is rejected.
     edit(doc, 'main.tex', 10, 0, '<');
     edit(doc, 'main.tex', 12, 0, '>');
     expect(doc.readText('main.tex')).toBe('Keep this.< >And this stays.');
@@ -361,7 +335,6 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     expect(doc.readText('main.tex')).toBe('Keep this.< Drop this sentence. >And this stays.');
     expect(doc.review.changes()).toEqual([]);
     expect(events).toEqual([{ paths: new Set(['main.tex']), settings: false }]);
-    // Forward-deleting through it gives the same record.
     const f = (await fresh(original)).doc;
     for (let i = start; i < end; i++) tracked(f, 'main.tex', 'Ada', 1000 + i, start, 1, '');
     expect(f.review.changes()).toEqual([expect.objectContaining({ kind: 'delete', position: 11, text: 'Drop this sentence. ', author: 'Ada' })]);
@@ -402,7 +375,6 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     expect(shown(doc)).toEqual([['insert', 'Bob', 'very ']]);
     doc.review.reject(doc.review.changes().map((c) => c.id));
     expect(doc.readText('main.tex')).toBe('A big red B.');
-    // The other order: rejecting Ada's removes her text only.
     const { doc: d2 } = await fresh('A B.');
     type(d2, 'main.tex', 'Ada', 10, 2, 'big red ');
     type(d2, 'main.tex', 'Bob', 20, 6, 'very ');
@@ -473,7 +445,6 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     const updated = (await factory()).decode(base.encode());
     updated.applyUpdate(doc.updateSince(updated.stateVector()));
     expect(reviewState(updated)).toEqual(state);
-    // And what these copies do next reaches the first.
     updated.review.accept(state.changes.map((c) => c.id));
     doc.applyUpdate(updated.updateSince(doc.stateVector()));
     expect(doc.review.changes()).toEqual([]);
@@ -500,7 +471,6 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     copy.merge(other.encode());
     expect(remote).toEqual([['b.tex']]);
     expect(copy.review.threads('b.tex')[0]?.resolved).toBe(true);
-    // Plain typing elsewhere is no review change.
     local.length = 0;
     edit(doc, 'b.tex', 4, 0, '!');
     expect(local).toEqual([]);
@@ -532,7 +502,6 @@ export function reviewCases(test: (name: string, fn: () => Promise<void>) => voi
     const keep = a.review.startThread('main.tex', { from: 0, to: 3 }, 'Ada', 1000, 'Kept.');
     const b = port.decode(a.encode());
     a.review.deleteThread(t.id);
-    // B writes more, later, to the same records: a deletion still wins.
     b.review.reply(t.id, 'Bob', 2000, 'Reply to a deleted thread.');
     b.review.setResolved(t.id, true);
     b.review.setResolved(t.id, false);

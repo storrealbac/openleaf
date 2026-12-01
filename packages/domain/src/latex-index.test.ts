@@ -1,4 +1,3 @@
-// Each rule of latex-index.ts with its test.
 import { describe, expect, it } from 'vitest';
 import { MAX_CONTEXT_LENGTH, MAX_KEY_LENGTH, MAX_LABELS_PER_FILE, MAX_NAMES_PER_KIND, scanLatex, type LabelEntry } from './latex-index';
 
@@ -193,7 +192,6 @@ describe('scanLatex: inputs, bibliography resources, packages', () => {
 });
 
 describe('scanLatex: time', () => {
-  /** The best of three runs, in ms. */
   const time = (text: string): number => {
     let best = Infinity;
     for (let r = 0; r < 3; r++) {
@@ -232,8 +230,6 @@ describe('scanLatex: time', () => {
     for (const [name, text] of hostile) {
       const ms = time(text);
       console.info(`latex-index: hostile ${name} (${(text.length / 1e6).toFixed(1)} MB) in ${ms.toFixed(1)} ms`);
-      // Room for a slow machine: GitHub's took 503 ms for one input on 2026-12-01. A scan that is
-      // not linear takes many times longer on a megabyte, so the limit still catches it.
       expect(ms, name).toBeLessThan(1500);
     }
   });

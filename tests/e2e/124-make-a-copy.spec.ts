@@ -1,9 +1,3 @@
-// e2e 124 (Review Focus 2): "Make a copy" of a project with a named version, a
-// comment, a pending tracked insertion, a linked Zotero file, a tag, and a Drive file
-// shared with a collaborator. The copy has the same files and the same PDF text (the
-// suggestion's text is real text, as in an export), only its first version, no
-// comments or suggestions, no sharing (only in this browser), no tag, and the Zotero
-// link kept. The original is untouched.
 import { expect, test } from '@playwright/test';
 import { BOB, cursorAtEndOf } from './collab';
 import { createTag, projectAction, selectRows, selectionBar, shareInDrive } from './dashboard';
@@ -43,7 +37,6 @@ test('a copy keeps the files, the settings and the Zotero link, and nothing else
     collections: [F.collections.thesis],
   });
 
-  // The original: a cited Zotero collection, a named version, a comment, a pending insertion.
   await page.goto('/projects');
   await page.getByRole('button', { name: 'New project' }).first().click();
   await page.getByLabel('Project name').fill('Original paper');
@@ -64,7 +57,6 @@ test('a copy keeps the files, the settings and the Zotero link, and nothing else
   await expectSaved(page);
   await expectPdfText(page, 'Guillemots too.');
 
-  // In Drive, shared with Bob, and tagged.
   await page.getByRole('link', { name: 'Back to projects' }).click();
   await signIn(page);
   await saveToDrive(page, 'Original paper');
@@ -77,7 +69,6 @@ test('a copy keeps the files, the settings and the Zotero link, and nothing else
   await page.keyboard.press('Escape');
   await expect(projectRow(page, 'Original paper').locator('[data-slot="row-tags"]')).toContainText('Seabirds');
 
-  // "Make a copy" from the row's menu: the dialog says what stays behind; the copy opens.
   await projectAction(page, 'Original paper', 'Make a copy');
   const dialog = page.getByRole('dialog', { name: 'Make a copy', exact: true });
   await expect(dialog).toContainText('history, comments, suggestions, sharing and tags stay with the original');
@@ -88,34 +79,26 @@ test('a copy keeps the files, the settings and the Zotero link, and nothing else
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Copied paper');
   await expectOutcome(page, 'ok');
 
-  // The same PDF text, the suggestion's text included.
   await expectPdfText(page, 'Quokkasworth.');
   await expectPdfText(page, 'Guillemots too.');
-  // No comments, no suggestions (main.tex is the file shown: the panel lists its items).
   const panel = await openReview(page);
   await expect(openItems(panel)).toHaveCount(0);
   await expect(page.locator('[data-editor-path]:not([hidden]) .cm-review-insert')).toHaveCount(0);
-  // The Zotero link kept.
   await treeFile(page, 'references.bib').click();
   await expect(linkedBar(page)).toBeVisible();
   await expect(linkedBar(page)).toContainText('Thesis');
-  // Only in this browser: no Drive file, so no sharing.
   await expect(saveStatus(page)).toHaveAttribute('data-sync', 'local-only');
-  // None of the original's versions: no named one, and at most the copy's own first version
-  // (a project that was just made may not have recorded one yet).
   const history = await openHistory(page);
   await expect(namedItems(history)).toHaveCount(0);
   expect(await versionItems(history).count()).toBeLessThanOrEqual(1);
   await closeHistory(page);
   await page.screenshot({ path: testInfo.outputPath('copy.png') });
 
-  // Back in the list: the copy has no tag and is in this browser only; the original keeps its tag.
   await page.getByRole('link', { name: 'Back to projects' }).click();
   await expect(projectRow(page, 'Copied paper')).toHaveAttribute('data-remote', 'local');
   await expect(projectRow(page, 'Copied paper').locator('[data-slot="row-tags"]')).toHaveCount(0);
   await expect(projectRow(page, 'Original paper').locator('[data-slot="row-tags"]')).toContainText('Seabirds');
 
-  // The original is untouched: its named version, its comment and its suggestion, still in Drive.
   await page.getByRole('link', { name: 'Open Original paper', exact: true }).click();
   await expectOutcome(page, 'ok');
   await expectSync(page, 'synced');

@@ -28,7 +28,6 @@ import { ancestorOfType, commonAncestor, lastAncestorAtEndPosition, matchingAnce
 
 export type ToggleKind = 'bold' | 'italic' | 'underline' | 'monospace';
 
-/** The command each kind inserts, and the node types that count as that kind. */
 export const TOGGLES: Readonly<Record<ToggleKind, { command: string; types: readonly string[] }>> = {
   bold: { command: '\\textbf', types: ['TextBoldCommand'] },
   italic: { command: '\\textit', types: ['TextItalicCommand', 'EmphasisCommand'] },
@@ -42,10 +41,8 @@ const isKind = (node: SyntaxNode | null | undefined, kind: ToggleKind): node is 
   !!node && TOGGLES[kind].types.includes(node.name);
 const isToggleable = (node: SyntaxNode | null | undefined): node is SyntaxNode => !!node && TOGGLEABLE.includes(node.name);
 const ancestorToggleable = (node: SyntaxNode | null | undefined) => ancestorOfType(node, ...TOGGLEABLE);
-/** A command's name token: `CtrlSeq` and the specialised `…CtrlSeq` tokens (Overleaf's `$CtrlSeq` group). */
 const isCtrlSeq = (node: SyntaxNode) => node.name === 'CtrlSeq' || node.name.endsWith('CtrlSeq');
 
-/** One change, against the state the toggle started from. */
 export interface Edit { from: number; to: number; insert: string }
 export interface Toggled { edits: Edit[]; range: SelectionRange }
 
@@ -69,12 +66,10 @@ function moveRange(range: SelectionRange, from: number, to: number): SelectionRa
   return range.from === range.anchor ? EditorSelection.range(from, to) : EditorSelection.range(to, from);
 }
 
-/** The braced argument of a formatting command, or null (an argument without braces). */
 function argumentOf(command: SyntaxNode): SyntaxNode | null {
   return command.getChild('TextArgument')?.getChild('LongArg') ?? null;
 }
 
-/** The command's name as written (`\textit`, `\emph`). */
 function nameOf(state: EditorState, command: SyntaxNode): string {
   const first = command.firstChild;
   return first ? state.sliceDoc(first.from, first.to) : '';
@@ -83,7 +78,6 @@ function nameOf(state: EditorState, command: SyntaxNode): string {
 function getWrappingAncestor(node: SyntaxNode, kind: ToggleKind): SyntaxNode | null {
   for (let ancestor: SyntaxNode | null = node; ancestor; ancestor = ancestor.parent) {
     if (TOGGLES[kind].types.includes(ancestor.name)) return ancestor;
-    // Several levels deep in this and other formatting: bail out.
     if (TOGGLEABLE.includes(ancestor.name)) return null;
   }
   return null;
@@ -107,11 +101,6 @@ function bubbleUpRange(kind: ToggleKind, node: SyntaxNode | null, range: Selecti
   return range;
 }
 
-/**
- * Moves a selection that covers a command's braces or name onto its argument:
- * `\textbf<{test>}`, `\textbf{<test}>`, `\textbf<{test}>`, `<\textbf{test}>`, and a cursor
- * in the name goes before the command.
- */
 function adjustRangeIfNeeded(kind: ToggleKind, range: SelectionRange, state: EditorState): SelectionRange {
   const tree = syntaxTree(state);
   if (tree.length < range.to) return range;
@@ -121,7 +110,6 @@ function adjustRangeIfNeeded(kind: ToggleKind, range: SelectionRange, state: Edi
   const parentRight = getWrappingAncestor(nodeRight, kind);
   const parent = getParentNode(nodeLeft, state);
   if (isToggleable(parent) && spansWholeArgument(parent, range)) return bubbleUpRange(kind, ancestorToggleable(nodeLeft), range);
-  // Not removing this kind: nothing to adjust.
   if (!parentLeft) return bubbleUpRange(kind, ancestorToggleable(nodeLeft), range);
   if (isCtrlSeq(nodeLeft) && range.empty) {
     const command = nodeLeft.parent?.parent?.parent;
@@ -134,7 +122,6 @@ function adjustRangeIfNeeded(kind: ToggleKind, range: SelectionRange, state: Edi
   return bubbleUpRange(kind, parentLeft, moveRange(range, from, to));
 }
 
-/** Whether every part of `range` is already in a command of `kind` (Overleaf's withinFormattingCommand). */
 export function formattedAt(state: EditorState, range: { from: number; to: number }, kind: ToggleKind): boolean {
   const tree = syntaxTree(state);
   const nodeLeft = tree.resolveInner(range.from, -1);
@@ -145,11 +132,6 @@ export function formattedAt(state: EditorState, range: { from: number; to: numbe
   return !!ancestor && !!matchingAncestor(ancestor, (node) => isKind(node, kind));
 }
 
-/**
- * Whether the toggle would see `range` as formatted: the range as the toggle adjusts it (a
- * selection of a whole `\textbf{…}` is its argument) lies in a command of `kind`. What the
- * toolbar shows as pressed.
- */
 export function isFormatted(state: EditorState, range: SelectionRange, kind: ToggleKind): boolean {
   return formattedAt(state, adjustRangeIfNeeded(kind, range, state), kind);
 }
@@ -163,10 +145,6 @@ function wrap(state: EditorState, range: SelectionRange, command: string): Toggl
   };
 }
 
-/**
- * A formatting command written as `name{argument}`: its name and its braced argument. Null
- * otherwise (no braces, a space before them): such a command is left as it is.
- */
 function shapeOf(state: EditorState, command: SyntaxNode | null | undefined): { name: string; argument: SyntaxNode } | null {
   if (!command) return null;
   const argument = argumentOf(command);
@@ -183,26 +161,6 @@ function deletion(from: number, to: number): Edit {
   return { from, to, insert: '' };
 }
 
-/**
- * The text after each case below is Overleaf's; the edits that make it are only the markup
- * that comes and goes (`\textbf{` and `}`), so a tracked change shows just that, never the
- * words deleted and inserted again. A cursor at the very start or end of an argument (cases 4
- * and 5 with nothing selected) only moves out of the command.
- *
- * Overleaf's ten cases for one range of one paragraph (the range is marked <>):
- * 1. Different parents at the two ends: nothing, except for 8, 9 and 10.
- * 2. A blank line inside: nothing (toggleRange splits a selection into paragraphs first).
- * 3. Not inside a command of this kind: wrapped. A cursor: an empty command with the cursor in it.
- * 4. At the start of the command's argument: the command shrinks.
- *    `\textbf{<this is> a test}` → `<this is>\textbf{ a test}`
- * 5. The same at its end.
- * 6. In the middle: split. `\textbf{this <is a> test}` → `\textbf{this }<is a>\textbf{ test}`
- * 7. The whole argument: the command goes.
- * 8. Across two commands of this kind under one parent: joined.
- *    `\textbf{this <is} a \textbf{te>st}` → `\textbf{this <is a te>st}`
- * 9. Out of the end of one, into its parent: extended. `\textbf{this <is} a test>` → `\textbf{this <is a test>}`
- * 10. The same from before its start.
- */
 function toggleOne(state: EditorState, initial: SelectionRange, kind: ToggleKind): Toggled {
   const command = TOGGLES[kind].command;
   const unchanged: Toggled = { edits: [], range: initial };
@@ -216,7 +174,6 @@ function toggleOne(state: EditorState, initial: SelectionRange, kind: ToggleKind
   if (!singleNode && !same(atStart, atEnd)) {
     const startIsKind = isKind(atStart, kind);
     const endIsKind = isKind(atEnd, kind);
-    // Case 8: join two commands that share a parent.
     const startParent = atStart?.parent?.parent?.parent;
     const endParent = atEnd?.parent?.parent?.parent;
     if (startIsKind && endIsKind && startParent && endParent && same(startParent, endParent)) {
@@ -228,7 +185,6 @@ function toggleOne(state: EditorState, initial: SelectionRange, kind: ToggleKind
         range: moveRange(range, range.from, range.to - second.name.length - 1 - 1),
       };
     }
-    // Case 10: extend the command at the end leftwards.
     if (endIsKind && same(atEnd.parent?.parent?.parent, atStart)) {
       const shape = shapeOf(state, atEnd);
       if (!shape || !wrappable(state, range.from, atEnd.to, { forbid: STRUCTURE })) return unchanged;
@@ -237,7 +193,6 @@ function toggleOne(state: EditorState, initial: SelectionRange, kind: ToggleKind
         range: moveRange(range, range.from + shape.name.length + 1, range.to),
       };
     }
-    // Case 9: extend the command at the start rightwards.
     if (startIsKind && same(atStart.parent?.parent?.parent, atEnd)) {
       const shape = shapeOf(state, atStart);
       if (!shape || !wrappable(state, atStart.from, range.to, { forbid: STRUCTURE })) return unchanged;
@@ -246,36 +201,30 @@ function toggleOne(state: EditorState, initial: SelectionRange, kind: ToggleKind
         range: moveRange(range, range.from, range.to - 1),
       };
     }
-    // Case 1.
     return unchanged;
   }
 
   const ancestor = atStart;
-  // Case 2.
   if (/\n[ \t]*\n/.test(content)) return unchanged;
   const cursorBeforeAncestor = range.empty && !!ancestor && range.from === ancestor.from && isKind(ancestor, kind);
-  // Case 3.
   if (cursorBeforeAncestor || !isKind(ancestor, kind)) return wrap(state, range, command);
 
   const shape = shapeOf(state, ancestor);
   if (!shape) return unchanged;
   const { name, argument } = shape;
 
-  // Case 4: trim from the start.
   if (range.from === argument.from && range.to !== argument.to) {
     return {
       edits: range.empty ? [] : [deletion(ancestor.from, argument.from), insertAt(range.to, `${name}{`)],
       range: moveRange(range, range.from - name.length - 1, range.to - name.length - 1),
     };
   }
-  // Case 5: trim from the end.
   if (range.to === argument.to && range.from !== argument.from) {
     return {
       edits: range.empty ? [] : [insertAt(range.from, '}'), deletion(argument.to, ancestor.to)],
       range: moveRange(range, range.from + 1, range.to + 1),
     };
   }
-  // Case 6: split in two.
   if (range.from !== argument.from && range.to !== argument.to) {
     if (!wrappable(state, range.from, range.to)) return unchanged;
     return {
@@ -283,7 +232,6 @@ function toggleOne(state: EditorState, initial: SelectionRange, kind: ToggleKind
       range: moveRange(range, range.from + 1, range.to + 1),
     };
   }
-  // Case 7: remove the command.
   if (spansWholeArgument(ancestor, range)) {
     return {
       edits: [deletion(ancestor.from, argument.from), deletion(argument.to, ancestor.to)],
@@ -293,7 +241,6 @@ function toggleOne(state: EditorState, initial: SelectionRange, kind: ToggleKind
   return wrap(state, range, command);
 }
 
-/** The paragraphs of `from..to`: the parts between blank lines, without the white space at their edges. */
 function paragraphs(state: EditorState, from: number, to: number): { from: number; to: number }[] {
   const text = state.sliceDoc(from, to);
   const parts: { from: number; to: number }[] = [];
@@ -313,13 +260,6 @@ function paragraphs(state: EditorState, from: number, to: number): { from: numbe
   return parts;
 }
 
-/**
- * The toggle on one selection range. Within one paragraph: Overleaf's cases (toggleOne).
- * Across paragraphs: per paragraph, in one direction for all of them (removed when every
- * paragraph is already formatted, added to the others otherwise); nothing when two
- * paragraphs' edits would overlap. The selection then runs from the start of the first
- * paragraph to the end of the last, as they are after the edit.
- */
 export function toggleRange(state: EditorState, range: SelectionRange, kind: ToggleKind): Toggled {
   if (!/\n[ \t]*\n/.test(state.sliceDoc(range.from, range.to))) return toggleOne(state, range, kind);
   const parts = paragraphs(state, range.from, range.to);
@@ -334,7 +274,6 @@ export function toggleRange(state: EditorState, range: SelectionRange, kind: Tog
     const edit = edits[i];
     if (previous && edit && edit.from < previous.to) return { edits: [], range };
   }
-  // Each part's range is in the text after its own edits; the edits of the parts before it shift it.
   let shift = 0;
   let first: number | null = null;
   let last = range.to;

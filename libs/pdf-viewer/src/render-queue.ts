@@ -1,10 +1,6 @@
-/** One unit of render work, such as drawing one page at one scale. */
 export interface RenderJob {
-  /** Identifies the work: a job with the same key as a queued or running one is the same job. */
   readonly key: string;
-  /** Lower runs first. */
   readonly priority: number;
-  /** Does the work. Must stop soon after `signal` aborts. */
   run(signal: AbortSignal): Promise<void>;
 }
 
@@ -13,12 +9,6 @@ interface Running {
   controller: AbortController;
 }
 
-/**
- * Runs render jobs by priority with bounded concurrency. The caller states the
- * complete set of work it wants (`want`), typically on every scroll or zoom:
- * jobs that are no longer wanted are dropped, or aborted if already running, so
- * stale work never delays the pages the user is looking at.
- */
 export class RenderQueue {
   readonly #concurrency: number;
   #queued: RenderJob[] = [];
@@ -29,12 +19,10 @@ export class RenderQueue {
     this.#concurrency = Math.max(1, concurrency);
   }
 
-  /** Number of jobs queued or running. */
   get size(): number {
     return this.#queued.length + this.#running.size;
   }
 
-  /** Makes `jobs` the complete set of wanted work. */
   want(jobs: readonly RenderJob[]): void {
     const wanted = new Set(jobs.map((j) => j.key));
     for (const [key, r] of this.#running) {
@@ -47,12 +35,10 @@ export class RenderQueue {
     this.#pump();
   }
 
-  /** Drops and aborts everything. */
   clear(): void {
     this.want([]);
   }
 
-  /** Resolves once nothing is queued or running. */
   idle(): Promise<void> {
     if (this.size === 0) return Promise.resolve();
     return new Promise((resolve) => this.#idleWaiters.push(resolve));

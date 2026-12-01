@@ -1,6 +1,3 @@
-// ALLOWED_ORIGINS is the Worker's one setting. These tests call the Worker's own fetch with
-// an environment the test chooses, and a room namespace that records every call, so a
-// request that would reach a room shows up as a call.
 import { exports } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from '../src/index';
@@ -11,7 +8,6 @@ const ROOM_ID = 'config-test-room-0000000000';
 
 interface Recorded { env: Env; rooms: string[] }
 
-/** An environment with the given ALLOWED_ORIGINS (absent when undefined) and a recording ROOM. */
 function environment(allowedOrigins: string | undefined): Recorded {
   const rooms: string[] = [];
   const ROOM = {
@@ -47,7 +43,6 @@ describe('Worker configuration', () => {
     ['a path', `${SITE}/app`, /ALLOWED_ORIGINS entry 1 .* is not a bare origin/],
   ])('answers every request with 500 naming ALLOWED_ORIGINS when it is %s, and reaches no room', async (_case, value, message) => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    // The files share one runtime (vitest.config.ts): start from no recorded call.
     logged.mockClear();
     const { env, rooms } = environment(value);
 
@@ -60,7 +55,6 @@ describe('Worker configuration', () => {
       expect(answer.body).toMatch(message);
     }
     expect(rooms).toEqual([]);
-    // Logged once for this configuration, not once per request.
     expect(logged).toHaveBeenCalledTimes(1);
     expect(String(logged.mock.calls[0]?.[0])).toMatch(message);
   });

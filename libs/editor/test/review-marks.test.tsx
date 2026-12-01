@@ -10,10 +10,8 @@ import { DELETION_PREVIEW_LENGTH, MAX_AUTHOR_LENGTH } from '../src/review-marks'
 
 const i18n = initI18n('en', { document: null });
 const LABEL = 'Source of main.tex';
-// Line 1 is 0-27 ("first" 4-9), line 2 28-53 ("second" 30-36, "follows" 42-49), line 3 54-83.
 const TEXT = 'The first sentence is here.\nA second line follows it.\nThe third line ends the file.';
 
-/** A marks source the test drives by hand. */
 function source(initial: readonly ReviewMark[]): ReviewMarksSource & { set(next: readonly ReviewMark[]): void; listeners: number; reads: number } {
   let marks = initial;
   let reads = 0;
@@ -42,9 +40,9 @@ function source(initial: readonly ReviewMark[]): ReviewMarksSource & { set(next:
 
 const ADA = { author: 'Ada', color: '#d9480f' };
 const BOB = { author: 'Bob', color: '#1c7ed6' };
-const COMMENT: ReviewMark = { kind: 'comment', id: 'c1', from: 4, to: 9, ...ADA }; // "first"
-const INSERT: ReviewMark = { kind: 'insert', id: 'i1', from: 30, to: 36, ...BOB }; // "second"
-const DELETE: ReviewMark = { kind: 'delete', id: 'd1', from: 42, to: 42, text: 'quickly ', ...ADA }; // before "follows"
+const COMMENT: ReviewMark = { kind: 'comment', id: 'c1', from: 4, to: 9, ...ADA };
+const INSERT: ReviewMark = { kind: 'insert', id: 'i1', from: 30, to: 36, ...BOB };
+const DELETE: ReviewMark = { kind: 'delete', id: 'd1', from: 42, to: 42, text: 'quickly ', ...ADA };
 
 const unmounts: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -87,7 +85,6 @@ const ADD = '{Control>}{Alt>}m{/Alt}{/Control}';
 
 describe('review marks: drawing', () => {
   it('draws a comment, an insertion and a deletion, each told apart without color', async () => {
-    // Every mark in the same color: the kinds must still differ.
     const same = { color: '#d9480f' };
     const { view } = await mount({ reviewMarks: source([{ ...COMMENT, ...same }, { ...INSERT, ...same }, { ...DELETE, ...same }]) });
     await vi.waitFor(() => expect(deletions(view.dom)).toHaveLength(1));
@@ -105,7 +102,6 @@ describe('review marks: drawing', () => {
     expect(i.textDecorationLine).toContain('underline');
     expect(i.textDecorationStyle).toBe('solid');
     expect(d.textDecorationLine).toContain('line-through');
-    // The comment has no underline of its own, the insertion no dotted line, the deletion neither.
     expect(c.textDecorationLine).not.toContain('underline');
     expect(i.borderBottomStyle).not.toBe('dotted');
   });
@@ -122,7 +118,6 @@ describe('review marks: drawing', () => {
     view.dispatch({ selection: { anchor: 41 } });
     await press('{ArrowRight}{ArrowRight}');
     expect(view.state.selection.main.head).toBe(43);
-    // Copying a range across it copies the document's text only.
     expect(view.state.sliceDoc(40, 50)).toBe(TEXT.slice(40, 50));
   });
 
@@ -155,7 +150,6 @@ describe('review marks: drawing', () => {
     expect(shown).not.toContain('\n');
     expect(shown).toContain('↵');
     expect(view.dom.querySelectorAll('.cm-line')).toHaveLength(3);
-    // The widget is one line: its line breaks do not break the line it sits in.
     expect(deletion?.getClientRects()).toHaveLength(1);
     expect(deletion?.getBoundingClientRect().height ?? 0).toBeLessThan(view.defaultLineHeight * 1.5);
   });
@@ -178,7 +172,6 @@ describe('review marks: drawing', () => {
     expect(comments(view.dom)).toHaveLength(0);
     const [insert] = inserts(view.dom);
     expect(insert?.getAttribute('style') ?? '').not.toContain('url');
-    // The author, read out when the mark is reached, is cut and cleaned.
     view.focus();
     await press(NEXT);
     await press(NEXT);
@@ -190,8 +183,8 @@ describe('review marks: drawing', () => {
   it('shows overlapping comments: the part two cover is drawn stronger', async () => {
     const { view } = await mount({
       reviewMarks: source([
-        { kind: 'comment', id: 'a', from: 0, to: 15, ...ADA }, // "The first sente"
-        { kind: 'comment', id: 'b', from: 10, to: 26, ...BOB }, // "sentence is here"
+        { kind: 'comment', id: 'a', from: 0, to: 15, ...ADA },
+        { kind: 'comment', id: 'b', from: 10, to: 26, ...BOB },
       ]),
     });
     await vi.waitFor(() => expect(comments(view.dom).length).toBeGreaterThanOrEqual(3));
@@ -267,7 +260,6 @@ describe('review marks: active mark', () => {
     await vi.waitFor(() => expect(view.scrollDOM.scrollTop).toBeGreaterThan(0));
     await vi.waitFor(() => expect(all(view.dom, '.cm-review-active')[0]?.textContent).toBe('line'));
     expect(document.activeElement).toBe(outside);
-    // The same mark staying active does not scroll back after the user scrolled away.
     view.scrollDOM.scrollTop = 0;
     await new Promise((r) => setTimeout(r, 30));
     s.set([{ ...far, active: true }, near]);
@@ -294,14 +286,12 @@ describe('review marks: keyboard and pointer', () => {
     await press(NEXT);
     expect(view.state.selection.main.head).toBe(42);
     await vi.waitFor(() => expect(announced(view)).toBe('Suggested deletion by Ada. Removed text: quickly, 3 of 3'));
-    // Wraps around.
     await press(NEXT);
     expect(onSelectMark).toHaveBeenLastCalledWith('c1');
     await press(PREVIOUS);
     expect(onSelectMark).toHaveBeenLastCalledWith('d1');
     await press(PREVIOUS);
     expect(onSelectMark).toHaveBeenLastCalledWith('i1');
-    // Navigation is not an edit.
     expect(view.state.doc.toString()).toBe(TEXT);
   });
 
@@ -360,7 +350,6 @@ describe('review marks: keyboard and pointer', () => {
     });
     expect(tip?.textContent).toContain(long);
     expect(tip?.textContent).toContain('Suggested deletion by Ada');
-    // Moving on hides it.
     await press('{ArrowRight}');
     await vi.waitFor(() => expect(view.dom.querySelector('.cm-review-reveal')).toBeNull());
     view.dispatch({ selection: { anchor: 20 } });
@@ -430,7 +419,6 @@ describe('review marks: add a comment', () => {
       const overlaps = s.left < rect.right && rect.left < s.right && s.top < rect.bottom && rect.top < s.bottom;
       expect(overlaps).toBe(false);
     }
-    // Extending the selection onto the next line keeps the control where it was.
     view.dispatch({ selection: { anchor: 30, head: 70 } });
     await new Promise((r) => setTimeout(r, 50));
     expect(addButton(view.dom)?.getBoundingClientRect().top).toBe(top);
@@ -438,7 +426,6 @@ describe('review marks: add a comment', () => {
     expect(onAddComment).toHaveBeenCalledWith({ from: 30, to: 70 });
     expect(view.state.selection.main.from).toBe(30);
     expect(view.state.selection.main.to).toBe(70);
-    // An empty selection hides it.
     view.dispatch({ selection: { anchor: 5 } });
     await vi.waitFor(() => expect(addButton(view.dom)).toBeNull());
   });
@@ -486,9 +473,7 @@ describe('review marks: add a comment', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(addButton(b.view.dom)).toBeNull();
     expect(onAddComment).not.toHaveBeenCalled();
-    // Marks are still drawn.
     expect(comments(b.view.dom)).toHaveLength(1);
-    // And it comes back when the editor becomes editable.
     await b.rerender({ readOnly: false });
     b.view.dispatch({ selection: { anchor: 0, head: 10 } });
     await vi.waitFor(() => expect(addButton(b.view.dom)).not.toBeNull());
@@ -540,7 +525,6 @@ describe('review marks: updates', () => {
     const s = source([]);
     const { view } = await mount({ reviewMarks: s });
     view.focus();
-    // Chromium edits through an EditContext, which receives the composition events.
     const editContext: unknown = Reflect.get(view.contentDOM, 'editContext');
     const target = editContext instanceof EventTarget ? editContext : view.contentDOM;
     target.dispatchEvent(new Event('compositionstart'));
@@ -593,7 +577,6 @@ describe('review marks: updates', () => {
     const drawn = view.dom.querySelectorAll('[data-review-id], [data-review-ids]').length;
     expect(drawn).toBeLessThan(200);
 
-    // One redraw: the source reports a change; time from the read to the decorations drawn.
     const times: number[] = [];
     for (let round = 0; round < 10; round++) {
       const next = marks.map((m, i) => (i === round ? { ...m, active: true } : m));
@@ -603,7 +586,6 @@ describe('review marks: updates', () => {
       await Promise.resolve();
       times.push(performance.now() - t0);
     }
-    // One keystroke with 2,000 marks to map.
     view.focus();
     const typing: number[] = [];
     for (let k = 0; k < 20; k++) {
@@ -643,12 +625,9 @@ describe('review marks: together with the rest', () => {
       expect(comments(view.dom)).toHaveLength(2);
       expect(all(view.dom, '.cm-review-active')).toHaveLength(1);
     });
-    // The marks are drawn outside the others, so a comment's fill never hides the lint
-    // underline, a search match or another person's selection.
     expect(inserts(view.dom)[0]?.querySelector('.cm-remoteSelection')).not.toBeNull();
     expect(inserts(view.dom)[0]?.querySelector('.cm-lintRange-error')).not.toBeNull();
     expect(view.state.doc.toString()).toBe(TEXT);
-    // Read-only: no add-comment control even with a selection.
     view.dispatch({ selection: { anchor: 0, head: 9 } });
     await new Promise((r) => setTimeout(r, 30));
     expect(addButton(view.dom)).toBeNull();

@@ -8,7 +8,6 @@ import { page, userEvent } from 'vitest/browser';
 import { keyBindingCollisions, type CompletionSource, type KeyBindings, type LatexEditorProps } from '../src/index';
 import { frames, mount } from './mount';
 
-/** The text after the keys have been read and drawn. */
 async function settled(view: EditorView): Promise<string> {
   await frames();
   return view.state.doc.toString();
@@ -22,10 +21,6 @@ async function editor(mode: KeyBindings, props: Partial<LatexEditorProps> = {}) 
   return m;
 }
 
-/**
- * A stand-in for a collaboration binding: it brings peers' changes as y-codemirror does (a
- * transaction with no user event, kept out of the history), from outside any key handler.
- */
 function peer(): { extension: Extension; send(changes: ChangeSpec): Promise<void> } {
   let target: EditorView | null = null;
   return {
@@ -43,7 +38,6 @@ function peer(): { extension: Extension; send(changes: ChangeSpec): Promise<void
   };
 }
 
-/** A binding that owns the history (as @lib/collab-yjs's does, on Mod-z and Mod-y / Mod-Shift-z), counting its calls. */
 function historyBinding(text: string) {
   const calls = { undo: 0, redo: 0 };
   const fill = ViewPlugin.define((view) => {
@@ -156,16 +150,13 @@ describe('Vim', () => {
     const { view } = await editor('vim');
     view.dispatch({ effects: StateEffect.appendConfig.of(p.extension) });
     await userEvent.keyboard('j');
-    // An operator waits for its motion while the collaborator types above.
     await userEvent.keyboard('d');
     await p.send({ from: 0, insert: 'Peer: ' });
     await userEvent.keyboard('d');
     expect(await settled(view)).toBe('Peer: first line\nthird line');
-    // Still in normal mode: letters do not reach the text.
     await userEvent.keyboard('hjkl');
     expect(await settled(view)).toBe('Peer: first line\nthird line');
     expect(page.getByRole('group', { name: 'Vim mode' }).element().textContent).toContain('Normal mode');
-    // Undo reverts the user's edit, not the collaborator's.
     await userEvent.keyboard('u');
     expect(await settled(view)).toBe('Peer: first line\nsecond line\nthird line');
   });
@@ -224,7 +215,6 @@ describe('Emacs', () => {
     await vi.waitFor(() => expect(binding.calls.undo).toBe(3));
     await userEvent.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
     await vi.waitFor(() => expect(binding.calls.redo).toBe(1));
-    // M-y rotates the kill ring by undoing the last yank: with no history of its own it does nothing.
     await userEvent.keyboard('{Control>}y{/Control}{Alt>}y{/Alt}');
     await frames();
     expect(binding.calls.undo).toBe(3);
@@ -248,7 +238,6 @@ describe('Emacs', () => {
     await userEvent.keyboard('\\ref{{');
     await vi.waitFor(() => expect(completionStatus(view.state)).toBe('active'));
     await new Promise((r) => setTimeout(r, 120));
-    // Emacs binds Page Down (and C-v) to a page of text down.
     await userEvent.keyboard('{PageDown}{ArrowDown}{ArrowUp}');
     const selected = document.querySelector('.cm-tooltip-autocomplete [aria-selected]')?.textContent ?? '';
     expect(selected).not.toBe('sec:00');
@@ -264,7 +253,6 @@ describe('a read-only editor in each mode', () => {
   };
 
   it.each(['vim', 'emacs'] as const)('%s cannot change the text by any command, with or without a binding', async (mode) => {
-    // A binding that does not guard its text, so that only the editor stands in the way.
     const p = peer();
     for (const binding of [undefined, p.extension]) {
       const { view, textbox, screen } = await mount({ initialText: 'first line\nsecond line', binding, keyBindings: mode, readOnly: true });
@@ -274,8 +262,6 @@ describe('a read-only editor in each mode', () => {
       }
       await textbox.click();
       view.dispatch({ selection: { anchor: 3 } });
-      // Something to paste and yank, copied before the editor turned read-only is not needed:
-      // Vim's registers and Emacs's kill ring are filled by the attempts themselves.
       for (const keys of attempts[mode]) {
         await userEvent.keyboard(keys);
         expect(await settled(view), `${mode}: ${keys}`).toBe('first line\nsecond line');
@@ -295,7 +281,6 @@ describe('a read-only editor in each mode', () => {
 });
 
 describe('the app’s shortcuts in each mode', () => {
-  // The app binds these on the window (apps/web Workspace), the editor beside its keymaps.
   const shortcuts = {
     'Mod-s': '{Control>}s{/Control}',
     'Mod-Enter': '{Control>}{Enter}{/Control}',
@@ -317,13 +302,11 @@ describe('the app’s shortcuts in each mode', () => {
   };
 
   let seen: string[] = [];
-  // The app's listener: the key itself, not the modifiers pressed before it.
   const onWindowKey = (e: KeyboardEvent) => {
     if (!['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) seen.push(`${e.ctrlKey ? 'C-' : ''}${e.altKey ? 'A-' : ''}${e.shiftKey ? 'S-' : ''}${e.key.toLowerCase()}`);
   };
   afterEach(() => window.removeEventListener('keydown', onWindowKey));
 
-  /** Which shortcuts reach their handler, in each state of the mode. */
   async function reached(mode: KeyBindings, state: 'normal' | 'insert'): Promise<Shortcut[]> {
     const calls = { showInPdf: 0, selectMark: 0, addComment: 0 };
     const { view, screen } = await editor(mode, {
@@ -345,7 +328,6 @@ describe('the app’s shortcuts in each mode', () => {
       const own = editorShortcut[name];
       const ok = own ? calls[own] > before[own] : seen.length > 0;
       if (ok) out.push(name);
-      // Close whatever the mode opened (search, command line) before the next key.
       if (document.activeElement !== view.contentDOM) view.focus();
       await userEvent.keyboard('{Escape}');
       if (state === 'insert' && mode === 'vim') await userEvent.keyboard('i');

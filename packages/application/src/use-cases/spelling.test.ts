@@ -1,5 +1,3 @@
-// ProjectSession.spelling (M4f): SessionSpelling on its own (a memory document,
-// FakeSpellCheck, MemoryPersonalWords), then on a session made by createApp.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ports, ProjectRole, SpellingState } from '../index';
 import { ReadOnlyProjectError } from '../index';
@@ -75,7 +73,6 @@ function harness(options: { delayMs?: number; language?: SpellLanguage | null; r
   };
 }
 
-/** A port whose checker answers check() only when the test releases it. */
 function gatedPort() {
   const pending: { words: readonly string[]; resolve: (a: readonly boolean[]) => void }[] = [];
   let checks = 0;
@@ -116,7 +113,6 @@ describe('SessionSpelling: the checker', () => {
     expect(h.spelling.state()).toEqual({ status: 'ready', language: 'en-US', progress: null });
     expect(h.engine.opens).toEqual(['en-US']);
     expect(h.engine.openCheckers()).toHaveLength(1);
-    // Each notice is a real change: loading, its progress (0, then all), ready.
     expect(h.states.map((s) => [s.status, s.progress?.loaded ?? null])).toEqual([['loading', null], ['loading', 0], ['loading', 1000], ['ready', null]]);
     expect(await h.spelling.check(['the', 'teh', 'Kubernetes'])).toEqual([true, false, true]);
   });
@@ -175,7 +171,6 @@ describe('SessionSpelling: the checker', () => {
     await tick(100);
     const before = h.heard();
     h.spelling.setLanguage('de');
-    // The new language as loading, then the fake's first progress report.
     expect(h.states.slice(before).map((s) => [s.language, s.status, s.progress?.loaded ?? null])).toEqual([['de', 'loading', null], ['de', 'loading', 0]]);
     expect(h.spelling.state()).toEqual({ status: 'loading', language: 'de', progress: { loaded: 0, total: 1000 } });
     expect(h.engine.openCheckers()).toEqual([]);
@@ -239,7 +234,6 @@ describe('SessionSpelling: the language', () => {
     expect(h.spelling.state().language).toBe('es');
     await tick(0);
     expect(h.engine.openCheckers().map((c) => c.language)).toEqual(['es']);
-    // A settings change that leaves the language alone changes nothing here.
     const heard = h.heard();
     h.doc.setSettings({ engine: 'xelatex' });
     expect(h.heard()).toBe(heard);
@@ -306,7 +300,6 @@ describe('SessionSpelling: words', () => {
     expect(g.checks()).toBe(2);
     g.pending.shift()?.resolve([true]);
     expect(await second).toEqual([true]);
-    // Now cached: nothing sent.
     expect(await h.spelling.check(['zork'])).toEqual([true]);
     expect(g.checks()).toBe(2);
   });
@@ -460,7 +453,6 @@ describe('SessionSpelling: listeners', () => {
 });
 
 describe('ProjectSession.spelling', () => {
-  /** With `remote`, a device signed in to that Drive as `account` (Ada by default). */
   function app(spell: { spellCheck?: FakeSpellCheck; personalWords?: MemoryPersonalWordsDevice; spellLanguage?: SpellLanguage; remote?: MemoryRemoteStore; account?: { email: string; name: string } } = {}) {
     const compiler = new FakeCompiler({ delayMs: 10 });
     const store = new MemoryProjectStore();

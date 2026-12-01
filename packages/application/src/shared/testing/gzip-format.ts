@@ -1,11 +1,7 @@
-// gzip (RFC 1952) and zlib (RFC 1950) with stored deflate blocks (RFC 1951
-// 3.2.4) only: enough for the core's tests and fakes to make and read the
-// formats without a compressor. The real adapter is libs/archive-zip.
 import { crc32 } from './zip-format';
 
 const MAX_STORED = 0xffff;
 
-/** Adler-32 (RFC 1950 8.2). */
 export function adler32(bytes: Uint8Array): number {
   let a = 1;
   let b = 0;
@@ -16,14 +12,13 @@ export function adler32(bytes: Uint8Array): number {
   return ((b << 16) | a) >>> 0;
 }
 
-/** Deflate data of stored blocks. */
 function storedBlocks(bytes: Uint8Array): Uint8Array {
   const blocks = Math.max(1, Math.ceil(bytes.length / MAX_STORED));
   const out = new Uint8Array(bytes.length + blocks * 5);
   let at = 0;
   for (let i = 0; i < blocks; i++) {
     const chunk = bytes.subarray(i * MAX_STORED, (i + 1) * MAX_STORED);
-    out[at++] = i === blocks - 1 ? 1 : 0; // BFINAL, BTYPE 00
+    out[at++] = i === blocks - 1 ? 1 : 0;
     out[at++] = chunk.length & 0xff;
     out[at++] = chunk.length >>> 8;
     out[at++] = ~chunk.length & 0xff;
@@ -34,7 +29,6 @@ function storedBlocks(bytes: Uint8Array): Uint8Array {
   return out;
 }
 
-/** Reads stored deflate blocks from `at`; returns the data and where the blocks end. Throws on a compressed block. */
 function readStoredBlocks(bytes: Uint8Array, at: number): { data: Uint8Array; end: number } {
   const parts: Uint8Array[] = [];
   for (;;) {
@@ -60,7 +54,6 @@ function readStoredBlocks(bytes: Uint8Array, at: number): { data: Uint8Array; en
 
 const u32le = (n: number): number[] => [n & 0xff, (n >>> 8) & 0xff, (n >>> 16) & 0xff, (n >>> 24) & 0xff];
 
-/** gzip with stored blocks, as gzip -0 would write it (no name, no time). */
 export function gzipStored(bytes: Uint8Array): Uint8Array {
   const body = storedBlocks(bytes);
   const out = new Uint8Array(10 + body.length + 8);
@@ -70,7 +63,6 @@ export function gzipStored(bytes: Uint8Array): Uint8Array {
   return out;
 }
 
-/** Reads gzip of stored blocks, every member; throws on anything else or a bad checksum. */
 export function gunzipStored(bytes: Uint8Array): Uint8Array {
   const parts: Uint8Array[] = [];
   let at = 0;
@@ -98,7 +90,6 @@ export function gunzipStored(bytes: Uint8Array): Uint8Array {
   return out;
 }
 
-/** zlib with stored blocks. */
 export function zlibStored(bytes: Uint8Array): Uint8Array {
   const body = storedBlocks(bytes);
   const out = new Uint8Array(2 + body.length + 4);
@@ -109,7 +100,6 @@ export function zlibStored(bytes: Uint8Array): Uint8Array {
   return out;
 }
 
-/** Reads zlib of stored blocks; throws on anything else or a bad checksum. */
 export function unzlibStored(bytes: Uint8Array): Uint8Array {
   const cmf = bytes[0] ?? 0;
   const flg = bytes[1] ?? 0;

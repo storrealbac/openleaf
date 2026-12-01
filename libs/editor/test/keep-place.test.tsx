@@ -3,17 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { LatexEditorProps } from '../src/index';
 import { frames, mount } from './mount';
 
-/*
- * The app keeps every open file's editor mounted and hides the others (display: none). A
- * change of size or wrapping made while hidden must leave the text that was at the top of the
- * view there when the editor is shown again.
- */
-
 function lines(count: number): string {
   return Array.from({ length: count }, (_, i) => `line ${i + 1} with some prose that is long enough to wrap in a narrow editor at a large size`).join('\n');
 }
 
-/** The number of the line at the top of the visible area. */
 function topLine(view: EditorView): number {
   const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop - view.documentPadding.top + 1);
   return view.state.doc.lineAt(block.from).number;
@@ -75,13 +68,9 @@ describe('the place of a hidden editor', () => {
     const { view, hide, show, rerender, start } = await scrolledTo(150);
     const atTop = view.state.doc.line(start).text;
     await hide();
-    // Twenty lines as long as the others arrive above, as a binding brings a peer's edit (no
-    // user event): a place not moved with them would be twenty lines too high. (Short lines
-    // would shift the old position by less than a line and hide the difference.)
     view.dispatch({ changes: { from: 0, insert: `${'a collaborator’s new line, as long as the ones already there in the file, more or less\n'.repeat(20)}` } });
     await rerender({ fontSize: 22 });
     await show();
-    // The same text at the top, wherever its line number went.
     let found = 0;
     for (let n = 1; n <= view.state.doc.lines; n++) if (view.state.doc.line(n).text === atTop) found = n;
     expect(found).toBe(start + 20);
@@ -143,7 +132,6 @@ describe('what the place keeping relies on, and what it leaves behind', () => {
     try {
       const { view, screen } = await mount({ initialText: 'x' });
       const scroller = view.scrollDOM;
-      // Only this plugin observes the editor's outer element (CodeMirror observes the scroller).
       const observers = observe.mock.contexts.filter((_, i) => observe.mock.calls[i]?.[0] === view.dom);
       const listeners = add.mock.calls.filter((c, i) => c[0] === 'scroll' && add.mock.contexts[i] === scroller).map((c) => c[1]);
       expect(observers).toHaveLength(1);

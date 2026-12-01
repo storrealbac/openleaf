@@ -1,7 +1,3 @@
-// e2e 72: with track changes on, typed text is a suggestion (underlined in the
-// editor, an item in the panel), and it is already in the PDF: the text is always
-// the real text. Rejecting it removes it from the editor and, after the compile
-// that follows, from the PDF.
 import { expect, test } from '@playwright/test';
 import { createProject, documentText, expectOutcome, expectPdfText, replaceText } from './helpers';
 import { cursorAtEndOf } from './collab';
@@ -32,7 +28,6 @@ test('a tracked insertion is in the PDF, and rejecting it takes it out of the te
   await expect(insertion.getByRole('button', { name: /^Insertion by Anonymous/ })).toBeVisible();
   await expect(page.locator('[data-editor-path]:not([hidden]) .cm-review-insert', { hasText: 'plunge' })).toHaveCount(1);
   await expect(trackingIndicator(page)).toBeVisible();
-  // The text is the real text: the PDF has it before anyone accepts it.
   await expectPdfText(page, 'Gannets plunge from height');
   await page.screenshot({ path: testInfo.outputPath('suggestion.png') });
 

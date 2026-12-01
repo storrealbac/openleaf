@@ -1,11 +1,8 @@
-// What the engine's files are read through while it loads: the readers the engine has (a script's text, the WebAssembly
-// compiler, a byte reader, gunzip) get the body unchanged, and the end is told once, however it comes.
 import { describe, expect, it } from 'vitest';
 import { watchBody } from '../src/watch-body';
 
 const chunk = (...bytes: number[]) => Uint8Array.from(bytes);
 
-/** A body of these chunks that then ends, or fails. */
 function body(chunks: readonly Uint8Array<ArrayBuffer>[], failure?: Error): ReadableStream<Uint8Array<ArrayBuffer>> {
   let next = 0;
   return new ReadableStream({
@@ -72,7 +69,6 @@ describe('watchBody', () => {
     await reader.read();
     await reader.cancel('enough');
     expect(cancelled).toBe('enough');
-    // Over, and not failed: the reader wanted no more of it.
     expect(w.told.filter((t) => typeof t !== 'number')).toEqual(['end']);
   });
 });

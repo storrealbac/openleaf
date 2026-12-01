@@ -35,7 +35,6 @@ import { PersonalSyncSetting } from '../personal-sync/PersonalSyncSetting';
 import { prepareSignIn, signInFromClick } from '../drive/hooks';
 import { AppHeader } from '../settings/AppHeader';
 import { httpTemplateCatalog } from '../templates/catalog';
-// The gallery loads when first opened, the dialogs right after the page is drawn (apps/web/CODE-SPLITTING.md).
 import {
   CopyProjectDialog,
   DeleteTagDialog,
@@ -61,7 +60,6 @@ function isZip(file: File): boolean {
   return /\.zip$/i.test(file.name) || file.type === 'application/zip' || file.type === 'application/x-zip-compressed';
 }
 
-/** The project name an imported zip gets: its file name without `.zip`. */
 export function nameFromZip(fileName: string): string {
   return fileName.replace(/\.zip$/i, '').trim() || fileName;
 }
@@ -81,12 +79,6 @@ function newTagId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `tag-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
-/**
- * `/projects`: the dashboard. One list of the projects in this browser and in
- * the account's Google Drive (App.projects), with Overleaf's five lists, tags,
- * search, the three sorts, actions on a selection, and 20 rows at a time. The
- * rules of the lists are @core/domain's; this screen only arranges them.
- */
 export function ProjectsScreen() {
   const t = useT('projects');
   const { i18n } = useTranslation();
@@ -111,7 +103,6 @@ export function ProjectsScreen() {
   const [copying, setCopying] = useState<ListedProject | null>(null);
   const [removing, setRemoving] = useState<readonly ListedProject[] | null>(null);
   const [tagDialog, setTagDialog] = useState<TagDialogState | null>(null);
-  // Not part of what the page needs before it is usable; there before any of them is opened, also offline.
   useEffect(() => {
     projectDialogsPart.preload();
     tagDialogsPart.preload();
@@ -126,14 +117,11 @@ export function ProjectsScreen() {
   const fileInput = useRef<HTMLInputElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
   const tableBox = useRef<HTMLDivElement>(null);
-  /** Where focus goes when the open dialog closes: the control it came from, if it is still there. */
   const returnTo = useRef<() => HTMLElement | null>(() => null);
   const finalFocus = useCallback(() => returnTo.current() ?? listHeading.current, []);
-  /** After "Show more": the index of the first new row, to focus it. */
   const focusRow = useRef<number | null>(null);
   const headingId = useId();
 
-  // A tag deleted (here or in another tab) while its list is shown: back to all projects.
   const shownFilter: ListFilter = 'tag' in filter && filter.tag !== null && !organization.tags.some((g) => g.id === filter.tag) ? ALL : filter;
 
   const visible = useMemo(
@@ -156,7 +144,6 @@ export function ProjectsScreen() {
     tableBox.current?.querySelectorAll<HTMLElement>('tbody tr')[index]?.querySelector<HTMLElement>('input[type="checkbox"]')?.focus();
   }, [limit]);
 
-  /** A change of list, tag or search clears the selection and starts again at 20 rows. */
   const changeView = (next: { filter?: ListFilter; query?: string }) => {
     if (next.filter !== undefined) setFilter(next.filter);
     if (next.query !== undefined) setQuery(next.query);
@@ -164,7 +151,6 @@ export function ProjectsScreen() {
     setLimit(PAGE_SIZE);
   };
 
-  /** Rows left the list (archived, trashed, deleted): focus goes to the list's heading. */
   const afterRowsLeft = () => {
     setSelected(new Set());
     requestAnimationFrame(() => listHeading.current?.focus());
@@ -228,7 +214,6 @@ export function ProjectsScreen() {
         if (outcome === 'deleted') deleted++;
         else left++;
       } catch (error) {
-        // Nothing was removed for this one: Drive refused or could not be reached, so the row stays.
         toast.error(
           error instanceof RemoteNetworkError
             ? t('remove.offlineFailed', { name: p.name })
@@ -294,11 +279,9 @@ export function ProjectsScreen() {
     }
   };
 
-  /** "Save to Google Drive" on a project only in this browser: signs in first when needed, then creates the Drive file. */
   const saveToDrive = (p: ListedProject) => {
     const localId = p.localId;
     if (localId === null) return;
-    // Straight from the click: the sign-in window may open only inside the gesture.
     const signedIn = app.auth.token() !== null ? Promise.resolve(true) : signInFromClick(app.auth);
     void (async () => {
       let ok: boolean;
@@ -479,7 +462,6 @@ export function ProjectsScreen() {
                     setDeletingTag(g);
                   }}
                 />
-                {/* Under the tags, the switch that keeps them (and the personal words) in the user's Drive. */}
                 <PersonalSyncSetting place="dashboard" />
               </div>
               <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3">
@@ -523,7 +505,6 @@ export function ProjectsScreen() {
                     }}
                   />
                 ) : null}
-                {/* The selection count, said once when it changes. */}
                 <p className="sr-only" role="status" data-slot="selection-announcement">
                   {chosen.length > 0 ? t('selection.count', { count: chosen.length }) : ''}
                 </p>
@@ -718,7 +699,6 @@ function EmptyState({ onBlank, onTemplate, onImport }: { onBlank(): void; onTemp
   );
 }
 
-/** An empty list says why, by what is shown: nothing found, an empty tag, an empty trash. */
 function ListEmpty({ filter, query, tagName, onClearSearch }: { filter: ListFilter; query: string; tagName: string; onClearSearch(): void }) {
   const t = useT('projects');
   let title: string;

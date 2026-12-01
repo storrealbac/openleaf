@@ -15,7 +15,6 @@ const navLink = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'text-foreground font-medium' : 'text-muted-foreground',
   );
 
-/** Top bar of the projects and self-test pages. */
 export function AppHeader({ children }: { children?: ReactNode }) {
   const t = useT();
   const languageFailed = useLanguageFailed();
@@ -35,7 +34,6 @@ export function AppHeader({ children }: { children?: ReactNode }) {
           {children}
           <LanguageSwitcher className="h-7 w-auto min-w-28 text-xs" onFailed={languageFailed} />
           <ThemeMenu />
-          {/* Google account: shown only when Drive is configured. */}
           <AccountControl />
         </div>
       </div>

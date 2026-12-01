@@ -1,5 +1,4 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  "//": "Strict options shared by every package live in libs/config/tsconfig/base.json.",
   "extends": "./libs/config/tsconfig/base.json"
 }

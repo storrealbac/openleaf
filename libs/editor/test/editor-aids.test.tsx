@@ -13,7 +13,6 @@ function lines(count: number, long = false): string {
   return Array.from({ length: count }, (_, i) => `line ${i + 1}${tail}`).join('\n');
 }
 
-/** The number of the first line whose top is at or below the top of the visible area. */
 function topLine(view: EditorView): number {
   const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop - view.documentPadding.top + 1);
   return view.state.doc.lineAt(block.from).number;
@@ -93,7 +92,6 @@ describe('a large size with everything drawn', () => {
     await vi.waitFor(() => expect(screen.container.querySelector('.cm-remoteCaretLabel')).not.toBeNull());
     api().reveal(2);
     await frames();
-    // The gutter: each line number level with its line.
     for (const n of [1, 2, 3]) {
       const line = view.lineBlockAt(view.state.doc.line(n).from);
       const number = [...screen.container.querySelectorAll<HTMLElement>('.cm-lineNumbers .cm-gutterElement')].find((e) => e.textContent === String(n));
@@ -102,14 +100,11 @@ describe('a large size with everything drawn', () => {
       expect(Math.abs(top - line.top)).toBeLessThan(2);
       expect(Math.abs((number?.getBoundingClientRect().height ?? 0) - line.height)).toBeLessThan(2);
     }
-    // The review strip stays free at the end of the lines.
     expect(getComputedStyle(view.contentDOM).paddingRight).toBe('32px');
-    // The remote caret is as tall as the text; its label keeps its own small size.
     const caret = screen.container.querySelector<HTMLElement>('.cm-remoteCaret');
     expect(caret?.getBoundingClientRect().height ?? 0).toBeGreaterThan(32);
     const label = screen.container.querySelector<HTMLElement>('.cm-remoteCaretLabel');
     expect(getComputedStyle(label ?? document.body).fontSize).toBe('11px');
-    // The reveal ring covers the whole revealed line.
     const ring = screen.container.querySelector<HTMLElement>('.cm-revealedLine');
     const line2 = view.lineBlockAt(view.state.doc.line(2).from);
     expect(Math.abs((ring?.getBoundingClientRect().height ?? 0) - line2.height)).toBeLessThan(2);
@@ -117,7 +112,6 @@ describe('a large size with everything drawn', () => {
   });
 });
 
-/** Records the transactions that change the text, as a binding sees them. */
 function recorder(): { extension: Extension; seen: Transaction[] } {
   const seen: Transaction[] = [];
   return { seen, extension: EditorState.transactionExtender.of((tr) => (tr.docChanged && seen.push(tr), null)) };
@@ -133,7 +127,6 @@ describe('EditorApi.insert', () => {
     expect(view.state.doc.toString()).toBe('a \\alpha c');
     expect(view.state.selection.main.head).toBe(8);
     expect(r.seen).toHaveLength(1);
-    // The user's input, but not typing: typing would open the completion list.
     expect(r.seen[0]?.isUserEvent('input')).toBe(true);
     expect(r.seen[0]?.isUserEvent('input.type')).toBe(false);
   });
@@ -155,9 +148,6 @@ describe('EditorApi.insert', () => {
   });
 
   it('is the user’s edit for a collaboration binding, recorded and tracked as typing is', async () => {
-    // As @lib/collab-yjs's binding decides: every change that does not come from the shared
-    // text (its own annotation) is the user's, written to the shared text and, while track
-    // changes is on, recorded as a suggestion.
     const fromShared = Annotation.define<true>();
     const written: { text: string; tracked: boolean }[] = [];
     const binding = ViewPlugin.define((view) => {

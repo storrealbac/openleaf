@@ -1,8 +1,3 @@
-// The engine's heap ceiling. The build caps its WebAssembly memory at 576 MiB;
-// LuaLaTeX with acmart 2.22 peaks right at that, so it failed on most runs
-// ("TeX capacity exceeded, sorry [token memory size=1648299]"). engine-patch.ts
-// raises the ceiling. This document holds 640 MiB of Lua strings at once: over
-// the old ceiling on every run, well under the new one.
 import { afterAll, describe, expect, it } from 'vitest';
 import type { CompilerPort } from '@core/application';
 import { createBusytexCompiler } from '../src/index';
@@ -32,7 +27,6 @@ describe('engine memory', () => {
       const r = await compiler.run({ tool: 'lualatex', mainFile: 'main.tex', files: files({ 'main.tex': HOLD_640_MIB }) });
       expect(r.exitCode, r.log.slice(-3000)).toBe(0);
       expect(r.log).not.toMatch(/not enough memory|capacity exceeded/);
-      // The heap is reset between runs: a second run in the same worker has the same room.
       const again = await compiler.run({ tool: 'lualatex', mainFile: 'main.tex', files: files({ 'main.tex': HOLD_640_MIB }) });
       expect(again.exitCode, again.log.slice(-3000)).toBe(0);
     },

@@ -1,18 +1,7 @@
-// The page heights of a PDF, for SyncTeX: its data measures from the top of
-// the page and does not say how tall the page is (see synctex.ts).
-//
-// Reference: ISO 32000-1 (PDF 1.7) 7.3.10 (indirect objects), 7.5.7 (object
-// streams), 7.5.8 (cross-reference streams: the /Root of a PDF 1.5 file),
-// 7.7.3 (the page tree; MediaBox is inherited, 7.7.3.4). Only what TeX's PDF
-// writers produce is read: no encryption, no incremental update chains (the
-// last definition of an object wins), only FlateDecode object streams.
-
 const decoder = new TextDecoder('windows-1252');
 
-/** The top of each page's MediaBox (its height, as TeX's boxes start at 0), in page order; null when the PDF cannot be read. */
 export function pdfPageHeights(pdf: Uint8Array, inflate: (zlib: Uint8Array) => Uint8Array): number[] | null {
   try {
-    // windows-1252 maps each byte to one UTF-16 unit, so string offsets are byte offsets.
     const text = decoder.decode(pdf);
     if (!text.startsWith('%PDF-')) return null;
     const objects = readObjects(pdf, text, inflate);
@@ -28,7 +17,6 @@ export function pdfPageHeights(pdf: Uint8Array, inflate: (zlib: Uint8Array) => U
   }
 }
 
-/** Every object's text by number: top-level ones, then those in object streams that no top-level one replaces. */
 function readObjects(pdf: Uint8Array, text: string, inflate: (zlib: Uint8Array) => Uint8Array): Map<number, string> {
   const objects = new Map<number, string>();
   const head = /(\d+)\s+(\d+)\s+obj\b/g;
@@ -67,7 +55,6 @@ function readObjects(pdf: Uint8Array, text: string, inflate: (zlib: Uint8Array) 
   return objects;
 }
 
-/** The `n` objects of a decoded object stream whose objects start at `first`; a number already defined keeps its definition. */
 function readObjectStream(data: string, n: number, first: number, objects: Map<number, string>): void {
   const numbers = data.slice(0, first).trim().split(/\s+/).map(Number);
   for (let i = 0; i < n; i++) {
@@ -80,7 +67,6 @@ function readObjectStream(data: string, n: number, first: number, objects: Map<n
   }
 }
 
-/** The catalog: the last /Root of a trailer or a cross-reference stream. */
 function rootOf(text: string, objects: Map<number, string>): number | null {
   const all = [...text.matchAll(/\/Root\s+(\d+)\s+\d+\s+R/g)];
   const last = all.at(-1);
@@ -89,13 +75,11 @@ function rootOf(text: string, objects: Map<number, string>): number | null {
   return null;
 }
 
-/** The object number a key of a dictionary refers to. */
 function ref(body: string, key: string): number | null {
   const m = new RegExp(`/${key}\\s+(\\d+)\\s+\\d+\\s+R`).exec(body);
   return m ? Number(m[1]) : null;
 }
 
-/** The four numbers of a MediaBox given in place or by reference. */
 function mediaBox(objects: Map<number, string>, body: string): number[] | null {
   const direct = /\/MediaBox\s*\[([^\]]*)\]/.exec(body);
   const indirect = direct ? null : ref(body, 'MediaBox');
@@ -105,7 +89,6 @@ function mediaBox(objects: Map<number, string>, body: string): number[] | null {
   return numbers.length === 4 && numbers.every(Number.isFinite) ? numbers : null;
 }
 
-/** Appends the heights of the pages under `node`; false for a tree that loops or a page with no box. */
 function walk(objects: Map<number, string>, node: number, inherited: number[] | null, seen: Set<number>, out: number[]): boolean {
   if (seen.has(node) || seen.size > 1_000_000) return false;
   seen.add(node);

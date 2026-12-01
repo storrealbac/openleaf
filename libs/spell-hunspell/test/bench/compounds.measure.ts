@@ -1,4 +1,3 @@
-// How long one German check of a long compound takes (on the page's thread, the engine alone).
 import { it } from 'vitest';
 import createModule from 'hunspell-wasm/wasm/hunspell.js';
 import { assetsFor } from '../../src/assets';

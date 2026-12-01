@@ -2,7 +2,6 @@ import { afterEach } from 'vitest';
 
 const opened: string[] = [];
 
-/** A device key database name no other test or run uses; deleted after the current test. */
 export function freshDbName(): string {
   const name = `crypto-web-test-${crypto.randomUUID()}`;
   opened.push(name);
@@ -12,10 +11,6 @@ export function freshDbName(): string {
 function deleteDatabase(name: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.deleteDatabase(name);
-    // "blocked" is not final: it fires when a connection is still closing (the adapter closes
-    // each one after use, but a close completes only when its transactions have), and the
-    // delete goes on once it has closed. Only a connection left open for good is a failure,
-    // and that shows as a delete that never succeeds.
     const stuck = setTimeout(() => reject(new Error(`deleting ${name} is still blocked after 5 s: a connection was left open`)), 5000);
     request.onsuccess = () => {
       clearTimeout(stuck);
@@ -33,7 +28,6 @@ afterEach(async () => {
   await Promise.all(names.map(deleteDatabase));
 });
 
-/** Reads one record of the adapter's database directly, as an attacker script on the page could. */
 export function readRecord(dbName: string, store: string, key: string): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(dbName);

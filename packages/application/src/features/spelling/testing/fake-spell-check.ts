@@ -1,24 +1,5 @@
 import { SpellUnavailableError, type SpellCheckPort, type SpellChecker, type SpellLanguage } from '../spell-check-port';
 
-/*
- * SpellCheckPort in memory (M4f): a word list per language stands for a
- * Hunspell dictionary. It passes spellCheckContract like the real adapter
- * (libs/spell-hunspell), with the contract's samples (SPELL_SAMPLES) in its
- * lists.
- *
- * As Hunspell does: a word in the list is right as written, and a list word in
- * lower case is also right with a capital first letter and in capitals; a word
- * in capitals in the list is right only so. Suggestions: list words at one or
- * two edits (insert, delete, replace, swap), nearest first, at most 8.
- *
- * Tests set: `delayMs` (an open takes that long, in setTimeout; 0: a
- * microtask), `failNext(n)` (the next n opens reject with
- * SpellUnavailableError), `unavailable` (every open rejects). They read:
- * `opens` (every open asked, by language), `openCheckers()` (loaded and not
- * closed), `checked` (every word sent to check, in order), `suggested`.
- */
-
-/** A small word list per language; the contract's samples are added to it. */
 const BASE_WORDS: Readonly<Record<SpellLanguage, readonly string[]>> = {
   'en-US': ['the', 'a', 'and', 'of', 'to', 'in', 'is', 'it', 'that', 'this', 'with', 'for', 'as', 'by', 'on', 'we', 'text', 'word', 'words', 'house', 'color', 'organize', 'spell', 'check', 'running', 'NASA'],
   'en-GB': ['the', 'a', 'and', 'of', 'to', 'in', 'is', 'it', 'that', 'this', 'with', 'for', 'as', 'by', 'on', 'we', 'text', 'word', 'words', 'house', 'colour', 'organise', 'spell', 'check', 'running', 'NASA'],
@@ -28,7 +9,6 @@ const BASE_WORDS: Readonly<Record<SpellLanguage, readonly string[]>> = {
 };
 
 export interface FakeSpellCheckOptions {
-  /** Words per language, added to the base lists. */
   words?: Partial<Record<SpellLanguage, readonly string[]>>;
   delayMs?: number;
 }
@@ -43,7 +23,6 @@ const isCapitalized = (w: string): boolean => {
 };
 const isAllCaps = (w: string): boolean => w === w.toUpperCase() && w !== w.toLowerCase();
 
-/** Damerau–Levenshtein distance, cut off above `max`. */
 function distance(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return max + 1;
   const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
@@ -103,11 +82,6 @@ class FakeChecker implements SpellChecker {
   }
 }
 
-/**
- * A page with no spell check engine (the self-test page, tests that do not check spelling): every open rejects at
- * once with SpellUnavailableError, with no progress, so switching the spell check on gives 'unavailable'. `opens`
- * counts the opens asked.
- */
 export class UnavailableSpellCheck implements SpellCheckPort {
   opens = 0;
   open(): Promise<SpellChecker> {
@@ -119,7 +93,6 @@ export class UnavailableSpellCheck implements SpellCheckPort {
 export class FakeSpellCheck implements SpellCheckPort {
   delayMs: number;
   unavailable = false;
-  /** Every open asked for, in order. */
   readonly opens: SpellLanguage[] = [];
   readonly checked: string[] = [];
   readonly suggested: string[] = [];
@@ -134,17 +107,14 @@ export class FakeSpellCheck implements SpellCheckPort {
     this.lists = lists;
   }
 
-  /** The next `n` opens reject with SpellUnavailableError. */
   failNext(n = 1): void {
     this.failures += n;
   }
 
-  /** Adds words to a language's list (checkers already open see them). */
   addWords(language: SpellLanguage, words: readonly string[]): void {
     for (const w of words) this.lists[language].add(w);
   }
 
-  /** Checkers loaded and not closed. */
   openCheckers(): readonly SpellChecker[] {
     return this.checkers.filter((c) => !c.closed);
   }

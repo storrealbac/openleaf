@@ -11,15 +11,10 @@ import { reviewKeys } from '../src/review-marks';
 import { frames, mount } from './mount';
 import { announced, marksAre, standInSource } from './spelling-source';
 
-// The spell check's keys must not collide with the app's window shortcuts, CodeMirror's keymaps,
-// the review keys, "show in PDF", or the Vim and Emacs modes; and they must work in each mode.
-
 const TEXT = 'Some teh text with a mistkae.\n';
 const OURS = Object.values(spellingKeys);
-/** The app's window shortcuts (apps/web), the review keys and "show in PDF". */
 const APP = ['Mod-s', 'Mod-Enter', 'Mod-k', 'Mod-Shift-p', showInPdfKey, ...Object.values(reviewKeys)];
 
-/** Every key a keymap binds, on every platform, normalised for comparison (Ctrl and Cmd as Mod). */
 function bound(keymaps: readonly (readonly KeyBinding[])[]): Set<string> {
   const out = new Set<string>();
   const norm = (k: string) => k.replace(/\b(Ctrl|Cmd|Meta)-/g, 'Mod-').toLowerCase();
@@ -72,7 +67,6 @@ describe('spelling keys in each mode', () => {
     expect(view.state.selection.main.head).toBe(TEXT.indexOf('mistkae'));
     expect(view.state.doc.toString()).toBe(TEXT);
     if (mode === 'vim') {
-      // Escape closed the menu, not Vim's insert mode.
       const vim = (getCM(view)?.state as { vim?: { insertMode?: boolean } } | undefined)?.vim;
       expect(vim?.insertMode === true).toBe(state === 'insert');
     }

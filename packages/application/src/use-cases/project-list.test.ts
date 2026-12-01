@@ -1,4 +1,3 @@
-// App.projects (M4g): the merged list and its actions, on the fakes.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   EMPTY_ORGANIZATION,
@@ -77,7 +76,6 @@ function device(remote: MemoryRemoteStore, options: { account?: Account | null; 
   return { ports, store, organization, auth, app: createApp(ports) };
 }
 
-/** A Drive project file holding `files` (texts), as another device would have written it. */
 async function projectFile(name: string, files: Record<string, string>): Promise<Uint8Array> {
   const ports = { archive: new FakeArchive(), documents: new MemoryProjectDocumentPort() };
   const doc = ports.documents.create({ name, mainFile: 'main.tex', engine: 'pdflatex' });
@@ -89,7 +87,6 @@ async function projectFile(name: string, files: Record<string, string>): Promise
   }
 }
 
-/** A Drive whose listings wait, when the test says so: each entry of `holds` is what the next listing waits for before Drive answers it. */
 class HeldListings extends MemoryRemoteStore {
   holds: (Promise<void> | null)[] = [];
   override async list(): ReturnType<MemoryRemoteStore['list']> {
@@ -108,7 +105,6 @@ function deferred(): { promise: Promise<void>; release: () => void; reject: (err
   return { promise, release, reject };
 }
 
-/** The device's `n`th listing from now on waits for `release()`; `listed` settles once it has been read. */
 function holdListing(d: Device, n: number): { release: () => void; listed: Promise<void> } {
   const answer = deferred();
   const read = deferred();
@@ -125,7 +121,6 @@ function holdListing(d: Device, n: number): { release: () => void; listed: Promi
   return { release: answer.release, listed: read.promise };
 }
 
-/** "Save to Google Drive" on a project, in a tab of its own. */
 async function saveToDrive(tab: App, id: string): Promise<void> {
   const s = await tab.openProject(id);
   s.setAutoCompile(false);
@@ -133,7 +128,6 @@ async function saveToDrive(tab: App, id: string): Promise<void> {
   await s.close();
 }
 
-/** The keys a list shows. */
 const keysOf = (projects: readonly ListedProject[], o: Organization, list: 'all' | 'trashed') =>
   visibleProjects(projects, o, { filter: { list }, sort: { by: 'name', descending: false }, query: '' }).map((p) => p.key);
 
@@ -231,7 +225,6 @@ describe('load: the merged list', () => {
     const { projects } = await d.app.projects.load();
     expect(byKey(projects, `remote:${editable.remoteId}`)?.owner).toEqual({ name: '', me: true });
     expect(byKey(projects, `remote:${readable.remoteId}`)?.owner).toEqual({ name: '', me: false });
-    // An old stored link (no owner), offline: the same answer.
     const id = await d.app.openRemoteProject(editable.remoteId);
     const stored = await d.store.load(id);
     if (stored?.remote) await d.store.save({ ...stored, remote: { ...stored.remote, owner: undefined } });
@@ -261,7 +254,7 @@ describe('Review Focus 1: a project shared by someone else, on two devices', () 
     const file = remote.seed('Group report.texproj', await projectFile('Group report', { 'main.tex': tex('g') }), { owner: 'Bob Example' });
     const one = device(remote, { prefix: 'a' });
     const two = device(remote, { prefix: 'b' });
-    await two.app.openRemoteProject(file.remoteId);   // on device two, not on device one
+    await two.app.openRemoteProject(file.remoteId);
     const key = `remote:${file.remoteId}`;
     for (const d of [one, two]) {
       const { projects } = await d.app.projects.load();
@@ -279,7 +272,6 @@ describe('Review Focus 1: a project shared by someone else, on two devices', () 
     expect(listOf(there.projects, there.organization, 'shared')).toEqual(['Group report']);
     const here = await one.app.projects.load();
     expect(listOf(here.projects, here.organization, 'archived')).toEqual(['Group report']);
-    // The same key on both devices, though neither knows of the other.
     expect(byKey(there.projects, key)?.localId).not.toBeNull();
     expect(byKey(here.projects, key)?.localId).toBeNull();
   });
@@ -299,7 +291,6 @@ describe('organize', () => {
     await d.app.projects.organize((o) => withTag(o, { name: 'A', color: RED }, 'a'));
     await vi.advanceTimersByTimeAsync(0);
     expect([here, there]).toEqual([1, 1]);
-    // An edit that changes nothing: nothing saved, nothing told.
     const writes = shared.writes;
     await d.app.projects.organize((o) => withTag(o, { name: 'a', color: RED }, 'b'));
     await vi.advanceTimersByTimeAsync(0);
@@ -331,7 +322,6 @@ describe('the key moves when a device project is saved to Drive', () => {
     s.setAutoCompile(false);
     await s.linkToRemote();
     const remoteId = (await d.store.load(id))?.remote?.remoteId ?? '';
-    // Right after the link: no load() needed for the move.
     const o = await d.organization.load();
     expect(o.tagged).toEqual({ [`remote:${remoteId}`]: ['t'] });
     expect(o.archived).toEqual([`remote:${remoteId}`]);
@@ -357,7 +347,6 @@ describe('the key moves when a device project is saved to Drive', () => {
 });
 
 describe('the key changes when a project lets go of its Drive file, or gets another one (project-list-actions cx9)', () => {
-  /** A project in Drive with a tag, archived or trashed, whose file is gone; its editor has found that out. */
   async function fileGone(flag: (o: Organization, keys: readonly string[], on: boolean) => Organization) {
     const remote = new MemoryRemoteStore();
     const d = device(remote);
@@ -386,7 +375,6 @@ describe('the key changes when a project lets go of its Drive file, or gets anot
     expect(projects.map((p) => p.key)).toEqual([key]);
     expect(organization.tagged[key]).toEqual(['t']);
     expect(counts(projects, organization)).toMatchObject({ all: 0, archived: 1 });
-    // Another computer may still have it under the old key.
     expect(organization.tagged[gone]).toEqual(['t']);
     expect(organization.archived).toContain(gone);
   });
@@ -436,7 +424,6 @@ describe('rename', () => {
 describe('Review Focus 2: make a copy', () => {
   const ACCESS: ProjectAccess = { roomId: 'r'.repeat(32), roomKey: `${'k'.repeat(42)}A`, epoch: 1, editors: [], removed: [] };
 
-  /** A linked project with versions, a comment, a pending insertion and deletion, a linked .bib, a binary, an access list, compile choices and a tag. */
   async function richProject(d: Device): Promise<{ id: string; key: string }> {
     const id = await d.app.createProject('Original');
     const s: ProjectSession = await d.app.openProject(id);
@@ -458,15 +445,14 @@ describe('Review Focus 2: make a copy', () => {
       doc.review.record('main.tex', { from, removed, inserted, before }, 'Ada Lovelace', Date.now());
     };
     const at = doc.readText('main.tex').indexOf('quick');
-    record(at, 6, '');                                  // a pending deletion of "quick "
+    record(at, 6, '');
     const fox = doc.readText('main.tex').indexOf('fox');
-    record(fox, 0, 'red ');                             // a pending insertion of "red "
+    record(fox, 0, 'red ');
     s.setCompileChoices({ draft: true, stopOnFirstError: true });
     s.chat.post('A chat message XYZZY that no copy or export holds.');
     await s.linkToRemote();
     s.createVersion('second');
     await s.close();
-    // The last sync after close settles before the test looks.
     await vi.advanceTimersByTimeAsync(100);
     const stored = await d.store.load(id);
     if (!stored?.remote) throw new Error('not linked');
@@ -504,7 +490,6 @@ describe('Review Focus 2: make a copy', () => {
     expect(copy.remote).toBeNull();
     expect(copy.access).toBeNull();
     expect(copy.compile).toEqual({ stopOnFirstError: false, draft: false });
-    // M4i: the original has a chat (stored and in its Drive file); the copy has none.
     expect(before?.chat).toBeTruthy();
     expect(copy.chat ?? null).toBeNull();
     const doc = d.ports.documents.decode(copy.state);
@@ -528,11 +513,9 @@ describe('Review Focus 2: make a copy', () => {
     const listed = byKey(projects, `local:${copyId}`);
     expect(listed).toMatchObject({ name: 'Copy of Original', owner: null, remoteId: null });
     expect(Object.hasOwn(organization.tagged, `local:${copyId}`)).toBe(false);
-    // The export of the copy equals the export of the original, but for nothing.
     const zipOf = async (k: string) => (await d.app.projects.exportZip(k)).bytes;
     const entries = async (k: string) => new Map((await d.ports.archive.unzip(await zipOf(k))).map((e) => [e.path, e.bytes]));
     expect(await entries(`local:${copyId}`)).toEqual(await entries(key));
-    // Neither export holds the chat.
     for (const k of [key, `local:${copyId}`]) {
       for (const [path, bytes] of await entries(k)) {
         expect(path.startsWith('.project/')).toBe(false);
@@ -593,7 +576,6 @@ describe('deleteOrLeave', () => {
     expect(remote.calls.map((c) => [c.op, c.remoteId, c.outcome])).toEqual([['trash', p.remoteId, 'ok']]);
     expect(remote.file(p.remoteId)?.trashed).toBe(true);
     expect(await d.store.load(p.id)).toBeNull();
-    // Another computer of this person that has a copy keeps it in its trash (the personal sync shares this).
     expect(await d.organization.load()).toEqual(before);
     const after = await d.app.projects.load();
     expect(after.projects).toEqual([]);
@@ -642,14 +624,12 @@ describe('deleteOrLeave', () => {
     await d.app.projects.load();
     expect(await d.app.projects.deleteOrLeave(key)).toBe('left');
     expect((await d.organization.load()).left).toEqual([key]);
-    // Drive still lists it (it is still shared with this account).
     const after = await d.app.projects.load();
     expect(after.projects.some((p) => p.key === key)).toBe(true);
     for (const filter of [{ list: 'all' }, { list: 'shared' }, { list: 'trashed' }, { list: 'archived' }, { tag: null }] as ListFilter[]) {
       expect(visibleProjects(after.projects, after.organization, { filter, sort: { by: 'name', descending: false }, query: '' }).map((p) => p.key)).not.toContain(key);
     }
     expect(counts(after.projects, after.organization).shared).toBe(0);
-    // Opened again on purpose (share link, "Open with", the picker): listed again.
     await d.app.openRemoteProject(theirs.remoteId);
     expect((await d.organization.load()).left).toEqual([]);
     const back = await d.app.projects.load();
@@ -709,7 +689,7 @@ describe('deleteOrLeave', () => {
     const key = `remote:${theirs.remoteId}`;
     await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
     remote.failWith('network');
-    await d.app.projects.load();   // offline: shown as mine (may edit, owner unknown)
+    await d.app.projects.load();
     remote.failWith(null);
     await expect(d.app.projects.deleteOrLeave(key)).rejects.toBeInstanceOf(RemoteAuthError);
     expect(await d.store.load(id)).not.toBeNull();
@@ -732,7 +712,6 @@ describe('a row acted on after the project or the list changed (project-list-act
     expect(liveFiles(remote)).toEqual([]);
     const after = await d.app.projects.load();
     expect([keysOf(after.projects, after.organization, 'all'), keysOf(after.projects, after.organization, 'trashed')]).toEqual([[], []]);
-    // As any project deleted in Drive: its place in the trash list is kept for another computer, under its Drive key.
     expect(after.organization.trashed).toEqual([`remote:${file ?? ''}`]);
   });
 
@@ -805,7 +784,6 @@ describe('a row acted on after the project or the list changed (project-list-act
     remote.failNext('network');
     held.release();
     const error = await deleting.catch((e: unknown) => e);
-    // Not the error the screen answers with "Nothing was removed".
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(RemoteNetworkError);
     const after = await d.app.projects.load();
@@ -956,7 +934,6 @@ describe('a load on its way while a project changes (project-list-actions)', () 
   });
 
   it('GoneNotShown (cx8): nor one in Drive, when Drive made its answer before the delete', async () => {
-    // The answer is made at once and reaches the browser when the test says.
     const answer = deferred();
     let hold = false;
     const remote = new (class extends MemoryRemoteStore {
@@ -977,7 +954,6 @@ describe('a load on its way while a project changes (project-list-actions)', () 
     expect(await d.app.projects.deleteOrLeave(key)).toBe('deleted');
     answer.release();
     expect((await load).projects).toEqual([]);
-    // Nor do the actions know it: they act on what is shown.
     await expect(d.app.projects.deleteOrLeave(key)).rejects.toBeInstanceOf(UnknownProjectError);
   });
 
@@ -999,7 +975,6 @@ describe('a load on its way while a project changes (project-list-actions)', () 
       await vi.advanceTimersByTimeAsync(0);
       expect(remote.inFlight).toBe(1);
       await s.close();
-      // What the list finds on the device each time it is told.
       const told: (string | null | undefined)[] = [];
       d.app.projects.onChange(() => void d.store.load(id).then((stored) => told.push(stored?.remote?.remoteId)));
       remote.resume();

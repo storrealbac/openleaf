@@ -1,5 +1,3 @@
-// Each rule of tabular.ts with its test. Every expected value is worked out by
-// hand from the source written next to it (offsets are UTF-16 code units).
 import { describe, expect, it } from 'vitest';
 import { MAX_TABULAR_COLUMNS, MAX_TABULAR_ROWS, editTabular, parseTabular, type SourceChange, type Tabular, type TabularEdit } from './tabular';
 
@@ -13,7 +11,6 @@ function read(s: string, at = 0): Tabular {
 }
 const texts = (t: Tabular): string[][] => t.rows.map((r) => r.cells.map((c) => c.text));
 
-/** Every cell's offsets give back its text. */
 function positionsHold(s: string, t: Tabular): void {
   for (const r of t.rows) for (const c of r.cells) expect(s.slice(c.from, c.to)).toBe(c.text);
   expect(s.slice(t.spec.from, t.spec.to)).toBe(t.spec.text);
@@ -31,7 +28,6 @@ function applyChanges(s: string, changes: readonly SourceChange[]): string {
   return out + s.slice(p);
 }
 
-/** The source after the edit (null when refused); the result must read back as a table. */
 function edited(s: string, edit: TabularEdit, at = 0): string | null {
   const changes = editTabular(s, read(s, at), edit);
   if (changes === null) return null;
@@ -40,15 +36,10 @@ function edited(s: string, edit: TabularEdit, at = 0): string | null {
   return out;
 }
 
-// \begin{tabular}{lc} is 19 characters: the spec is at 16..18, line 1 starts at 20.
-//  a(20) &(22) b(24) \\(26,27)   newline 28   c(29) &(31) d(33) \\(35,36)   newline 37   \end{tabular}(38..50)
 const T1 = lines(R`\begin{tabular}{lc}`, R`a & b \\`, R`c & d \\`, R`\end{tabular}`);
 
-// \begin{tabular}{|l|c|} is 22 characters.
-//  \hline 23..28 | a & b \\ 30..37 | \hline 39..44 | c & d \\ 46..53 | \hline 55..60 | \end 62..74
 const T2 = lines(R`\begin{tabular}{|l|c|}`, R`\hline`, R`a & b \\`, R`\hline`, R`c & d \\`, R`\hline`, R`\end{tabular}`);
 
-// \multicolumn at 20..31, {2} 32..34, {c} 35..37, { 38, ab 39..40, } 41, & 43, c 45, \\ 47..48, x 50, y 54, z 58, \end 59
 const MC = R`\begin{tabular}{lll}\multicolumn{2}{c}{ab} & c \\ x & y & z\end{tabular}`;
 
 const cell = (from: number, to: number, text: string) => ({ from, to, text, colSpan: 1, multicolumn: null });
@@ -164,7 +155,6 @@ describe('parseTabular: what is read', () => {
   });
 
   it('empty cells and an empty row: where an empty cell is', () => {
-    // a(20) &(22) &(25) c(27) \\(29) \\(32) &(35) b(37) &(39) \end(40)
     const s = R`\begin{tabular}{lll}a &  & c \\ \\ & b &\end{tabular}`;
     expect(read(s).rows).toEqual([
       { from: 20, to: 31, borderTop: 'none', borderBottom: 'none', cells: [cell(20, 21, 'a'), cell(24, 24, ''), cell(27, 28, 'c')] },
@@ -220,7 +210,6 @@ describe('parseTabular: what is read', () => {
       { from: 50, to: 59, borderTop: 'none', borderBottom: 'none', cells: [cell(50, 51, 'x'), cell(54, 55, 'y'), cell(58, 59, 'z')] },
     ]);
     const spaced = read(R`\begin{tabular}{ll}\multicolumn {2} {|c|} { wide } \\\end{tabular}`);
-    // \multicolumn 19..30, {2} 32..34, {|c|} 36..40, { 42, wide 44..47
     expect(spaced.rows[0]?.cells).toEqual([{ from: 44, to: 48, text: 'wide', colSpan: 2, multicolumn: { spec: '|c|' } }]);
     const empty = read(R`\begin{tabular}{ll}\multicolumn{1}{c}{} & b\end{tabular}`);
     expect(empty.rows[0]?.cells[0]).toEqual({ from: 38, to: 38, text: '', colSpan: 1, multicolumn: { spec: 'c' } });
@@ -289,7 +278,6 @@ describe('parseTabular: what is returned as unsupported', () => {
     expect(parseTabular(R`\begin{tabular}{ll}\multicolumn{3}{c}{a}\end{tabular}`, 0)).toEqual({ reason: 'unbalanced', at: 19 });
     expect(parseTabular(R`\begin{tabular}{ll}\multicolumn{0}{c}{a}\end{tabular}`, 0)).toEqual({ reason: 'unbalanced', at: 19 });
     expect(parseTabular(R`\begin{tabular}{ll}a \multicolumn{1}{c}{b} & c\end{tabular}`, 0)).toEqual({ reason: 'unbalanced', at: 21 });
-    // \multicolumn{1}{c}{b} is 19..39; " c" after it: c at 41
     expect(parseTabular(R`\begin{tabular}{ll}\multicolumn{1}{c}{b} c & d\end{tabular}`, 0)).toEqual({ reason: 'unbalanced', at: 41 });
     expect(parseTabular(R`\begin{tabular}{ll}\multicolumn{2}{c}a\end{tabular}`, 0)).toEqual({ reason: 'unbalanced', at: 19 });
   });
@@ -575,7 +563,6 @@ describe('editTabular: refusals of the whole edit', () => {
 });
 
 describe('editTabular: round trip of every edit kind', () => {
-  // A 3x3 table with borders.
   const G = lines(R`\begin{tabular}{|l|c|r|}`, R`\hline`, R`a & b & c \\`, R`\hline`, R`d & e & f \\`, R`g & h & i \\`, R`\hline`, R`\end{tabular}`);
   const g = read(G);
 
@@ -645,7 +632,6 @@ describe('editTabular: round trip of every edit kind', () => {
 
 describe('time', () => {
   const mb = 1_000_000;
-  /** The best of three runs, in ms. */
   const time = (f: () => unknown): number => {
     let best = Infinity;
     for (let r = 0; r < 3; r++) {

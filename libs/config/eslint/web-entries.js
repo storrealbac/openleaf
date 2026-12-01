@@ -1,12 +1,3 @@
-// Which files of apps/web/app may import the browser-only and bundle-heavy entries
-// (`@typescript-eslint/no-restricted-imports`). The prerendered public pages evaluate every module
-// a route imports statically, and every page downloads what it imports statically:
-//   074d5bb  PdfPane imported @lib/pdf-viewer directly; prerendering evaluated PDF.js in Node.
-//   f7bdd56  every language's catalogs were bundled; only @lib/i18n/bundled imports them now.
-// The rest keeps the on-demand loading that apps/web/CODE-SPLITTING.md describes. A type-only
-// import is always allowed: it leaves nothing in the bundle.
-
-/** @type {{ name: string, allowedIn: string[], message: string }[]} */
 const ENTRIES = [
   {
     name: '@lib/pdf-viewer',
@@ -42,16 +33,11 @@ const ENTRIES = [
 
 const RULE = '@typescript-eslint/no-restricted-imports';
 
-/** @param {typeof ENTRIES} entries */
 function ruleFor(entries) {
   const paths = entries.map(({ name, message }) => ({ name, message, allowTypeImports: true }));
   return { [RULE]: ['error', { paths }] };
 }
 
-/**
- * Flat config blocks: one for apps/web/app, and one per allowed place with the entries it may not import.
- * @param {string[]} testFiles globs of test files, which may import anything
- */
 export function webEntryBlocks(testFiles) {
   const places = [...new Set(ENTRIES.flatMap((e) => e.allowedIn))];
   return [

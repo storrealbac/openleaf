@@ -4,9 +4,6 @@
 <body>
 <pre id="out">loading</pre>
 <script>
-// window.check.compile({ manifestUrl, engine, files: [{ path, text }], mainFile })
-// resolves to { exitCode, pdf (base64 or null), log, lookups, ready, ms }.
-// Each call starts a new worker; run it in a fresh browser context for a first visit.
 const DRIVERS = { pdflatex: 'pdftex_bibtex8', xelatex: 'xetex_bibtex8_dvipdfmx', lualatex: 'luahbtex_bibtex8' };
 
 function rpc(worker, msg, key) {

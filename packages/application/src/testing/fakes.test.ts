@@ -1,4 +1,3 @@
-// Each fake passes its own contract suite.
 import {
   FakeArchive,
   FakeAuth,
@@ -58,7 +57,6 @@ projectStoreChatContract(() => new MemoryProjectStore());
 projectDocumentContract(() => new MemoryProjectDocumentPort(), {
   editText: (doc, path, from, removedLength, inserted) => (doc as MemoryProjectDocument).editText(path, from, removedLength, inserted),
 });
-// The fake reads stored entries only; the real adapter must also read deflated ones.
 archiveContract(() => new FakeArchive(), { deflate: false });
 cryptoContract(() => new FakeCrypto());
 collabTransportContract(() => {

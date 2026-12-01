@@ -44,16 +44,12 @@ import {
 
 export interface ReviewPanelProps {
   review: ProjectReview;
-  /** The session's review as snapshots; its path is the open file. */
   feed: ReviewFeed;
   selection: ReviewSelection;
   drafts: DraftStore;
-  /** A viewer reads everything and is offered nothing that changes it. */
   readOnly: boolean;
-  /** The name this device writes under: its own messages can be edited and deleted. */
   me: string;
   onClose(): void;
-  /** The heading takes the focus when the panel opens (opened from its control; not when a mark in the editor opened it). */
   focusOnOpen?: boolean;
 }
 
@@ -61,7 +57,6 @@ const SELECT = 'data-review-select';
 const SHORTCUT_PC = 'Ctrl+Alt+M';
 const SHORTCUT_MAC = '⌘⌥M';
 
-/** What an item can do, from the panel. Stable for the panel's life, so memoized items do not draw again. */
 interface Actions {
   select(id: string): void;
   reply(threadId: string, text: string): boolean;
@@ -73,7 +68,6 @@ interface Actions {
   reject(id: string): void;
 }
 
-/** How an item names people and times. */
 interface Labels {
   author(raw: string): string;
   time(at: number): { iso: string; text: string };
@@ -85,7 +79,6 @@ function useLabels(): Labels {
   const language = i18n.language;
   const anonymous = t('review.anonymous');
   const yesterday = t('review.yesterday', { time: '\u0001' });
-  // A new object only when the language or the clock's day may have changed.
   const today = useToday();
   return useMemo(
     () => ({
@@ -99,7 +92,6 @@ function useLabels(): Labels {
   );
 }
 
-/** Moves the focus between the items' first buttons with the arrow keys, Home and End. */
 function onItemsKey(e: KeyboardEvent<HTMLElement>): void {
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
   const target = e.target as HTMLElement;
@@ -112,13 +104,6 @@ function onItemsKey(e: KeyboardEvent<HTMLElement>): void {
   items[next]?.focus();
 }
 
-/**
- * The review panel, beside the editor: the open file's comment threads and
- * suggestions in text order (each with its author and time), threads whose text
- * is gone and resolved threads apart, the track-changes switch, and for editors
- * every action on them. Selecting an item marks it in the editor and scrolls the
- * editor to it; an item reached in the editor is selected and scrolled to here.
- */
 export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onClose, focusOnOpen = false }: ReviewPanelProps) {
   const t = useT('editor');
   const snapshot = useSyncExternalStore(feed.subscribe, feed.getSnapshot);
@@ -126,7 +111,6 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
   const draft = useSyncExternalStore(drafts.subscribe, drafts.get);
   const labels = useLabels();
   const [confirm, setConfirm] = useState<Confirm | null>(null);
-  // Items drawn, per file: back to one page when another file is shown.
   const [paging, setPaging] = useState<{ path: string | null; limit: number }>({ path: null, limit: PAGE_SIZE });
   const [showResolved, setShowResolved] = useState(false);
   const [announcement, setAnnouncement] = useState('');
@@ -134,18 +118,15 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
   const list = useRef<HTMLDivElement>(null);
   const path = snapshot.path;
 
-  // Opened from its control: the heading takes the focus, so the keyboard is in the panel.
   const focusFirst = useRef(focusOnOpen);
   useEffect(() => {
     if (focusFirst.current && drafts.get()?.focus !== true) heading.current?.focus();
   }, [drafts]);
 
-  // An item reached in the editor is drawn even when it is on a later page.
   const reached = selected.id !== null && selected.from === 'editor' ? snapshot.open.findIndex((v) => v.id === selected.id) : -1;
   const limit = Math.max(paging.path === path ? paging.limit : PAGE_SIZE, reached >= 0 ? Math.ceil((reached + 1) / PAGE_SIZE) * PAGE_SIZE : 0);
   const showMore = () => setPaging({ path, limit: limit + PAGE_SIZE });
 
-  /** Runs a change; says in words why it did not happen. */
   const act = useCallback(
     (run: () => void): boolean => {
       try {
@@ -174,7 +155,6 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
       reply: (threadId, text) => act(() => review.reply(threadId, text)),
       edit: (threadId, messageId, text) => act(() => review.editMessage(threadId, messageId, text)),
       deleteMessage: (thread, messageId) => {
-        // The last message: the thread goes with it, so it is confirmed like deleting the thread.
         if (thread.messages.length === 1) setConfirm(confirmThread(thread));
         else act(() => review.deleteMessage(thread.id, messageId));
       },
@@ -186,13 +166,11 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
     [act, review, selection],
   );
 
-  // An item reached in the editor is scrolled to, without taking the focus.
   useEffect(() => {
     if (selected.id === null || selected.from !== 'editor') return;
     list.current?.querySelector<HTMLElement>(`[data-review-id="${CSS.escape(selected.id)}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [selected]);
 
-  // Another person's new comment or reply, said politely; never one's own typing.
   const lastArrival = useRef(snapshot.arrival?.seq ?? 0);
   useEffect(() => {
     const a = snapshot.arrival;
@@ -362,7 +340,6 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
                     done = confirmed(review, c);
                   });
                   if (!ok || done === null) return;
-                  // Something arrived while the dialog was open: it is shown again with it, and nothing changed.
                   if (done.kind === 'changed') setConfirm(done.confirm);
                   else if (c.kind !== 'thread') {
                     const { count } = done;
@@ -380,7 +357,6 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
   );
 }
 
-/** The project's switch: one step to turn off. A viewer reads its state. */
 function TrackingControl({ review, tracking, readOnly, act }: { review: ProjectReview; tracking: boolean; readOnly: boolean; act(run: () => void): boolean }) {
   const t = useT('editor');
   const hintId = useId();
@@ -410,14 +386,12 @@ function TrackingControl({ review, tracking, readOnly, act }: { review: ProjectR
   );
 }
 
-/** The box of a new comment: it belongs to the text selected when it was opened, and says so when that text is gone. */
 function DraftBox({ drafts, review, selection, feed }: { drafts: DraftStore; review: ProjectReview; selection: ReviewSelection; feed: ReviewFeed }) {
   const t = useT('editor');
   const draft = useSyncExternalStore(drafts.subscribe, drafts.get);
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const placed = draft?.placed ?? 0;
-  // Each time it is placed on a selection, and only then, the box takes the focus.
   useEffect(() => {
     if (drafts.get()?.focus !== true) return;
     box.current?.focus();
@@ -435,7 +409,6 @@ function DraftBox({ drafts, review, selection, feed }: { drafts: DraftStore; rev
       feed.refresh();
       selection.select(thread.id, 'panel');
     } catch (error) {
-      // The text went between the last change and the click: keep the words, say so.
       if (error instanceof ReadOnlyProjectError) toast.error(t('review.errors.readOnly'));
       else drafts.follow(null);
     }
@@ -511,7 +484,6 @@ function When({ at, labels }: { at: number; labels: Labels }) {
   );
 }
 
-/** A long text cut, with a button to read all of it (in a scrolling box, for a very long one). */
 function LongText({ text, max, className, as = 'p' }: { text: string; max: number; className?: string; as?: 'p' | 'del' | 'ins' }) {
   const t = useT('editor');
   const [open, setOpen] = useState(false);
@@ -543,7 +515,6 @@ interface ItemProps {
   labels: Labels;
 }
 
-/** One thread or suggestion. Memoized: typing elsewhere in the file does not draw it again. */
 const Item = memo(function Item(props: ItemProps) {
   return props.view.kind === 'thread' ? <ThreadItem {...props} view={props.view} /> : <ChangeItem {...props} view={props.view} />;
 });
@@ -835,5 +806,4 @@ function ChangeItem({ view, selected, readOnly, actions, labels }: ItemProps & {
   );
 }
 
-// In its own module so that the workspace can use it without loading this panel (apps/web/CODE-SPLITTING.md).
 export { useFollowDraft } from './follow-draft';

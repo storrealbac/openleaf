@@ -1,5 +1,3 @@
-// e2e 11: dropping a zip on the project list imports it and opens it; dropping a
-// file that is not a zip says so and imports nothing.
 import { expect, test } from '@playwright/test';
 import { dropFiles, exportFiles, fileRow, text } from './actions';
 import { expectOutcome } from './helpers';
@@ -16,7 +14,6 @@ test('a zip dropped on the project list becomes a project', async ({ page }, tes
   const main = page.getByRole('main');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Projects');
 
-  // Not a zip: refused with a message, no project.
   await dropFiles(main, [{ name: 'notes.txt', bytes: text('hello'), type: 'text/plain' }]);
   await expect(page.getByText('notes.txt is not a zip file.')).toBeVisible();
   await expect(page).toHaveURL(/\/projects$/);

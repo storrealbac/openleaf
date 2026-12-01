@@ -1,4 +1,3 @@
-// The notices in licenses/ are the packages' own files, byte for byte, for the versions pinned.
 import { describe, expect, it } from 'vitest';
 import pkg from '../package.json';
 import { MATH_LICENSES, MISSING_MATH_NOTICES } from '../src/index';
@@ -9,7 +8,6 @@ import gfl from '../licenses/new-computer-modern/GUST-FONT-LICENSE.txt?raw';
 import lppl from '../licenses/new-computer-modern/lppl-1-3c.txt?raw';
 
 const shipped: [string, string, string][] = [['licenses/mathjax-src/LICENSE', copy0, original0]];
-/** Downloaded (see src/licenses.ts): checked by their content, not against a package. */
 const downloaded: Record<string, string> = {
   'licenses/new-computer-modern/GUST-FONT-LICENSE.txt': gfl,
   'licenses/new-computer-modern/lppl-1-3c.txt': lppl,

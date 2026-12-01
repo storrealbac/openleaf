@@ -1,9 +1,3 @@
-// For Vite's `optimizeDeps.include` (dev server and vitest only; a production build does not use
-// it): every MathJax module src/engine.ts imports, and every dynamic font file src/font-files.ts
-// can import. Found up front, they are bundled in one optimizer run, so there is one copy of the
-// font class (the dynamic files register their data on it) and Vite does not reload the page when
-// a formula first needs a range. Kept beside the engine so its import list and this one change
-// together.
 import { readdirSync } from 'node:fs';
 
 const MODULES = [
@@ -24,11 +18,6 @@ const MODULES = [
   '@mathjax/mathjax-newcm-font/js/chtml.js',
 ];
 
-/**
- * @param {string} [from] a package whose dependencies these are, for a project that does not
- *   depend on MathJax itself: each entry becomes `${from} > ${entry}` (Vite's nested form).
- * @returns {string[]}
- */
 export function mathOptimizeDeps(from) {
   const dynamic = readdirSync(new URL('./node_modules/@mathjax/mathjax-newcm-font/mjs/chtml/dynamic/', import.meta.url))
     .filter((f) => f.endsWith('.js'))

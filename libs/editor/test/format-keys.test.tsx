@@ -4,13 +4,6 @@ import { userEvent } from 'vitest/browser';
 import { formatKeyCollisions, formatKeys, keyBindingCollisions } from '../src/index';
 import { frames, mount } from './mount';
 
-/*
- * Mod-b and Mod-i (src/format.ts), in the three key-binding modes, on Linux and Windows where
- * Mod is Ctrl (as the other key tests here). CodeMirror's own Mod-i (select the parent syntax
- * node) is overridden. Vim keeps Ctrl-b and Ctrl-i for itself in normal and visual mode and
- * leaves them in insert mode; Emacs keeps C-b (backward-char) and leaves C-i.
- */
-
 const BOLD = '{Control>}b{/Control}';
 const ITALIC = '{Control>}i{/Control}';
 
@@ -20,7 +13,6 @@ describe('format keys', () => {
     const app = ['Mod-s', 'Mod-Enter', 'Mod-k', 'Mod-Shift-p', 'Mod-Alt-Enter', 'Mod-Alt-n', 'Mod-Alt-p', 'Mod-Alt-o', 'Mod-Alt-m'];
     expect(app).not.toContain(formatKeys.bold);
     expect(app).not.toContain(formatKeys.italic);
-    // The modes' collisions with the app's shortcuts are unchanged by these keys.
     expect(keyBindingCollisions.vim).not.toContain('Mod-b');
     expect(formatKeyCollisions).toEqual({ default: [], vim: ['Mod-b', 'Mod-i'], emacs: ['Mod-b'] });
   });

@@ -7,11 +7,6 @@ import { presenceColor } from '@core/domain';
 import { createYjsDocuments, editorBinding, reviewMarksSource, type ReviewMark } from '../src/index';
 import { SETTINGS } from './helpers';
 
-// The editor binding with track changes: what it records (only the user's own
-// edits, while the project's switch is on and an author is given), undo and
-// redo of tracked edits, two bound editors on two copies, and the marks the
-// editor draws.
-
 const views: EditorView[] = [];
 afterEach(() => {
   for (const v of views.splice(0)) v.destroy();
@@ -61,7 +56,6 @@ const redo = (view: EditorView) => key(view, '{Control>}y{/Control}');
 const textOf = (doc: ProjectDocument, c: FileTrackedChange) => (c.kind === 'insert' ? doc.readText(c.path).slice(c.range.from, c.range.to) : c.text);
 const shown = (doc: ProjectDocument) => doc.review.changes().map((c) => [c.kind, c.author, textOf(doc, c)]);
 
-/** Every suggestion describes the text as it is: an insertion's text is there; a deletion's text is not at its position. */
 function consistent(doc: ProjectDocument): void {
   const text = doc.readText('main.tex');
   for (const c of doc.review.changes()) {
@@ -138,7 +132,7 @@ describe('editorBinding with track changes', () => {
     expect(view.state.doc.toString()).toBe('one two three four');
     expect(doc.review.changes()).toEqual([]);
     type(view, 0, 'A ');
-    backspace(view, 6, 10); // "two "
+    backspace(view, 6, 10);
     expect(doc.readText('main.tex')).toBe('A one three four');
     const [ins, del] = doc.review.changes();
     doc.review.reject(ins?.id ?? '');
@@ -158,7 +152,7 @@ describe('editorBinding with track changes', () => {
     view.dispatch({
       changes: [
         { from: 0, insert: 'X' },
-        { from: 4, to: 8 }, // "bbb "
+        { from: 4, to: 8 },
         { from: 11, insert: 'Y' },
       ],
     });
@@ -193,7 +187,6 @@ describe('editorBinding with track changes', () => {
   });
 
   it('never puts untracked and tracked edits in one undo step, however quickly one follows the other', async () => {
-    // The e2e 78 order: the whole text replaced with tracking off, the switch turned on, then typing, all within 500 ms.
     const doc = fresh('template\n', false);
     const view = open(doc);
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'Kittiwakes nest.\n' }, userEvent: 'input.paste' });
@@ -205,7 +198,6 @@ describe('editorBinding with track changes', () => {
     expect(doc.review.changes()).toEqual([]);
     await undo(view);
     expect(doc.readText('main.tex')).toBe('template\n');
-    // And back: tracked typing, the switch off, untracked typing.
     await redo(view);
     await redo(view);
     expect(doc.readText('main.tex')).toBe('Kittiwakes nest. Soon.\n');
@@ -251,7 +243,6 @@ describe('editorBinding with track changes', () => {
     await redo(view);
     expect(doc.readText('main.tex')).toBe('The red fox.');
     expect(shown(doc)).toEqual([['insert', 'Ada', 'red ']]);
-    // What was redone is a suggestion like any: rejecting it removes it.
     doc.review.reject(doc.review.changes()[0]?.id ?? '');
     expect(doc.readText('main.tex')).toBe('The fox.');
   });
@@ -287,7 +278,6 @@ describe('editorBinding with track changes', () => {
         await redo(view);
         consistent(doc);
         expect(doc.review.changes(), `${step} ${kind}`).toEqual([]);
-        // Accept and reject are not undone: an undo after one is an undo of the typing, as an ordinary edit.
         if (step === 'reject') expect(doc.readText('main.tex'), kind).toBe(settled);
       }
     }
@@ -318,7 +308,6 @@ describe('editorBinding with track changes', () => {
         if (kind === 'insert') type(view, 4, 'big ');
         else backspace(view, 6, 8);
         const other = port.decode(doc.encode());
-        // Ada goes on while the other copy resolves what it has of the suggestion.
         if (kind === 'insert') type(view, 8, 'fat ');
         else backspace(view, 4, 6);
         other.review[verb](other.review.changes().map((c) => c.id));
@@ -386,8 +375,8 @@ describe('editorBinding with track changes', () => {
     b.onLocalUpdate((u) => a.applyUpdate(u));
     type(ada, 4, 'big ');
     type(bob, 8, 'black ');
-    type(ada, 6, 'x'); // inside her own word
-    backspace(bob, 26, 30); // Bob deletes "the "
+    type(ada, 6, 'x');
+    backspace(bob, 26, 30);
     type(ada, 0, '> ');
     expect(ada.state.doc.toString()).toBe(bob.state.doc.toString());
     expect(shown(a)).toEqual(shown(b));
@@ -398,7 +387,6 @@ describe('editorBinding with track changes', () => {
       if (c.author === 'Ada') expect(['bixg ', '> ']).toContain(t);
       else expect(['black ', 'the ']).toContain(t);
     }
-    // Accepts and rejects on either side, in a mix.
     const ids = a.review.changes().map((c) => c.id);
     a.review.accept(ids[0] ?? '');
     b.review.reject(ids[1] ?? '');
@@ -409,7 +397,6 @@ describe('editorBinding with track changes', () => {
     expect(bob.state.doc.toString()).toBe(b.readText('main.tex'));
     expect(a.review.changes()).toEqual([]);
     expect(b.review.changes()).toEqual([]);
-    // Undo after it all leaves both consistent and equal.
     await undo(ada);
     await undo(bob);
     expect(a.readText('main.tex')).toBe(b.readText('main.tex'));
@@ -422,18 +409,16 @@ describe('editorBinding with track changes', () => {
     const b = port.decode(a.encode());
     const ada = open(a, { author: () => 'Ada' });
     const bob = open(b, { author: () => 'Bob' });
-    // Offline from each other: both type, then exchange.
     type(ada, 6, 'ADA ');
     backspace(ada, 0, 6);
     type(bob, 11, 'BOB ');
-    backspace(bob, 11, 15); // his own pending text: no record
+    backspace(bob, 11, 15);
     type(bob, 11, 'B ');
-    backspace(bob, 13, 18); // "gamma"
+    backspace(bob, 13, 18);
     exchange(a, b);
     expect(a.readText('main.tex')).toBe(b.readText('main.tex'));
     expect(shown(a)).toEqual(shown(b));
     expect(new Set(a.review.changes().map((c) => c.author))).toEqual(new Set(['Ada', 'Bob']));
-    // Crossing: each side handles every suggestion at once, a accepts what b rejects and back.
     const ids = a.review.changes().map((c) => c.id);
     a.review.accept(ids.filter((_, i) => i % 2 === 0));
     a.review.reject(ids.filter((_, i) => i % 2 === 1));
@@ -453,7 +438,7 @@ describe('reviewMarksSource', () => {
     const t = doc.review.startThread('main.tex', { from: 4, to: 9 }, 'Cy', 1, 'quick?');
     doc.review.startThread('main.tex', { from: 16, to: 19 }, 'Cy', 2, 'gone soon');
     type(ada, 0, 'Oh ');
-    backspace(ada, 13, 19); // "brown "
+    backspace(ada, 13, 19);
     open(doc, { author: () => 'Bob' });
     const source = reviewMarksSource(doc, 'main.tex');
     const marks: readonly ReviewMark[] = source.marks();
@@ -465,7 +450,6 @@ describe('reviewMarksSource', () => {
       { kind: 'delete', id: del?.id, from: 13, to: 13, text: 'brown ', author: 'Ada', color: presenceColor('Ada') },
       expect.objectContaining({ kind: 'comment', from: 13, to: 16 }),
     ]);
-    // A detached thread is not drawn.
     backspace(ada, 13, 16);
     expect(source.marks().filter((m) => m.kind === 'comment').map((m) => m.id)).toEqual([t.id]);
   });
@@ -487,7 +471,6 @@ describe('reviewMarksSource', () => {
     doc.review.startThread('other.tex', { from: 0, to: 1 }, 'Cy', 3, 'O?');
     doc.createText('other.tex', 'Changed.');
     expect(calls).toBe(2);
-    // The same array while nothing changed.
     expect(source.marks()).toBe(source.marks());
     off();
     type(view, 0, 'B');

@@ -1,5 +1,3 @@
-// A file that is gone after a deploy is answered by the single-page host with index.html and status
-// 200. Such a page never reaches Hunspell: open rejects with SpellUnavailableError.
 import { afterEach, describe, expect, it } from 'vitest';
 import { SPELL_LANGUAGES, SpellUnavailableError, type SpellChecker } from '@core/application';
 import { assetsFor, createHunspellSpellCheck, type SpellAssets } from '../src/index';
@@ -7,7 +5,6 @@ import { isAff, isDic, isWasm } from '../src/validate';
 
 const PAGE = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>Openleaf</title></head><body><div id="root"></div></body></html>\n';
 const urls: string[] = [];
-/** A URL that answers `text` with status 200, as the host answers an unknown path. */
 function served(text: string, type = 'text/html'): string {
   const url = URL.createObjectURL(new Blob([text], { type }));
   urls.push(url);

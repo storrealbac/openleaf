@@ -1,5 +1,3 @@
-// The symbol palette's catalog (M4e): data, one entry per symbol. Its name in each UI language is
-// editor:editorAids.symbols.names.<id> (libs/i18n/locales); see symbols.ts.
 import type { SymbolEntry } from './symbols';
 
 export const SYMBOLS = [

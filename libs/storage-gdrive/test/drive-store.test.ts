@@ -16,7 +16,6 @@ import { googleStandIn } from './google-stand-in';
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 const PROJECT_PROPS = { kind: 'texproj', format: '1' };
 
-/** Deterministic bytes (xorshift32). */
 function bytesOf(length: number, seed: number): Uint8Array {
   const out = new Uint8Array(length);
   let x = seed >>> 0 || 1;
@@ -33,7 +32,6 @@ function bytesOf(length: number, seed: number): Uint8Array {
 
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 
-/** Index of the first differing byte, or -1. Faster than toEqual on megabytes. */
 function firstDifference(a: Uint8Array, b: Uint8Array): number {
   if (a.length !== b.length) return Math.min(a.length, b.length);
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return i;
@@ -68,12 +66,10 @@ remoteProjectStoreContract(() => {
       sim.deleteBehind(remoteId);
     },
     makeReadOnly(remoteId) {
-      // Ownership moves to Grace, who makes Ada a reader. Ada's grant for the file stays.
       sim.setOwner(remoteId, 'grace@example.test');
       sim.setRole(remoteId, ADA.email, 'reader');
     },
     async shareFromOther(name, bytes, ownerName) {
-      // Another account creates the file through the app, shares it with Ada as a writer, and Ada picks it.
       const other = { email: 'other-owner@example.test', name: ownerName };
       sim.addAccount(other);
       const { id } = sim.seedFile({ name, bytes, owner: other.email, mimeType: PROJECT_MIME_TYPE, appProperties: PROJECT_PROPS });
@@ -159,7 +155,6 @@ describe('createDriveStore on the Drive simulator', () => {
     expect(a.saved).toBe(false);
     expect(b.saved).toBe(false);
     expect(a.meta.revision).toBe(sim.file(small.remoteId)?.headRevisionId);
-    // No media PATCH, and no PUT of bytes to a session (the large one may have opened a session).
     expect(sim.requests.filter((r) => r.uploadType === 'media' || r.session)).toEqual([]);
     expect([sim.file(small.remoteId)?.version, sim.file(large.remoteId)?.version]).toEqual(versions);
     expect(sim.file(small.remoteId)?.bytes).toEqual(utf8('theirs'));
@@ -176,7 +171,6 @@ describe('createDriveStore on the Drive simulator', () => {
     sim.trashBehind(trashed.id);
     const newer = sim.seedFile({ name: 'Newer format.texproj', bytes: utf8('n'), mimeType: PROJECT_MIME_TYPE, appProperties: { kind: 'texproj', format: '2' } });
     const list = await store.list();
-    // A newer format is still listed: opening it is refused later with a specific error.
     expect(list.map((m) => m.name).sort()).toEqual(['Mine.texproj', 'Newer format.texproj']);
     expect(list.map((m) => m.remoteId)).toEqual(newer.modifiedTime > mine.modifiedAt ? [newer.id, mine.remoteId] : [mine.remoteId, newer.id]);
   });
@@ -210,7 +204,6 @@ describe('createDriveStore on the Drive simulator', () => {
     const lists = sim.requests.filter((r) => r.path === '/drive/v3/files');
     expect(lists.map((r) => r.status)).toEqual([429, 403, 200]);
     const [a, b, c] = lists.map((r) => r.at) as [number, number, number];
-    // Timers never fire early; allow 2 ms for clock rounding.
     expect(b - a).toBeGreaterThanOrEqual(28);
     expect(c - b).toBeGreaterThanOrEqual(58);
   });
@@ -219,7 +212,6 @@ describe('createDriveStore on the Drive simulator', () => {
     const { sim, store } = setup();
     sim.rateLimitNext(10, '403-project');
     await expect(store.list()).rejects.toBeInstanceOf(RemoteQuotaError);
-    // The first try and three retries.
     expect(sim.requests.filter((r) => r.path === '/drive/v3/files')).toHaveLength(4);
   });
 
@@ -230,7 +222,6 @@ describe('createDriveStore on the Drive simulator', () => {
     const s = setup({
       wrap: (inner) => async (input, init) => {
         const res = await inner(input, init);
-        // Another device writes while this store waits to retry.
         if (res.status === 429 && !interfered && sim) {
           interfered = true;
           sim.writeBehind(target, utf8('theirs'));
@@ -279,7 +270,6 @@ describe('createDriveStore on the Drive simulator', () => {
   });
 
   describe('a create with an id taken before it (files.generateIds)', () => {
-    /** The answer of the next matching request is lost on the wire: Drive has done the work. */
     function losing(matches: (method: string, url: string) => boolean) {
       let armed = true;
       const wrap = (inner: FetchLike): FetchLike => async (input, init) => {
@@ -338,7 +328,6 @@ describe('createDriveStore on the Drive simulator', () => {
       it(`with an id that Drive refuses as a bad request (${how}) is made without it: nothing was made before, and the save works`, async () => {
         const { sim, store } = setup();
         const bytes = bytesOf(size, 3);
-        // The simulator, as Drive, refuses an id it did not give to this account.
         const meta = await store.create('P.texproj', bytes, 'not-a-usable-id');
         expect(meta.remoteId).not.toBe('not-a-usable-id');
         expect(meta.existed ?? false).toBe(false);
@@ -441,7 +430,6 @@ describe('createDriveStore on the Drive simulator', () => {
     await expect(store.download(foreign.id)).rejects.toBeInstanceOf(RemoteNotFoundError);
     const shared = sim.seedFile({ name: 'Shared.texproj', bytes: utf8('s'), mimeType: PROJECT_MIME_TYPE, appProperties: PROJECT_PROPS, owner: 'bob@example.test' });
     sim.setRole(shared.id, ADA.email, 'reader');
-    // Under drive.file the shared file stays 404 to Ada's app until she approves it (Picker).
     await expect(store.download(shared.id)).rejects.toBeInstanceOf(RemoteNotFoundError);
     sim.approve(shared.id, ADA.email);
     const got = await store.download(shared.id);
@@ -486,10 +474,8 @@ describe('createDriveStore on the Drive simulator', () => {
     await catchIt(store.update(meta.remoteId, utf8('x'), meta.revision));
     sim.setStorageFull(false);
     await catchIt(store.download('no-such-file'));
-    // The first try and three retries, all rate-limited.
     sim.rateLimitNext(4);
     await catchIt(store.list());
-    // A server that echoes the Authorization header back in its error message (again on every try).
     sim.failNext({ status: 500, reason: 'backendError', message: `upstream said: Authorization: Bearer ${token}` }, 4);
     await catchIt(store.list());
     sim.failNext({ status: 400, reason: 'badRequest', message: `bad token ${token}` });
@@ -512,7 +498,6 @@ describe('createDriveStore: one operation, one account', () => {
   const BOB: Account = { email: 'bob@example.test', name: 'Bob Babbage' };
   const bearer = (init: RequestInit | undefined): string => (new Headers(init?.headers).get('Authorization') ?? '').replace('Bearer ', '');
 
-  /** A store for Ada that runs `then` once, right after the answer to the first request `when` picks; with the tokens it sent. */
   function interrupted(when: (method: string, res: Response) => boolean, then: (h: { auth: FakeAuth; sim: DriveSimulator }) => void | Promise<void>) {
     const sent: string[] = [];
     let armed = false;
@@ -538,7 +523,6 @@ describe('createDriveStore: one operation, one account', () => {
     };
   }
 
-  /** Ada signs out and Bob signs in, in this page. */
   async function bobSignsIn({ auth, sim }: { auth: FakeAuth; sim: DriveSimulator }): Promise<void> {
     await auth.signOut();
     auth.grant(BOB);
@@ -548,7 +532,6 @@ describe('createDriveStore: one operation, one account', () => {
   it('a save whose account signs out while its first answer is on the way writes nothing as the next account', async () => {
     const h = interrupted((method) => method === 'GET', bobSignsIn);
     const meta = await h.store.create('P.texproj', utf8('one'));
-    // Bob may write this file too: only the account the save began with keeps his token off it.
     h.sim.setRole(meta.remoteId, BOB.email, 'writer');
     h.sim.approve(meta.remoteId, BOB.email);
     h.arm();
@@ -590,7 +573,6 @@ describe('createDriveStore: one operation, one account', () => {
     h.arm();
     await expect(h.store.download(meta.remoteId)).rejects.toBeInstanceOf(RemoteAuthError);
     expect(h.sent).toEqual([h.token]);
-    // The operations of the new sign-in are its own.
     expect((await h.store.download(meta.remoteId)).bytes).toEqual(utf8('one'));
   });
 
@@ -633,7 +615,6 @@ describe('createDriveStore: one operation, one account', () => {
       fetch: async (input, init) => {
         sent.push(bearer(init));
         const res = await sim.fetch(input, init);
-        // The first request of the save: its answer is held until the window has answered.
         if (hold) await new Promise<void>((resolve) => (gate.open = resolve));
         hold = false;
         return res;
@@ -660,7 +641,6 @@ describe('createDriveStore: one operation, one account', () => {
 describe('createDriveStore: the owner and the trash (M4g)', () => {
   const BOB = { email: 'bob@example.test', name: 'Bob Babbage' };
 
-  /** A file `owner` created through the app and shared with Ada as `role`, picked by Ada. */
   function sharedWithAda(sim: DriveSimulator, role: 'writer' | 'reader', name = 'Bob.texproj', owner: { email: string; name: string | null } = BOB): string {
     sim.addAccount(owner);
     const { id } = sim.seedFile({ name, bytes: utf8('bob'), owner: owner.email, mimeType: PROJECT_MIME_TYPE, appProperties: PROJECT_PROPS });
@@ -686,7 +666,6 @@ describe('createDriveStore: the owner and the trash (M4g)', () => {
     await store.rename(meta.remoteId, 'R.texproj');
     await store.trash(meta.remoteId);
     const fields = urls.map((u) => new URL(u).searchParams.get('fields')).filter((f): f is string => f !== null);
-    // Every call that reads a File (list, get, both kinds of create, update, rename); the trash's PATCH asks for id only.
     const fileReads = fields.filter((f) => f !== 'id');
     expect(fileReads.length).toBeGreaterThanOrEqual(7);
     for (const f of fileReads) {
@@ -705,7 +684,6 @@ describe('createDriveStore: the owner and the trash (M4g)', () => {
     const got = await store.download(theirs);
     expect(got.meta.owner).toEqual({ name: BOB.name, me: false });
     expect(got.meta.canEdit).toBe(false);
-    // An owner whose account has no display name: Drive leaves displayName out, and the owner is unknown.
     const nameless = sharedWithAda(sim, 'writer', 'N.texproj', { email: 'nameless@example.test', name: null });
     expect((await store.download(nameless)).meta.owner).toBeNull();
     const listed = new Map((await store.list()).map((m) => [m.remoteId, m.owner]));
@@ -732,7 +710,6 @@ describe('createDriveStore: the owner and the trash (M4g)', () => {
       ['GET', `/drive/v3/files/${meta.remoteId}`],
       ['PATCH', `/drive/v3/files/${meta.remoteId}`],
     ]);
-    // Trashed, not deleted: Drive keeps it, restorable for 30 days.
     expect(sim.file(meta.remoteId)?.trashed).toBe(true);
   });
 
@@ -743,7 +720,6 @@ describe('createDriveStore: the owner and the trash (M4g)', () => {
     await expect(store.trash(id)).rejects.toBeInstanceOf(RemoteAuthError);
     expect(sim.requests.at(-1)).toMatchObject({ method: 'PATCH', status: 403 });
     expect(sim.file(id)?.trashed).toBe(false);
-    // A reader too.
     const read = sharedWithAda(sim, 'reader', 'Read.texproj');
     await expect(store.trash(read)).rejects.toBeInstanceOf(RemoteAuthError);
     expect(sim.file(read)?.trashed).toBe(false);
@@ -767,7 +743,6 @@ describe('createDriveStore: the owner and the trash (M4g)', () => {
     sim.trashBehind(id);
     expect((await store.list()).map((m) => m.remoteId)).not.toContain(id);
     await expect(store.download(id)).rejects.toBeInstanceOf(RemoteNotFoundError);
-    // The simulator, as Drive, still answers files.get to the collaborator, with trashed: true.
     expect(sim.requests.find((r) => r.method === 'GET' && r.path === `/drive/v3/files/${id}`)?.status).toBe(200);
   });
 

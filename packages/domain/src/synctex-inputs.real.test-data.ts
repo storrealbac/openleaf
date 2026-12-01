@@ -1,6 +1,3 @@
-// Real SyncTeX data, captured through libs/compiler-busytex by its scripts/capture-synctex.gen.ts
-// (TeX assets tl2026.1.0-b63c4427d457). Generated: do not edit; rerun the generator. One engine pass
-// per engine, no aux files, uncompressed.
 export const SYNCTEX_INPUTS_PROJECT: Readonly<Record<string, string>> = {
   "main.tex": "\\documentclass{article}\n\\begin{document}\nAlphamain opening words.\n\n\\input{chapters/one}\n\nBetamain before \\input{chapters/inline} Zetamain after on the same line.\n\nEtamain words then\n\\input{chapters/inline2}\nThetamain words right after the input in the same paragraph.\n\n\\end{document}\n",
   "chapters/one.tex": "Deltaone text of chapter one.\n\n\\input{chapters/deep/two}\n",

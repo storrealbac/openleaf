@@ -1,6 +1,3 @@
-// e2e 122 (Review Focus 1): archive and trash move a project between the lists and
-// back, survive a reload, send nothing to Drive (the simulator's request log stays
-// empty), and leave a collaborator's list as it was.
 import { expect, test } from '@playwright/test';
 import { BOB } from './collab';
 import { asPerson, clearSimRequests, importProject, listEntry, listHeading, projectAction, rowNames, selectRows, selectionBar, shareInDrive } from './dashboard';
@@ -22,20 +19,16 @@ test('archive and trash are this person’s own: between lists and back, through
   const file = await waitForOneFile(request, 'Puffin census.texproj');
   await shareInDrive(request, file.id, BOB);
   await expect(projectList(page)).toHaveAttribute('data-status', 'ready');
-  // From here on, Drive must hear nothing.
   await clearSimRequests(request);
 
-  // Archive from the row's menu: out of "All projects", into "Archived projects".
   await projectAction(page, 'Puffin census', 'Archive');
   await expect.poll(async () => rowNames(page)).toEqual(['Gull survey']);
-  // The row left: the focus is on the list's heading.
   await expect(listHeading(page)).toBeFocused();
   await expect(listEntry(page, 'archived')).toContainText('1');
   await listEntry(page, 'archived').click();
   await expect(listHeading(page)).toHaveText('Archived projects');
   await expect.poll(async () => rowNames(page)).toEqual(['Puffin census']);
 
-  // Trash from the selection: out of "All projects", into "Trashed projects" (and out of nothing else).
   await listEntry(page, 'all').click();
   await selectRows(page, ['Gull survey']);
   await expect(selectionBar(page)).toContainText('1 selected');
@@ -45,13 +38,11 @@ test('archive and trash are this person’s own: between lists and back, through
   await expect.poll(async () => rowNames(page)).toEqual(['Gull survey']);
   await page.screenshot({ path: testInfo.outputPath('trash.png') });
 
-  // Both survive a reload.
   await page.reload();
   await expect(listEntry(page, 'archived')).toContainText('1');
   await expect(listEntry(page, 'trashed')).toContainText('1');
   await expect(listEntry(page, 'all')).toContainText('0');
 
-  // Back: restore from the trash (selection bar), unarchive from the archive (row menu).
   await listEntry(page, 'trashed').click();
   await selectRows(page, ['Gull survey']);
   await selectionBar(page).getByRole('button', { name: 'Restore', exact: true }).click();
@@ -62,15 +53,12 @@ test('archive and trash are this person’s own: between lists and back, through
   await listEntry(page, 'all').click();
   await expect.poll(async () => sorted(await rowNames(page))).toEqual(['Gull survey', 'Puffin census']);
 
-  // Archived again, for Bob's side below; then a reload once more.
   await projectAction(page, 'Puffin census', 'Archive');
   await page.reload();
   await expect(listEntry(page, 'archived')).toContainText('1');
 
-  // Not one request reached Drive for any of it (the reloads signed the fake account out, so no listing either).
   expect(await simRequests(request)).toEqual([]);
 
-  // Bob, a collaborator on the archived project: in his list as it was, shared with him, not archived.
   const bob = await asPerson(browser, testInfo, BOB);
   try {
     await expect(projectList(bob.page)).toHaveAttribute('data-status', 'ready');

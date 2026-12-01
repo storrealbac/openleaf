@@ -1,9 +1,3 @@
-// e2e 16: when the browser refuses to save because its storage is full, the top bar
-// says "Not saved" and why; the next successful save clears it.
-//
-// The fault is injected at the IndexedDB boundary: while `window.__storageFull` is
-// set, IDBObjectStore.put throws the QuotaExceededError a full browser raises. The
-// real storage adapter, session and indicator handle it; nothing in the app is faked.
 import { expect, test } from '@playwright/test';
 import { createProject, editor, expectOutcome } from './helpers';
 
@@ -36,13 +30,11 @@ test('a full storage shows "Not saved" with the reason, and a later save clears 
   await page.keyboard.insertText('% typed while the disk is full\n');
   await expect(indicator).toHaveAttribute('data-status', 'error');
   const reason = 'The browser has no space left for this site. Delete a project or free up disk space, then try again.';
-  // Said to screen readers with the status, shown in a tooltip on hover.
   await expect(page.getByRole('status').filter({ has: indicator })).toHaveText(`Not saved${reason}`);
   await indicator.hover();
   await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(reason);
   await page.screenshot({ path: testInfo.outputPath('not-saved.png') });
 
-  // Space again: the next change saves, and the error clears.
   await page.evaluate(() => {
     window.__storageFull = false;
   });
@@ -52,7 +44,6 @@ test('a full storage shows "Not saved" with the reason, and a later save clears 
   await expect(indicator).toHaveAttribute('data-status', 'saved');
   await expect(indicator).toHaveText('Saved in this browser');
 
-  // Both edits were saved.
   await page.reload();
   await expectOutcome(page, 'ok');
   await expect(editor(page)).toContainText('% typed while the disk is full');

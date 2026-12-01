@@ -15,18 +15,15 @@ import { toast } from 'sonner';
 import { useOptionalServices } from '../../composition/services';
 import { prepareSignIn, signInFromClick, useAuthState } from './hooks';
 
-/** The Google account control of the header. Renders nothing when Drive is not configured. */
 export function AccountControl() {
   const services = useOptionalServices();
   if (!services?.drive) return null;
   return <AccountMenu auth={services.app.auth} />;
 }
 
-/** Sign in, the signed-in account's address, sign out. */
 function AccountMenu({ auth }: { auth: AuthPort }) {
   const t = useT();
   const state = useAuthState(auth);
-  // Straight from the click: the sign-in window may open only inside the gesture.
   const signIn = () => {
     signInFromClick(auth).catch(() => toast.error(t('account.signInFailed')));
   };
@@ -65,7 +62,6 @@ function AccountMenu({ auth }: { auth: AuthPort }) {
         }
       >
         {expired ? <CircleAlert className="text-destructive" aria-hidden /> : <CircleUserRound aria-hidden />}
-        {/* The address is the name of the control; below sm only the icon is shown. */}
         <span className="hidden max-w-48 truncate sm:inline">{account.email}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56 max-w-80">

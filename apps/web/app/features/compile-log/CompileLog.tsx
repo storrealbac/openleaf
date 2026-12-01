@@ -8,14 +8,12 @@ import type { LogTab } from '../../state/workspace';
 import { useDiagnosticMessage } from './messages';
 
 export interface CompileLogProps {
-  /** The latest finished compile's diagnostics and raw log; null before the first. */
   diagnostics: readonly Diagnostic[] | null;
   log: string | null;
   open: boolean;
   tab: LogTab;
   onOpenChange(open: boolean): void;
   onTabChange(tab: LogTab): void;
-  /** Jump to a diagnostic's file and line. */
   onJump(diagnostic: Diagnostic): void;
 }
 
@@ -27,7 +25,6 @@ function SeverityIcon({ severity, className }: { severity: Diagnostic['severity'
   return <Info className={cn('text-muted-foreground', className)} aria-hidden />;
 }
 
-/** The log panel under the editor: diagnostics (click one to jump to it) and the raw log. */
 export function CompileLog({ diagnostics, log, open, tab, onOpenChange, onTabChange, onJump }: CompileLogProps) {
   const t = useT('compile');
   const sorted = useMemo(

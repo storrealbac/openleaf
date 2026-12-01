@@ -33,50 +33,29 @@ import { Facet, StateEffect } from '@codemirror/state';
 import { ViewPlugin, WidgetType, type EditorView, type PluginValue, type ViewUpdate } from '@codemirror/view';
 
 export interface MathRenderer {
-  /**
-   * null: the formula was rejected (an error, an unknown macro). The element may carry an accessible name.
-   *
-   * The element may come back still empty, with the attribute `data-math-pending` (its font data
-   * is being fetched), and be filled in place later. When that happens the renderer dispatches
-   * the DOM event `math-settled` on that element, once, after it has its final content and
-   * attributes: then either `data-math-pending` is gone (typeset), or `data-math-failed` is set
-   * (it could not be typeset; the editor treats it as rejected). The editor knows these names
-   * only from here; it does not import the renderer's library.
-   */
   render(tex: string, opts: { display: boolean; macros: string }): HTMLElement | null;
 }
 
-/** On an element the renderer returned: not filled yet. */
 export const MATH_PENDING_ATTRIBUTE = 'data-math-pending';
-/** On an element the renderer returned: it ended without being typeset. */
 export const MATH_FAILED_ATTRIBUTE = 'data-math-failed';
-/** Dispatched on a pending element once it is filled or has failed. */
 export const MATH_SETTLED_EVENT = 'math-settled';
 
 const isPending = (el: HTMLElement): boolean => el.hasAttribute(MATH_PENDING_ATTRIBUTE);
 const isFailed = (el: HTMLElement): boolean => el.hasAttribute(MATH_FAILED_ATTRIBUTE);
 export type MathLoader = () => Promise<MathRenderer>;
 
-/** The `math` prop, in the visual mode's compartment. */
 export const mathLoaderFacet = Facet.define<MathLoader | null, MathLoader | null>({ combine: (values) => values.at(-1) ?? null });
 
-/** The renderer arrived. */
 export const mathReady = StateEffect.define<MathRenderer>();
-/** Formulas were found rejected: the decorations are built again. */
 export const mathRejected = StateEffect.define<null>();
 
-/** One task's typesetting, at most (a formula already started finishes). */
 export const SLICE_MS = 8;
-/** The longest wait for an idle moment before typesetting ahead anyway (a busy page has none). */
 const IDLE_TIMEOUT_MS = 100;
-/** Results kept per renderer and set of definitions. */
 const MAX_CACHED = 5_000;
 
-/** For tests: how many formulas were typeset, and how long the longest slice took. */
 export const mathStats = { typeset: 0, longestSliceMs: 0, loads: 0, idleRuns: 0, parses: 0 };
 
 interface Results { macros: string; results: Map<string, HTMLElement | null>; heights: Map<string, number> }
-/** Per renderer, the results for the two latest sets of definitions (editing the preamble switches between them). */
 const caches = new WeakMap<MathRenderer, Results[]>();
 
 const keyOf = (tex: string, display: boolean) => `${display ? 'D' : 'I'}${tex}`;
@@ -96,15 +75,12 @@ function resultsFor(renderer: MathRenderer, macros: string): Results {
   return found;
 }
 
-/** What is known of a formula: typeset, rejected, or not yet. */
 export function mathStatus(renderer: MathRenderer, macros: string, tex: string, display: boolean): 'ok' | 'rejected' | 'unknown' {
   const r = caches.get(renderer)?.find((x) => x.macros === macros)?.results.get(keyOf(tex, display));
   if (r === undefined) return 'unknown';
-  // A pending element is drawn (as loading); one that failed later counts as rejected.
   return r === null || isFailed(r) ? 'rejected' : 'ok';
 }
 
-/** Typesets one formula (or reads it from the cache). A renderer that throws rejects it. */
 function typeset(renderer: MathRenderer, macros: string, tex: string, display: boolean): HTMLElement | null {
   const results = resultsFor(renderer, macros);
   const key = keyOf(tex, display);
@@ -126,7 +102,6 @@ function typeset(renderer: MathRenderer, macros: string, tex: string, display: b
 const loaded = new WeakMap<MathLoader, MathRenderer>();
 const loading = new WeakMap<MathLoader, Promise<MathRenderer>>();
 
-/** The renderer of `loader`, if it has already arrived (another editor asked for it). */
 export function loadedRenderer(loader: MathLoader | null): MathRenderer | null {
   return loader ? (loaded.get(loader) ?? null) : null;
 }
@@ -174,19 +149,15 @@ export class MathWidget extends WidgetType {
 
   override updateDOM(dom: HTMLElement, view: EditorView, from: MathWidget): boolean {
     if (from.block !== this.block) return false;
-    // The old drawing stays until the new one is ready.
     this.fill(dom, view, false);
     return true;
   }
 
-  /** Puts the typeset formula in `dom` when cached; otherwise queues it, leaving the source (new) or the old drawing. */
   private fill(dom: HTMLElement, view: EditorView, fresh: boolean): void {
     dom.setAttribute('aria-label', this.name);
     dom.dataset['tex'] = keyOf(this.tex, this.display);
     const results = caches.get(this.renderer)?.find((r) => r.macros === this.macros);
     const cached = results?.results.get(keyOf(this.tex, this.display));
-    // A cached element that failed after it was cached goes through the queue, which finds it
-    // rejected and has the decorations built again (the source, with the quiet mark).
     if (cached && !isFailed(cached)) {
       this.draw(dom, cached, view, fresh);
       return;
@@ -200,7 +171,6 @@ export class MathWidget extends WidgetType {
     queueFor(view)?.add({ widget: this, dom });
   }
 
-  /** The look of a formula not typeset yet: its source, quietly. */
   private loading(dom: HTMLElement): void {
     dom.classList.add('cm-ol-visual-mathPending');
     const source = document.createElement('span');
@@ -210,11 +180,6 @@ export class MathWidget extends WidgetType {
     dom.replaceChildren(source);
   }
 
-  /**
-   * Draws `typeset` into `dom` from a fresh clone; false when it is still pending. A pending
-   * element is drawn as loading (or the old drawing is kept, when `dom` has one), gets no cached
-   * height, and is drawn again from a new clone when the renderer says it has settled.
-   */
   private draw(dom: HTMLElement, typeset: HTMLElement, view: EditorView, fresh: boolean): boolean {
     stopWatching(dom);
     if (!isPending(typeset)) {
@@ -231,8 +196,6 @@ export class MathWidget extends WidgetType {
       stopWatching(dom);
       if (!dom.isConnected || dom.dataset['tex'] !== key || queueFor(view)?.destroyed !== false) return;
       if (isFailed(typeset) || isPending(typeset)) {
-        // As if the renderer had returned null: the decorations are built again, and the
-        // formula is shown as source with the quiet mark.
         view.dispatch({ effects: mathRejected.of(null) });
         return;
       }
@@ -251,7 +214,6 @@ export class MathWidget extends WidgetType {
     return false;
   }
 
-  /** Remembers a block's height, so that it is reserved when the formula is drawn again. */
   private measure(dom: HTMLElement): void {
     if (!this.block) return;
     const height = dom.getBoundingClientRect().height;
@@ -271,7 +233,6 @@ export class MathWidget extends WidgetType {
     return false;
   }
 
-  /** Typesets into `dom` (still in the editor); false when the renderer rejected it. */
   render(dom: HTMLElement, view: EditorView): boolean {
     const out = typeset(this.renderer, this.macros, this.tex, this.display);
     if (!out) return false;
@@ -282,7 +243,6 @@ export class MathWidget extends WidgetType {
   }
 }
 
-/** The settle listener a widget's DOM holds, to remove when the widget goes or is drawn again. */
 const watching = new WeakMap<HTMLElement, () => void>();
 
 function stopWatching(dom: HTMLElement): void {
@@ -300,14 +260,12 @@ function show(dom: HTMLElement, typeset: HTMLElement): void {
 
 interface Job { widget: MathWidget; dom: HTMLElement }
 
-/** The typesetting of one view: the queue of drawn widgets, then the file's other formulas when idle. */
 class Typesetter {
   jobs: Job[] = [];
   scheduled = false;
   idle: number | null = null;
   destroyed = false;
   rejected = false;
-  /** Removes each settle listener the view's widgets hold on pending elements. */
   watchers = new Set<() => void>();
 
   constructor(readonly view: EditorView) {}
@@ -343,11 +301,6 @@ class Typesetter {
     else this.ahead();
   }
 
-  /**
-   * The file's other formulas, typeset while the browser is idle, a slice at a time. CodeMirror
-   * parses a long file only some way past the viewport; once the known formulas are done, the
-   * parse is moved on (a slice at a time too), which brings the rest of the file's formulas.
-   */
   ahead(): void {
     if (this.idle !== null || this.destroyed) return;
     const work = (deadline?: IdleDeadline) => {
@@ -393,10 +346,8 @@ class Typesetter {
 const typesetters = new WeakMap<EditorView, Typesetter>();
 const queueFor = (view: EditorView) => typesetters.get(view);
 
-/** Set by field.ts: the renderer, definitions and formulas of the view's text, or null. */
 let formulasSource: (view: EditorView) => { renderer: MathRenderer; macros: string; formulas: readonly { tex: string; display: boolean }[] } | null = () => null;
 let visible: (view: EditorView) => boolean = () => true;
-/** Whether the text has formulas, the editor is shown and no renderer has arrived. */
 let wantsRenderer: (update: { state: ViewUpdate['state'] }) => boolean = () => false;
 
 export function connectMath(hooks: { formulas: typeof formulasSource; visible: typeof visible; wantsRenderer: typeof wantsRenderer }): void {
@@ -405,7 +356,6 @@ export function connectMath(hooks: { formulas: typeof formulasSource; visible: t
   wantsRenderer = hooks.wantsRenderer;
 }
 
-/** The typesetter of a view, and the request for the renderer when the first formula is to be drawn. */
 export const mathPlugin = ViewPlugin.fromClass(
   class implements PluginValue {
     typesetter: Typesetter;
@@ -430,9 +380,7 @@ export const mathPlugin = ViewPlugin.fromClass(
         (renderer) => {
           if (!this.typesetter.destroyed) view.dispatch({ effects: mathReady.of(renderer) });
         },
-        () => {
-          // No renderer: formulas stay source.
-        },
+        () => {},
       );
     }
 

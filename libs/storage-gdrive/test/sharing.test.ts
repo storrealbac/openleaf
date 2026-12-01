@@ -41,9 +41,7 @@ function setup(opts: Partial<DriveSharingOptions> = {}) {
     ...opts,
   });
   const store = createDriveStore({ auth, baseUrl: sim.origin, fetch: (input, init) => sim.fetch(input, init), retryDelaysMs: [1, 2, 4], random: () => 0 });
-  /** A file Ada created with the app. */
   const owned = () => sim.seedFile({ name: 'Mine.texproj', bytes: utf8('mine'), owner: ADA.email, ...PROJECT }).id;
-  /** A file Bob owns and shared with Ada as `role`; approved by Ada unless `approved` is false. */
   const shared = (role: 'writer' | 'commenter' | 'reader', approved = true) => {
     const id = sim.seedFile({ name: 'Theirs.texproj', bytes: utf8('theirs'), owner: BOB.email, ...PROJECT }).id;
     sim.setRole(id, ADA.email, role);
@@ -116,7 +114,6 @@ describe('createDriveSharing: the permission calls', () => {
     expect(list.url.searchParams.get('pageSize')).toBe('100');
     expect(list.url.searchParams.get('fields')).toMatch(/^nextPageToken,permissions\(/);
     expect(del.body).toBeNull();
-    // The API key is for the Picker only: never sent to the REST API, never in a URL.
     for (const s of seen) expect(s.url.toString()).not.toContain(API_KEY);
   });
 
@@ -241,7 +238,6 @@ describe('createDriveSharing: the permission calls', () => {
 });
 
 describe('createDriveSharing: one operation, one account', () => {
-  /** Ada's sharing, with Ada signed out and Bob signed in right after the first answer `when` picks; and the tokens it sent. */
   function interrupted(when: (res: Response) => boolean) {
     const sent: string[] = [];
     const armed = { on: false };
@@ -353,7 +349,6 @@ describe('createDriveSharing: requestAccess through Google Picker', () => {
     vi.useFakeTimers();
     const { sharing, picker, shared } = setup();
     const id = shared('writer', false);
-    // It reaches the page, so it is not blocked, but it never says it loaded.
     picker.next('never-loaded');
     const result = sharing.requestAccess(id).then(
       () => 'resolved',
@@ -401,12 +396,10 @@ describe('createDriveSharing: requestAccess through Google Picker', () => {
       appId: APP_ID,
       baseUrl: sim.origin,
       fetch: (input, init) => sim.fetch(input, init),
-      // The script's first load of the page: held open until the test lets it finish.
       loadPicker: () => new Promise((resolve) => (release.load = () => resolve(picker.load()))),
       retryDelaysMs: [1, 2, 4],
       random: () => 0,
     });
-    // A third person's file, shared with Ada and Bob, approved for neither.
     const CY: Account = { email: 'cy@example.test', name: 'Cy Owner' };
     sim.addAccount(CY);
     const id = sim.seedFile({ name: 'Theirs.texproj', bytes: utf8('theirs'), owner: CY.email, ...PROJECT }).id;
@@ -416,14 +409,12 @@ describe('createDriveSharing: requestAccess through Google Picker', () => {
       (outcome) => outcome,
       (e: unknown) => e,
     );
-    // Ada signs out from the header and Bob signs in, while the script is still loading.
     await auth.signOut();
     auth.grant(BOB);
     sim.addToken(auth.token() as string, BOB);
     release.load?.();
     expect(await asked).toBeInstanceOf(RemoteAuthError);
     expect(picker.pickers).toEqual([]);
-    // Nothing was granted to Ada, and Bob still has his own approval step.
     const ada = new FakeAuth({ signedIn: true, account: ADA, tokenPrefix: 'ada-again-' });
     sim.addToken(ada.token() as string, ADA);
     const adaStore = createDriveStore({ auth: ada, baseUrl: sim.origin, fetch: (input, init) => sim.fetch(input, init), retryDelaysMs: [1, 2, 4], random: () => 0 });
@@ -431,7 +422,6 @@ describe('createDriveSharing: requestAccess through Google Picker', () => {
     await expect(store.download(id)).rejects.toBeInstanceOf(RemoteNotFoundError);
   });
 
-  /** A request whose outcome can be read without waiting for it: 'pending' until it settles. */
   function watched(p: Promise<unknown>): { outcome: unknown } {
     const w: { outcome: unknown } = { outcome: 'pending' };
     p.then(
@@ -441,7 +431,6 @@ describe('createDriveSharing: requestAccess through Google Picker', () => {
     return w;
   }
 
-  /** What ends the account's sign-in while its chooser is loading or open. */
   const endings: [string, (auth: FakeAuth) => void | Promise<void>][] = [
     ['signs out', (auth) => auth.signOut()],
     ['is signed out by another tab', (auth) => auth.revoke()],
@@ -492,7 +481,6 @@ describe('createDriveSharing: requestAccess through Google Picker', () => {
         setMaxItems() { return this; }
         addView() { return this; }
         setCallback(c: Answer) { hold.cb = c; return this; }
-        // A Picker that cannot be closed, and still answers.
         build() { return { setVisible() {}, dispose() {} }; }
       },
       DocsView: class { setFileIds() { return this; } },
@@ -534,7 +522,6 @@ describe('createDriveSharing: requestAccess through Google Picker', () => {
     expect(picker.loads()).toBe(0);
   });
 
-  // 'silent': Google said 'loaded' and then shows a page of its own, for good. The other two never say it.
   it.each(['silent', 'blocked', 'never-loaded'] as const)('a Picker that answers nothing (%s) is closed when the person gives up, as cancelled, with no word about the browser', async (outcome) => {
     vi.useFakeTimers();
     const { auth, sharing, picker, shared } = setup();
@@ -546,12 +533,10 @@ describe('createDriveSharing: requestAccess through Google Picker', () => {
     expect(asked.outcome).toBe('pending');
     expect(picker.pickers[0]).toMatchObject({ visible: true, disposed: false });
     giveUp.abort();
-    // At once, before any microtask: nothing more can be picked in it.
     expect(picker.pickers[0]).toMatchObject({ visible: false, disposed: true });
     await vi.advanceTimersByTimeAsync(PICKER_TIMEOUT_MS);
     expect(asked.outcome).toBe('cancelled');
     expect(auth.listenerCount).toBe(0);
-    // The next one is not touched by what ended the first.
     await expect(sharing.requestAccess(id)).resolves.toBe('granted');
   });
 
@@ -618,7 +603,6 @@ describe('createDriveSharing: secrets', () => {
     sim.setDown(false);
     await catchIt(sharing.remove(id, 'nobody'));
     await catchIt(sharing.invite(shared('reader'), BOB.email, 'editor'));
-    // A server that echoes the Authorization header and the key back in its message.
     sim.failNext({ status: 400, reason: 'badRequest', message: `bad token ${token} with key ${API_KEY}` });
     await catchIt(sharing.invite(id, BOB.email, 'editor'));
     sim.failNext({ status: 500, reason: 'backendError', message: `Bearer ${token}` }, 4);
@@ -627,7 +611,6 @@ describe('createDriveSharing: secrets', () => {
       picker.next(outcome);
       await catchIt(sharing.requestAccess(id));
     }
-    // A Picker loader whose own error names the key and token.
     const leaky = createDriveSharing({
       auth: new FakeAuth({ signedIn: true, account: ADA }),
       apiKey: API_KEY,

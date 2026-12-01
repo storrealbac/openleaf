@@ -89,7 +89,6 @@ const MATH_SPECIAL: ReadonlyMap<string, string> = new Map([
   ['~', '\\sim{}'], ['^', '\\hat{}'],
 ]);
 
-/** `text` with every character LaTeX treats specially in text (\ { } $ & # _ % ~ ^) escaped, and nothing else changed. */
 export function escapeLatex(text: string): string {
   return text.replace(/[\\{}$&#_%~^]/g, (c) => TEXT_SPECIAL.get(c) ?? c);
 }
@@ -120,10 +119,6 @@ const drop = (st: State, kind: string): void => {
   if (kind !== '' && !st.dropped.includes(kind)) st.dropped.push(kind);
 };
 
-/**
- * Where text goes: a document, a list item or a quote (block: paragraphs and
- * blocks), or a cell, a heading's argument or a formula (inline: one line).
- */
 class Flow {
   private blocks: { text: string; list: boolean }[] = [];
   private buf = '';
@@ -191,7 +186,6 @@ class Flow {
     this.has = true;
   }
 
-  /** A command around what follows, opened at the first character; null when the same one is already open. */
   push(key: string, open: string): Frame | null {
     if (this.frames.some((f) => f.key === key)) return null;
     const f = { key, open, opened: false };
@@ -282,10 +276,8 @@ function styleOf(css: string | undefined): Map<string, string> {
 const isBoldWeight = (v: string): boolean => v === 'bold' || v === 'bolder' || (/^\d{3}$/.test(v) && Number(v) >= 600);
 const isItalicStyle = (v: string): boolean => v === 'italic' || v.startsWith('oblique');
 
-/** The URL for \href, or null when it is not http:, https: or mailto:. */
 function safeUrl(raw: string | undefined): string | null {
   if (raw === undefined) return null;
-  // As a browser reads an href: no ASCII tab or line break anywhere, no control character or space at either end.
   let url = raw.replace(/[\t\n\r]/g, '');
   let a = 0;
   let b = url.length;
@@ -299,7 +291,6 @@ function safeUrl(raw: string | undefined): string | null {
     const c = url.charCodeAt(i);
     if (ch === '%') out += '\\%';
     else if (ch === '#') out += '\\#';
-    // Percent-encoded as `\%XX`: a bare % would start a comment where \href is read inside another argument.
     else if (ch === '\\' || ch === '{' || ch === '}' || ch === '~' || ch === '^' || c <= 0x20 || c === 0x7f) out += `\\%${c.toString(16).toUpperCase().padStart(2, '0')}`;
     else out += ch;
   }
@@ -313,7 +304,6 @@ const lead = (t: string): string => (t.startsWith('[') || t.startsWith('*') ? `{
 
 const BOUNDARY = Symbol('boundary');
 
-/** The node as plain text into `flow`, without recursion: blocks are paragraphs (or spaces in a line). */
 function plain(node: RichNode, flow: Flow, st: State): void {
   const stack: (RichNode | typeof BOUNDARY)[] = [node];
   while (stack.length > 0) {
@@ -344,7 +334,6 @@ function plain(node: RichNode, flow: Flow, st: State): void {
   }
 }
 
-/** The text of a `pre`, as it is: `br` a line break, dropped elements left out. */
 function preText(node: RichNode, st: State): string {
   let out = '';
   const stack: RichNode[] = [node];
@@ -394,7 +383,6 @@ function visit(node: RichNode, flow: Flow, depth: number, st: State): void {
     return;
   }
 
-  // The commands this element asks for, by its tag or its style.
   const style = styleOf(attr(node, 'style'));
   const weight = style.get('font-weight');
   const fontStyle = style.get('font-style');
@@ -464,7 +452,6 @@ function pre(node: RichNode, flow: Flow, st: State): void {
   flow.block(`\\begin{verbatim}\n${text}\n\\end{verbatim}`, false);
 }
 
-/** `text` without control characters (but tab and line break) and zero-width spaces. */
 function withoutControls(text: string): string {
   let out = '';
   let from = 0;
@@ -607,11 +594,6 @@ function table(node: Extract<RichNode, { kind: 'element' }>, flow: Flow, depth: 
   flow.block(`\\begin{tabular}{${'l'.repeat(width)}}\n${rows.join('\n')}\n\\end{tabular}`, false);
 }
 
-/**
- * The LaTeX for formatted text (see the top of this file): `latex` with no
- * line break at its start or end; `packages` the result needs (hyperref for
- * \href), for a note, never added by us; `dropped` the kinds of content left out.
- */
 export function richToLatex(nodes: readonly RichNode[], opts?: { inMath?: boolean }): RichPasteResult {
   const st: State = { text: 0, items: 0, limited: false, listDepth: 0, dropped: [], packages: new Set(), math: opts?.inMath === true };
   const root = new Flow(st.math ? 'inline' : 'block', st.math ? 'inline' : 'doc', [], st);

@@ -1,7 +1,3 @@
-// Spell check in the app (app/features/spelling, app/composition/spelling.ts): the language a
-// project without one is checked in, the editors' SpellingSource and its key, the lazy engine
-// port, and what the Licenses page shows. The screens are tested end to end
-// (tests/e2e/110 to 115).
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,7 +26,6 @@ import { MISSING_NOTICES, SPELL_LICENSES } from '../../../libs/spell-hunspell/sr
 
 const root = join(import.meta.dirname, '..', '..', '..');
 
-/** A ProjectSpelling whose state and words a test sets; counts the calls the source makes. */
 class FakeSpelling implements ProjectSpelling {
   status: SpellingStatus = 'off';
   language: SpellLanguage = 'en-US';
@@ -122,10 +117,10 @@ describe("the editors' SpellingSource", () => {
     spelling.set({ status: 'loading' });
     spelling.set({ progress: { loaded: 10, total: 100 } });
     spelling.set({ progress: { loaded: 90, total: 100 } });
-    expect(source.key).toBe(first); // still not ready: every answer is "right" either way
+    expect(source.key).toBe(first);
     spelling.set({ status: 'ready', progress: null });
     expect(keys).toHaveLength(1);
-    spelling.changed(); // a notice that changed nothing
+    spelling.changed();
     expect(keys).toHaveLength(1);
     spelling.setWords(['kubernetes']);
     expect(keys).toHaveLength(2);
@@ -134,7 +129,7 @@ describe("the editors' SpellingSource", () => {
     spelling.set({ status: 'unavailable' });
     expect(keys).toHaveLength(4);
     spelling.set({ status: 'off' });
-    expect(keys).toHaveLength(4); // not ready, as before
+    expect(keys).toHaveLength(4);
     expect(new Set([first, ...keys]).size).toBe(5);
 
     stop();
@@ -243,8 +238,6 @@ describe('the Licenses page', () => {
   });
 
   it('shows each downloaded licence text as committed, with the address and SHA-256 it was taken from', () => {
-    // The owner's decision of 2026-11-30: texts no package ships may be downloaded from each
-    // project's own repository, each recorded with its URL and hash in the entry's note.
     const downloaded: [string, string, string][] = [
       ['musl libc', 'libs/spell-hunspell/licenses/musl/COPYRIGHT', 'f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af'],
       ['musl libc (in the TeX engine)', 'libs/spell-hunspell/licenses/musl/COPYRIGHT', 'f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af'],
@@ -286,11 +279,9 @@ describe('the Licenses page', () => {
     expect(shared?.usedBy.length).toBeGreaterThan(10);
     expect(shared?.text.split('\n').some((l) => isCopyrightLine(l))).toBe(false);
     expect(react?.copyright).toMatch(/Meta Platforms/);
-    // Every shared text is used at least twice, and no two have the same key.
     const refs = page.entries.flatMap((e) => e.notices ?? []).map((n) => n.textId);
     for (const t of page.texts) expect(refs.filter((id) => id === t.id).length).toBeGreaterThanOrEqual(2);
     expect(new Set(page.texts.map((t) => textKey(t.text))).size).toBe(page.texts.length);
-    // A text used once stays with its entry.
     const inline = page.entries.flatMap((e) => e.notices ?? []).filter((n) => n.text !== null);
     for (const n of inline) expect(page.texts.some((t) => t.id === n.textId)).toBe(false);
   });
@@ -314,9 +305,7 @@ describe('the Licenses page', () => {
     expect(DEFAULT_SOURCE_REPOSITORY_URL).toBe('https://github.com/storrealbac/openleaf');
     expect(parseSourceRepositoryUrl(undefined)).toBe('https://github.com/storrealbac/openleaf');
     expect(parseSourceRepositoryUrl('https://example.org/fork/')).toBe('https://example.org/fork');
-    // An empty value is a build that says it has no address (a fork not published yet).
     expect(parseSourceRepositoryUrl('')).toBeNull();
-    // This run's own value: the default (unit tests run with no VITE_ variable).
     expect(SOURCE_REPOSITORY_URL).toBe('https://github.com/storrealbac/openleaf');
   });
 
@@ -339,7 +328,6 @@ describe('the Licenses page', () => {
     const { missing } = licensePage(entries);
     expect(missing).toEqual(entries.filter((e) => e.notices === null).map((e) => e.name));
     for (const name of [...MISSING_NOTICES, ...MISSING_MATH_NOTICES]) expect(missing).toContain(name);
-    // As of 2026-11-30, none: pplib, the last one, is listed with the licence Debian's copyright file for texlive-bin records.
     expect(missing).toEqual([]);
     for (const c of COMPONENTS.filter((x) => x.notices === null)) expect(missing).toContain(c.name);
     for (const p of thirdParty.packages.filter((x) => !x.ownEntry && x.files.length === 0)) expect(missing).toContain(p.name);

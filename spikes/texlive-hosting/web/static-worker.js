@@ -1,24 +1,8 @@
-// Worker that runs TeXlyre's stock busytex_worker.js unchanged, but answers the
-// engine's missing-file requests from a client-side filename index plus plain
-// static fetches. No WASM or glue patch: the engine's kpse_remote hook makes a
-// synchronous XMLHttpRequest to `${TEXLIVE_REMOTE_ENDPOINT}/<format>/<name>`;
-// we replace the worker's global XMLHttpRequest with a class that turns that
-// URL into either an index miss (instant 404, no network) or a sync GET of the
-// file's real path in the static tree.
-//
-// Messages added on top of busytex_worker.js's protocol:
-//   { spike_config: { texmfBase, indexUrl, engine } }  -> { spike_ready: { ... } }
-//   { spike_prefetch: [{ name, format, path }] }       -> { spike_prefetched: { ... } }
-//   { spike_stats: true }                              -> { spike_stats: { ... } }
-//   { spike_reset_stats: true }                        -> { spike_stats_reset: true }
 'use strict';
 
 const MARKER = 'https://static-index.invalid/';
 const RealXHR = self.XMLHttpRequest;
 
-// Format number -> suffixes kpathsea tries for a name without one. Copied from
-// texlyre-busytex-build/texlive-server/server.py (the reference lookup server),
-// so the client reproduces the server's answer.
 const KPSE_EXTENSIONS = {
   0: ['.gf'], 1: ['.pk'], 3: ['.tfm'], 4: ['.afm'], 5: ['.base'], 6: ['.bib'], 7: ['.bst'], 8: ['.cnf'],
   10: ['.fmt'], 11: ['.map'], 13: ['.mf'], 16: ['.mp'], 19: ['.ocp'], 20: ['.ofm', '.tfm'], 21: ['.opl'],
@@ -30,9 +14,6 @@ const KPSE_EXTENSIONS = {
   54: ['.mlbib', '.bib'], 55: ['.mlbst', '.bst'], 57: ['.ris'], 58: ['.bltxml'],
 };
 
-// Where kpathsea would look first for each format (texmf.cnf search paths,
-// simplified). Used only to break ties when one basename exists in several
-// folders; the first matching prefix wins, then the path that sorts first.
 const TEX_PREF = {
   pdflatex: ['tex/latex/', 'tex/generic/', 'tex/'],
   xelatex: ['tex/xelatex/', 'tex/xetex/', 'tex/latex/', 'tex/generic/', 'tex/'],
@@ -49,10 +30,10 @@ const FORMAT_PREF = {
 const state = {
   texmfBase: null,
   engine: 'pdflatex',
-  byName: new Map(), // lowercased basename -> [relative paths]
+  byName: new Map(),
   indexBytes: 0,
   indexMs: 0,
-  log: [], // one entry per engine lookup that reached us
+  log: [],
 };
 
 function choose(paths, format, name) {
@@ -79,7 +60,6 @@ function resolve(name, format) {
 }
 
 function parseIndex(text) {
-  // One line per directory: "<dir>\t<file>\t<file>..." (see scripts/build-index.mjs).
   for (const line of text.split('\n')) {
     if (!line || line[0] === '#') continue;
     const parts = line.split('\t');
@@ -93,9 +73,6 @@ function parseIndex(text) {
   }
 }
 
-// Subclass so every other XHR (Emscripten's async .data download, for one)
-// behaves exactly as before. Only URLs under MARKER are intercepted; for those
-// status/response are set as own properties that shadow the prototype getters.
 class StaticIndexXHR extends RealXHR {
   open(method, url, async) {
     this._spikeUrl = String(url);
@@ -124,7 +101,6 @@ class StaticIndexXHR extends RealXHR {
       state.log.push({ kind: 'index-miss', name, format, ms: performance.now() - t0 });
       return;
     }
-    // A plain static GET of the file at its real place in the tree.
     const real = new RealXHR();
     real.open('GET', state.texmfBase + path.split('/').map(encodeURIComponent).join('/'), false);
     real.responseType = 'arraybuffer';

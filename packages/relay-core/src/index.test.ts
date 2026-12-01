@@ -139,7 +139,6 @@ describe('onBinary', () => {
     for (let i = 0; i < 49; i++) expect(send(10_000 + i * 10).type).toBe('forward');
     expect(send(10_900)).toEqual({ type: 'forward', to: ['p1'] });
     expect(send(10_950)).toEqual({ type: 'close', socket: 'p0', code: 4003 });
-    // The first message was at 10,000; one second later it has left the window.
     expect(send(11_000)).toEqual({ type: 'forward', to: ['p1'] });
   });
 

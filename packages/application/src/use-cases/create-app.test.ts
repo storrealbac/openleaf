@@ -123,7 +123,6 @@ describe('createApp', () => {
 });
 
 describe('createApp with the remote store', () => {
-  /** A project file made on another device. */
   async function projectFile(ports: Ports, name: string, body: string): Promise<Uint8Array> {
     const doc = ports.documents.create({ name, mainFile: 'main.tex', engine: 'pdflatex' });
     doc.createText('main.tex', body);
@@ -189,7 +188,6 @@ describe('createApp with the remote store', () => {
   });
 });
 
-/** A remote whose downloads wait until the test answers them: with the file, or with an error. */
 class HeldDownloads extends MemoryRemoteStore {
   readonly waiting: ((answer: 'file' | Error) => void)[] = [];
   override download(remoteId: string): ReturnType<MemoryRemoteStore['download']> {
@@ -202,7 +200,6 @@ class HeldDownloads extends MemoryRemoteStore {
 describe('openRemoteProject when the account changes while the file downloads', () => {
   const BOB = { email: 'bob@example.test', name: 'Bob Babbage' };
 
-  /** The app signed in as FakeAuth's account, with the file "Shared" in a remote whose downloads the test answers. */
   async function heldSetup() {
     const { ports } = setup();
     const auth = new FakeAuth({ signedIn: true });
@@ -212,7 +209,6 @@ describe('openRemoteProject when the account changes while the file downloads', 
     const bytes = await encodeProjectFile(ports, { state: doc.encode(), blobs: new Map(), access: null, chat: null }, 0);
     doc.destroy();
     const { remoteId } = remote.seed('Shared.texproj', bytes);
-    /** Starts an open and lets it reach the remote; `settled` is what it settles with. */
     const open = async (): Promise<{ settled: Promise<unknown> }> => {
       const settled = app.openRemoteProject(remoteId).catch((e: unknown) => e);
       await vi.advanceTimersByTimeAsync(0);
@@ -275,7 +271,6 @@ describe('openRemoteProject when the account changes while the file downloads', 
 });
 
 describe('createApp checks the composition before it builds anything', () => {
-  /** Every port a composition must pass, each one wrapped so that any call on it is written to `calls`. */
   function everyPort() {
     const calls: string[] = [];
     const watch = <T extends object>(name: string, port: T): T =>

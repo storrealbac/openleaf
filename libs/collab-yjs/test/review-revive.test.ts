@@ -1,6 +1,3 @@
-// A deletion rejected on two or more copies at once, each with the characters it had of it: every character that was
-// brought back somewhere is in the text once, on every copy, in whatever order the copies meet. Yjs orders concurrent
-// writes by client id, so the two orders of the ids are forced too.
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import type { YjsProjectDocument } from '../src/document';
@@ -20,7 +17,6 @@ const copyOf = (doc: YjsProjectDocument): YjsProjectDocument => port.decode(doc.
 
 const rejectAll = (doc: YjsProjectDocument): void => doc.review.reject(doc.review.changes().map((c) => c.id));
 
-/** Ada's deletion "bcd" in "abcdef.", of which Bob's copy has only one character; a comment on "cd". */
 function split(adaClient: number, bobClient: number, has: 'b' | 'c' | 'd' = 'c'): { ada: YjsProjectDocument; bob: YjsProjectDocument; thread: string } {
   const ada = fresh('abcdef.');
   const thread = ada.review.startThread('main.tex', { from: 2, to: 4 }, 'Cy', 1, 'cd?').id;
@@ -82,11 +78,11 @@ describe('a deletion rejected on two copies at once with different characters of
     ] as const) {
       for (const first of [0, 1, 2]) {
         const ada = fresh('abcdefgh.');
-        tracked(ada, 'Ada', 3, 1, ''); // d
+        tracked(ada, 'Ada', 3, 1, '');
         const bob = copyOf(ada);
-        tracked(ada, 'Ada', 2, 2, ''); // c and e
+        tracked(ada, 'Ada', 2, 2, '');
         const cy = copyOf(ada);
-        tracked(ada, 'Ada', 1, 2, ''); // b and f
+        tracked(ada, 'Ada', 1, 2, '');
         const docs = [ada, bob, cy];
         for (const [i, d] of docs.entries()) d.ydoc.clientID = 10 + (ids[i] ?? 0);
         for (const d of docs) rejectAll(d);
@@ -102,16 +98,14 @@ describe('a deletion rejected on two copies at once with different characters of
     for (const [a, b] of IDS) {
       for (const whole of [true, false]) {
         const { ada, bob } = split(a, b);
-        if (whole) settle(ada, bob); // the same characters on both
+        if (whole) settle(ada, bob);
         rejectAll(ada);
         const saved = ada.encode();
         rejectAll(bob);
-        // Ada never comes back: Bob reads what she saved.
         const alone = copyOf(bob);
         alone.merge(saved);
         bob.merge(saved);
         for (const d of [bob, alone, copyOf(bob)]) expect(d.readText('main.tex'), `${a} ${whole}`).toBe('abcdef.');
-        // Or she does, under a new client id.
         const again = port.decode(saved) as YjsProjectDocument;
         settle(again, bob, alone);
         for (const d of [again, bob, alone]) expect(d.readText('main.tex'), `${a} ${whole}`).toBe('abcdef.');
@@ -127,7 +121,6 @@ describe('a deletion rejected on two copies at once with different characters of
       for (const [i, d] of [ada, bob, cy].entries()) d.ydoc.clientID = [a, b, 7][i] ?? 0;
       rejectAll(ada);
       rejectAll(bob);
-      // Ada's "b" is removed again, rejected on her copy and on Cy's, and then removed on hers once more.
       tracked(ada, 'Ada', 1, 1, '');
       send(ada, cy);
       rejectAll(ada);
@@ -146,7 +139,6 @@ describe('a deletion rejected on two copies at once with different characters of
       const { ada, bob } = split(a, b);
       rejectAll(ada);
       rejectAll(bob);
-      // What an earlier version on Ada's side did when it heard of Bob's rejection: it removed her "c" and kept his.
       ytext(ada, 'main.tex').delete(2, 1);
       send(ada, bob);
       for (const d of [bob, copyOf(bob)]) expect([...d.readText('main.tex')].sort().join(''), `${a}`).toBe('.abcdef');
@@ -160,7 +152,6 @@ describe('comments and suggestions after that', () => {
       const { ada, bob, thread } = split(a, b);
       rejectAll(ada);
       rejectAll(bob);
-      // Ada removes her "c" again before she hears of Bob's; his is the one in the text then, until he removes it too.
       tracked(ada, 'Ada', 2, 1, '');
       settle(ada, bob);
       tracked(bob, 'Bob', bob.readText('main.tex').indexOf('c'), 1, '');
@@ -178,7 +169,6 @@ describe('comments and suggestions after that', () => {
 
 describe("someone else's pending deletion of characters that a rejection brings back", () => {
   const deletions = (doc: YjsProjectDocument) => doc.review.changes().map((c) => [c.kind, c.author, c.kind === 'delete' ? c.text : '']);
-  /** Ada and Bob both delete "two " before they meet. */
   function both(): { ada: YjsProjectDocument; bob: YjsProjectDocument } {
     const ada = fresh('one two three');
     const bob = copyOf(ada);
@@ -251,8 +241,6 @@ describe("someone else's pending deletion of characters that a rejection brings 
   });
 });
 
-// --- random ---
-
 const SEED = 20261202;
 const RUNS = 400;
 const ORIGINAL = 'abcdefghijkl';
@@ -266,7 +254,6 @@ describe('random deletions and rejections on three copies', () => {
       const first = fresh(ORIGINAL);
       const docs = [first, copyOf(first), copyOf(first)];
       const script: string[] = [];
-      /** Each copy's undo, as the editor binding has it. */
       const undoOf = (doc: YjsProjectDocument): Y.UndoManager => {
         const { text } = doc.textAt('main.tex');
         const um = new Y.UndoManager([text, doc.review.changesType], { trackedOrigins: new Set(['editor']), captureTimeout: 0 });
@@ -274,9 +261,7 @@ describe('random deletions and rejections on three copies', () => {
         return um;
       };
       const undo = docs.map(undoOf);
-      /** How often each character was brought back. */
       const back = new Map<string, number>();
-      /** Removed again by someone who had it back: it may be missing. */
       const again = new Set<string>();
       for (let i = 0; i < 30; i++) {
         const who = int(3);
@@ -303,7 +288,6 @@ describe('random deletions and rejections on three copies', () => {
             doc.review.reject(c.id);
           }
         } else if (k === 8) {
-          // The page is reloaded: the same document under a new client id.
           script.push(`${who} reloads`);
           const reopened = copyOf(doc);
           docs[who] = reopened;
@@ -328,14 +312,11 @@ describe('random deletions and rejections on three copies', () => {
         expect(b).toBe(a);
         expect(c).toBe(a);
         const text = a ?? '';
-        // One removed again on one copy while another brings it back there may come out beside its place.
         if (again.size === 0) expect(text, 'in the order they were').toBe([...text].sort().join(''));
         expect(new Set(text).size, `twice: ${text}`).toBe(text.length);
         for (const ch of back.keys()) if (!again.has(ch)) expect(text.includes(ch), `${ch} is missing: ${text}`).toBe(true);
-        // A copy that reads it all at once has it so too.
         expect(copyOf(docs[0] ?? first).readText('main.tex')).toBe(text);
         for (const d of [...docs, copyOf(docs[0] ?? first)]) expect(d.review.changes(), 'the lists').toEqual((docs[0] ?? first).review.changes());
-        // Then everyone rejects what is left, at once.
         const left = (docs[0] ?? first).review.changes().flatMap((c) => (c.kind === 'delete' ? [...c.text] : []));
         for (let round = 0; round < 3; round++) {
           for (const d of docs) rejectAll(d);
@@ -350,7 +331,6 @@ describe('random deletions and rejections on three copies', () => {
         throw new Error(`run ${run}: ${message}\n--- script ---\n${script.join('\n')}`, { cause: error });
       }
     }
-    // The generator does make what it is about.
     expect(crossed).toBeGreaterThan(RUNS / 2);
   });
 });

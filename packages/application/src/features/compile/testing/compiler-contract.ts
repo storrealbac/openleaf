@@ -4,16 +4,12 @@ import type { CompilerPort, ToolResult } from '../compiler-port';
 import { text, utf8 } from '../../../shared/testing/contracts/helpers';
 
 export interface CompilerContractOptions {
-  /** Per-test timeout. Default 180 s, enough for a real engine's first download. */
   timeoutMs?: number;
-  /** Engines to check. Default all three. */
   engines?: readonly EngineKind[];
 }
 
 const HELLO = '\\documentclass{article}\n\\begin{document}\nHello, world.\n\\end{document}\n';
-/** The undefined command is on line 3. */
 const BROKEN = '\\documentclass{article}\n\\begin{document}\n\\undefinedcommandxyz\n\\end{document}\n';
-/** TeX never ends on this one: the macro expands to itself. */
 const LOOP = '\\documentclass{article}\n\\begin{document}\n\\def\\a{\\a}\\a\n\\end{document}\n';
 const WITH_INPUT =
   '\\documentclass{article}\n\\begin{document}\n\\input{sections/intro}\n\\end{document}\n';
@@ -27,7 +23,6 @@ function files(entries: Record<string, string>): Map<string, Uint8Array> {
   return new Map(Object.entries(entries).map(([path, body]) => [path, utf8(body)]));
 }
 
-/** Sources plus everything the previous run wrote, as the compile loop passes them on. */
 function carry(sources: ReadonlyMap<string, Uint8Array>, previous: ToolResult): Map<string, Uint8Array> {
   return new Map([...sources, ...previous.outputs]);
 }
@@ -47,7 +42,6 @@ function expectWellFormed(result: ToolResult): void {
   expect(result.ms).toBeGreaterThanOrEqual(0);
 }
 
-/** What a run ended with: its result, or the error it rejected with. */
 const endOf = (run: Promise<ToolResult>): Promise<unknown> => run.catch((error: unknown) => error);
 
 function expectPdf(result: ToolResult, path = 'main.pdf'): void {
@@ -56,11 +50,6 @@ function expectPdf(result: ToolResult, path = 'main.pdf'): void {
   expect(text((pdf ?? new Uint8Array()).subarray(0, 4))).toBe('%PDF');
 }
 
-/**
- * Registers the CompilerPort contract. Every CompilerPort adapter must pass it.
- * `factory` is called once; all tests share that compiler, as the app does, so
- * the suite also checks that a failed run leaves the compiler usable.
- */
 export function compilerContract(
   factory: () => CompilerPort | Promise<CompilerPort>,
   options: CompilerContractOptions = {},
@@ -90,7 +79,6 @@ export function compilerContract(
           if (p.totalBytes !== null) expect(p.loadedBytes).toBeLessThanOrEqual(p.totalBytes);
           last = p.loadedBytes;
         }
-        // A second warmUp is harmless.
         await compiler.warmUp();
       },
       timeout,
@@ -203,7 +191,6 @@ export function compilerContract(
         const looping = compiler.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': LOOP }) }, { signal: stop.signal });
         const after = compiler.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': HELLO }) });
         const ended = endOf(looping);
-        // The engine is warm: once this ends, the looping run is with it.
         await compiler.warmUp();
         await new Promise((resolve) => setTimeout(resolve, 0));
         stop.abort(reason);

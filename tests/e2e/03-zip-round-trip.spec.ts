@@ -1,11 +1,8 @@
-// e2e 3: import the Review Focus zip (one top-level folder, __MACOSX junk, backslash
-// paths, a Latin-1 .tex file), compile, export, import the export: same paths and bytes.
 import { expect, test, type Page } from '@playwright/test';
 import { bytesOf, expectOutcome } from './helpers';
 import { readZip, writeZip } from './zip';
 
 const enc = (s: string) => new TextEncoder().encode(s);
-/** "Café" in Latin-1: not valid UTF-8, so it must come back byte for byte. */
 const LATIN1 = new Uint8Array([...enc('% Notes en fran'), 0xe7, ...enc('ais: caf'), 0xe9, ...enc('\n')]);
 
 const MAIN = String.raw`\documentclass{article}
@@ -52,7 +49,6 @@ test('a real-world zip imports cleanly and round-trips byte for byte', async ({ 
   expect(Buffer.compare(first.get('notes-latin1.tex') ?? Buffer.alloc(0), Buffer.from(LATIN1))).toBe(0);
   expect(first.get('chapters/intro.tex')?.toString('utf8')).toBe('Introduction from a backslash path.\n');
 
-  // Import the export as a second project; its export holds the same paths and bytes.
   const again = writeZip([...first].map(([path, bytes]) => ({ path, bytes })));
   await importZip(page, 'round-trip.zip', again, 0);
   await expectOutcome(page, 'ok');

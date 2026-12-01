@@ -1,5 +1,3 @@
-// Prints the RESULT.md numbers from results/bench.json, results/assets.json, results/ondemand.jsonl.
-// Usage: node scripts/summarize.mjs [results/bench.json]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

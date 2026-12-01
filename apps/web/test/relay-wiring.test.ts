@@ -4,7 +4,6 @@ import { ConfigError, parseRelayUrls, parseTestRelays, readConfig } from '../app
 import { collabServices, pageRelays } from '../app/composition/collab';
 import { compilerFor, remotePorts } from '../app/composition/production';
 
-/** Every socket the page constructs, by URL. Nothing is ever opened. */
 const constructed: string[] = [];
 
 class RecordingSocket implements SocketLike {
@@ -25,7 +24,6 @@ const ROOM = 'A'.repeat(22);
 const handlers = { onFrame() {}, onStatus() {} };
 const GOOGLE = { PROD: true, VITE_GOOGLE_CLIENT_ID: 'client.apps.googleusercontent.com', VITE_ASSETS_BASE_URL: 'https://openleaf-tex.seba.zip/v/' };
 
-/** The page's ports for this build environment and these end-to-end globals; joins one room and leaves it. */
 function joinWith(env: Record<string, unknown>, hooks: Parameters<typeof remotePorts>[1] = null) {
   const ports = remotePorts(readConfig(env), hooks, { webSocket: RecordingSocket });
   ports.transport.join(ROOM, handlers).leave();

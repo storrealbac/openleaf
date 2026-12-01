@@ -1,10 +1,3 @@
-// Static server for the Drive share spike. No dependencies.
-// Serves web/ at http://localhost:5173 (the OAuth client's authorized origin).
-//
-// /config.local.js is special: if web/config.local.js exists it is served;
-// otherwise the server answers 200 with `export default null`, so the page can
-// show "config missing" without a 404 in the console.
-// Set SPIKE_HIDE_LOCAL_CONFIG=1 to pretend the file is absent (used by smoke.mjs).
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';

@@ -1,8 +1,3 @@
-// e2e 67 (Review Focus 2): an image's old content is kept only by a named version.
-// The figure is replaced twice; the version that held the first figure loses its
-// name, and after a reload this device no longer has those bytes. Restoring that
-// version leaves the figure as it is and says so; restoring the named version
-// that holds the second figure brings it back.
 import { expect, test, type Page } from '@playwright/test';
 import { dropFiles, exportFiles, fileRow, treeSection } from './actions';
 import { saveStatus } from './drive';
@@ -35,7 +30,6 @@ test('an image replaced since an unnamed version is skipped and reported; from a
   await nameFromEditor(page, 'Second figure');
   await dropFigure(page, THIRD, true);
 
-  // "First figure" loses its name: nothing keeps the first figure's bytes any more.
   let view = await openHistory(page);
   const first = versionNamed(view, 'First figure');
   const firstId = await first.getAttribute('data-version-id');
@@ -47,7 +41,6 @@ test('an image replaced since an unnamed version is skipped and reported; from a
   await closeHistory(page);
   await expect(saveStatus(page)).toHaveAttribute('data-status', 'saved');
 
-  // A new session: it loads only the contents the project still refers to.
   await page.reload();
   await expectOutcome(page, 'ok');
 
@@ -61,7 +54,6 @@ test('an image replaced since an unnamed version is skipped and reported; from a
   await closeHistory(page);
   expect(Buffer.compare(await figureBytes(page), Buffer.from(THIRD))).toBe(0);
 
-  // From the named version, the figure is restored.
   view = await openHistory(page);
   await selectVersion(versionNamed(view, 'Second figure'));
   const restored = await restoreSelectedVersion(page);

@@ -1,6 +1,3 @@
-// e2e 71: Ada comments on her shared project; Bob, a second account with edit
-// access, sees the thread appear live in his panel and replies; Ada sees the reply,
-// announced politely. Same set-up as e2e 41 (Drive simulator, two relays).
 import { expect, test } from '@playwright/test';
 import { ADA, BOB, adaOpensSharedProject, browse, closeAll, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { simReset } from './drive';
@@ -14,7 +11,6 @@ Shearwaters return to their burrows at night.
 `;
 const COMMENT = 'Which shearwaters? Manx?';
 const REPLY = 'Manx, on Skomer.';
-/** A live update arrives within 2 s; a panel reads changes on its next frame. */
 const LIVE = 5_000;
 
 let relays: Relays | null = null;
@@ -39,7 +35,6 @@ test('a second account sees a comment live and replies; the first sees the reply
     bob = await browse(browser, testInfo, BOB, relays);
     await shareAndJoin(ada, bob, file, 'editor');
 
-    // Bob has his panel open before Ada writes.
     const bobPanel = await openReview(bob.page);
     await expect(bobPanel.locator('[data-slot="review-empty"]')).toBeVisible();
 
@@ -50,9 +45,7 @@ test('a second account sees a comment live and replies; the first sees the reply
     await expect(bobItem).toBeVisible({ timeout: LIVE });
     await expect(bobItem).toContainText('On “Shearwaters return”');
     await expect(bobItem.getByRole('button', { name: /^Comment by Ada Lovelace/ })).toBeVisible();
-    // Not his message: nothing to edit or delete on it.
     await expect(bobItem.getByRole('button', { name: 'Edit your message', exact: true })).toHaveCount(0);
-    // The new comment from Ada is announced to Bob, politely.
     await expect(bobPanel.locator('[data-slot="review-announce"]')).toHaveText(`Ada Lovelace commented: ${COMMENT}`);
 
     await replyTo(bobItem, 'Ada Lovelace', REPLY);

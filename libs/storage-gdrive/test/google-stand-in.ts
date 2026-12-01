@@ -2,22 +2,15 @@ import type { Account } from '@core/application';
 import type { DriveSimulator } from '../testing/simulator';
 import { DRIVE_FILE_SCOPE, type GoogleIdentity, type GoogleTokenClientConfig, type GoogleTokenRequestOverrides, type GoogleTokenResponse } from '../src/index';
 
-/** What the next sign-in window does. */
 export type WindowScript =
   | { kind: 'grant'; account: Account; lifetimeMs: number; scope?: string }
   | { kind: 'cancel' }
   | { kind: 'deny' }
   | { kind: 'fail-to-open' }
-  /** Stays open until the test calls `release(response)`. */
   | { kind: 'hold' };
 
 export const STAND_IN_DEFAULT: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 
-/**
- * A stand-in for Google's script (window.google.accounts.oauth2): each requestAccessToken() is a
- * window, answered on a microtask by the next script. A grant issues a real simulator token for the
- * account, so about.get against the simulator returns that account. It never touches the network.
- */
 export function googleStandIn(sim: DriveSimulator) {
   const scripts: WindowScript[] = [];
   const configs: GoogleTokenClientConfig[] = [];
@@ -37,11 +30,8 @@ export function googleStandIn(sim: DriveSimulator) {
               windows++;
               requests.push({ ...overrides });
               const script = scripts.shift() ?? { kind: 'grant', account: STAND_IN_DEFAULT, lifetimeMs: 3_600_000 };
-              // Promise.then, not setTimeout: the auth suite fakes timers.
               void Promise.resolve().then(() => {
                 if (script.kind === 'grant') {
-                  // Unscripted scope: what was asked for, less what the simulator's account declines (as a user who
-                  // unticks it on the granular consent screen); drive.file is never declined here.
                   const asked = (overrides?.scope ?? config.scope).split(/\s+/).filter((s) => s !== '');
                   const scope = script.scope ?? asked.filter((s) => s === DRIVE_FILE_SCOPE || !sim.declinesScope(script.account.email, s)).join(' ');
                   const token = sim.issueToken(script.account, script.lifetimeMs, scope.split(/\s+/));
@@ -66,7 +56,6 @@ export function googleStandIn(sim: DriveSimulator) {
 
   return {
     google,
-    /** Pass as createGoogleAuth's loadScript. */
     loadScript: async (): Promise<GoogleIdentity> => {
       loads++;
       return google;
@@ -80,7 +69,6 @@ export function googleStandIn(sim: DriveSimulator) {
     cancelNext(): void {
       scripts.push({ kind: 'cancel' });
     },
-    /** Answers a held window. */
     release(response: GoogleTokenResponse): void {
       const h = held;
       held = null;

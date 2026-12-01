@@ -2,7 +2,6 @@ import { afterEach } from 'vitest';
 
 const opened: string[] = [];
 
-/** A key database name no other test or run uses; deleted after the current test. */
 export function freshDbName(): string {
   const name = `refs-zotero-test-${crypto.randomUUID()}`;
   opened.push(name);
@@ -12,8 +11,6 @@ export function freshDbName(): string {
 function deleteDatabase(name: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.deleteDatabase(name);
-    // "blocked" is not final: a connection still closing lets the delete go on once it has. Only a
-    // connection left open for good is a failure, and that shows as a delete that never succeeds.
     const stuck = setTimeout(() => reject(new Error(`deleting ${name} is still blocked after 5 s: a connection was left open`)), 5000);
     request.onsuccess = () => {
       clearTimeout(stuck);
@@ -31,7 +28,6 @@ afterEach(async () => {
   await Promise.all(names.map(deleteDatabase));
 });
 
-/** Every record of every store of the database, read directly, as another script on the page could. */
 export function dumpDatabase(dbName: string): Promise<unknown[]> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(dbName);
@@ -62,7 +58,6 @@ export function dumpDatabase(dbName: string): Promise<unknown[]> {
   });
 }
 
-/** Every database name on this origin. */
 export async function databaseNames(): Promise<string[]> {
   return (await indexedDB.databases()).map((d) => d.name ?? '');
 }

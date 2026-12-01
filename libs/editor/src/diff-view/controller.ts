@@ -1,7 +1,3 @@
-// The CodeMirror side of DiffView, outside React: one unified EditorView or one
-// side-by-side MergeView at a time, built on @codemirror/merge.
-// README: https://github.com/codemirror/merge (mirrored at https://code.haverbeke.berlin/codemirror/merge)
-// Reference: https://codemirror.net/docs/ref/#merge
 import { getChunks, getOriginalDoc, MergeView, type Chunk, unifiedMergeView, type DiffConfig } from '@codemirror/merge';
 import { EditorSelection, EditorState, Text, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -10,39 +6,22 @@ import { diffMarks, removedLinesText, REMOVED_PHRASE } from './marks';
 import { summarize, type DiffSummary } from './texts';
 
 export interface DiffSettings {
-  /** Normalised texts (texts.ts), not identical. */
   before: string;
   after: string;
   mode: 'unified' | 'side-by-side';
   language: DiffLanguage;
-  /** Unchanged stretches shown in full instead of collapsed. */
   expanded: boolean;
   labels: { before: string; after: string; unified: string; sideBySide: string };
-  /** EditorState.phrases: CodeMirror's own panels, the collapsed-lines bar, the screen reader text. */
   phrases: Readonly<Record<string, string>>;
 }
 
 export interface DiffStatus extends DiffSummary {
-  /** The change the reader last moved to with next or previous, or -1. */
   index: number;
-  /** The lines that change adds and removes, when `index` is not -1. */
   current: DiffSummary | null;
 }
 
-/**
- * Collapsing: lines more than 3 away from a change, in stretches of at least 4
- * (https://codemirror.net/docs/ref/#merge.MergeConfig.collapseUnchanged). Collapsed text
- * is not in the DOM, and CodeMirror renders only the lines in the viewport
- * (https://codemirror.net/docs/guide/#viewport), so a long file with a few changes
- * renders as fast as a short one.
- */
 const COLLAPSE = { margin: 3, minSize: 4 } as const;
 
-/**
- * The package's default `scanLimit` of 500 plus a time limit, after which the diff falls
- * back to a faster, less precise algorithm instead of blocking the page on two large,
- * very different texts (https://codemirror.net/docs/ref/#merge.DiffConfig).
- */
 const DIFF_CONFIG: DiffConfig = { scanLimit: 500, timeout: 200 };
 
 const SCROLLER_STYLE = 'height: 100%; overflow: auto;';
@@ -69,7 +48,6 @@ export class DiffController {
     private readonly onStatus: (status: DiffStatus) => void,
   ) {}
 
-  /** Shows `next`, reusing what it can: see DiffView's documentation. */
   update(next: DiffSettings): void {
     if (this.destroyed) return;
     const prev = this.settings;
@@ -86,8 +64,6 @@ export class DiffController {
       if (!this.unified) {
         this.unified = new EditorView({ state: this.unifiedState(next), parent: this.host });
       } else if (!prev || textsChanged || prev.expanded !== next.expanded || prev.language !== next.language || prev.phrases !== next.phrases) {
-        // The removed lines and the collapsed stretches are fixed when the state is
-        // built, so a new state, in the same view.
         this.unified.setState(this.unifiedState(next));
       } else if (!sameStrings(prev, next)) {
         this.reconfigure([this.unified], next);
@@ -98,8 +74,6 @@ export class DiffController {
         this.unified = null;
       }
       if (!this.merge || textsChanged) {
-        // MergeView offers no way to replace both documents (each editor's state carries
-        // the merge's own fields), so new texts get a new MergeView; the old one is destroyed.
         this.merge?.destroy();
         this.merge = this.mergeView(next);
       } else if (prev) {
@@ -115,7 +89,6 @@ export class DiffController {
     this.report();
   }
 
-  /** Shows nothing (identical texts): destroys the views, keeps the controller usable. */
   clear(): void {
     this.unified?.destroy();
     this.merge?.destroy();
@@ -179,7 +152,6 @@ export class DiffController {
     return true;
   }
 
-  /** The position, in the after text, of the first line shown at the top of the scroller. */
   private topPosition(): number | null {
     const view = this.merge?.b ?? this.unified;
     const scroller = this.merge ? this.merge.dom : this.unified?.scrollDOM;
@@ -196,7 +168,6 @@ export class DiffController {
       view.dispatch({ effects: EditorView.scrollIntoView(at, { y }) });
     };
     scroll();
-    // The side-by-side view aligns its two editors after measuring; scroll again then.
     if (this.merge) requestAnimationFrame(scroll);
   }
 
@@ -229,7 +200,6 @@ export class DiffController {
       doc: s.after,
       extensions: [
         this.common(s, s.labels.unified),
-        // https://codemirror.net/docs/ref/#merge.unifiedMergeView
         unifiedMergeView({
           original: Text.of(s.before.split('\n')),
           gutter: false,
@@ -245,7 +215,6 @@ export class DiffController {
   }
 
   private mergeView(s: DiffSettings): MergeView {
-    // https://codemirror.net/docs/ref/#merge.MergeView
     const view = new MergeView({
       a: { doc: s.before, extensions: [this.common(s, s.labels.before), diffMarks(false)] },
       b: { doc: s.after, extensions: [this.common(s, s.labels.after), diffMarks(false)] },
@@ -256,9 +225,6 @@ export class DiffController {
       collapseUnchanged: s.expanded ? undefined : COLLAPSE,
       diffConfig: DIFF_CONFIG,
     });
-    // "By default, views are not scrollable. Style them (.cm-mergeView) with a height and
-    // overflow: auto" (MergeView reference). The scroller is one region for both columns,
-    // reachable and scrollable by keyboard, named for assistive technology.
     view.dom.setAttribute('style', SCROLLER_STYLE);
     view.dom.setAttribute('tabindex', '0');
     view.dom.setAttribute('role', 'group');

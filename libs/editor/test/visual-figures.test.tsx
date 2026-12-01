@@ -4,14 +4,6 @@ import { imageSource, usableUrl, widthFraction } from '../src/visual/figures';
 import { frames, mount } from './mount';
 import { at, cursor, drawnText, isHidden, recordingBinding } from './visual-helpers';
 
-/*
- * Figures in the visual mode (M4h Part 2, Task 6): `\includegraphics` drawn as the project's
- * image through the `images` prop, `\caption`, `\centering` and `\label` in a figure. The rules
- * are at the top of src/visual/figures.ts. Written without being run (see the task's report):
- * the organizer runs them.
- */
-
-/** A PNG of `width` × `height` pixels, as a blob: URL of this page (what the app gives). */
 async function pngUrl(width = 200, height = 100): Promise<string> {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -24,7 +16,6 @@ async function pngUrl(width = 200, height = 100): Promise<string> {
   return URL.createObjectURL(blob);
 }
 
-/** A stand-in for the app's `images`: the files it has, and every path it was asked for. */
 function project(files: Readonly<Record<string, string | null>>, opts: { never?: boolean } = {}) {
   const calls: string[] = [];
   const images = (path: string): Promise<string | null> => {
@@ -65,12 +56,10 @@ describe('an image the project has', () => {
     expect(img.alt).toBe('Image: img/cat.png');
     const box = img.parentElement as HTMLElement;
     expect(box.style.width).toBe('50%');
-    // Once loaded, the box takes the image's own shape.
     await expect.poll(() => box.style.aspectRatio.replace(/\s/g, '')).toBe('200/100');
     expect(p.calls).toEqual(['img/cat.png']);
     const line = view.state.doc.lineAt(at(view, '\\includegraphics'));
     expect(isHidden(view, line.from, line.to)).toBe(true);
-    // Never wider than the text.
     expect(box.getBoundingClientRect().width).toBeLessThanOrEqual(view.contentDOM.getBoundingClientRect().width);
   });
 
@@ -101,7 +90,6 @@ describe('an image the project has', () => {
     const { view } = await visual(figure('img/dog'), { images: png.images });
     await expect.poll(() => imageIn(view)?.getAttribute('src')).toBe(url);
     expect(png.calls).toEqual(['img/dog.pdf', 'img/dog.png']);
-    // A PDF found first is the one LaTeX uses: a placeholder, and nothing more is asked.
     const pdf = project({ 'plot.pdf': url, 'plot.png': url });
     const second = await visual(figure('plot'), { images: pdf.images });
     await expect.poll(() => placeholderIn(second.view)).toBe('PDF, not previewed: plot');
@@ -194,7 +182,6 @@ describe('asking for images', () => {
     const text = `${figure('same.png')}\n${figure('same.png')}`;
     const { view } = await visual(text, { images: p.images });
     await expect.poll(() => view.contentDOM.querySelectorAll('.cm-ol-visual-figure img').length).toBe(2);
-    // The cursor on the line shows its source; away again, the image is drawn again from the cache.
     const line = view.state.doc.lineAt(at(view, '\\includegraphics'));
     await cursor(view, line.from + 3);
     expect(drawnText(view)).toContain('\\includegraphics{same.png}');
@@ -269,7 +256,6 @@ describe('asking for images', () => {
     expect(p.calls.length).toBeGreaterThan(0);
     expect(p.calls.length).toBeLessThanOrEqual(20);
     expect(p.calls[0]).toBe('figs/f0.png');
-    // Scrolled to the end: the last ones are asked for, still not all.
     view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.length, { y: 'end' }) });
     await expect.poll(() => p.calls).toContain('figs/f299.png');
     expect(p.calls.length).toBeLessThan(300);
@@ -288,7 +274,6 @@ describe('the figure around the image', () => {
     expect(drawnText(view)).not.toContain('\\centering');
     expect(view.contentDOM.querySelector('.cm-ol-visual-label')?.textContent).toBe('#fig:cat');
     expect(view.contentDOM.querySelector('.cm-ol-visual-figureCentered')).not.toBeNull();
-    // The cursor in the caption shows its source.
     await cursor(view, at(view, 'A cat') + 2);
     expect(drawnText(view)).toContain('\\caption{A cat}');
   });

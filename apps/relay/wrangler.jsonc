@@ -1,28 +1,15 @@
-// The Openleaf relay on Cloudflare: one Worker and one Durable Object class, one object
-// per room. Nothing here is deployed by this repository; see README.md.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "openleaf-relay",
   "main": "src/index.ts",
-  // Dates on or after 2026-04-07 turn on web_socket_auto_reply_to_close: the runtime
-  // completes a peer's close handshake itself.
-  // https://developers.cloudflare.com/durable-objects/api/state/
   "compatibility_date": "2026-11-20",
-  // No usage data from Wrangler for this project.
   "send_metrics": false,
-  // No Workers Logs or traces: the relay must not record room ids, addresses or frames.
   "observability": { "enabled": false },
   "vars": {
-    // Required. Comma-separated, exact origins; "*" allows any. Set the deployed site's origin
-    // here or with `wrangler deploy --var ALLOWED_ORIGINS:...`. Missing, empty or with an entry
-    // that is not a bare origin, the Worker answers every request with 500 (src/index.ts).
     "ALLOWED_ORIGINS": "http://localhost:5200,http://localhost:5201,http://localhost:5203"
   },
   "durable_objects": {
     "bindings": [{ "name": "ROOM", "class_name": "Room" }]
   },
-  // The Workers Free plan only offers SQLite-backed Durable Objects, so the class is
-  // created with new_sqlite_classes. The relay never writes to that storage.
-  // https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
 }

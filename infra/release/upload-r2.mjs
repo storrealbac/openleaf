@@ -1,19 +1,4 @@
 #!/usr/bin/env node
-// Uploads the TeX files (infra/texlive/vendor/site) to the R2 bucket, through R2's S3 interface.
-// It does what infra/release/proposed/upload-r2.sh describes, without rclone: Node only, no package.
-//
-//   node infra/release/upload-r2.mjs --dry-run     what would be sent; contacts nothing
-//   node infra/release/upload-r2.mjs               upload what the bucket does not hold yet
-//   node infra/release/upload-r2.mjs --verify      list the bucket and compare it with the folder
-//   node infra/release/upload-r2.mjs --only=index/ send only the objects whose key starts so (a first try; no manifest)
-//
-// Reads R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY from the environment, or from the
-// file named by R2_ENV_FILE (default ~/.config/openleaf/r2-upload.env, KEY=value lines). It never
-// prints them. The key needs "Object Read & Write" on this one bucket.
-//
-// A second run sends only what is missing (it lists the bucket first), so an interrupted upload
-// is continued by running the same command again. manifest.json goes last, and only when every
-// other object is there, so no client sees a manifest whose files are missing.
 import { createHash, createHmac } from 'node:crypto';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -29,9 +14,6 @@ const VENDOR = process.env.TEX_VENDOR_DIR ?? join(ROOT, 'infra/texlive/vendor');
 const SITE = join(VENDOR, 'site');
 const BR = join(VENDOR, '.br-cache/site');
 const BUCKET = process.env.BUCKET ?? 'openleaf-texlive';
-// Uploads at once: 48 unless CONCURRENCY says otherwise. Anything but a whole number from 1 to 256
-// stops here, before anything is listed or sent: with no worker the run would send nothing and then
-// publish manifest.json, the one state this script must never leave.
 const CONCURRENCY = concurrencyFrom(process.env.CONCURRENCY);
 function concurrencyFrom(value) {
   if (value === undefined) return 48;
@@ -42,7 +24,6 @@ function concurrencyFrom(value) {
 }
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 
-/** The .data files are stored Brotli-compressed under their own names: Cloudflare does not compress application/octet-stream. */
 const STORED_BROTLI = new Set(['core/core.data', 'biber/biber.data']);
 
 function typeOf(key) {
@@ -54,7 +35,6 @@ function typeOf(key) {
   return 'application/octet-stream';
 }
 
-/** Every file under dir, links followed, as paths relative to dir. */
 async function walk(dir, prefix = '', out = []) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
@@ -66,7 +46,6 @@ async function walk(dir, prefix = '', out = []) {
   return out;
 }
 
-/** The objects to store: key (below the version), the file whose bytes are sent, its headers and size. */
 async function plan() {
   const version = JSON.parse(await readFile(join(SITE, 'manifest.json'), 'utf8')).version;
   const objects = [];
@@ -100,7 +79,6 @@ const enc = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCo
 const hmac = (key, data) => createHmac('sha256', key).update(data).digest();
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
-/** One signed request to R2's S3 interface (AWS Signature Version 4, region "auto"). */
 async function s3(cred, method, path, { query = {}, headers = {}, body } = {}) {
   const host = `${cred.account}.r2.cloudflarestorage.com`;
   const now = new Date().toISOString().replace(/[-:]|\.\d{3}/g, '');
@@ -122,7 +100,6 @@ async function s3(cred, method, path, { query = {}, headers = {}, body } = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** What the bucket holds below the version: key (without the version) to size. */
 async function listed(cred, version) {
   const have = new Map();
   let token;

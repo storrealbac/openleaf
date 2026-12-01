@@ -3,14 +3,9 @@ import type { ProjectAccess } from '@core/domain';
 import { createIndexedDbStore } from '../src/index';
 import { freshDbName } from './databases';
 
-// M4g: the owner of the Drive file, kept in the link, and owner and canEdit in the listing record.
-// A device with projects saved before M4g (database version 2, no owner anywhere) must list and open
-// them exactly as before, with owner null; the database version does not move.
-
 const encoder = new TextEncoder();
 const key = (c: string): string => `${c.repeat(42)}A`;
 const ACCESS: ProjectAccess = { roomId: 'r'.repeat(32), roomKey: key('k'), epoch: 1, editors: [], removed: [] };
-/** Links as M3b stored them: canEdit, no owner. */
 const VIEWER_LINK = { remoteId: 'drive-viewer', revision: 'rev-1', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64), canEdit: false };
 const EDITOR_LINK = { remoteId: 'drive-editor', revision: 'rev-2', syncedAt: 1_700_000_000_001, syncedFingerprint: 'e'.repeat(64), canEdit: true };
 const HASH = 'a'.repeat(64);
@@ -52,7 +47,6 @@ const OLD_RECORDS = {
   local: { id: 'local', name: 'Only here', updatedAt: 1, sizeBytes: 9, remoteId: null },
 };
 
-/** Records exactly as M4f wrote them, database version 2. */
 async function m4fDatabase(): Promise<string> {
   const dbName = freshDbName();
   const db = await rawOpen(dbName, 2);
@@ -94,10 +88,8 @@ describe('createIndexedDbStore: the owner (M4g)', () => {
       expect(db.version).toBe(2);
       expect(await read(db, 'projects', 'viewer')).toEqual({ ...OLD_RECORDS.viewer, owner: null, canEdit: false });
       expect(await read(db, 'projects', 'editor')).toEqual({ ...OLD_RECORDS.editor, owner: null, canEdit: true });
-      // Not linked: nothing to learn, nothing written.
       expect(await read(db, 'projects', 'local')).toEqual(OLD_RECORDS.local);
       expect(((await read(db, 'contents', 'viewer')) as { remote: unknown }).remote).toEqual(VIEWER_LINK);
-      // Code from before M4g saves again: its listing record lacks the fields, and the next list repairs it.
       await run(db, (tx) => tx.objectStore('projects').put({ ...OLD_RECORDS.viewer, name: 'Renamed by old code' }));
     } finally {
       db.close();

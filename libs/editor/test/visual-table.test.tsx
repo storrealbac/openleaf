@@ -8,15 +8,6 @@ import { tableReadStats } from '../src/visual/table/model';
 import { frames, mount } from './mount';
 import { at, cursor, drawnText, hiddenRanges, isHidden, recordingBinding } from './visual-helpers';
 
-/*
- * The table editor in the visual mode (M4h Part 2, Task 7): what is drawn as a grid and what is
- * left as source (with the reason said), the grid's structure and accessibility, and the table
- * beside the rest of the editor (the selection, review marks, diagnostics, a collaborator's
- * cursor, read-only, a hidden editor, cost). Editing is in visual-table-edit.test.tsx. The
- * rules are at the top of src/visual/table/walker.ts and grid.ts. Written without being run
- * (see the task's report): the organizer runs them.
- */
-
 const R = String.raw;
 const lines = (...l: string[]): string => l.join('\n');
 const T1 = lines(R`\begin{tabular}{lc}`, R`a & b \\`, R`c & d \\`, R`\end{tabular}`);
@@ -196,7 +187,6 @@ describe('what is left as source, with the reason said', () => {
     expect(reasons(view)).toContain(said);
     expect(drawnText(view)).toContain('\\begin{tabular}');
     expect(view.state.doc.toString()).toBe(text);
-    // The line stays while the cursor is in the table: the text does not jump.
     await cursor(view, at(view, '\\begin{tabular}') + 3);
     expect(reasons(view)).toContain(said);
   });
@@ -219,7 +209,6 @@ describe('the table beside the rest of the editor', () => {
     expect(gridOf(view)).toBeNull();
     await cursor(view, at(view, 'After.') + 2);
     expect(gridOf(view)).not.toBeNull();
-    // The end of the line above it does not touch it.
     await cursor(view, at(view, 'Before.') + 'Before.'.length);
     expect(gridOf(view)).not.toBeNull();
   });
@@ -332,7 +321,6 @@ describe('cost', () => {
     expect(gridOf(view)).toBe(grid);
     expect(tableStats.draws).toBe(draws);
     expect(tableReadStats.reads).toBe(reads);
-    // Typing before it moves it without drawing it again either.
     view.dispatch({ changes: { from: 0, insert: 'y' }, userEvent: 'input.type' });
     await frames();
     expect(gridOf(view)).toBe(grid);

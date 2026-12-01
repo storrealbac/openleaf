@@ -1,11 +1,3 @@
-// Download the engine assets and the matching TeX Live 2026 texmf-dist tree
-// into the shared cache, then extract the tree into vendor/texmf-dist/ and
-// link the engine assets into vendor/engine/.
-//
-// Each file is fetched once, one at a time, written as <file>.part, then renamed.
-// Files that already exist in the cache are reused.
-//
-// Usage: node scripts/fetch-tree.mjs [--no-extract]
 import { createWriteStream, existsSync, mkdirSync, renameSync, statSync, symlinkSync, rmSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -20,13 +12,11 @@ const HERE = dirname(dirname(fileURLToPath(import.meta.url)));
 const CACHE = join(homedir(), '.cache', 'texwasm-spikes');
 const GH = 'https://github.com/TeXlyre/texlyre-busytex-build/releases/download';
 
-// Engine build used by texlyre-busytex v1.4.x (release "Wasm assets (texlyre-busytex v1.4.X)").
 export const ENGINE_TAG = 'build_wasm_46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86_31802832436_1';
 export const ENGINE_FILES = [
   'busytex.js', 'busytex.wasm', 'busytex_pipeline.js', 'busytex_worker.js', 'busytex_biber.js',
   'texlive-basic.js', 'texlive-basic.data', 'texlive-basic.txt', 'versions.txt', 'texmf.cnf',
 ];
-// Full scheme-full texmf-dist, pruned upstream of doc/ source/ scripts/ bin/ tlpkg/.
 export const TREE_TAG = 'texlive-full-2026.1.0';
 export const TREE_FILES = ['texmf-dist.tar.zst', 'texmf-dist.tar.zst.sha256', 'versions.txt', 'texlive-full.txt'];
 
@@ -41,7 +31,7 @@ async function fetchOnce(url, dest) {
   const res = await fetch(url, { headers: { 'user-agent': 'texwasm-spike' }, redirect: 'follow' });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   await pipeline(Readable.fromWeb(res.body), createWriteStream(part));
-  if (existsSync(dest)) rmSync(part); // someone else finished first
+  if (existsSync(dest)) rmSync(part);
   else renameSync(part, dest);
   console.log(`done    ${dest} (${statSync(dest).size} B)`);
 }
@@ -62,7 +52,6 @@ const actual = await sha256(join(treeDir, 'texmf-dist.tar.zst'));
 console.log(`sha256  ${actual} ${actual === expected ? 'OK' : 'MISMATCH (expected ' + expected + ')'}`);
 if (actual !== expected) process.exit(1);
 
-// Link engine assets into vendor/engine/.
 const vendorEngine = join(HERE, 'vendor', 'engine');
 mkdirSync(vendorEngine, { recursive: true });
 for (const f of ENGINE_FILES) {

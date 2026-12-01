@@ -1,40 +1,3 @@
-// SyncTeX: from a place in the source to its place in the PDF, and back.
-//
-// Format reference: synctex(5), the man page in TeX Live
-// (texk/web2c/synctexdir/man5/synctex.5, updated 2026-03-22), and the parser
-// TeX Live ships, texk/web2c/synctexdir/synctex_parser.c (version 1.21, the
-// same as github.com/jlaurens/synctex), read from
-// https://github.com/TeX-Live/texlive-source/tree/trunk/texk/web2c/synctexdir
-// (neither is in this machine's TeX Live tree, which has no doc or source
-// files): the units and offsets are those of its
-// "Final tuning" in synctex_scanner_parse (1 unit = Unit/65781.76 bp, times the
-// magnification; offsets in units; a post scriptum overrides both), the
-// dimensions of a post scriptum those of _synctex_scan_float_and_dimension,
-// and the lookups follow the ideas of synctex_iterator_new_edit (the innermost
-// hbox that holds the point) and synctex_iterator_new_display (records with
-// the line, not boxes, first; the line's boxes page by page).
-//
-// What the engines of this project write (from real data: synctex.real.test-data.ts):
-// - Coordinates are measured from the top left of the page; the page height is
-//   not in the data, so the caller passes the PDF's page heights.
-// - A paragraph's line boxes are tagged with the line where the paragraph ended
-//   (often the blank line after it); the records inside them (glue, kerns,
-//   math) carry the line of the text. So lines come from records, not boxes.
-// - Glyph runs ("x" records) take the tag of the node before them: the box at
-//   the start of a line, and in LuaTeX the font kerns, which LuaTeX tags with
-//   the line being read at shipout. "x" records and kerns under 1 pt are used
-//   for positions only, never for lines.
-// - The glue and kern that end a paragraph sit at the right edge of its last
-//   line box and carry the blank line after it: records at a box's right edge
-//   do not count for their line.
-// - Display math is tagged with the line of \end{equation}; a rule (\rule, a
-//   figure's frame) with the line being read at shipout: a box that holds no
-//   counted record counts for its own line instead.
-// - LuaTeX writes a vbox's v at its top where pdfTeX writes its baseline;
-//   vboxes are not used.
-// - Forms (pdfTeX's \pdfxform) are defined outside pages and drawn by
-//   reference; their content and the references are skipped.
-
 export class SynctexFormatError extends Error {
   constructor(message: string) {
     super(message);
@@ -42,34 +5,23 @@ export class SynctexFormatError extends Error {
   }
 }
 
-export interface PdfBox { page: number; x: number; y: number; width: number; height: number }   // page is 1-based; x, y: the box's bottom-left corner
-export interface SourcePlace { file: string; line: number; column: number | null }              // file: as the engine wrote it
-export interface SynctexIndex { readonly files: readonly string[]; readonly pages: number }      // opaque beyond these two
+export interface PdfBox { page: number; x: number; y: number; width: number; height: number }
+export interface SourcePlace { file: string; line: number; column: number | null }
+export interface SynctexIndex { readonly files: readonly string[]; readonly pages: number }
 
 export interface SynctexOptions {
-  /**
-   * The height in PDF points of each page (index 0 is page 1), as the PDF's
-   * MediaBox gives it. A page past the end of the list takes the last height
-   * given; with no list, US Letter (792 pt), LaTeX's default paper.
-   */
   pageHeights?: readonly number[];
 }
 
-/** A line with no record of its own answers with the next line that has one, at most this many lines on. */
 export const SYNCTEX_LOOKAHEAD = 3;
-/** pdfToSource: when no box holds the point, the nearest box within this many PDF points, else nothing. */
 export const SYNCTEX_NEAR_PT = 10;
 
 const SP_PER_BP = 65781.76;
 const LETTER_HEIGHT = 792;
-/** Kerns narrower than 1 pt (65536 sp) are font kerns: positions only. */
 const KERN_MIN_SP = 65536;
-/** Two glue records closer than 5 pt hold no word between them: a word and its space are wider. */
 const SPACE_MAX_SP = 5 * 65536;
-/** index.counted: a record that counts for its line, and one that is a space with no text before it. */
 const COUNTED = 1;
 const COUNTED_SPACE = 2;
-/** tag * LINE_SPAN + line keys the records of a line. */
 const LINE_SPAN = 2 ** 26;
 
 const K_X = 1;
@@ -79,7 +31,6 @@ const K_MATH = 4;
 const K_VOID = 5;
 const K_RULE = 6;
 
-/** A growable Int32Array. */
 class Column {
   data: Int32Array;
   constructor(capacity = 1024) {
@@ -102,13 +53,11 @@ class Index implements SynctexIndex {
   readonly files: string[] = [];
   pages = 0;
   readonly names = new Map<number, string>();
-  /** bp per unit, and the offsets in bp. */
   unit = 1 / SP_PER_BP;
   xOffset = 0;
   yOffset = 0;
   heights: readonly number[] = [];
 
-  // Boxes: non-empty hboxes on pages, in file order.
   boxCount = 0;
   readonly boxPage = new Column();
   readonly boxLeft = new Column();
@@ -117,25 +66,19 @@ class Index implements SynctexIndex {
   readonly boxBottom = new Column();
   readonly boxTag = new Column();
   readonly boxLine = new Column();
-  /** Records created before the box opened / when it closed: its records lie between. */
   readonly boxFirst = new Column();
   readonly boxEnd = new Column();
-  /** Boxes of page p: [pageFirst[p], pageEnd[p]). */
   readonly pageFirst = new Column(64);
   readonly pageEnd = new Column(64);
 
-  // Records directly inside those boxes.
   recCount = 0;
   readonly recBox = new Column();
   readonly recTag = new Column();
   readonly recLine = new Column();
   readonly recCol = new Column();
-  /** Where the record ends: its h, or h + width for a void box or a rule. */
   readonly recEnd = new Column();
-  /** 1 when the record counts for its line (see the file's header). */
   readonly counted = new Column();
 
-  /** Counted records (>= 0) and boxes that hold none (~box) of each line. */
   readonly byLine = new Map<number, number[]>();
 
   pageTop(page: number): number {
@@ -156,15 +99,12 @@ const Section = { Preamble: 0, Content: 1, Postamble: 2, PostScriptum: 3 } as co
 type Section = (typeof Section)[keyof typeof Section];
 
 interface Open {
-  /** The box index, or -1 for a vbox or an empty hbox (their records are not kept). */
   box: number;
   hbox: boolean;
   right: number;
   counted: number;
-  /** The kind and h of the last record in this box (0 after a nested box or at its start). */
   lastKind: number;
   lastH: number;
-  /** The box has glyph runs ("x" records): pdfTeX and LuaTeX write one between any two spaces that have text between them. */
   hasX: boolean;
 }
 
@@ -192,7 +132,6 @@ class Parser {
     if (!s.startsWith('SyncTeX Version:')) this.fail('not SyncTeX data: no "SyncTeX Version:" line');
   }
 
-  /** Reads up to `lines` more lines; the index once the data is read to its end. */
   step(lines: number): Index | null {
     const s = this.s;
     const n = s.length;
@@ -241,7 +180,6 @@ class Parser {
     this.p++;
   }
 
-  /** <tag>,<line>(,<column>)? */
   private link(): [number, number, number] {
     const tag = this.int();
     this.char(44);
@@ -254,7 +192,6 @@ class Parser {
     return [tag, line, column];
   }
 
-  /** <h>,<v> or <h>,= (the v of the last full point). */
   private point(): [number, number] {
     const h = this.int();
     this.char(44);
@@ -290,7 +227,6 @@ class Parser {
     else if (this.at('Unit:')) this.preUnit = this.valueAfter('Unit:');
     else if (this.at('X Offset:')) this.preX = this.valueAfter('X Offset:');
     else if (this.at('Y Offset:')) this.preY = this.valueAfter('Y Offset:');
-    // SyncTeX Version:, Output: and anything newer: nothing to read.
   }
 
   private valueAfter(prefix: string): number {
@@ -314,7 +250,6 @@ class Parser {
     else if (this.at('Y Offset:')) this.postY = this.float(this.p + 'Y Offset:'.length, end, true);
   }
 
-  /** A decimal number, with a TeX unit when `dimension` (in sp; none means sp). */
   private float(from: number, end: number, dimension: boolean): number {
     const m = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([a-z]{2})?/.exec(this.s.slice(from, end));
     if (!m?.[1]) this.fail('a number was expected');
@@ -329,65 +264,63 @@ class Parser {
     const s = this.s;
     const c = s.charCodeAt(this.p);
     if (this.formDepth > 0) {
-      // A form's content is not on any page: only its nesting and inputs matter.
       if (c === 60) this.formDepth++;
       else if (c === 62) this.formDepth--;
       else if (c === 73 && this.at('Input:')) this.input(end);
       return;
     }
     switch (c) {
-      case 40: // ( hbox
+      case 40:
         this.openBox(true);
         return;
-      case 91: // [ vbox
+      case 91:
         this.openBox(false);
         return;
-      case 41: // )
+      case 41:
         this.closeBox(true);
         return;
-      case 93: // ]
+      case 93:
         this.closeBox(false);
         return;
-      case 120: // x current
+      case 120:
         this.record(K_X);
         return;
-      case 103: // g glue
+      case 103:
         this.record(K_GLUE);
         return;
-      case 107: // k kern
+      case 107:
         this.record(K_KERN);
         return;
-      case 36: // $ math
+      case 36:
         this.record(K_MATH);
         return;
-      case 104: // h void hbox
-      case 118: // v void vbox
+      case 104:
+      case 118:
         this.record(K_VOID);
         return;
-      case 114: // r rule
+      case 114:
         this.record(K_RULE);
         return;
-      case 123: // { sheet
+      case 123:
         this.openSheet();
         return;
-      case 125: // } sheet
+      case 125:
         this.closeSheet();
         return;
-      case 60: // < form
+      case 60:
         if (this.page !== 0 || this.stack.length > 0) this.fail('a form inside a page');
         this.formDepth = 1;
         return;
-      case 73: // Input:
+      case 73:
         if (this.at('Input:')) this.input(end);
         return;
-      case 80: // Postamble:
+      case 80:
         if (this.at('Postamble:')) {
           if (this.page !== 0) this.fail(`page ${this.page} is not closed`);
           this.section = Section.Postamble;
         }
         return;
       default:
-      // "!" byte offsets, "f" form references, "Content:" and any kind this parser does not know: skipped.
     }
   }
 
@@ -501,10 +434,6 @@ class Parser {
       default:
         counted = false;
     }
-    // A space with no text before it (the end of line after an \input, the second of two spaces): it
-    // counts for its line in sourceToPdf, but pdfToSource looks past it to the text around it. Where
-    // the engine writes glyph runs, no run between two spaces says so; XeTeX writes none, so there
-    // the distance says it: a kern no wider than itself, a glue under 5 pt.
     if (kind === K_X) open.hasX = true;
     const gap = Math.abs(h - open.lastH) * this.preUnit;
     const afterSpace = open.lastKind === K_GLUE || open.lastKind === K_KERN;
@@ -531,7 +460,6 @@ class Parser {
   }
 }
 
-/** sp per TeX unit, as _synctex_scan_float_and_dimension has them. */
 const SP_PER_UNIT: Readonly<Record<string, number>> = {
   in: 72.27 * 65536,
   cm: (72.27 * 65536) / 2.54,
@@ -546,19 +474,13 @@ const SP_PER_UNIT: Readonly<Record<string, number>> = {
   nc: (1370 / 107) * 65536,
 };
 
-/**
- * Reads uncompressed SyncTeX data in one pass. Throws SynctexFormatError on
- * data that is not SyncTeX, is malformed, or is truncated (no postamble).
- */
 export function parseSynctex(text: string, options: SynctexOptions = {}): SynctexIndex {
   const index = new Parser(text, options).step(Infinity);
   if (!index) throw new SynctexFormatError('SyncTeX data: not read to its end');
   return index;
 }
 
-/** parseSynctex in slices, for a caller that yields between them; step() throws as parseSynctex does. */
 export interface SynctexParse {
-  /** Reads up to `lines` more lines of the data: the index once it is all read, null until then. */
   step(lines: number): SynctexIndex | null;
 }
 
@@ -578,14 +500,6 @@ function asIndex(index: SynctexIndex): Index {
   return index;
 }
 
-/**
- * The boxes where the line's text is, best first: the output lines (hboxes)
- * that hold the line's records, whole, as viewers highlight them; neighbouring
- * ones on a page joined into one box; in page order. A line that set nothing answers
- * with the nearest following line that did, up to SYNCTEX_LOOKAHEAD lines on;
- * else none. `file` as the engine wrote it. `column` (0-based) only orders the
- * boxes when the data has columns, which none of the three engines writes.
- */
 export function sourceToPdf(index: SynctexIndex, file: string, line: number, column?: number): PdfBox[] {
   const ix = asIndex(index);
   const tags: number[] = [];
@@ -599,12 +513,10 @@ export function sourceToPdf(index: SynctexIndex, file: string, line: number, col
   return [];
 }
 
-/** Where a hit is in the file, for ordering: a box just before its first record. */
 const hitOrder = (ix: Index, hit: number): number => (hit >= 0 ? hit : ix.boxFirst.get(~hit) - 0.5);
 
 function boxesOf(ix: Index, hits: number[], column: number | undefined): PdfBox[] {
   hits.sort((a, b) => hitOrder(ix, a) - hitOrder(ix, b));
-  /** The boxes that hold the line's records, in order, with the highest column of those records. */
   const boxes = new Map<number, number>();
   for (const hit of hits) {
     const box = hit >= 0 ? ix.recBox.get(hit) : ~hit;
@@ -628,7 +540,6 @@ function boxesOf(ix: Index, hits: number[], column: number | undefined): PdfBox[
     } else out.push({ box: pdf, column: col });
   }
   if (column !== undefined && out.some((o) => o.column >= 0)) {
-    // The box whose records reach furthest without passing the column comes first.
     const best = out.reduce((a, b) => (b.column <= column && b.column > a.column ? b : a), { box: out[0]?.box ?? EMPTY, column: -1 });
     if (best.column >= 0) return [best.box, ...out.filter((o) => o.box !== best.box).map((o) => o.box)];
   }
@@ -637,7 +548,6 @@ function boxesOf(ix: Index, hits: number[], column: number | undefined): PdfBox[
 
 const EMPTY: PdfBox = { page: 0, x: 0, y: 0, width: 0, height: 0 };
 
-/** Two boxes of neighbouring lines: they overlap vertically, or the gap is less than the taller one's height. */
 function near(a: PdfBox, b: PdfBox): boolean {
   const gap = Math.max(a.y, b.y) - Math.min(a.y + a.height, b.y + b.height);
   return gap <= Math.max(a.height, b.height);
@@ -649,13 +559,6 @@ function union(a: PdfBox, b: PdfBox): PdfBox {
   return { page: a.page, x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y };
 }
 
-/**
- * The source place of a point of the PDF (points from the bottom left of a
- * 1-based page): the innermost box that holds it, else the nearest within
- * SYNCTEX_NEAR_PT; the line of the first record in that box that ends at or
- * after the point, else of its last record, else the box's own. Null when no
- * box is near, or the page does not exist.
- */
 export function pdfToSource(index: SynctexIndex, page: number, x: number, y: number): SourcePlace | null {
   const ix = asIndex(index);
   if (!Number.isInteger(page) || page < 1 || page > ix.pages) return null;

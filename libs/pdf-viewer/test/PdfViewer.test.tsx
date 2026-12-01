@@ -71,7 +71,6 @@ function readPixel(canvas: HTMLCanvasElement, cssX: number, cssY: number): Rgb {
   return [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0];
 }
 
-/** What the user sees at the center of the viewer: which page, and the canvas pixel there. */
 function centerSample(): { page: string | null; rgb: Rgb | null } {
   const r = scroller().getBoundingClientRect();
   const x = r.left + r.width / 2;
@@ -84,7 +83,6 @@ function centerSample(): { page: string | null; rgb: Rgb | null } {
 
 const near = (a: Rgb | null, b: Rgb, tol = 6) => a !== null && a.every((v, i) => Math.abs(v - (b[i] ?? 0)) <= tol);
 
-/** Samples the center of the viewer on every animation frame until stopped. */
 function sampleFrames() {
   const samples: { page: string | null; rgb: Rgb | null }[] = [];
   let running = true;
@@ -141,7 +139,6 @@ describe('PdfViewer', () => {
     await mount(fx('article-20'));
     await waitRendered(1);
     await expect.element(page.getByText('Page 1 of 20')).toBeInTheDocument();
-    // Let any near-viewport prefetch finish, then count.
     await new Promise((r) => setTimeout(r, 300));
     const rendered = () => Array.from({ length: 20 }, (_, i) => i + 1).filter(isRendered);
     expect(rendered()).toContain(1);
@@ -181,7 +178,6 @@ describe('PdfViewer', () => {
     await vi.waitFor(() => expect(width()).toBeGreaterThan(fit * 1.05));
     const zoomedIn = width();
     await waitRendered(1);
-    // The canvas is re-rendered at the new size, not just stretched.
     await vi.waitFor(() => expect(Math.abs((canvasOf(1)?.width ?? 0) / window.devicePixelRatio - zoomedIn)).toBeLessThanOrEqual(2));
 
     await userEvent.click(page.getByRole('button', { name: 'Zoom out' }));
@@ -212,7 +208,6 @@ describe('PdfViewer', () => {
     const clickMark = async (n: number) => {
       const canvas = canvasOf(n);
       if (!canvas) throw new Error('no canvas');
-      // Find the black mark in the rendered pixels, independently of the viewer's math.
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('no 2d context');
       const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);

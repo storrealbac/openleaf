@@ -1,8 +1,3 @@
-// The PDF viewer (PDF.js) loads when there is a PDF to show, or while a compile runs that will
-// make one (`preload`). Until then the pane shows a stand-in drawn exactly like the viewer with
-// no document (libs/pdf-viewer/src/PdfViewer.tsx: toolbar with its controls disabled, the
-// "no PDF" text), so nothing moves or changes when the viewer takes its place. Keep the two in
-// step by hand: nothing compares them now.
 import { useT } from '@lib/i18n';
 import type { PdfViewerProps } from '@lib/pdf-viewer';
 import { Button, cn } from '@lib/ui';
@@ -10,7 +5,6 @@ import { LocateFixed, MoveHorizontal, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, type CSSProperties } from 'react';
 import { FeatureFailed, feature, useFeature } from './feature';
 
-// pdf-viewer.client.ts: React Router leaves it out of the server build, where PDF.js must not be evaluated.
 export const pdfViewerPart = feature('pdf-viewer', () => import('../features/workspace/pdf-viewer.client'));
 
 const visuallyHidden: CSSProperties = {
@@ -84,7 +78,6 @@ function StandIn({ theme, labels, onLocate, status, onRetry }: PdfViewerProps & 
           </div>
         ) : null}
       </div>
-      {/* While the viewer's code arrives the pages area stays blank, as the viewer leaves it while a PDF loads. */}
       <div role="status" aria-live="polite" data-slot="pdf-announce" data-lazy={pdfViewerPart.name} data-lazy-state={status} style={visuallyHidden}>
         {status === 'loading' ? t('status.loading') : ''}
       </div>

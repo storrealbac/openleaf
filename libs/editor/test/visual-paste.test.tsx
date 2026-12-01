@@ -7,18 +7,6 @@ import type { LatexEditorProps } from '../src/index';
 import { MAX_OPEN_TAGS, MAX_PASTE_HTML, nestsTooDeep } from '../src/visual/paste';
 import { frames, mount } from './mount';
 
-/*
- * Pasting formatted text in the visual mode (M4h Part 2, Task 6; src/visual/paste.ts): the
- * clipboard's HTML as LaTeX, when the ordinary paste is used instead, the control after a
- * paste, the plain-text key, and what hostile HTML can and cannot do. The LaTeX itself is the
- * domain's converter's (packages/domain/src/rich-paste.ts, tested there); here only enough of
- * it to see that it arrives.
- *
- * Clipboard events are built by hand: a DataTransfer with `text/html` and `text/plain`,
- * dispatched on the editing area as the browser would. Written without being run (see the
- * task's report): the organizer runs them.
- */
-
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const MOD = isMac ? 'Meta' : 'Control';
 const OPTIONS_SHOWN = isMac ? '⌥⌘V' : 'Ctrl+Alt+V';
@@ -26,7 +14,6 @@ const CONTROL = 'Pasted with formatting';
 
 type Clip = Readonly<Record<string, string>> | DataTransfer;
 
-/** Dispatches a paste of `clip` on the editing area, as the browser does; returns the event. */
 function paste(view: EditorView, clip: Clip): ClipboardEvent {
   let data: DataTransfer;
   if (clip instanceof DataTransfer) data = clip;
@@ -39,7 +26,6 @@ function paste(view: EditorView, clip: Clip): ClipboardEvent {
   return event;
 }
 
-/** A visual-mode editor holding `marked` without its `|`, the cursor there, focused. */
 async function editor(marked: string, props: Partial<LatexEditorProps> = {}) {
   const pos = marked.indexOf('|');
   const text = marked.replace('|', '');
@@ -81,7 +67,6 @@ describe('formatted paste: what arrives', () => {
     const event = paste(view, { 'text/html': html, 'text/plain': plain });
     expect(event.defaultPrevented).toBe(true);
     expect(doc(view)).toBe(expected);
-    // The cursor at the end of what was pasted.
     expect(view.state.selection.main.head).toBe(expected.length);
   });
 
@@ -121,7 +106,6 @@ describe('formatted paste: word processors', () => {
     const { view } = await editor('|');
     paste(view, { 'text/html': html, 'text/plain': 'Hello world\r\nSecond' });
     expect(doc(view)).toBe('\\textbf{Hello} world\n\n\\textit{Second}');
-    // Comments are not content: nothing is said about them.
     expect(announced(view)).not.toContain('Comments');
   });
 
@@ -189,7 +173,6 @@ describe('the ordinary paste (the plain text, unchanged)', () => {
     await frames();
     const clip = new DataTransfer();
     view.contentDOM.dispatchEvent(new ClipboardEvent('copy', { clipboardData: clip, bubbles: true, cancelable: true }));
-    // CodeMirror puts only plain text on the clipboard: no HTML of its decorations.
     expect([...clip.types]).toEqual(['text/plain']);
     view.dispatch({ selection: { anchor: source.length }, userEvent: 'select' });
     paste(view, clip);
@@ -269,7 +252,6 @@ describe('undo', () => {
 });
 
 describe('the user’s edit for a collaboration binding', () => {
-  /** As @lib/collab-yjs's binding: every change not from the shared text is the user's, written and (with track changes) suggested. */
   function trackingBinding(text: string) {
     const fromShared = Annotation.define<true>();
     const written: { inserted: string; deleted: number; user: boolean }[] = [];
@@ -332,7 +314,6 @@ describe('the control after a formatted paste', () => {
     expect(el?.getAttribute('aria-expanded')).toBe('false');
     expect(el?.getAttribute('aria-keyshortcuts')).toBe(isMac ? 'Meta+Alt+V' : 'Control+Alt+V');
     expect(el?.tabIndex).toBe(-1);
-    // Below the end of the pasted text.
     const end = view.coordsAtPos(view.state.doc.length);
     const box = el?.getBoundingClientRect();
     expect(end).not.toBeNull();
@@ -428,7 +409,6 @@ describe('the control after a formatted paste', () => {
   it('stays through a collaborator’s change elsewhere, and "plain text" still replaces the right range', async () => {
     const { view } = await editor('end|');
     paste(view, { 'text/html': '<b>b</b>', 'text/plain': 'b' });
-    // A change with no user event, as a binding brings a peer's.
     view.dispatch({ changes: { from: 0, insert: 'peer ' } });
     await frames();
     expect(control(view)).not.toBeNull();
@@ -481,7 +461,6 @@ describe('the announcement', () => {
     expect(announced(view)).toBe(
       `Pasted with formatting. Images were left out. Form fields were left out. It needs \\usepackage{hyperref} in the preamble. Paste options: ${OPTIONS_SHOWN}.`,
     );
-    // Said, never inserted: the document has no preamble line added.
     expect(doc(view)).not.toContain('\\usepackage');
   });
 
@@ -493,7 +472,6 @@ describe('the announcement', () => {
 });
 
 describe('Mod-Shift-v: paste as plain text', () => {
-  /** The key as the browser sends it, without its default action (which would read the real clipboard). */
   function plainKey(view: EditorView, key = 'V') {
     view.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key, code: 'KeyV', ctrlKey: !isMac, metaKey: isMac, shiftKey: true, bubbles: true, cancelable: true }));
   }
@@ -555,7 +533,6 @@ describe('the keys with Vim and Emacs', () => {
 describe('hostile content', () => {
   const probe = () => (window as unknown as { __pasteProbe?: string }).__pasteProbe;
   const requests = () => performance.getEntriesByType('resource').filter((e) => e.name.includes('paste-probe'));
-  // CodeMirror's own empty <img class="cm-widgetBuffer"> beside an inline widget is not content.
   const active = () => document.querySelectorAll('script, img:not(.cm-widgetBuffer), iframe, object, embed, link, video, audio, [onerror], [onload], [href^="javascript:"]').length;
 
   afterEach(() => {
@@ -576,9 +553,7 @@ describe('hostile content', () => {
       '<video src="/paste-probe.mp4" autoplay></video><object data="/paste-probe.swf"></object></p>' +
       '<body onload="window.__pasteProbe = \'body\'" background="/paste-probe-body.png">';
     paste(view, { 'text/html': html, 'text/plain': 'Hi click' });
-    // The bold word makes it a formatted paste, so what was left out is announced.
     expect(doc(view)).toBe('\\textbf{Hi} click');
-    // Read at once: CodeMirror empties its announcement 200 ms after making it.
     const said = announced(view);
     await new Promise((r) => setTimeout(r, 300));
     await frames();
@@ -599,7 +574,6 @@ describe('hostile content', () => {
     const start = performance.now();
     paste(view, { 'text/html': html, 'text/plain': 'deep\n& done {}' });
     expect(performance.now() - start).toBeLessThan(2_000);
-    // CodeMirror's ordinary paste: the clipboard's plain text, as it is.
     expect(doc(view)).toBe('deep\n& done {}');
     expect(control(view)).toBeNull();
     expect(active()).toBe(before);

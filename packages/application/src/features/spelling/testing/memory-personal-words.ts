@@ -1,19 +1,10 @@
 import { MAX_PERSONAL_WORDS, PersonalWordError, byCodeUnit, personalWordProblem, type PersonalWordsPort } from '../personal-words-port';
 
-/*
- * PersonalWordsPort in memory (M4f). A MemoryPersonalWordsDevice is what one
- * browser keeps; each MemoryPersonalWords on it is one tab. A change made in
- * one tab reaches the listeners of every tab on the device after a microtask,
- * as a change from another tab does in a browser. It passes
- * personalWordsContract like the real adapter (libs/storage-local).
- */
 export class MemoryPersonalWordsDevice {
   readonly words = new Set<string>();
   readonly tabs = new Set<MemoryPersonalWords>();
-  /** Calls of add and remove that reached the device, for tests. */
   writes = 0;
 
-  /** Another tab on this device. */
   tab(): MemoryPersonalWords {
     return new MemoryPersonalWords(this);
   }
@@ -59,7 +50,6 @@ export class MemoryPersonalWords implements PersonalWordsPort {
     };
   }
 
-  /** Called by the device. */
   notify(): void {
     for (const l of [...this.listeners]) l();
   }

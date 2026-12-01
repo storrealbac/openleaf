@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-// node libs/testing/bin/bundle-size.mjs [--build <dir>]
-//
-// The static layer's size check: the compressed JavaScript and CSS each page needs (the
-// landing page, the projects page, the editor without and with a PDF), read from the last
-// build of apps/web (build/client), against libs/testing/bundle-budgets.json. Prints one row
-// per page and exits 1 when a page is over its budget. Without a build it says so and passes:
-// the static layer runs before the end-to-end layer builds. No browser is needed.
-// What is counted: ../src/bundle-size.ts.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { formatFigures, measure, overBudget } from '../src/bundle-size.ts';
@@ -22,7 +14,6 @@ if (!existsSync(join(buildDir, 'index.html'))) {
 
 const budgets = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'bundle-budgets.json'), 'utf8')).budgets;
 
-/** A URL path of the build (`/assets/x.js`) to a file inside buildDir, or null. */
 function fileOf(urlPath) {
   const path = resolve(buildDir, `.${urlPath}`);
   if (!path.startsWith(buildDir)) return null;

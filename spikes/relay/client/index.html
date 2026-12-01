@@ -7,9 +7,6 @@
   <body>
     <pre id="status">loading</pre>
     <script type="module">
-      // Spike only: room id, room key, signing keys, allowed keys, relay list and batching window
-      // all come from the URL fragment, e.g.
-      // #room=r1&key=<b64u AES>&sk=<b64u pkcs8>&pk=<b64u raw>&allow=<b64u,b64u>&relays=<ws://..,ws://..>&batch=100&letter=a
       import {
         Y,
         awarenessProtocol,
@@ -46,9 +43,6 @@
           batchMs: Number(p.get("batch") ?? 0),
           heartbeatMs: Number(p.get("hb") ?? 0),
         });
-        // mode=failover (default): one socket, move down the relay list when it fails.
-        // mode=all: one socket per relay at once; local changes go to every relay, nothing is
-        // re-forwarded, so a peer that can reach only one relay still meets everyone.
         let provider;
         if (p.get("mode") === "all") {
           const providers = relayList.map((r) => new RelayProvider(opts([r])));

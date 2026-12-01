@@ -17,80 +17,6 @@ import {
 import type { CommentMessage, CommentThread, DocumentReview, FileTrackedChange } from '@core/application';
 import { RunSet, TextIndex, follow, joinRuns, listToRuns, runsLength, runsToList, takeRuns, type Point, type Run } from './anchors';
 
-/*
- * The review section of a Yjs project document (M4b): comments and track changes.
- *
- * Layout. Four root types, so that no copy ever creates a container another copy
- * creates too (two copies creating one nested map at once would lose one of them):
- *
- *   getMap('review')          tracking: boolean, the switch (last write wins)
- *   getMap('reviewThreads')   thread id -> Y.Map
- *       file      the file's record id (so a thread follows renames)
- *       start     [client, clock] of its first character
- *       end       [client, clock] of its last character
- *       quote     string, cut to MAX_QUOTE_LENGTH
- *       resolved  boolean
- *       messages  Y.Map: message id -> Y.Map { author, at, text, edited }
- *   getMap('reviewChanges')   suggestion id -> Y.Map
- *       kind 'insert'  file, author, at, start, end (as a thread's)
- *       kind 'delete'  file, author, at, text (the kept text, cut to
- *                      MAX_DELETED_TEXT_LENGTH), runs: [client, clock, length, ...]
- *                      the ids of its removed characters in text order (as many as
- *                      `text` has), insertion?: { id, author, at }
- *       both      seen: { had, gone, accepted, start?, end? }, written by the copy
- *                      that accepts or rejects it, in the change that removes it.
- *                      had: [client, clock, ...], how far that copy had the changes
- *                      of everyone who wrote in the suggestion. Of an insertion:
- *                      gone, the characters it knew to be removed, as runs; start
- *                      and end, as it had them. Absent from what earlier versions
- *                      removed
- *   getMap('reviewRevived')   "client:clock" -> [length, client, clock]: the
- *                      characters from that id on were brought back as the
- *                      characters from the second id on (a rejected deletion, or an
- *                      undo or redo in a bound editor). Each copy sets Item.redone
- *                      from it (see anchors.ts).
- *
- * A thread's messages live inside its own map, and a suggestion's fields inside
- * its own: deleting the thread, a message or a suggestion deletes the map, and a
- * concurrent write into a deleted map is lost, so a deletion beats any
- * concurrent write to the same record (the port's merge rules). Two replies are
- * two keys, both kept. Accept and reject both delete the suggestion's key, so
- * accepting on one copy and rejecting on another ends with no suggestion and the
- * text as rejected.
- *
- * A suggestion is resolved as the reviewer's copy has it. What its author adds to
- * it meanwhile (characters typed in it or at its ends, characters removed next to
- * a deletion) would lose its record with it, so the author's copy, when the removal
- * reaches it, makes a suggestion of what the removed record's `seen` says the
- * reviewer had not seen (keepUnseen). So do the characters it removes from its own
- * insertion while that is accepted: they needed no record as long as it was pending,
- * and are a deletion of accepted text now. And when someone types inside an insertion
- * that another copy is resolving, the part after it, which the typing copy made a
- * suggestion of its own, is resolved with the rest by that copy. Only the copy that
- * did it does so, so it is done once; when that copy was closed or reloaded before
- * the removal reached it (another client id), nobody does, and it stays as it is.
- *
- * Two copies may write one anchor of an insertion at once (its author types at its
- * end while someone types inside it), and Yjs keeps one of the two writes. The copy
- * that typed looks whether what it typed is still in a suggestion of its author, or
- * was decided in one, and makes one of what is not; the copy whose split was undone
- * splits again (keepTyped).
- *
- * Old documents have none of these maps: no threads, no suggestions, tracking
- * off. Every record is read field by field, with the limits applied again, and
- * a record that cannot be read or whose anchor cannot be resolved is skipped. A
- * length read from one is another copy's word: runs stay runs, and what is walked
- * character by character is cut to the limits first. A `seen` or a value of
- * reviewRevived that is not one counts as absent.
- *
- * A rejected deletion brings back its very characters: for each stretch of its
- * removed items, a new item with the same content is put right before the
- * deleted one (as Y.UndoManager's redoItem does), and the old item's `redone`
- * names it, so anchors on those characters (a comment, the insertion it was cut
- * from) cover them again. `redone` is local to a Yjs copy; the stretch is
- * written to reviewRevived, which every copy reads back into `redone`.
- */
-
 type DeleteSet = Y.Transaction['deleteSet'];
 type Id = [number, number];
 
@@ -100,20 +26,14 @@ interface DeleteRecord { kind: 'delete'; id: string; map: Y.Map<unknown>; file: 
 type ChangeRecord = InsertRecord | DeleteRecord;
 
 interface Resolved { change: FileTrackedChange; order: number; record: ChangeRecord }
-/** A removed character: where it is, its id and itself. */
 interface RemovedChar { at: Point; run: Run; text: string }
 
-/** What the review needs from its document. */
 export interface ReviewHost {
   readonly ydoc: Y.Doc;
-  /** The record id and Y.Text of the text file at `path`; throws when there is none. */
   textAt(path: string): { id: string; text: Y.Text };
-  /** The path and Y.Text of the live text file with that record id, or null. */
   liveText(id: string): { path: string; text: Y.Text } | null;
-  /** The path a record id had or has, for change events; null when unknown. */
   pathOf(id: string): string | null;
   newId(): string;
-  /** The transaction origin of API writes. */
   readonly origin: symbol;
 }
 
@@ -154,7 +74,6 @@ function readMessage(id: string, value: unknown): CommentMessage | null {
   return { id, author: name(author), at, text: cutText(text, MAX_COMMENT_LENGTH), edited };
 }
 
-/** `get` reads a field (lastValue: those of a removed record). */
 function readChange(id: string, value: unknown, get = (map: Y.Map<unknown>, key: string): unknown => map.get(key)): ChangeRecord | null {
   if (!(value instanceof Y.Map)) return null;
   const map = value as Y.Map<unknown>;
@@ -181,29 +100,23 @@ function readChange(id: string, value: unknown, get = (map: Y.Map<unknown>, key:
   return null;
 }
 
-/** Every value `key` of `map` had, the current one first, with the id of its write; of a removed map too (nothing is collected: `gc: false`). */
 function* values(map: Y.Map<unknown>, key: string): Generator<{ client: number; clock: number; value: unknown }> {
   for (let item: Y.Item | null = map._map.get(key) ?? null; item !== null; item = item.left) {
-    // Yjs joins writes that follow each other into one item.
     const content = item.content.getContent() as unknown[];
     for (let i = content.length - 1; i >= 0; i--) yield { client: item.id.client, clock: item.id.clock + i, value: content[i] };
   }
 }
 
-/** A field of a removed record, as it would be had the record stayed. */
 function lastValue(map: Y.Map<unknown>, key: string): unknown {
   for (const v of values(map, key)) return v.value;
   return undefined;
 }
 
-/** How far a copy had each client's changes: it had those with a clock below. */
 type Clocks = ReadonlyMap<number, number>;
 const had = (clocks: Clocks, client: number, k: number): boolean => k < (clocks.get(client) ?? 0);
 
-/** What a copy knew of a suggestion it accepted or rejected: how far it had each client's changes and, of an insertion, the characters removed already and its first and last one. */
 interface Seen { had: Clocks; gone: RunSet; accepted: boolean; span: { start: Id; end: Id } | null; stored: unknown }
 
-/** A value of `seen` as another copy wrote it: checked whole, null for anything that is not one (it then counts as none). */
 function readSeenValue(value: unknown): Seen | null {
   if (!isObject(value) || typeof value.accepted !== 'boolean' || !Array.isArray(value.had) || !Array.isArray(value.gone)) return null;
   const clocks = new Map<number, number>();
@@ -217,19 +130,16 @@ function readSeenValue(value: unknown): Seen | null {
   return gone && { had: clocks, gone: new RunSet(gone), accepted: value.accepted, span: start && end ? { start, end } : null, stored: value };
 }
 
-/** Every `seen` written into a removed suggestion: one for each copy that resolved it. */
 function readSeen(map: Y.Map<unknown>): Seen[] {
   return [...values(map, 'seen')].flatMap((v) => readSeenValue(v.value) ?? []);
 }
 
-/** What any of them had. */
 function anyHad(seen: readonly Seen[]): Clocks {
   const out = new Map<number, number>();
   for (const s of seen) for (const [c, k] of s.had) out.set(c, Math.max(k, out.get(c) ?? 0));
   return out;
 }
 
-/** "client:clock" -> [client, clock], or null. */
 function readKey(key: string): Id | null {
   const m = /^(\d+):(\d+)$/.exec(key);
   if (!m) return null;
@@ -244,20 +154,11 @@ function readRevived(value: unknown): [number, number, number] | null {
   return clock(l) && l > 0 && clock(c) && clock(k) ? [l, c, k] : null;
 }
 
-/** A value of reviewRevived: the characters with clocks [from, to) of a client were brought back as those from `target` on. */
 interface Revival { from: number; to: number; target: Id; stamp: string }
-/** Values about the same characters of one client. */
 interface RevivalGroup { client: number; of: Revival[] }
-/** Where characters were brought back, as part of which stretch: `length` characters from `start` on, as one item before the first of them. */
 interface Target { client: number; clock: number; start: number; length: number }
-/**
- * Which of two copies of a character goes first. A stretch stands where its first character was, so the ones that begin
- * first, and reach furthest, come first: then what is kept of several stretches is in the order it had. Else by id.
- */
 const byPlace = (a: Target, b: Target): number => a.start - b.start || b.length - a.length || b.client - a.client || b.clock - a.clock;
-/** A value's character `from`. */
 const targetOf = (r: Revival, from: number): Target => ({ client: r.target[0], clock: r.target[1] + from - r.from, start: r.from, length: r.to - r.from });
-/** As often as that one character can have been brought back by copies that did not know of each other; more is not read (the first by place are). */
 const MAX_BROUGHT_BACK = 50;
 
 const newMap = (entries: Record<string, unknown>): Y.Map<unknown> => {
@@ -273,14 +174,13 @@ interface FileCache {
   marks: ReviewMark[] | null;
 }
 
-/** What the editor draws (LatexEditor declares the same shape; the two packages cannot import each other). */
 export interface ReviewMark {
   kind: 'comment' | 'insert' | 'delete';
   id: string;
-  from: number; to: number;          // equal for a deletion
-  text?: string;                     // a deletion's kept text
-  author: string; color: string;     // color: presenceColor(author)
-  active?: boolean;                  // the one selected in the panel
+  from: number; to: number;
+  text?: string;
+  author: string; color: string;
+  active?: boolean;
 }
 
 export class YjsReview implements DocumentReview {
@@ -291,36 +191,20 @@ export class YjsReview implements DocumentReview {
   private readonly listeners = new Set<(e: { paths: ReadonlySet<string> }) => void>();
   private readonly indexes = new WeakMap<Y.Text, TextIndex>();
   private readonly cache = new Map<string, FileCache>();
-  /** Bumped by every change to review data (here, at once; from elsewhere, before observers run). */
   private gen = 0;
-  /** Files of records, so a deleted record's file is still known. */
   private readonly fileOf = new Map<string, string>();
   private pendingPaths = new Set<string>();
   private pendingFire = false;
-  /** Per text, the delete set of the last transaction that changed it (record() reads the removed characters from it). */
   private readonly lastDeletes = new WeakMap<Y.Text, DeleteSet>();
-  /** reviewRevived values already read into Item.redone, as "key=value". Not the ones whose characters are not all here. */
   private readonly applied = new Set<string>();
-  /** The groups of reviewRevived values that brought the same characters back as different ones. */
   private contested: RevivalGroup[] = [];
-  /** The names this copy has recorded edits under. */
   private readonly names = new Set<string>();
-  /** Characters this copy removed from a pending insertion of its own name, which needed no record, by the insertion. */
   private readonly cuts = new Map<string, Run[]>();
-  /** Insertions this copy made of the end of another one, by that one, with the clock of that. */
   private readonly tails = new Map<string, { id: string; clock: number; head: Id }[]>();
-  /**
-   * The suggestions under those names, and the ones with a tail, that are gone: how much their resolutions had seen, as
-   * last read, and the suggestions made of the rest, and of the cuts.
-   */
   private readonly removed = new Map<string, { map: Y.Map<unknown>; seen: number; made: string[] | null; cut: Map<string, { key: string; id: string }> }>();
-  /** What this copy typed as suggestions and nobody decided yet, by file and author. */
   private readonly typed = new Map<string, { file: string; author: string; runs: { run: Run; at: number }[] }>();
-  /** Insertions whose anchors another copy's changes moved, or that it removed, since keepTyped looked. */
   private readonly moved = new Set<string>();
-  /** The deletions keepUnseen made (and followUndo again). */
   private readonly madeDeletions = new Set<string>();
-  /** Characters an undo here took out of those, with the deletion they were in. */
   private undone: { of: DeleteRecord; char: RemovedChar }[] = [];
   private groups: { gen: number; threads: Map<string, ThreadRecord[]>; changes: Map<string, ChangeRecord[]> } | null = null;
   private destroyed = false;
@@ -348,7 +232,6 @@ export class YjsReview implements DocumentReview {
     this.readRevived();
   }
 
-  /** The root types that hold suggestions, for an editor's undo manager. */
   get changesType(): Y.Map<unknown> {
     return this.changeMap;
   }
@@ -366,8 +249,6 @@ export class YjsReview implements DocumentReview {
     this.revivedMap.unobserve(this.onRevived);
   }
 
-  // --- reading ---
-
   threads(path?: string): readonly CommentThread[] {
     const out: CommentThread[] = [];
     for (const fileId of this.grouped().threads.keys()) {
@@ -377,7 +258,6 @@ export class YjsReview implements DocumentReview {
       c.threads ??= this.computeThreads(fileId, live.path, live.text);
       out.push(...c.threads);
     }
-    // Stable: each file's threads stay in their order.
     return out.sort((x, y) => byCodeUnit(x.path, y.path));
   }
 
@@ -401,8 +281,6 @@ export class YjsReview implements DocumentReview {
       this.listeners.delete(listener);
     };
   }
-
-  // --- threads ---
 
   startThread(path: string, range: TextRange, author: string, at: number, text: string): CommentThread {
     const { id: fileId, text: ytext } = this.host.textAt(path);
@@ -473,8 +351,6 @@ export class YjsReview implements DocumentReview {
     });
   }
 
-  // --- suggestions ---
-
   record(path: string, edit: TextEdit, author: string, at: number): void {
     const { id: fileId, text } = this.host.textAt(path);
     this.write(() => {
@@ -482,11 +358,6 @@ export class YjsReview implements DocumentReview {
     });
   }
 
-  /**
-   * Records a local edit inside the caller's transaction (an editor binding,
-   * which applies the edit and records it in one transaction). `removed`: the
-   * ids of the removed characters, in order, read before the edit was applied.
-   */
   recordIn(fileId: string, text: Y.Text, edit: TextEdit, author: string, at: number, removed: readonly Run[] | null): void {
     const who = name(author);
     this.names.add(who);
@@ -498,7 +369,6 @@ export class YjsReview implements DocumentReview {
     );
     let runs: readonly Run[] = [];
     if (edit.removed.length > 0) runs = removed ?? this.removedRuns(text, edit) ?? (ops.length > 0 ? this.makeTombstones(text, edit) : []);
-    // The removed characters that were the author's own pending text need no record (unless another copy is accepting it: keepCuts).
     const own = new Array<boolean>(edit.removed.length).fill(false);
     const authorOf = new Map(after.map((r) => [r.change.id, r.change.author]));
     for (const cut of edit.before?.cuts ?? []) {
@@ -566,13 +436,6 @@ export class YjsReview implements DocumentReview {
     });
   }
 
-  // --- for the binding ---
-
-  /**
-   * Inside the caller's transaction: applies one local edit to `text` and
-   * records it, as record() does, reading what it needs just before.
-   * `removed` is the text at [from, from + removedLength).
-   */
   trackedEdit(fileId: string, text: Y.Text, from: number, removed: string, inserted: string, author: string, at: number): void {
     const listed = this.resolvedOf(fileId, '', text)
       .map((r) => r.change)
@@ -584,7 +447,6 @@ export class YjsReview implements DocumentReview {
     this.recordIn(fileId, text, { from, removed, inserted, before }, author, at, runs);
   }
 
-  /** The marks of the live text file with record id `fileId`, in text order; the same array while nothing changed. */
   marksOf(fileId: string): readonly ReviewMark[] {
     const live = this.host.liveText(fileId);
     if (!live) return [];
@@ -603,13 +465,11 @@ export class YjsReview implements DocumentReview {
         marks.push({ kind: 'delete', id: ch.id, from: ch.position, to: ch.position, text: ch.text, author: ch.author, color: presenceColor(ch.author) });
       }
     }
-    // Stable: a deletion before a comment or insertion starting at its position, deletions in the order of their characters.
     marks.sort((a, b) => a.from - b.from || (a.kind === 'delete' ? 0 : 1) - (b.kind === 'delete' ? 0 : 1) || a.to - b.to);
     c.marks = marks;
     return marks;
   }
 
-  /** The current index of a text, rebuilt when it changed. */
   index(text: Y.Text): TextIndex {
     let index = this.indexes.get(text);
     if (!index) {
@@ -620,11 +480,6 @@ export class YjsReview implements DocumentReview {
     return index;
   }
 
-  /**
-   * After an undo or redo in a bound editor: characters of `text` it brought
-   * back (deleted items in `deletions` that now have `redone`) are written to
-   * reviewRevived, so anchors on them follow on every copy.
-   */
   noteRedone(text: Y.Text, deletions: DeleteSet): void {
     if (this.destroyed) return;
     const entries: [string, [number, number, number]][] = [];
@@ -643,10 +498,6 @@ export class YjsReview implements DocumentReview {
     this.followUndo(text);
   }
 
-  /**
-   * After an undo or redo here: what it brought back goes out of the deletions keepUnseen made, which are no part of the
-   * undo step (its own records the undo manager takes along), and what it removed again comes back into one.
-   */
   private followUndo(text: Y.Text): void {
     const shows = (run: Run): boolean => follow(this.host.ydoc, run[0], run[1])?.item.deleted === false;
     const back: { of: DeleteRecord; chars: RemovedChar[] }[] = [];
@@ -672,8 +523,6 @@ export class YjsReview implements DocumentReview {
       }
     });
   }
-
-  // --- internals ---
 
   private write(fn: (tr: Y.Transaction) => void): void {
     if (this.destroyed) throw new Error('document was destroyed');
@@ -758,7 +607,6 @@ export class YjsReview implements DocumentReview {
     this.readRevived();
   };
 
-  /** Every readable record, by file record id; read again only after review data changed. */
   private grouped(): { threads: Map<string, ThreadRecord[]>; changes: Map<string, ChangeRecord[]> } {
     if (this.groups && this.groups.gen === this.gen) return this.groups;
     const threads = new Map<string, ThreadRecord[]>();
@@ -792,7 +640,6 @@ export class YjsReview implements DocumentReview {
     return c;
   }
 
-  /** The suggestions of one file, resolved, in text order, insertions left empty included (what trackEdit wants). */
   private resolvedOf(fileId: string, path: string, text: Y.Text): Resolved[] {
     const p = path === '' ? (this.host.liveText(fileId)?.path ?? '') : path;
     return this.cacheFor(fileId, p, text).changes;
@@ -851,7 +698,6 @@ export class YjsReview implements DocumentReview {
       .map((x) => x.thread);
   }
 
-  /** A listed thread's record; throws for an unknown one. */
   private thread(threadId: string): ThreadRecord {
     const t = readThread(threadId, this.threadMap.get(threadId));
     if (!t || !this.threads().some((x) => x.id === threadId)) throw new Error(`no thread ${threadId}`);
@@ -864,14 +710,12 @@ export class YjsReview implements DocumentReview {
     return v as Y.Map<unknown>;
   }
 
-  /** A listed suggestion; throws for an unknown one. */
   private change(id: string): FileTrackedChange {
     const c = this.changes().find((x) => x.id === id);
     if (!c) throw new Error(`no suggestion ${id}`);
     return c;
   }
 
-  /** Deletions cut from insertion `id` no longer name it. */
   private unlink(id: string): void {
     for (const [key, v] of this.changeMap) {
       const d = readChange(key, v);
@@ -879,7 +723,6 @@ export class YjsReview implements DocumentReview {
     }
   }
 
-  /** The removed characters of the last transaction on `text`, when they are the edit's (in text order); else null. */
   private removedRuns(text: Y.Text, edit: TextEdit): Run[] | null {
     const ds = this.lastDeletes.get(text);
     if (!ds) return null;
@@ -910,7 +753,6 @@ export class YjsReview implements DocumentReview {
     );
   }
 
-  /** Tombstones holding the edit's removed text at its position, for an edit this copy cannot find. */
   private makeTombstones(text: Y.Text, edit: TextEdit): Run[] {
     text.insert(edit.from, edit.removed);
     const runs = this.index(text).runsAt(edit.from, edit.removed.length);
@@ -918,11 +760,6 @@ export class YjsReview implements DocumentReview {
     return runs;
   }
 
-  /**
-   * Brings back the deleted characters `runs` of `text`, each stretch right
-   * before its deleted item, and writes where they went. Returns the new
-   * characters, in text order.
-   */
   private revive(tr: Y.Transaction, text: Y.Text, runs: readonly Run[]): Run[] {
     const doc = this.host.ydoc;
     const back: Run[] = [];
@@ -950,10 +787,6 @@ export class YjsReview implements DocumentReview {
     return back;
   }
 
-  /**
-   * The item holding the character (client, clock) now, cut so it starts there
-   * and holds at most `max` characters. `taken`: how many of the original ids it covers.
-   */
   private segmentFollowed(tr: Y.Transaction, client: number, clock: number, max: number): { item: Y.Item; taken: number } | null {
     const doc = this.host.ydoc;
     let c = client;
@@ -973,16 +806,6 @@ export class YjsReview implements DocumentReview {
     return null;
   }
 
-  /**
-   * Reads reviewRevived into Item.redone. Characters may have been brought back
-   * more than once, by copies that did not know of each other: one value per key
-   * then loses in Yjs, and copies that had different characters of one deletion
-   * write different keys. So every value ever written counts (nothing is
-   * collected), and of the copies of a character that are in the text one is kept
-   * (byPlace), whoever made it and in whatever order the values came; the others
-   * are removed. One that is not in the text (removed again, or by an earlier
-   * version's rule) never stands in the way of one that is.
-   */
   private readRevived(): void {
     const byClient = new Map<number, Revival[]>();
     let fresh = false;
@@ -1000,7 +823,6 @@ export class YjsReview implements DocumentReview {
       }
     }
     if (!fresh) return;
-    // Values about the same characters, in groups; one alone that was read already needs nothing.
     const groups: RevivalGroup[] = [];
     for (const [client, list] of byClient) {
       list.sort((x, y) => byPlace(targetOf(x, x.from), targetOf(y, y.from)));
@@ -1018,12 +840,10 @@ export class YjsReview implements DocumentReview {
 
   private settleRevived(groups: readonly RevivalGroup[]): void {
     this.host.ydoc.transact((tr) => {
-      // A character brought back twice may have been brought back again since, so one answer can change another.
       for (let round = 0, changed = true; changed && round < 20; round++) {
         changed = false;
         for (const { client, of } of groups) {
           let complete = true;
-          // Cut where one of the values begins or ends.
           const cuts = [...new Set(of.flatMap((r) => [r.from, r.to]))].sort((x, y) => x - y);
           let open: Revival[] = [];
           let next = 0;
@@ -1044,7 +864,6 @@ export class YjsReview implements DocumentReview {
     }, this.host.origin);
   }
 
-  /** The characters (client, from) on, `length` of them, were brought back as those from each of `targets` on: keeps one of each. `changed`: anything did; `complete`: they were all here. */
   private keepOne(tr: Y.Transaction, client: number, from: number, length: number, targets: readonly Target[]): { changed: boolean; complete: boolean } {
     const doc = this.host.ydoc;
     const store = doc.store;
@@ -1061,7 +880,6 @@ export class YjsReview implements DocumentReview {
         for (const t of targets) {
           const now = follow(doc, t.client, t.clock + off);
           if (!now) complete = false;
-          // Only a character of the same text.
           if (!now || now.item.parent !== item.parent || now.item === item) continue;
           n = Math.min(n, now.length);
           copies.push({ target: t, now: [now.item.id.client, now.item.id.clock + now.diff], visible: !now.item.deleted && now.item.countable });
@@ -1089,11 +907,6 @@ export class YjsReview implements DocumentReview {
     return { changed, complete };
   }
 
-  /**
-   * A rejected deletion cut from a pending insertion came back: each run of it
-   * that no pending insertion covers is recorded as text typed by that
-   * insertion's author at its time, so it is pending again.
-   */
   private pendingAgain(fileId: string, text: Y.Text, back: readonly Run[], from: CutFrom): void {
     this.gen++;
     const s = text.toString();
@@ -1108,7 +921,6 @@ export class YjsReview implements DocumentReview {
     }
   }
 
-  /** Where the visible characters of `runs` are, joined into stretches, without those a pending insertion of `pending` covers. */
   private stretches(text: Y.Text, runs: readonly Run[], pending: readonly Resolved[]): TextRange[] {
     const index = this.index(text);
     const offsets: number[] = [];
@@ -1130,13 +942,6 @@ export class YjsReview implements DocumentReview {
     return out;
   }
 
-  // --- suggestions resolved on another copy while their author adds to them here ---
-
-  /**
-   * Into a suggestion about to be resolved: how far this copy has the changes of everyone who wrote in it, as
-   * [client, clock, ...], and the characters of an insertion that it knows to be removed, as runs. Read back
-   * from the removed record (readSeen) by the copies that wrote in it, which know by it what this one had not seen.
-   */
   private noteSeen(c: ChangeRecord, accepted: boolean): void {
     const clients = new Set<number>();
     const gone: Run[] = [];
@@ -1151,24 +956,14 @@ export class YjsReview implements DocumentReview {
     c.map.set('seen', { had: [...clients].flatMap((client) => [client, Y.getState(store, client)]), gone: runsToList(joinRuns([], gone)), accepted, ...(c.kind === 'insert' ? { start: c.start, end: c.end } : {}) });
   }
 
-  /** Suggestion `id` is gone; when this copy wrote in it, keepUnseen looks at what those who resolved it had seen. `here`: this copy removed it, so nothing in it was unseen. */
   private noteRemoved(id: string, here = false): void {
     const content = this.changeMap._map.get(id)?.content;
     const c = content instanceof Y.ContentType ? readChange(id, content.type, lastValue) : null;
     if (c && (this.names.has(c.author) || this.tails.has(id))) this.removed.set(id, { map: c.map, seen: 0, made: here ? [] : null, cut: new Map() });
   }
 
-  /**
-   * After another copy's changes: what this copy did in a suggestion that another copy resolved without having seen it.
-   * What it added to one under its own name becomes a suggestion anew; what it removed from an insertion of its own that
-   * was accepted becomes a deletion; the tail it split off (someone typed inside) is resolved with the rest. Only the copy
-   * that did it does this (the characters bear its client id; the others it remembers), so it is done once. A `seen` may
-   * arrive after the removal itself (an update whose base was missing), and a second person's, who resolved it too, after
-   * the first one's: what was made then shrinks to what none of them had seen.
-   */
   private keepUnseen(): void {
     for (const [id, r] of this.removed) {
-      // Values only ever come, so their number tells whether one is new.
       const count = [...values(r.map, 'seen')].length;
       if (count === r.seen) continue;
       r.seen = count;
@@ -1193,7 +988,6 @@ export class YjsReview implements DocumentReview {
           const blind = seen.find((x) => !had(x.had, this.host.ydoc.clientID, tail.clock));
           const t = blind && readChange(tail.id, this.changeMap.get(tail.id));
           if (!t) continue;
-          // As if it had been resolved itself: the author's copy looks at it in turn.
           t.map.set('seen', blind.stored);
           this.changeMap.delete(tail.id);
           this.unlink(tail.id);
@@ -1214,12 +1008,6 @@ export class YjsReview implements DocumentReview {
     }
   }
 
-  /**
-   * After another copy moved an anchor of an insertion under this copy's name, or removed one: two copies may have written
-   * one anchor at once (Yjs keeps the write of the higher client id), and then characters typed here may be in no
-   * suggestion of their author any more, undecided. They become one. And where this copy split an insertion, and the
-   * author's anchor undid that, it is split again.
-   */
   private keepTyped(): void {
     const ids = [...this.moved];
     this.moved.clear();
@@ -1258,7 +1046,6 @@ export class YjsReview implements DocumentReview {
     const doc = this.host.ydoc;
     const index = this.index(text);
     const covered = this.resolvedOf(of.file, '', text).filter((r) => r.change.kind === 'insert' && r.change.author === of.author);
-    // In text order, as resolvedOf lists them; those that meet are one.
     const ranges: TextRange[] = [];
     for (const { change } of covered) {
       if (change.kind !== 'insert') continue;
@@ -1277,7 +1064,6 @@ export class YjsReview implements DocumentReview {
       return offset < (ranges[lo - 1]?.to ?? 0);
     };
     const order = (id: Id | undefined): number => (id && index.point(id[0], id[1])?.order) ?? NaN;
-    // What was decided: as the one who decided it had it; as widely as it ever was when that is not said (an earlier version).
     const decided = [...this.removed.values()].flatMap((r) => {
       const c = readChange('', r.map, lastValue);
       if (c?.kind !== 'insert' || c.file !== of.file || c.author !== of.author) return [];
@@ -1296,7 +1082,6 @@ export class YjsReview implements DocumentReview {
         const one: Run = [run[0], k, 1];
         const p = index.point(run[0], k);
         if (p?.visible && !isCovered(p.offset)) {
-          // As the one who decided may have had it: as it was typed, or as an undo brought it back.
           const ids: Id[] = [];
           for (let id: Id | null = [run[0], k]; id && ids.length < 100; ) {
             ids.push(id);
@@ -1319,10 +1104,6 @@ export class YjsReview implements DocumentReview {
     this.gen++;
   }
 
-  /**
-   * The characters this copy removed from insertion `c` become deletions when someone accepted it with them in it, and
-   * nobody who saw them in it rejected it. `made`: for each that did, the deletion and the character's id in it.
-   */
   private keepCuts(c: ChangeRecord, text: Y.Text, seen: readonly Seen[], made: Map<string, { key: string; id: string }>): void {
     const index = this.index(text);
     const dropped = new Set<string>();
@@ -1336,7 +1117,6 @@ export class YjsReview implements DocumentReview {
           if (before) dropped.add(before.id);
           continue;
         }
-        // Removed still: an undo may have brought it back (and a redo removed that).
         const now = follow(this.host.ydoc, client, k);
         if (before || !now?.item.deleted || now.item.parent !== text || !(now.item.content instanceof Y.ContentString)) continue;
         const run: Run = [now.item.id.client, now.item.id.clock + now.diff, 1];
@@ -1350,7 +1130,6 @@ export class YjsReview implements DocumentReview {
     for (const { key, chars } of this.addDeletions(c, text, [...wanted.values()])) for (const x of chars) made.set(x.of, { key, id: x.id });
   }
 
-  /** The characters of a deletion that this copy knows, each by itself. */
   private charsOf(d: DeleteRecord, text: Y.Text): RemovedChar[] {
     const index = this.index(text);
     const out: RemovedChar[] = [];
@@ -1364,13 +1143,11 @@ export class YjsReview implements DocumentReview {
     return out;
   }
 
-  /** Makes deletions of removed characters, under the name and time of `like`: one for each block of them. */
   private addDeletions<C extends RemovedChar>(like: ChangeRecord, text: Y.Text, chars: readonly C[]): { key: string; chars: C[] }[] {
     const pending = this.resolvedOf(like.file, '', text).filter((r) => r.change.kind === 'delete');
     const blocks: { at: Point; chars: C[] }[] = [];
     for (const x of [...chars].sort((p, q) => p.at.order - q.at.order)) {
       const last = blocks.at(-1);
-      // One block as long as no character of the text, and of no other pending deletion, lies between.
       if (last && last.at.offset === x.at.offset && !pending.some((r) => r.order > last.at.order && r.order < x.at.order)) {
         last.chars.push(x);
         last.at = x.at;
@@ -1378,7 +1155,6 @@ export class YjsReview implements DocumentReview {
         blocks.push({ at: x.at, chars: [x] });
       }
     }
-    // A deletion cut from an insertion names it only while that one is pending.
     const insertion = like.kind === 'delete' && like.insertion && this.changeMap.has(like.insertion.id) ? like.insertion : undefined;
     const made = blocks.map((block) => ({ key: this.host.newId(), chars: block.chars }));
     for (const { key, chars: of } of made) {
@@ -1390,12 +1166,10 @@ export class YjsReview implements DocumentReview {
     return made;
   }
 
-  /** What this copy removed from insertion `id`, and from the ones made of what a resolution of it had not seen. */
   private cutsOf(id: string): Run[] {
     return [...(this.cuts.get(id) ?? []), ...(this.removed.get(id)?.made ?? []).flatMap((key) => this.cutsOf(key))];
   }
 
-  /** Takes characters out of a pending deletion; it goes when none is left. */
   private dropFrom(key: string, ids: ReadonlySet<string>): void {
     const d = readChange(key, this.changeMap.get(key));
     if (d?.kind !== 'delete') return;
@@ -1416,11 +1190,6 @@ export class YjsReview implements DocumentReview {
     }
   }
 
-  /**
-   * Makes suggestions, listed in `made`, of what a copy with the clocks `seen` had not seen in `c`. With `key` (the record
-   * of `c`, made here before) the first of them is that record, changed, and it goes when nothing is left. `resolved`:
-   * the suggestion that was resolved.
-   */
   private suggest(c: ChangeRecord, text: Y.Text, seen: Clocks, resolved: ChangeRecord, key: string | null, made: string[]): void {
     this.gen++;
     let parts: Record<string, unknown>[];
@@ -1437,7 +1206,6 @@ export class YjsReview implements DocumentReview {
       if (!first) this.changeMap.delete(key);
       parts = more;
     }
-    // A deletion cut from an insertion names it only while that one is pending.
     const insertion = c.kind === 'delete' && c.insertion && this.changeMap.has(c.insertion.id) ? c.insertion : undefined;
     for (const part of parts) {
       const id = this.host.newId();
@@ -1448,11 +1216,6 @@ export class YjsReview implements DocumentReview {
     this.gen++;
   }
 
-  /**
-   * The items from the character `start` to the character `end` of a text, each with the part of it that lies between
-   * (offsets into it); the deleted ones too, and those right after the end (a character brought back stands before what
-   * it was).
-   */
   private *span(start: Id, end: Id): Generator<{ item: Y.Item; from: number; to: number }> {
     const first = follow(this.host.ydoc, start[0], start[1]);
     const last = follow(this.host.ydoc, end[0], end[1]);
@@ -1464,11 +1227,9 @@ export class YjsReview implements DocumentReview {
     }
   }
 
-  /** The visible characters from `start` to `end` that this copy wrote and a copy with the clocks `seen` did not have. */
   private unseen(start: Id, end: Id, seen: Clocks): Run[] {
     const doc = this.host.ydoc;
     const out: Run[] = [];
-    /** Characters brought back that the other copy had as the ones they were before. */
     const back = new Set<string>();
     for (const { item, from, to } of this.span(start, end)) {
       const { client, clock: k } = item.id;
@@ -1484,10 +1245,6 @@ export class YjsReview implements DocumentReview {
     return out.filter(([c, k]) => !back.has(`${c}:${k}`));
   }
 
-  /**
-   * The removed characters of deletion `d`, in blocks, that a copy with the clocks `seen` did not have in `resolved`, the
-   * record it resolved. None unless this copy was the last to add to that one. Not the characters that are back in the text.
-   */
   private unseenRemoved(d: DeleteRecord, seen: Clocks, resolved: ChangeRecord): { text: string; runs: Run[] }[] {
     const doc = this.host.ydoc;
     const written = [...values(resolved.map, 'runs')];
@@ -1512,7 +1269,6 @@ export class YjsReview implements DocumentReview {
     return out;
   }
 
-  /** Applies trackEdit's ops to the records of one file. `stream`: the removed characters the deletion ops take, in order. */
   private apply(fileId: string, text: Y.Text, ops: readonly TrackOp[], author: string, at: number, stream: Run[]): void {
     let rest = stream;
     const take = (n: number): Run[] => {
@@ -1532,7 +1288,6 @@ export class YjsReview implements DocumentReview {
           if (v?.kind !== 'insert') break;
           const now = index.range(v.start, v.end);
           if (!now) break;
-          // Only the anchor on the side that grew moves.
           if (op.range.from < now.from) v.map.set('start', index.idAt(op.range.from));
           if (op.range.to > now.to) v.map.set('end', index.idAt(op.range.to - 1));
           break;
@@ -1585,7 +1340,6 @@ export class YjsReview implements DocumentReview {
         }
         case 'remove':
           this.changeMap.delete(op.id);
-          // Emptied here; another copy may be accepting it.
           if (this.cuts.has(op.id)) this.noteRemoved(op.id, true);
           break;
       }

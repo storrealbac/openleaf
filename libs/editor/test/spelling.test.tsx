@@ -6,19 +6,14 @@ import { spellingStats } from '../src/spelling';
 import { frames, mount, viewOf } from './mount';
 import { afterPause, marked, marksAre, standInSource, wait } from './spelling-source';
 
-// The spell check's marks and when words are found and sent (spelling.ts), with a stand-in
-// source. The counters: spellingStats.finds (spellWords runs) and the source's calls.
-
 const TEXT = 'This is teh text, with a mistkae in it.\nA second line is right.\n';
 
-/** Puts the cursor at the end of `needle` in the text. */
 function cursorAfter(view: EditorView, needle: string): void {
   const at = view.state.doc.toString().indexOf(needle);
   if (at < 0) throw new Error(`no ${needle}`);
   view.dispatch({ selection: { anchor: at + needle.length } });
 }
 
-/** A text of `lines` lines, each with a word of its own (letters only: a word with a digit is not checked). */
 function manyLines(lines: number): { text: string; word: (line: number) => string } {
   const word = (n: number) => `${String.fromCharCode(97 + (n % 26))}${String.fromCharCode(97 + (Math.floor(n / 26) % 26))}${String.fromCharCode(97 + Math.floor(n / 676))}word`;
   const text = Array.from({ length: lines }, (_, n) => `Line ${word(n)} here.`).join('\n');
@@ -30,11 +25,9 @@ describe('spelling: the marks', () => {
     const s = standInSource(['teh', 'mistkae']);
     const finds = spellingStats.finds;
     const { screen } = await mount({ initialText: TEXT, spelling: s.source });
-    // Well before the pause: opening a file does not wait for one.
     await marksAre(screen.container, ['teh', 'mistkae'], 600);
     expect(spellingStats.finds - finds).toBe(1);
     expect(s.checks).toHaveLength(1);
-    // Each word once, words of one letter and the like never.
     expect([...(s.checks[0] ?? [])].sort()).toEqual(['This', 'in', 'is', 'it', 'line', 'mistkae', 'right', 'second', 'teh', 'text', 'with'].sort());
   });
 
@@ -71,7 +64,6 @@ describe('spelling: the marks', () => {
     expect(marked(screen.container)).toEqual([]);
     await rerender({ spelling: s.source, readOnly: false });
     await marksAre(screen.container, ['teh']);
-    // Read-only again: the marks go with the spell check.
     await rerender({ spelling: s.source, readOnly: true });
     expect(marked(screen.container)).toEqual([]);
   });
@@ -83,11 +75,9 @@ describe('spelling: the marks', () => {
     await rerender({ spelling: s.source });
     await wait(200);
     expect(s.checks).toHaveLength(1);
-    // Another language: "teh" is right there, "mistkae" still wrong.
     s.wrong.delete('teh');
     s.source.key = 'de';
     await rerender({ spelling: s.source });
-    // The old marks are void at once, before any answer.
     expect(marked(screen.container)).toEqual([]);
     await marksAre(screen.container, ['mistkae'], 600);
     expect(s.checks).toHaveLength(2);
@@ -108,7 +98,6 @@ describe('spelling: the marks', () => {
     const { screen, view } = await mount({ initialText: 'teh teh and teh.\n', spelling: s.source });
     await marksAre(screen.container, ['teh', 'teh', 'teh']);
     expect(s.sent().filter((w) => w === 'teh')).toHaveLength(1);
-    // A pause later, with another teh typed: nothing new to ask.
     view.dispatch({ changes: { from: view.state.doc.length, insert: 'teh\n' }, userEvent: 'input.type' });
     await afterPause();
     await marksAre(screen.container, ['teh', 'teh', 'teh', 'teh']);
@@ -126,7 +115,6 @@ describe('spelling: when words are found and sent', () => {
     const checks = s.checks.length;
     await textbox.click();
     cursorAfter(view, 'right.');
-    // Typing for well over a pause, a key every 150 ms: nothing is found or sent meanwhile.
     for (const key of ' typedd and more'.split('')) {
       await userEvent.keyboard(key === ' ' ? ' ' : key);
       await wait(150);
@@ -145,7 +133,6 @@ describe('spelling: when words are found and sent', () => {
     const { screen, view } = await mount({ initialText: TEXT, spelling: s.source });
     await marksAre(screen.container, ['teh']);
     const finds = spellingStats.finds;
-    // A change with no user event, as a binding brings a peer's edit.
     view.dispatch({ changes: { from: 0, insert: 'peerr ' }, annotations: Transaction.addToHistory.of(false) });
     await wait(500);
     expect(spellingStats.finds).toBe(finds);
@@ -163,7 +150,6 @@ describe('spelling: when words are found and sent', () => {
     const first = s.checks[0] ?? [];
     expect(first).toContain(word(0));
     expect(first).not.toContain(word(590));
-    // Far fewer than the file's words: the visible lines and CodeMirror's margin.
     expect(first.length).toBeLessThan(150);
     view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.line(595).from, { y: 'center' }) });
     await marksAre(screen.container, [word(590)]);
@@ -171,7 +157,6 @@ describe('spelling: when words are found and sent', () => {
     expect(s.checks).toHaveLength(2);
     expect(s.checks[1]).toContain(word(590));
     expect(s.checks[1]).not.toContain(word(0));
-    // Back to the top: every word there is known; nothing is sent, the mark is drawn again.
     view.dispatch({ effects: EditorView.scrollIntoView(0, { y: 'start' }) });
     await marksAre(screen.container, [word(2)]);
     expect(s.checks).toHaveLength(2);
@@ -189,7 +174,6 @@ describe('spelling: when words are found and sent', () => {
     expect(s.checks).toHaveLength(0);
     box.style.display = '';
     await marksAre(screen.container, ['teh']);
-    // Hidden again, while a collaborator edits: nothing until shown.
     const view = viewOf(screen.container);
     box.style.display = 'none';
     await frames();
@@ -212,7 +196,6 @@ describe('spelling: marks and edits', () => {
     cursorAfter(view, 'teh');
     await userEvent.keyboard('x');
     await frames();
-    // At once: no underline left on half a word.
     expect(marked(screen.container)).toEqual([]);
     await afterPause();
     await marksAre(screen.container, ['tehx']);
@@ -234,19 +217,15 @@ describe('spelling: marks and edits', () => {
     const s = standInSource(['teh', 'wrng', 'wrngx'], { hold: true });
     const { screen, view, textbox } = await mount({ initialText: 'Here teh and wrng too.\n', spelling: s.source });
     await expect.poll(() => s.held.length).toBe(1);
-    // While the answer is on its way: a collaborator inserts before both words, and the user
-    // types into one of them.
     view.dispatch({ changes: { from: 0, insert: 'Now ' } });
     await textbox.click();
     cursorAfter(view, 'wrng');
     await userEvent.keyboard('x');
     s.held[0]?.release();
     await wait(200);
-    // teh is marked where it is now; wrngx is not marked from the answer about wrng.
     expect(marked(screen.container)).toEqual(['teh']);
     const mark = screen.container.querySelector('.cm-spellingError');
     expect(mark?.textContent).toBe('teh');
-    // After the pause, the new word is checked (wrngx: a new question, released here).
     await afterPause();
     await expect.poll(() => s.held.length).toBe(2);
     expect(s.held[1]?.words).toContain('wrngx');

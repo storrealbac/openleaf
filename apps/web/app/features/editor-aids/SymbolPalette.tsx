@@ -5,26 +5,10 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { SYMBOLS } from './symbol-catalog';
 import { SYMBOL_CATEGORIES, commandOf, searchSymbols, type SymbolCategory, type SymbolEntry } from './symbols';
 
-/** Why nothing can be inserted: a viewer, a file linked to Zotero, no text file shown. */
 export type SymbolPaletteBlock = 'viewer' | 'linked' | 'noFile';
 
 type Sym = (typeof SYMBOLS)[number];
 
-/**
- * The symbol palette (M4e): docked below the editor, so the text stays in view and the
- * cursor where it was. Categories, or a search by name (in the UI language) and by
- * LaTeX command. Each symbol shows its glyph, its command and, when it needs one, its
- * package; the line at the foot says the whole of the active symbol in words.
- *
- * Keyboard: the symbols are a listbox (one tab stop) whose arrow keys move in the grid
- * as it is drawn, Home and End go to the ends, Enter inserts. In the search field,
- * Down goes to the symbols and Enter inserts the first match. Escape closes. Each
- * symbol is named by its name and command (and package), never by the glyph alone.
- *
- * `onInsert` puts the text at the editor's cursor and gives the editor the focus back,
- * so typing goes on in the text. With `blocked` nothing is offered and the reason is
- * said in words.
- */
 export function SymbolPalette({
   onInsert,
   onClose,
@@ -34,7 +18,6 @@ export function SymbolPalette({
   onInsert(symbol: SymbolEntry): void;
   onClose(): void;
   blocked?: SymbolPaletteBlock | null;
-  /** The search field takes the focus when the palette opens. */
   autoFocus?: boolean;
 }) {
   const t = useT('editor');
@@ -44,7 +27,6 @@ export function SymbolPalette({
   const searching = query.trim() !== '';
   const shown: readonly Sym[] = useMemo(
     () => (searching ? searchSymbols(SYMBOLS, query, name) : SYMBOLS.filter((s) => s.category === category)),
-    // `name` follows the language through `t`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [searching, query, category, t],
   );
@@ -71,7 +53,6 @@ export function SymbolPalette({
       ? t('editorAids.symbols.itemNeeds', { name: name(s), command: commandOf(s), package: s.package })
       : t('editorAids.symbols.item', { name: name(s), command: commandOf(s) });
 
-  /** How many symbols one row of the grid holds, as drawn. */
   const columns = (): number => {
     const items = list.current?.querySelectorAll<HTMLElement>('[role="option"]');
     if (!items || items.length === 0) return 1;
@@ -180,7 +161,6 @@ export function SymbolPalette({
               ))}
             </div>
           )}
-          {/* Said politely as the search changes; empty while browsing a category. */}
           <p role="status" className={cn('shrink-0 px-2 pt-1 text-xs text-muted-foreground', !searching && 'sr-only')} data-slot="symbol-count">
             {searching ? (shown.length === 0 ? t('editorAids.symbols.none', { query: query.trim() }) : t('editorAids.symbols.found', { count: shown.length })) : ''}
           </p>
@@ -205,7 +185,6 @@ export function SymbolPalette({
                     role="option"
                     aria-selected={isActive}
                     data-symbol={s.id}
-                    // Keep the focus where it is (the editor, the list or the search) until the insert gives it to the editor.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       setActiveId(s.id);
@@ -216,7 +195,6 @@ export function SymbolPalette({
                       isActive ? 'border-ring bg-accent text-accent-foreground' : 'border-transparent hover:bg-muted/50',
                     )}
                   >
-                    {/* Named by its words (name, command, package), not by the glyph: the name is the hidden text. */}
                     <span className="sr-only">{label(s)}</span>
                     <span aria-hidden className="text-xl leading-none whitespace-nowrap">
                       {s.glyph}
@@ -224,7 +202,6 @@ export function SymbolPalette({
                     <span aria-hidden className={cn('max-w-full truncate font-mono text-[11px]', isActive ? 'text-accent-foreground' : 'text-muted-foreground')}>
                       {commandOf(s)}
                     </span>
-                    {/* A mark only: the package's name is in the item's name and in the line at the foot, where it cannot cover the glyph. */}
                     {'package' in s ? (
                       <Package aria-hidden data-slot="symbol-package-mark" className={cn('absolute top-1 right-1 size-3', isActive ? 'text-accent-foreground' : 'text-muted-foreground')} />
                     ) : null}

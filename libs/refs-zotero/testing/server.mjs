@@ -1,42 +1,3 @@
-// The Zotero simulator as an HTTP server, for end-to-end tests. Loads simulator.ts through Node's
-// built-in type stripping (Node 24). Listens on localhost only.
-//
-//   node libs/refs-zotero/testing/server.mjs <port> [--user-items <n>] [--group-items <n>] [--empty]
-//
-// It starts with `seedFixture` (see SIM_FIXTURE in simulator.ts: Ada's keys, her library with
-// nested collections, three groups) unless --empty. Point createZoteroSource's baseUrl at
-// http://localhost:<port>. The Zotero API is served at the root, as https://api.zotero.org serves
-// it, with Zotero's CORS headers, so a page on another port can call it.
-//
-// Control endpoints, under /__sim/ (answered even while "down"; bodies are JSON). <lib> is
-// users/<userId> or groups/<groupId>:
-//   GET  /__sim/health                        200 "ok"
-//   GET  /__sim/fixture                       SIM_FIXTURE: user ids, group ids, keys, collection keys
-//   POST /__sim/reset                         {"userItems"?,"groupItems"?,"empty"?}: back to the fixture
-//   POST /__sim/users                         {"userId","username","displayName"}
-//   POST /__sim/keys                          {"key","userId","library"?,"groups"?: "all"|"none"|[ids]}
-//   POST /__sim/keys/<key>/revoke             the user revoked it on zotero.org: 403 Invalid key from now on
-//   POST /__sim/groups                        {"id","name","owner","members"?}
-//   POST /__sim/groups/<id>/delete            the group is gone: 404
-//   POST /__sim/groups/<id>/members           {"members":[ids]} besides the owner
-//   GET  /__sim/<lib>                         {"version","items","regularItems","collections":[keys]}
-//   POST /__sim/<lib>/items                   an item (SimItemInput): {"key"}
-//   POST /__sim/<lib>/items/generate          {"count","collection"?,"citationKeys"?}: {"keys"}
-//   POST /__sim/<lib>/items/<key>/update      fields to change
-//   POST /__sim/<lib>/items/<key>/delete
-//   POST /__sim/<lib>/items/clear             removes every item of the library
-//   POST /__sim/<lib>/collections             {"name","parent"?,"key"?}: {"key"}
-//   POST /__sim/<lib>/collections/<key>/rename {"name"}
-//   POST /__sim/<lib>/collections/<key>/delete
-//   POST /__sim/<lib>/change-after            {"pages"}: the library changes after that many export pages
-//   POST /__sim/backoff                       {"seconds": n | null}: Backoff on every answer
-//   POST /__sim/wait                          {"status":429|503,"retryAfterSeconds": n | null,"times"?}
-//   POST /__sim/fail                          {"status","body"?,"times"?}
-//   POST /__sim/drop                          {"times"?}: the next requests lose their connection
-//   POST /__sim/down                          {"on":true|false}: every connection drops while on
-//   POST /__sim/delay                         {"ms"}: every answer waits this long
-//   GET  /__sim/requests                      every API request so far (path, query, key, status, dropped)
-//   POST /__sim/requests/clear
 import { createServer } from 'node:http';
 import { SIM_FIXTURE, ZoteroSimulator, seedFixture } from './simulator.ts';
 
@@ -158,7 +119,6 @@ function main() {
       const fullUrl = `${origin}${req.url ?? '/'}`;
       if (req.method !== 'OPTIONS') {
         if (sim.delay() > 0) await new Promise((r) => setTimeout(r, sim.delay()));
-        // A lost connection: the socket closes without an answer, so the browser's fetch rejects.
         if (sim.takeDrop()) {
           sim.recordDropped(req.method ?? 'GET', fullUrl, headers);
           return req.socket.destroy();
@@ -171,7 +131,6 @@ function main() {
       sendJson(res, 500, { error: String(error instanceof Error ? error.message : error) });
     }
   });
-  // This machine only: the control endpoints and open CORS must not be reachable from the network.
   server.listen(port, 'localhost', () => {
     process.stdout.write(`zotero simulator listening on ${origin}\n`);
   });

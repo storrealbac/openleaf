@@ -11,7 +11,6 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 
 type ShortcutAction = 'compile' | 'palette' | 'showInPdf' | 'nextMark' | 'previousMark' | 'openMark' | 'addComment';
 
-/** What each of the app's shortcuts does (the names keyBindingCollisions uses). */
 const ACTIONS: Readonly<Record<string, ShortcutAction>> = {
   'Mod-s': 'compile',
   'Mod-Enter': 'compile',
@@ -24,7 +23,6 @@ const ACTIONS: Readonly<Record<string, ShortcutAction>> = {
   'Mod-Alt-m': 'addComment',
 };
 
-/** "Mod-Shift-p" as the keyboard shows it: "Ctrl+Shift+P" (Cmd on macOS). */
 export function keyLabel(key: string, mac = isMac): string {
   return key
     .split('-')
@@ -32,26 +30,14 @@ export function keyLabel(key: string, mac = isMac): string {
     .join('+');
 }
 
-/**
- * The app's shortcuts a mode keeps for itself inside the editor. None on macOS, where
- * Mod is Cmd and neither mode binds it (see @lib/editor keyBindingCollisions).
- */
 export function collisionsOf(mode: KeyBindingsChoice, mac = isMac): readonly string[] {
   return mac ? [] : keyBindingCollisions[mode];
 }
 
-/** Where the focus goes when the dialog opens from a spell check command; else the dialog's first control. */
 export type EditorSettingsFocus = 'spellLanguage' | 'myWords';
 
 const FOCUS_SLOT: Readonly<Record<EditorSettingsFocus, string>> = { spellLanguage: 'spell-language', myWords: 'my-words' };
 
-/**
- * The editor settings of this device (settings.ts): key bindings with the app shortcuts
- * the chosen mode keeps inside the editor, font size, line wrapping, completion. Each
- * change applies at once to every open editor; there is nothing to save. With `spelling`,
- * also the spell check (M4f, features/spelling): the switch, the project's language and
- * "My words".
- */
 export function EditorSettingsDialog({
   open,
   onOpenChange,
@@ -64,9 +50,7 @@ export function EditorSettingsDialog({
   onOpenChange(open: boolean): void;
   settings: EditorSettings;
   onChange(patch: Partial<EditorSettings>): void;
-  /** The spell check part; absent, it is not shown. Its switch is `settings.spellCheck`. */
   spelling?: Omit<SpellingSettingsProps, 'enabled' | 'onEnabledChange'>;
-  /** The control that gets the focus when the dialog opens. */
   focus?: EditorSettingsFocus | null;
 }) {
   const t = useT('editor');
@@ -74,7 +58,6 @@ export function EditorSettingsDialog({
   const mode = settings.keyBindings;
   const modeName = t(`editorAids.settings.modes.${mode}`);
   const collisions = collisionsOf(mode, isMac);
-  // The formatting keys (M4h) a mode keeps: Vim formats with them in insert mode only, Emacs's Ctrl+B moves back.
   const formatCollisions = formatCollisionsOf(mode, isMac);
   const total = collisions.length + formatCollisions.length;
   const sizeLabel = (size: number) =>

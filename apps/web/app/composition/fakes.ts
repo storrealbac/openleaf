@@ -1,7 +1,3 @@
-// Fakes the app plugs in where a real adapter does not fit: the in-app self-test
-// (a store that leaves the visitor's projects alone).
-// The core's own fakes (@core/application/testing) also export Vitest contract
-// suites, so the app does not bundle them.
 import type { ProjectMeta, ProjectStorePort, StoredProject } from '@core/application';
 import { chatOrder } from '@core/domain';
 
@@ -21,12 +17,6 @@ function clone(p: StoredProject): StoredProject {
   };
 }
 
-/**
- * ProjectStorePort in memory. Copies on the way in and out, like a real store,
- * and like one derives `meta.remoteId` from `remote` on every save. Keeps the
- * chat part with the project and the read marks beside it (M4i), as
- * @lib/storage-local does: a mark moves only forward and outlives the project.
- */
 export class MemoryStore implements ProjectStorePort {
   private readonly projects = new Map<string, StoredProject>();
   private readonly marks = new Map<string, { id: string; at: number }>();

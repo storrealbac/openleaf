@@ -8,7 +8,6 @@ import { useServices } from '../../composition/services';
 import { signInFromClick, useSyncState } from '../drive/hooks';
 import { editorLinkFailure } from './link-failure';
 
-/** The Drive states that need the user: a line under the top bar with what to do. Nothing otherwise. */
 export function SyncBanner({ session }: { session: ProjectSession }) {
   const { app, drive } = useServices();
   const sync = useSyncState(session);
@@ -17,8 +16,6 @@ export function SyncBanner({ session }: { session: ProjectSession }) {
   if (!drive) return null;
 
   const signIn = () => {
-    // Straight from the click: the sign-in window may open only inside the gesture.
-    // Once signed in, the sync resumes by itself.
     signInFromClick(app.auth).catch(() => toast.error(t('common:account.signInFailed')));
   };
   const saveAsNew = async () => {
@@ -57,7 +54,6 @@ interface SyncBannerViewProps {
   sync: SyncState;
   busy?: boolean;
   onSignIn(): void;
-  /** Loads what signing in needs, ahead of the click (pointer over or focus on Sign in). */
   onPrepareSignIn?(): void;
   onSaveAsNew(): void;
   onKeepLocal(): void;

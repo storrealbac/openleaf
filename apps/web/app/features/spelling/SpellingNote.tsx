@@ -7,24 +7,13 @@ import { useSpellingState } from './hooks';
 import { spellLanguageKey } from './language';
 import { percentOf } from './SpellingSettings';
 
-/** A load shorter than this shows no note: it would only flicker. */
 export const LOADING_NOTE_DELAY_MS = 400;
 
-/**
- * The spell check's quiet notes at the foot of the editor (M4f), over the text, so they never
- * move the layout:
- * - while a dictionary loads (after LOADING_NOTE_DELAY_MS): a small progress note;
- * - when spell check is unavailable (no WebAssembly, a failed load): one note that says so,
- *   with "Try again" and a way to hide it. Hidden, it stays hidden for this project while it
- *   is open; editing is unaffected either way. Never a dialog, never a toast.
- * A polite live region, always there, so a note is announced once; the percentage is not.
- */
 export function SpellingNote({ spelling, active, onRetry }: { spelling: ProjectSpelling; active: boolean; onRetry(): void }) {
   const state = useSpellingState(spelling);
   return <SpellingNoteView state={state} active={active} onRetry={onRetry} />;
 }
 
-/** The note for a state. */
 function SpellingNoteView({ state, active, onRetry }: { state: SpellingState; active: boolean; onRetry(): void }) {
   const t = useT('editor');
   const [dismissed, setDismissed] = useState(false);
@@ -70,7 +59,6 @@ function SpellingNoteView({ state, active, onRetry }: { state: SpellingState; ac
             <span>{t('spellcheck.status.loading', { language })}</span>
           ) : (
             <>
-              {/* Said once, without the percentage, which changes as it loads. */}
               <span className="sr-only">{t('spellcheck.status.loading', { language })}</span>
               <span aria-hidden className="tabular-nums">
                 {t('spellcheck.status.loadingProgress', { language, percent })}

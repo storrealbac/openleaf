@@ -71,9 +71,7 @@ describe('the key store', () => {
     const stores = Array.from({ length: 8 }, () => createKeyStore(name));
     const results = await Promise.all(stores.map((s, i) => (i % 2 === 0 ? s.load() : s.save(i === 7 ? K2 : K1).then(() => 'saved'))));
     expect(results.filter((r) => r === 'saved')).toHaveLength(4);
-    // One of the saves is what stays (which one depends on the order the opens completed).
     expect([K1, K2]).toContain(await createKeyStore(name).load());
-    // freshDbName's cleanup deletes the database: it would stay blocked if a connection were left open.
   });
 
   it('a save and a forget from two tabs end in the state of the one made last', async () => {

@@ -1,11 +1,3 @@
-// Logs for the log parser tests. Hand-written, modelled on real pdfTeX/LuaTeX
-// output from TeX Live 2026. Line wrapping at 79 columns is reproduced where it
-// matters. Real logs from the app's engine are in log-fixtures.real.test-data.ts
-// (log-parser.real.test.ts), which also covers undefined commands in main.tex and
-// in an \input file. These remain for what the real ones lack (-file-line-error
-// lines, underfull boxes, citation warnings).
-
-/** Undefined references, an overfull and an underfull box; no errors. */
 export const WARNINGS = String.raw`This is pdfTeX, Version 3.141592653-2.6-1.40.28 (TeX Live 2026) (preloaded format=pdflatex 2026.11.1)  29 NOV 2026 18:02
 entering extended mode
 **main.tex
@@ -53,7 +45,6 @@ LaTeX Warning: Label(s) may have changed. Rerun to get cross-references right.
 Output written on main.pdf (1 page, 31234 bytes).
 `;
 
-/** A clean second pass of the article: page markers, fonts, images, no warnings. */
 export const CLEAN = String.raw`This is pdfTeX, Version 3.141592653-2.6-1.40.28 (TeX Live 2026) (preloaded format=pdflatex 2026.11.1)  29 NOV 2026 18:03
 entering extended mode
  restricted \write18 enabled.
@@ -96,7 +87,6 @@ Package pdftex.def Info: figure.png  used on input line 30.
 Output written on main.pdf (3 pages, 98765 bytes).
 `;
 
-/** -file-line-error style, with a missing package (fatal) and a LaTeX error. */
 export const FILE_LINE_ERROR = String.raw`This is LuaHBTeX, Version 1.22.0 (TeX Live 2026)
  restricted system commands enabled.
 (./main.tex
@@ -118,10 +108,6 @@ l.3 \usepackage
 *** (cannot \read from terminal in nonstop modes)
 `;
 
-/**
- * A long absolute project path wrapped at 79 columns: the file name is split
- * across two log lines, and the error belongs to chapters/introduction.tex.
- */
 export const WRAPPED_PATH = [
   'This is pdfTeX, Version 3.141592653-2.6-1.40.28 (TeX Live 2026)',
   '(/home/web_user/project/main.tex',
@@ -129,7 +115,6 @@ export const WRAPPED_PATH = [
   '(/texlive/texmf-dist/tex/latex/base/report.cls',
   'Document Class: report 2025/01/22 v1.4n Standard LaTeX document class',
   ')',
-  // 79 characters, then the rest of the path on the next line.
   `(/home/web_user/project/chapters/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`,
   'introduction.tex',
   'Chapter 1.',

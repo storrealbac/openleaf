@@ -1,15 +1,9 @@
-// The visual mode's app side (app/features/visual, M4h): the project's images for figures, the
-// shared formula loader, and the format state the toolbar reads. The screens are tested end to
-// end (tests/e2e/130 to 137); the keys and the folding in visual-keys.test.ts.
 import { describe, expect, it } from 'vitest';
 import { FormatStates } from '../app/features/visual/format-state';
 import { ProjectImages, imageTypeOf, type BlobUrls, type ImageFiles } from '../app/features/visual/images';
 import { MathLoading } from '../app/features/visual/math';
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-
-// ---------------------------------------------------------------------------------------
-// Images
 
 type Entry = { kind: 'text' | 'binary'; hash?: string };
 
@@ -59,7 +53,6 @@ describe('ProjectImages', () => {
     expect(await load('shot.jpeg')).toBe('blob:test/3');
     expect(b.types).toEqual(['image/png', 'image/jpeg', 'image/jpeg']);
     expect(p.reads).toEqual(['img/cat.png', 'photo.JPG', 'shot.jpeg']);
-    // The same loader identity while nothing changed.
     expect(images.get()).toBe(load);
   });
 
@@ -89,7 +82,6 @@ describe('ProjectImages', () => {
     const a1 = await before('a.png');
     const b1 = await before('b.png');
 
-    // A change to a file nobody asked for, or no change at all: same loader, nothing revoked.
     p.state.set('c.png', { kind: 'binary', hash: 'new' });
     images.update(p.list());
     expect(images.get()).toBe(before);
@@ -104,7 +96,6 @@ describe('ProjectImages', () => {
     const a2 = await after('a.png');
     expect(a2).not.toBe(a1);
     expect(b.live.has(a2 ?? '')).toBe(true);
-    // The unchanged image keeps its URL across identities.
     expect(await after('b.png')).toBe(b1);
   });
 
@@ -147,9 +138,6 @@ describe('ProjectImages', () => {
     expect(imageTypeOf('x.png.pdf')).toBeNull();
   });
 });
-
-// ---------------------------------------------------------------------------------------
-// The formula loader
 
 const renderer = (log: string[] = []) => ({
   render(tex: string, opts: { display: boolean; macros: string }) {
@@ -198,7 +186,6 @@ describe('MathLoading', () => {
     const firstChat = math.getChatLoader();
     await expect(first()).rejects.toThrow('offline');
     expect(math.getStatus()).toBe('failed');
-    // The same identity does not ask again (the editor calls it once anyway).
     await expect(first()).rejects.toThrow('offline');
     expect(imports).toBe(1);
     math.retry();
@@ -208,7 +195,6 @@ describe('MathLoading', () => {
     await math.getLoader()();
     expect(imports).toBe(2);
     expect(math.getStatus()).toBe('ready');
-    // A retry while not failed changes nothing.
     const now = math.getLoader();
     math.retry();
     expect(math.getLoader()).toBe(now);
@@ -222,9 +208,6 @@ describe('MathLoading', () => {
     expect(log).toEqual(['x^2|true|']);
   });
 });
-
-// ---------------------------------------------------------------------------------------
-// The format state
 
 describe('FormatStates', () => {
   it('stores a report at once and tells its listeners afterwards, once per burst', async () => {

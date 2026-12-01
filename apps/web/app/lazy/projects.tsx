@@ -1,4 +1,3 @@
-// The projects page's parts that load the first time they are opened (apps/web/CODE-SPLITTING.md).
 import type { ComponentProps } from 'react';
 import type {
   CopyProjectDialog as CopyProjectDialogComponent,

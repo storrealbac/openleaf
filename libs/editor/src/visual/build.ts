@@ -32,44 +32,29 @@ import { tableWalker } from './table/walker';
 import { titleWalker } from './title';
 import { ChipWidget, EnvironmentLabelWidget, ItemMarkerWidget, LineBreakWidget, TildeWidget } from './widgets';
 
-/** One thing the visual mode draws: what it hides, what it styles, and where the selection shows its source. */
 export interface Construct {
   id: number;
-  /** Its extent: a selection touching it (either end, inclusive) shows its source. */
   from: number;
   to: number;
-  /** Instead of the extent: the lines whose touch shows the source (an environment's begin and end lines). */
   zones?: readonly { from: number; to: number }[];
-  /** False for list markers: the selection never shows their source (review marks still do). */
   reveal: boolean;
-  /** Replacing decorations, drawn while it is not revealed; atomic. Each carries `spec.c`, the construct's id. */
   hidden: Range<Decoration>[];
-  /** Marks drawn whether it is revealed or not (headings, bold, …). */
   styles: Range<Decoration>[];
-  /** A list marker: the cursor is kept out of it (lists.ts). */
   marker?: boolean;
-  /** Instead of the selection rule, in every editor (read-only too): shown as source now (the folded preamble, title.ts). */
   revealed?: (state: EditorState) => boolean;
 }
 
 export interface Formula { tex: string; display: boolean }
 
 export interface Built {
-  /** Sorted by `from`. */
   constructs: Construct[];
-  /** By id. */
   byId: Construct[];
-  /** The definitions passed to the renderer with every formula. */
   macros: string;
-  /** The formulas drawn by the renderer, for typesetting ahead of scrolling. */
   formulas: Formula[];
-  /** The text has formulas (drawn or not): the renderer is worth asking for. */
   hasFormulas: boolean;
-  /** The constructs with their own rule (`revealed`). */
   custom: Construct[];
 }
 
-/** What title.ts and figures.ts use to make their constructs, as the rest of this walk does. */
 export interface BuildKit {
   state: EditorState;
   tree: Tree;
@@ -81,7 +66,6 @@ export interface BuildKit {
   aloneOnLine(node: { from: number; to: number }): boolean;
 }
 
-/** Definitions longer than this in all are cut (whole definitions only). */
 export const MAX_MACROS_LENGTH = 50_000;
 
 const FORMAT_CLASS: Readonly<Record<string, string>> = {
@@ -130,7 +114,6 @@ function roman(n: number): string {
   return out;
 }
 
-/** LaTeX's default labels: itemize by its own depth, enumerate 1. (a) i. A. by its own depth. */
 export function listMarker(kind: string, ordinal: number, kindDepth: number): string {
   if (kind === 'itemize') return BULLETS[(kindDepth - 1) % BULLETS.length] ?? '•';
   if (kind === 'enumerate') {
@@ -152,7 +135,6 @@ interface ListFrame { node: SyntaxNode; kind: string | null; ordinal: number; de
 
 interface PendingFormula { from: number; to: number; zoneFrom: number; zoneTo: number; block: boolean; tex: string; display: boolean; source: string }
 
-/** The construct ids are their order of creation; `constructs` is sorted afterwards. */
 export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRenderer | null, texts: VisualTexts): Built {
   const doc = state.doc;
   const slice = (from: number, to: number) => state.sliceDoc(from, to);
@@ -182,11 +164,6 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
     definitions.push(text);
     definitionsLength += text.length + 1;
   };
-  /**
-   * `\DeclareMathOperator`, with or without its star, and its two braced arguments, read from
-   * the text: the tree ends the command at the star, so the starred form's arguments are not in
-   * its node. Null when the two arguments are not both there and balanced.
-   */
   const mathOperator = (from: number): string | null => {
     const text = slice(from, Math.min(doc.length, from + 2000));
     const head = /^\\DeclareMathOperator\*?[ \t]*/.exec(text);
@@ -207,13 +184,11 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
     }
     return text.slice(0, i);
   };
-  /** The node alone on its line (white space around it allowed). */
   const aloneOnLine = (node: { from: number; to: number }) => {
     const first = doc.lineAt(node.from);
     const last = doc.lineAt(node.to);
     return slice(first.from, node.from).trim() === '' && slice(node.to, last.to).trim() === '';
   };
-  /** The text of an environment's name, when its braces are both there. */
   const envName = (edge: SyntaxNode | null): string | null => {
     const group = edge?.getChild('EnvNameGroup');
     const open = group?.firstChild;
@@ -221,7 +196,6 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
     if (!group || !open || !close || open.name !== 'OpenBrace' || close.name !== 'CloseBrace' || close.from <= open.to) return null;
     return slice(open.to, close.from).trim();
   };
-  /** A braced argument: `{`, content, `}`; null for any other shape. */
   const braced = (arg: SyntaxNode | null | undefined): { open: SyntaxNode; close: SyntaxNode; from: number; to: number } | null => {
     const open = arg?.firstChild;
     const close = arg?.lastChild;
@@ -257,7 +231,6 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
     style(c, arg.from, arg.to, cls);
   };
 
-  /** A command whose last child is `argName` > ShortTextArgument: its key, when the text before it is `\name*[..][..]{`. */
   const keyed = (node: SyntaxNode, argName: string, prefix: RegExp): { key: string; options: string[] } | null => {
     const last = node.lastChild;
     if (!last || last.name !== argName || last.to !== node.to) return null;
@@ -323,7 +296,6 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
     const c = construct(node.from, node.to);
     hide(c, node.from, text.from);
     hide(c, text.to, node.to);
-    // The target is shown as a title only: never a live link.
     style(c, text.from, text.to, 'cm-ol-visual-link', { title: url });
   };
 
@@ -359,7 +331,6 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
     const begin = node.getChild('BeginEnv');
     const end = node.getChild('EndEnv');
     const name = envName(begin);
-    // Options on \begin (enumitem's labels) change what the markers look like: left as source.
     const plain = begin && end && name !== null && LIST_KINDS.has(name) && envName(end) === name && !begin.getChild('OptionalArgument');
     const kind = plain ? name : null;
     const depth = lists.filter((l) => l.kind !== null).length + (kind ? 1 : 0);
@@ -390,7 +361,6 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
 
   const item = (node: SyntaxNode) => {
     const frame = lists.at(-1);
-    // Only an \item directly in the list's text: Item < KnownCommand < Command < Text < Content < list.
     const owner = node.parent?.parent?.parent?.parent?.parent;
     if (!frame || frame.kind === null || !owner || owner.from !== frame.node.from || owner.to !== frame.node.to || owner.name !== 'ListEnvironment') return;
     const ctrl = node.firstChild;
@@ -405,7 +375,6 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
     const line = doc.lineAt(node.from);
     const from = slice(line.from, node.from).trim() === '' ? line.from : node.from;
     if (frame.kind === 'description' && option) {
-      // The marker is `\item[`; the term is text, then its `]` is hidden; the space after shows.
       const term = { from: option.from + 1, to: option.to - 1 };
       const c = construct(from, term.from, { reveal: false, marker: true });
       hide(c, from, term.from, new ItemMarkerWidget('', frame.depth));
@@ -509,7 +478,6 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
         case 'FootnoteCommand': {
           const before = byId.length;
           footnote(ref.node);
-          // Collapsed into its chip: nothing inside is drawn. Left as source: walked as usual.
           return byId.length > before ? false : undefined;
         }
         case 'HrefCommand':
@@ -553,7 +521,6 @@ export function buildConstructs(state: EditorState, tree: Tree, renderer: MathRe
           figures.enter(ref.node);
           return undefined;
         case 'TabularEnvironment':
-          // A drawn table is all one grid: nothing inside it is walked (table/walker.ts).
           return tables.enter(ref.node) ? false : undefined;
         default:
           break;

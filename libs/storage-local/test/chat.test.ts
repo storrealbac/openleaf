@@ -1,4 +1,3 @@
-// M4i: the chat part of a stored project and this device's read marks.
 import { describe, expect, it } from 'vitest';
 import type { StoredProject } from '@core/application';
 import { createIndexedDbStore, readMarksDbName } from '../src/index';
@@ -20,7 +19,6 @@ function project(id: string, updatedAt: number, overrides: Partial<StoredProject
   };
 }
 
-/** A fresh projects database whose read marks database is deleted after the test as well. */
 function freshStoreName(): string {
   const name = freshDbName();
   deleteAfterTest(readMarksDbName(name));
@@ -70,7 +68,6 @@ describe('createIndexedDbStore: the chat part (M4i)', () => {
     try {
       expect(db.version).toBe(2);
       expect((await read<Record<string, unknown>>(db, 'contents', 'p'))['chat']).toEqual(chat);
-      // Not in the listing record.
       expect(await read<Record<string, unknown>>(db, 'projects', 'p')).not.toHaveProperty('chat');
     } finally {
       db.close();
@@ -147,7 +144,6 @@ describe('createIndexedDbStore: the read marks (M4i)', () => {
     await ahead.setReadMark?.('p', { id: 'm-5', at: 500 });
     await behind.setReadMark?.('p', { id: 'm-3', at: 300 });
     expect(await ahead.readMark?.('p')).toEqual({ id: 'm-5', at: 500 });
-    // Equal times: by id.
     await behind.setReadMark?.('p', { id: 'm-6', at: 500 });
     expect(await ahead.readMark?.('p')).toEqual({ id: 'm-6', at: 500 });
     await behind.setReadMark?.('p', { id: 'm-4', at: 500 });
@@ -174,7 +170,6 @@ describe('createIndexedDbStore: the read marks (M4i)', () => {
       marks.close();
     }
     expect(await store.readMark?.('p')).toBeNull();
-    // A good mark replaces one that cannot be read.
     await store.setReadMark?.('p', { id: 'm', at: 1 });
     expect(await store.readMark?.('p')).toEqual({ id: 'm', at: 1 });
     await expect(store.setReadMark?.('p', { id: '', at: 5 })).rejects.toThrow();

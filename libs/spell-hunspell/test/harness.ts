@@ -4,14 +4,12 @@ import { assetsFor, createHunspellSpellCheck, type HunspellSpellCheckOptions, ty
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A URL that cannot be fetched: a blob URL already revoked (no request leaves the page). */
 export function deadUrl(): string {
   const url = URL.createObjectURL(new Blob(['nothing']));
   URL.revokeObjectURL(url);
   return url;
 }
 
-/** The real adapter with the real engine and dictionaries; failNextOpen makes the next dictionary unreachable. */
 export function hunspellHarness(options: Omit<HunspellSpellCheckOptions, 'assets'> = {}): SpellCheckHarness & { opened: SpellLanguage[] } {
   let failNext = false;
   let delay = 0;

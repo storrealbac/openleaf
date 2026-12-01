@@ -2,7 +2,6 @@ import { EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 import { argumentAt } from '../src/completion';
 
-/** The argument at `|` in `text`: its kind, its command and the key it would replace. */
 function at(text: string) {
   const pos = text.indexOf('|');
   if (pos < 0) throw new Error('no cursor in the text');

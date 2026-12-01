@@ -1,11 +1,3 @@
-// Playwright runner. Starts the plain static server, then for each project:
-//   1. cold compile in a fresh browser context (empty HTTP cache, new worker);
-//   2. saves the list of tree files that compile fetched;
-//   3. second cold compile in another fresh context, prefetching that list in
-//      parallel before compiling.
-// Writes results/fetches.json and the PDFs to vendor/out/.
-//
-// Usage: node run.mjs [--only packages|fonts|beamer] [--index gz|txt] [--out fetches.json] [--cross-origin] [--delay ms] [--firefox] [--texmf-base url]
 import { chromium, firefox } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
 import { writeFileSync, mkdirSync, readFileSync, existsSync, rmSync } from 'node:fs';
@@ -19,18 +11,14 @@ const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.a
 const CASES = [
   { project: 'packages', engine: 'pdflatex', expect: 'SPIKE-PACKAGES-OK' },
   { project: 'fonts', engine: 'xelatex', expect: 'SPIKE-FONTS-OK' },
-  // Extra, not in the plan: a typical Beamer deck, to see the fetch count of a heavier class.
   { project: 'beamer', engine: 'pdflatex', expect: 'SPIKE-BEAMER-OK' },
 ].filter(c => !arg('--only') || c.project === arg('--only'));
-// --cross-origin serves the tree from a second origin (port 5185), as R2 on its own domain would.
 const CROSS = process.argv.includes('--cross-origin');
-// --texmf-base <url> points the worker at any tree, e.g. a real R2 custom domain.
 const TEXMF_BASE = arg('--texmf-base') || (CROSS ? `http://localhost:${PORT + 1}/texmf/` : '/texmf/');
 const INDEX_URL = arg('--index') === 'txt' ? '/index/texmf-index.txt' : '/index/texmf-index.txt.gz';
 
 const reqLog = join(HERE, 'results', 'requests.local.jsonl');
 if (existsSync(reqLog)) rmSync(reqLog);
-// --delay <ms> adds that much to every tree response (simulated round trip).
 const DELAY = arg('--delay') || '0';
 const server = spawn(process.execPath, [join(HERE, 'scripts', 'static-server.mjs'), String(PORT), DELAY], { stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((res) => server.stdout.once('data', res));
@@ -40,7 +28,6 @@ if (CROSS) {
   await new Promise((res) => server2.stdout.once('data', res));
 }
 
-// --firefox runs the same cases in Firefox (smoke check of the XHR shim).
 const BROWSER = process.argv.includes('--firefox') ? 'firefox' : 'chromium';
 const browser = await (BROWSER === 'firefox' ? firefox : chromium).launch();
 const outDir = join(HERE, 'vendor', 'out');
@@ -55,7 +42,6 @@ function summarize(r) {
   const fetches = r.lookups.filter(l => l.kind === 'fetch');
   const misses = r.lookups.filter(l => l.kind === 'index-miss');
   const errors = r.lookups.filter(l => l.kind === 'error' || (l.kind === 'fetch' && l.status !== 200));
-  // Overlap check: with sync XHR each fetch must end before the next starts.
   let overlaps = 0;
   const sorted = [...fetches].sort((a, b) => a.start - b.start);
   for (let i = 1; i < sorted.length; i++) if (sorted[i].start < sorted[i - 1].end) overlaps++;

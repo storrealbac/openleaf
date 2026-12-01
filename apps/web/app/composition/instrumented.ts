@@ -1,8 +1,6 @@
 import type { CompilerPort, ToolResult, ToolRun } from '@core/application';
 
-/** One tool run as the app saw it, for the compile details and the self-test. */
 export interface RunRecord {
-  /** The order in which run() was called on this page, from 1: a screen ignores the runs asked for before its session. */
   call: number;
   tool: ToolRun['tool'];
   exitCode: number;
@@ -11,7 +9,6 @@ export interface RunRecord {
   fetchedTexFiles: number;
 }
 
-/** Download progress of the engine, as warmUp() reports it. */
 export interface WarmUpRecord {
   loadedBytes: number;
   totalBytes: number | null;
@@ -20,18 +17,11 @@ export interface WarmUpRecord {
 }
 
 export interface CompilerMonitor {
-  /** Called after every run() that resolved. */
   onRun(listener: (run: RunRecord) => void): () => void;
-  /** The last warm-up seen (null before the first). */
   lastWarmUp(): WarmUpRecord | null;
-  /** How many runs were asked for so far: those of every session opened before now. */
   calls(): number;
 }
 
-/**
- * Wraps a CompilerPort so the app can show what the core does not report in
- * CompileState: how many TeX Live files each run downloaded one at a time.
- */
 export function monitorCompiler(inner: CompilerPort): { compiler: CompilerPort; monitor: CompilerMonitor } {
   const listeners = new Set<(run: RunRecord) => void>();
   let warm: WarmUpRecord | null = null;

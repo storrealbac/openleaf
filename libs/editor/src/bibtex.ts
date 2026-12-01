@@ -1,20 +1,8 @@
 import { StreamLanguage, type StringStream } from '@codemirror/language';
 
-/*
- * A small BibTeX tokenizer for highlighting only, as a CodeMirror stream language
- * (https://codemirror.net/docs/ref/#language.StreamLanguage). Token names are
- * @lezer/highlight tag names, so the editor's highlight style (theme.ts) colours them:
- * the entry type (`@article`) as a keyword, the citation key as a label, field names
- * as environment names, values as strings, numbers as numbers. Text outside entries
- * is ignored by BibTeX, so it is shown as a comment.
- */
-
 interface BibState {
-  /** 0 outside entries, 1 inside an entry, 2 or more inside a braced value. */
   depth: number;
-  /** The next word inside the entry is its citation key. */
   expectKey: boolean;
-  /** Inside a quoted value that continues on the next line. */
   inQuote: boolean;
 }
 
@@ -60,7 +48,6 @@ export const bibtexLanguage = StreamLanguage.define<BibState>({
       state.depth += ch === '{' ? 1 : -1;
       return 'string';
     }
-    // Inside an entry, between fields.
     if (state.expectKey) {
       state.expectKey = false;
       if (stream.match(/^[^,\s{}()=]+/)) return 'labelName';

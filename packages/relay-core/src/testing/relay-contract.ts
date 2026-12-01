@@ -1,16 +1,3 @@
-// The relay behaviour suite. It talks to a relay only through WebSocket URLs and plain
-// HTTP requests, so the same tests prove the Cloudflare Worker (apps/relay), the Node
-// server (apps/relay-node) and the in-process relay in this package behave alike.
-//
-// What the suite needs from the relay under test and from the WebSocket class:
-//  - The WebSocket constructor takes `(url, { headers })`, the init form Node's built-in
-//    WebSocket accepts. The suite uses it to send an `Origin` header (a browser sends one
-//    by itself) and, for the address limits, a client address.
-//  - The relay takes the client address from `X-Forwarded-For` or `CF-Connecting-IP`,
-//    the way it does behind its proxy in production. Every socket the suite opens carries
-//    both; those that name no address of their own all come from ONE_ADDRESS.
-//  - `fetch` reaches the relay's HTTP side at the same host as `url()`, with ws: mapped to
-//    http: and wss: to https:.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CLOSE, HEARTBEAT, LIMITS } from '../index';
 
@@ -18,7 +5,6 @@ const ONE_ADDRESS = '192.0.2.1';
 
 export interface RelayUnderTest { url(roomId: string): string; origin: string; stop(): Promise<void> }
 
-/** The parts of a WebSocket the suite uses; standard in browsers, Node and workerd. */
 interface SocketLike {
   binaryType?: string;
   readonly readyState: number;
@@ -28,9 +14,7 @@ interface SocketLike {
 }
 type SocketConstructor = new (url: string, init: { headers: Record<string, string> }) => SocketLike;
 
-/** How long the suite waits for something it expects. Sized for a loaded machine, not tuned per run. */
 const WAIT_MS = 5_000;
-/** How long the suite listens for something that must not arrive, after the evidence that it would have. */
 const QUIET_MS = 300;
 const TEST_MS = 20_000;
 
@@ -41,15 +25,12 @@ class Client {
   opened = false;
   closed: { code: number } | null = null;
   private waiters: (() => void)[] = [];
-  /** Keeps Blob reads in arrival order when a runtime ignores binaryType. */
   private pending: Promise<void> = Promise.resolve();
 
   constructor(readonly socket: SocketLike) {
     try {
       socket.binaryType = 'arraybuffer';
-    } catch {
-      // Some runtimes have no binaryType; they deliver ArrayBuffer already.
-    }
+    } catch {}
     socket.addEventListener('open', () => {
       this.opened = true;
       this.wake();
@@ -68,9 +49,7 @@ class Client {
         this.wake();
       });
     });
-    socket.addEventListener('error', () => {
-      // A close event follows; the code it carries is what the tests read.
-    });
+    socket.addEventListener('error', () => {});
   }
 
   private wake(): void {
@@ -79,7 +58,6 @@ class Client {
     for (const wake of waiters) wake();
   }
 
-  /** Resolves once `ready()` is true; fails after WAIT_MS with `what` in the message. */
   until(ready: () => boolean, what: string): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`timed out waiting for ${what}`)), WAIT_MS);
@@ -142,7 +120,6 @@ function newRoomId(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** A frame that says who sent it and its sequence number, padded to `size` bytes. */
 function frame(sender: number, seq: number, size = 8): Uint8Array {
   const bytes = new Uint8Array(Math.max(size, 8));
   const view = new DataView(bytes.buffer);
@@ -165,7 +142,6 @@ function httpBase(wsUrl: string): string {
   return `${protocol}//${url.host}`;
 }
 
-/** Registers the relay behaviour suite with Vitest. */
 export function relayContract(start: () => Promise<RelayUnderTest>, opts?: { webSocket?: typeof WebSocket }): void {
   describe('relay contract', () => {
     let relay: RelayUnderTest;
@@ -199,7 +175,6 @@ export function relayContract(start: () => Promise<RelayUnderTest>, opts?: { web
       return client;
     }
 
-    /** Proves `a` and `b` are both in the room and still forwarding, both ways. */
     async function stillForwarding(a: Client, b: Client): Promise<void> {
       const fromA = a.binaries().length;
       const fromB = b.binaries().length;
@@ -234,8 +209,6 @@ export function relayContract(start: () => Promise<RelayUnderTest>, opts?: { web
       a.send(frame(1, 1));
       await b.waitBinaries(1);
       await c.waitBinaries(1);
-      // If the relay echoed, the echo was sent while it handled A's frame, before it
-      // could handle B's reply, so it would arrive at A first.
       b.send(frame(2, 1));
       const atA = await a.waitBinaries(1);
       expect(atA.map(parseFrame)).toEqual([{ sender: 2, seq: 1 }]);
@@ -253,8 +226,6 @@ export function relayContract(start: () => Promise<RelayUnderTest>, opts?: { web
       const b = await join(room);
       const c = await join(room);
       const total = 500;
-      // 25 frames a second per sender: two bursts never exceed the rate limit, even if a
-      // slow machine delivers them close together.
       const burst = 25;
       for (let seq = 0; seq < total; seq += burst) {
         for (let i = seq; i < Math.min(seq + burst, total); i++) {
@@ -357,20 +328,17 @@ export function relayContract(start: () => Promise<RelayUnderTest>, opts?: { web
       const [first, last] = [accepted[0], accepted[accepted.length - 1]];
       if (!first || !last) throw new Error('no socket was accepted');
       await stillForwarding(first, last);
-      // A place frees up when a socket leaves.
       last.close();
       await last.waitClosed();
       const replacement = await joinWhenFreed(room, '198.51.100.201');
       await stillForwarding(first, replacement);
     });
 
-    /** A leave reaches the relay a moment after the client sees its close; retry the join briefly. */
     async function joinWhenFreed(room: string, address: string): Promise<Client> {
       const deadline = Date.now() + WAIT_MS;
       for (;;) {
         const client = connect(room, { address });
         await client.until(() => client.opened || client.closed !== null, 'the socket to open or close');
-        // An accepted socket may still be closed by a rejection right after open.
         await sleep(50);
         if (client.closed === null) return client;
         if (client.closed.code !== CLOSE.roomFull || Date.now() > deadline) {
@@ -428,7 +396,6 @@ export function relayContract(start: () => Promise<RelayUnderTest>, opts?: { web
         await refused.waitClosed();
         expect(refused.opened).toBe(false);
       }
-      // None of them took a place in the room or received anything.
       const peer = await join(room);
       await stillForwarding(member, peer);
       expect(otherSite.received).toEqual([]);

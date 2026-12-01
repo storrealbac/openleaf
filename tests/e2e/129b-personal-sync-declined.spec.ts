@@ -1,8 +1,3 @@
-// e2e 129b (M4g, Task 6): an account that declines the one more permission (drive.appdata).
-// Signed out, the switch asks to sign in first and opens nothing. Signed in, turning it on asks
-// Google once; declined, the switch says so in both places, everything keeps working on the
-// device (a tag, the archive), nothing asks again by itself, "Try again" asks once more, and
-// the simulator's log shows not one request to the app's hidden folder.
 import { expect, test } from '@playwright/test';
 import { BOB, expectSignedInAs } from './collab';
 import { clearSimRequests, createTag, importProject, listEntry, projectAction, selectRows, selectionBar, tagEntry } from './dashboard';
@@ -18,7 +13,6 @@ Gannets dive for fish.
 
 test.beforeEach(async ({ request, context }) => {
   await simReset(request);
-  // This context is Bob (bob-token-N), on the simulator.
   await context.addInitScript(
     ({ sim, account }) => {
       window.__driveSimulator = sim;
@@ -33,7 +27,6 @@ test('a declined permission: everything keeps working here, the switch says so, 
   await page.goto('/projects');
   await importProject(page, 'Gannet log', MAIN);
 
-  // Signed out: the switch is off, disabled, and says that signing in comes first. No window opened.
   const part = dashboardSync(page);
   await expectSyncStatus(part, 'needs-sign-in');
   await expect(syncSwitch(part)).toHaveAttribute('aria-checked', 'false');
@@ -44,11 +37,9 @@ test('a declined permission: everything keeps working here, the switch says so, 
   await expectSignedInAs(page, BOB);
   await expect(projectList(page)).toHaveAttribute('data-status', 'ready');
   await expectSyncStatus(part, 'off');
-  // Signing in alone asks for nothing more.
   expect(await scopeWindows(page)).toBe(0);
   await clearSimRequests(request);
 
-  // Turned on: Google asks once; Bob declines.
   await syncSwitch(part).click();
   await expectSyncStatus(part, 'declined');
   await expect(syncSwitch(part)).toHaveAttribute('aria-checked', 'false');
@@ -59,7 +50,6 @@ test('a declined permission: everything keeps working here, the switch says so, 
   expect(await scopeWindows(page)).toBe(1);
   await page.screenshot({ path: testInfo.outputPath('declined.png') });
 
-  // Everything keeps working on this device: a tag, put on the project, and the archive.
   await createTag(page, 'Field work');
   await selectRows(page, ['Gannet log']);
   await selectionBar(page).getByRole('button', { name: 'Tags', exact: true }).click();
@@ -71,16 +61,13 @@ test('a declined permission: everything keeps working here, the switch says so, 
   await projectAction(page, 'Gannet log', 'Archive');
   await expect(listEntry(page, 'archived')).toContainText('1');
   await expect(tagEntry(page, 'Field work')).toBeVisible();
-  // Still declined; the changes asked nothing of Google.
   await expectSyncStatus(part, 'declined');
   expect(await scopeWindows(page)).toBe(1);
 
-  // "Try again" asks once more; declined again.
   await part.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect.poll(() => scopeWindows(page)).toBe(2);
   await expectSyncStatus(part, 'declined');
 
-  // The editor settings say the same, beside "My words", and the project opens and compiles as ever.
   await listEntry(page, 'archived').click();
   await openProject(page, 'Gannet log');
   const settings = await openEditorSettings(page);
@@ -88,7 +75,6 @@ test('a declined permission: everything keeps working here, the switch says so, 
   await expect(syncSwitch(editorSync(settings))).toHaveAttribute('aria-checked', 'false');
   await closeEditorSettings(page);
 
-  // Not one request reached the hidden folder, and it holds nothing.
   const requests = await simRequests(request);
   expect(requests.filter((r) => (r.spaces ?? '').includes('appDataFolder'))).toEqual([]);
   expect(requests.filter((r) => r.path.startsWith('/upload/'))).toEqual([]);

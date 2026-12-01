@@ -6,7 +6,6 @@ import { freshDbName } from './databases';
 
 const encoder = new TextEncoder();
 const LINK = { remoteId: 'drive-file-1', revision: 'rev-3', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64), canEdit: true, owner: null };
-/** The link as M2 stored it: no canEdit. */
 const M2_LINK = { remoteId: LINK.remoteId, revision: LINK.revision, syncedAt: LINK.syncedAt, syncedFingerprint: LINK.syncedFingerprint };
 const key = (c: string): string => `${c.repeat(42)}A`;
 const ACCESS: ProjectAccess = {
@@ -31,7 +30,6 @@ function project(id: string, updatedAt: number, overrides: Partial<StoredProject
   };
 }
 
-/** Opens `dbName` at `version` without the store, creating M1's three stores if the database is new. */
 function rawOpen(dbName: string, version: number): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(dbName, version);
@@ -63,7 +61,6 @@ function read<T>(db: IDBDatabase, store: string, id: string): Promise<T> {
   });
 }
 
-/** Records exactly as M2 wrote them: version 1, `remote` in contents, no `remoteId`, no `access`. */
 async function m2Database(): Promise<string> {
   const dbName = freshDbName();
   const db = await rawOpen(dbName, 1);
@@ -86,7 +83,6 @@ describe('createIndexedDbStore: the access list and the listed remoteId (M3b)', 
     ]);
     const linked = await store.load('linked');
     expect(linked?.meta.remoteId).toBe('drive-file-1');
-    // A link saved before canEdit existed loads with canEdit true.
     expect(linked?.remote).toEqual(LINK);
     expect(linked?.access).toBeNull();
     expect(linked?.state).toEqual(encoder.encode('m2 state'));

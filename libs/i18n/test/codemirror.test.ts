@@ -1,5 +1,3 @@
-// The phrases map must cover every English phrase the installed CodeMirror
-// packages look up, because CodeMirror finds translations by that string.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -10,7 +8,6 @@ import { codemirrorPhraseKeys, codemirrorPhrases, supportedLanguages } from '../
 const require = createRequire(import.meta.url);
 const PACKAGES = ['search', 'lint', 'autocomplete', 'language', 'view', 'commands'];
 
-/** Every string literal passed to `phrase(...)` / `state.phrase(...)` in a package's build. */
 function phrasesIn(pkg: string): string[] {
   const entry = require.resolve(`@codemirror/${pkg}`);
   const source = readFileSync(join(dirname(entry), 'index.js'), 'utf8');

@@ -1,5 +1,3 @@
-// Two writers of one stored project record: two tabs on one project, or a tab and the dashboard. Each test forces the
-// order of a counterexample of the formal review (project-record-two-writers, VERDICT-cx<n>) through the fakes.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withProjectsTrashed } from '@core/domain';
 import type { App, Ports } from '../index';
@@ -25,17 +23,11 @@ import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 
-/**
- * The store of one browser. `holdLoads()` makes the next loads (`times` of them, default all until `release()`) take
- * their snapshot when called but answer only on `release()`: a readonly IndexedDB transaction still running while
- * another tab's write is created. `holdNextList()` does the same with the next listing, until `releaseList()`.
- */
 class GatedStore extends MemoryProjectStore {
   private gate: { promise: Promise<void>; release: () => void } | null = null;
   private called: (() => void) | null = null;
   private holds = Infinity;
 
-  /** Settles once a held load has taken its snapshot. */
   held: Promise<void> = Promise.resolve();
 
   holdLoads(times = Infinity): void {
@@ -58,7 +50,6 @@ class GatedStore extends MemoryProjectStore {
 
   private listGate: Promise<void> | null = null;
   releaseList: () => void = () => {};
-  /** Settles once the held listing has taken its snapshot. */
   listed: Promise<void> = Promise.resolve();
   private onListed: () => void = () => {};
 
@@ -94,7 +85,6 @@ interface Browser {
   ports: Ports;
   store: GatedStore;
   remote: MemoryRemoteStore;
-  /** Every tab of this browser runs its own app on the one store (one IndexedDB database). */
   tab: () => App;
 }
 
@@ -123,7 +113,6 @@ function browser(): Browser {
   return { ports: first, store, remote, tab: () => createApp(ports()) };
 }
 
-/** What the device holds for the project: its files with their texts, its name and its link. */
 async function onDevice(b: Browser, id: string): Promise<{ files: Record<string, string>; name: string; remoteId: string | null } | null> {
   const stored = await b.store.load(id);
   if (!stored) return null;
@@ -137,7 +126,6 @@ async function onDevice(b: Browser, id: string): Promise<{ files: Record<string,
   }
 }
 
-/** Runs fake time past the compile an edit starts (a compile that changes the aux files saves again) and the autosave delay. */
 const autosave = () => vi.advanceTimersByTimeAsync(5 * AUTOSAVE_DEBOUNCE_MS);
 
 beforeEach(() => {
@@ -221,7 +209,6 @@ describe('two writers of one project record', () => {
     const b = browser();
     const id = await b.tab().createProject('X');
     const tab = await b.tab().openProject(id);
-    // The dashboard's "Save to Google Drive": a session of its own, linked and closed.
     const dashboard = await b.tab().openProject(id);
     await dashboard.linkToRemote();
     await dashboard.close();
@@ -241,7 +228,6 @@ describe('two writers of one project record', () => {
     const tab = await b.tab().openProject(id);
     b.remote.pause();
     const linking = tab.linkToRemote();
-    // Only the rename's load: the link's own reads of the record answer (a readonly transaction blocks no other).
     b.store.holdLoads(1);
     const renaming = b.tab().projects.rename(`local:${id}`, 'New');
     await b.store.held;
@@ -266,7 +252,6 @@ describe('two writers of one project record', () => {
       (error: unknown) => error,
     );
     await b.store.held;
-    // The delete's transaction runs while the rename's load is still answering.
     await deleter.projects.deleteOrLeave(key);
     b.store.release();
     expect(await failed).toBeInstanceOf(UnknownProjectError);
@@ -274,13 +259,8 @@ describe('two writers of one project record', () => {
   });
 
   describe("a tab that leaves while its refused save loads another writer's record (VERDICT-after-b1)", () => {
-    /**
-     * Tab 2 types B; its autosave is refused ("changed") and its merge's load is held. Until `release()`, the caller
-     * leaves (close or flush), which writes tab 2's snapshot urgently over the other writer's record.
-     */
     async function refusedSaveMerging(b: Browser, tab: Awaited<ReturnType<App['openProject']>>): Promise<void> {
       tab.document.createText('b.tex', 'B');
-      // Hold exactly the merge's load: the autosave's checked write is refused, then the session loads the record.
       b.store.holdLoads(1);
       await vi.advanceTimersByTimeAsync(2 * AUTOSAVE_DEBOUNCE_MS);
       await b.store.held;
@@ -318,16 +298,13 @@ describe('two writers of one project record', () => {
       const b = browser();
       const id = await b.tab().createProject('X');
       const tab = await b.tab().openProject(id);
-      // The dashboard's "Save to Google Drive": a session of its own, linked and closed.
       const dashboard = await b.tab().openProject(id);
       await dashboard.linkToRemote();
       await dashboard.close();
       const remoteId = (await onDevice(b, id))?.remoteId;
       expect(remoteId).not.toBeNull();
       await refusedSaveMerging(b, tab);
-      // Drive does not answer for now (offline, or slow): no Drive run of the tab stores the link it learnt.
       b.remote.pause();
-      // The tab is hidden: flush() saves urgently, the tab stays open.
       const flushing = tab.flush();
       b.store.release();
       await flushing;
@@ -339,14 +316,12 @@ describe('two writers of one project record', () => {
   });
 
   describe('a project deleted forever while the dashboard saves it to Google Drive (VERDICT-after-b2)', () => {
-    /** The dashboard's other tab puts the project in the trash and deletes it forever. */
     async function deleteForever(b: Browser, id: string): Promise<void> {
       const deleter = b.tab();
       await deleter.projects.organize((o) => withProjectsTrashed(o, [`local:${id}`], true));
       await deleter.projects.deleteOrLeave(`local:${id}`);
     }
 
-    /** How the dashboard's "Save to Google Drive" ends: its own session, closed whatever happens. */
     async function saveToDrive(session: Awaited<ReturnType<App['openProject']>>): Promise<unknown> {
       try {
         await session.linkToRemote();
@@ -505,7 +480,6 @@ describe('two writers of one project record', () => {
 });
 
 describe('a page that goes while a checked save waits for its read', () => {
-  /** A tab whose autosave of a.tex is at the store, waiting for its read. */
   async function autosaving(b: Browser) {
     const id = await b.tab().createProject('X');
     const tab = await b.tab().openProject(id);
@@ -521,7 +495,6 @@ describe('a page that goes while a checked save waits for its read', () => {
     it(`EditKept: what an autosave was storing is on the device when the page is ${how} and goes, with nothing typed since`, async () => {
       const b = browser();
       const { id, tab } = await autosaving(b);
-      // The page goes: the autosave's read is never answered.
       if (how === 'hidden') void tab.flush();
       else void tab.close();
       await vi.advanceTimersByTimeAsync(0);
@@ -621,7 +594,6 @@ describe('a page that goes while a checked save waits for its read', () => {
 });
 
 describe('a tab of an older version of the app, which saves no write counter (kept open across an update)', () => {
-  /** The older version's tab saves the project with one more file: the whole record, unchecked, without what it does not know. */
   async function olderTabSaves(b: Browser, id: string, path: string, text: string): Promise<void> {
     const stored = await b.store.load(id);
     if (!stored) throw new Error('project gone');
@@ -686,7 +658,6 @@ describe('two writers of one project record: binary files', () => {
     const figure = Uint8Array.from({ length: 64 }, (_, i) => (i * 7) & 0xff);
     await tab2.addBinary('figure.png', figure);
     await autosave();
-    // Tab 1 has not seen that save: its typing is flushed urgently (page hide, close) with the older counter.
     tab1.document.createText('a.tex', 'A');
     await tab1.flush();
     const stored = await b.store.load(id);

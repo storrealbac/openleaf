@@ -13,28 +13,12 @@ import {
   type ReferenceSourceRef,
 } from '../reference-source-port';
 
-/*
- * ReferenceSourcePort in memory (M4c): a FakeReferenceService stands for
- * Zotero (keys, libraries, collections, items, versions, and a script that
- * makes it misbehave), a FakeReferenceDevice for what one browser remembers,
- * and FakeReferenceSource is the port on both. It passes
- * referenceSourceContract like the real adapter (libs/refs-zotero).
- *
- * Every call that would reach the service counts as one request
- * (`service.requests`); an export of n items is ceil(n / 100) requests, one
- * per page of 100, in order. Without `slow`, a request answers after a
- * microtask (so fake timers need no advancing); with it, after that many
- * milliseconds of setTimeout. No message names a key.
- */
-
-/** The fixture's keys: 24 letters and digits, like Zotero's. */
 export const FAKE_REFERENCE_KEYS = {
   good: 'FakeGoodKey0000000000001',
   wrong: 'FakeWrongKey000000000001',
   noGroups: 'FakeNoGroupsKey000000001',
   someGroups: 'FakeSomeGroupsKey0000001',
   groupsOnly: 'FakeGroupsOnlyKey0000001',
-  /** Another person's key, with a library of their own and no group. */
   other: 'FakeOtherPersonKey000001',
 } as const;
 
@@ -42,21 +26,17 @@ export const FAKE_REFERENCE_LIBRARIES = {
   user: 'user:1001',
   engine: 'group:12',
   babbage: 'group:13',
-  /** A group the fixture's user is not in. */
   forbidden: 'group:14',
   missing: 'group:999999',
-  /** The library of FAKE_REFERENCE_KEYS.other. */
   other: 'user:2002',
 } as const;
 
 export const FAKE_REFERENCE_COLLECTIONS = { thesis: 'THESIS23', chapter2: 'CHAPTER2', reading: 'READING7', plans: 'PLANS234' } as const;
 
 export interface FakeReferenceItem {
-  /** A stored citation key; without one the export makes up `name_word_year`. */
   citationKey?: string;
   type?: string;
   title: string;
-  /** "Last, First" each. */
   authors: readonly string[];
   year: string;
   collections?: readonly string[];
@@ -70,7 +50,6 @@ export interface FakeRequest { op: 'keys' | 'libraries' | 'collections' | 'expor
 const PAGE = 100;
 
 export class FakeReferenceService {
-  /** Every request received, in order (the key it carried included: a request does carry it). */
   readonly log: FakeRequest[] = [];
   private readonly keys = new Map<string, KeyRecord>();
   private readonly libs = new Map<string, Library>();
@@ -113,9 +92,6 @@ export class FakeReferenceService {
     return this.log.length;
   }
 
-  // --- the script ---
-
-  /** Replaces the items of a library (default the fixture user's): their versions go up. */
   setItems(items: readonly FakeReferenceItem[], libraryId: string = FAKE_REFERENCE_LIBRARIES.user): void {
     const l = this.library(libraryId);
     l.items = items.map((i) => ({ ...i }));
@@ -132,7 +108,6 @@ export class FakeReferenceService {
     l.version++;
   }
 
-  /** Adds one item to a library: something changed. */
   changeLibrary(libraryId: string = FAKE_REFERENCE_LIBRARIES.user): void {
     const l = this.library(libraryId);
     this.addItem({ citationKey: `added${l.version}`, title: 'Added on another device', authors: ['Somerville, Mary'], year: '1834', collections: [...l.collections.keys()].slice(0, 1) }, libraryId);
@@ -153,12 +128,10 @@ export class FakeReferenceService {
     this.keys.delete(key);
   }
 
-  /** The next `times` requests answer "wait retryAfterMs". */
   busy(retryAfterMs = 61_000, times = 1): void {
     for (let i = 0; i < times; i++) this.busyNext.push(retryAfterMs);
   }
 
-  /** The next requests reject with these errors, in order (after they count as requests). */
   failNext(...errors: Error[]): void {
     this.failures.push(...errors);
   }
@@ -175,9 +148,6 @@ export class FakeReferenceService {
     return String(this.library(libraryId).version);
   }
 
-  // --- what the source calls ---
-
-  /** One request: counted, delayed, maybe failed. Resolves to the time the service asked to wait, or 0. */
   async request(req: FakeRequest, signal: AbortSignal | null): Promise<number> {
     if (this.isDown) throw new ReferenceNetworkError(`${req.op}: the reference service cannot be reached`);
     this.log.push(req);
@@ -212,7 +182,6 @@ export class FakeReferenceService {
     return [...l.collections].map(([id, c]) => ({ id, name: c.name, parentId: c.parentId })).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   }
 
-  /** The items of a source, after checking the key may read them. */
   itemsOf(key: string, source: ReferenceSourceRef): { items: FakeReferenceItem[]; version: string } {
     const l = this.readable(key, source.libraryId, 'export');
     if (source.collectionId !== null && !l.collections.has(source.collectionId)) throw new ReferenceNotFoundError('export: the collection no longer exists');
@@ -237,17 +206,14 @@ export class FakeReferenceService {
   }
 }
 
-/** What one browser keeps: a remembered key, or none. */
 export class FakeReferenceDevice {
   remembered: string | null = null;
-  /** While on, the device does not let a remembered key go: forget() rejects. */
   refuses = false;
 }
 
 export interface FakeReferenceSourceOptions {
   service?: FakeReferenceService;
   device?: FakeReferenceDevice;
-  /** The longest wait the source sits out; default 60,000 ms. */
   maxWaitMs?: number;
 }
 
@@ -344,7 +310,6 @@ export class FakeReferenceSource implements ReferenceSourcePort {
     const s = this.require('export');
     const signal = opts.signal ? AbortSignal.any([opts.signal, s.controller.signal]) : s.controller.signal;
     opts.onProgress?.(0, null);
-    // The first page carries the "did anything change" question.
     await this.call({ op: 'export', key: s.key, ...(opts.ifNewerThan !== undefined ? { ifNewerThan: opts.ifNewerThan } : {}) }, signal);
     const first = this.service.itemsOf(s.key, source);
     if (opts.ifNewerThan !== undefined && opts.ifNewerThan === first.version) return null;
@@ -362,7 +327,6 @@ export class FakeReferenceSource implements ReferenceSourcePort {
     return { text: bibText(first.items, source.format), entries: total, version: first.version };
   }
 
-  /** One request: an abort rejects with its reason; a wait the service asks for is sat out up to maxWaitMs. */
   private async call(req: FakeRequest, signal: AbortSignal): Promise<void> {
     for (let waited = 0; ; ) {
       if (signal.aborted) throw signal.reason;
@@ -415,7 +379,6 @@ const FIRST = ['Ada', 'Charles', 'Mary', 'Luigi', 'George', 'Augustus', 'Grace',
 const LAST = ['Lovelace', 'Babbage', 'Somerville', 'Menabrea', 'Boole', 'De Morgan', 'Hopper', 'Turing', 'Müller', 'Núñez'];
 const WORDS = ['engines', 'numbers', 'cards', 'patterns', 'tables', 'machines', 'algebra', 'mills', 'stores', 'looms'];
 
-/** `n` items: every third one with a stored key, the others generated by the export. */
 function generated(n: number, prefix = ''): FakeReferenceItem[] {
   const out: FakeReferenceItem[] = [];
   for (let i = 0; i < n; i++) {
@@ -434,7 +397,6 @@ function generated(n: number, prefix = ''): FakeReferenceItem[] {
   return out;
 }
 
-/** BibTeX.js's made-up key: last name, first title word that is not a stop word, year, all lower case. */
 function madeUpKey(item: FakeReferenceItem): string {
   const clean = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
   const last = (item.authors[0] ?? '').split(',')[0]?.trim().replace(/ /g, '_') ?? '';
@@ -444,7 +406,6 @@ function madeUpKey(item: FakeReferenceItem): string {
 
 const escapeTeX = (v: string): string => v.replace(/[\\{}$%&#_^~]/g, (c) => (c === '\\' ? '\\textbackslash{}' : c === '^' ? '\\textasciicircum{}' : c === '~' ? '\\textasciitilde{}' : `\\${c}`));
 
-/** The items as one `.bib` text, in the format asked for; made-up keys unique within it as the export makes them. */
 export function bibText(items: readonly FakeReferenceItem[], format: BibFormat): string {
   const used = new Set<string>();
   let out = '';

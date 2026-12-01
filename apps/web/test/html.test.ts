@@ -1,4 +1,3 @@
-// The <html> element the root writes: the language of the page shown, and the direction that language is read in.
 import type { Language } from '@lib/i18n';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -7,7 +6,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Layout } from '../app/root';
 import { useLanguageStore } from '../app/state/language';
 
-/** The app's language. Drawn without a browser, a store shows its first state. */
 function appLanguage(language: Language): void {
   Object.assign(useLanguageStore.getInitialState(), { language });
 }

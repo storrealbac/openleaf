@@ -20,40 +20,20 @@ import { isSpellLanguage } from '../../features/spelling/spell-check-port';
 import { derive, editEls, smallestEdit, visibleText, type El } from './memory-anchors';
 import { MemoryReview, fileOfValue, parseReviewValue, type ReviewValue } from './memory-review';
 
-/**
- * `encoding` is absent in states encoded before encodings existed: UTF-8.
- * `seq` (M4b): the anchored text (memory-anchors.ts), kept once a file has
- * review records; absent, it is derived from the text and the slot's stamp,
- * the same on every copy.
- */
 type Stored = { kind: 'text'; text: string; encoding?: TextEncoding; seq?: El[] } | { kind: 'binary'; hash: string; size: number };
 type Listener = (e: { paths: ReadonlySet<string>; settings: boolean }) => void;
 
-/**
- * A Lamport stamp: [clock, actor]. Every write of a file, a removal, a settings
- * key and a version label carries one; merge keeps the greatest. Actors are
- * unique per document instance, so two stamps never tie on different content.
- */
 type Stamp = readonly [number, string];
 type SettingsKey = keyof ProjectSettings;
-/** spellLanguage (M4f): absent in states and updates from before; its stamp then is INITIAL. */
 const SETTINGS_KEYS: readonly SettingsKey[] = ['name', 'mainFile', 'engine', 'spellLanguage'];
-/** The settings that are content: a version differs by them, and restoring one brings them back (not spellLanguage, a preference). */
 const CONTENT_KEYS: readonly SettingsKey[] = ['name', 'mainFile', 'engine'];
 type SettingValue = ProjectSettings[SettingsKey];
-/** A settings value from another copy, or undefined when it is not one this key takes (a spellLanguage that is no language reads as null). */
 function settingFrom(key: SettingsKey, value: unknown): SettingValue {
   if (key === 'spellLanguage') return isSpellLanguage(value) ? value : null;
   return value as SettingValue;
 }
 
-/**
- * `id` (M4a): the file's id, kept across renames and edits; a new one when the
- * file is created again or changes kind. Absent in states encoded before M4a:
- * such a slot reads as pathId(path), the same on every copy.
- */
 interface Slot { file: Stored; stamp: Stamp; id?: string }
-/** A version's file as stored; `id` is absent in versions recorded before M4a. */
 type StoredVersionFile =
   | VersionFile
   | { kind: 'text'; text: string; encoding: TextEncoding; id?: undefined }
@@ -63,30 +43,24 @@ interface StoredVersion {
   at: number;
   label: string | null;
   labelStamp: Stamp;
-  /** M4a; absent in versions recorded before. Untrusted: cut on read too. */
   author?: string | null;
   settings: ProjectSettings;
   files: [string, StoredVersionFile][];
 }
 
-/** The id of a file in a state or version from before file ids: derived from its path, so files match by path. */
 export const pathId = (path: string): string => `path:${path}`;
 const slotId = (path: string, slot: Slot): string => slot.id ?? pathId(path);
 const fileOfVersion = (path: string, f: StoredVersionFile): VersionFile => ({ ...f, id: f.id ?? pathId(path) }) as VersionFile;
 
-/** A review record (memory-review.ts); `v` null: removed, which beats any write. */
 interface ReviewSlot { v: ReviewValue | null; stamp: Stamp }
 
-/** Whether review slot `a` wins over `b`: a removal over a write, else the greater stamp. */
 function beats(a: { v: unknown; stamp: Stamp }, b: { v: unknown; stamp: Stamp }): boolean {
   if ((a.v === null) !== (b.v === null)) return a.v === null;
   return newer(a.stamp, b.stamp);
 }
 
-/** A file's link (M4c), by file id; `v` null: unlinked. The greater stamp wins, whole. */
 interface LinkSlot { v: FileLink | null; stamp: Stamp }
 
-/** State format 2 (format 1, from M1, had only settings and files). `review` (M4b) and `links` (M4c) are absent in states encoded before. */
 interface EncodedV2 {
   v: 2;
   project: string;
@@ -100,11 +74,6 @@ interface EncodedV2 {
   links?: [string, LinkSlot][];
 }
 
-/**
- * An update (applyUpdate, onLocalUpdate, updateSince): the slots of a state
- * that changed, each with its stamp. Applying one keeps, per slot, the greater
- * stamp, so updates apply in any order and any number of times.
- */
 interface EncodedUpdate {
   u: 1;
   project: string;
@@ -117,7 +86,6 @@ interface EncodedUpdate {
   links?: [string, LinkSlot][];
 }
 
-/** A state vector: the stamp of every slot this copy holds. `review`: key, stamp, 1 for a removal. */
 interface EncodedVector {
   sv: 1;
   paths: [string, Stamp][];
@@ -127,7 +95,6 @@ interface EncodedVector {
   links?: [string, Stamp][];
 }
 
-/** Keys of the slots one local change touched. */
 interface Dirty { paths: Set<string>; settings: Set<SettingsKey>; versions: Set<string>; review: Set<string>; links: Set<string> }
 
 const encoder = new TextEncoder();
@@ -161,7 +128,6 @@ function fromVersionFile(f: VersionFile): Stored {
 const copyVersion = (v: StoredVersion): StoredVersion => ({ ...v, settings: { ...v.settings }, files: v.files.map(([p, f]) => [p, { ...f }]) });
 const versionInfo = (v: StoredVersion): VersionInfo => ({ id: v.id, at: v.at, label: v.label, author: cutAuthor(v.author) });
 
-/** Files equal to `prefix` or under the folder `prefix/`. */
 function matching(files: ReadonlyMap<string, unknown>, prefix: string): string[] {
   return [...files.keys()].filter((p) => p === prefix || p.startsWith(`${prefix}/`));
 }
@@ -173,7 +139,6 @@ function parseJson(bytes: Uint8Array): unknown {
   return JSON.parse(decoder.decode(bytes));
 }
 
-/** An update, or throws. */
 function parseUpdate(bytes: Uint8Array): EncodedUpdate {
   const u = parseJson(bytes);
   if (
@@ -190,7 +155,6 @@ function parseUpdate(bytes: Uint8Array): EncodedUpdate {
   return u as EncodedUpdate;
 }
 
-/** A state vector, or throws. */
 function parseVector(bytes: Uint8Array): EncodedVector {
   const v = parseJson(bytes);
   if (
@@ -210,7 +174,6 @@ function parseVector(bytes: Uint8Array): EncodedVector {
 const isReviewSlots = (v: unknown): v is [string, ReviewSlot][] =>
   isPairs(v) && v.every(([, slot]) => typeof slot === 'object' && slot !== null && 'stamp' in slot && isStamp(slot.stamp) && 'v' in slot);
 
-/** Review slots as read from a state or an update: values checked, unreadable ones dropped. */
 function readReviewSlots(list: readonly [string, ReviewSlot][] | undefined): [string, ReviewSlot][] {
   const out: [string, ReviewSlot][] = [];
   for (const [key, slot] of list ?? []) {
@@ -224,19 +187,13 @@ function readReviewSlots(list: readonly [string, ReviewSlot][] | undefined): [st
 const isLinkSlots = (v: unknown): v is [string, LinkSlot][] =>
   isPairs(v) && v.every(([, slot]) => typeof slot === 'object' && slot !== null && 'stamp' in slot && isStamp(slot.stamp) && 'v' in slot);
 
-/** Link slots as read from a state or an update: a value that is no link reads as unlinked. */
 function readLinkSlots(list: unknown): [string, LinkSlot][] {
   if (!isLinkSlots(list)) return [];
   return list.map(([id, slot]) => [id, { v: slot.v === null ? null : readFileLink(slot.v), stamp: slot.stamp }]);
 }
 
-// --- presence ---
-
-/** A peer counts as present for this long after its last update (y-protocols' outdatedTimeout). */
 export const PRESENCE_TIMEOUT_MS = 30_000;
-/** This copy renews its own presence when it sent nothing for this long, as y-protocols does. */
 export const PRESENCE_RENEW_MS = 15_000;
-/** How often timeouts and renewals are checked. */
 export const PRESENCE_CHECK_MS = 3_000;
 
 interface EncodedPresence { p: 1; id: string; clock: number; user: PresenceUser | null; path: string | null }
@@ -265,15 +222,6 @@ function parsePresence(bytes: Uint8Array): EncodedPresence | null {
   };
 }
 
-/**
- * Presence in memory, with the timing of y-protocols' awareness: a peer that
- * sent nothing for PRESENCE_TIMEOUT_MS is gone (checked every
- * PRESENCE_CHECK_MS, so gone between 30 and 33 s), and this copy renews its own
- * presence after PRESENCE_RENEW_MS without a change, through onLocalUpdate.
- * Time comes from the port's `now` (default Date.now) and timers from
- * setInterval, so fake timers drive both. The interval runs only while this
- * copy has a user or knows a peer, and destroy() clears it.
- */
 class MemoryPresence implements DocumentPresence {
   readonly id = uniqueId('presence');
   private user: PresenceUser | null = null;
@@ -294,7 +242,6 @@ class MemoryPresence implements DocumentPresence {
     this.bump();
   }
 
-  /** Test helper standing in for an editor binding: the file this copy's cursor is in. */
   setPath(path: string | null): void {
     if (this.destroyed) return;
     this.path = path;
@@ -320,7 +267,6 @@ class MemoryPresence implements DocumentPresence {
     if (known && p.clock <= known.clock) return;
     const wasShown = known !== undefined && known.user !== null;
     const changed = !known || JSON.stringify([known.user, known.path]) !== JSON.stringify([p.user, p.path]);
-    // A null user is kept as a marker until it times out, so an older update cannot bring the peer back.
     this.remote.set(p.id, { clock: p.clock, user: p.user, path: p.path, seen: this.now() });
     if (changed && (wasShown || p.user !== null)) this.emitPeers();
     this.ensureTimer();
@@ -389,21 +335,6 @@ class MemoryPresence implements DocumentPresence {
   }
 }
 
-/**
- * ProjectDocument in memory, with versions, merge, incremental updates and presence.
- *
- * Merge is deliberately simple: whole files, settings keys and version labels,
- * the later write winning (by Lamport stamp), removals included. Two copies that
- * merge each other's states converge, but concurrent edits of one text keep only
- * one of them. Merging inside one text is a property of the CRDT and is tested
- * on the Yjs adapter (libs/collab-yjs), not in the shared contract.
- *
- * Updates are the same merge, slot by slot: an update carries the slots one
- * change touched (onLocalUpdate) or the slots a state vector lacks
- * (updateSince); the state vector lists the stamp of every slot. So updates
- * apply in any order and twice, and lacks() is false exactly when the other
- * copy holds no slot newer than this copy's.
- */
 class MemoryProjectDocument implements ProjectDocument {
   readonly presence: MemoryPresence;
   readonly review: MemoryReview;
@@ -413,9 +344,7 @@ class MemoryProjectDocument implements ProjectDocument {
   private readonly actor = uniqueId('actor');
   private versionCount = 0;
   private dirty: Dirty | null = null;
-  /** The last editText of each file (by file id), so record() finds the characters it removed. */
   private readonly lastEdits = new Map<string, { from: number; removed: string; inserted: string; ids: readonly string[] }>();
-  /** Ids of files erased by the local change in progress; their review records go with them unless written again. */
   private readonly erased = new Set<string>();
   private readonly charPrefix = `${uniqueId('e')}.`;
   private chars = 0;
@@ -505,7 +434,6 @@ class MemoryProjectDocument implements ProjectDocument {
     this.flushLocal();
   }
 
-  /** Replacing the text of a text file deletes all of it and inserts the new text, as the Yjs adapter does: anchors collapse. */
   createText(path: string, text: string, encoding: TextEncoding = 'utf-8'): void {
     const id = this.sameKindId(path, 'text');
     this.write(path, id === undefined ? { kind: 'text', text, encoding } : this.textAfter(path, text, encoding, 'replace'), id);
@@ -513,7 +441,6 @@ class MemoryProjectDocument implements ProjectDocument {
     this.flushLocal();
   }
 
-  /** Test helper standing in for an editor: replace a text file's content (by its smallest replacement). A local change, so onLocalUpdate fires. */
   setText(path: string, text: string): void {
     const f = this.files.get(path)?.file;
     if (!f || f.kind !== 'text') throw new Error(`no text file at ${path}`);
@@ -522,11 +449,6 @@ class MemoryProjectDocument implements ProjectDocument {
     this.flushLocal();
   }
 
-  /**
-   * Test helper standing in for an editor: `removedLength` characters at
-   * `from` replaced by `inserted`, as one local change. Review anchors move as
-   * with Yjs; DocumentReview.record() then finds the removed characters.
-   */
   editText(path: string, from: number, removedLength: number, inserted: string): void {
     const slot = this.files.get(path);
     if (!slot || slot.file.kind !== 'text') throw new Error(`no text file at ${path}`);
@@ -554,7 +476,6 @@ class MemoryProjectDocument implements ProjectDocument {
     for (const [p] of entries) this.erase(p);
     for (const [p, slot] of entries) {
       const next = to + p.slice(from.length);
-      // The anchored text moves with the file (its derived ids depend on the old stamp).
       if (slot) this.write(next, this.anchored(slotId(p, slot), slot) ? { ...slot.file, seq: this.elsOf(slot) } as Stored : slot.file, slotId(p, slot));
       touched.push(p, next);
     }
@@ -611,8 +532,6 @@ class MemoryProjectDocument implements ProjectDocument {
     this.review.destroy();
   }
 
-  // --- versions ---
-
   listVersions(): readonly VersionInfo[] {
     return this.sortedVersions().map(versionInfo);
   }
@@ -644,7 +563,6 @@ class MemoryProjectDocument implements ProjectDocument {
 
   restoreVersion(id: string, keep: ReadonlySet<string> = new Set()): void {
     const v = this.version(id);
-    // What each path holds afterwards: the version's files, except those kept, and the kept files where they are now.
     const target = new Map<string, { file: Stored; id: string }>();
     for (const [path, f] of v.files) {
       const vf = fileOfVersion(path, f);
@@ -685,7 +603,6 @@ class MemoryProjectDocument implements ProjectDocument {
       touched.push(now);
     }
     const slot = this.files.get(path);
-    // Another file at `path` is replaced: write() overwrites its slot.
     if (!slot || slotId(path, slot) !== vf.id || !sameFile(slot.file, wanted)) {
       this.write(path, this.restored(path, wanted, vf.id), vf.id);
       touched.push(path);
@@ -707,8 +624,6 @@ class MemoryProjectDocument implements ProjectDocument {
     }
     return hashes;
   }
-
-  // --- merge and updates ---
 
   merge(state: Uint8Array): void {
     const other = parse(state);
@@ -797,9 +712,6 @@ class MemoryProjectDocument implements ProjectDocument {
     return false;
   }
 
-  // --- internals ---
-
-  /** Keeps, per slot, the greater stamp of this copy and the update; fires onChange for what changed, never onLocalUpdate. */
   private absorb(other: EncodedUpdate): void {
     this.clock = Math.max(this.clock, other.clock);
 
@@ -808,7 +720,6 @@ class MemoryProjectDocument implements ProjectDocument {
     const touched: string[] = [];
     const paths = new Set([...theirFiles.keys(), ...theirTombs.keys()]);
     for (const path of paths) {
-      // The greatest stamp among both sides' file and removal decides.
       const candidates: { stamp: Stamp; file: Stored | null; id?: string }[] = [];
       const mine = this.files.get(path);
       const myTomb = this.tombstones.get(path);
@@ -852,7 +763,6 @@ class MemoryProjectDocument implements ProjectDocument {
       }
     }
 
-    // Review records: per key, a removal or else the greater stamp; the listeners hear of the files concerned.
     const reviewPaths = new Set<string>();
     let reviewChanged = false;
     const pathOf = (fileId: string | null): string | null => {
@@ -873,7 +783,6 @@ class MemoryProjectDocument implements ProjectDocument {
       }
     }
 
-    // Links: per file id, the greater stamp; the path of a live file whose link changed is reported.
     for (const [id, theirs] of readLinkSlots(other.links)) {
       const mine = this.links.get(id);
       if (mine && !newer(theirs.stamp, mine.stamp)) continue;
@@ -926,7 +835,6 @@ class MemoryProjectDocument implements ProjectDocument {
     return this.dirty;
   }
 
-  /** Sends what the local change just made touched to onLocalUpdate, as one update. */
   private flushLocal(): void {
     this.dropOrphans();
     const dirty = this.dirty;
@@ -942,10 +850,8 @@ class MemoryProjectDocument implements ProjectDocument {
     return [this.clock, this.actor];
   }
 
-  /** `id`: the file's id; a new one when absent. */
   private write(path: string, file: Stored, id: string = uniqueId('file')): void {
     const old = this.files.get(path);
-    // Another file this write replaces goes, review records included.
     if (old && slotId(path, old) !== id) this.erased.add(slotId(path, old));
     this.files.set(path, { file, stamp: this.next(), id });
     this.tombstones.delete(path);
@@ -962,8 +868,6 @@ class MemoryProjectDocument implements ProjectDocument {
     this.touch().paths.add(path);
   }
 
-  // --- review ---
-
   private putReview(key: string, value: ReviewValue | null): void {
     this.reviewSlots.set(key, { v: value, stamp: this.next() });
     this.touch().review.add(key);
@@ -974,7 +878,6 @@ class MemoryProjectDocument implements ProjectDocument {
     this.touch().links.add(fileId);
   }
 
-  /** Whether a review record names this file (then its anchored text must be kept). */
   private hasRecords(fileId: string): boolean {
     for (const slot of this.reviewSlots.values()) {
       const v = slot.v;
@@ -987,7 +890,6 @@ class MemoryProjectDocument implements ProjectDocument {
     return slot.file.kind === 'text' && (slot.file.seq !== undefined || this.hasRecords(fileId));
   }
 
-  /** The anchored text of a text slot: kept, or derived from its text and stamp (the same on every copy). */
   private elsOf(slot: Slot): El[] {
     if (slot.file.kind !== 'text') return [];
     if (Array.isArray(slot.file.seq) && visibleText(slot.file.seq) === slot.file.text) return slot.file.seq;
@@ -998,7 +900,6 @@ class MemoryProjectDocument implements ProjectDocument {
     return `${this.charPrefix}${(++this.chars).toString(36)}`;
   }
 
-  /** The stored text a write of `text` at `path` gives: with its anchored text moved along when the file has review records. */
   private textAfter(path: string, text: string, encoding: TextEncoding, how: 'replace' | 'smallest'): Stored {
     const slot = this.files.get(path);
     if (!slot || slot.file.kind !== 'text' || !this.anchored(slotId(path, slot), slot)) return { kind: 'text', text, encoding };
@@ -1008,21 +909,18 @@ class MemoryProjectDocument implements ProjectDocument {
     return { kind: 'text', text, encoding, seq };
   }
 
-  /** A file a restore writes: a text kept in the same file changes by its smallest replacement, so anchors follow where they can. */
   private restored(path: string, file: Stored, id: string): Stored {
     const slot = this.files.get(path);
     if (file.kind !== 'text' || !slot || slot.file.kind !== 'text' || slotId(path, slot) !== id) return file;
     return this.textAfter(path, file.text, file.encoding ?? 'utf-8', 'smallest');
   }
 
-  /** The review records of files the local change erased go with them. */
   private dropOrphans(): void {
     if (this.erased.size === 0) return;
     const live = new Set([...this.files].map(([path, slot]) => slotId(path, slot)));
     const gone = [...this.erased].filter((id) => !live.has(id));
     this.erased.clear();
     if (gone.length === 0) return;
-    // A link goes with its file (M4c), so the file brought back from a version has none.
     for (const id of gone) if (this.links.get(id)?.v) this.putLink(id, null);
     for (const [key, slot] of [...this.reviewSlots]) {
       const v = slot.v;
@@ -1030,7 +928,6 @@ class MemoryProjectDocument implements ProjectDocument {
     }
   }
 
-  /** The id of the file at `path` when it is of that kind (an edit keeps it); undefined otherwise (a new file). */
   private sameKindId(path: string, kind: Stored['kind']): string | undefined {
     const slot = this.files.get(path);
     return slot && slot.file.kind === kind ? slotId(path, slot) : undefined;
@@ -1068,7 +965,6 @@ class MemoryProjectDocument implements ProjectDocument {
   }
 }
 
-/** Same settings and files, file ids included (the Yjs adapter compares record ids too), whatever the key order. */
 function sameContent(v: StoredVersion, c: { settings: ProjectSettings; files: [string, VersionFile][] }): boolean {
   const canon = (settings: ProjectSettings, files: readonly [string, StoredVersionFile][]): string =>
     JSON.stringify([
@@ -1086,7 +982,6 @@ function sameContent(v: StoredVersion, c: { settings: ProjectSettings; files: [s
 const INITIAL: Stamp = [0, ''];
 const initialStamps = (): Record<SettingsKey, Stamp> => ({ name: INITIAL, mainFile: INITIAL, engine: INITIAL, spellLanguage: INITIAL });
 
-/** A v1 state (M1) or a v2 state; throws for anything else. */
 function parse(state: Uint8Array): EncodedV2 | { v: 1; settings: ProjectSettings; files: [string, Stored][] } {
   const parsed: unknown = JSON.parse(decoder.decode(state));
   if (typeof parsed !== 'object' || parsed === null || !('v' in parsed) || !('settings' in parsed) || !('files' in parsed) || !Array.isArray(parsed.files)) {
@@ -1098,11 +993,9 @@ function parse(state: Uint8Array): EncodedV2 | { v: 1; settings: ProjectSettings
 }
 
 export interface MemoryProjectDocumentPortOptions {
-  /** Clock of presence timeouts. Default Date.now (which fake timers control). */
   now?: () => number;
 }
 
-/** ProjectDocumentPort in memory; encode() is JSON. The real adapter is libs/collab-yjs. */
 export class MemoryProjectDocumentPort implements ProjectDocumentPort {
   private readonly now: () => number;
 
@@ -1117,7 +1010,6 @@ export class MemoryProjectDocumentPort implements ProjectDocumentPort {
   decode(state: Uint8Array): MemoryProjectDocument {
     const s = parse(state);
     if (s.v === 1) {
-      // An M1 state has no project key: it gets a new one, so it merges with nothing but its own copies.
       const files = new Map(s.files.map(([p, file]): [string, Slot] => [p, { file, stamp: INITIAL }]));
       return new MemoryProjectDocument(uniqueId('project'), 0, { ...s.settings }, initialStamps(), files, new Map(), new Map(), this.now);
     }

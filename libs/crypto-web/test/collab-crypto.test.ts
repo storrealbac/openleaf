@@ -6,13 +6,6 @@ import { freshDbName, readRecord } from './databases';
 const hex = (s: string): Uint8Array => Uint8Array.from(s.match(/../g) ?? [], (h) => parseInt(h, 16));
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 
-/**
- * RFC 8032, section 7.1, "Test Vectors for Ed25519", TEST 1 to 3.
- * https://www.rfc-editor.org/rfc/rfc8032#section-7.1
- * Only verification is checked against them: Safari signs with added randomness
- * (MDN browser-compat-data, SubtleCrypto.sign, Ed25519 note), so a signature made
- * here need not equal the RFC's.
- */
 const RFC8032 = [
   {
     name: 'TEST 1',
@@ -34,11 +27,6 @@ const RFC8032 = [
   },
 ] as const;
 
-/**
- * NIST CAVP, GCM test vectors (gcmtestvectors.zip), file gcmEncryptExtIV256.rsp,
- * section [Keylen = 256] [IVlen = 96] [PTlen = 408] [AADlen = 160] [Taglen = 128], Count = 0.
- * https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/cavp-testing-block-cipher-modes
- */
 const NIST_GCM = {
   key: '24501ad384e473963d476edcfe08205237acfd49b5b8f33857f8114e863fec7f',
   iv: '9ff18563b978ec281b3f2794',
@@ -114,8 +102,6 @@ describe('the device key', () => {
     const allGenerating = new Promise<void>((resolve) => {
       release = resolve;
     });
-    // No pair is finished before every tab has started making one, so no tab can
-    // find another's pair on its first read: each one takes the racing path.
     const counting = proxySubtle({
       generateKey: async (...args) => {
         generated++;
@@ -126,10 +112,8 @@ describe('the device key', () => {
     });
     const tabs = Array.from({ length: 4 }, () => createWebCrypto({ databaseName: db, subtle: counting }));
     const keys = await Promise.all(tabs.map((t) => t.deviceKey()));
-    // Every tab found the database empty and made a pair: the race really happened.
     expect(generated).toBe(4);
     for (const k of keys) expect(k).toEqual(keys[0]);
-    // And every tab signs with the one stored pair.
     const bytes = utf8('race');
     for (const t of tabs) expect(await t.verify(keys[0] as Uint8Array, await t.sign(bytes), bytes)).toBe(true);
     expect(await createWebCrypto({ databaseName: db }).deviceKey()).toEqual(keys[0]);
@@ -252,7 +236,6 @@ describe('a browser without Ed25519 or AES-GCM', () => {
 
 type Subtle = SubtleCrypto;
 
-/** crypto.subtle with some methods replaced. */
 function proxySubtle(overrides: {
   generateKey?: (...args: Parameters<Subtle['generateKey']>) => ReturnType<Subtle['generateKey']>;
   importKey?: (...args: Parameters<Subtle['importKey']>) => ReturnType<Subtle['importKey']>;

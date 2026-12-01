@@ -1,6 +1,3 @@
-// "Try again" for a part of the app whose code did not arrive (app/lazy/feature.tsx). After a deploy the old version's
-// part is gone for good, so a retry can never work; the page of the new version has it (formal review, shell-bootstrap
-// cx7). What the parts are and when they load is tested end to end.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +18,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** What the "Try again" of a place that shows this part does. */
 function tryAgain(part: Feature<string>): void {
   let retry = (): void => {};
   function Place() {
@@ -32,12 +28,10 @@ function tryAgain(part: Feature<string>): void {
   retry();
 }
 
-/** Lets every promise that can settle now settle. */
 async function settle(): Promise<void> {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 }
 
-/** A part whose download fails `times`, and has failed once. */
 async function failedPart(times: number): Promise<{ part: Feature<string>; asked: () => number }> {
   let asked = 0;
   const part = feature('review', async () => {

@@ -11,10 +11,6 @@ function useSaveState(session: ProjectSession): SaveState {
   return useSyncExternalStore(subscribe, () => session.getSaveState());
 }
 
-/**
- * The one status of the project's saving: in this browser and, for a project
- * linked to Google Drive, in Drive. Without Drive it is the M1 indicator.
- */
 export function SaveIndicator({ session }: { session: ProjectSession }) {
   const { drive } = useServices();
   const save = useSaveState(session);
@@ -29,11 +25,6 @@ interface Shown {
   tone: 'muted' | 'error' | 'warning';
 }
 
-/**
- * Picks the one text that is true of both states. Local saving comes first: a
- * change not saved in this browser is not in Drive either. Once saved here, the
- * Drive state says how far it got; "saved in this browser" never reads as "in Drive".
- */
 function useShown(save: SaveState, sync: SyncState): Shown {
   const t = useT();
   if (save.status === 'error') {
@@ -66,7 +57,6 @@ function useShown(save: SaveState, sync: SyncState): Shown {
   }
 }
 
-/** The status as shown: an icon, a short text and, where there is more to say, a tooltip. */
 export function StatusLine({ save, sync }: { save: SaveState; sync: SyncState }) {
   const { icon, label, detail, tone } = useShown(save, sync);
   const content = (
@@ -83,16 +73,12 @@ export function StatusLine({ save, sync }: { save: SaveState; sync: SyncState })
       )}
     >
       {icon}
-      {/* Shown from md up; below, read by screen readers only. One element, so the text is said once.
-          Long translations are cut with an ellipsis; the tooltip and the screen-reader text keep all of it. */}
       <span
         data-slot="save-state-label"
-        /* Without Drive the M1 indicator, pixel for pixel; the Drive texts are longer and may be cut. */
         className={cn('sr-only md:not-sr-only', sync.status !== 'local-only' && 'md:max-w-56 md:truncate')}
       >
         {label}
       </span>
-      {/* The reason, for screen readers (the tooltip shows it on hover and focus). */}
       {detail ? <span className="sr-only">{detail}</span> : null}
     </span>
   );

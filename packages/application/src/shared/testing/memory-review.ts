@@ -1,15 +1,3 @@
-// The review section of the in-memory ProjectDocument (memory-project-document.ts).
-//
-// Records are slots of their own, keyed and stamped like the document's other
-// slots, so they merge one by one:
-//   `t:<thread>`            a thread: its file id, anchors, quote, resolved
-//   `m:<thread>:<message>`  a message of a thread
-//   `c:<change>`            a suggestion: its file id and anchors (or the ids of its deleted characters)
-//   `tracking`              the switch
-// A removed record is a slot with value null, and a removal beats any write
-// whatever their stamps (a deleted thread stays deleted when a reply crosses
-// it). Records name the file by id, so they follow renames. Anchors name
-// characters of the file's anchored text (memory-anchors.ts).
 import {
   MAX_COMMENT_LENGTH,
   MAX_DELETED_TEXT_LENGTH,
@@ -33,24 +21,16 @@ export type DeleteValue = { t: 'delete'; file: string; author: string; at: numbe
 export type SwitchValue = { t: 'tracking'; on: boolean };
 export type ReviewValue = ThreadValue | MessageValue | InsertValue | DeleteValue | SwitchValue;
 
-/** What the review needs from its document. */
 export interface ReviewHost {
-  /** The id and anchored text of the text file at `path`, or null. */
   textFile(path: string): { id: string; els: readonly El[] } | null;
-  /** The anchored text of the live file with this id, and its path; null when no live text file has it. */
   fileById(id: string): { path: string; els: readonly El[] } | null;
-  /** Replaces the anchored text of the file at `path` (its text follows), as a local change. */
   writeEls(path: string, els: readonly El[]): void;
-  /** The last editText on that file, if it is the edit given (its removed characters). */
   lastRemoved(fileId: string, edit: TextEdit): readonly string[] | null;
   read(key: string): ReviewValue | null | undefined;
   keys(): Iterable<string>;
-  /** Writes a record (null: removes it) as a local change. */
   put(key: string, value: ReviewValue | null): void;
   newId(prefix: string): string;
-  /** The document's onChange, for text this review changed. */
   textChanged(paths: readonly string[]): void;
-  /** Ends a local change: one local update. */
   flush(): void;
 }
 
@@ -59,7 +39,6 @@ const str = (v: unknown): v is string => typeof v === 'string';
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const name = (v: string): string => cutText(v, MAX_NAME_LENGTH);
 
-/** A record as stored by another copy: checked field by field, null when it is not one. */
 export function parseReviewValue(v: unknown): ReviewValue | null {
   if (!isObject(v)) return null;
   switch (v.t) {
@@ -89,7 +68,6 @@ export function parseReviewValue(v: unknown): ReviewValue | null {
   }
 }
 
-/** The file a record concerns, for onChange. */
 export function fileOfValue(v: ReviewValue, read: (key: string) => ReviewValue | null | undefined): string | null {
   if (v.t === 'thread' || v.t === 'insert' || v.t === 'delete') return v.file;
   if (v.t === 'message') {
@@ -107,8 +85,6 @@ export class MemoryReview implements DocumentReview {
   private readonly listeners = new Set<(e: { paths: ReadonlySet<string> }) => void>();
 
   constructor(private readonly host: ReviewHost) {}
-
-  // --- reading ---
 
   threads(path?: string): readonly CommentThread[] {
     const messages = new Map<string, CommentMessage[]>();
@@ -167,8 +143,6 @@ export class MemoryReview implements DocumentReview {
       this.listeners.delete(listener);
     };
   }
-
-  // --- threads ---
 
   startThread(path: string, range: TextRange, author: string, at: number, text: string): CommentThread {
     const file = this.host.textFile(path);
@@ -232,8 +206,6 @@ export class MemoryReview implements DocumentReview {
     this.done([]);
   }
 
-  // --- suggestions ---
-
   record(path: string, edit: TextEdit, author: string, at: number): void {
     const file = this.host.textFile(path);
     if (!file) throw new Error(`no text file at ${path}`);
@@ -246,7 +218,6 @@ export class MemoryReview implements DocumentReview {
     );
     if (ops.length === 0) return;
     let els = file.els;
-    // The removed characters this edit left as tombstones, in order; this copy makes them when it lacks them.
     let removed = edit.removed.length > 0 ? this.host.lastRemoved(file.id, edit) : [];
     if (removed === null) {
       const made = insertTombstones(els, edit.from, edit.removed, () => this.host.newId('char'));
@@ -304,9 +275,6 @@ export class MemoryReview implements DocumentReview {
     this.done([...paths]);
   }
 
-  // --- for the document ---
-
-  /** Records changed through applyUpdate or merge: tells the listeners. */
   absorbed(paths: ReadonlySet<string>): void {
     this.emit(paths);
   }
@@ -314,8 +282,6 @@ export class MemoryReview implements DocumentReview {
   destroy(): void {
     this.listeners.clear();
   }
-
-  // --- internals ---
 
   private done(paths: readonly string[]): void {
     this.host.flush();
@@ -327,7 +293,6 @@ export class MemoryReview implements DocumentReview {
     for (const l of [...this.listeners]) l(e);
   }
 
-  /** The path of a listed thread; throws for an unknown one. */
   private threadPath(threadId: string): string {
     const t = this.threads().find((x) => x.id === threadId);
     if (!t) throw new Error(`no thread ${threadId}`);
@@ -340,14 +305,12 @@ export class MemoryReview implements DocumentReview {
     return v;
   }
 
-  /** A listed suggestion; throws for an unknown one. */
   private change(id: string): FileTrackedChange {
     const c = this.changes().find((x) => x.id === id);
     if (!c) throw new Error(`no suggestion ${id}`);
     return c;
   }
 
-  /** Deletions cut from insertion `id` no longer name it. */
   private unlink(id: string): void {
     for (const key of [...this.host.keys()]) {
       const d = this.host.read(key);
@@ -357,11 +320,6 @@ export class MemoryReview implements DocumentReview {
     }
   }
 
-  /**
-   * A rejected deletion cut from a pending insertion came back: each run of it
-   * that no pending insertion covers is recorded as text typed by that
-   * insertion's author at its time, so it is pending again.
-   */
   private pendingAgain(path: string, fileId: string, elIds: readonly string[], from: CutFrom): void {
     const file = this.host.fileById(fileId);
     if (!file) return;
@@ -391,7 +349,6 @@ export class MemoryReview implements DocumentReview {
     }
   }
 
-  /** Applies trackEdit's ops to the records of one file. `stream`: the removed characters the deletion ops take, in order. */
   private apply(path: string, fileId: string, ops: readonly TrackOp[], author: string, at: number, stream: string[]): void {
     for (const op of ops) {
       const file = this.host.fileById(fileId);
@@ -406,7 +363,6 @@ export class MemoryReview implements DocumentReview {
           if (v?.t !== 'insert') break;
           const now = a.range(v.start, v.end);
           if (!now) break;
-          // Only the anchor on the side that grew moves.
           this.host.put(`c:${op.id}`, {
             ...v,
             start: op.range.from < now.from ? a.visibleAt(op.range.from) : v.start,
@@ -461,7 +417,6 @@ export class MemoryReview implements DocumentReview {
     }
   }
 
-  /** The suggestions of one file or all, resolved and in text order; with `empty`, insertions left empty too (what trackEdit wants). */
   private resolved(path: string | undefined, empty: boolean): Resolved[] {
     const views = new Map<string, { path: string; anchors: Anchors } | null>();
     const view = (fileId: string) => {

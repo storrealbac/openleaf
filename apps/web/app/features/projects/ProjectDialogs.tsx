@@ -14,13 +14,8 @@ import {
 import { LayoutTemplate, LoaderCircle } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 
-/** Where focus goes when a dialog closes (base-ui's finalFocus). */
 export type FinalFocus = () => HTMLElement | null;
 
-/**
- * A project name field with its submit. A name that cannot be one is refused
- * here with the reason; `onSubmit` returns an error message to show, or null.
- */
 export function NameForm({
   label,
   initial,
@@ -88,7 +83,6 @@ export function NameForm({
   );
 }
 
-/** "New project": a blank project by name, or the templates gallery instead. */
 export function NewProjectDialog({
   open,
   onClose,
@@ -102,7 +96,6 @@ export function NewProjectDialog({
   onCreate(name: string): Promise<string | null>;
   onTemplate(): void;
   finalFocus: FinalFocus;
-  /** Google Drive is set up in this build: a project can be saved there too, and the note says so. */
   driveOn: boolean;
 }) {
   const t = useT('projects');

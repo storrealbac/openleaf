@@ -1,6 +1,3 @@
-// The compile tools' model (app/features/compile-tools/locate.ts): jumps between
-// the source and the PDF, and what they do between an edit and the next compile.
-// The screens are tested end to end (tests/e2e/80 to 85).
 import type { CompileState, DocEntry, PdfBox, ProjectLocate } from '@core/application';
 import { describe, expect, it } from 'vitest';
 import { LocateModel, mapLine } from '../app/features/compile-tools/locate';
@@ -28,7 +25,6 @@ describe('mapLine', () => {
 
 const BOX: PdfBox = { page: 2, x: 72, y: 500, width: 300, height: 12 };
 
-/** A session as far as the model reads it: files, compile states, locate. */
 function fakeSession(initial: Record<string, string>) {
   const files = new Map(Object.entries(initial));
   const listeners = new Set<(s: CompileState) => void>();
@@ -67,7 +63,6 @@ function fakeSession(initial: Record<string, string>) {
   const emit = (s: CompileState) => {
     for (const l of [...listeners]) l(s);
   };
-  /** The PDF the pane shows: a kept one stays the same object, as the session's does. */
   let pdf: Uint8Array | null = null;
   const done = (pdfFresh: boolean): CompileState => ({ status: 'done', outcome: pdfFresh ? 'ok' : 'latex-error', pdf, pdfFresh, synctex: null, diagnostics: [], log: '', passes: 1, ms: 1 });
   return {
@@ -81,13 +76,11 @@ function fakeSession(initial: Record<string, string>) {
       emit(done(pdfFresh));
       available = true;
     },
-    /** A compile that is stopped, after it showed a PDF of its own or before. */
     stop(pdfFresh: boolean) {
       emit({ status: 'compiling', pass: 1, pdf });
       if (pdfFresh) pdf = new Uint8Array(1);
       emit({ status: 'stopped', pdf, pdfFresh });
     },
-    /** A compile that waits for the engine first (the first one, or the one after a stop), with this typed meanwhile. */
     compileAfterLoad(typed: () => void) {
       emit({ status: 'loading-engine', loadedBytes: 0, totalBytes: null, pdf });
       typed();
@@ -97,7 +90,6 @@ function fakeSession(initial: Record<string, string>) {
       emit(done(true));
       available = true;
     },
-    /** A compile whose second pass fails: it ends on its first pass's PDF, shown while the second ran. */
     failLate() {
       emit({ status: 'compiling', pass: 1, pdf });
       pdf = new Uint8Array(1);
@@ -159,11 +151,9 @@ describe('LocateModel', () => {
     model.start();
     f.compile();
     f.files.set('main.tex', MAIN.replace('First.', 'First.\nAdded one.\nAdded two.'));
-    // Stopped before it showed anything: the PDF is the first compile's, where "Second." was line 5.
     f.stop(false);
     expect(model.toPdf('main.tex', 7)).toEqual({ kind: 'found', box: BOX });
     expect(f.calls.toPdf.at(-1)).toEqual(['main.tex', 5]);
-    // Stopped after a pass was shown: that PDF was made from the text as it is now.
     f.stop(true);
     expect(model.toPdf('main.tex', 7)).toEqual({ kind: 'found', box: BOX });
     expect(f.calls.toPdf.at(-1)).toEqual(['main.tex', 7]);
@@ -176,7 +166,6 @@ describe('LocateModel', () => {
     for (const added of ['Added one.', 'Added two.']) {
       f.files.set('main.tex', MAIN);
       f.compileAfterLoad(() => f.files.set('main.tex', MAIN.replace('First.', `First.\n${added}`)));
-      // "Second." is on line 6 now; the PDF was made from the text where it was on line 5.
       expect(model.toPdf('main.tex', 6)).toEqual({ kind: 'found', box: BOX });
       expect(f.calls.toPdf.at(-1)).toEqual(['main.tex', 5]);
     }
@@ -187,7 +176,6 @@ describe('LocateModel', () => {
     const model = new LocateModel(f.session);
     model.start();
     f.compile();
-    // "Second." moves from line 5 to line 7; the compile of that shows its first pass and fails in its second.
     f.files.set('main.tex', MAIN.replace('First.', 'First.\nAdded one.\nAdded two.'));
     f.failLate();
     expect(model.toPdf('main.tex', 7)).toEqual({ kind: 'found', box: BOX });
@@ -201,7 +189,6 @@ describe('LocateModel', () => {
     const model = new LocateModel(f.session);
     model.start();
     f.compile();
-    // Two lines added above "Second." (line 5 then, line 7 now); not compiled yet.
     f.files.set('main.tex', MAIN.replace('First.', 'First.\nAdded one.\nAdded two.'));
     expect(model.toPdf('main.tex', 7, 4)).toEqual({ kind: 'found', box: BOX });
     expect(f.calls.toPdf.at(-1)).toEqual(['main.tex', 5, 4]);
@@ -227,11 +214,9 @@ describe('LocateModel', () => {
     model.start();
     f.compile();
     f.files.set('main.tex', `% a line on top\n${MAIN}`);
-    // This compile gave up: the PDF and the data shown are still the first compile's.
     f.compile(false);
     model.toPdf('main.tex', 6);
     expect(f.calls.toPdf.at(-1)).toEqual(['main.tex', 5]);
-    // The next good compile read the text as it is.
     f.compile(true);
     model.toPdf('main.tex', 6);
     expect(f.calls.toPdf.at(-1)).toEqual(['main.tex', 6]);
@@ -268,7 +253,6 @@ describe('LocateModel', () => {
     f.compile();
     f.files.set('main.tex', `% top\n${MAIN}`);
     model.toPdf('main.tex', 6);
-    // No text was kept, so nothing is mapped.
     expect(f.calls.toPdf.at(-1)).toEqual(['main.tex', 6]);
   });
 });

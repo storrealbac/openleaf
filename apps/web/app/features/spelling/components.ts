@@ -1,37 +1,3 @@
-/*
- * What the site ships or serves that is not an npm package of the build: the app itself, the TeX
- * engine and what is compiled into it, the TeX Live files, and the templates. Read by
- * licenses.ts for the Licenses page. Each `notices` item names where the text is:
- *
- * - `repo`: a file in this repository. Under infra/release/licenses/ are two kinds of text, and
- *   each entry's note says which it has:
- *   - texts copied from this machine's /usr/share/licenses (Fedora 43 packages, named in the
- *     note): the texts of the licences, from a version of the library that may differ from the
- *     one in the engine, so their copyright lines may differ too;
- *   - texts downloaded on 2026-11-30 from each project's own repository (the owner's decision of
- *     that day: text files only, each recorded with its URL and SHA-256 in the note). The TeX
- *     Live ones come from TeX Live's source at the release the engine was built from
- *     (TEXLIVE_SOURCE below).
- * - `npm`: a licence file of an npm package of the build, by package and file name, read from
- *   node_modules at build time (third-party.generated.json says where).
- *
- * `notices: null` means no text was found, on this machine or in the project's own repository:
- * it is listed at the top of the page as missing and must be added before the site is published
- * (the note says why it is missing). `notices: []` means the entry has no text of its own on the
- * page and points to `links` instead (TeX Live, whose ~4,000 packages each have their own
- * licence; BusyTeX, whose repository has no licence file, only a line in its README).
- *
- * Which libraries are linked into the engine comes from the build's versions.txt (TeX Live
- * 2026.0 source, expat 2.5.0, fontconfig 2.13.96, Emscripten 5.0.4) and from what the programs
- * need when TeX Live builds them (XeTeX needs ICU, HarfBuzz, graphite2, FreeType, libpng,
- * zlib, TECkit and pplib; pdfTeX needs xpdf; xdvipdfmx needs libpaper; LuaHBTeX needs Lua,
- * HarfBuzz, pplib, zziplib, and MPFR and GMP for MetaPost). pplib, xpdf and libpaper were read
- * in TeX Live's own link lists on 2026-11-30 (xetexdir/am/xetex.am, pdftexdir/am/pdftex.am,
- * texk/dvipdfm-x/Makefile.am at the commit of TEXLIVE_SOURCE below).
- * That list is not confirmed against the build's Makefile (TeXlyre/texlyre-busytex-build);
- * infra/release/notices.md says what to check.
- */
-
 export type NoticeRef = { from: 'repo'; path: string } | { from: 'npm'; package: string; file: string };
 
 export interface ComponentNotice {
@@ -39,14 +5,12 @@ export interface ComponentNotice {
   group: 'app' | 'tex' | 'other';
   name: string;
   version: string;
-  /** English, like the spell check's entries; null: the page's own translated words (textKey). */
   what: string | null;
   license: string;
   copyright: string;
   source: readonly string[];
   note: string | null;
   notices: readonly NoticeRef[] | null;
-  /** Licence documentation to link to when the entry has no text of its own. */
   links?: readonly string[];
   textKey?: 'app' | 'texlive' | 'templates';
 }
@@ -54,7 +18,6 @@ export interface ComponentNotice {
 const FEDORA = (pkg: string) => `The licence text is the one Fedora's ${pkg} package installs (copied from /usr/share/licenses); the copyright lines of the version compiled into the engine may differ.`;
 const IN_ENGINE = 'Compiled into the TeX engine (busytex.wasm), as TeX Live builds it; not confirmed against the engine build’s Makefile.';
 const BUILD = 'build_wasm_46ebb6216a5c1fe63dd1dc885831d1a8cef2dc86_31802832436_1';
-/** TeX Live's source on GitHub (TeX-Live/texlive-source, the TeX Live team's mirror of its Subversion repository), branch tags/texlive-2026.0, commit f26cc5e. */
 const TEXLIVE_SOURCE = 'https://raw.githubusercontent.com/TeX-Live/texlive-source/f26cc5ed05a1f784d1e694fe5b9cfc3ce992c03d';
 const DOWNLOADED = (url: string, sha256: string) => `Text downloaded on 2026-11-30 from ${url} (sha256 ${sha256}).`;
 

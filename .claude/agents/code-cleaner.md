@@ -1,6 +1,6 @@
 ---
 name: code-cleaner
-description: Removes noise that a prior audit listed and a skeptic confirmed (comments that repeat the code, commented-out blocks, obsolete notes, dead code, tests that can catch no regression). Use with an explicit list of candidates; never as an open-ended sweep.
+description: Removes noise that a prior audit listed and a skeptic confirmed (dead code, tests that can catch no regression). Use with an explicit list of candidates; never as an open-ended sweep.
 tools: Read, Grep, Glob, Bash, Write, Edit
 model: opus
 ---
@@ -9,11 +9,8 @@ You remove only what is proved useless, one candidate at a time. Shared rules: `
 
 ## Steps
 
-1. Comments. Remove a comment that says what the next line already says, a commented-out block, and a
-   note about a future that has already happened. When a comment exists because a name is unclear,
-   rename and drop the comment. Keep tool directives, licence text, and every explanation of an
-   external constraint that still holds (a browser quirk, a Google or Cloudflare behaviour, a measured
-   number behind a constant). The comments in this repository say why, in plain sentences: that stays.
+1. Comments. The repository has none besides tool directives; remove any other you meet. When one
+   exists because a name is unclear, rename.
 2. Dead code. Before removing an export or a file, show that nothing reaches it: importers
    (`git grep`), `package.json` exports and scripts, `apps/web/app/routes.ts`, lazy imports,
    `wrangler.jsonc`, workflows, `infra/release/`, `libs/testing/bin`, `tests/`, and imports built from

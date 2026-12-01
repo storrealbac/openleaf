@@ -99,10 +99,8 @@ export interface SourceChange { from: number; to: number; insert: string }
 
 export const MAX_TABULAR_COLUMNS = 100;
 export const MAX_TABULAR_ROWS = 1000;
-/** Pieces (columns, bars, spaces, `@{}`...) of a spec once `*{n}{..}` is expanded. */
 export const MAX_SPEC_ITEMS = 10_000;
 const MAX_STAR_DEPTH = 8;
-/** How far the argument of `\cline` or `\cmidrule` is looked for. */
 const RULE_ARGUMENT_LIMIT = 256;
 
 const TABLE_ENVIRONMENTS: ReadonlySet<string> = new Set(['tabular', 'tabular*', 'tabularx', 'array']);
@@ -117,11 +115,7 @@ const TAB = 9;
 const LPAREN = 40;
 const RPAREN = 41;
 
-// ---------------------------------------------------------------------------
-// The model read from the source (internal; Tabular is its public view)
-
 type Align = TabularColumn['align'];
-/** One piece of the spec; their texts joined are the spec (when it has no `*`). */
 type SpecItem =
   | { kind: 'col'; text: string; letter: number; align: Align; width: string | null }
   | { kind: 'bar' | 'gap'; text: string };
@@ -143,7 +137,6 @@ const stop = (reason: TabularUnsupported['reason'], at: number): never => {
   throw new Stop({ reason, at });
 };
 
-/** The position after the `}` closing the group that opens at `from` (`\x` and comments skipped), or -1. */
 function groupEnd(s: string, from: number, limit: number): number {
   if (from >= limit || s.charCodeAt(from) !== LBRACE) return -1;
   let depth = 0;
@@ -161,12 +154,8 @@ function groupEnd(s: string, from: number, limit: number): number {
 const isWhite = (c: number): boolean => isBlank(c) || c === NL;
 const isSpaceOrTab = (c: number): boolean => c === SPACE || c === TAB;
 
-// ---------------------------------------------------------------------------
-// The column specification
-
 interface SpecCount { cols: number; star: boolean }
 
-/** The braced argument after `from` (spaces skipped): its `{` and the position after its `}`. */
 function specArgument(s: string, from: number, to: number): { open: number; end: number } | null {
   let k = from;
   while (k < to && isWhite(s.charCodeAt(k))) k++;
@@ -271,10 +260,6 @@ function columnsOf(items: readonly SpecItem[]): TabularColumn[] {
   return columns;
 }
 
-// ---------------------------------------------------------------------------
-// Finding the table
-
-/** Whether the line holding `p` has an unescaped `%` before `p`. */
 function inComment(s: string, p: number): boolean {
   const lineStart = p === 0 ? 0 : s.lastIndexOf('\n', p - 1) + 1;
   for (let k = lineStart; k < p; k++) {
@@ -285,7 +270,6 @@ function inComment(s: string, p: number): boolean {
   return false;
 }
 
-/** Whether a control word (`\name`, the backslash not escaped) ends at `pos`. */
 function controlWordEndsAt(s: string, pos: number): boolean {
   let k = pos;
   while (k > 0 && isLetter(s.charCodeAt(k - 1))) k--;
@@ -307,15 +291,11 @@ function locate(s: string, at: number): { from: number; nameEnd: number; env: st
   return { from: p, nameEnd: g.end, env: g.text };
 }
 
-/** Whether the backslash at `p` is itself escaped (an odd run of backslashes before it). */
 function isEscapedBackslash(s: string, p: number): boolean {
   let b = p;
   while (b > 0 && s.charCodeAt(b - 1) === BACKSLASH) b--;
   return (p - b) % 2 === 1;
 }
-
-// ---------------------------------------------------------------------------
-// Reading
 
 function sepEnd(s: string, p: number, memo: LexMemo, star: boolean): number {
   let e = p;
@@ -613,17 +593,10 @@ function view(s: string, m: Model): Tabular {
   };
 }
 
-/**
- * The table whose `\begin{name}` holds `at` (from its backslash to its `}`),
- * read into a grid, or why it is not read (see the top of this file).
- */
 export function parseTabular(source: string, at: number): Tabular | TabularUnsupported {
   const m = read(source, at);
   return 'reason' in m ? m : view(source, m);
 }
-
-// ---------------------------------------------------------------------------
-// Editing
 
 const span = (c: Cell): number => (c.mc ? c.mc.span : 1);
 const cellStart = (c: Cell): number => (c.mc ? c.mc.from : c.from);
@@ -642,10 +615,8 @@ function lineInfo(s: string, pos: number): { lineStart: number; own: boolean; in
   return { lineStart, own, indent: own ? s.slice(lineStart, pos) : '' };
 }
 
-/** `text`, with a space in front when it starts with a letter and a control word ends at `pos`. */
 const guarded = (s: string, pos: number, text: string): string => (isLetter(text.charCodeAt(0)) && controlWordEndsAt(s, pos) ? ` ${text}` : text);
 
-/** A row like `n` with every cell emptied (a `\multicolumn` of n columns: n empty cells). */
 function blankRow(s: string, n: Row, needSep: boolean): string {
   const end = n.sep ? n.sep.to : n.to;
   let out = '';
@@ -676,7 +647,6 @@ function removeRule(s: string, rule: Rule): SourceChange {
   return { from: rule.from, to: k, insert };
 }
 
-/** The smallest change from the spec as written to the items joined (expanded when it held `*`). */
 function specChange(m: Model, items: readonly SpecItem[]): SourceChange[] {
   const next = items.map((i) => i.text).join('');
   const old = m.spec.text;
@@ -889,7 +859,6 @@ function apply(s: string, changes: readonly SourceChange[]): string {
   return out + s.slice(p);
 }
 
-/** Whether the table read after the edit is the one the edit asked for. */
 function expected(before: Model, after: Model, s: string, edit: TabularEdit): boolean {
   const n = before.columns.length;
   const R = before.rows.length;
@@ -936,57 +905,6 @@ function expected(before: Model, after: Model, s: string, edit: TabularEdit): bo
   return false;
 }
 
-/**
- * The changes that make `edit` in the source of `table` (as parseTabular read
- * it from this same source): the smallest ones, in order, not overlapping; []
- * when nothing needs to change; null when the edit cannot be made (out of
- * range, a `\multicolumn` in the way, a spec letter that cannot take it, the
- * source no longer holding that table, or a result that does not read back as
- * the table expected).
- *
- *   - set-cell (row, logical column): replaces the content of the cell covering
- *     that column (inside the braces of a `\multicolumn`), nothing else; a
- *     space is put first when the text starts with a letter right after a
- *     control word (`\hline&` -> `\hline x&`). A row shorter than the table
- *     gets the `&` it needs after its last cell.
- *   - insert-row (at, 0..rows): a copy of the row now at `at` (or the last
- *     row, when appending), every cell emptied, its `&`, spacing, line ending
- *     and indentation kept (a `\multicolumn` of n columns becomes n-1 `&`);
- *     put on a line of its own before that row's line, after the rules above
- *     it (so `\hline` under a header stays under it), or after the last row's
- *     `\\` when appending (before the bottom rules).
- *   - delete-row (at): removes the row's text up to its `\\`, with its line
- *     when the row is alone on it; the rules above it stay. Refused for the
- *     only row.
- *   - insert-column (at, 0..columns): a copy of the neighbouring column's spec
- *     (the one before, or the first) with the bars and `@{}` between two
- *     columns; an empty cell in every row long enough (`& ` at a row's start,
- *     ` &` after an `&` or the last cell). Refused when a `\multicolumn`
- *     spans the place.
- *   - delete-column (at): removes the column's spec with the bars after it
- *     (the last column: the bars before it, so the outer border stays), and
- *     its cell with one `&` in every row. Refused when a `\multicolumn` of
- *     more than one column covers it, and for the only column.
- *   - set-align (column, l|c|r): changes that one letter. Refused for p, m, b
- *     and X columns (their width would be lost).
- *   - set-column-border (column, side, on): adds one `|` beside the column
- *     letter, or removes every `|` between it and its neighbour. Left of
- *     column k > 0 is the same place as right of column k-1.
- *   - set-row-border (row, side, on): adds `\hline` (or, when the table uses
- *     booktabs, `\toprule` above the first row, `\bottomrule` below the last,
- *     `\midrule` between) on a line of its own above the row (after its `\\`
- *     for the bottom of the last row, adding the `\\` when it has none), or
- *     removes every `\hline \toprule \midrule \bottomrule` there (`\cline`,
- *     `\cmidrule` stay), with its line when it is alone on it. The bottom of
- *     row k is the top of row k+1.
- *   - merge-cells (row, from, to): replaces those cells (they must start at
- *     `from` and end at `to`) with `\multicolumn{n}{spec}{a b}`: their
- *     contents joined by a space; spec: the first column's letter (l for p, m,
- *     b, X), with the first column's left bars when it is column 0 and the
- *     last column's right bars.
- *   - unmerge-cell (row, column): replaces the `\multicolumn` with its content
- *     followed by ` &` for every other column it spanned.
- */
 export function editTabular(source: string, table: Tabular, edit: TabularEdit): SourceChange[] | null {
   const m = read(source, table.from);
   if ('reason' in m) return null;

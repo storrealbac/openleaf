@@ -1,10 +1,3 @@
-// Plain static file server for vendor/site/. No lookup logic: a URL path maps
-// to a file path under the root, or 404. It follows symlinks, sends no
-// COOP/COEP headers, and appends one JSON line per request to
-// results/requests.local.jsonl so the browser-side counts can be cross-checked.
-//
-// Usage: node scripts/static-server.mjs [port] [delayMs]   (default 5184, 0)
-// delayMs > 0 holds every /texmf/ response that long, to imitate network round trips.
 import { createServer } from 'node:http';
 import { createReadStream, statSync, appendFileSync, mkdirSync } from 'node:fs';
 import { join, normalize, dirname, extname } from 'node:path';

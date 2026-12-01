@@ -14,7 +14,6 @@ const C = {
   forged: 'collab: verify is false for other bytes, another key, a changed signature and wrong lengths, and never throws',
 } as const;
 
-/** The names of the M3b cases, for `expectedFailures`. */
 export const CRYPTO_COLLAB_CASES: readonly string[] = Object.values(C);
 
 const KEY = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
@@ -23,7 +22,6 @@ const NONCE = Uint8Array.from({ length: 12 }, (_, i) => 100 + i);
 const OTHER_NONCE = Uint8Array.from({ length: 12 }, (_, i) => 50 + i);
 const AD = utf8('room-id|epoch-1');
 
-/** Whether `needle` occurs in `haystack` as a run of bytes. */
 function contains(haystack: Uint8Array, needle: Uint8Array): boolean {
   for (let i = 0; i + needle.length <= haystack.length; i++) {
     let j = 0;
@@ -33,23 +31,12 @@ function contains(haystack: Uint8Array, needle: Uint8Array): boolean {
   return false;
 }
 
-/** The same bytes as a view in the middle of a larger buffer. */
 function view(bytes: Uint8Array): Uint8Array {
   const backing = new Uint8Array(bytes.length + 6).fill(0xee);
   backing.set(bytes, 3);
   return backing.subarray(3, 3 + bytes.length);
 }
 
-/**
- * Registers the CryptoPort contract: SHA-256 (FIPS 180-4 test vectors) and,
- * since M3b, authenticated encryption and device signatures as the port
- * describes them. Published AES-GCM and Ed25519 vectors are the WebCrypto
- * adapter's own tests, since the core's fake is not AES. Every CryptoPort
- * adapter must pass it. `factory` is called at least once per test; two calls
- * stand for two tabs or two devices, so they may or may not share a device key.
- * The M3b cases are named in CRYPTO_COLLAB_CASES; `options.expectedFailures`
- * marks those an adapter cannot pass yet.
- */
 export function cryptoContract(factory: () => CryptoPort | Promise<CryptoPort>, options?: ContractOptions): void {
   describe('CryptoPort contract', () => {
     const test = registrar(it, options, CRYPTO_COLLAB_CASES);
@@ -115,7 +102,6 @@ export function cryptoContract(factory: () => CryptoPort | Promise<CryptoPort>, 
       expect(crypto.randomBytes(12).length).toBe(12);
       expect(crypto.randomBytes(0).length).toBe(0);
       expect(a).not.toEqual(b);
-      // Not all zero, nor one value repeated.
       expect(new Set(a).size).toBeGreaterThan(4);
     });
 
@@ -126,7 +112,6 @@ export function cryptoContract(factory: () => CryptoPort | Promise<CryptoPort>, 
         expect(sealed.length).toBe(plaintext.length + 16);
         expect(await crypto.decrypt(KEY, NONCE, sealed, AD)).toEqual(plaintext);
       }
-      // Empty associated data is associated data too.
       const sealed = await crypto.encrypt(KEY, OTHER_NONCE, utf8('x'), new Uint8Array(0));
       expect(await crypto.decrypt(KEY, OTHER_NONCE, sealed, new Uint8Array(0))).toEqual(utf8('x'));
       await expect(crypto.decrypt(KEY, OTHER_NONCE, sealed, AD)).rejects.toBeInstanceOf(DecryptError);
@@ -149,7 +134,6 @@ export function cryptoContract(factory: () => CryptoPort | Promise<CryptoPort>, 
       await expect(crypto.decrypt(OTHER_KEY, NONCE, sealed, AD)).rejects.toBeInstanceOf(DecryptError);
       await expect(crypto.decrypt(KEY, OTHER_NONCE, sealed, AD)).rejects.toBeInstanceOf(DecryptError);
       await expect(crypto.decrypt(KEY, NONCE, sealed, utf8('room-id|epoch-2'))).rejects.toBeInstanceOf(DecryptError);
-      // Another instance with the right inputs decrypts: nothing depends on the device.
       const other = await factory();
       expect(await other.decrypt(KEY, NONCE, sealed, AD)).toEqual(utf8('secret'));
     });
@@ -166,7 +150,6 @@ export function cryptoContract(factory: () => CryptoPort | Promise<CryptoPort>, 
       await expect(crypto.decrypt(KEY, NONCE, sealed.subarray(1), AD)).rejects.toBeInstanceOf(DecryptError);
       await expect(crypto.decrypt(KEY, NONCE, new Uint8Array([...sealed, 0]), AD)).rejects.toBeInstanceOf(DecryptError);
       await expect(crypto.decrypt(KEY, NONCE, new Uint8Array(10), AD)).rejects.toBeInstanceOf(DecryptError);
-      // The original still decrypts.
       expect(await crypto.decrypt(KEY, NONCE, sealed, AD)).toEqual(utf8('do not change me'));
     });
 
@@ -201,7 +184,6 @@ export function cryptoContract(factory: () => CryptoPort | Promise<CryptoPort>, 
       expect(a).toBeInstanceOf(Uint8Array);
       expect(a.length).toBe(32);
       expect(b).toEqual(a);
-      // The caller's copy is its own.
       a[0] = (a[0] ?? 0) ^ 0xff;
       expect(await crypto.deviceKey()).toEqual(b);
     });

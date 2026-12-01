@@ -1,9 +1,5 @@
 const encoder = new TextEncoder();
 
-/**
- * A valid one-page PDF (US Letter) showing `text` in Helvetica. PDF.js renders it,
- * and its text layer contains `text` (ASCII only; other characters become `?`).
- */
 export function onePagePdf(text = 'FakeCompiler'): Uint8Array {
   const safe = text
     .replace(/[^\x20-\x7e]/g, '?')

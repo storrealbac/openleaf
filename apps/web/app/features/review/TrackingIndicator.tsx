@@ -2,11 +2,6 @@ import { useT } from '@lib/i18n';
 import { Button } from '@lib/ui';
 import { FilePenLine } from 'lucide-react';
 
-/**
- * Said in words above the editor while the project's track changes switch is
- * on, for everyone who has the project open (the switch is the project's), with
- * the control that turns it off one step away for editors.
- */
 export function TrackingIndicator({ onTurnOff }: { onTurnOff: (() => void) | null }) {
   const t = useT('editor');
   return (

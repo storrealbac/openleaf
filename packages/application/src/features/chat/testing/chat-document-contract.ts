@@ -1,7 +1,3 @@
-// The ChatDocument contract (M4i): what MemoryChatDocument and the Yjs chat in
-// libs/collab-yjs must both do. The rules of what is shown are the domain's
-// chatView; these cases check that an adapter applies them to everything it
-// holds, converges in any order, and compacts what it writes.
 import { describe, expect, it } from 'vitest';
 import { MAX_CHAT_MESSAGES, type ChatMessage } from '@core/domain';
 import type { ChatDocument, ChatDocumentFactory } from '../chat-document-port';
@@ -32,10 +28,8 @@ const C = {
   destroy: 'destroy: no listener is called afterwards',
 } as const;
 
-/** The names of the cases, for `expectedFailures`. */
 export const CHAT_DOCUMENT_CASES: readonly string[] = Object.values(C);
 
-/** Every update a copy sends, from now on. */
 function collect(doc: ChatDocument): Uint8Array[] {
   const out: Uint8Array[] = [];
   doc.onUpdate((u) => out.push(u.slice()));
@@ -51,10 +45,6 @@ function permutations<T>(items: readonly T[]): T[][] {
   return out;
 }
 
-/**
- * Registers the ChatDocumentFactory contract. `factory` is called at least
- * once per test; chats encoded by one factory must decode in another.
- */
 export function chatDocumentContract(factory: () => ChatDocumentFactory | Promise<ChatDocumentFactory>, options?: ContractOptions): void {
   describe('ChatDocument contract', () => {
     const test = registrar(it, options, CHAT_DOCUMENT_CASES);
@@ -250,7 +240,6 @@ export function chatDocumentContract(factory: () => ChatDocumentFactory | Promis
       for (const trace of ['XYZZY', 'carol@example.test', 'Carol Q', 'text of kept']) expect(raw).not.toContain(trace);
       const back = f.decode(bytes);
       expect(back.messages()).toEqual(doc.messages());
-      // The removal survives the file: a late copy of the message stays hidden.
       back.post(msg('secret', T0, 'the removed text XYZZY'));
       expect(ids(back)).toEqual(['kept']);
 
@@ -292,11 +281,9 @@ export function chatDocumentContract(factory: () => ChatDocumentFactory | Promis
       const after = mine.messages();
       mine.merge(theirs.encode());
       expect(mine.messages()).toBe(after);
-      // A fresh copy decoded from the same file merges with nothing new.
       const again = f.decode(mine.encode());
       again.merge(mine.encode());
       expect(again.messages()).toEqual(mine.messages());
-      // Bytes it cannot read change nothing.
       mine.merge(utf8('rubbish'));
       expect(mine.messages()).toBe(after);
       for (const d of [mine, theirs, again]) d.destroy();
@@ -307,7 +294,6 @@ export function chatDocumentContract(factory: () => ChatDocumentFactory | Promis
       const a = f.create();
       const b = f.create();
       const updates = collect(a);
-      // What a misbehaving client could put in: the document stores it, every copy hides it the same way.
       a.post(msg('long', T0, 'x'.repeat(10_001)));
       a.post(msg('empty', T0 + 1, '   '));
       for (let i = 0; i < 32; i++) a.post(msg(`r${String(i).padStart(2, '0')}`, T0 + 1_000 + i, 'fast', BOB));
@@ -348,14 +334,10 @@ export function chatDocumentContract(factory: () => ChatDocumentFactory | Promis
       doc.destroy();
       try {
         doc.applyUpdate(updates[0] ?? new Uint8Array());
-      } catch {
-        // An adapter may refuse work after destroy.
-      }
+      } catch {}
       try {
         doc.post(msg('n', T0));
-      } catch {
-        // Likewise.
-      }
+      } catch {}
       expect(calls).toBe(0);
       other.destroy();
     });

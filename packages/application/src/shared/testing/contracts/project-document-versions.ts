@@ -1,11 +1,3 @@
-// The M2 cases of the ProjectDocumentPort contract: versions and merge.
-// Registered by projectDocumentContract; kept apart so the list of names an
-// adapter may mark as expected failures sits next to the cases.
-//
-// The merge cases hold for any merge that converges, including the in-memory
-// fake, which keeps the later write of a whole file. That concurrent edits of one
-// text both survive is a property of the CRDT, tested on the Yjs adapter
-// (libs/collab-yjs), not here.
 import { expect } from 'vitest';
 import {
   DifferentProjectError,
@@ -40,7 +32,6 @@ const C = {
   mergeOther: 'merge: another project throws DifferentProjectError and garbage throws, changing nothing',
 } as const;
 
-/** The names of the M2 cases, for `expectedFailures`. */
 export const PROJECT_DOCUMENT_VERSION_CASES: readonly string[] = Object.values(C);
 
 type ChangeEvent = { paths: ReadonlySet<string>; settings: boolean };
@@ -57,7 +48,6 @@ function touched(events: readonly ChangeEvent[]): { paths: string[]; settings: b
   return { paths: [...paths].sort(), settings: events.some((e) => e.settings) };
 }
 
-/** Settings, file list and texts, comparable with toEqual. */
 function snapshot(doc: ProjectDocument) {
   const files = [...doc.listFiles()].sort(([a], [b]) => a.localeCompare(b));
   return {
@@ -67,7 +57,6 @@ function snapshot(doc: ProjectDocument) {
   };
 }
 
-/** A version's settings and files; file ids are left out (the history cases test them). */
 function content(v: VersionContent) {
   return {
     settings: v.settings,
@@ -141,7 +130,6 @@ export function versionAndMergeCases(test: (name: string, fn: () => Promise<void
         ['main.tex', { kind: 'text', text: 'one', encoding: 'utf-8' }],
       ],
     });
-    // Reading a version changes nothing now.
     expect(doc.readText('main.tex')).toBe('two');
     expect([...doc.listFiles().keys()].sort()).toEqual(['chapters/latin.tex', 'main.tex', 'new.png']);
     expect(doc.getSettings()).toEqual({ ...SETTINGS, engine: 'xelatex', name: 'Renamed' });
@@ -191,7 +179,6 @@ export function versionAndMergeCases(test: (name: string, fn: () => Promise<void
     expect(t.paths).not.toContain('keep.tex');
     expect(doc.listVersions().map((v) => v.id)).toContain(v1.id);
 
-    // New changes: a copy holding the later edits takes the restore when it merges.
     edited.merge(doc.encode());
     expect(snapshot(edited)).toEqual(before);
   });
@@ -327,7 +314,6 @@ export function versionAndMergeCases(test: (name: string, fn: () => Promise<void
     const port = await factory();
     const a = port.create(SETTINGS);
     a.createText('main.tex', 'mine');
-    // Same settings and files, but created separately: another project.
     const other = port.create(SETTINGS);
     other.createText('main.tex', 'mine');
     other.createText('theirs.tex', 'theirs');

@@ -1,12 +1,3 @@
-// Step 1 of prepare-assets. Make sure the engine build and the TeX Live tree
-// archive are in the shared cache (~/.cache/texwasm-spikes/), then extract the
-// tree into vendor/texmf-dist/.
-//
-// The cache is shared with other checkouts and agents: a file that is already
-// there is reused, never downloaded again. A missing file is downloaded once to
-// <file>.<pid>.part and renamed into place, so a reader never sees half a file.
-//
-// Usage: node scripts/fetch.mjs [--no-extract]
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
@@ -24,7 +15,7 @@ async function download(url, dest) {
   const res = await fetch(url, { headers: { 'user-agent': 'texlive-assets' }, redirect: 'follow' });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   await pipeline(Readable.fromWeb(res.body), createWriteStream(part));
-  if (existsSync(dest)) rmSync(part); // another process finished first
+  if (existsSync(dest)) rmSync(part);
   else renameSync(part, dest);
   console.log(`done    ${dest} (${statSync(dest).size} B)`);
 }
@@ -40,7 +31,6 @@ for (const f of TREE_FILES) {
   else await download(`${GH}/${TREE_TAG}/${f}`, dest);
 }
 
-// Check the archive once per extraction; the marker records the verified hash.
 const archive = join(TREE_CACHE_DIR, 'texmf-dist.tar.zst');
 const expected = readFileSync(join(TREE_CACHE_DIR, 'texmf-dist.tar.zst.sha256'), 'utf8').trim().split(/\s+/)[0];
 const marker = join(VENDOR, 'texmf-dist.extracted');

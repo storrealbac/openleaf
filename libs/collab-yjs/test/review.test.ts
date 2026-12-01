@@ -6,11 +6,6 @@ import type { YjsProjectDocument } from '../src/document';
 import { createYjsDocuments } from '../src/index';
 import { SETTINGS, m1State, m1Text, ytext } from './helpers';
 
-// The Yjs side of the review section: what the contract suite leaves to each
-// adapter (old documents, records from another copy) and what only Yjs makes
-// hard (two copies editing around a rejected deletion, a deletion rejected on
-// both at once).
-
 const port = createYjsDocuments();
 
 function fresh(text: string): YjsProjectDocument {
@@ -19,7 +14,6 @@ function fresh(text: string): YjsProjectDocument {
   return doc;
 }
 
-/** A local edit as an editor makes one: one transaction on the Y.Text. */
 function edit(doc: YjsProjectDocument, from: number, removedLength: number, inserted: string, path = 'main.tex'): void {
   const t = ytext(doc, path);
   doc.ydoc.transact(() => {
@@ -28,7 +22,6 @@ function edit(doc: YjsProjectDocument, from: number, removedLength: number, inse
   });
 }
 
-/** A tracked edit, recorded as the binding records it. */
 function tracked(doc: YjsProjectDocument, author: string, at: number, from: number, removedLength: number, inserted: string, path = 'main.tex'): void {
   const before = beforeEdit(doc.review.changes(path), from, removedLength);
   const removed = doc.readText(path).slice(from, from + removedLength);
@@ -40,7 +33,6 @@ function type(doc: YjsProjectDocument, author: string, at: number, from: number,
   for (let i = 0; i < text.length; i++) tracked(doc, author, at + i, from + i, 0, text.charAt(i));
 }
 
-/** Two copies exchange what each lacks. */
 function exchange(a: ProjectDocument, b: ProjectDocument): void {
   const ua = a.updateSince(b.stateVector());
   const ub = b.updateSince(a.stateVector());
@@ -119,7 +111,6 @@ describe('review section, Yjs adapter', () => {
     expect(read.review.threads()).toEqual(keep);
     expect(read.review.changes()).toEqual(good);
     expect(read.review.isTracking()).toBe(false);
-    // Unknown ids still throw, readable ones still work.
     expect(() => read.review.accept('c-kind')).toThrow();
     expect(() => read.review.reply('t-no-messages', 'Ada', 3, 'x')).toThrow();
     read.review.reject(good.map((c) => c.id));
@@ -161,7 +152,6 @@ describe('review section, Yjs adapter', () => {
     a.review.setTracking(true);
     tracked(a, 'Ada', 1, 11, 10, '');
     exchange(a, b);
-    // Each copy types at the deletion's position and around it, at once.
     edit(b, 11, 0, 'B1 ');
     edit(b, 10, 0, '<');
     edit(a, 11, 0, 'A1 ');
@@ -174,7 +164,6 @@ describe('review section, Yjs adapter', () => {
     for (const d of [a, b]) {
       const text = d.readText('main.tex');
       expect(text.replace(/<|A1 |B1 |!/g, '')).toBe('Keep this. Drop this. And this stays.');
-      // Typed at the deletion's position: after its text, as it came back.
       expect(text.indexOf('Drop this. ')).toBeLessThan(text.indexOf('A1 '));
       expect(text.indexOf('Drop this. ')).toBeLessThan(text.indexOf('B1 '));
       expect(d.review.changes()).toEqual([]);
@@ -192,12 +181,10 @@ describe('review section, Yjs adapter', () => {
     for (const u of [a.updateSince(b.stateVector())]) b.applyUpdate(u);
     expect(b.readText('main.tex')).toBe('One two three.');
     expect(b.review.threads()).toEqual([expect.objectContaining({ id: t.id, range: { from: 4, to: 13 } })]);
-    // And on a copy decoded later.
     expect(port.decode(a.encode()).review.threads()[0]?.range).toEqual({ from: 4, to: 13 });
   });
 
   it('puts a rejected deletion back before text another copy types at its position at the same time', () => {
-    // Yjs orders concurrent insertions with the same neighbours by client id, which is random: try many pairs.
     for (let i = 0; i < 12; i++) {
       const a = fresh('abcdef');
       tracked(a, 'Ada', 1, 2, 2, '');
@@ -212,7 +199,6 @@ describe('review section, Yjs adapter', () => {
   it('lists deletions at one position in the order of their characters', () => {
     const doc = fresh('Keep one two three four five six end.');
     const authors = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6'];
-    // Each author deletes the next word at the same place: six deletions at position 5.
     for (const [i, who] of authors.entries()) {
       const word = doc.readText('main.tex').slice(5).split(' ')[0] ?? '';
       tracked(doc, who, i, 5, word.length + 1, '');
@@ -258,8 +244,8 @@ describe('review section, Yjs adapter', () => {
   it("removes a rejected insertion's whole range, a collaborator's untracked text typed inside it included, and leaves their tracked text", () => {
     const doc = fresh('A B.');
     type(doc, 'Ada', 10, 2, 'big red ');
-    edit(doc, 4, 0, 'XX'); // untracked, inside Ada's range: part of it
-    type(doc, 'Bob', 20, 8, 'very '); // tracked: a suggestion of its own
+    edit(doc, 4, 0, 'XX');
+    type(doc, 'Bob', 20, 8, 'very ');
     expect(doc.readText('main.tex')).toBe('A biXXg very red B.');
     doc.review.reject(doc.review.changes().filter((c) => c.author === 'Ada').map((c) => c.id));
     expect(doc.readText('main.tex')).toBe('A very B.');
@@ -288,11 +274,9 @@ describe('review section, Yjs adapter', () => {
     tracked(a, 'Ada', 1, 6, 6, '');
     const b = port.decode(a.encode()) as YjsProjectDocument;
     const id = a.review.changes()[0]?.id ?? '';
-    // Yjs keeps the write of the higher client id: Bob's copy of the characters wins over Ada's.
     a.ydoc.clientID = 2;
     b.ydoc.clientID = 3;
     a.review.reject(id);
-    // Ada reloads the page: her copy is read from its saved state, under a new client id.
     const reopened = port.decode(a.encode()) as YjsProjectDocument;
     reopened.ydoc.clientID = 1;
     b.review.reject(id);
@@ -308,7 +292,7 @@ describe('review section, Yjs adapter', () => {
     const doc = fresh('abcdef');
     const before = beforeEdit(doc.review.changes('main.tex'), 2, 2);
     edit(doc, 2, 2, '');
-    edit(doc, 0, 0, 'Z'); // the last transaction is no longer the deletion
+    edit(doc, 0, 0, 'Z');
     doc.review.record('main.tex', { from: 3, removed: 'cd', inserted: '', before }, 'Ada', 1);
     expect(doc.readText('main.tex')).toBe('Zabef');
     expect(shown(doc)).toEqual([['delete', 'Ada', 'cd']]);
@@ -324,7 +308,6 @@ describe('review section, Yjs adapter', () => {
     b.review.onChange((e) => seen.push({ paths: [...e.paths], changes: b.review.changes().length, text: b.readText('main.tex') }));
     tracked(a, 'Ada', 1, 4, 0, 'very ');
     b.applyUpdate(a.updateSince(b.stateVector()));
-    // One update holding the switch, the text and the record: one event, with the text already there.
     expect(seen).toEqual([{ paths: ['main.tex'], changes: 1, text: 'The very quick brown fox.' }]);
   });
 });

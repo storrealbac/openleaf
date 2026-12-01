@@ -2,13 +2,11 @@ import type { EngineKind } from './types';
 
 const DOCUMENTCLASS = /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*([^}\s]+)\s*\}/;
 const DOCUMENTCLASS_ANY = /\\documentclass(?![A-Za-z])/;
-/** Classes whose documents are parts of a larger one, ranked after real main files. */
 const PART_CLASSES = new Set(['subfiles', 'standalone']);
 const XELATEX_PACKAGES = new Set(['fontspec', 'xecjk', 'polyglossia', 'ctex']);
 const LUALATEX_PACKAGES = new Set(['luacode', 'luatextra', 'luaotfload']);
 const PROGRAMS: Record<string, EngineKind> = { pdflatex: 'pdflatex', xelatex: 'xelatex', lualatex: 'lualatex' };
 
-/** Removes `%` comments, keeping `\%`. */
 export function stripTexComments(text: string): string {
   return text
     .split('\n')
@@ -22,11 +20,6 @@ export function stripTexComments(text: string): string {
     .join('\n');
 }
 
-/**
- * Only .tex files with an uncommented \documentclass qualify. Ranking: main.tex
- * at the root, then root files, then the shortest path, then alphabetical.
- * Files of class subfiles or standalone rank after all others.
- */
 export function detectMainFile(texts: ReadonlyMap<string, string>): string | null {
   const candidates: { path: string; part: boolean }[] = [];
   for (const [path, text] of texts) {
@@ -54,10 +47,6 @@ export function detectMainFile(texts: ReadonlyMap<string, string>): string | nul
   return candidates[0]?.path ?? null;
 }
 
-/**
- * Precedence: latexmkrc, then `% !TEX program = ...` in the main file, then the
- * packages the main file and its \input files load, else pdflatex.
- */
 export function detectEngine(texts: ReadonlyMap<string, string>, mainFile: string): EngineKind {
   const rc = texts.get('latexmkrc') ?? texts.get('.latexmkrc');
   if (rc !== undefined) {
@@ -79,7 +68,6 @@ export function detectEngine(texts: ReadonlyMap<string, string>, mainFile: strin
   return 'pdflatex';
 }
 
-/** null for pdflatex. */
 export function latexmkrcFor(engine: EngineKind): string | null {
   switch (engine) {
     case 'pdflatex':
@@ -105,7 +93,6 @@ function engineFromLatexmkrc(rc: string): EngineKind | null {
   return cmd ? PROGRAMS[cmd] ?? null : null;
 }
 
-/** The main file and every file it \input s or \include s, comments removed. */
 function collectSources(texts: ReadonlyMap<string, string>, mainFile: string): string {
   const seen = new Set<string>();
   const parts: string[] = [];

@@ -3,7 +3,6 @@ import { planImport } from './import-plan';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const MAIN = '\\documentclass{article}\n\\usepackage{fontspec}\n\\begin{document}\n\\input{sec/a}\n\\end{document}\n';
-/** "café" in Latin-1: 0xE9 is not valid UTF-8 on its own. */
 const LATIN1 = Uint8Array.from([0x63, 0x61, 0x66, 0xe9, 0x0a]);
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff]);
 

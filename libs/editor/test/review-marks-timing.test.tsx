@@ -4,9 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { LatexEditor, type LatexEditorProps, type ReviewMark, type ReviewMarksSource } from '../src/index';
 
-// The order in which a binding's text and the first read of the marks arrive must not
-// matter: a mark is drawn once the text it belongs to is there, and never on other text.
-
 const TEXT = 'Alpha beta gamma.\nDelta epsilon zeta.\nEta theta iota.';
 const at = (needle: string, text = TEXT) => {
   const i = text.indexOf(needle);
@@ -21,7 +18,6 @@ const MARKS: readonly ReviewMark[] = [
   { kind: 'delete', id: 'd-iota', from: at('iota').from, to: at('iota').from, text: 'old ', ...WHO },
 ];
 
-/** A source that is ready at once and never reports a change. */
 function readySource(marks: readonly ReviewMark[]): ReviewMarksSource & { reads: number } {
   const s = {
     reads: 0,
@@ -36,10 +32,6 @@ function readySource(marks: readonly ReviewMark[]): ReviewMarksSource & { reads:
 
 type Step = { text: string; replace?: boolean; wait?: 'microtask' | 'task' };
 
-/**
- * A stand-in for a Yjs binding: fills the document after the view is created, on a microtask
- * (as y-codemirror does), in one or more steps, each appending or replacing everything.
- */
 function fakeBinding(steps: readonly Step[]): Extension {
   return ViewPlugin.define((view) => {
     let destroyed = false;
@@ -64,10 +56,6 @@ function fakeBinding(steps: readonly Step[]): Extension {
   });
 }
 
-/**
- * What is drawn, as `id:text`, at every frame (sampled just before the browser paints), from
- * the moment this is called until `stop`.
- */
 function watchDrawn(root: HTMLElement): { seen: string[][]; stop(): void } {
   const seen: string[][] = [];
   let on = true;
@@ -114,7 +102,6 @@ async function mount(props: Partial<LatexEditorProps>) {
 const drawnIds = (view: EditorView) =>
   [...view.dom.querySelectorAll<HTMLElement>('[data-review-id], [data-review-ids]')].map((e) => e.getAttribute('data-review-id') ?? e.getAttribute('data-review-ids'));
 
-/** Every snapshot shows each mark on its own text only. */
 function expectNeverMisplaced(seen: readonly string[][]) {
   const right: Record<string, string> = { 'c-beta': 'beta', 'i-zeta': 'zeta', 'c-theta': 'theta', 'd-iota': 'old' };
   for (const snap of seen) {
@@ -145,7 +132,6 @@ describe('review marks and the arrival of the text', () => {
   for (const wait of ['microtask', 'task'] as const) {
     it(`draws nothing on a partial text and the marks once it is whole (two steps, a ${wait} apart)`, async () => {
       const half = TEXT.indexOf('Eta');
-      // The first part holds "beta" and "zeta": those two would fit it, the others not.
       const binding = fakeBinding([{ text: TEXT.slice(0, half) }, { text: TEXT.slice(half), wait }]);
       const source = readySource(MARKS);
       const { view, screen } = await mount({ binding, reviewMarks: source });
@@ -158,8 +144,6 @@ describe('review marks and the arrival of the text', () => {
   }
 
   it('does not draw a mark that fits a shorter text at a wrong place while the text changes in front of it', async () => {
-    // The first step is a different, shorter text where every mark's range fits; the
-    // binding then replaces it with the real text in the same task.
     const other = 'x'.repeat(TEXT.length);
     const binding = fakeBinding([{ text: other }, { text: TEXT, replace: true }]);
     const { view, screen } = await mount({ binding, reviewMarks: readySource(MARKS) });
@@ -174,14 +158,12 @@ describe('review marks and the arrival of the text', () => {
     const source = readySource(MARKS);
     const { view, rerender, screen } = await mount({ binding: fakeBinding([{ text: TEXT }]), reviewMarks: source });
     await vi.waitFor(() => expect(drawnIds(view())).toHaveLength(4));
-    // Another file: its binding and its source come in together.
     const watch = watchDrawn(screen.container);
     const newMarks: readonly ReviewMark[] = [{ kind: 'comment', id: 'c-autre', ...at('autre', NEW), ...WHO }];
     await rerender({ binding: fakeBinding([{ text: NEW }]), reviewMarks: readySource(newMarks) });
     await vi.waitFor(() => expect(view().state.doc.toString()).toBe(NEW));
     await vi.waitFor(() => expect(drawnIds(view())).toEqual(['c-autre']));
     watch.stop();
-    // Once the new text is there, only the new file's mark, on its own word.
     const after = watch.seen.filter((snap) => !snap.some((e) => e.startsWith('c-beta:beta')));
     for (const snap of after) for (const entry of snap) expect(entry).toBe('c-autre:autre');
   });
@@ -192,12 +174,10 @@ describe('review marks and the arrival of the text', () => {
     const { view, screen } = await mount({ binding: fakeBinding([{ text: TEXT }]), reviewMarks: source });
     await vi.waitFor(() => expect(drawnIds(view())).toHaveLength(4));
     const watch = watchDrawn(screen.container);
-    // A change from outside (no user event), as a binding replacing the document does.
     view().dispatch({ changes: { from: 0, to: view().state.doc.length, insert: NEW } });
     expect(drawnIds(view())).toEqual([]);
     await new Promise((r) => setTimeout(r, 400));
     watch.stop();
-    // The source still describes the old text, which no longer fits: nothing is drawn.
     expect(drawnIds(view())).toEqual([]);
     expect(watch.seen.flat()).toEqual([]);
   });

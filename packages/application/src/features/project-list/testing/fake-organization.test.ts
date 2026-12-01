@@ -1,4 +1,3 @@
-// The organization fake (M4g) passes its own contract suite, as the real adapter will.
 import { MemoryOrganizationDevice } from './memory-organization';
 import { organizationContract } from './organization-contract';
 

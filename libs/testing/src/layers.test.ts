@@ -45,7 +45,6 @@ describe('what a layer may run at once', () => {
       const limit = step.args.includes('test') ? TEST_CONCURRENCY : TURBO_CONCURRENCY;
       expect(step.args, step.label).toContain(`--concurrency=${limit}`);
     }
-    // Unless the environment asks otherwise, tests of two packages never run together.
     if (!process.env['SELFTEST_CONCURRENCY']) expect([TURBO_CONCURRENCY, TEST_CONCURRENCY]).toEqual(['2', '1']);
   });
 });

@@ -1,5 +1,3 @@
-// How the engine's downloads end when the connection breaks in the middle of one: the adapter with its own worker, on a
-// stand-in for the engine (stand-in-engine.ts). The real engine is covered by busytex.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CompilerNetworkError, type CompilerPort } from '@core/application';
 import { createBusytexCompiler } from '../src/index';
@@ -7,7 +5,6 @@ import { MANIFEST, standInWorker, type AssetPath, type Network } from './stand-i
 
 let network: Network = {};
 let compiler: CompilerPort;
-/** Every worker the adapter started. */
 let workers: Worker[] = [];
 
 beforeEach(() => {
@@ -31,7 +28,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** How a promise stands, with a network failure told from any other. */
 function outcome(p: Promise<unknown>): { now: unknown } {
   const o: { now: unknown } = { now: 'pending' };
   p.then(
@@ -90,7 +86,6 @@ describe('a biber download that fails (engine assets, cx4)', () => {
     network = { [path]: [how] };
     const first = outcome(compiler.run(BIBER));
     await expect.poll(() => first.now).toBe('network error');
-    // Nothing is wrong with the engine itself: the same worker goes on.
     network = { '/core/core.data': ['offline'] };
     const second = outcome(compiler.run(BIBER));
     await expect.poll(() => second.now).toBe('done');

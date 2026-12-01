@@ -1,5 +1,3 @@
-// e2e 102: an image dropped on the file tree is offered after \includegraphics{ by its
-// path (text files are not), the choice goes in, and the image is in the PDF.
 import { expect, test } from '@playwright/test';
 import { dropFiles, editorOf, fileRow, treeSection } from './actions';
 import { cursorAtEndOf } from './collab';
@@ -27,7 +25,6 @@ test('\\includegraphics{ offers an uploaded image by its path, and the image is 
   await cursorAtEndOf(page, 'Figure:');
   await page.keyboard.type(' \\includegraphics[width=2cm]{');
   const option = await expectOffered(page, 'quokka.png');
-  // Only images: the .tex files are not offered here.
   await expect(completionOption(page, 'notes.tex')).toHaveCount(0);
   await expect(completionOption(page, 'main.tex')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('graphics-list.png') });

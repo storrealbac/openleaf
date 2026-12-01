@@ -1,5 +1,3 @@
-// Does CDP CPU throttling reach the engine's dedicated worker?
-// Compares one-pass article compiles at x1, page-only x4, and page+worker x4.
 import { chromium } from 'playwright';
 
 const BASE = 'http://localhost:5181';

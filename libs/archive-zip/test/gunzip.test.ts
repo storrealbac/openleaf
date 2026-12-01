@@ -4,13 +4,11 @@ import { createZipArchive } from '../src/index';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/** Compresses with the browser's own compressor: data written by another tool. */
 async function compress(bytes: Uint8Array, format: 'gzip' | 'deflate'): Promise<Uint8Array> {
   const stream = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new CompressionStream(format));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/** SyncTeX-like text: what the engine gzips, `n` records long. */
 function synctexLike(records: number): Uint8Array {
   const parts: string[] = ['SyncTeX Version:1\nInput:1:/home/web_user/project_dir/./main.tex\nContent:\n'];
   for (let i = 0; i < records; i++) parts.push(`h1,${i % 900},${(i * 37) % 4000}:${i * 13},${i * 7}:${i % 300},${i % 77},0\n`);
@@ -58,7 +56,6 @@ describe('createZipArchive gunzip', () => {
     const crc = crc32(new Uint8Array(header));
     const full = join(new Uint8Array([...header, crc & 0xff, (crc >>> 8) & 0xff]), body);
     expect(archive.gunzip(full)).toEqual(plain);
-    // A wrong header checksum is refused.
     const bad = full.slice();
     bad[header.length] = (bad[header.length] ?? 0) ^ 1;
     expect(() => archive.gunzip(bad)).toThrow();
@@ -127,7 +124,7 @@ describe('createZipArchive inflate', () => {
       expect(() => archive.inflate(bad), `byte ${at}`).toThrow();
     }
     const dict = z.slice();
-    dict[1] = ((dict[1] ?? 0) & 0xc0) | 0x20; // FDICT set, FCHECK cleared
+    dict[1] = ((dict[1] ?? 0) & 0xc0) | 0x20;
     dict[1] += (31 - ((((dict[0] ?? 0) << 8) | dict[1]) % 31)) % 31;
     expect((dict[1] & 0x20) !== 0 && (((dict[0] ?? 0) << 8) | dict[1]) % 31 === 0).toBe(true);
     expect(() => archive.inflate(dict)).toThrow();

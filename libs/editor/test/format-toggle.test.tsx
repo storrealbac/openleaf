@@ -14,7 +14,6 @@ import { mount } from './mount';
  * expected line carried no selection, the one this editor leaves is written in.
  */
 
-/** Replaces the document with `marked` without its marks, and selects what they mark. */
 function place(view: EditorView, marked: string): void {
   let text = marked;
   let anchor: number;
@@ -32,7 +31,6 @@ function place(view: EditorView, marked: string): void {
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor, head } });
 }
 
-/** The document with the main selection marked as `place` reads it (`<` at the start of a selection, whatever its direction). */
 function shown(view: EditorView): string {
   const { from, to, empty } = view.state.selection.main;
   const doc = view.state.doc.toString();
@@ -41,7 +39,6 @@ function shown(view: EditorView): string {
 
 const BOLD: FormatCommand = { kind: 'bold' };
 
-/** [what, command, before, after] */
 type Case = [string, FormatCommand, string, string];
 
 const overleaf: Case[] = [
@@ -76,32 +73,26 @@ const overleaf: Case[] = [
 ];
 
 const added: Case[] = [
-  // The cursor at the edge of an argument leaves the command, with no edit.
   ['a cursor at the start of an argument moves before the command', BOLD, 'a \\textbf{|bold} b', 'a |\\textbf{bold} b'],
   ['a cursor at the end of an argument moves after the command', BOLD, 'a \\textbf{bold|} b', 'a \\textbf{bold}| b'],
   ['a cursor in the command name: a new command before it', BOLD, 'a \\tex|tbf{bold} b', 'a \\textbf{|}\\textbf{bold} b'],
-  // Italic, with \emph counted as italic.
   ['italic wraps', { kind: 'italic' }, 'x <y> z', 'x \\textit{<y>} z'],
   ['italic removes \\textit', { kind: 'italic' }, 'x \\textit{<y>} z', 'x <y> z'],
   ['italic removes \\emph', { kind: 'italic' }, 'see \\emph{<word>} here', 'see <word> here'],
   ['italic splits \\emph, keeping its name', { kind: 'italic' }, '\\emph{a <b> c}', '\\emph{a }<b>\\emph{ c}'],
   ['italic shrinks \\emph from the end', { kind: 'italic' }, '\\emph{a <b>}', '\\emph{a }<b>'],
   ['bold leaves \\emph alone and wraps inside it', BOLD, '\\emph{a <b> c}', '\\emph{a \\textbf{<b>} c}'],
-  // Underline and monospace.
   ['underline wraps', { kind: 'underline' }, 'x <y> z', 'x \\underline{<y>} z'],
   ['underline removes', { kind: 'underline' }, 'x \\underline{<y>} z', 'x <y> z'],
   ['underline with a cursor', { kind: 'underline' }, 'x |', 'x \\underline{|}'],
   ['monospace wraps', { kind: 'monospace' }, 'run <make> now', 'run \\texttt{<make>} now'],
   ['monospace removes', { kind: 'monospace' }, 'run <\\texttt{make}> now', 'run <make> now'],
   ['monospace splits', { kind: 'monospace' }, '\\texttt{a <b> c}', '\\texttt{a }<b>\\texttt{ c}'],
-  // A bold inside an underline: the outer underline is removed around it.
   ['underline removed around a bold that fills it', { kind: 'underline' }, '\\underline{\\textbf{<x>}}', '<\\textbf{x}>'],
-  // Across paragraphs: per paragraph, in one direction.
   ['across paragraphs: each paragraph wrapped', BOLD, 'a <b\n\nc> d', 'a \\textbf{<b}\n\n\\textbf{c>} d'],
   ['across paragraphs: removed when all are bold', BOLD, '\\textbf{<a}\n\n\\textbf{b>}', '<a\n\nb>'],
   ['across paragraphs: added only where missing', BOLD, '<\\textbf{a}\n\nb>', '<\\textbf{a}\n\n\\textbf{b>}'],
   ['across paragraphs with several blank lines', BOLD, '<a\n\n\n\nb>', '\\textbf{<a}\n\n\n\n\\textbf{b>}'],
-  // Never a broken document: nothing happens instead.
   ['does nothing when the selection cuts a group', BOLD, 'a <b {c> d}', 'a <b {c> d}'],
   ['does nothing when the closing brace would land in a comment', BOLD, 'a <b % c>\nd', 'a <b % c>\nd'],
   ['does nothing when the selection runs into another command', BOLD, 'a <b \\textit{c> d}', 'a <b \\textit{c> d}'],

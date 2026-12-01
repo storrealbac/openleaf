@@ -1,6 +1,3 @@
-// e2e 94 (Review Focus 6): the linked collection is deleted in Zotero. Refresh says
-// that the collection (not the key's access) is gone; the file keeps its text and its
-// link, also after a reload.
 import { expect, test } from '@playwright/test';
 import { saveStatus } from './drive';
 import { createProject, documentText } from './helpers';
@@ -28,14 +25,12 @@ test('the collection is deleted: Refresh says so, and the file and its link stay
   await expect(alert).toContainText('The file and its link are kept');
   await page.screenshot({ path: testInfo.outputPath('collection-gone.png') });
 
-  // Nothing changed: the same text, still linked, still read-only, and the bar can be used again.
   expect(await documentText(page)).toBe(before);
   await expect(treeFile(page, 'references.bib').locator('[data-slot="linked-mark"]')).toHaveCount(1);
   await expect(bar.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled();
   await bar.getByRole('button', { name: 'Dismiss', exact: true }).click();
   await expect(bar).toHaveAttribute('data-state', 'idle');
 
-  // After a reload, from what was saved: the same.
   await expect(saveStatus(page)).toHaveAttribute('data-status', 'saved');
   await page.reload();
   await expect(fileTree(page).getByText('main.tex', { exact: true })).toBeVisible();

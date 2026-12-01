@@ -1,13 +1,9 @@
-// The memory document's own property test, beside the shared contract (fakes.test.ts).
 import { describe, expect, it } from 'vitest';
 import { beforeEdit } from '@core/domain';
 import { MemoryProjectDocumentPort } from './memory-project-document';
 
 const SETTINGS = { name: 'Old', mainFile: 'main.tex', engine: 'pdflatex' } as const;
 
-// The property of review.property.test.ts (@core/domain), through the fake's own
-// anchors and its port: random tracked edits by two authors; rejecting every
-// suggestion gives the original text back, accepting every one keeps the text as edited.
 describe('MemoryProjectDocument, tracked edits at random (seed 4242, 400 runs)', () => {
   it('rejecting every suggestion gives the original; accepting every one gives the edited text', () => {
     let seed = 4242;
@@ -27,7 +23,6 @@ describe('MemoryProjectDocument, tracked edits at random (seed 4242, 400 runs)',
       for (let i = 0, n = 1 + int(14); i < n; i++) {
         const text = doc.readText('main.tex');
         const author = int(2) === 0 ? 'Ada' : 'Bob';
-        // Often go on where this author left off, so typing and backspacing runs happen.
         const at = Math.min(text.length, cursor.has(author) && int(3) > 0 ? (cursor.get(author) ?? 0) : int(text.length + 1));
         const kind = int(6);
         let from = at;

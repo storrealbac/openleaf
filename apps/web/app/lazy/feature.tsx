@@ -1,10 +1,3 @@
-// A part of the app whose code is fetched the first time it is needed, and what is shown
-// meanwhile. Not React.lazy: a rejected lazy() keeps its rejection for good, so a part whose
-// download failed (offline for a moment) could never be tried again without a reload
-// (https://react.dev/reference/react/lazy). A part that a deploy removed can never be, and then
-// "Try again" reloads the page. Not Suspense either: a boundary that suspends
-// would hide what is already on screen, and the app layout's own boundary would blank the page.
-// See apps/web/CODE-SPLITTING.md for every part loaded this way.
 import { useT } from '@lib/i18n';
 import { Button, cn } from '@lib/ui';
 import { CircleAlert, LoaderCircle, RotateCw } from 'lucide-react';
@@ -18,21 +11,15 @@ export interface FeatureSnapshot<M> {
   module: M | null;
 }
 
-/** One part's code: fetched once, shared by every place that shows it. */
 export interface Feature<M> {
-  /** For the data-lazy attribute of the wait and failure states (tests, debugging). */
   readonly name: string;
-  /** Fetches the code (once; again after a failure). */
   load(): Promise<M>;
-  /** Starts fetching, for a pointer over or a focus on the control that opens the part. Failures are quiet. */
   preload(): void;
-  /** Fetches again because the person asked to; when that fails too, the page reloads if the site answers. */
   retry(): void;
   getSnapshot(): FeatureSnapshot<M>;
   subscribe(listener: () => void): () => void;
 }
 
-/** `importer` is a literal `() => import('...')`, so the bundler makes the part a chunk of its own. */
 export function feature<M>(name: string, importer: () => Promise<M>): Feature<M> {
   let snapshot: FeatureSnapshot<M> = { status: 'idle', module: null };
   let pending: Promise<M> | null = null;
@@ -77,11 +64,6 @@ export function feature<M>(name: string, importer: () => Promise<M>): Feature<M>
   };
 }
 
-/**
- * The part's state for a place that shows it. `wanted`: the place shows the part now (a dialog
- * is open, a pane is shown); the code is fetched then, and again when it is wanted anew after a
- * failure.
- */
 export function useFeature<M>(part: Feature<M>, wanted: boolean): FeatureSnapshot<M> & { retry(): void } {
   const snapshot = useSyncExternalStore(part.subscribe, part.getSnapshot, part.getSnapshot);
   useEffect(() => {
@@ -93,19 +75,8 @@ export function useFeature<M>(part: Feature<M>, wanted: boolean): FeatureSnapsho
   return { status, module: snapshot.module, retry: part.retry };
 }
 
-/**
- * How a place waits:
- * - `overlay`: a dialog. Nothing in the page moves; a small note in the middle of the window
- *   after a moment, announced at once. The focus stays on the control that opened it, and the
- *   dialog takes it (and later gives it back) as it always does.
- * - `fill`: a pane (history, review, chat). The pane is already in its place; the note is in its middle.
- * - `quiet`: announced only; nothing is drawn (the symbol palette, which opens below the editor).
- * - a class name: a box of the part's own size and look, so that nothing moves when it arrives
- *   (the formatting toolbar), with the announcement inside.
- */
 export type WaitKind = 'overlay' | 'fill' | 'quiet' | { reserve: string };
 
-/** A short wait draws nothing: the note appears only after this long. */
 const VISIBLE_AFTER_MS = 400;
 
 function useShownAfter(ms: number): boolean {
@@ -155,7 +126,6 @@ export function FeatureWait({ kind, name }: { kind: WaitKind; name: string }) {
   );
 }
 
-/** The part's code did not arrive: said, with a way to try again (and to close, where the part can be closed). */
 export function FeatureFailed({ kind, name, onRetry, onClose }: { kind: WaitKind; name: string; onRetry(): void; onClose?: (() => void) | undefined }) {
   const t = useT();
   const body = (
@@ -165,7 +135,6 @@ export function FeatureFailed({ kind, name, onRetry, onClose }: { kind: WaitKind
         <span className="min-w-0">{t('errors.unexpected')}</span>
       </span>
       <span className="flex shrink-0 items-center gap-1">
-        {/* The control the user just used asked for this part: the focus goes to the way out of the failure. */}
         <Button size={kind === 'overlay' || kind === 'fill' ? 'sm' : 'xs'} variant="outline" onClick={onRetry} autoFocus={kind === 'overlay'}>
           <RotateCw aria-hidden />
           {t('actions.retry')}
@@ -206,11 +175,6 @@ export function FeatureFailed({ kind, name, onRetry, onClose }: { kind: WaitKind
   );
 }
 
-/**
- * Shows `children(module)` once the part's code is here, from then on exactly as the place
- * showed the part before it was split (a dialog stays mounted while closed, as it was). Before:
- * nothing while the part is not wanted, else the wait or the failure.
- */
 export function Lazy<M>({
   part,
   wanted,
@@ -221,7 +185,6 @@ export function Lazy<M>({
   part: Feature<M>;
   wanted: boolean;
   wait: WaitKind;
-  /** Closes the place (a dialog's onOpenChange(false), a pane's onClose) from the failure state. */
   onClose?: (() => void) | undefined;
   children(module: M): ReactNode;
 }) {

@@ -5,13 +5,6 @@ import { FileWarning } from 'lucide-react';
 import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-/**
- * The word count of the project (session.wordCount(), read by the caller when
- * the dialog opens): the totals, the words of each file in reading order (the
- * list scrolls, so 200 files stay usable), the files named by \input or
- * \include that the project lacks, and one sentence on what is counted.
- * Numbers in the UI language's format. `count` null: the dialog is closed.
- */
 export function WordCountDialog({ count, onOpenChange }: { count: WordCount | null; onOpenChange(open: boolean): void }) {
   const t = useT('editor');
   const { i18n } = useTranslation();
@@ -50,7 +43,6 @@ export function WordCountDialog({ count, onOpenChange }: { count: WordCount | nu
                 <h3 id={filesHeading} className="text-sm font-medium">
                   {t('compileTools.wordCount.perFile')}
                 </h3>
-                {/* Focusable so a keyboard can scroll a long list. */}
                 <div tabIndex={0} role="region" aria-labelledby={filesHeading} className="max-h-56 overflow-y-auto rounded-md border outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
                   <table className="w-full table-fixed text-sm" data-slot="word-count-files">
                     <thead className="sticky top-0 bg-popover text-xs text-muted-foreground">

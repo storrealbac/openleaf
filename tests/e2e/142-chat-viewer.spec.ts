@@ -1,8 +1,3 @@
-// e2e 142 (Review Focus 2): a viewer (Cy) reads the chat and cannot post: no text
-// box, one line that says only editors write, no edit or delete. A chat change
-// forced out of the viewer's page (encrypted with the room key the viewer holds,
-// signed with a key no access list has, and once unsigned) appears on no page and
-// is not in the saved file. Same set-up as e2e 44.
 import { expect, test } from '@playwright/test';
 import { CHAT_LIVE, chatBin, chatMessage, chatPostUpdate, expectChatFile, openChat, postMessage } from './chat';
 import { ADA, CY, adaOpensSharedProject, browse, closeAll, e2eOrigin, shareAndJoin, type Browsing } from './collab';
@@ -45,16 +40,12 @@ test('a viewer reads the chat, cannot post, and a chat change it forces out chan
     const cyPane = await openChat(page);
     await postMessage(ada.page, FROM_ADA);
     await expect(chatMessage(cyPane, FROM_ADA)).toBeVisible({ timeout: CHAT_LIVE });
-    // Said in words, once; nothing that writes.
     await expect(cyPane.locator('[data-slot="chat-read-only"]')).toHaveText('You can read the chat. Only the owner and the editors of this project can write in it.');
     await expect(cyPane.getByRole('textbox')).toHaveCount(0);
     await expect(cyPane.getByRole('button', { name: /^(Edit|Delete) / })).toHaveCount(0);
-    // Opened from its toggle, the viewer's pane gives the focus to its heading (there is no text box).
     await expect(cyPane.getByRole('heading', { level: 2, name: 'Chat' })).toBeFocused();
-    // Ada's message is in the saved file before the forgery.
     await expectChatFile(request, file.id, FROM_ADA, true);
 
-    // A chat change made outside the app, forced into the room from the viewer's page.
     const access = await readAccess(request, file.id);
     if (!access) throw new Error('no access list in the project file');
     const update = chatPostUpdate({
@@ -85,13 +76,11 @@ test('a viewer reads the chat, cannot post, and a chat change it forces out chan
       { urls: relays.urls.map((u) => `${u}/r/${access.roomId}`), frames: frames.map((f) => [...f]) },
     );
 
-    // A later message that does count arrives, so the forged frames, sent before it, were seen and dropped.
     const adaPane = await openChat(ada.page);
     await postMessage(ada.page, AFTER);
     await expect(chatMessage(cyPane, AFTER)).toBeVisible({ timeout: CHAT_LIVE });
     await expect(chatMessage(adaPane, FORGED)).toHaveCount(0);
     await expect(chatMessage(cyPane, FORGED)).toHaveCount(0);
-    // And it is not in the file saved after it.
     await expectChatFile(request, file.id, AFTER, true);
     expect((await chatBin(request, file.id))?.includes(Buffer.from(FORGED, 'utf8'))).toBe(false);
     await page.screenshot({ path: testInfo.outputPath('viewer-chat.png') });

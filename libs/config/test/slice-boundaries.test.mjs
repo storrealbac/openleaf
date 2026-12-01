@@ -1,6 +1,3 @@
-// Proves the slice rules of openleaf/boundaries inside packages/application/src: a slice reaches
-// another only through its api.ts and port files, the kernel and the slices never import the
-// barrels or use-cases/, shared/ names no slice, and shipped code never imports a testing/ folder.
 import { describe, expect, it } from 'vitest';
 import { ruleErrors } from './lint-fixture.mjs';
 
@@ -11,7 +8,6 @@ async function errorsAt(fixture, path) {
   return ruleErrors(RULE, fixture, `${SRC}/${path}`);
 }
 
-// The first call loads ESLint and the whole configuration; see boundaries.test.mjs.
 describe('slice boundaries in the application package', { timeout: 30_000 }, () => {
   it('fails when a slice imports the inside of another slice', async () => {
     for (const path of ['features/project-index/project-index.ts', 'features/project-index/project-index.test.ts']) {

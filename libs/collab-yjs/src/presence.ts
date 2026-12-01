@@ -3,60 +3,20 @@ import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, outdatedTimeout
 import type { DocumentPresence, PresencePeer, PresenceUser } from '@core/application';
 import { presenceColor } from '@core/domain';
 
-/*
- * Presence on one y-protocols Awareness per document.
- *
- * Wire format: y-protocols' awareness update, unchanged (varuint count, then per
- * client: varuint client id, varuint clock, JSON state). This copy's state is
- *
- *   { user: { name, color }, path: string | null, cursor: { anchor, head } | null }
- *
- * where anchor and head are Y.relativePositionToJSON of positions in the file's
- * Y.Text, so a cursor stays on its character while others type before it. A
- * copy with no user publishes the null state (y-protocols' "gone").
- *
- * The awareness lives on a Y.Doc of its own that holds nothing: its clientID is
- * the presence id, so the id never changes, even when Yjs gives the project's
- * Y.Doc a new clientID after seeing its own id in a peer's update. The awareness,
- * and with it its check interval, is made on first use (a user set, or presence
- * received), so a project nobody shares runs no timer. destroy() clears it.
- *
- * Timing is y-protocols' (a peer is gone 30 s after its last update, checked
- * every 3 s; this copy renews its own state after 15 s), but the check is this
- * module's: y-protocols reads the clock through lib0's `getUnixTime`, a copy of
- * Date.now taken when lib0 loads, which fake timers cannot move. So the
- * awareness's own interval is replaced, in its `_checkInterval` slot (which
- * Awareness#destroy clears), by one that reads Date.now when it runs.
- *
- * Bytes from a peer are untrusted. applyRemote decodes the whole update itself
- * first, strictly (any malformed part, trailing bytes, or more than
- * MAX_PRESENCE_BYTES: the whole update is ignored), drops entries that claim
- * this copy's id, rewrites each state to the fields above (a name cut to
- * MAX_NAME_LENGTH code points without control or direction characters, a color
- * that is not #rgb or #rrggbb replaced by presenceColor(id), a path that is not
- * a short string dropped, a cursor that is not two well-formed relative
- * positions dropped), and only then hands a re-encoded update to y-protocols.
- */
-
 export const MAX_PRESENCE_BYTES = 16_384;
 export const MAX_NAME_LENGTH = 64;
 const MAX_PATH_LENGTH = 1_024;
 const MAX_ENTRIES = 64;
 
 const REMOTE = Symbol('collab-yjs presence remote');
-/** A peer is gone this long after its last update (y-protocols' outdatedTimeout, 30 s). */
 export const PRESENCE_TIMEOUT_MS: number = outdatedTimeout;
 const RENEW_MS = PRESENCE_TIMEOUT_MS / 2;
 const CHECK_MS = PRESENCE_TIMEOUT_MS / 10;
 
-/** Y.relativePositionToJSON of a position inside a nested Y.Text (never a root type, so no `tname`). */
 export interface RelativeJson { type?: { client: number; clock: number }; item?: { client: number; clock: number }; assoc?: number }
 export interface CursorState { anchor: RelativeJson; head: RelativeJson }
 interface State { user: PresenceUser; path: string | null; cursor: CursorState | null }
-/** A peer as the binding sees it: a sanitized state. */
 export interface RemoteState { id: string; user: PresenceUser; path: string | null; cursor: CursorState | null }
-
-// --- strict decoding of y-protocols' layout ---
 
 class Reader {
   pos = 0;
@@ -136,24 +96,19 @@ function encodeEntries(entries: readonly Entry[]): Uint8Array {
   return w.bytes();
 }
 
-// --- sanitizing ---
-
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-// C0 and C1 controls, and the characters that reorder text (bidi marks, embeddings, overrides, isolates).
 // eslint-disable-next-line no-control-regex
 const HIDDEN = /[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/g;
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
-/** A name safe to show: no control or direction characters, at most MAX_NAME_LENGTH code points, never empty. */
 export function cleanName(name: string): string {
   const cut = Array.from(name.replace(HIDDEN, '').trim()).slice(0, MAX_NAME_LENGTH).join('');
   return cut === '' ? '?' : cut;
 }
 
-/** #rrggbb in lower case, or `fallback` for anything that is not a plain hex color. */
 export function cleanColor(color: unknown, fallback: string): string {
   if (typeof color !== 'string' || !HEX.test(color)) return fallback;
   const hex = color.slice(1).toLowerCase();
@@ -204,7 +159,6 @@ function sanitizeState(value: unknown, client: number): State | null {
   return { user, path, cursor };
 }
 
-/** The local cursor, set by an editor binding. `owner` is the binding that set it. */
 interface LocalCursor { owner: object; path: string; cursor: CursorState }
 
 export class YjsPresence implements DocumentPresence {
@@ -217,7 +171,6 @@ export class YjsPresence implements DocumentPresence {
   private readonly peerListeners = new Set<(peers: readonly PresencePeer[]) => void>();
   private readonly remoteListeners = new Set<() => void>();
   private shownPeers = '[]';
-  /** When each peer's state last arrived, and when this copy last published its own (Date.now). */
   private readonly lastSeen = new Map<number, number>();
   private lastLocal = 0;
   private destroyed = false;
@@ -270,21 +223,18 @@ export class YjsPresence implements DocumentPresence {
     };
   }
 
-  /** Every peer with a user, sorted by id, as the binding draws them. */
   remoteStates(): RemoteState[] {
     const a = this.awareness;
     if (!a || this.destroyed) return [];
     const out: RemoteState[] = [];
     for (const [client, state] of a.getStates()) {
       if (client === a.clientID) continue;
-      // Only sanitized states are ever applied; read them defensively all the same.
       const s = sanitizeState(state, client);
       if (s) out.push({ id: String(client), ...s });
     }
     return out.sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   }
 
-  /** Called whenever a peer's state changes (joins, moves, leaves, times out). */
   onRemoteChange(listener: () => void): () => void {
     if (!this.destroyed) this.remoteListeners.add(listener);
     return () => {
@@ -292,7 +242,6 @@ export class YjsPresence implements DocumentPresence {
     };
   }
 
-  /** This copy's cursor, from the editor binding `owner`. Published while this copy has a user. */
   setCursor(owner: object, path: string, cursor: CursorState): void {
     if (this.destroyed) return;
     const same = this.local && this.local.owner === owner && this.local.path === path && JSON.stringify(this.local.cursor) === JSON.stringify(cursor);
@@ -301,14 +250,12 @@ export class YjsPresence implements DocumentPresence {
     if (this.user && this.awareness) this.publish(this.awareness);
   }
 
-  /** Clears the cursor if `owner` set it last (an editor that closes or loses its file). */
   clearCursor(owner: object): void {
     if (this.destroyed || this.local?.owner !== owner) return;
     this.local = null;
     if (this.user && this.awareness) this.publish(this.awareness);
   }
 
-  /** Whether `owner` set the cursor last. */
   ownsCursor(owner: object): boolean {
     return this.local?.owner === owner;
   }
@@ -319,7 +266,6 @@ export class YjsPresence implements DocumentPresence {
     this.localListeners.clear();
     this.peerListeners.clear();
     this.remoteListeners.clear();
-    // Awareness#destroy clears its interval; the Y.Doc holds nothing else.
     this.awareness?.destroy();
     this.awareness = null;
     this.idDoc.destroy();
@@ -346,7 +292,6 @@ export class YjsPresence implements DocumentPresence {
   private ensure(): Awareness {
     if (this.awareness) return this.awareness;
     const a = new Awareness(this.idDoc);
-    // Its constructor publishes the empty state {}; this copy starts with no user.
     a.setLocalState(null);
     clearInterval(a._checkInterval as ReturnType<typeof setInterval>);
     a._checkInterval = setInterval(() => this.check(a), CHECK_MS);

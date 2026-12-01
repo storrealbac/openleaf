@@ -2,15 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { SPELL_LANGUAGES, SpellUnavailableError, type SpellCheckPort, type SpellLanguage } from '../spell-check-port';
 import { registrar, type ContractOptions } from '../../../shared/testing/contracts/helpers';
 
-/** Words a language's dictionary must take and refuse, and one misspelling with the word it must suggest. */
 export interface SpellSample { right: readonly string[]; wrong: readonly string[]; suggest: { word: string; expect: string } }
 
-/**
- * The default samples, for the real dictionaries of the plan (SCOWL en_US and
- * en_GB-ise, rla-es, igerman98, Grammalecte) and for FakeSpellCheck, whose
- * lists hold them. German is Review Focus 1. An adapter whose dictionary
- * differs passes its own in the harness.
- */
 export const SPELL_SAMPLES: Readonly<Record<SpellLanguage, SpellSample>> = {
   'en-US': { right: ['the', 'house', 'color', 'organize', 'The', 'HOUSE'], wrong: ['teh', 'houze', 'colourr'], suggest: { word: 'teh', expect: 'the' } },
   'en-GB': { right: ['the', 'house', 'colour', 'organise'], wrong: ['teh', 'houze'], suggest: { word: 'colourr', expect: 'colour' } },
@@ -19,14 +12,10 @@ export const SPELL_SAMPLES: Readonly<Record<SpellLanguage, SpellSample>> = {
   fr: { right: ['maison', 'été', 'être'], wrong: ['maisonn'], suggest: { word: 'maisonn', expect: 'maison' } },
 };
 
-/** What spellCheckContract needs to drive one adapter. */
 export interface SpellCheckHarness {
   port: SpellCheckPort;
-  /** The next open rejects with SpellUnavailableError (a download that fails; no WebAssembly). */
   failNextOpen(): void;
-  /** From now on an open takes at least this long (real time), so a cancel can land during one. */
   slow(ms: number): void;
-  /** Default SPELL_SAMPLES. */
   samples?: Readonly<Record<SpellLanguage, SpellSample>>;
 }
 
@@ -42,7 +31,6 @@ const C = {
   progress: 'progress never goes back, and its total is null or at least what was loaded',
 } as const;
 
-/** The case names of spellCheckContract, for `expectedFailures`. */
 export const SPELL_CHECK_CASES: readonly string[] = Object.values(C);
 
 async function rejection(p: Promise<unknown>): Promise<unknown> {
@@ -54,7 +42,6 @@ async function rejection(p: Promise<unknown>): Promise<unknown> {
   throw new Error('expected a rejection');
 }
 
-/** Registers the SpellCheckPort contract. `factory` gives a fresh harness for each test. Real timers throughout. */
 export function spellCheckContract(factory: () => SpellCheckHarness | Promise<SpellCheckHarness>, options?: ContractOptions & { timeoutMs?: number }): void {
   describe('SpellCheckPort contract', () => {
     const test = registrar(it, options, SPELL_CHECK_CASES);

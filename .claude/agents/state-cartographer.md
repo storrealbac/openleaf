@@ -26,8 +26,8 @@ listeners, AbortControllers, in-flight promises, counters, epochs, revisions, qu
    - what is persisted;
    - what the user sees when it goes wrong, and the risk class: data-loss, duplicate-effect,
      session-mix, stuck, security;
-   - the properties that must hold and where each expectation comes from (comment, test name, design
-     document, port contract, plain user expectation);
+   - the properties that must hold and where each expectation comes from (test name, port contract,
+     plain user expectation);
    - suspected step sequences that break a property, with honest confidence;
    - the machines it interacts with (a property that needs two machines is modelled with both);
    - notes for a small bounded model: variables, actions, bounds, what to leave out.

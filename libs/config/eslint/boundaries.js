@@ -1,51 +1,16 @@
-// ESLint rule `openleaf/boundaries`: the hexagon's import rules.
-//
-//   packages/domain       imports only itself
-//   packages/application  imports itself and @core/domain
-//   packages/relay-core   imports only itself
-//   packages/*            import no vendor package (only `vitest`, inside tests and any testing/ under src/;
-//                         relay-core's tests under test/ may also use `ws` and `node:` modules to
-//                         run the contract suite against an in-process relay)
-//   libs/<x>              import packages/*, itself, and the shared @lib/ui, @lib/i18n, @lib/config;
-//                         never another adapter; only libs/transport-relay imports packages/relay-core
-//   apps/*, tests/, infra/ import anything (apps/relay and apps/relay-node adapt relay-core)
-//
-// Inside packages/application/src, the slices keep their boundaries:
-//   features/<a>/         imports its own slice, shared/ and @core/domain; another slice only through
-//                         its api.ts and its *-port.ts files; another slice's testing/ only from tests
-//   features/, shared/    import no barrel (src/index.ts, src/ports/index.ts, src/testing/index.ts,
-//                         src/testing/fakes.ts, @core/application) and nothing under use-cases/:
-//                         the barrels re-export the slices, so that import is a cycle
-//   shared/               imports no slice (the known crossings are in SLICE_EXCEPTIONS below)
-//   features/<a>/         imports no file of src/ports/: that folder holds only its index.ts (a barrel);
-//                         a port lives in its slice as a *-port.ts file or in shared/ports/
-//   shipped code          imports no testing/ folder at any depth, nor src/testing/
-//   use-cases/, barrels   import any file of any slice: use-cases/ holds the session orchestrator
-//                         (project-session.ts), create-app.ts and the integration tests that run
-//                         through them, and is the one place allowed to import every slice
-//
-// Relative imports are resolved against the importing file, so `../../pdf-viewer/src`
-// is caught the same way as `@lib/pdf-viewer`.
 import { dirname, relative, resolve, sep } from 'node:path';
 
 const SHARED_LIBS = new Set(['ui', 'i18n', 'config']);
-/** Core packages only some adapters may import: the relay's rules are for the relay transport alone. */
 const RESTRICTED_CORE = { 'relay-core': new Set(['transport-relay']) };
 const CORE_ALLOWED = {
   domain: new Set(['domain']),
   application: new Set(['application', 'domain']),
   'relay-core': new Set(['relay-core']),
 };
-/** Vendor imports a package's own test/ folder may use, beyond `vitest`. */
 const TEST_VENDOR_ALLOWED = {
   'relay-core': (source) => source === 'ws' || source.startsWith('node:'),
 };
 
-/**
- * Which workspace area a repo-relative path belongs to.
- * @param {string} rel posix path relative to the repo root
- * @returns {{ area: 'packages' | 'libs' | 'apps' | 'infra' | 'tests' | 'other', name: string | null }}
- */
 function zoneOf(rel) {
   const parts = rel.split('/');
   const [first, second] = parts;
@@ -57,12 +22,6 @@ function zoneOf(rel) {
   return { area: 'other', name: null };
 }
 
-/**
- * Map an import specifier to a workspace zone, or `vendor` for npm packages.
- * @param {string} source
- * @param {string} fileDir absolute
- * @param {string} rootDir absolute
- */
 function targetOf(source, fileDir, rootDir) {
   if (source.startsWith('.') || source.startsWith('/')) {
     const abs = resolve(fileDir, source);
@@ -80,8 +39,6 @@ function targetOf(source, fileDir, rootDir) {
   return { area: 'vendor', name: source };
 }
 
-// A package's slice keeps its fakes and contract suites in its own `testing/` folder
-// (packages/application/src/features/compile/testing/), so that folder is test code at any depth.
 function isTestFile(rel) {
   return (
     /\.(test|spec)\.[cm]?[jt]sx?$/.test(rel) ||
@@ -91,7 +48,6 @@ function isTestFile(rel) {
   );
 }
 
-/** @type {import('eslint').Rule.RuleModule} */
 export const boundariesRule = {
   meta: {
     type: 'problem',
@@ -113,7 +69,6 @@ export const boundariesRule = {
     if (from.area !== 'packages' && from.area !== 'libs') return {};
     const fileDir = dirname(filename);
 
-    /** @param {import('estree').Node & { source?: unknown }} node */
     function check(node) {
       const literal = node.source;
       if (!literal || typeof literal !== 'object' || !('value' in literal)) return;
@@ -135,9 +90,6 @@ export const boundariesRule = {
   },
 };
 
-/**
- * @returns {string | null} an error message, or null when allowed
- */
 function violation(from, to, source, rel) {
   if (to.area === 'self') return null;
   if (from.area === 'packages') {
@@ -153,7 +105,6 @@ function violation(from, to, source, rel) {
     }
     return `packages/${from.name} may not import '${source}' (outside packages/).`;
   }
-  // from libs/
   if (to.area === 'packages' && to.name !== null && Object.hasOwn(RESTRICTED_CORE, to.name)) {
     if (RESTRICTED_CORE[to.name].has(from.name)) return null;
     return `libs/${from.name} may not import packages/${to.name} ('${source}'). Only libs/${[...RESTRICTED_CORE[to.name]].join(', libs/')} may.`;
@@ -166,39 +117,22 @@ function violation(from, to, source, rel) {
   return `libs/${from.name} may not import '${source}' (apps/, infra/ and tests/ are off limits to libs/).`;
 }
 
-// ---- Slices of packages/application ------------------------------------------------------------
-
 const APPLICATION_SRC = 'packages/application/src/';
-/** The public entries that re-export the slices, as paths under src/ without the extension. */
 const BARRELS = new Set(['index', 'ports/index', 'testing/index', 'testing/fakes']);
-/** @core/application's exports, as the barrel each one names. */
 const PACKAGE_ENTRIES = { '': 'index', '/testing': 'testing/index', '/fakes': 'testing/fakes' };
 
-/**
- * Imports that break a slice rule today, known and kept until the code moves. Each names the
- * importing file and the imported file (paths under src/, no extension); `typeOnly` keeps a value
- * import of the same file failing.
- */
 const SLICE_EXCEPTIONS = [
-  // The project document stores the bibliography format and the spelling language; the two types
-  // still live in their slices' ports.
   { from: 'shared/ports/project-document', to: 'features/references/reference-source-port', typeOnly: true },
   { from: 'shared/ports/project-document', to: 'features/spelling/spell-check-port', typeOnly: true },
-  // The in-memory project document checks a stored spelling language with the slice's guard.
   { from: 'shared/testing/memory-project-document', to: 'features/spelling/spell-check-port', typeOnly: false },
 ];
 
-/** An import or export that brings in types only (`import type`, or every specifier `type`). */
 function isTypeOnly(node) {
   if (node.importKind === 'type' || node.exportKind === 'type') return true;
   const specifiers = node.specifiers ?? [];
   return specifiers.length > 0 && specifiers.every((s) => s.importKind === 'type' || s.exportKind === 'type');
 }
 
-/**
- * Where an import lands inside packages/application/src, as a path without the extension
- * (a folder import names its index), or null when it lands outside.
- */
 function applicationPathOf(source, fileDir, rootDir) {
   const entry = /^@core\/application(\/.*)?$/.exec(source);
   if (entry) return PACKAGE_ENTRIES[entry[1] ?? ''] ?? null;
@@ -210,7 +144,6 @@ function applicationPathOf(source, fileDir, rootDir) {
   return path === 'ports' || path === 'testing' ? `${path}/index` : path;
 }
 
-/** @param {string} path under src/ */
 function sliceOf(path) {
   const match = /^features\/([^/]+)\/(.+)$/.exec(path);
   return match ? { slice: match[1], inner: match[2] } : null;
@@ -218,10 +151,6 @@ function sliceOf(path) {
 
 const inTestingFolder = (path) => /(^|\/)testing\//.test(path);
 
-/**
- * @param {string} rel the importing file, repo-relative, under packages/application/src
- * @returns {string | null} an error message, or null when allowed
- */
 function sliceViolation(rel, source, fileDir, rootDir, typeOnly) {
   const to = applicationPathOf(source, fileDir, rootDir);
   if (to === null) return null;
@@ -253,8 +182,6 @@ function sliceViolation(rel, source, fileDir, rootDir, typeOnly) {
     if (inner === 'api' || /^[^/]+-port$/.test(inner)) return null;
     return `features/${fromSlice.slice} may import features/${toSlice.slice} only through its api.ts or its *-port.ts files, not '${source}'. The rest of a slice is its own; export what you need from features/${toSlice.slice}/api.ts.`;
   }
-  // src/ports/ holds only its barrel (caught above); this guard keeps a port file added there later from becoming
-  // a slice's import, which would bring back the layout the slices replaced.
   if (fromSlice && to.startsWith('ports/')) {
     return `features/${fromSlice.slice} may not import '${source}': src/ports/ holds only the public barrel. Put the port in its slice as a *-port.ts file, or in shared/ports/ when two slices use it.`;
   }

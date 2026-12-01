@@ -20,7 +20,6 @@ function record(doc: ProjectDocument): ChangeEvent[] {
   return events;
 }
 
-/** Every path any event touched, and whether any event touched settings. */
 function touched(events: readonly ChangeEvent[]): { paths: string[]; settings: boolean } {
   const paths = new Set<string>();
   for (const e of events) for (const p of e.paths) paths.add(p);
@@ -37,27 +36,9 @@ function snapshot(doc: ProjectDocument) {
 }
 
 export interface ProjectDocumentContractOptions extends ContractOptions {
-  /**
-   * Edits part of a text file the way an editor does (a local change of part of
-   * the text, so review anchors move as while people type). The review cases
-   * (M4b) need it; without it they fail.
-   */
   editText?: EditText;
 }
 
-/**
- * Registers the ProjectDocumentPort contract. Every ProjectDocumentPort adapter
- * must pass it. `factory` is called at least once per test; documents encoded by
- * one port instance must decode in another. The M2 cases (versions and merge)
- * are named in PROJECT_DOCUMENT_VERSION_CASES, the M3b cases (updates and
- * presence) in PROJECT_DOCUMENT_LIVE_CASES, the M4a cases (history) in
- * PROJECT_DOCUMENT_HISTORY_CASES, the M4b cases (comments and track changes) in
- * PROJECT_DOCUMENT_REVIEW_CASES, the M4c cases (file links) in
- * PROJECT_DOCUMENT_LINK_CASES, the M4f case (the spell check language) in
- * PROJECT_DOCUMENT_SPELL_CASES; `options.expectedFailures` marks
- * those an adapter cannot pass yet. The presence timeout cases install Vitest
- * fake timers (Date included) for their own duration.
- */
 export function projectDocumentContract(
   factory: () => ProjectDocumentPort | Promise<ProjectDocumentPort>,
   options?: ProjectDocumentContractOptions,

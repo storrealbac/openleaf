@@ -1,7 +1,3 @@
-// Errors on the real engine, through the core's compile loop: by default the
-// engine goes on past an error and the loop shows the PDF it wrote; with
-// haltOnError, or when TeX gives up, the last good PDF stays. One worker, one
-// engine at a time; about 9 runs per engine.
 import { afterAll, describe, expect, it } from 'vitest';
 import { parseLatexLog, sourceToPdf } from '@core/domain';
 import type { CompilerPort, ToolResult } from '@core/application';
@@ -14,40 +10,35 @@ const TIMEOUT = 600_000;
 const ENGINES = ['pdflatex', 'xelatex', 'lualatex'] as const;
 const PREVIOUS = new TextEncoder().encode('%PDF-previous');
 
-/** An undefined command on line 10, good text after it on line 12. */
 const ERROR_ON_10 = [
-  '\\documentclass{article}', // 1
-  '\\begin{document}', // 2
-  'Firstline before the error.', // 3
-  '', // 4
-  'More text.', // 5
-  '', // 6
-  'Still more.', // 7
-  '', // 8
-  'And more.', // 9
-  'Here \\nosuchcommand{} it breaks.', // 10
-  '', // 11
-  'Textafter the error.', // 12
-  '\\end{document}', // 13
+  '\\documentclass{article}',
+  '\\begin{document}',
+  'Firstline before the error.',
+  '',
+  'More text.',
+  '',
+  'Still more.',
+  '',
+  'And more.',
+  'Here \\nosuchcommand{} it breaks.',
+  '',
+  'Textafter the error.',
+  '\\end{document}',
   '',
 ].join('\n');
 
-/** A page of good text, then an \input of a file the project does not have. */
 const MISSING_INPUT = '\\documentclass{article}\n\\begin{document}\nA first page.\n\\clearpage\n\\input{chapters/missing}\nAfter.\n\\end{document}\n';
 
-/** A page of good text, then 101 errors in one paragraph: TeX gives up at 100. */
 const HUNDRED_ERRORS = `\\documentclass{article}\n\\begin{document}\nA first page.\n\\clearpage\n${'\\nosuch '.repeat(101)}\n\n\\end{document}\n`;
 
-/** 1500 paragraphs with one error each: each paragraph starts TeX's count again. */
 const MANY_ERRORS = `\\documentclass{article}\n\\begin{document}\n${Array.from({ length: 1500 }, (_, i) => `Paragraph ${i} \\nosuch{} text.\n`).join('\n')}\\end{document}\n`;
-const MANY_FIRST_LINE = 3; // paragraph i is on line 3 + 2i
+const MANY_FIRST_LINE = 3;
 
 const MISSING_IMAGE = '\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\nBefore.\n\n\\includegraphics{figures/nofile.png}\n\nTextafter the image.\n\\end{document}\n';
 
 let compiler: CompilerPort | null = null;
 afterAll(() => compiler?.dispose());
 
-/** The real compiler, recording every result. */
 function recording(): { port: CompilerPort; results: ToolResult[] } {
   compiler ??= createBusytexCompiler({ assetsBaseUrl: ASSETS });
   const c = compiler;
@@ -126,8 +117,6 @@ describe('errors on the real engine', () => {
           expect(results).toHaveLength(1);
           expect(last.log).toMatch(/! Emergency stop|job aborted/);
           expect(state.pdf).toBe(PREVIOUS);
-          // The error is listed in main.tex. Its line is lost: the domain's log parser does not find
-          // the `l.5` context printed after "! Emergency stop." (reported; packages/domain is not this task's).
           expect(state.diagnostics).toContainEqual(
             expect.objectContaining({ severity: 'error', file: 'main.tex', message: "LaTeX Error: File `chapters/missing.tex' not found." }),
           );

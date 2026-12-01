@@ -1,6 +1,3 @@
-// The history view's model (app/features/history): what it reads, and how it
-// groups, pages and names versions. The screen itself is tested end to end
-// (tests/e2e/60 to 67).
 import type { Ports, ProjectHistory, ProjectSession } from '@core/application';
 import {
   FakeArchive,
@@ -48,7 +45,6 @@ async function openSession(): Promise<ProjectSession> {
   return session;
 }
 
-/** `count` versions, one minute apart, each with its own text of main.tex and a notes file. */
 function record(session: ProjectSession, count: number): void {
   for (let i = 0; i < count; i++) {
     session.document.createText('main.tex', tex(`Version ${i}.`));
@@ -57,7 +53,6 @@ function record(session: ProjectSession, count: number): void {
   }
 }
 
-/** The session's history, with every call counted. */
 function counting(history: ProjectHistory) {
   const calls = { list: 0, read: 0, changes: 0 };
   const wrapped: ProjectHistory = {
@@ -97,7 +92,7 @@ describe('the history view with 500 versions (Review Focus 3)', () => {
     const decodes = vi.spyOn(session.document, 'readVersion');
     const { calls, history } = counting(session.history);
     const browser = new HistoryBrowser(history, session.document);
-    browser.subscribe(() => {}); // as the view does
+    browser.subscribe(() => {});
     const versions = history.list();
     expect(versions).toHaveLength(500);
     const page = versions.slice(0, PAGE_SIZE);
@@ -112,7 +107,7 @@ describe('the history view with 500 versions (Review Focus 3)', () => {
     const decodes = vi.spyOn(session.document, 'readVersion');
     const { calls, history } = counting(session.history);
     const browser = new HistoryBrowser(history, session.document);
-    browser.subscribe(() => {}); // as the view does
+    browser.subscribe(() => {});
     const versions = history.list();
     const picked = versions[200];
     const before = versions[201];
@@ -120,7 +115,6 @@ describe('the history view with 500 versions (Review Focus 3)', () => {
 
     browser.select({ kind: 'version', id: picked.id });
     expect(calls).toMatchObject({ read: 2, changes: 1 });
-    // changes() reads the same two versions inside the session (it takes ids, not contents).
     expect(new Set(decodes.mock.calls.map(([id]) => id))).toEqual(new Set([picked.id, before.id]));
     const state = browser.getState();
     expect(state.from).toEqual({ kind: 'version', id: before.id });
@@ -129,13 +123,11 @@ describe('the history view with 500 versions (Review Focus 3)', () => {
     expect(state.file?.before).toMatchObject({ kind: 'text', text: tex('Version 298.') });
     expect(state.file?.after).toMatchObject({ kind: 'text', text: tex('Version 299.') });
 
-    // Another file of the same pair, and the same version again: nothing more is read.
     const other = state.changes?.find((c) => c.path === 'notes.tex');
     if (other) browser.selectFile(`${other.kind}:${other.path}`);
     browser.select({ kind: 'version', id: picked.id });
     expect(calls).toMatchObject({ read: 2, changes: 1 });
 
-    // The next one down: the version it shares with the last pair is cached.
     browser.select({ kind: 'version', id: before.id });
     expect(calls).toMatchObject({ read: 3, changes: 2 });
     browser.dispose();
@@ -145,7 +137,7 @@ describe('the history view with 500 versions (Review Focus 3)', () => {
     vi.useFakeTimers();
     const { calls, history } = counting(session.history);
     const browser = new HistoryBrowser(history, session.document);
-    browser.subscribe(() => {}); // as the view does
+    browser.subscribe(() => {});
     const picked = history.list()[3];
     if (!picked) throw new Error('no versions');
     browser.select({ kind: 'version', id: picked.id });
@@ -155,7 +147,6 @@ describe('the history view with 500 versions (Review Focus 3)', () => {
     expect(browser.getState().file?.after).toMatchObject({ text: tex('Version 499.') });
     const asked = calls.changes;
 
-    // A collaborator types: the comparison with now follows, once, after a short pause.
     session.document.createText('main.tex', tex('Typed meanwhile.'));
     session.document.createText('main.tex', tex('Typed meanwhile, and more.'));
     expect(calls.changes).toBe(asked);
@@ -169,7 +160,7 @@ describe('the history view with 500 versions (Review Focus 3)', () => {
     vi.useFakeTimers();
     const { calls, history } = counting(session.history);
     const browser = new HistoryBrowser(history, session.document);
-    browser.subscribe(() => {}); // as the view does
+    browser.subscribe(() => {});
     const picked = history.list()[0];
     if (!picked) throw new Error('no versions');
     browser.select({ kind: 'version', id: picked.id });

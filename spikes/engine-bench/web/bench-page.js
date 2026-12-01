@@ -1,17 +1,8 @@
-// Bench page: loads TeXlyre BusyTeX (npm texlyre-busytex 1.4.1) in its Web Worker and
-// exposes window.bench.compile({ project, engine, edit, mode }).
-//
-// mode 'full'        = wrapper defaults: fresh project dir, bibtex/biber auto-detected,
-//                      rerun loop on (at least 3 TeX passes for pdflatex, see RESULT.md).
-// mode 'incremental' = the design's warm path: aux files from the previous compile of the
-//                      same project+engine are written back in, bibtex/biber off, rerun off
-//                      (one TeX pass).
 import { BusyTexRunner, PdfLatex, XeLatex, LuaLatex } from '/lib/texlyre-busytex.js';
 
 const statusEl = document.getElementById('status');
 const status = (s) => { statusEl.textContent = s; };
 
-// Timestamp every message the engine worker posts, so we can split a compile into commands.
 const prints = [];
 const NativeWorker = window.Worker;
 window.Worker = class extends NativeWorker {
@@ -32,7 +23,7 @@ let initMs = null;
 let initPromise = null;
 const projectCache = new Map();
 const editCount = new Map();
-const auxStore = new Map(); // `${project}/${engine}` -> [{path, content}]
+const auxStore = new Map();
 
 const b64ToBytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 function bytesToB64(bytes) {
@@ -51,7 +42,7 @@ async function init() {
       catalogDataPackages: [],
       verbose: false,
     });
-    await runner.initialize(true); // Web Worker
+    await runner.initialize(true);
     initMs = performance.now() - t0;
     status(`engine ready in ${initMs.toFixed(0)} ms`);
     return { initMs, initDoneAt: performance.now() };
@@ -77,12 +68,10 @@ function applyEdit(files, project) {
   editCount.set(project, n);
   const f = files.find((x) => typeof x.content === 'string' && x.content.includes('%EDIT'));
   if (!f) throw new Error(`project ${project} has no %EDIT marker`);
-  // Append one character (cumulatively: the n-th edit leaves n characters) before the marker.
   f.content = f.content.replace('%EDIT', 'x'.repeat(n) + '%EDIT');
   return f.path;
 }
 
-// Turn the worker's print stream into per-command durations.
 function splitCommands(from, to) {
   const ev = prints.filter(([t]) => t >= from && t <= to);
   const cmds = [];
@@ -99,7 +88,7 @@ function splitCommands(from, to) {
   if (cur) { cur.end = to; cmds.push(cur); }
   const first = ev.length ? ev[0][0] : to;
   return {
-    setupMs: (cmds[0]?.start ?? to) - from, // resolve packages, (re)load module, write project files
+    setupMs: (cmds[0]?.start ?? to) - from,
     commands: cmds.map((c) => ({ cmd: c.cmd, ms: Math.round((c.end ?? to) - c.start) })),
     firstPrintMs: first - from,
   };
@@ -136,7 +125,6 @@ async function compile({ project, engine = 'pdflatex', edit = false, mode = 'ful
   }
   const t1 = performance.now();
   const ms = t1 - t0;
-  // Keep aux files for the next incremental compile (timed separately).
   let auxReadMs = null, auxFiles = null;
   if (result.success) {
     const r0 = performance.now();
@@ -158,7 +146,7 @@ async function compile({ project, engine = 'pdflatex', edit = false, mode = 'ful
     synctexBytes: result.synctex ? result.synctex.length : 0,
     pdfB64: result.pdf && result.pdf.length ? bytesToB64(result.pdf) : null,
     ms,
-    finishedAt: t1, // ms since navigation start
+    finishedAt: t1,
     initMs: initInfo.initMs,
     waitedForInitMs,
     breakdown: splitCommands(t0, t1),

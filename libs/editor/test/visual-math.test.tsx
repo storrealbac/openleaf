@@ -5,12 +5,6 @@ import { frames, mount } from './mount';
 import { at, cursor, drawnText, isHidden } from './visual-helpers';
 import { standInMath } from './visual-docs';
 
-/*
- * Formulas through the `math` prop (Task 2, Step 3), with a stand-in renderer: source while it
- * loads, typeset when ready, source with a quiet mark when it rejects one; the preamble's
- * definitions passed as macros; an edit inside one formula redraws that formula only.
- */
-
 const settle = async () => {
   await new Promise((r) => setTimeout(r, 60));
   await frames();
@@ -40,12 +34,10 @@ describe('formulas', () => {
     await expect.poll(() => view.contentDOM.querySelectorAll('.typeset').length).toBe(6);
     const modes = Object.fromEntries(math.calls.map((c) => [c.tex.trim(), c.display]));
     expect(modes).toMatchObject({ i: false, p: false, d: true, e: true });
-    // An environment is typeset whole, as MathJax takes it.
     expect(math.calls.some((c) => c.tex.startsWith('\\begin{equation}') && c.display)).toBe(true);
     const inline = view.contentDOM.querySelector('.cm-ol-visual-math');
     expect(inline?.getAttribute('role')).toBe('img');
     expect(inline?.getAttribute('aria-label')).toBe('Formula: $i$');
-    // A display formula alone on its lines is a block of its own.
     expect(view.contentDOM.querySelectorAll('.cm-ol-visual-mathBlock').length).toBe(4);
   });
 
@@ -105,7 +97,6 @@ describe('formulas', () => {
     view.dispatch({ changes: { from: at(view, 'b'), insert: 'B' }, annotations: Transaction.addToHistory.of(false) });
     await expect.poll(() => drawnText(view)).toContain('⟦Bb⟧');
     expect(math.calls.slice(before).map((c) => c.tex)).toEqual(['Bb']);
-    // The other two kept their elements; the cursor did not move.
     const after = [...view.contentDOM.querySelectorAll('.cm-ol-visual-math')];
     expect(after[0]).toBe(drawn[0]);
     expect(after[2]).toBe(drawn[2]);
@@ -117,7 +108,6 @@ describe('formulas', () => {
     await expect.poll(() => drawnText(view)).toContain('⟦a⟧');
     const el = view.contentDOM.querySelector('.cm-ol-visual-math');
     view.dispatch({ changes: { from: 1, insert: 'q' } });
-    // Synchronously after the change: still the old drawing, never the source text.
     expect(el?.isConnected).toBe(true);
     expect(el?.textContent).toBe('⟦a⟧');
     await expect.poll(() => drawnText(view)).toContain('⟦qa⟧');
@@ -129,7 +119,6 @@ describe('formulas', () => {
     await settle();
     expect(math.loads()).toBe(0);
     await rerender({ mode: 'source', math: math.loader });
-    // The cursor goes to the end: at the start it would touch the formula, which is then shown as source.
     view.dispatch({ changes: { from: 0, insert: '$x$ ' }, selection: { anchor: 'no formula here'.length + 4 } });
     await settle();
     expect(math.loads()).toBe(0);
@@ -147,7 +136,6 @@ describe('formulas', () => {
     const { view } = await formulas('a $x$ b\n\\[\ny\n\\]\nz', math);
     await expect.poll(() => math.waiting().length).toBe(2);
     await settle();
-    // Loading: the source, quietly; nothing typeset, no reserved height.
     const loading = [...view.contentDOM.querySelectorAll('.cm-ol-visual-math')];
     expect(loading).toHaveLength(2);
     for (const el of loading) {
@@ -163,11 +151,9 @@ describe('formulas', () => {
     expect(drawnText(view)).toContain('⟦x⟧');
     expect(drawnText(view)).toContain('⟦y⟧');
     expect(view.contentDOM.querySelectorAll('.cm-ol-visual-mathPending')).toHaveLength(0);
-    // Clones of the filled elements, not the elements themselves; the renderer was not asked again.
     for (const el of pending) expect(el.isConnected).toBe(false);
     expect(math.calls.length).toBe(calls);
     expect(math.listeners()).toBe(0);
-    // Drawn again later (the cursor through it and out): from the cache, typeset at once.
     await cursor(view, at(view, 'x'));
     await cursor(view, view.state.doc.length);
     await settle();
@@ -194,7 +180,6 @@ describe('formulas', () => {
     const math = standInMath({ pending: 'fill' });
     const first = await formulas('a $x$ b\nz', math);
     await expect.poll(() => math.listeners()).toBe(1);
-    // The cursor in the formula shows its source: the widget is gone, and so is its listener.
     await cursor(first.view, at(first.view, 'x'));
     await settle();
     expect(math.listeners()).toBe(0);
@@ -202,7 +187,6 @@ describe('formulas', () => {
     await expect.poll(() => math.listeners()).toBe(1);
     first.screen.unmount();
     expect(math.listeners()).toBe(0);
-    // Settling after the editor has gone does nothing (no error, no dispatch to a destroyed view).
     math.settle();
     await settle();
   });

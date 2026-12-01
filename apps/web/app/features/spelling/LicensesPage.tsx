@@ -3,22 +3,8 @@ import { ChevronRight, CircleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { LicenseEntry, LicenseGroup, SharedText } from './licenses';
 
-// Types only from licenses.ts: its values read every notice text, which must stay out of the
-// page's JavaScript (they arrive in the loader's data). Same order as LICENSE_GROUPS there.
 const GROUPS: readonly LicenseGroup[] = ['app', 'editor', 'pdf', 'tex', 'spelling', 'builtIn', 'other'];
 
-/**
- * The "Licenses" page: every notice the code and data the site ships or serves ask to be
- * shown, and the offer of this app's own source (AGPL-3.0, section 13). Each entry gives its
- * name, version, licence, copyright line and where its source is; its notice texts are behind a
- * "Show the full text" disclosure (a native one, so it works in the prerendered page before any
- * script runs). A text that several entries share is shown once, in the last section, and each
- * entry links to it. A notice that is still missing says so, and the list of them comes first.
- * Every text is someone else's: it is shown as plain text, never as markup.
- *
- * `sourceUrl` is the public source repository (features/spelling/source-repository.ts); null
- * says that the source will be linked here.
- */
 export function LicensesPage({
   entries,
   texts = [],
@@ -142,7 +128,6 @@ function Entry({ entry, texts, sourceUrl }: { entry: LicenseEntry; texts: Readon
   const t = useT('privacy');
   const what = entry.textKey ? t(`licenses.${entry.textKey}.what`) : entry.what;
   const note = entry.textKey ? t(`licenses.${entry.textKey}.note`) : entry.note;
-  // The app's own entry, and the templates (ours too), point at this site's source repository.
   const ours = entry.textKey === 'app' || entry.textKey === 'templates';
   const source = ours ? (sourceUrl ? [sourceUrl] : []) : entry.source;
   const titleId = `license-${entry.id}`;

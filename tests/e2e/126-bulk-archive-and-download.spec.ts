@@ -1,6 +1,3 @@
-// e2e 126: three selected projects are archived in one action (the bar says how many
-// are selected; the header checkbox selects the rows shown) and downloaded as three
-// zips, each the project's export.
 import { expect, test, type Download } from '@playwright/test';
 import { importProject, listEntry, listHeading, rowNames, selectRows, selectionBar, SMALL_MAIN } from './dashboard';
 import { bytesOf } from './helpers';
@@ -14,7 +11,6 @@ test('three projects archived in one action and downloaded as three zips', async
 
   await selectRows(page, NAMES);
   await expect(selectionBar(page)).toContainText('3 selected');
-  // The header checkbox says some are selected.
   const all = page.getByRole('checkbox', { name: 'Select all projects shown', exact: true });
   expect(await all.evaluate((el) => (el as HTMLInputElement).indeterminate)).toBe(true);
   await selectionBar(page).getByRole('button', { name: 'Archive', exact: true }).click();
@@ -23,7 +19,6 @@ test('three projects archived in one action and downloaded as three zips', async
   await expect(listHeading(page)).toBeFocused();
   await expect(listEntry(page, 'archived')).toContainText('3');
 
-  // In the archive: the header checkbox selects the three, and Download gives three zips.
   await listEntry(page, 'archived').click();
   await all.check();
   await expect(selectionBar(page)).toContainText('3 selected');

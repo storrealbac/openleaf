@@ -1,29 +1,3 @@
-// Drive share spike: one button per probe, every result appended to an on-page log.
-// No build step. Throwaway code.
-//
-// Docs each call was checked against (2026-11-29):
-// - GIS token client (initTokenClient, requestAccessToken, prompt values, TokenResponse.expires_in):
-//   https://developers.google.com/identity/oauth2/web/reference/js-reference
-// - Script URLs and gapi.load for Picker:
-//   https://developers.google.com/workspace/drive/picker/guides/sample
-// - PickerBuilder.setAppId (project number, required for drive.file):
-//   https://developers.google.com/workspace/drive/picker/reference/picker.pickerbuilder.setappid
-// - DocsView.setFileIds (comma-separated ids; ids the user cannot access are excluded):
-//   https://developers.google.com/workspace/drive/picker/reference/picker.docsview.setfileids
-// - DocsView (setIncludeFolders, setSelectFolderEnabled, setOwnedByMe):
-//   https://developers.google.com/workspace/drive/picker/reference/picker.docsview
-// - Multipart upload (POST /upload/drive/v3/files?uploadType=multipart, 5 MB limit):
-//   https://developers.google.com/workspace/drive/api/guides/manage-uploads
-// - Media update (PATCH /upload/drive/v3/files/{fileId}?uploadType=media), scopes include drive.file:
-//   https://developers.google.com/workspace/drive/api/reference/rest/v3/files/update
-// - permissions.create (sendNotificationEmail, scopes include drive.file):
-//   https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/create
-// - revisions.list / revisions.update, keepForever (max 200 per file, binary files only):
-//   https://developers.google.com/workspace/drive/api/reference/rest/v3/revisions
-//   https://developers.google.com/workspace/drive/api/reference/rest/v3/revisions/update
-// - about.get (fields required, scopes include drive.file):
-//   https://developers.google.com/workspace/drive/api/reference/rest/v3/about/get
-
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const DRIVE = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
@@ -33,8 +7,6 @@ const LOG_KEY = 'drive-share-spike-log';
 const $ = (id) => document.getElementById(id);
 const state = { config: null, token: null, tokenExpiresAt: 0, account: null, tokenClient: null, pending: null };
 let log = loadLog();
-
-// ---------------------------------------------------------------- probes
 
 const probes = [
   { id: '1', who: 'A, B', label: '1 Sign in (drive.file)', needs: 'gis', run: probeSignIn },
@@ -101,7 +73,6 @@ async function probeOpenById(probe) {
     const id = $(field).value.trim();
     if (id) await readFile(probe, id, field === 'fileId' ? 'main' : 'reader');
   }
-  // What does the app see at all with this token?
   await api(probe, 'files.list (everything this app can see)', 'GET', `${DRIVE}/files`, {
     query: { pageSize: '20', fields: 'files(id,name,mimeType)', q: 'trashed=false' },
   });
@@ -222,10 +193,7 @@ function note(probe, text) {
   add(probe, 'note', { observed: text });
 }
 
-// ---------------------------------------------------------------- Drive helpers
-
 function payload(text) {
-  // Small binary-looking body: 4 magic bytes, then text. Stored as application/octet-stream.
   const head = new Uint8Array([0x89, 0x54, 0x50, 0x0a]);
   const body = new TextEncoder().encode(`${text} | by ${state.account ?? 'unknown'} | ${new Date().toISOString()}`);
   const out = new Uint8Array(head.length + body.length);
@@ -317,8 +285,6 @@ async function api(probe, call, method, url, opts = {}) {
   return r;
 }
 
-// ---------------------------------------------------------------- GIS + Picker
-
 function requestToken(overrides) {
   return new Promise((resolve) => {
     state.pending = resolve;
@@ -402,8 +368,6 @@ async function loadGoogle() {
   });
 }
 
-// ---------------------------------------------------------------- log + UI
-
 function add(probe, status, body) {
   const entry = { probe, status, body, at: new Date().toISOString(), account: state.account };
   log.push(entry);
@@ -416,7 +380,7 @@ function loadLog() {
 }
 
 function saveLog() {
-  try { localStorage.setItem(LOG_KEY, JSON.stringify(log)); } catch { /* log stays in memory */ }
+  try { localStorage.setItem(LOG_KEY, JSON.stringify(log)); } catch {}
 }
 
 function renderEntry(e) {
@@ -500,7 +464,6 @@ function buildButtons() {
 }
 
 function enable(level) {
-  // level: 'config' (config ok) or 'gis' (config ok and Google scripts loaded)
   for (const b of document.querySelectorAll('button[data-probe]')) {
     if (b.dataset.needs === 'config' || level === 'gis') b.disabled = false;
   }

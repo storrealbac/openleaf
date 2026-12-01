@@ -19,7 +19,6 @@ import { LocateNotice, type LocateNoticeState } from '../compile-tools/LocateNot
 import type { ProjectCompletion } from '../editor-aids/completion';
 import { DEFAULT_EDITOR_SETTINGS, type EditorSettings } from '../editor-aids/settings';
 import type { SymbolPaletteBlock } from '../editor-aids/SymbolPalette';
-// The symbol palette and the formatting toolbar load when first shown (apps/web/CODE-SPLITTING.md).
 import { FormatToolbar, InsertFigureDialog, InsertTableDialog, SymbolPalette, retrySpelling, settingsPart, symbolsPart } from '../../lazy/workspace';
 import type { SymbolEntry } from '../editor-aids/symbols';
 import { isLatexPath } from '../spelling/language';
@@ -35,44 +34,24 @@ import { MathNote } from '../visual/MathNote';
 import { ModeSwitch } from '../visual/ModeSwitch';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-/** The "show in PDF" shortcut as the keyboard shows it, and for aria-keyshortcuts. */
 export const SHOW_IN_PDF_SHORTCUT = {
   label: isMac ? '⌘⌥↩' : 'Ctrl+Alt+Enter',
   aria: isMac ? 'Meta+Alt+Enter' : 'Control+Alt+Enter',
   key: showInPdfKey,
 };
 
-/** What the editors need for comments and track changes. */
 export interface EditorReview {
-  /** The panel's selection: the marks each editor draws come through it (the selected one active). */
   selection: ReviewSelection;
-  /** The name tracked edits are recorded under: the one the session writes under. */
   author(): string;
-  /** The time a tracked edit gets. */
   now(): number;
 }
 
-/**
- * One binding and one editor per open text file. A binding follows the file's
- * text, not its path, so a rename keeps the editor (and its undo history); the
- * cache entry moves with the path. A removed file's binding is dropped: its
- * editor stops accepting input and is closed. When the record at a path is no
- * longer the one an entry is bound to (the file was deleted and made again, a
- * history restore replaced it, another copy renamed it away and made a new one,
- * or a record made apart on another copy took the path), entry() binds a new
- * editor to the record there now, with a new key. With `live`, each editor also shows
- * other people's cursors in its file (the binding publishes this user's). With
- * `review`, the binding records tracked edits under the session's author while
- * the project's switch is on, and the editor draws the file's comments and
- * suggestions.
- */
 export class EditorRegistry {
   private next = 1;
   private readonly entries = new Map<
     string,
     {
       key: number;
-      /** The id of the file record the binding edits (ProjectDocument.fileIds). */
       file: string | undefined;
       binding: Extension;
       cursors: RemoteCursorSource | undefined;
@@ -135,7 +114,6 @@ const NONE: readonly EditorDiagnostic[] = [];
 const noSubscription = () => () => undefined;
 const noKey = () => '';
 
-/** Diagnostics with a line, grouped by file, for the editors' gutters. */
 export function diagnosticsByFile(
   diagnostics: readonly Diagnostic[],
   message: (d: Diagnostic) => string = (d) => d.message,
@@ -175,35 +153,20 @@ export function EditorPane({
   registry: EditorRegistry;
   files: ReadonlyMap<string, DocEntry>;
   diagnostics: readonly Diagnostic[];
-  /** A viewer's editors: live changes and cursors still show, nothing can be typed. */
   readOnly?: boolean;
-  /** The project's track changes switch is on: said above the editor. */
   tracking?: boolean;
-  /** Turns the switch off (editors); absent for a viewer. */
   onTurnOffTracking?: () => void;
-  /** A comment or suggestion was clicked or reached by keyboard in an editor. */
   onSelectMark?(id: string): void;
-  /** Comment on the selection of the file at `path` (editors). */
   onAddComment?(path: string, range: TextRange): void;
-  /** "Show in PDF" from the file at `path` (its shortcut, or the control above the editor); for viewers and linked files too: it edits nothing. */
   onShowInPdf?(path: string, place: { line: number; column: number }): void;
-  /** A quiet note on a jump that found nothing (shown when it is the editor's). */
   notice?: LocateNoticeState | null;
-  /** This device's editor settings (editor-aids/settings.ts), applied to every open editor in place. */
   editorSettings?: EditorSettings;
-  /** Labels, citations and files of the project, for every editor (each gets its own view). */
   completion?: ProjectCompletion;
-  /** The symbol palette is shown below the editor. */
   symbolsOpen?: boolean;
-  /** Shows or hides it; without it there is no control for it (a viewer). */
   onSymbolsOpenChange?(open: boolean): void;
-  /** Opens the editor settings. */
   onOpenSettings?(): void;
-  /** The project's spell check, for every editor of a LaTeX file that can be edited; absent while this device's switch is off. */
   spelling?: ProjectSpellingSource;
-  /** Code or visual editing (M4h; `editorSettings.mode` is the choice): without it there is no switch. */
   onEditorModeChange?(mode: EditorMode): void;
-  /** The formula typesetter, for every editor in visual mode (features/visual/math.ts). */
   math?: MathLoading;
 }) {
   const t = useT('editor');
@@ -217,10 +180,8 @@ export function EditorPane({
   const textFiles = openFiles.filter((p) => files.get(p)?.kind === 'text');
   const message = useDiagnosticMessage();
   const byFile = useMemo(() => diagnosticsByFile(diagnostics, message), [diagnostics, message]);
-  // A file linked to Zotero is replaced as a whole on refresh: read-only while linked, for everyone.
   const links = useFileLinks(session);
   const activeLink = active !== null && activeEntry?.kind === 'text' ? links.get(active) : undefined;
-  // The symbol palette inserts at the shown editor's cursor, then gives that editor the focus back.
   const symbolsBlocked: SymbolPaletteBlock | null = readOnly ? 'viewer' : activeEntry?.kind !== 'text' || active === null ? 'noFile' : activeLink ? 'linked' : null;
   const insertSymbol = (symbol: SymbolEntry) => {
     const api = active === null ? null : registry.api(active);
@@ -228,11 +189,8 @@ export function EditorPane({
     api.insert(symbol.insert, symbol.cursorOffset === undefined ? undefined : { cursorOffset: symbol.cursorOffset });
     api.focus();
   };
-  // Drawn again when the spell check's key changes, so each editor reads the new key (the source stays the same object).
   useSyncExternalStore(spelling?.subscribe ?? noSubscription, spelling?.getKey ?? noKey);
   const checked = (path: string) => spelling !== undefined && !readOnly && isLatexPath(path) && !links.has(path);
-  // Visual mode (M4h): the device's mode for LaTeX files (others stay in code), the shared typesetter,
-  // the project's images, and the state at each editor's cursor for the formatting toolbar.
   const modeOf = (path: string): EditorMode => (canBeVisual(path) ? editorSettings.mode : 'source');
   const mathLoader = useMathLoader(math);
   const [formatStates] = useState(() => new FormatStates());
@@ -249,8 +207,6 @@ export function EditorPane({
     api.format(command);
     api.focus();
   };
-  // Insert figure and insert table: opened by the toolbar or the command palette; they insert at the shown
-  // editor's cursor, and the text takes the focus back when they close.
   const shownFile = shownFileOf(session.document, files, active, { readOnly, linked: activeLink !== undefined });
   const shownId = shownFile?.id ?? null;
   const shownEditable = shownFile?.editable === true;
@@ -384,7 +340,6 @@ export function EditorPane({
                     aria-label={t('compileTools.showInPdf')}
                     aria-keyshortcuts={SHOW_IN_PDF_SHORTCUT.aria}
                     className="mb-1.5 shrink-0 self-end"
-                    // Keep the editor's focus and cursor: the jump goes from the cursor, and the focus stays in the source.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => registry.api(active)?.showInPdf()}
                   />
@@ -469,7 +424,6 @@ function BinaryPreview({ session, path, size, hash }: { session: ProjectSession;
     } catch {
       return null;
     }
-    // The hash identifies the content; a new upload under the same path changes it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, path, hash]);
   const url = useMemo(() => {

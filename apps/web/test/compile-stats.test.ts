@@ -1,6 +1,3 @@
-// The compile stats of the workspace's model (app/features/workspace/model.ts) when the route leaves `/p/<id>` and comes
-// back while the old session's compile is still running (formal review session-reopen-overlap, VERDICT-cx4
-// and VERDICT-cx5): the old session's run ends while the new Workspace already counts. The screen is tested end to end.
 import type { Ports, ProjectSession } from '@core/application';
 import {
   FakeArchive,
@@ -22,7 +19,6 @@ import { CompileStatsCounter, type CompileStats } from '../app/features/workspac
 
 const MAIN = '\\documentclass{article}\n\\begin{document}\n\\section{One}\n\\end{document}\n';
 
-/** One tab: the page's monitored compiler, with every engine run held until released. */
 async function tab() {
   const inner = new FakeCompiler();
   const { compiler, monitor } = monitorCompiler(inner);
@@ -59,7 +55,6 @@ async function tab() {
     monitor,
     inner,
     held,
-    /** Lets every held and later run through. */
     releaseAll: () => {
       inner.setHandler(null);
       for (const release of held.splice(0)) release();
@@ -67,20 +62,16 @@ async function tab() {
   };
 }
 
-/** What the route does on leave: the old session closes, its compile still in the engine. Session 1 compiles first. */
 async function leaveDuringCompile(t: Awaited<ReturnType<typeof tab>>): Promise<{ closing: Promise<void>; since: number }> {
   const s1 = await t.app.openProject(t.id);
   s1.compileNow();
   await vi.advanceTimersByTimeAsync(0);
   expect(t.held).toHaveLength(1);
   const closing = s1.close();
-  // The runs asked for before the route opens the project again: none of them is the new session's.
   return { closing, since: t.inner.runs.length };
 }
 
-/** The stats the new Workspace shows once session 2's compile is done. */
 async function finish(t: Awaited<ReturnType<typeof tab>>, s2: ProjectSession, shown: CompileStats[], closing: Promise<void>) {
-  // Session 1's run ends; its close() ends.
   t.held[0]?.();
   await closing;
   t.releaseAll();
@@ -103,11 +94,9 @@ describe('the compile stats of a project reopened while the old session closes',
     const s2 = await t.app.openProject(t.id);
     const shown: CompileStats[] = [];
     const off = new CompileStatsCounter((s) => shown.push(s)).watch(s2, t.monitor, since);
-    // Session 2's compile starts after the Workspace subscribed: its pass 1 resets the count before session 1's run ends.
     s2.compileNow();
     await vi.advanceTimersByTimeAsync(0);
     await finish(t, s2, shown, closing);
-    // Session 2 compiled the same file from a record without session 1's downloads: one class fetched once.
     expect(shown[0]).toEqual({ runs: t.inner.runs.length - since, treeFetches: 1 });
     off();
     await s2.close();
@@ -117,7 +106,6 @@ describe('the compile stats of a project reopened while the old session closes',
     const t = await tab();
     const { closing, since } = await leaveDuringCompile(t);
     const s2 = await t.app.openProject(t.id);
-    // The route compiles right after the open, before React mounts the Workspace: pass 1 reaches no counter.
     s2.compileNow();
     await vi.advanceTimersByTimeAsync(0);
     const shown: CompileStats[] = [];

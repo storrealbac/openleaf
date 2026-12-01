@@ -6,7 +6,6 @@ import { freshDbName } from './databases';
 
 const encoder = new TextEncoder();
 
-/** Deterministic bytes (xorshift32). */
 function pseudoRandomBytes(length: number, seed: number): Uint8Array {
   const out = new Uint8Array(length);
   let x = seed >>> 0 || 1;
@@ -49,14 +48,12 @@ const ACCESS: ProjectAccess = {
   removed: [{ publicKey: key('b'), at: 1_700_000_100_000 }],
 };
 
-/** Bytes equality without a per-byte diff, which is unusable at 20 MB. */
 function sameBytes(a: Uint8Array | undefined, b: Uint8Array): boolean {
   if (!a || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 }
 
-/** Takes the write counter out of a listing record, as code from before the counter saved it. */
 function withoutWrites(dbName: string, id: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(dbName);
@@ -101,7 +98,6 @@ function countRecords(dbName: string, storeName: string): Promise<number> {
   });
 }
 
-/** A Uint8Array whose buffer has been transferred away: IndexedDB refuses to store it. */
 function detachedBytes(): Uint8Array {
   const bytes = new Uint8Array(16);
   structuredClone(bytes.buffer, { transfer: [bytes.buffer] });
@@ -114,7 +110,6 @@ describe('createIndexedDbStore', () => {
     const big = pseudoRandomBytes(20 * 1024 * 1024, 11);
     await createIndexedDbStore(dbName).save(project('p', 1, { blobs: new Map([[HASH_A, big]]) }));
 
-    // A second store on the same database stands in for a page reload.
     const loaded = await createIndexedDbStore(dbName).load('p');
     expect(loaded?.blobs.size).toBe(1);
     expect(sameBytes(loaded?.blobs.get(HASH_A), big)).toBe(true);
@@ -125,8 +120,6 @@ describe('createIndexedDbStore', () => {
     const big = pseudoRandomBytes(20 * 1024 * 1024, 12);
     await store.save(project('p', 1, { blobs: new Map([[HASH_A, big]]) }));
 
-    // Blobs are content-addressed, so a known hash is never written again. Passing
-    // different bytes under the same hash makes a rewrite visible.
     await store.save(
       project('p', 2, {
         state: encoder.encode('second save'),
@@ -150,9 +143,6 @@ describe('createIndexedDbStore', () => {
   });
 
   it('issues the whole write in the calling task, with no read first, once the database is open', async () => {
-    // A save started at page hide must reach IndexedDB before the page is gone:
-    // a request whose result the save waits for would never be answered.
-    // A shared project, so the link, the access list and the compile choices are in the write too.
     const store = createIndexedDbStore(freshDbName());
     await store.save(project('p', 1, { remote: LINK, access: ACCESS, blobs: new Map([[HASH_A, encoder.encode('a')], [HASH_B, encoder.encode('b')]]) }));
     const reads: string[] = [];
@@ -183,7 +173,6 @@ describe('createIndexedDbStore', () => {
     const rotated: ProjectAccess = { ...ACCESS, epoch: 4, roomId: 's'.repeat(32) };
     let saved: ReturnType<typeof store.save>;
     try {
-      // M4i: the chat part goes with the same write; it needs no read either.
       saved = store.save(
         project('p', 2, {
           state: encoder.encode('at page hide'),
@@ -194,7 +183,6 @@ describe('createIndexedDbStore', () => {
           compile: { stopOnFirstError: true, draft: true },
         }),
       );
-      // Synchronously, before any task or microtask runs.
       expect(reads).toEqual([]);
       expect(commits).toHaveLength(1);
     } finally {
@@ -212,7 +200,6 @@ describe('createIndexedDbStore', () => {
   });
 
   it('puts back a blob another store instance deleted, when this one still lists it', async () => {
-    // Two tabs on one project: tab 2 removes an image, tab 1 still has it.
     const dbName = freshDbName();
     const tab1 = createIndexedDbStore(dbName);
     const tab2 = createIndexedDbStore(dbName);
@@ -228,8 +215,6 @@ describe('createIndexedDbStore', () => {
     const dbName = freshDbName();
     await createIndexedDbStore(dbName).save(project('p', 1, { blobs: new Map([[HASH_A, encoder.encode('a')]]) }));
     await createIndexedDbStore(dbName).save(project('p', 2, { blobs: new Map([[HASH_B, encoder.encode('b')]]) }));
-    // countRecords first: its connection closes only once its transaction ends, and a
-    // connection still open when the test's cleanup deletes the database blocks it.
     expect(await countRecords(dbName, 'blobs')).toBe(1);
     expect([...((await createIndexedDbStore(dbName).load('p'))?.blobs.keys() ?? [])]).toEqual([HASH_B]);
   });
@@ -242,7 +227,6 @@ describe('createIndexedDbStore', () => {
     const seen1 = (await tab1.load('p'))?.writes ?? 0;
     const seen2 = (await tab2.load('p'))?.writes ?? 0;
     expect(seen2).toBe(seen1);
-    // Tab 1 adds an image; tab 2, which never saw it, saves without it.
     const saved = await tab1.save(project('p', 2, { state: encoder.encode('tab 1'), blobs: new Map([[HASH_A, encoder.encode('image')]]) }), { writes: seen1 });
     expect(saved).toMatchObject({ status: 'saved' });
     expect(await tab2.save(project('p', 3, { state: encoder.encode('tab 2') }), { writes: seen2 })).toMatchObject({ status: 'changed' });
@@ -270,7 +254,6 @@ describe('createIndexedDbStore', () => {
     let saved: ReturnType<typeof store.save>;
     try {
       saved = store.save(project('p', 2, { state: encoder.encode('at page hide') }), { writes, urgent: true });
-      // Synchronously, before any task or microtask runs.
       expect(commits).toHaveLength(1);
       expect(puts).toEqual(['projects', 'contents']);
     } finally {
@@ -289,10 +272,8 @@ describe('createIndexedDbStore', () => {
     await tab1.save(project('p', 1, { blobs: new Map([[HASH_A, image]]) }));
     const seen1 = (await tab1.load('p'))?.writes ?? 0;
     const seen2 = (await tab2.load('p'))?.writes ?? 0;
-    // Tab 2 removes the image and saves; tab 1, which still has it, is refused.
     expect(await tab2.save(project('p', 2, { state: encoder.encode('tab 2') }), { writes: seen2 })).toMatchObject({ status: 'saved' });
     expect(await tab1.save(project('p', 3, { blobs: new Map([[HASH_A, image]]) }), { writes: seen1 })).toMatchObject({ status: 'changed' });
-    // Tab 1 saves urgently at page hide, with the image; the page is gone before any later transaction is created.
     const transaction = IDBDatabase.prototype.transaction;
     let saved: ReturnType<typeof tab1.save>;
     try {
@@ -329,7 +310,6 @@ describe('createIndexedDbStore', () => {
       await withoutWrites(dbName, 'p');
       const store = createIndexedDbStore(dbName);
       const writes = (await store.load('p'))?.writes ?? 0;
-      // The older version's tab saves again: no counter either.
       await old.save(project('p', 2, { state: encoder.encode('theirs') }));
       await withoutWrites(dbName, 'p');
       const refused = await store.save(project('p', 3, { state: encoder.encode('mine') }), { writes });
@@ -346,7 +326,6 @@ describe('createIndexedDbStore', () => {
       await withoutWrites(dbName, 'p');
       const first = await store.save(project('p', 2), { writes: (await store.load('p'))?.writes ?? 0 });
       const seen = first && first.status === 'saved' ? first.writes : 0;
-      // The older version's tab saves over it, and another tab of this version after that one.
       await store.save(project('p', 3));
       await withoutWrites(dbName, 'p');
       const second = await store.save(project('p', 4, { state: encoder.encode('theirs') }), { writes: (await store.load('p'))?.writes ?? 0 });
@@ -369,7 +348,6 @@ describe('createIndexedDbStore', () => {
     const stored = await createIndexedDbStore(dbName).list();
     expect(stored.map((m) => m.id)).toEqual([added[0]]);
     expect(await countRecords(dbName, 'blobs')).toBe(1);
-    // The tab that lost saves the winner's record whole, blobs included.
     const loaded = await (added[0] === 'p1' ? tab2 : tab1).load(added[0] ?? '');
     expect(loaded?.blobs.get(HASH_A)).toEqual(image);
   });
@@ -421,7 +399,7 @@ describe('createIndexedDbStore', () => {
     const store = createIndexedDbStore(dbName);
     await store.save(project('p', 1));
     await new Promise<void>((resolve, reject) => {
-      // eslint-disable-next-line no-restricted-properties -- the test itself: another tab deletes the database, and 'blocked' must fail at once
+      // eslint-disable-next-line no-restricted-properties
       const request = indexedDB.deleteDatabase(dbName);
       request.onsuccess = () => resolve();
       request.onerror = () => reject(request.error ?? new Error('delete failed'));
@@ -433,10 +411,6 @@ describe('createIndexedDbStore', () => {
   });
 
   describe('when the browser is out of storage space', () => {
-    // A real quota cannot be lowered here: Chromium ignores CDP's
-    // Storage.overrideQuotaForOrigin in the test browser's context (quota stays
-    // 10 GB). Instead, `put` throws the QuotaExceededError DOMException that
-    // Chromium raises, for any value over 1 MB.
     const originalPut = IDBObjectStore.prototype.put;
 
     afterEach(() => {

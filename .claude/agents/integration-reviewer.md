@@ -16,7 +16,6 @@ You look for what the integration broke. You change nothing. Shared rules: `AGEN
    - public contracts: each package's `exports`, the import paths other workspaces use, stored data
      formats and keys, routes, wire formats, environment variable names;
    - the dependency direction, imports between slices, new import cycles, modules that only forward;
-   - a fix without a regression test, or a regression test that would pass without its fix;
    - a removed test or export that something still needs;
    - a fallback that came back, configuration read outside the composition;
    - any `.tla`, `.cfg` or trace file inside the repository.

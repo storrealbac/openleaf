@@ -1,8 +1,3 @@
-// Binary files through the room when the link is poor: copies lost on the way,
-// and a sender whose chunks come out slowly (a throttled background tab). Each
-// simulated browser has its own ports and shares one Drive stand-in and one
-// MemoryRelayHub; a browser's link to the relays can lose or hold large frames
-// (the chunks of a binary) while the small ones (updates, announcements) pass.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, Ports, ProjectSession } from '../index';
 import type { Account } from '../shared/ports/auth';
@@ -29,15 +24,12 @@ import { inMemoryPorts } from '../testing/in-memory-ports';
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const doc = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
 
-/** A frame this large carries a chunk of a binary; updates and announcements are far smaller. */
 const LARGE = 10_000;
 
 interface Browser {
   name: string;
-  /** What the link does with a large frame: send it, lose it, or hold it until release(). */
   large: 'send' | 'lose' | 'hold';
   held: (() => void)[];
-  /** The large frames it gave to its link, whatever the link did with them. */
   largeProduced: number;
   transport: MemoryCollabTransport;
   store: MemoryProjectStore;
@@ -92,12 +84,10 @@ function makeBrowser(w: World, name: string): Browser {
   return b;
 }
 
-/** Sends the `n` oldest large frames this browser's link holds. */
 function release(b: Browser, n: number): void {
   for (const send of b.held.splice(0, n)) send();
 }
 
-/** A room of two editors, settled: a owns the file in Drive and shares it, b opened it from Drive. */
 async function room(options: MemoryRelayHubOptions = {}): Promise<World> {
   const w: World = { hub: new MemoryRelayHub(options), drive: new MemoryRemoteStore(), remoteId: '', browsers: [] };
   const a = makeBrowser(w, 'a');
@@ -132,7 +122,6 @@ const holds = (b: Browser, path: string): boolean => {
   }
 };
 
-/** Large frames this browser sent that reached a relay, counted once whatever the number of relays. */
 const largeSent = (w: World, b: Browser): number => new Set(w.hub.sent(b.transport).filter((f) => f.bytes.length >= LARGE).map((f) => f.seq)).size;
 
 async function keysOf(b: Browser): Promise<RoomKeys> {
@@ -141,16 +130,13 @@ async function keysOf(b: Browser): Promise<RoomKeys> {
   return roomKeys(access);
 }
 
-/** A session's id in the room (internal: to ask as that session). */
 const sid = (b: Browser): string => (b.session as unknown as { collab: { sessionId: string } }).collab.sessionId;
 
-/** Puts a blob-request in the room, as the session `from`. */
 async function ask(w: World, b: Browser, from: string, everyone: boolean, hash: string): Promise<void> {
   const keys = await keysOf(b);
   for (const f of await sealMessage(new FakeCrypto(), keys, from, 9_000, { type: 'blob-request', everyone, hashes: [hash] })) w.hub.inject(keys.roomId, f);
 }
 
-/** From now on this browser's SHA-256 of anything this large answers only after release(). */
 function holdHash(b: Browser): { release: () => void } {
   let release: () => void = () => {};
   const held = new Promise<void>((resolve) => {
@@ -164,10 +150,8 @@ function holdHash(b: Browser): { release: () => void } {
   return { release };
 }
 
-/** The frames of one copy of a binary this size. */
 const chunksOf = (bytes: Uint8Array): number => Math.ceil((bytes.length + 32) / CHUNK_BODY_BYTES);
 
-/** The blob-requests a browser sent (each counted once), opened with the room's keys. */
 async function blobRequests(w: World, b: Browser): Promise<number> {
   const keys = await keysOf(b);
   const crypto = new FakeCrypto();
@@ -199,27 +183,21 @@ describe('binary files when copies are lost or slow', () => {
   it('in a quiet room, a binary whose every copy was lost asks again and arrives, and the asking stops once it is there', async () => {
     const w = await room();
     const [a, b] = [by(w, 'a'), by(w, 'b')];
-    // Drive brings no bytes here: only the room can.
     w.drive.pause();
     const image = Uint8Array.from({ length: 300_000 }, (_, i) => (i * 7) & 0xff);
-    // a's network loses the offer, the answer to b's request and the answer to its `everyone`.
     a.large = 'lose';
     await a.session.addBinary('figures/plot.png', image);
     await tick(ANSWER_WAIT_MS + 2_000);
     expect(b.session.document.listFiles().get('figures/plot.png')).toMatchObject({ kind: 'binary' });
     expect(holds(b, 'figures/plot.png')).toBe(false);
     expect(await blobRequests(w, b)).toBe(2);
-    // The losses go on past a's automatic version (the one update a quiet room still sends, AUTO_VERSION_MS after the
-    // change): b asks again on that update, and that round is lost too.
     await tick(AUTO_VERSION_MS + 60_000);
     expect(holds(b, 'figures/plot.png')).toBe(false);
     expect(await blobRequests(w, b)).toBeGreaterThanOrEqual(4);
-    // The link is good again. Nobody types, nothing else is sent: only the clock moves.
     a.large = 'send';
     await tick(20 * 60_000);
     expect(holds(b, 'figures/plot.png')).toBe(true);
     expect(b.session.readBinary('figures/plot.png')).toEqual(image);
-    // Once the bytes are there, b asks no more and a sends no more copies.
     const requests = await blobRequests(w, b);
     const copies = largeSent(w, a);
     await tick(30 * 60_000);
@@ -236,8 +214,6 @@ describe('binary files when copies are lost or slow', () => {
     await a.session.addBinary('figures/plot.png', Uint8Array.from({ length: 300_000 }, (_, i) => i & 0xff));
     await tick(30 * 60_000);
     expect(holds(b, 'figures/plot.png')).toBe(false);
-    // It keeps asking (more than the first round and the round set off by a's automatic version), backing off:
-    // fewer than one round (a request, then `everyone`) a minute over half an hour.
     const asked = await blobRequests(w, b);
     expect(asked).toBeGreaterThan(4);
     expect(asked).toBeLessThanOrEqual(2 * 30);
@@ -253,12 +229,10 @@ describe('binary files when copies are lost or slow', () => {
     const w = await room();
     const [a, b] = [by(w, 'a'), by(w, 'b')];
     w.drive.pause();
-    // 1 MB: five chunks of 200 kB.
     const image = Uint8Array.from({ length: 1_000_000 }, (_, i) => (i * 13) & 0xff);
     a.large = 'hold';
     await a.session.addBinary('figures/big.png', image);
     await tick(1_000);
-    // The first windows leave at once; then the tab's timers fire once a minute, one chunk each time.
     release(a, 2);
     await tick(1_000);
     for (let i = 0; i < 3; i++) {
@@ -266,7 +240,6 @@ describe('binary files when copies are lost or slow', () => {
       release(a, 1);
     }
     await tick(1_000);
-    // Every chunk of the first copy reached b.
     const chunks = new Set(w.hub.received(b.transport).filter((d) => d.from === 'a' && d.bytes.length >= LARGE).map((d) => d.seq));
     expect(chunks.size).toBe(5);
     expect(holds(b, 'figures/big.png')).toBe(true);
@@ -277,7 +250,6 @@ describe('binary files when copies are lost or slow', () => {
 
 describe('live text while a binary is on its way (cx8)', () => {
   it('what is typed while a large image is being sent arrives ahead of the rest of the image, and the image still arrives', async () => {
-    // Two frames a second: the five chunks of the image take over two seconds.
     const w = await room({ maxFramesPerSecond: 4 });
     const [a, b] = [by(w, 'a'), by(w, 'b')];
     w.drive.pause();
@@ -304,7 +276,6 @@ describe('live text while a binary is on its way (cx8)', () => {
     await tick(100);
     expect(b.session.readBinary('figures/big.png')).toEqual(image);
     expect(b.session.getCollabState()).toMatchObject({ status: 'live', saver: 'me' });
-    // b knows that it is alone: what it types goes nowhere.
     w.hub.clearLog();
     (b.session.document as MemoryProjectDocument).setText('main.tex', doc('Alone.'));
     await tick(2 * ANNOUNCE_MS);
@@ -330,7 +301,6 @@ describe('how many copies of a binary are sent (cx4, cx6, r2-cx12, r2-cx13, cx14
   });
 
   it('an image that takes longer than the wait for an answer is sent once, also while its sender types and while the receiver hashes it', async () => {
-    // Two frames a second: the image takes over five seconds.
     const w = await room({ maxFramesPerSecond: 4 });
     const [a, b] = [by(w, 'a'), by(w, 'b')];
     w.drive.pause();
@@ -341,7 +311,6 @@ describe('how many copies of a binary are sent (cx4, cx6, r2-cx12, r2-cx13, cx14
       (a.session.document as MemoryProjectDocument).setText('main.tex', doc(`Typed meanwhile ${i}.`));
       await tick(1_500);
     }
-    // All of it arrived and is being hashed; more typing comes in, and the time of a retry passes.
     expect(holds(b, 'figures/big.png')).toBe(false);
     await tick(BLOB_RETRY_MS + 5_000);
     (a.session.document as MemoryProjectDocument).setText('main.tex', doc('Typed while b hashes.'));
@@ -365,7 +334,6 @@ describe('how many copies of a binary are sent (cx4, cx6, r2-cx12, r2-cx13, cx14
     await tick(ANSWER_WAIT_MS + 2_000);
     const asked = await blobRequests(w, b);
     expect(asked).toBeGreaterThan(0);
-    // The first copy arrives whole, and its hash takes until past the first retry.
     release(a, 2);
     await tick(2 * BLOB_RETRY_MS);
     expect(await blobRequests(w, b)).toBe(asked);
@@ -384,7 +352,6 @@ describe('how many copies of a binary are sent (cx4, cx6, r2-cx12, r2-cx13, cx14
     const entry = a.session.document.listFiles().get('figures/big.png');
     if (entry?.kind !== 'binary') throw new Error('no binary');
     await tick(1_000);
-    // What a client of an earlier release asks: on the update, and three seconds later.
     await ask(w, b, sid(b), true, entry.hash);
     await tick(1_000);
     await ask(w, b, sid(b), true, entry.hash);
@@ -392,7 +359,6 @@ describe('how many copies of a binary are sent (cx4, cx6, r2-cx12, r2-cx13, cx14
     expect(b.session.readBinary('figures/big.png')).toEqual(bytes);
     expect(largeSent(w, a)).toBe(chunksOf(bytes));
 
-    // Asked by someone new while that copy is half-way: the rest of it is of no use to them.
     const second = image(1_100_000);
     await a.session.addBinary('figures/second.png', second);
     const other = a.session.document.listFiles().get('figures/second.png');
@@ -419,7 +385,6 @@ describe('how many copies of a binary are sent (cx4, cx6, r2-cx12, r2-cx13, cx14
     const entry = a.session.document.listFiles().get('figures/plot.png');
     if (entry?.kind !== 'binary') throw new Error('no binary');
     await tick(50);
-    // What a client of an earlier release does on the update.
     await ask(w, b, sid(b), true, entry.hash);
     await tick(50);
     copies.push(sent());
@@ -445,14 +410,12 @@ describe('how many copies of a binary are sent (cx4, cx6, r2-cx12, r2-cx13, cx14
     w.hub.disconnect(a.transport);
     await tick(offline);
     w.hub.reconnect(a.transport);
-    // The whole copy again takes six seconds (and another six behind the rest of the first one).
     await tick(25_000);
     expect(b.session.readBinary('figures/big.png')).toEqual(bytes);
     await closeAll(w);
   });
 
   it("a copy whose beginning was lost with the receiver's connection is asked for again soon, also when the rest of it arrives (cx15)", async () => {
-    // Five frames a second: the eleven chunks take over two seconds.
     const w = await room({ maxFramesPerSecond: 10 });
     const [a, b] = [by(w, 'a'), by(w, 'b')];
     w.drive.pause();
@@ -466,7 +429,6 @@ describe('how many copies of a binary are sent (cx4, cx6, r2-cx12, r2-cx13, cx14
     await tick(300);
     w.hub.reconnect(b.transport);
     a.large = 'send';
-    // The rest of the copy reaches b before b would have asked (OFFER_WAIT_MS after the update).
     await tick(1_000);
     expect(new Set(w.hub.received(b.transport).filter((d) => d.bytes.length >= LARGE).map((d) => d.seq)).size).toBeGreaterThan(0);
     await tick(15_000);

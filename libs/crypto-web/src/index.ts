@@ -3,55 +3,23 @@ import { loadOrCreateDeviceKey, type DeviceKeyPair } from './device-key';
 
 export { DEVICE_KEY_DB } from './device-key';
 
-// References, checked 2026-11-30:
-// - AES-GCM encrypt, AesGcmParams { name, iv, additionalData, tagLength (default 128) }, the
-//   tag appended to the ciphertext:
-//   https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt
-//   https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams
-// - AES-GCM decrypt, OperationError when the tag does not match:
-//   https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/decrypt
-// - importKey: "raw" for AES keys; "Ed25519" or { name: "Ed25519" } as the algorithm:
-//   https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/importKey
-//   Raw import of a 32-byte Ed25519 public key is the Web Cryptography spec's, which MDN
-//   does not spell out: https://w3c.github.io/webcrypto/#ed25519-operations
-// - sign / verify with { name: "Ed25519" }; verify resolves to a boolean, rejects with
-//   InvalidAccessError for an unsuitable key:
-//   https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/sign#ed25519
-//   https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/verify
-// - Support (MDN browser-compat-data, api.SubtleCrypto.*.ed25519): Chrome and Edge 137,
-//   Firefox 129, Safari 17 (Safari's signatures are randomized, not RFC 8032-deterministic;
-//   they still verify everywhere). https://github.com/mdn/browser-compat-data/blob/main/api/SubtleCrypto.json
-// - An unknown algorithm fails algorithm normalisation with NotSupportedError:
-//   https://w3c.github.io/webcrypto/#algorithm-normalization-normalize-an-algorithm
-
 const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
 const AES_KEY_BYTES = 32;
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
 const ED25519_KEY_BYTES = 32;
 const ED25519_SIGNATURE_BYTES = 64;
-/** getRandomValues fills at most 65,536 bytes per call (QuotaExceededError above). */
 const RANDOM_CHUNK = 65_536;
-/** Room keys in use at once: the current room and, during a rotation, the next. */
 const AES_CACHE_SIZE = 8;
-/** Editors' public keys: a room has at most 32 sockets per relay. */
 const PUBLIC_KEY_CACHE_SIZE = 64;
 
 const ED25519 = { name: 'Ed25519' } as const;
 
 export interface WebCryptoOptions {
-  /** The IndexedDB database that keeps this device's signing key. Default `DEVICE_KEY_DB.name`. */
   databaseName?: string;
-  /** The SubtleCrypto to use; null stands for a browser without it. Default `globalThis.crypto.subtle`. */
   subtle?: SubtleCrypto | null;
 }
 
-/**
- * The bytes the view covers, as a view WebCrypto accepts. A view on an ArrayBuffer
- * is passed through (WebCrypto copies exactly the view's window when the call
- * starts, so later changes by the caller do not matter); a view on a
- * SharedArrayBuffer is copied, since WebCrypto rejects shared memory.
- */
 function source(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   if (bytes.buffer instanceof ArrayBuffer) {
     return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -65,7 +33,6 @@ function defaultSubtle(): SubtleCrypto | null {
   return (globalThis.crypto as Crypto | undefined)?.subtle ?? null;
 }
 
-/** Whether a WebCrypto error says "this browser does not have that algorithm". */
 function isNotSupported(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'NotSupportedError';
 }
@@ -80,7 +47,6 @@ function toKeyString(bytes: Uint8Array): string {
   return out;
 }
 
-/** A small least-recently-used cache of key imports. A failed import is not kept. */
 class KeyCache {
   private readonly entries = new Map<string, Promise<CryptoKey>>();
 
@@ -107,10 +73,6 @@ class KeyCache {
   }
 }
 
-/**
- * CryptoPort on WebCrypto (crypto.subtle): SHA-256, AES-256-GCM with a 16-byte
- * tag, and an Ed25519 device key kept non-extractable in IndexedDB.
- */
 export function createWebCrypto(options: WebCryptoOptions = {}): CryptoPort {
   const subtle = options.subtle === undefined ? defaultSubtle() : options.subtle;
   const databaseName = options.databaseName;
@@ -123,7 +85,6 @@ export function createWebCrypto(options: WebCryptoOptions = {}): CryptoPort {
     return subtle;
   }
 
-  /** The room key as a CryptoKey: imported once, non-extractable, for encrypt and decrypt. */
   async function aesKey(s: SubtleCrypto, key: Uint8Array): Promise<CryptoKey> {
     try {
       return await aesKeys.get(key, () => s.importKey('raw', source(key).slice(), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']));
@@ -139,9 +100,6 @@ export function createWebCrypto(options: WebCryptoOptions = {}): CryptoPort {
     if (device === null) {
       const loading = loadOrCreateDeviceKey(databaseName, async () => {
         try {
-          // extractable false: the private key can never be read out. The public key of a
-          // pair is always extractable (MDN generateKey), and is exported raw once here.
-          // https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/generateKey
           const pair = await s.generateKey(ED25519, false, ['sign', 'verify']);
           const publicKey = new Uint8Array(await s.exportKey('raw', pair.publicKey));
           return { privateKey: pair.privateKey, publicKey };
@@ -151,7 +109,6 @@ export function createWebCrypto(options: WebCryptoOptions = {}): CryptoPort {
         }
       });
       device = loading;
-      // A failure (no IndexedDB, no Ed25519) is not remembered: a later call tries again.
       loading.catch(() => {
         if (device === loading) device = null;
       });
@@ -235,7 +192,7 @@ export function createWebCrypto(options: WebCryptoOptions = {}): CryptoPort {
         key = await publicKeys.get(publicKey, () => s.importKey('raw', source(publicKey).slice(), ED25519, true, ['verify']));
       } catch (error) {
         if (isNotSupported(error)) throw unavailable('Ed25519', error);
-        return false;   // not a valid public key
+        return false;
       }
       try {
         return await s.verify(ED25519, key, source(signature), source(bytes));
@@ -247,11 +204,6 @@ export function createWebCrypto(options: WebCryptoOptions = {}): CryptoPort {
   };
 }
 
-/**
- * Whether this browser has what collaboration needs: AES-GCM and Ed25519 in
- * WebCrypto. Never throws. For the app's self-test page; it makes a throwaway
- * key pair and stores nothing.
- */
 export async function isCollabCryptoAvailable(subtle: SubtleCrypto | null = defaultSubtle()): Promise<boolean> {
   if (subtle === null) return false;
   try {

@@ -129,7 +129,6 @@ describe('editorBinding', () => {
     type(view, 9, '!');
     type(view, 10, '!');
     expect(doc.readText('main.tex')).toBe('one & two!! typed');
-    // Typing that follows is joined with itself as before, not with the grid's change.
     await undoIn(view);
     expect(doc.readText('main.tex')).toBe('one & two typed');
     await undoIn(view);
@@ -219,14 +218,12 @@ describe('editorBinding', () => {
     expect(view.state.doc.toString()).toBe('A');
     expect(doc.listFiles().size).toBe(0);
 
-    // A new file at the same path is a new text; the old editor stays detached.
     doc.createText('a.tex', 'new');
     type(view, 0, '?');
     expect(doc.readText('a.tex')).toBe('new');
   });
 
   it('stops local edits once a record made apart on another copy takes its path', () => {
-    // Record ids are random; the greater one wins a path. Fix them so the other copy's wins.
     const withIdBytes = (byte: number, fn: () => void): void => {
       const spy = vi.spyOn(crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {
         if (array instanceof Uint8Array) array.fill(byte);
@@ -248,7 +245,6 @@ describe('editorBinding', () => {
     mine.applyUpdate(theirs.updateSince(mine.stateVector()));
     expect(mine.readText('notes.tex')).toBe('theirs');
     type(view, 0, '!');
-    // Typing into the record that lost the path would put text where no reader of the file sees it.
     expect(view.state.doc.toString()).toBe('mine');
     expect(mine.readText('notes.tex')).toBe('theirs');
   });

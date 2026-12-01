@@ -1,37 +1,15 @@
-// The session's locate (M4d): source to PDF and back, from the SyncTeX data of
-// the compile whose PDF is shown.
-//
-// Off the compile's critical path: the session shows a compile's result first
-// and only then calls shown(). The data is read in tasks of their own, each
-// queued with `schedule` (a 0 ms timer in the session): one ungzips and
-// decodes it, one reads the page heights from the PDF, then the parse runs
-// LOCATE_SLICE_LINES lines per task, so the page can paint and take input in
-// between (the core has no worker). A newer shown() makes every task of an
-// older one stop at its next start; close() stops them all.
-//
-// Paths: the engine names its inputs its own way, e.g. a working directory
-// prefix (/home/web_user/project_dir/./chapters/one.tex), "./", doubled
-// slashes. The project's root is what is left of the main file's name once
-// its project path is taken off the end; a name under that root maps to the
-// rest of it, a name relative to the engine's working directory (the main
-// file's folder) maps from there, and anything else (a class, a package)
-// maps to nothing.
 import { pdfPageHeights, pdfToSource, sourceToPdf, startSynctexParse, type PdfBox, type SynctexIndex, type SynctexParse } from '@core/domain';
 import type { ProjectLocate } from './api';
 import type { ArchivePort } from '../../shared/ports/archive';
 
-/** Lines of SyncTeX data read per task: about 5 ms on a laptop (a 300-page thesis has some 300 000). */
 export const LOCATE_SLICE_LINES = 20_000;
 
 export interface LocateDeps {
   archive: Pick<ArchivePort, 'gunzip' | 'inflate'>;
-  /** Whether the project has this text file now. */
   hasText(path: string): boolean;
-  /** Runs a task later, after the page could paint. */
   schedule(task: () => void): void;
 }
 
-/** A path with "." and empty segments dropped and ".." resolved; a leading "/" kept. */
 function normalize(path: string): string {
   const out: string[] = [];
   for (const part of path.split('/')) {
@@ -42,7 +20,6 @@ function normalize(path: string): string {
   return `${path.startsWith('/') ? '/' : ''}${out.join('/')}`;
 }
 
-/** Engine name to project path (or null) for every input of the index. */
 export function projectPaths(files: readonly string[], mainFile: string): Map<string, string | null> {
   const main = normalize(mainFile);
   const slash = main.lastIndexOf('/');
@@ -73,7 +50,6 @@ export class SessionLocate implements ProjectLocate {
   private index: SynctexIndex | null = null;
   private toProject = new Map<string, string | null>();
   private fromProject = new Map<string, string[]>();
-  /** The SyncTeX bytes last shown, read or being read. */
   private source: Uint8Array | null = null;
   private generation = 0;
   private closed = false;
@@ -112,12 +88,6 @@ export class SessionLocate implements ProjectLocate {
     return { path, line: place.line, column: place.column };
   }
 
-  /**
-   * A compile's result was shown, with this PDF and this SyncTeX data (gzip),
-   * compiled from this main file. The same data as before (a failed compile
-   * keeps the last good result) changes nothing. The session passes null data
-   * for a pass's PDF shown while its compile runs: no jump until it ends.
-   */
   shown(pdf: Uint8Array | null, synctex: Uint8Array | null, mainFile: string): void {
     if (this.closed || synctex === this.source) return;
     this.source = synctex;
@@ -146,7 +116,6 @@ export class SessionLocate implements ProjectLocate {
         } catch {
           heights = null;
         }
-        // Without the page heights a box would land in the wrong place: no locate rather than a wrong one.
         if (!heights) return;
         let parse: SynctexParse;
         try {
@@ -193,4 +162,3 @@ export class SessionLocate implements ProjectLocate {
     for (const listener of [...this.listeners]) listener();
   }
 }
-

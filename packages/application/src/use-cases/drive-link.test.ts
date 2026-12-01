@@ -1,7 +1,3 @@
-// Linking a project to Google Drive ("Save to Google Drive": a Drive file is created, then the link is stored with
-// the project). Each test forces the order of a counterexample of the formal review (drive-link-lifecycle and
-// project-record-two-writers, VERDICT-cx<n>) through the fakes: a create Drive has applied but whose answer is held,
-// a compile held open so that a closing session's flush comes late, a final run's update answer held.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, Ports } from '../index';
 import type { Account } from '../shared/ports/auth';
@@ -27,15 +23,9 @@ import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
 
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 
-/**
- * Drive, with answers that can be held: `holdNext(op)` makes the next call of that kind take effect in Drive at once
- * while its answer reaches the caller only on `release()` (a slow response on the wire). `loseNextCreate()` makes the
- * next create take effect in Drive while its answer never arrives (the connection drops).
- */
 class HeldRemote extends MemoryRemoteStore {
   private holds: { op: 'create' | 'update'; gate: Promise<void>; release: () => void }[] = [];
   private armed: ('create' | 'update')[] = [];
-  /** Settles once a held call has taken effect in Drive. */
   applied: Promise<void> = Promise.resolve();
   private onApplied: (() => void) | null = null;
 
@@ -50,7 +40,6 @@ class HeldRemote extends MemoryRemoteStore {
     for (const h of this.holds.splice(0)) h.release();
   }
 
-  /** Lets the answer of one held call go, the n-th of those still held (in the order they were made). */
   releaseOne(n: number): void {
     this.holds.splice(n, 1)[0]?.release();
   }
@@ -99,15 +88,6 @@ class HeldRemote extends MemoryRemoteStore {
   }
 }
 
-/**
- * The store of one browser. `holdNextCheckedSave()` makes the next checked (not urgent) save write at once, as an
- * IndexedDB transaction created first commits first, while its answer reaches the caller only on `release()`.
- * `failNextCheckedSave(how)` makes the next checked save fail instead, its answer held the same way: 'error' writes
- * nothing and rejects (the browser's database failed that one transaction); 'gone' finds the record removed (deleted
- * from the dashboard in another tab just before it).
- * `holdNextUrgentSave()` makes the next urgent save write at once and answer only on `releaseUrgent()`: the IndexedDB
- * store answers an urgent save after a second transaction (its blobs), so a read created in between answers first.
- */
 class HeldStore extends MemoryProjectStore {
   private urgentArmed = false;
   private urgentGate: Promise<void> = Promise.resolve();
@@ -128,7 +108,6 @@ class HeldStore extends MemoryProjectStore {
   private failing: 'error' | 'gone' | null = null;
   private gate: Promise<void> = Promise.resolve();
   private open: () => void = () => {};
-  /** Settles once the held save has written. */
   held: Promise<void> = Promise.resolve();
   private onHeld: () => void = () => {};
 
@@ -145,14 +124,9 @@ class HeldStore extends MemoryProjectStore {
   private loadArmed = false;
   private loadGate: Promise<void> = Promise.resolve();
   private openLoad: () => void = () => {};
-  /** Settles once the held load has read the record. */
   loading: Promise<void> = Promise.resolve();
   private onLoading: () => void = () => {};
 
-  /**
-   * The next load reads the record when it is called, as a created IndexedDB transaction does, and answers only on
-   * `releaseLoad()`: writes issued meanwhile land after its read.
-   */
   holdNextLoad(): void {
     this.loadArmed = true;
     this.loadGate = new Promise<void>((resolve) => {
@@ -223,7 +197,6 @@ interface Browser {
   store: HeldStore;
   remote: HeldRemote;
   compiler: FakeCompiler;
-  /** Every tab of this browser runs its own app on the one store (one IndexedDB database) and the one Drive. */
   tab: () => App;
 }
 
@@ -253,21 +226,17 @@ function browser(): Browser {
   return { ports: first, store, remote, compiler, tab: () => createApp(ports()) };
 }
 
-/** The Drive files of this account that are not in Drive's trash. */
 const liveFiles = (b: Browser) => b.remote.files().filter((f) => !f.trashed).map((f) => f.meta.remoteId);
 
-/** The Drive file the device's record of the project is linked to. */
 async function storedLink(b: Browser, id: string): Promise<string | null> {
   return (await b.store.load(id))?.remote?.remoteId ?? null;
 }
 
-/** Live Drive files that nothing on the device names: the project's record links to none of them. */
 async function unknownFiles(b: Browser, id: string): Promise<string[]> {
   const linked = await storedLink(b, id);
   return liveFiles(b).filter((remoteId) => remoteId !== linked);
 }
 
-/** How a promise settled, without letting a rejection escape. */
 function outcome(p: Promise<unknown>): Promise<'resolved' | 'rejected'> {
   return p.then(
     () => 'resolved' as const,
@@ -275,7 +244,6 @@ function outcome(p: Promise<unknown>): Promise<'resolved' | 'rejected'> {
   );
 }
 
-/** Runs fake time past the autosave delay and the compile an edit starts. */
 const autosave = () => vi.advanceTimersByTimeAsync(5 * AUTOSAVE_DEBOUNCE_MS);
 
 beforeEach(() => {
@@ -325,7 +293,6 @@ describe('a session closed while its first link is in flight', () => {
     await b.remote.applied;
     const closing = session.close();
     await closing;
-    // The claim's read of the record fails (the browser's storage, for one).
     vi.spyOn(b.store, 'load').mockRejectedValueOnce(new Error('storage failed'));
     b.remote.release();
     expect(await linking).toBe('rejected');
@@ -364,23 +331,19 @@ describe('a session closed while its first link is in flight', () => {
     const linking1 = outcome(first.linkToRemote());
     await b.remote.applied;
     await first.close();
-    // Opened again, typed in, and saved to Drive again while the first file's answer is still on the wire.
     const second = await b.tab().openProject(id);
     second.document.createText('a.tex', 'A');
     b.remote.holdNext('create');
     const linking2 = outcome(second.linkToRemote());
     await b.remote.applied;
     expect(liveFiles(b)).toHaveLength(2);
-    // The second answer comes first: its claim reads the record (no link yet), and that read's answer is held.
     b.store.holdNextLoad();
     b.remote.releaseOne(1);
     await b.store.loading;
-    // The first answer: its closed session stores its link.
     b.remote.release();
     expect(await linking1).toBe('resolved');
     const file1 = await storedLink(b, id);
     expect(file1).not.toBeNull();
-    // The user leaves the second session before its read is answered: its urgent save carries no link.
     const closing = second.close();
     await vi.advanceTimersByTimeAsync(0);
     b.store.releaseLoad();
@@ -406,7 +369,6 @@ describe('a session closed while its first link is in flight', () => {
       const linking2 = outcome(second.linkToRemote());
       await b.remote.applied;
       expect(liveFiles(b)).toHaveLength(2);
-      // Both claims read the record without a link: the second's read first, its answer held.
       b.store.holdNextLoad();
       b.remote.releaseOne(1);
       await b.store.loading;
@@ -414,11 +376,9 @@ describe('a session closed while its first link is in flight', () => {
       expect(await linking1).toBe('resolved');
       const file1 = await storedLink(b, id);
       expect(file1).not.toBeNull();
-      // The second claim takes its link and writes: refused (the first one's is stored), the refusal held.
       b.store.holdNextCheckedSave();
       b.store.releaseLoad();
       await b.store.held;
-      // The user leaves meanwhile: the urgent save carries the second link, over the first one.
       second.document.createText('b.tex', 'B');
       if (order === 'IndexedDB') b.store.holdNextUrgentSave();
       if (order === 'memory, page hidden first') {
@@ -429,7 +389,6 @@ describe('a session closed while its first link is in flight', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(await storedLink(b, id)).not.toBe(file1);
       b.store.release();
-      // IndexedDB: the claim's second read answers before the urgent save does.
       await vi.advanceTimersByTimeAsync(0);
       b.store.releaseUrgent();
       await linking2;
@@ -451,7 +410,6 @@ describe('a session closed while its first link is in flight', () => {
       await autosave();
       const file0 = liveFiles(b)[0] ?? '';
       b.remote.removeBehind(file0);
-      /** A session of the project that found its Drive file gone. */
       const open = async () => {
         const session = await b.tab().openProject(id);
         await session.syncNow();
@@ -480,7 +438,6 @@ describe('a session closed while its first link is in flight', () => {
       expect(file1).not.toBe(file0);
       let closing: Promise<void>;
       if (window === 'load') {
-        // Left while the claim's read is open: the urgent save carries the gone file.
         closing = second.close();
         await vi.advanceTimersByTimeAsync(0);
         expect(await storedLink(b, id)).toBe(file0);
@@ -529,7 +486,6 @@ describe("a closing session's flush around the moment the link is stored", () =>
     const b = browser();
     const id = await b.tab().createProject('X');
     const first = await b.tab().openProject(id);
-    // A compile held open: the first session's close waits for it before its flush.
     let finishCompile = (): void => {};
     b.compiler.enqueue(
       (req) =>
@@ -542,7 +498,6 @@ describe("a closing session's flush around the moment the link is stored", () =>
     expect(b.compiler.inFlight).toBe(1);
     first.document.createText('a.tex', 'A');
     const closing = first.close();
-    // "Save to Google Drive" on the dashboard (or the project opened again): a session of its own.
     const second = await b.tab().openProject(id);
     await second.linkToRemote();
     const remoteId = liveFiles(b)[0];
@@ -561,7 +516,6 @@ describe("a closing session's flush around the moment the link is stored", () =>
 });
 
 describe('a session that leaves while the link of its new Drive file is being stored (drive-link VERDICT-after-B1)', () => {
-  /** Makes the session dirty and gets the link's claim to the point where its write is in the store, answer held. */
   async function claimWriting(b: Browser, session: Awaited<ReturnType<App['openProject']>>): Promise<{ linking: Promise<'resolved' | 'rejected'> }> {
     session.document.createText('a.tex', 'A');
     await autosave();
@@ -571,9 +525,7 @@ describe('a session that leaves while the link of its new Drive file is being st
     b.store.holdNextCheckedSave();
     b.remote.release();
     await b.store.held;
-    // Typed after the claim took its snapshot: the leave below has something to save.
     session.document.createText('b.tex', 'B');
-    // In an object: an async function would otherwise wait for the link it returns.
     return { linking };
   }
 
@@ -610,7 +562,6 @@ describe('a session that leaves while the link of its new Drive file is being st
 describe('a session that leaves while the write of its link waits for its read', () => {
   type Session = Awaited<ReturnType<App['openProject']>>;
 
-  /** The link's claim is at the store, its write waiting for its read; something was typed since. */
   async function claimWaiting(b: Browser, session: Session): Promise<{ linking: Promise<'resolved' | 'rejected'> }> {
     b.remote.holdNext('create');
     const linking = outcome(session.linkToRemote());
@@ -688,7 +639,6 @@ describe('a session that leaves while the write of its link waits for its read',
     b.remote.releaseOne(1);
     await b.store.reading;
     second.document.createText('b.tex', 'B');
-    // The second claim read the record before the first one's link, and its write waits behind that link's.
     b.remote.release();
     expect(await linking1).toBe('resolved');
     const file1 = await storedLink(b, id);
@@ -721,10 +671,6 @@ describe('a session that leaves while the write of its link waits for its read',
 });
 
 describe("a claim whose write fails while the session closes (drive-link VERDICT-after2-N2)", () => {
-  /**
-   * The record names no file this device sent to Drive's trash, and the link's outcome agrees with it: resolved, the
-   * record names the one live file; rejected, no file is left in Drive.
-   */
   async function noTrashedLinkStored(b: Browser, id: string, result: 'resolved' | 'rejected'): Promise<void> {
     const trashed = b.remote.files().filter((f) => f.trashed).map((f) => f.meta.remoteId);
     const linked = await storedLink(b, id);
@@ -742,11 +688,9 @@ describe("a claim whose write fails while the session closes (drive-link VERDICT
       b.remote.holdNext('create');
       const linking = outcome(session.linkToRemote());
       await b.remote.applied;
-      // The claim's write (the session still open) fails, its answer held: the session holds the new link meanwhile.
       b.store.failNextCheckedSave(how);
       b.remote.release();
       await b.store.held;
-      // The user types and leaves before the failure is handled: the close's urgent save is issued with the link.
       session.document.createText('a.tex', 'A');
       const closing = session.close();
       await vi.advanceTimersByTimeAsync(0);
@@ -859,7 +803,6 @@ describe('a "Save to Google Drive" that fails after another tab saved the projec
       tab1.setAutoCompile(false);
       const tab2 = await b.tab().openProject(id);
       tab2.setAutoCompile(false);
-      // Tab 1's create is on its way; tab 2's goes through meanwhile.
       const create = vi.spyOn(b.remote, 'create');
       let fail = (): void => {};
       create.mockImplementationOnce(() => new Promise((_, reject) => {
@@ -907,7 +850,6 @@ describe('a "Save to Google Drive" that fails after another tab saved the projec
 });
 
 describe('a link the device cannot store, with the session open (drive-link cx8, cx11)', () => {
-  /** Every save fails from now on, as in a browser whose storage is full; mockRestore() ends it. */
   const storageFull = (b: Browser) => vi.spyOn(b.store, 'save').mockRejectedValue(Object.assign(new Error('no space left'), { name: 'QuotaExceededError' }));
 
   it('LinkStoredWhenResolved (cx11): "Save to Google Drive" ends in an error, its file goes to the trash and the session does not keep the link', async () => {
@@ -922,7 +864,6 @@ describe('a link the device cannot store, with the session open (drive-link cx8,
     expect(session.getSaveState()).toMatchObject({ status: 'error', reason: 'storage-full' });
     expect(liveFiles(b)).toEqual([]);
     full.mockRestore();
-    // The next save stores what was typed, and no link.
     session.document.createText('b.tex', 'B');
     await autosave();
     const stored = await b.store.load(id);
@@ -930,7 +871,6 @@ describe('a link the device cannot store, with the session open (drive-link cx8,
     const doc = b.ports.documents.decode(stored?.state ?? new Uint8Array());
     expect([doc.readText('a.tex'), doc.readText('b.tex')]).toEqual(['A', 'B']);
     doc.destroy();
-    // With space again, the same button works.
     await session.linkToRemote();
     expect(liveFiles(b)).toEqual([await storedLink(b, id)]);
     await session.close();
@@ -1006,7 +946,6 @@ describe('a link the device cannot store, with the session open (drive-link cx8,
 });
 
 describe('a create whose answer is lost (drive-link cx2, cx5)', () => {
-  /** The text files of the project in this Drive file. */
   async function inDrive(b: Browser, remoteId: string): Promise<Record<string, string>> {
     const bytes = b.remote.file(remoteId)?.bytes ?? new Uint8Array();
     const content = await decodeProjectFile(b.ports, bytes);
@@ -1020,7 +959,6 @@ describe('a create whose answer is lost (drive-link cx2, cx5)', () => {
     }
   }
 
-  /** A session whose first "Save to Google Drive" made a file and lost the answer. */
   async function lostOnce(b: Browser) {
     const id = await b.tab().createProject('X');
     const session = await b.tab().openProject(id);
@@ -1081,7 +1019,6 @@ describe('a create whose answer is lost (drive-link cx2, cx5)', () => {
     }
     await tab2.linkToRemote();
     const file2 = (await storedLink(b, id)) ?? '';
-    // Tab 1 still shows the gone file: "Save as a new file" takes tab 2's.
     expect(tab1.isShared()).toBe(true);
     await tab1.linkToRemote();
     expect(tab1.isShared()).toBe(false);
@@ -1112,7 +1049,6 @@ describe('a create whose answer is lost (drive-link cx2, cx5)', () => {
     });
     await tab1.linkToRemote();
     const file2 = (await storedLink(b, id)) ?? '';
-    // A tab that went before it could merge, or one of an older version, stored its record: the gone file, its list.
     if (old) await b.store.save(old);
     tab1.document.createText('a.tex', 'A');
     await autosave();
@@ -1324,7 +1260,6 @@ describe('"Save as a new file" for a shared project whose Drive file is gone (fi
 });
 
 describe('"Keep on this device" counts for every session of the project (drive-link N3, trace-after2-2)', () => {
-  /** A linked project whose Drive file is gone, and a session of each tab that opened it while it was there. */
   async function goneInTwoSessions(b: Browser, sameTab: boolean) {
     const app = b.tab();
     const id = await app.createProject('X');
@@ -1341,7 +1276,6 @@ describe('"Keep on this device" counts for every session of the project (drive-l
     return { id, file, other, keeper };
   }
 
-  /** The keeper finds the file gone and lets it go. */
   async function keepHere(b: Browser, file: string, keeper: Awaited<ReturnType<App['openProject']>>): Promise<void> {
     b.remote.removeBehind(file);
     await keeper.syncNow();
@@ -1447,7 +1381,6 @@ describe('"Keep on this device" counts for every session of the project (drive-l
 describe('a session and the stored project name two Drive files: the last one the person chose stays (drive-link VERDICT-after-B3)', () => {
   type Session = Awaited<ReturnType<App['openProject']>>;
 
-  /** A project linked to a file that is gone from Drive, open in two tabs; the second found the file gone. */
   async function goneInTwoTabs(b: Browser) {
     const id = await b.tab().createProject('X');
     const start = await b.tab().openProject(id);
@@ -1558,7 +1491,6 @@ describe('a session and the stored project name two Drive files: the last one th
     await tab1.close();
     await autosave();
     expect(await storedLink(b, id)).toBeNull();
-    // The person's own file: let go, not trashed.
     expect(liveFiles(b)).toEqual([file2]);
   });
 
@@ -1591,7 +1523,6 @@ describe('a session and the stored project name two Drive files: the last one th
     b.store.holdNextCheckedSave();
     b.remote.release();
     await b.store.held;
-    // Typed and hidden before the store's answer: the urgent save lands after the link's write.
     tab2.document.createText('b.tex', 'B');
     const flushing = tab2.flush();
     b.store.release();
@@ -1630,7 +1561,6 @@ describe('two tabs that open one Drive file at once (drive-link cx12)', () => {
     expect(ids[0]).toBe(ids[1]);
     const stored = await b.store.list();
     expect(stored.map((m) => [m.id, m.remoteId])).toEqual([[ids[0], file]]);
-    // It opens, with the file's content.
     const opened = await b.tab().openProject(ids[0] ?? '');
     expect(opened.document.getSettings().name).toBe('X');
     await opened.close();
@@ -1645,11 +1575,9 @@ describe('a run of an older link generation', () => {
     await first.linkToRemote();
     const remoteId = liveFiles(b)[0] ?? '';
     first.document.createText('a.tex', 'A');
-    // The last run's upload reaches Drive; its answer is slow.
     b.remote.holdNext('update');
     await first.close();
     await b.remote.applied;
-    // The file is trashed on another device; the project, opened again, finds it gone, and the user keeps it here only.
     b.remote.removeBehind(remoteId);
     const second = await b.tab().openProject(id);
     await vi.waitFor(() => {
@@ -1701,7 +1629,6 @@ describe('a run of an older link generation', () => {
     await first.close();
     await autosave();
     const second = await b.tab().openProject(id);
-    // Another writer saves the record since the session opened: the dashboard's rename.
     await b.tab().projects.rename(`remote:${remoteId}`, 'New');
     b.remote.removeBehind(remoteId);
     await second.syncNow();

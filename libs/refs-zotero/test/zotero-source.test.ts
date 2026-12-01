@@ -73,7 +73,6 @@ describe('remember, restore and forget', () => {
     h.script.down(false);
     h.sim.requests.length = 0;
     expect(await h.make().restore()).not.toBeNull();
-    // A restore checks the remembered key with one request, to /keys/current.
     expect(h.requests().map((r) => r.path)).toEqual(['/keys/current']);
   });
 
@@ -143,7 +142,6 @@ describe('remember, restore and forget', () => {
     const restoring = other.restore();
     await held.reached;
     held.open();
-    // Zotero answered "wait 10 s": the restore sits it out.
     await advance(1_000);
     const told = forgetTold(h.dbName);
     await h.source.forget();
@@ -200,7 +198,6 @@ describe('remember, restore and forget', () => {
     const h = createZoteroHarness();
     const saved = holdNextEvent(IDBTransaction.prototype, 'oncomplete');
     const connecting = rejection(h.source.connect(h.keys.good, { remember: true }));
-    // The key is stored; its tab has not handled that yet.
     await saved.reached;
     const other = h.make();
     const told = forgetTold(h.dbName);
@@ -232,7 +229,6 @@ describe('remember, restore and forget', () => {
   it('a key remembered after a forget stays, when a tab is told of that forget late', async () => {
     const h = createZoteroHarness();
     await h.source.connect(h.keys.good, { remember: true });
-    // The message of an earlier forget, delivered after the key was remembered again.
     const told = forgetTold(h.dbName);
     const late = new BroadcastChannel(`${h.dbName}:forget`);
     late.postMessage('forgotten');
@@ -327,7 +323,6 @@ describe('export', () => {
 
   it('a library of 2,500: pages of 100, at most 4 at once, joined in page order whatever order they arrive in', async () => {
     const h = createZoteroHarness({ userItems: 2500 });
-    // Later pages answer sooner, so they arrive out of order.
     const shuffled: typeof fetch = async (input, init) => {
       const start = Number(new URL(String(input)).searchParams.get('start') ?? '0');
       await new Promise((r) => setTimeout(r, Math.max(0, 40 - start / 100)));
@@ -343,7 +338,6 @@ describe('export', () => {
     expect(exportUrls).toHaveLength(25);
     expect(counter.max()).toBeLessThanOrEqual(4);
     expect(counter.max()).toBe(4);
-    // The joined text is the pages in order: the same as fetching each page one by one.
     let expected = '';
     for (let start = 0; start < 2500; start += 100) {
       const q = new URLSearchParams({ format: 'bibtex', limit: '100', sort: 'dateAdded', direction: 'asc', itemType: '-attachment || note' });
@@ -438,12 +432,10 @@ describe('export', () => {
     const error = await rejection(h.source.export(h.refs.library()));
     expect(error).toBeInstanceOf(ReferenceBusyError);
     expect((error as ReferenceBusyError).retryAfterMs).toBe(61_000);
-    // The service's wait holds for the next call too: right away, it is busy for about as long.
     const again = await rejection(h.source.export(h.refs.library()));
     expect(again).toBeInstanceOf(ReferenceBusyError);
     expect(h.requests().filter((r) => r.path.endsWith('/items'))).toHaveLength(1);
     await advance(61_000);
-    // Two waits that each fit but not together.
     h.script.wait(503, 40, 2);
     const p = rejection(h.source.export(h.refs.library()));
     await advance(40_000);
@@ -542,7 +534,7 @@ describe('export', () => {
     const source = h.make({ fetch: evil });
     await source.connect(h.keys.good, { remember: false });
     await expect(source.export(h.refs.library())).rejects.toBeInstanceOf(ReferenceNetworkError);
-    await expect(source.collections(h.libraries.user)).resolves.toHaveLength(3); // one page: no next link
+    await expect(source.collections(h.libraries.user)).resolves.toHaveLength(3);
     expect(sent.every((u) => u.startsWith(h.sim.origin))).toBe(true);
   });
 

@@ -56,7 +56,6 @@ function viewOf(container: HTMLElement): EditorView {
   return view;
 }
 
-/** A stand-in for a Yjs binding: fills the document after mount, as y-codemirror does on sync. */
 function fakeBinding(text: string): Extension {
   return ViewPlugin.define((view) => {
     queueMicrotask(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } }));
@@ -161,10 +160,8 @@ describe('LatexEditor', () => {
     await textbox.click();
     view.dispatch({ selection: { anchor: 5 } });
     await userEvent.keyboard('abc');
-    // Let CodeMirror read any DOM mutation the keystrokes caused.
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(view.state.doc.toString()).toBe('fixed');
-    // The same keystrokes go through once readOnly is lifted, in place.
     await rerender({ readOnly: false });
     await expect.element(textbox).not.toHaveAttribute('aria-readonly', 'true');
     await userEvent.keyboard('!');
@@ -193,7 +190,6 @@ describe('LatexEditor', () => {
     await userEvent.keyboard('{Control>}z{/Control}{Control>}y{/Control}{Control>}{Shift>}z{/Shift}{/Control}{Control>}x{/Control}');
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(view.state.doc.toString()).toBe('line one!\nline two');
-    // Undo was refused, not lost: once writable again it reverts the edit.
     await rerender({ readOnly: false });
     view.focus();
     await userEvent.keyboard('{Control>}z{/Control}');
@@ -235,7 +231,6 @@ describe('LatexEditor', () => {
     let bindingUndos = 0;
     const binding = [
       fakeBinding('bound'),
-      // The binding brings its own undo (y-codemirror's Y.UndoManager keymap).
       keymap.of([{ key: 'Mod-z', run: () => ++bindingUndos > 0 }]),
     ];
     const { view, textbox } = await mount({ initialText: 'ignored', binding });

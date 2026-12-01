@@ -12,7 +12,6 @@ function lines(count: number, word = 'line'): string[] {
   return Array.from({ length: count }, (_, i) => `${word} ${i + 1}`);
 }
 
-/** `count` lines; the 1-based lines in `edits` replaced by `edited N`. Ends with a newline. */
 function edited(count: number, edits: readonly number[]): string {
   return lines(count).map((l, i) => (edits.includes(i + 1) ? `edited ${i + 1}` : l)).join('\n') + '\n';
 }
@@ -69,19 +68,15 @@ describe('DiffView', () => {
     const { screen } = await mount();
     const [view] = await waitForEditors(screen.container, 1);
     expect(view?.state.doc.toString()).toBe('one\n2\nthree\nfour\n');
-    // "two" removed; "2" and "four" added.
     await expect.poll(() => signs(screen.container, 'removed')).toBe(1);
     expect(signs(screen.container, 'added')).toBe(2);
-    // Signs are characters, not only colours.
     expect(screen.container.querySelector('.cm-diffSigns [data-sign="added"]')?.textContent).toBe('+');
     expect(screen.container.querySelector('.cm-diffSigns [data-sign="removed"]')?.textContent).toBe('−');
-    // Text for assistive technology on each changed line.
     await expect.poll(() => srTexts(screen.container).filter((t) => t === 'Removed line').length).toBe(1);
     expect(srTexts(screen.container).filter((t) => t === 'Added line').length).toBe(2);
     await expect.element(page.getByText('2 lines added')).toBeInTheDocument();
     await expect.element(page.getByText('1 line removed')).toBeInTheDocument();
     await expect.element(page.getByText('2 changes')).toBeInTheDocument();
-    // Legend: the two labels.
     await expect.element(page.getByText('Version 1')).toBeInTheDocument();
     await expect.element(page.getByText('Version 2')).toBeInTheDocument();
     expect(view?.contentDOM.getAttribute('aria-label')).toBe('Changes from Version 1 to Version 2');
@@ -98,7 +93,6 @@ describe('DiffView', () => {
     expect(signs(screen.container, 'added')).toBe(2);
     expect(srTexts(screen.container).filter((t) => t === 'Removed line').length).toBe(1);
     expect(srTexts(screen.container).filter((t) => t === 'Added line').length).toBe(2);
-    // The headings sit above the columns: before on the left, after on the right.
     const before = page.getByText('Version 1').element().getBoundingClientRect();
     const after = page.getByText('Version 2').element().getBoundingClientRect();
     expect(before.left).toBeLessThan(after.left);
@@ -133,7 +127,6 @@ describe('DiffView', () => {
     await rerender({ mode: 'side-by-side' });
     await expect.element(page.getByText('No changes between Version 1 and Version 2.')).toBeInTheDocument();
     expect(screen.container.querySelectorAll('.cm-editor')).toHaveLength(0);
-    // Both empty is no change too.
     await rerender({ before: '', after: '' });
     await expect.element(page.getByText('No changes between Version 1 and Version 2.')).toBeInTheDocument();
   });
@@ -144,7 +137,6 @@ describe('DiffView', () => {
       .element(page.getByText('The text is the same. Only the line endings differ (Windows and Unix).'))
       .toBeInTheDocument();
     expect(screen.container.querySelectorAll('.cm-editor')).toHaveLength(0);
-    // With a real change as well: only that line is marked, and a note says the endings differ.
     await rerender({ before: 'a\r\nb\r\nc\r\n', after: 'a\nB\nc\n' });
     await waitForEditors(screen.container, 1);
     await expect.element(page.getByText('1 change', { exact: true })).toBeInTheDocument();
@@ -222,7 +214,6 @@ describe('DiffView', () => {
     await previous.click();
     await expect.element(status).toHaveTextContent('Change 1 of 3 1 line removed 1 line added');
     expect(lineOf(view)).toBe(50);
-    // From the keyboard inside the text.
     view?.focus();
     await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
     await expect.element(status).toHaveTextContent('Change 2 of 3 1 line removed 1 line added');
@@ -277,7 +268,6 @@ describe('DiffView', () => {
         view.dispatch({ changes: { from: 0, insert: 'programmatic' } });
       }
       expect(views.map((v) => v.state.doc.toString())).toEqual(texts);
-      // No accept, reject or revert controls.
       expect(screen.container.querySelectorAll('.cm-editor button, .cm-merge-revert')).toHaveLength(0);
     });
   }
@@ -312,7 +302,6 @@ describe('DiffView', () => {
     const { screen } = await mount({ before: 'safe\n', after: `safe\n${evil}\n`, afterLabel: evil, beforeLabel: '<b>bold</b>' });
     await waitForEditors(screen.container, 1);
     await expect.poll(() => screen.container.querySelector('.cm-content')?.textContent).toContain(evil);
-    // CodeMirror's own cursor helpers beside widgets are empty <img class="cm-widgetBuffer">.
     expect(screen.container.querySelectorAll('img:not(.cm-widgetBuffer), script, b')).toHaveLength(0);
     expect((window as { __diffPwned?: number }).__diffPwned).toBeUndefined();
     await expect.element(page.getByText(evil, { exact: true }).first()).toBeInTheDocument();
@@ -329,8 +318,7 @@ describe('DiffView', () => {
     expect(direction('ثالث', '.cm-line')).toBe('rtl');
     expect(direction('latin', '.cm-line')).toBe('ltr');
     await expect.poll(() => direction('ثانٍ', '.cm-deletedLine')).toBe('rtl');
-    // CodeMirror sees it too, so the caret moves the right way.
-    expect(view?.textDirectionAt(view.state.doc.line(2).from)).toBe(1); // Direction.RTL
+    expect(view?.textDirectionAt(view.state.doc.line(2).from)).toBe(1);
   });
 
   it('scrolls a very long line sideways instead of wrapping it', async () => {
@@ -376,10 +364,8 @@ describe('DiffView', () => {
       expect(await diffColour(false, 'latex', sample, token)).toBe(light);
       expect(await diffColour(true, 'latex', sample, token)).toBe(dark);
     }
-    // BibTeX: the entry type in the keyword colour (Tailwind blue-700), the key as a label (pink-700).
     expect(await diffColour(false, 'bibtex', '@article{knuth84,', '@article')).toBe('rgb(29, 78, 216)');
     expect(await diffColour(false, 'bibtex', '@article{knuth84,', 'knuth84')).toBe('rgb(190, 24, 93)');
-    // Plain text: no highlighting spans.
     const screen = await render(tree({ ...BASE, before: 'x\n', after: '\\section{A}\n', language: 'plain' }));
     await waitForEditors(screen.container, 1);
     expect([...screen.container.querySelectorAll('.cm-line span')].some((s) => s.textContent === '\\section')).toBe(false);

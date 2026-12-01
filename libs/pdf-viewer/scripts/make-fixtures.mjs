@@ -1,14 +1,9 @@
-// Writes the PDF fixtures used by the tests into test/fixtures/.
-// Run: node libs/pdf-viewer/scripts/make-fixtures.mjs
-// The PDFs draw only filled rectangles (no fonts), so they render the same on
-// every machine. Coordinates are PDF points, origin at the bottom-left of the page.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const outDir = path.join(import.meta.dirname, '..', 'test', 'fixtures');
 const LETTER = { width: 612, height: 792 };
 
-/** @param {{ width: number, height: number, content: string }[]} pages */
 function buildPdf(pages) {
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', ''];
   const kids = [];
@@ -33,21 +28,15 @@ function buildPdf(pages) {
   return Buffer.from(body, 'latin1');
 }
 
-/** @param {[number, number, number]} rgb 0..255 */
 const fill = ([r, g, b]) => `${(r / 255).toFixed(3)} ${(g / 255).toFixed(3)} ${(b / 255).toFixed(3)} rg`;
 const rect = (x, y, w, h) => `${x} ${y} ${w} ${h} re f`;
 
-/**
- * A page filled with one solid color, optionally with a 10 x 10 pt black mark
- * whose bottom-left corner is at `mark`.
- */
 function solidPage(rgb, mark) {
   const parts = [fill(rgb), rect(0, 0, LETTER.width, LETTER.height)];
   if (mark) parts.push(fill([0, 0, 0]), rect(mark.x, mark.y, 10, 10));
   return { ...LETTER, content: parts.join('\n') };
 }
 
-// Keep in sync with test/fixtures.ts.
 const solid = {
   a: [
     { rgb: [220, 40, 40], mark: { x: 100, y: 200 } },
@@ -58,7 +47,6 @@ const solid = {
   c: [{ rgb: [230, 210, 30] }, { rgb: [230, 90, 160] }, { rgb: [110, 110, 110] }],
 };
 
-/** Deterministic pseudo-random numbers (mulberry32). */
 function random(seed) {
   let a = seed;
   return () => {
@@ -69,7 +57,6 @@ function random(seed) {
   };
 }
 
-/** A page that looks like a typeset article: a heading, paragraphs of "text" bars, a figure. */
 function articlePage(n) {
   const next = random(n * 7919);
   const parts = [];
@@ -99,7 +86,6 @@ function articlePage(n) {
       y -= 165;
     }
   }
-  // Page number bar centered at the bottom: n short bars.
   for (let i = 0; i < n; i += 1) parts.push(fill([110, 110, 110]), rect(LETTER.width / 2 - n * 3 + i * 6, 50, 4, 8));
   return { ...LETTER, content: parts.join('\n') };
 }
@@ -109,14 +95,10 @@ for (const [name, pages] of Object.entries(solid)) {
   writeFileSync(path.join(outDir, `solid-${name}.pdf`), buildPdf(pages.map((p) => solidPage(p.rgb, p.mark))));
 }
 writeFileSync(path.join(outDir, 'article-20.pdf'), buildPdf(Array.from({ length: 20 }, (_, i) => articlePage(i + 1))));
-// A one-page document in A4 landscape, to check layouts with another page size.
 writeFileSync(
   path.join(outDir, 'landscape.pdf'),
   buildPdf([{ width: 842, height: 595, content: [fill([200, 230, 200]), rect(0, 0, 842, 595), fill([0, 0, 0]), rect(700, 100, 10, 10)].join('\n') }]),
 );
-// Three pages of different sizes on white, with black boxes near the top and the
-// bottom of each, and a paragraph-sized gray box on page 3: the targets of the
-// highlight and locate tests. Keep in sync with MIXED in test/fixtures.ts.
 const mixed = [
   { width: 612, height: 792, boxes: [[60, 740, 80, 20], [400, 20, 100, 15]] },
   { width: 842, height: 595, boxes: [[700, 560, 60, 20], [50, 10, 120, 20]] },

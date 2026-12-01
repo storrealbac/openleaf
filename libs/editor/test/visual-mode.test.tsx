@@ -9,15 +9,8 @@ import { frames, mount } from './mount';
 import { at, cursor, drawnText, hiddenRanges, isHidden, recordingBinding } from './visual-helpers';
 import { EVERYTHING, standInMath } from './visual-docs';
 
-/*
- * The frame of the visual mode (Task 2, Step 1 and 2): the text never changes, the selection
- * shows the source, read-only draws everything, the place is kept, a hidden editor builds
- * nothing, and every shape it does not handle with certainty stays source.
- */
-
 async function visual(text: string, props: Parameters<typeof mount>[0] = {}, size?: Parameters<typeof mount>[1]) {
   const m = await mount({ initialText: text, mode: 'visual', ...props }, size);
-  // The cursor at the very end: on `\end{document}` or after the last line, touching nothing drawn.
   await cursor(m.view, m.view.state.doc.length);
   return m;
 }
@@ -37,7 +30,6 @@ describe('the text never changes', () => {
       seen.add(view.state.doc.lineAt(view.state.selection.main.head).number);
       await userEvent.keyboard('{ArrowDown}');
     }
-    // Every line holds the cursor once (hidden lines are stepped over: their neighbours touch them, which shows them).
     for (let n = 1; n <= view.state.doc.lines; n++) {
       const line = view.state.doc.line(n);
       if (!isHidden(view, line.from, Math.max(line.to, line.from + 1))) expect(seen.has(n), `line ${n}: ${line.text}`).toBe(true);
@@ -72,7 +64,6 @@ describe('the selection shows the source', () => {
   it('shows the source of a construct a selection starts or ends in, not of one it wholly covers', async () => {
     const { view } = await visual('a \\emph{x} b \\emph{y} c \\emph{z} d');
     const y = at(view, '\\emph{y}');
-    // The head is past the space after \emph{z}: a selection end touching a construct's edge shows it too.
     view.dispatch({ selection: { anchor: y + 7, head: at(view, ' d') + 1 } });
     await frames();
     expect(isHidden(view, y, y + 8)).toBe(false);
@@ -84,7 +75,6 @@ describe('the selection shows the source', () => {
     const { view, rerender, textbox } = await mount({ initialText: '' });
     await textbox.click();
     await userEvent.keyboard('Some \\textbf{{bold} text');
-    // Bracket closing may have added a brace: the text is whatever was typed, checked below.
     const typed = view.state.doc.toString();
     expect(typed.startsWith('Some \\textbf{bold}')).toBe(true);
     await rerender({ mode: 'visual' });
@@ -125,7 +115,6 @@ describe('the selection shows the source', () => {
 describe('while the mouse button is down', () => {
   const DOC = 'Text \\textbf{bold} end.\n\nMore.';
 
-  /** The button goes down in the text, and the page never hears it released (a menu of the system opened). */
   async function pressed() {
     const { view } = await mount({ initialText: DOC, mode: 'visual' });
     await cursor(view, view.state.doc.length);
@@ -173,7 +162,6 @@ describe('read-only', () => {
   });
 });
 
-/** The number of the line at the top of the visible area. */
 function topLine(view: EditorView): number {
   const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop - view.documentPadding.top + 1);
   return view.state.doc.lineAt(block.from).number;
@@ -214,7 +202,6 @@ describe('the place in the text', () => {
     await frames();
     expect(view.state.field(visualField).built).toBeNull();
     expect(visualStats.builds).toBe(builds);
-    // A collaborator's edit while hidden builds nothing either.
     view.dispatch({ changes: { from: 0, insert: 'x' } });
     expect(visualStats.builds).toBe(builds);
     expect(m.loads()).toBe(0);
@@ -253,7 +240,6 @@ describe('the node groups Overleaf adds', () => {
     expect(groups.get('EmphasisCommand')).toContain('$OtherTextFormattingCommand');
     expect(groups.get('HrefCommand')).toContain('$CommandTooltipCommand');
     expect(groups.get('TextBoldCtrlSeq')).toContain('$CtrlSeq');
-    // Kept from the grammar:
     expect(groups.get('ListEnvironment')).toContain('$Environment');
     expect(groups.get('DollarMath')).toContain('$MathContainer');
     expect(groups.get('Section')).toContain('$Section');
@@ -273,7 +259,6 @@ describe('what is drawn, in every form', () => {
     expect(drawnText(view).split('\n')[0]).toBe(title);
     const heading = view.contentDOM.querySelector(`.cm-ol-visual-${level}`);
     expect(heading?.textContent).toBe(title);
-    // The title is document text: the cursor can stand in it and typing changes it.
     expect(heading?.closest('[contenteditable=false]')).toBeNull();
   });
 

@@ -1,7 +1,3 @@
-// The switch "Keep my tags and my words in my Google Drive" (M4g, Task 6): what it says in each
-// state (app/features/personal-sync/model.ts), and the end-to-end stand-in for Google's consent
-// to drive.appdata (app/composition/personal-remote.ts). The sync itself is @core/application's
-// and tested there; the screens are tested end to end (tests/e2e/129a to 129c).
 import { AuthCancelledError, RemoteAuthError, type PersonalSyncState } from '@core/application';
 import { FakeAuth } from '@core/application/fakes';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -16,7 +12,6 @@ describe('what the switch shows', () => {
     expect(shownOf({ ...base, state: state('off') })).toEqual({ kind: 'off' });
     expect(shownOf({ ...base, state: state('off'), signedIn: false })).toEqual({ kind: 'needs-sign-in' });
     expect(shownOf({ ...base, state: state('off'), turnedOff: true })).toEqual({ kind: 'turned-off' });
-    // Signed out wins over "just turned off": the switch cannot be turned on again without a sign-in.
     expect(shownOf({ ...base, state: state('off'), signedIn: false, turnedOff: true })).toEqual({ kind: 'needs-sign-in' });
   });
 
@@ -27,13 +22,11 @@ describe('what the switch shows', () => {
   });
 
   it('the switch cannot be pressed while Google’s window opened from it is open, in whichever place and state it is shown, and says what it waits for', () => {
-    // The place that opened the window may be gone (the settings dialog closed, the editor left for the dashboard): the one shown now did not ask.
     for (const s of ['off', 'declined', 'error', 'offline', 'syncing', 'synced'] as const) {
       const shown = shownOf({ ...base, state: state(s, { asking: true }) });
       expect(shown, s).toEqual({ kind: 'asking' });
       expect(switchEnabled(shown), s).toBe(false);
       expect(offersRetry(shown, true), s).toBe(false);
-      // The text the switch is described by.
       expect(statusKey(shown), s).toBe('asking');
     }
   });
@@ -42,9 +35,7 @@ describe('what the switch shows', () => {
     const shown = shownOf({ ...base, state: state('declined'), signedIn: false, signingIn: true });
     expect(shown).toEqual({ kind: 'needs-sign-in' });
     expect(switchEnabled(shown)).toBe(false);
-    // On, it can still be turned off meanwhile.
     expect(switchEnabled(shownOf({ ...base, state: state('offline'), signedIn: false, signingIn: true }))).toBe(true);
-    // Signed out, with no window open, as before.
     expect(shownOf({ ...base, state: state('declined'), signedIn: false })).toEqual({ kind: 'declined' });
   });
 
@@ -69,7 +60,6 @@ describe('what the switch shows', () => {
       [{ kind: 'offline' }, true, true],
       [{ kind: 'declined' }, false, true],
       [{ kind: 'error', reason: 'other' }, true, true],
-      // Nothing was turned on: another account answered in Google's window.
       [{ kind: 'error', reason: 'other-account' }, false, true],
     ];
     for (const [shown, on, enabled] of cases) {
@@ -109,7 +99,6 @@ describe('the end-to-end stand-in for Google’s consent to drive.appdata', () =
   const SIM = 'http://localhost:5206';
   const APPDATA = 'https://www.googleapis.com/auth/drive.appdata';
 
-  /** A fetch that answers the simulator's consent with `answer`, and every other request with 200; records what it saw. */
   function stubFetch(answer: 'granted' | 'declined' | 'bad-token') {
     const seen: string[] = [];
     const fetchStub = vi.fn((input: string | URL | Request, init?: RequestInit) => {
@@ -138,7 +127,6 @@ describe('the end-to-end stand-in for Google’s consent to drive.appdata', () =
     expect(scopes.windowsOpened()).toBe(1);
     expect(scopes.auth.hasScope(APPDATA)).toBe(true);
     expect(seen).toEqual([`consent ${JSON.stringify({ token: auth.token(), scope: APPDATA })}`]);
-    // A new token (a later sign-in) does not carry it unless the scope is kept.
     auth.grant();
     expect(scopes.auth.hasScope(APPDATA)).toBe(false);
   });

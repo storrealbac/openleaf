@@ -1,30 +1,15 @@
 #!/usr/bin/env node
-// The last check before uploading the site (infra/release/README.md, part B, steps 7 and 10). It reads the
-// repository and, when it exists, the finished build in apps/web/build/client. It builds nothing,
-// changes nothing and contacts nothing. It prints every check with ok / FAIL and exits 1 when one
-// fails.
-//
-//   node --env-file=apps/web/.env.production.local infra/release/checks.mjs
-//   ... --no-build     only the checks that need no build
-//
-// The variables are those of infra/release/env.md, read from this process's environment (so the
-// --env-file above), the same values the build was made with.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-// The app's own parsers (Node strips the types), so a release refuses what the app would refuse.
 import { ConfigError, parseRelayUrls, parseSourceRepositoryUrl } from '../../apps/web/app/config.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const CLIENT = join(ROOT, 'apps/web/build/client');
-// Workers static assets (https://developers.cloudflare.com/workers/platform/limits/): 25 MiB per
-// file, 20,000 files per Worker version on the Free plan.
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_FILES = 20_000;
-// VITE_SOURCE_REPOSITORY_URL is not required: unset, the app links its default (the owner's repository).
 const REQUIRED_VARS = ['VITE_ASSETS_BASE_URL', 'VITE_GOOGLE_CLIENT_ID', 'VITE_GOOGLE_API_KEY', 'VITE_GOOGLE_APP_ID', 'VITE_RELAY_URLS'];
-// The site, the TeX files and the relay all live on the owner's zone (README, "The hosting").
 const ZONE = 'seba.zip';
 
 const results = [];
@@ -43,7 +28,6 @@ function filesUnder(dir) {
   return out;
 }
 
-// 1. Variables (env.md).
 const env = process.env;
 check(
   'every variable of env.md is set, with no placeholder left',
@@ -56,7 +40,6 @@ check(
 );
 check('VITE_E2E_HOOKS is not set (test hooks stay out of the site)', env.VITE_E2E_HOOKS ? `VITE_E2E_HOOKS=${env.VITE_E2E_HOOKS}` : null);
 
-// What the app links: the default of app/config.ts when the variable is unset, null when it is empty.
 const parsedSource = parseSourceRepositoryUrl(env.VITE_SOURCE_REPOSITORY_URL);
 const source = typeof parsedSource === 'string' ? parsedSource : '';
 check(
@@ -67,7 +50,6 @@ check(
       ? null
       : `the source address is "${source}" (VITE_SOURCE_REPOSITORY_URL, or the default in apps/web/app/config.ts)`,
 );
-// The relays as the app reads them in a production build (wss:// only); a list it would refuse fails here.
 const relays = parseRelayUrls(env.VITE_RELAY_URLS, { insecureAllowed: false });
 const relayUrls = relays instanceof ConfigError || relays.kind === 'absent' ? [] : relays.urls;
 check('VITE_RELAY_URLS is a list the app accepts', relays instanceof ConfigError ? relays.message : null);
@@ -91,7 +73,6 @@ check(
   ],
 );
 
-// 2. Notices (apps/web/scripts/notices.ts, the Licenses page).
 const dataPath = join(ROOT, 'apps/web/app/features/spelling/third-party.generated.json');
 if (!existsSync(dataPath)) {
   check('the notices data exists', 'apps/web/app/features/spelling/third-party.generated.json is missing: run node apps/web/scripts/notices.ts');
@@ -130,12 +111,10 @@ try {
   check('the notice lists can be read', `could not import components.ts or the spell check's licenses.ts: ${e instanceof Error ? e.message : String(e)}`);
 }
 
-// 3. The build, when there is one.
-if (process.argv.includes('--no-build')) {
-  // Asked for the repository checks only.
-} else if (!existsSync(CLIENT)) {
+const withBuild = !process.argv.includes('--no-build');
+if (withBuild && !existsSync(CLIENT)) {
   check('a build exists in apps/web/build/client', 'no build: run `cd apps/web && bun run build` with the production variables');
-} else {
+} else if (withBuild) {
   const files = filesUnder(CLIENT);
   const rel = (f) => relative(CLIENT, f);
   const sizes = files.map((f) => ({ f, size: statSync(f).size })).sort((a, b) => b.size - a.size);
@@ -152,7 +131,6 @@ if (process.argv.includes('--no-build')) {
     for (const m of body.matchAll(local)) hits.push(`${rel(f)}: ${m[0]}`);
     if (/VITE_E2E_HOOKS["'`]?\s*:\s*["'`]1/.test(body)) hooks.push(`${rel(f)}: built with VITE_E2E_HOOKS=1`);
   }
-  // React Router uses a bare "http://localhost" (no port) as a URL base; that is not an address the site calls.
   check('no localhost address (with a port) and no ws:// address in the built files', [...new Set(hits)].slice(0, 20));
   check('the build has no test hooks', hooks);
 

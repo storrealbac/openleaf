@@ -3,10 +3,8 @@ import { InvalidPathError, isTextPath, normalizePath } from './paths';
 import { decodeTextFile } from './text';
 import type { ImportPlan, TextEncoding } from './types';
 
-/** File names that operating systems leave behind; never part of a project. */
 const JUNK_NAMES = new Set(['.ds_store', 'thumbs.db', 'desktop.ini']);
 
-/** True for OS junk, and for anything inside a hidden folder (.git, our .project metadata ...). */
 function isJunk(path: string): boolean {
   const segments = path.split('/');
   const name = segments.at(-1) ?? '';
@@ -14,13 +12,6 @@ function isJunk(path: string): boolean {
   return segments.slice(0, -1).some((dir) => dir === '__MACOSX' || dir.startsWith('.'));
 }
 
-/**
- * Plans an import from zip entries: normalizes paths, drops junk, strips one
- * common top-level folder, and splits texts (a text extension, and valid UTF-8
- * or printable windows-1252: see decodeTextFile) from binaries (everything
- * else, bytes kept exactly). `encodings` names the texts that are not UTF-8. `skipped` lists the
- * entries left out, by their path as given.
- */
 export function planImport(entries: readonly { path: string; bytes: Uint8Array }[]): ImportPlan {
   const skipped: string[] = [];
   const kept: { raw: string; path: string; bytes: Uint8Array }[] = [];
@@ -60,7 +51,6 @@ export function planImport(entries: readonly { path: string; bytes: Uint8Array }
   return { texts, encodings, binaries, mainFile, engine: detectEngine(texts, mainFile ?? ''), skipped };
 }
 
-/** The first folder every path sits in, or null. */
 function commonRoot(paths: readonly string[]): string | null {
   let root: string | null = null;
   for (const path of paths) {

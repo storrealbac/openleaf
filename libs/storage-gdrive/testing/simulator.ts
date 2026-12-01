@@ -1,110 +1,3 @@
-/*
- * Drive simulator: Google Drive v3's rules for exactly the calls the adapter in
- * src/ makes, in memory. No test contacts Google; every adapter and end-to-end
- * test runs against this.
- *
- * Two ways to use it:
- * - In a browser test: `const sim = new DriveSimulator(); createDriveStore({ auth, baseUrl: sim.origin, fetch: sim.fetch })`.
- * - As an HTTP server for end-to-end tests: `node testing/server.mjs 5206` (see server.mjs).
- *
- * This file must stay one self-contained module with erasable TypeScript only
- * (no enums, no parameter properties, no relative imports): server.mjs loads it
- * with Node's built-in type stripping, and other packages typecheck it through
- * `@lib/storage-gdrive/testing` with their own compiler options.
- *
- * Rules implemented, and the Google documentation each one follows (read 2026-11-29):
- * - Uploads: multipart (metadata part first, JSON; then the media part; 5 MB or less), media, and
- *   resumable (session start answers 200 with an empty body and the session URI in `Location`; PUT the
- *   bytes, whole or in chunks with `Content-Range: bytes a-b/total`, chunks other than the last a
- *   multiple of 256 KiB; 308 with `Range: bytes=0-n` while incomplete; an empty PUT with
- *   `Content-Range: bytes STAR/total` (STAR being `*`) asks for the status; a session expires after one
- *   week, then 404).
- *   https://developers.google.com/workspace/drive/api/guides/manage-uploads
- * - files.create: POST /upload/drive/v3/files, uploadType media | multipart | resumable.
- *   https://developers.google.com/workspace/drive/api/reference/rest/v3/files/create
- * - files.update: PATCH /drive/v3/files/{id} (metadata) and PATCH /upload/drive/v3/files/{id} (content).
- *   https://developers.google.com/workspace/drive/api/reference/rest/v3/files/update
- * - files.get, alt=media for content: https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get
- * - files.list, q, orderBy, pageSize (max 1000), pageToken, nextPageToken:
- *   https://developers.google.com/workspace/drive/api/reference/rest/v3/files/list
- * - q syntax (`appProperties has { key='k' and value='v' }`, `trashed = false`, `\'` and `\\` escapes):
- *   https://developers.google.com/workspace/drive/api/guides/search-files
- * - fields: comma list, `files(id,name)` sub-selection, `a/b` paths; default list fields are
- *   kind, id, name, mimeType; an unknown field is 400 "Invalid field selection".
- *   https://developers.google.com/workspace/drive/api/guides/fields-parameter
- * - File resource: size and version are strings, modifiedTime RFC 3339, headRevisionId for binary files.
- *   https://developers.google.com/workspace/drive/api/reference/rest/v3/files
- * - Trash is files.update with `trashed: true`; a trashed file is still returned by files.get, with
- *   `trashed: true`. https://developers.google.com/workspace/drive/api/guides/delete
- * - about.get: `fields` must be set. https://developers.google.com/workspace/drive/api/reference/rest/v3/about/get
- * - Error bodies and reasons (401 authError, 403 storageQuotaExceeded, 403 userRateLimitExceeded and
- *   rateLimitExceeded in domain usageLimits, 403 insufficientFilePermissions, 404 notFound "File not
- *   found: {id}.", 429 rateLimitExceeded): https://developers.google.com/workspace/drive/api/guides/handle-errors
- * - Measured against real Drive on 2026-11-29 (spikes/drive-share/RESULT.md): a file the app has no grant
- *   for answers 404; a reader writing answers 403; each content write changes headRevisionId and raises version.
- *
- * - files.generateIds (read 2026-12-01): count (default 10, at most 1,000), space drive | appDataFolder, type files |
- *   shortcuts; "The IDs generated for the requesting user in the specified space". An id goes into a create's
- *   metadata; "If the file is successfully created or copied, subsequent retries return a 409 Conflict HTTP status
- *   code". https://developers.google.com/workspace/drive/api/reference/rest/v3/files/generateIds
- *   https://developers.google.com/workspace/drive/api/guides/create-file
- *   Not documented, chosen here: the 409's reason (fileIdInUse), that a resumable session with a used id is refused
- *   when it starts and when it ends, that an id stays used after its file is deleted, and 400 for an id Drive did not
- *   give this account.
- *
- * Sharing (M3b), read 2026-11-30:
- * - drive.file is granted per account and per file: "Create new Drive files, or modify existing files, that
- *   you open with an app or that the user shares with an app while using the Google Picker API or the
- *   app's file picker". https://developers.google.com/workspace/drive/api/guides/api-specific-auth
- *   So a file created through the app is granted to its creator; a file shared with another account
- *   answers 404 to that account's app until the account approves it (Picker, or Drive's "Open with"),
- *   then 200, as measured on 2026-11-29. The grant is the account's: it outlives a removed permission.
- * - permissions.list GET /drive/v3/files/{id}/permissions, pageSize at most 100 (larger values coerced),
- *   pageToken / nextPageToken. https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/list
- * - permissions.create POST, body a Permission (`type`, `role`, `emailAddress`); `sendNotificationEmail`
- *   "defaults to true for users and groups"; `transferOwnership` must be true to make an owner.
- *   https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/create
- * - permissions.update PATCH .../permissions/{permissionId}, patch semantics, answers the Permission.
- *   https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/update
- * - permissions.delete DELETE .../permissions/{permissionId}, empty body, empty answer (204 here, as Drive
- *   answers in practice; the page says "an empty JSON object").
- *   https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/delete
- * - Permission resource: id (also the User's permissionId), type user|group|domain|anyone, emailAddress,
- *   displayName, role owner|organizer|fileOrganizer|writer|commenter|reader.
- *   https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions
- *   https://developers.google.com/workspace/drive/api/reference/rest/v3/User
- * - Who may do what: owners and writers share items in My Drive; commenters and readers cannot, and
- *   "Can access detailed file permissions" is No for them (so permissions.list answers them 403 here).
- *   https://developers.google.com/workspace/drive/api/guides/ref-roles
- *   A writer may change permissions unless `writersCanShare` is false ("Requires owner if
- *   writersCanShare=false"), https://developers.google.com/workspace/drive/api/guides/manage-sharing ;
- *   it is on by default: "Editors can also change permissions and share items with others by default",
- *   https://support.google.com/drive/answer/2494893
- * - File fields capabilities (canEdit, canShare, canModifyContent, canComment, canReadRevisions), owners,
- *   ownedByMe, shared, writersCanShare. https://developers.google.com/workspace/drive/api/reference/rest/v3/files
- * - Error reasons: 400 invalidSharingRequest, 403 insufficientFilePermissions, 403 emailMessage.
- *   https://developers.google.com/workspace/drive/api/guides/handle-errors
- *   Not documented, chosen here: changing or removing the owner's permission is 403
- *   insufficientFilePermissions; permissions.list for a reader is 403 insufficientFilePermissions.
- *
- * The application data folder, read 2026-11-30:
- * - "Store application-specific data", https://developers.google.com/workspace/drive/api/guides/appdata :
- *   the scope `https://www.googleapis.com/auth/drive.appdata`; create with `appDataFolder` in `parents`; list with
- *   `spaces=appDataFolder`; its files are hidden from the user and from other apps; they cannot be shared, trashed or
- *   moved to another space, each failing with reason `notSupportedForAppDataFolderFiles` ("Method not supported for
- *   files within the Application Data folder." / "Files within the Application Data folder cannot be trashed.").
- * - files.list `spaces`: "drive" and "appDataFolder", comma-separated.
- *   https://developers.google.com/workspace/drive/api/reference/rest/v3/files/list
- * - Without the scope: the guide does not say. Google APIs answer a token that lacks a needed scope with 403
- *   "Request had insufficient authentication scopes." (reason insufficientPermissions); the simulator does that for
- *   every request that touches the folder (listing it, or any call on one of its files), so a test sees a request
- *   sent too early.
- * Here each file is in one space, 'drive' or 'appDataFolder'. An appDataFolder file belongs to its creator's
- * account and this app only (no drive.file grant, no permissions); `spaces=drive` (the default) never lists it.
- * A token carries drive.file, plus the scopes it was issued with (issueToken, addToken) or given by `consent`;
- * an account may decline a scope (`declineScope`), and then `consent` refuses it, as a user who unticks it does.
- */
-
 export interface SimAccount {
   email: string;
   name: string | null;
@@ -112,14 +5,12 @@ export interface SimAccount {
 
 export type SimRole = 'owner' | 'writer' | 'commenter' | 'reader';
 
-/** One permission of a file, as `permissionsOf` copies it out. */
 export interface SimPermission {
   id: string;
   email: string;
   role: SimRole;
 }
 
-/** An email Google would have sent for a new permission (sendNotificationEmail not false). */
 export interface SimNotification {
   fileId: string;
   from: string;
@@ -127,35 +18,25 @@ export interface SimNotification {
   role: SimRole;
 }
 
-/** Tokens that belong to one account: those starting with `prefix`, or matching `pattern`. */
 export interface SimTokenAccount {
   prefix?: string;
   pattern?: RegExp;
   account: SimAccount;
 }
 
-/** One request as the simulator answered it. */
 export interface SimRequestRecord {
   method: string;
   path: string;
-  /** The `uploadType` query parameter, or null. */
   uploadType: string | null;
-  /** True for a PUT to a resumable session URI. */
   session: boolean;
-  /** The `Content-Range` header, or null. */
   contentRange: string | null;
-  /** Bytes in the request body. */
   bodyBytes: number;
-  /** Whether an Authorization header was present. */
   authorized: boolean;
-  /** The `spaces` query parameter, or null (M4g: a test checks no request reached appDataFolder too early). */
   spaces: string | null;
   status: number;
-  /** performance.now() when it was answered. */
   at: number;
 }
 
-/** A file as the simulator stores it, copied out. */
 export interface SimFileSnapshot {
   id: string;
   name: string;
@@ -168,37 +49,28 @@ export interface SimFileSnapshot {
   version: number;
   size: number;
   owner: string;
-  /** Whether the app holds a grant for this file for its owner. */
   appGranted: boolean;
-  /** The accounts (lower case) for which the app holds a grant for this file. */
   grantedTo: string[];
   writersCanShare: boolean;
-  /** 'appDataFolder' for a file in the app's hidden folder (M4g). */
   space: SimSpace;
   bytes: Uint8Array;
 }
 
-/** Where a file lives: the user's Drive, or the app's hidden application data folder. */
 export type SimSpace = 'drive' | 'appDataFolder';
-/** The scope of the application data folder. https://developers.google.com/workspace/drive/api/guides/appdata */
 export const SIM_APPDATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const SIM_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
-/** An injected error answer, for rate limits, server errors or any other status. */
 export interface SimFailure {
   status: number;
   reason: string;
   message?: string;
   domain?: string;
-  /** Which requests it applies to. Default 'any'. 'upload-session' is a PUT to a resumable session URI. */
   on?: 'any' | 'read' | 'write' | 'upload-session';
 }
 
 export interface SimHttpRequest {
   method: string;
-  /** Absolute URL. Its origin is used for the `Location` of resumable sessions. */
   url: string;
-  /** Header names in lower case. */
   headers: Readonly<Record<string, string>>;
   body: Uint8Array;
 }
@@ -210,24 +82,13 @@ export interface SimHttpResponse {
 }
 
 export interface DriveSimulatorOptions {
-  /** Origin used by `fetch` and `baseUrl`. Default 'https://drive.simulator.test'. */
   origin?: string;
-  /** Clock in milliseconds. Default Date.now (so Vitest fake timers control it). */
   now?: () => number;
-  /** The account of tokens matched by `acceptTokenPattern` and of `issueToken()` without an account. */
   defaultAccount?: SimAccount;
-  /** Tokens matching this pattern are accepted as `defaultAccount`, never expiring. Others must be issued or added. */
   acceptTokenPattern?: RegExp;
-  /**
-   * Tokens that belong to other accounts, by prefix or pattern: e.g. `{ prefix: 'bob-token-', account: BOB }`
-   * for a browser context whose fake sign-in issues bob-token-1, bob-token-2, … Survives `reset()`.
-   */
   tokenAccounts?: readonly SimTokenAccount[];
-  /** Storage of each account in bytes. Default unlimited. */
   storageLimitBytes?: number;
-  /** Largest media part of a multipart or media upload. Default 5 MiB, Google's documented limit. */
   simpleUploadLimitBytes?: number;
-  /** Accounts that decline the drive.appdata scope whenever asked (M4g). Survives `reset()`. */
   decliningAccounts?: readonly string[];
 }
 
@@ -250,15 +111,11 @@ interface FileRecord {
   headRevisionId: string;
   version: number;
   bytes: Uint8Array;
-  /** As given; `access` and `grants` are keyed by the lower-case address. */
   owner: string;
-  /** Lower-case address to role, in the order the permissions were made. */
   access: Map<string, SimRole>;
-  /** Lower-case addresses of the accounts for which the app may see this file (drive.file). */
   grants: Set<string>;
   writersCanShare: boolean;
   space: SimSpace;
-  /** Creation order, the last tiebreak when sorting. */
   seq: number;
 }
 
@@ -304,8 +161,6 @@ const notFound = (id: string): HttpError => new HttpError(404, 'notFound', `File
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-
-// ------------------------------------------------------------------ fields selection
 
 type Schema = { kind: 'leaf' } | { kind: 'object'; keys: Record<string, Schema> } | { kind: 'list'; item: Schema };
 const LEAF: Schema = { kind: 'leaf' };
@@ -359,7 +214,6 @@ const DEFAULT_PERMISSION_FIELDS = 'kind,id,type,role';
 const DEFAULT_PERMISSION_LIST_FIELDS = 'kind,nextPageToken,permissions(kind,id,type,role)';
 const PERMISSION_PAGE_MAX = 100;
 const ROLES: readonly string[] = ['owner', 'writer', 'commenter', 'reader'];
-/** Query parameters each permission call takes (Google's system parameters included). */
 const SYSTEM_PARAMS = ['alt', 'prettyPrint', 'quotaUser', 'key'];
 const ALL_DRIVES_PARAMS = ['supportsAllDrives', 'supportsTeamDrives', 'useDomainAdminAccess', 'enforceExpansiveAccess'];
 const PERMISSION_PARAMS = {
@@ -368,14 +222,11 @@ const PERMISSION_PARAMS = {
   update: ['fields', 'removeExpiration', 'transferOwnership', ...ALL_DRIVES_PARAMS, ...SYSTEM_PARAMS],
   delete: [...ALL_DRIVES_PARAMS, ...SYSTEM_PARAMS],
 } as const;
-/** Permission fields Drive computes; a body that sets one is 403 fieldNotWritable. */
 const PERMISSION_READ_ONLY = new Set(['kind', 'id', 'displayName', 'photoLink', 'permissionDetails', 'teamDrivePermissionDetails', 'deleted', 'pendingOwner']);
-/** What an address must look like. Drive's own check is not documented; this refuses what plainly is not one. */
 const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
 const lower = (email: string): string => email.toLowerCase();
 
-/** A stable, opaque, numeric permission id per account (FNV-1a over the lower-case address, twice). */
 export function simPermissionId(email: string): string {
   const s = lower(email);
   let a = 0x811c9dc5;
@@ -388,7 +239,6 @@ export function simPermissionId(email: string): string {
   return `${a.toString().padStart(10, '0')}${b.toString().padStart(10, '0')}`;
 }
 
-/** null: the whole value. */
 type Selection = Map<string, Selection | null>;
 
 function parseFields(text: string): Selection {
@@ -483,8 +333,6 @@ function select(value: unknown, fields: string | null, fallback: string, schema:
   return project(value, sel, schema);
 }
 
-// ------------------------------------------------------------------ q
-
 type Token = { t: 'word'; v: string } | { t: 'str'; v: string } | { t: 'op'; v: '=' | '!=' } | { t: 'punct'; v: '{' | '}' };
 
 function invalidQuery(): HttpError {
@@ -537,11 +385,6 @@ function tokenize(q: string): Token[] {
   return out;
 }
 
-/**
- * The subset of Drive's query language the adapter uses: terms joined by `and`, each one of
- * `trashed = true|false`, `mimeType = '…'`, `name = '…'`, `name contains '…'` (also with `!=`),
- * `appProperties has { key='…' and value='…' }`. Anything else is 400, as an unsupported query is.
- */
 function parseQuery(q: string): (f: FileRecord) => boolean {
   const toks = tokenize(q);
   let i = 0;
@@ -633,8 +476,6 @@ function parseOrderBy(orderBy: string): (a: FileRecord, b: FileRecord) => number
   };
 }
 
-// ------------------------------------------------------------------ bytes
-
 function indexOfBytes(hay: Uint8Array, needle: Uint8Array, from: number): number {
   const first = needle[0];
   const last = hay.length - needle.length;
@@ -667,7 +508,6 @@ function parseHeaders(text: string): Record<string, string> {
   return out;
 }
 
-/** Parses a multipart/related body of exactly two parts: JSON metadata, then media. Throws 400 on anything else. */
 function parseMultipart(body: Uint8Array, contentType: string | undefined): { metadata: Record<string, unknown>; mediaType: string; media: Uint8Array } {
   const malformed = (why: string): HttpError => badRequest(`Malformed multipart body: ${why}.`);
   if (!contentType || !/^multipart\/related\s*(;|$)/i.test(contentType)) throw malformed('Content-Type must be multipart/related');
@@ -721,14 +561,9 @@ function parseJsonObject(bytes: Uint8Array): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-// ------------------------------------------------------------------ the simulator
-
-/** Google Drive v3, in memory, for exactly the calls the adapter makes. */
 export class DriveSimulator {
   readonly origin: string;
-  /** Every request answered (not those dropped while down), oldest first. */
   readonly requests: SimRequestRecord[] = [];
-  /** Every email Google would have sent for a new permission, oldest first. */
   readonly notifications: SimNotification[] = [];
 
   private readonly now: () => number;
@@ -748,15 +583,11 @@ export class DriveSimulator {
   private tokensRejected = false;
   private storageFull = false;
   private interruptAfter: number | null = null;
-  /** Scopes beyond drive.file each token carries (M4g). */
   private readonly tokenScopes = new Map<string, Set<string>>();
-  /** Ids given by files.generateIds, with the account they are for; and those a file was made with. */
   private readonly generatedIds = new Map<string, string>();
   private readonly usedIds = new Set<string>();
-  /** `email<newline>scope` pairs an account declines; those from the options survive reset(). */
   private readonly baseDeclines: ReadonlySet<string>;
   private declines = new Set<string>();
-  /** The token of the request being answered (handle is synchronous). */
   private requestToken = '';
 
   constructor(options: DriveSimulatorOptions = {}) {
@@ -779,12 +610,6 @@ export class DriveSimulator {
     this.tokenAccounts = [...this.baseTokenAccounts];
   }
 
-  // ---------------------------------------------------------------- transports
-
-  /**
-   * A `fetch` that answers from this simulator and never touches the network. While `setDown(true)`
-   * it rejects with a TypeError, as a browser's fetch does when the request does not get through.
-   */
   readonly fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const request = new Request(input, init);
     if (this.down) throw new TypeError('Failed to fetch');
@@ -799,12 +624,10 @@ export class DriveSimulator {
     return new Response(nullBody ? null : res.body, { status: res.status, headers: res.headers });
   };
 
-  /** True while `setDown(true)`: transports must drop requests without an answer. */
   isDown(): boolean {
     return this.down;
   }
 
-  /** Answers one HTTP request. Synchronous, so fake timers never stall it. */
   handle(req: SimHttpRequest): SimHttpResponse {
     const url = new URL(req.url);
     let res: SimHttpResponse;
@@ -829,50 +652,38 @@ export class DriveSimulator {
     return res;
   }
 
-  // ---------------------------------------------------------------- tokens and accounts
-
-  /** A new token for `account`, valid `lifetimeMs` (default 3,600,000, as Google's), carrying drive.file and `scopes`. */
   issueToken(account: SimAccount = this.defaultAccount, lifetimeMs = 3_600_000, scopes: readonly string[] = []): string {
     const token = `sim-token-${++this.counter}-${Math.random().toString(36).slice(2, 12)}`;
     this.addToken(token, account, lifetimeMs, scopes);
     return token;
   }
 
-  /** Accepts `token` for `account` from now on; `lifetimeMs` null means it never expires. It carries drive.file and `scopes`. */
   addToken(token: string, account: SimAccount = this.defaultAccount, lifetimeMs: number | null = null, scopes: readonly string[] = []): void {
     this.addAccount(account);
     this.tokens.set(token, { email: account.email, expiresAt: lifetimeMs === null ? null : this.now() + lifetimeMs });
     this.setTokenScopes(token, scopes);
   }
 
-  /** The scopes `token` carries beyond drive.file become exactly `scopes` (prefix and pattern tokens too). */
   setTokenScopes(token: string, scopes: readonly string[]): void {
     const extra = new Set(scopes.filter((scope) => scope !== SIM_FILE_SCOPE && scope !== ''));
     if (extra.size > 0) this.tokenScopes.set(token, extra);
     else this.tokenScopes.delete(token);
   }
 
-  /** Whether `token` is accepted and carries `scope` (drive.file: every accepted token). */
   tokenHasScope(token: string, scope: string): boolean {
     if (this.accountOfToken(token) === null) return false;
     return scope === SIM_FILE_SCOPE || this.tokenScopes.get(token)?.has(scope) === true;
   }
 
-  /** The account declines `scope` (default drive.appdata) whenever asked from now on (on), or no longer (off). Until `reset()`. */
   declineScope(email: string, on = true, scope: string = SIM_APPDATA_SCOPE): void {
     if (on) this.declines.add(declineKey(email, scope));
     else this.declines.delete(declineKey(email, scope));
   }
 
-  /** Whether the account declines `scope`. */
   declinesScope(email: string, scope: string = SIM_APPDATA_SCOPE): boolean {
     return this.declines.has(declineKey(email, scope));
   }
 
-  /**
-   * The user of `token`'s account answers a consent window for `scope`: unless the account declines it, the token
-   * carries it from now on. What a Google Identity Services stand-in calls before it answers the page.
-   */
   consent(token: string, scope: string = SIM_APPDATA_SCOPE): 'granted' | 'declined' | 'bad-token' {
     const email = this.accountOfToken(token);
     if (email === null) return 'bad-token';
@@ -881,22 +692,18 @@ export class DriveSimulator {
     return 'granted';
   }
 
-  /** The files in the application data folder of `email`, oldest first (M4g). */
   appDataFiles(email: string): SimFileSnapshot[] {
     return [...this.files.values()].filter((f) => f.space === 'appDataFolder' && lower(f.owner) === lower(email)).sort((a, b) => a.seq - b.seq).map(snapshot);
   }
 
-  /** Makes an account known (its display name shows in permissions and owners). */
   addAccount(account: SimAccount): void {
     this.accounts.set(lower(account.email), { ...account });
   }
 
-  /** Every token starting with `prefix` belongs to `account`, never expiring, until `reset()`. */
   addTokenPrefix(prefix: string, account: SimAccount): void {
     this.addTokenAccount({ prefix, account });
   }
 
-  /** Every token matching `pattern` belongs to `account`, never expiring, until `reset()`. */
   addTokenPattern(pattern: RegExp, account: SimAccount): void {
     this.addTokenAccount({ pattern, account });
   }
@@ -907,7 +714,6 @@ export class DriveSimulator {
     this.tokenAccounts.push(checked);
   }
 
-  /** The account a token belongs to, or null (unknown, expired, revoked, or every token rejected). */
   accountOfToken(token: string): string | null {
     if (this.tokensRejected) return null;
     const record = this.tokens.get(token);
@@ -919,7 +725,6 @@ export class DriveSimulator {
     return null;
   }
 
-  /** The permission id Drive shows for this account, in every file and in about.get. */
   permissionIdFor(email: string): string {
     return simPermissionId(email);
   }
@@ -928,29 +733,22 @@ export class DriveSimulator {
     this.tokens.delete(token);
   }
 
-  /** While on, every token is answered 401, as when the provider rejects it. */
   rejectTokens(on: boolean): void {
     this.tokensRejected = on;
   }
 
-  // ---------------------------------------------------------------- failures
-
-  /** While on, `fetch` rejects as a network failure and the server drops connections. */
   setDown(on: boolean): void {
     this.down = on;
   }
 
-  /** While on, every content write answers 403 storageQuotaExceeded. */
   setStorageFull(on: boolean): void {
     this.storageFull = on;
   }
 
-  /** The next `times` matching requests answer with this error. */
   failNext(failure: SimFailure, times = 1): void {
     this.failures.push({ ...failure, remaining: times });
   }
 
-  /** The next rate-limit answers: 429 rateLimitExceeded, or 403 userRateLimitExceeded / rateLimitExceeded. */
   rateLimitNext(times = 1, kind: '429' | '403-user' | '403-project' = '429'): void {
     const failure: SimFailure =
       kind === '429'
@@ -961,12 +759,10 @@ export class DriveSimulator {
     this.failNext(failure, times);
   }
 
-  /** The next resumable PUT carrying data stores only its first `bytes` bytes and answers 308, as an interrupted upload. */
   interruptNextUpload(bytes: number): void {
     this.interruptAfter = bytes;
   }
 
-  /** Clears failures, flags, files, sessions, tokens and the request log. */
   reset(): void {
     this.files.clear();
     this.sessions.clear();
@@ -985,20 +781,14 @@ export class DriveSimulator {
     this.declines = new Set(this.baseDeclines);
   }
 
-  // ---------------------------------------------------------------- changes behind the app's back
-
-  /** A file created by another device of the app (granted), or by another app (`appGranted: false`). */
   seedFile(spec: {
     name: string;
     bytes: Uint8Array;
     mimeType?: string;
     appProperties?: Record<string, string>;
     owner?: string;
-    /** Whether the app holds a grant for the owner. Default true. */
     appGranted?: boolean;
-    /** Further accounts the app holds a grant for (they still need a permission to see the file). */
     grantedTo?: readonly string[];
-    /** 'appDataFolder': a file another device of the app put in the owner's hidden folder (M4g). */
     space?: SimSpace;
   }): SimFileSnapshot {
     const f = this.newFile(spec.owner ?? this.defaultAccount.email, {
@@ -1012,14 +802,12 @@ export class DriveSimulator {
     return snapshot(f);
   }
 
-  /** Another device writes new content: new headRevisionId, version up. */
   writeBehind(id: string, bytes: Uint8Array): SimFileSnapshot {
     const f = this.mustExist(id);
     this.writeContent(f, bytes.slice());
     return snapshot(f);
   }
 
-  /** The user renames the file in Drive. */
   renameBehind(id: string, name: string): SimFileSnapshot {
     const f = this.mustExist(id);
     f.name = name;
@@ -1027,7 +815,6 @@ export class DriveSimulator {
     return snapshot(f);
   }
 
-  /** The user trashes the file in Drive. */
   trashBehind(id: string): SimFileSnapshot {
     const f = this.mustExist(id);
     f.trashed = true;
@@ -1035,26 +822,17 @@ export class DriveSimulator {
     return snapshot(f);
   }
 
-  /** The file is deleted for good: every call answers 404. */
   deleteBehind(id: string): void {
     this.mustExist(id);
     this.files.delete(id);
   }
 
-  /**
-   * The user removed the app's access to the file (for `email`, or for every account): it answers 404
-   * to the app.
-   */
   revokeAppGrant(id: string, email?: string): void {
     const f = this.mustExist(id);
     if (email === undefined) f.grants.clear();
     else f.grants.delete(lower(email));
   }
 
-  /**
-   * Shares the file with `email` as `role` in Drive, outside the app, or removes access with null.
-   * Grants the app nothing: the account must still approve the file (`approve`). Use `setOwner` for owners.
-   */
   setRole(id: string, email: string, role: Exclude<SimRole, 'owner'> | null): void {
     const f = this.mustExist(id);
     const key = lower(email);
@@ -1063,7 +841,6 @@ export class DriveSimulator {
     else f.access.set(key, role);
   }
 
-  /** Ownership moves to `email` as in Drive: the old owner keeps the file as a writer. */
   setOwner(id: string, email: string): void {
     const f = this.mustExist(id);
     f.access.set(lower(f.owner), 'writer');
@@ -1071,15 +848,10 @@ export class DriveSimulator {
     f.owner = email;
   }
 
-  /** The file's "Allow editors to change permissions and share" setting. Drive's default: on. */
   setWritersCanShare(id: string, on: boolean): void {
     this.mustExist(id).writersCanShare = on;
   }
 
-  /**
-   * The account approves the app for the file, as a pick in Google Picker does. Like Picker, it works
-   * only for a file the account can access (Picker leaves others out of its view): false otherwise.
-   */
   approve(id: string, email: string): boolean {
     const f = this.files.get(id);
     const key = lower(email);
@@ -1088,43 +860,35 @@ export class DriveSimulator {
     return true;
   }
 
-  /** The account opens the file with the app from Drive's "Open with" menu: grants it as `approve` does. */
   openWith(id: string, email: string): boolean {
     return this.approve(id, email);
   }
 
-  /** `approve` for the account a token belongs to: what a Picker stand-in holding the page's token does. */
   approveWithToken(token: string, id: string): 'granted' | 'no-access' | 'bad-token' {
     const email = this.accountOfToken(token);
     if (email === null) return 'bad-token';
     return this.approve(id, email) ? 'granted' : 'no-access';
   }
 
-  /** The permissions of a file, owner first, in the order they were made. */
   permissionsOf(id: string): SimPermission[] {
     const f = this.mustExist(id);
     return this.orderedAccess(f).map(([email, role]) => ({ id: simPermissionId(email), email, role }));
   }
 
-  /** One stored file (trashed included), or null. */
   file(id: string): SimFileSnapshot | null {
     const f = this.files.get(id);
     return f ? snapshot(f) : null;
   }
 
-  /** Every stored file, trashed ones included, in creation order. */
   allFiles(): SimFileSnapshot[] {
     return [...this.files.values()].sort((a, b) => a.seq - b.seq).map(snapshot);
   }
-
-  // ---------------------------------------------------------------- routing
 
   private route(req: SimHttpRequest, url: URL): SimHttpResponse {
     const path = url.pathname;
     const q = url.searchParams;
     const isSession = req.method === 'PUT' && q.has('upload_id') && /^\/upload\/drive\/v3\/files(\/[^/]+)?$/.test(path);
     this.injectedFailure(isSession ? 'upload-session' : req.method === 'GET' ? 'read' : 'write');
-    // A resumable session URI identifies the upload by itself; Google does not need the token again.
     if (isSession) return this.sessionPut(req, url);
     const email = this.authenticate(req);
 
@@ -1145,7 +909,6 @@ export class DriveSimulator {
     if (perms) {
       const id = decodeURIComponent(perms[1] as string);
       const pid = perms[2] === undefined ? null : decodeURIComponent(perms[2]);
-      // Files in the application data folder cannot be shared (M4g).
       if (this.files.get(id)?.space === 'appDataFolder' && this.visible(this.files.get(id) as FileRecord, email)) {
         throw new HttpError(403, 'notSupportedForAppDataFolderFiles', 'Method not supported for files within the Application Data folder.');
       }
@@ -1199,8 +962,6 @@ export class DriveSimulator {
     return email;
   }
 
-  // ---------------------------------------------------------------- reads
-
   private about(email: string, q: URLSearchParams): SimHttpResponse {
     const fields = q.get('fields');
     if (!fields) throw new HttpError(400, 'required', "The 'fields' parameter is required for this method.", { location: 'fields', locationType: 'parameter' });
@@ -1223,7 +984,6 @@ export class DriveSimulator {
     return json(200, select({ kind: 'drive#generatedIds', space, ids }, q.get('fields'), 'kind,space,ids', GENERATED_IDS_SCHEMA));
   }
 
-  /** The id a create asks for: 409 once used, 400 when Drive did not give it to this account. */
   private checkId(email: string, changes: Changes): string | undefined {
     const { id } = changes;
     if (id === undefined) return undefined;
@@ -1238,7 +998,6 @@ export class DriveSimulator {
 
   private list(email: string, q: URLSearchParams): SimHttpResponse {
     const fields = q.get('fields');
-    // Validate fields before anything else, so a bad selection fails on an empty Drive too.
     validateSelection(parseFields(fields ?? DEFAULT_LIST_FIELDS), LIST_SCHEMA);
     const query = q.get('q');
     const predicate = query === null || query.trim() === '' ? () => true : parseQuery(query);
@@ -1274,15 +1033,12 @@ export class DriveSimulator {
     return json(200, select(this.resource(f, email), q.get('fields'), DEFAULT_FILE_FIELDS, FILE_SCHEMA));
   }
 
-  // ---------------------------------------------------------------- permissions
-
   private permissionsList(email: string, id: string, q: URLSearchParams): SimHttpResponse {
     checkParams(q, PERMISSION_PARAMS.list);
     const fields = q.get('fields');
     validateSelection(parseFields(fields ?? DEFAULT_PERMISSION_LIST_FIELDS), PERMISSION_LIST_SCHEMA);
     const f = this.visibleFile(email, id);
     const role = f.access.get(lower(email));
-    // "Can access detailed file permissions": owners and writers only.
     if (role !== 'owner' && role !== 'writer') throw insufficientPermissions(id);
     const sizeText = q.get('pageSize');
     const size = sizeText === null ? PERMISSION_PAGE_MAX : Number(sizeText);
@@ -1369,13 +1125,10 @@ export class DriveSimulator {
     return { status: 204, headers: {}, body: new Uint8Array(0) };
   }
 
-  /** The lower-case address whose permission id is `pid` on this file, or 404. */
   private permissionTarget(f: FileRecord, pid: string): string {
     for (const email of f.access.keys()) if (simPermissionId(email) === pid) return email;
     throw new HttpError(404, 'notFound', `Permission not found: ${pid}.`, { location: 'permissionId', locationType: 'parameter' });
   }
-
-  // ---------------------------------------------------------------- writes
 
   private patchMetadata(email: string, id: string, req: SimHttpRequest, q: URLSearchParams): SimHttpResponse {
     const f = this.visibleFile(email, id);
@@ -1570,11 +1323,8 @@ export class DriveSimulator {
     return json(200, select(this.resource(f, s.email), s.fields, DEFAULT_FILE_FIELDS, FILE_SCHEMA));
   }
 
-  // ---------------------------------------------------------------- file rules
-
   private visible(f: FileRecord, email: string): boolean {
     const key = lower(email);
-    // The hidden folder is its owner's and this app's: no drive.file grant, no sharing.
     if (f.space === 'appDataFolder') return lower(f.owner) === key;
     return f.grants.has(key) && f.access.has(key);
   }
@@ -1586,7 +1336,6 @@ export class DriveSimulator {
     return f;
   }
 
-  /** The request's token must carry drive.appdata, else 403 as Google answers a token without a needed scope. */
   private requireAppData(): void {
     if (!this.tokenHasScope(this.requestToken, SIM_APPDATA_SCOPE)) {
       throw new HttpError(403, 'insufficientPermissions', 'Request had insufficient authentication scopes.');
@@ -1600,19 +1349,16 @@ export class DriveSimulator {
     return f;
   }
 
-  /** Whether this account may change who the file is shared with: its owner, or a writer while writersCanShare. */
   private canShare(f: FileRecord, email: string): boolean {
     const role = f.access.get(lower(email));
     return role === 'owner' || (role === 'writer' && f.writersCanShare);
   }
 
-  /** The file's permissions, owner first, then in the order they were made. */
   private orderedAccess(f: FileRecord): [string, SimRole][] {
     const all = [...f.access.entries()];
     return [...all.filter(([, r]) => r === 'owner'), ...all.filter(([, r]) => r !== 'owner')];
   }
 
-  /** The File resource as `email` sees it: capabilities and owners depend on who asks. */
   private resource(f: FileRecord, email: string): Record<string, unknown> {
     const role = f.access.get(lower(email));
     const edit = role === 'owner' || role === 'writer';
@@ -1634,7 +1380,6 @@ export class DriveSimulator {
     return out;
   }
 
-  /** One permission as the Permission resource. */
   private permissionResource(email: string, role: SimRole): Record<string, unknown> {
     const account = this.accounts.get(email);
     const out: Record<string, unknown> = { kind: 'drive#permission', id: simPermissionId(email), type: 'user', emailAddress: email, role, deleted: false };
@@ -1713,22 +1458,17 @@ export class DriveSimulator {
   }
 }
 
-// ------------------------------------------------------------------ helpers
-
 interface Changes {
-  /** Create only: an id from files.generateIds. */
   id?: string;
   name?: string;
   mimeType?: string;
   appProperties?: Record<string, string | null>;
   trashed?: boolean;
-  /** Only ['appDataFolder'] is simulated (M4g). */
   parents?: string[];
 }
 
 const READ_ONLY_FIELDS = new Set(['kind', 'id', 'size', 'headRevisionId', 'version', 'createdTime', 'md5Checksum', 'explicitlyTrashed']);
 
-/** The writable metadata the adapter uses. A read-only field is 403 fieldNotWritable; anything else unknown is 400. `id` is writable in a create. */
 function checkWritable(meta: Record<string, unknown>, create = false): Changes {
   const out: Changes = {};
   for (const [key, value] of Object.entries(meta)) {
@@ -1836,12 +1576,10 @@ function errorResponse(e: HttpError): SimHttpResponse {
   return json(e.status, { error: { code: e.status, message: e.message, errors: [item] } });
 }
 
-/** The space a created file goes to, from its `parents`. */
 function spaceOf(changes: Changes): SimSpace {
   return changes.parents?.[0] === 'appDataFolder' ? 'appDataFolder' : 'drive';
 }
 
-/** A call the application data folder refuses (moving one of its files); elsewhere not simulated. */
 function notSupportedInAppData(space: SimSpace, what: string): HttpError {
   return space === 'appDataFolder' ? new HttpError(403, 'notSupportedForAppDataFolderFiles', 'Method not supported for files within the Application Data folder.') : notSimulated(what);
 }
@@ -1863,7 +1601,6 @@ function parseJsonBody(req: SimHttpRequest): Record<string, unknown> {
   return parseJsonObject(req.body);
 }
 
-/** A role a permission may be given here: reader, commenter, writer; owner only with transferOwnership. */
 function checkRole(value: unknown, q: URLSearchParams): SimRole {
   if (value === 'owner') {
     if (q.get('transferOwnership') !== 'true') {

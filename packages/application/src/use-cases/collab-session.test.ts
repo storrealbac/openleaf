@@ -1,6 +1,3 @@
-// Project sessions in a room: several simulated browsers, each with its own
-// ports (store, documents, device key, account), sharing one Drive stand-in and
-// one MemoryRelayHub.
 import { beforeEdit, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotOwnMessageError, ReadOnlyProjectError, ReferenceAuthError, type App, type CollabState, type Ports, type ProjectSession } from '../index';
@@ -54,17 +51,10 @@ const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const doc = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
 
-/**
- * One account's view of the shared Drive stand-in. MemoryRemoteStore keeps
- * canEdit per file, not per account, so a room with an editor and a viewer of
- * the same file needs this: `canEdit` and `revoked` are this account's own.
- */
 class AccountRemote implements RemoteProjectStorePort {
   canEdit = true;
   revoked = false;
-  /** Uploads never answer. */
   stall = false;
-  /** Uploads answer after this long (fake timers). */
   updateDelayMs = 0;
   readonly ops: string[] = [];
 
@@ -80,7 +70,6 @@ class AccountRemote implements RemoteProjectStorePort {
       throw new RemoteNotFoundError(`${op}: access removed`);
     }
     if (write && !this.canEdit) {
-      // As Drive answers it: the same as for a file whose access was removed.
       this.ops.push(`${op}:read-only`);
       throw new RemoteNotFoundError(`${op}: this account may only read the file`);
     }
@@ -113,7 +102,6 @@ class AccountRemote implements RemoteProjectStorePort {
   async update(remoteId: string, bytes: Uint8Array, expectedRevision: string) {
     this.check('update', false);
     const now = this.drive.file(remoteId)?.meta;
-    // As Drive: the revision is compared before the write that a viewer is refused.
     if (!now || now.revision === expectedRevision) this.check('update', true);
     if (this.stall) await new Promise<never>(() => {});
     if (this.updateDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.updateDelayMs));
@@ -145,14 +133,12 @@ class AccountRemote implements RemoteProjectStorePort {
 
 interface Browser {
   name: string;
-  /** Nothing this browser sends reaches a relay (a throttled background tab); its sockets stay open. */
   muted: boolean;
   account: Account;
   auth: FakeAuth;
   crypto: FakeCrypto;
   remote: AccountRemote;
   sharing: FakeSharing;
-  /** This browser's reference manager port, on the world's one service. */
   refs: FakeReferenceSource;
   transport: MemoryCollabTransport;
   store: MemoryProjectStore;
@@ -166,7 +152,6 @@ interface Browser {
 interface World {
   hub: MemoryRelayHub;
   drive: MemoryRemoteStore;
-  /** The one reference manager every browser reaches, each with its own key or none. */
   references: FakeReferenceService;
   remoteId: string;
   browsers: Browser[];
@@ -223,7 +208,6 @@ function watch(b: Browser): void {
   b.session.onCollabState((s) => b.states.push(s));
 }
 
-/** The owner: a project in Drive with sharing on. */
 async function owner(w: World, name = 'a'): Promise<Browser> {
   const a = makeBrowser(w, name);
   a.session = await a.app.openProject(await a.app.createProject('Paper'));
@@ -235,7 +219,6 @@ async function owner(w: World, name = 'a'): Promise<Browser> {
   return a;
 }
 
-/** Someone the file is shared with opens it from Drive. */
 async function joiner(w: World, name: string, options: { canEdit?: boolean } = {}): Promise<Browser> {
   const b = makeBrowser(w, name);
   b.remote.canEdit = options.canEdit ?? true;
@@ -244,14 +227,12 @@ async function joiner(w: World, name: string, options: { canEdit?: boolean } = {
   return b;
 }
 
-/** Lets registrations land and everyone re-read the list, then the announcements go round. */
 async function settle(w: World): Promise<void> {
   await tick(ANSWER_WAIT_MS + 1_000);
   for (const b of w.browsers) await b.session.syncNow();
   await tick(ANNOUNCE_MS + 1_000);
 }
 
-/** A room of editors (and viewers), settled, logs cleared. */
 async function room(names: readonly string[], options: { viewers?: readonly string[]; hub?: MemoryRelayHubOptions } = {}) {
   const w = makeWorld(options.hub);
   const [first, ...rest] = names;
@@ -283,7 +264,6 @@ async function accessOf(b: Browser): Promise<ProjectAccess> {
   return a;
 }
 
-/** True when `needle` appears in `hay` as consecutive bytes. */
 function contains(hay: Uint8Array, needle: Uint8Array): boolean {
   outer: for (let i = 0; i + needle.length <= hay.length; i++) {
     for (let j = 0; j < needle.length; j++) if (hay[i + j] !== needle[j]) continue outer;
@@ -292,7 +272,6 @@ function contains(hay: Uint8Array, needle: Uint8Array): boolean {
   return false;
 }
 
-/** An update that would set main.tex to `text` on `target` (newer than what it holds), made from a copy of `from`. */
 function forgedUpdate(from: Browser, target: Browser, text: string): Message {
   const copy = from.ports.documents.decode(from.session.document.encode()) as MemoryProjectDocument;
   copy.setText('main.tex', text);
@@ -301,10 +280,8 @@ function forgedUpdate(from: Browser, target: Browser, text: string): Message {
   return { type: 'update', seq: 99, replyTo: null, updates: [update] };
 }
 
-/** A session's id in the room (internal: tests use it to find the answerer and to read targets). */
 const sid = (b: Browser): string => (b.session as unknown as { collab: { sessionId: string } }).collab.sessionId;
 
-/** The messages of logged frames, opened with a room's keys (frames of another room are left out); one per send. */
 async function opened(keys: ReturnType<typeof roomKeys>, frames: readonly { seq: number; bytes: Uint8Array; from: string }[]) {
   const crypto = new FakeCrypto();
   const out: { from: string; type: string; sender: string; plain: Uint8Array; message: Message | null }[] = [];
@@ -370,7 +347,6 @@ describe('roles and sharing (step 2)', () => {
     await tick(10_000);
     expect(b.session.isShared()).toBe(false);
     await a.session.enableSharing();
-    // No room before that read: nothing has told b.
     await tick(1_000);
     expect(b.transport.rooms()).toEqual([]);
     await tick(REMOTE_CHECK_MS + ANSWER_WAIT_MS + ANNOUNCE_MS);
@@ -411,7 +387,6 @@ describe('roles and sharing (step 2)', () => {
     await a.session.linkToRemote();
     w.remoteId = w.drive.files()[0]?.meta.remoteId ?? '';
     await a.session.flush();
-    // The second tab opens with Drive out of reach.
     w.drive.pause();
     const tab = await a.app.openProject(id);
     tab.setAutoCompile(false);
@@ -436,13 +411,11 @@ describe('roles and sharing (step 2)', () => {
     a.session = await a.app.openProject(await a.app.createProject('Paper'));
     watch(a);
     expect(a.session.isLinked()).toBe(false);
-    // A throw would escape the caller's .then(): it took the whole page down from the Share dialog (live site, 2026-11-30).
     let asked: Promise<unknown> = Promise.resolve();
     expect(() => {
       asked = a.session.people();
     }).not.toThrow();
     await expect(asked).rejects.toThrow('not saved to Google Drive');
-    // The first upload: the sync state already says "syncing", and there is still no file to ask about.
     const linking = a.session.linkToRemote();
     expect(a.session.getSyncState().status).toBe('syncing');
     expect(a.session.isLinked()).toBe(false);
@@ -464,7 +437,6 @@ describe('roles and sharing (step 2)', () => {
     editor(a).setText('main.tex', doc('Seen by the viewer.'));
     await tick(60_000);
     expect(v.session.document.readText('main.tex')).toBe(doc('Seen by the viewer.'));
-    // A change made on the viewer's copy (the app keeps its editor read-only) goes nowhere and is never signed.
     editor(v).setText('main.tex', doc('Typed by the viewer.'));
     v.session.document.createText('viewer.tex', 'no\n');
     await tick(60_000);
@@ -506,7 +478,6 @@ describe('envelope, signatures, chunks, pacing (step 3)', () => {
     const access = await accessOf(a);
     const keys = roomKeys(access);
     const before = fp(b);
-    // A real update from a, captured, to replay later.
     editor(a).setText('main.tex', doc('From a.'));
     await tick(SEND_WINDOW_MS + 50);
     const captured = w.hub.log.filter((f) => f.from === 'a').map((f) => f.bytes);
@@ -515,14 +486,12 @@ describe('envelope, signatures, chunks, pacing (step 3)', () => {
     const good = fp(b);
     expect(good).not.toBe(before);
 
-    // An update that would change main.tex, as a viewer or an attacker holding the room key could make it.
     const attacker = new FakeCrypto();
     const forgedMessage = forgedUpdate(a, b, 'FORGED');
     const sender = 'f'.repeat(32);
     const wrongKey = await sealMessage(attacker, { ...keys, key: attacker.randomBytes(32) }, sender, 1, forgedMessage, { signerKey: await attacker.deviceKey() });
     const unsigned = await sealMessage(attacker, keys, sender, 2, forgedMessage);
     const unlisted = await sealMessage(attacker, keys, sender, 3, forgedMessage, { signerKey: await attacker.deviceKey() });
-    // A listed key, but a signature made by another device.
     const stolenKey = await sealMessage(attacker, keys, sender, 4, forgedMessage, { signerKey: await a.crypto.deviceKey() });
     const failuresBefore = b.crypto.decryptFailures;
     for (const f of [...wrongKey, ...unsigned, ...unlisted, ...stolenKey]) w.hub.inject(access.roomId, f, { relay: 0 });
@@ -531,7 +500,6 @@ describe('envelope, signatures, chunks, pacing (step 3)', () => {
     expect(fp(b)).toBe(good);
     expect(b.session.document.readText('main.tex')).toBe(doc('From a, later.'));
 
-    // Replayed: dropped before any decryption or verification.
     const decryptions = b.crypto.decryptions;
     const verifications = b.crypto.verifications;
     for (const f of captured) w.hub.inject(access.roomId, f);
@@ -567,11 +535,6 @@ describe('envelope, signatures, chunks, pacing (step 3)', () => {
   });
 });
 
-/**
- * A third editor that read Drive before the others typed, and was offline
- * since: it joins the room lacking what was typed. `cutFrom` names editors it
- * cannot hear (and that cannot hear it).
- */
 async function lateJoiner(w: World, name: string): Promise<Browser> {
   const c = await joiner(w, name);
   w.hub.disconnect(c.transport);
@@ -700,7 +663,6 @@ describe('joining while relays open at different moments (J1, J2, J3)', () => {
     watch(b);
   }
 
-  /** Two editors closed long ago: nobody lingers, nothing is out. */
   async function bothAway(hub: MemoryRelayHubOptions = {}) {
     const w = await room(['a', 'b'], { hub });
     const [a, b] = [by(w, 'a'), by(w, 'b')];
@@ -711,7 +673,6 @@ describe('joining while relays open at different moments (J1, J2, J3)', () => {
     return { w, a, b };
   }
 
-  /** The two know each other: one saver, and what one types is at the other at once. */
   async function expectTogether(w: World, a: Browser, b: Browser): Promise<void> {
     await tick(2 * ANSWER_WAIT_MS + 1_000);
     expect([live(a)?.saver, live(b)?.saver].sort()).toEqual(['me', 'peer']);
@@ -726,7 +687,6 @@ describe('joining while relays open at different moments (J1, J2, J3)', () => {
     const [a, b] = [by(w, 'a'), by(w, 'b')];
     await b.session.close();
     await tick(LINGER_MS + PRESENT_MS);
-    // a reaches relay 1 only: relay 0 refuses it.
     w.hub.closeRelay(0, 4001);
     await tick(100);
     expect(live(a)?.relaysOpen).toBe(1);
@@ -743,7 +703,6 @@ describe('joining while relays open at different moments (J1, J2, J3)', () => {
     w.hub.holdRelay(1);
     await reopen(a);
     await tick(50);
-    // Relay 1 answers b and not yet a (the hub's relayUp would let both in), relay 0 is slow for b.
     const relay1 = (w.hub as unknown as { relays: { mode: string }[] }).relays[1];
     if (!relay1) throw new Error('no relay 1');
     relay1.mode = 'up';
@@ -782,7 +741,6 @@ describe('joining while relays open at different moments (J1, J2, J3)', () => {
   });
 });
 
-/** The tab goes: what it stores at page hide is stored, nothing is said in the room, and nothing of it runs any more. */
 async function tabGoes(w: World, b: Browser): Promise<void> {
   await b.session.flush();
   w.hub.disconnect(b.transport);
@@ -810,7 +768,6 @@ describe('opening a shared project with something to upload that cannot be writt
     await tick(10);
     expect(b.session.document.listFiles().has('img.png')).toBe(true);
     await tabGoes(w, b);
-    // The bytes were still on their way: b's record names the image and does not hold it.
     const stored = await b.store.load(b.session.id);
     if (stored) await b.store.save({ ...stored, blobs: new Map() });
     w.hub.reconnect(b.transport);
@@ -888,7 +845,6 @@ describe('opening a shared project with something to upload that cannot be writt
 });
 
 describe("a session that follows another tab's new file of a shared project (J11)", () => {
-  /** The record names another file, chosen later, with a room of its own; the session meets it at its next save. */
   async function followed(epoch: number) {
     const w = await room(['a']);
     const a = by(w, 'a');
@@ -934,7 +890,6 @@ describe("a session that follows another tab's new file of a shared project (J11
 });
 
 describe('an editor that leaves with something not in Drive, whoever the saver is (J5, J6)', () => {
-  /** The saver and the one who stands by. */
   async function two(hub?: MemoryRelayHubOptions) {
     const w = await room(['a', 'b'], hub ? { hub } : {});
     const [saver] = saverOf(w);
@@ -943,7 +898,6 @@ describe('an editor that leaves with something not in Drive, whoever the saver i
     return { w, saver, standby };
   }
 
-  /** The text of a file in Drive, or null. */
   async function inDrive(w: World, b: Browser, path: string): Promise<string | null> {
     const content = await decodeProjectFile(b.ports, w.drive.file(w.remoteId)?.bytes ?? new Uint8Array());
     const d = b.ports.documents.decode(content.state);
@@ -1037,7 +991,6 @@ describe('saving, rules 7 to 9 (step 5)', () => {
       expect(fp(b)).toBe(fp(by(w, 'a')));
     }
     for (const b of w.browsers.filter((x) => !savers.includes(x))) expect(b.remote.downloads()).toBe(0);
-    // A long while later, still only that one, and the periodic checks download nothing.
     await tick(5 * 60_000);
     expect(w.browsers.filter((b) => b.remote.uploads() > 0).map((b) => b.name)).toEqual(savers.map((b) => b.name));
     for (const b of w.browsers) expect(b.remote.downloads()).toBe(0);
@@ -1054,12 +1007,10 @@ describe('saving, rules 7 to 9 (step 5)', () => {
     standby.session.document.createText('mine.tex', 'not saved anywhere\n');
     await tick(AUTOSAVE_DEBOUNCE_MS + 10);
     expect(standby.session.getSyncState().status).toBe('pending');
-    // A `saved` signed by the saver's device, naming other content.
     const frames = await sealMessage(saver.crypto, keys, sid(saver), 9_999, { type: 'saved', revision, fingerprint: 'not-this-content' }, { signerKey: await saver.crypto.deviceKey() });
     for (const f of frames) w.hub.inject(keys.roomId, f);
     await tick(10);
     expect(standby.session.getSyncState().status).toBe('pending');
-    // The real one, after the saver uploaded what both hold.
     await tick(SEND_WINDOW_MS + UPLOAD_DEBOUNCE_MS + 2_000);
     expect(standby.session.getSyncState().status).toBe('synced');
     expect(standby.remote.uploads()).toBe(0);
@@ -1108,7 +1059,6 @@ describe('saving, rules 7 to 9 (step 5)', () => {
     const [saver] = saverOf(w);
     const standby = w.browsers.find((b) => b !== saver);
     if (!saver || !standby) throw new Error('no saver');
-    // The saver's uploads never answer (but it still says it can save): the standby must not wait forever.
     saver.remote.stall = true;
     editor(standby).setText('main.tex', doc('Must reach Drive.'));
     await tick(AUTOSAVE_DEBOUNCE_MS + TAKEOVER_MS - 2_000);
@@ -1121,7 +1071,6 @@ describe('saving, rules 7 to 9 (step 5)', () => {
   it('two sessions that each think they are the saver both upload, and end equal with nothing lost', async () => {
     const w = await room(['a', 'b']);
     const [a, b] = [by(w, 'a'), by(w, 'b')];
-    // b goes offline from the relays (Drive still answers): after PRESENT_MS each counts itself the saver.
     w.hub.disconnect(b.transport);
     await tick(PRESENT_MS + 1_000);
     expect([live(a)?.saver, b.session.getCollabState()]).toEqual(['me', { status: 'unreachable', reason: 'no-relay' }]);
@@ -1151,13 +1100,11 @@ describe('registering and rotating, rules 10 and 11 (step 6)', () => {
     const w = await room(['a']);
     const a = by(w, 'a');
     const c = makeBrowser(w, 'c');
-    // Its registration takes a second to reach Drive.
     c.remote.updateDelayMs = 1_000;
     c.session = await c.app.openProject(await c.app.openRemoteProject(w.remoteId));
     watch(c);
     for (let i = 0; i < 100 && live(c) === null; i++) await tick(100);
     expect(live(c)).not.toBeNull();
-    // c is not in a's list yet: it registers (an upload that takes a second) while it types.
     expect((await accessOf(a)).editors.map((e) => e.email)).toEqual(['a@example.test']);
     editor(c).setText('main.tex', doc('Typed by the newcomer.'));
     await tick(SEND_WINDOW_MS + 100);
@@ -1175,7 +1122,6 @@ describe('registering and rotating, rules 10 and 11 (step 6)', () => {
     const carol = await a.session.invite('c@example.test', 'editor');
     const old = await accessOf(a);
     w.hub.clearLog();
-    // Drive removes c's access as the provider call succeeds.
     a.sharing.remove = ((remove) => async (remoteId: string, personId: string) => {
       await remove(remoteId, personId);
       c.remote.revoked = true;
@@ -1193,19 +1139,16 @@ describe('registering and rotating, rules 10 and 11 (step 6)', () => {
     expect(c.session.getCollabState()).toEqual({ status: 'access-lost' });
     expect(c.transport.rooms()).toEqual([]);
 
-    // What c sends now changes nothing for a and b, wherever it goes.
     const before = [fp(a), fp(b)];
     editor(c).setText('main.tex', doc('From the removed person.'));
     const forged = await sealMessage(c.crypto, roomKeys(old), 'c'.repeat(32), 1, forgedUpdate(c, a, 'FORGED BY C'), { signerKey: await c.crypto.deviceKey() });
     for (const f of forged) w.hub.inject(old.roomId, f);
     await tick(30_000);
     expect([fp(a), fp(b)]).toEqual(before);
-    // The two who stay still work together in the new room.
     editor(a).setText('main.tex', doc('In the new room.'));
     await tick(SEND_WINDOW_MS + 100);
     expect(b.session.document.readText('main.tex')).toBe(doc('In the new room.'));
 
-    // The old room never held the new room's id or key: only `moved`, with the epoch, from the rotator.
     const oldFrames = w.hub.log.filter((f) => f.roomId === old.roomId);
     const messages = await opened(roomKeys(old), oldFrames);
     expect(messages.filter((m) => m.from === 'a').map((m) => m.message)).toEqual([{ type: 'moved', epoch: 2 }]);
@@ -1232,7 +1175,6 @@ describe('registering and rotating, rules 10 and 11 (step 6)', () => {
     expect(next.editors.map((e) => e.email)).toEqual(['a@example.test']);
     expect(b.session.getRole()).toBe('viewer');
     expect(b.transport.rooms()).toEqual([next.roomId]);
-    // b now watches: what a types reaches it, what b types reaches no one.
     editor(a).setText('main.tex', doc('Watched.'));
     await tick(SEND_WINDOW_MS + 100);
     expect(b.session.document.readText('main.tex')).toBe(doc('Watched.'));
@@ -1284,7 +1226,6 @@ describe('binary files, presence and close (step 7)', () => {
     const w = await room(['a', 'b']);
     const [a, b] = [by(w, 'a'), by(w, 'b')];
     const image = utf8('image bytes');
-    // b learns of the file but misses the binary itself.
     w.hub.dropNext(1, { from: a.transport });
     w.hub.dropNext(1, { from: a.transport });
     await a.session.addBinary('img.png', image);
@@ -1294,7 +1235,6 @@ describe('binary files, presence and close (step 7)', () => {
     await tick(ANNOUNCE_MS + GAP_MS + ANSWER_WAIT_MS);
     expect(b.session.document.listFiles().get('img.png')).toMatchObject({ kind: 'binary' });
     expect(b.session.readBinary('img.png')).toEqual(image);
-    // A blob whose bytes do not hash to its name is not kept.
     const entry = b.session.document.listFiles().get('img.png');
     const keys = roomKeys(await accessOf(a));
     const fake = utf8('not the image');
@@ -1302,7 +1242,6 @@ describe('binary files, presence and close (step 7)', () => {
     for (const f of await sealMessage(a.crypto, keys, 'e'.repeat(32), 1, { type: 'blob', hash: 'ab'.repeat(32), bytes: fake })) w.hub.inject(keys.roomId, f);
     await tick(1_000);
     expect(() => b.session.readBinary('other.png')).toThrow();
-    // The forged blob left the real image as it was.
     expect(b.session.document.listFiles().get('img.png')).toEqual(entry);
     expect(b.session.readBinary('img.png')).toEqual(image);
     await closeAll(w);
@@ -1326,7 +1265,6 @@ describe('binary files, presence and close (step 7)', () => {
     await a.session.close();
     await tick(10);
     expect(b.session.document.readText('main.tex')).toBe(doc('Just before leaving.'));
-    // b knows at once that a left: it saves now, without waiting PRESENT_MS.
     expect(live(b)?.saver).toBe('me');
     expect(a.transport.rooms()).toEqual([]);
     expect(a.auth.listenerCount).toBe(0);
@@ -1334,7 +1272,6 @@ describe('binary files, presence and close (step 7)', () => {
     await tick(0);
     expect(b.transport.rooms()).toEqual([]);
     expect(b.auth.listenerCount).toBe(0);
-    // Only the two accounts' token-expiry timers (FakeAuth's own) are left.
     expect(vi.getTimerCount()).toBe(2);
     await tick(10 * 60_000);
     expect(w.hub.log.filter((f) => f.at > Date.now() - 9 * 60_000)).toEqual([]);
@@ -1395,11 +1332,6 @@ describe('relays', () => {
 });
 
 describe('editor-state replays: the counter and the time rules', () => {
-  /**
-   * The answerer and saver of a room of two leaves. Someone holding the room key
-   * seals its last editor-state again with a fresh nonce (the signature covers
-   * the plaintext only) and puts it in the room `waitMs` later.
-   */
   async function replayAfterLeaving(waitMs: number) {
     const w = await room(['a', 'b']);
     const [a, b] = [by(w, 'a'), by(w, 'b')];
@@ -1424,7 +1356,6 @@ describe('editor-state replays: the counter and the time rules', () => {
   }
 
   async function expectStillAlone(w: World, stays: Browser): Promise<void> {
-    // Not the saver again, and not a present peer: the one who stayed is alone and sends nothing.
     expect(live(stays)?.saver).toBe('me');
     w.hub.clearLog();
     editor(stays).setText('main.tex', doc('Alone after the replay.'));
@@ -1449,12 +1380,10 @@ describe('a peer forgotten and heard again (throttled background tabs)', () => {
   it('editor B and viewer C silent for 40 s while A types: once heard again, all three end equal, nothing lost', async () => {
     const w = await room(['a', 'b'], { viewers: ['c'] });
     const [a, b, c] = [by(w, 'a'), by(w, 'b'), by(w, 'c')];
-    // Drive answers nothing meanwhile: only the room can carry the edits.
     w.drive.pause();
     b.muted = true;
     c.muted = true;
     await tick(40_000);
-    // A forgot both: it counts itself alone.
     expect(live(a)?.saver).toBe('me');
     expect(live(a)?.peers).toEqual([]);
     editor(a).setText('main.tex', doc('Typed by A while the others were silent.'));
@@ -1469,7 +1398,6 @@ describe('a peer forgotten and heard again (throttled background tabs)', () => {
     expect(a.session.document.readText('b-silent.tex')).toBe('typed by B while muted\n');
     expect([live(a)?.saver, live(b)?.saver].sort()).toEqual(['me', 'peer']);
     expect(live(c)?.saver).toBe('peer');
-    // Their cursors come back with the next presence renewal.
     await tick(16_000);
     expect(live(a)?.peers.map((p) => [p.name, p.role]).sort()).toEqual([
       ['Person B', 'editor'],
@@ -1501,12 +1429,10 @@ describe('a peer forgotten and heard again (throttled background tabs)', () => {
     const [e, v] = [by(w, 'e'), by(w, 'v')];
     w.drive.pause();
     e.muted = true;
-    // Long enough for the editor to forget the viewer's cursor as well.
     await tick(60_000);
     expect(live(e)?.peers.length ?? 0).toBe(0);
     w.hub.clearLog();
     e.muted = false;
-    // Until the viewer hears the editor again.
     for (let i = 0; i < 150 && !w.hub.received(v.transport).some((d) => d.from === 'e'); i++) await tick(100);
     expect(w.hub.received(v.transport).some((d) => d.from === 'e')).toBe(true);
     await tick(500);
@@ -1540,7 +1466,6 @@ describe('history in a room (M4a)', () => {
     expect(b.session.document.readText('main.tex')).toBe(doc('Rewritten.'));
     w.hub.clearLog();
 
-    // Both at once, before either hears the other.
     editor(b).setText('notes.tex', 'Notes, typed by B during the restore.');
     expect(a.session.history.restore(v1.id)).toEqual({ skipped: [] });
     await tick(SEND_WINDOW_MS + 500);
@@ -1552,7 +1477,6 @@ describe('history in a room (M4a)', () => {
     expect(fp(a)).toBe(fp(b));
     const fromA = (await opened(roomKeys(await accessOf(a)), w.hub.sent(a.transport))).map((m) => m.type);
     expect(fromA).toContain('update');
-    // The version recorded first is on both, with its author.
     expect(b.session.history.list()[0]).toMatchObject({ label: 'Before restore', author: 'Person A' });
     expect(b.session.history.list()).toEqual(a.session.history.list());
     await closeAll(w);
@@ -1588,7 +1512,6 @@ describe('history in a room (M4a)', () => {
     await tick(SEND_WINDOW_MS + 500);
     expect(calls).toBe(2);
     expect(b.session.history.list()[0]?.label).toBe('renamed by A');
-    // Typing does not fire it.
     editor(a).setText('main.tex', doc('Typing.'));
     await tick(SEND_WINDOW_MS + 500);
     expect(calls).toBe(2);
@@ -1618,7 +1541,6 @@ describe('history in a room (M4a)', () => {
 });
 
 describe('review in a room (M4b)', () => {
-  /** A tracked edit on `b`, made and recorded as its editor binding would. */
   const typed = (b: Browser, from: number, removedLength: number, inserted: string): void => {
     const d = editor(b);
     const before = beforeEdit(d.review.changes('main.tex'), from, removedLength);
@@ -1673,7 +1595,6 @@ describe('review in a room (M4b)', () => {
     await tick(SEND_WINDOW_MS + 500);
     expect(a.session.document.readText('main.tex')).toBe(doc('Start.'));
     await tick(UPLOAD_DEBOUNCE_MS + AUTOSAVE_DEBOUNCE_MS + TAKEOVER_MS);
-    // A comment alone, from either session, is uploaded too.
     const t = b.session.review.startThread('main.tex', { from: at, to: at + 5 }, 'Comment only.');
     await tick(SEND_WINDOW_MS + UPLOAD_DEBOUNCE_MS + AUTOSAVE_DEBOUNCE_MS + TAKEOVER_MS);
     const remote = await decodeProjectFile(a.ports, (await w.drive.download(w.remoteId)).bytes);
@@ -1719,7 +1640,6 @@ describe('compile choices in a room (M4d)', () => {
     const fingerprint = fp(a);
     a.session.setCompileChoices({ stopOnFirstError: true, draft: true });
     await tick(UPLOAD_DEBOUNCE_MS + SEND_WINDOW_MS + 1_000);
-    // A's compile uses them, B's does not.
     const engine = (x: Browser) => x.compiler.runs.filter((r) => r.tool === 'pdflatex').at(-1)?.options;
     expect(engine(a)).toEqual({ haltOnError: true, draft: true });
     b.session.compileNow();
@@ -1727,7 +1647,6 @@ describe('compile choices in a room (M4d)', () => {
     expect(engine(b)).toEqual({ haltOnError: false, draft: false });
     expect(b.session.getCompileChoices()).toEqual({ stopOnFirstError: false, draft: false });
     expect((await b.store.load(b.session.id))?.compile).toEqual({ stopOnFirstError: false, draft: false });
-    // Nothing went through the room or to Drive: the document is unchanged, and no update or upload carried them.
     expect(fp(a)).toBe(fingerprint);
     expect(fp(b)).toBe(fingerprint);
     expect(a.remote.uploads()).toBe(0);
@@ -1757,7 +1676,6 @@ describe('references in a room (M4c)', () => {
     expect(updatesFromA).toHaveLength(1);
     expect(b.session.references.entries()).toHaveLength(4);
 
-    // B has no key of its own: the port's error, as it is, and nothing goes out.
     w.references.changeLibrary();
     w.hub.clearLog();
     const before = w.references.requests;
@@ -1766,7 +1684,6 @@ describe('references in a room (M4c)', () => {
     await tick(SEND_WINDOW_MS + 500);
     expect((await opened(roomKeys(await accessOf(a)), w.hub.sent(b.transport))).map((m) => m.type)).not.toContain('update');
 
-    // A refreshes: B sees the new text, as one update, while B goes on typing in another file.
     editor(b).createText('notes.tex', 'B types here.');
     await tick(SEND_WINDOW_MS + 500);
     w.hub.clearLog();
@@ -1810,7 +1727,6 @@ describe('project index (M4e)', () => {
     const runs = a.compiler.runs.length;
     let heard = 0;
     a.session.index.onChange(() => heard++);
-    // B types, a keystroke at a time.
     const text = '\\label{sec:habitat}';
     for (const ch of text) {
       editor(b).editText('chapters/one.tex', b.session.document.readText('chapters/one.tex').length, 0, ch);
@@ -1825,15 +1741,10 @@ describe('project index (M4e)', () => {
   });
 });
 
-// --- the chat in a room (M4i) ---
-
-/** A session's chat document (internal): what a client made to send writes into. */
 const chatOf = (b: Browser): ChatDocument => (b.session as unknown as { chatPart: { doc: ChatDocument } }).chatPart.doc;
-/** A session's room counters (internal). */
 const statsOf = (b: Browser) => (b.session as unknown as { collab: { stats: { unknownSigner: number; chatRefused: number; chatApplied: number } } }).collab.stats;
 const chatTexts = (b: Browser) => b.session.chat.messages().map((m) => m.text);
 
-/** A copy of a session's chat (the same history), whose next changes come out as updates. */
 function chatCopy(b: Browser): { copy: ChatDocument; updates: Uint8Array[] } {
   const copy = new MemoryChatDocumentFactory().create();
   copy.applyUpdate(chatOf(b).encodeUpdateSince(copy.encodeStateVector()));
@@ -1842,7 +1753,6 @@ function chatCopy(b: Browser): { copy: ChatDocument; updates: Uint8Array[] } {
   return { copy, updates };
 }
 
-/** The chat messages of the project file in Drive now. */
 async function savedChat(w: World, b: Browser): Promise<string[]> {
   const bytes = w.drive.file(w.remoteId)?.bytes ?? new Uint8Array();
   const content = await decodeProjectFile(b.ports, bytes);
@@ -1865,7 +1775,6 @@ describe('the chat in a room (M4i)', () => {
     }
     expect(b.session.chat.unread()).toBe(1);
     expect(a.session.chat.unread()).toBe(0);
-    // Chat is not content: nobody's files changed.
     expect(fp(b)).toBe(fp(a));
     await closeAll(w);
   });
@@ -1873,7 +1782,6 @@ describe('the chat in a room (M4i)', () => {
   it('Review Focus 1: two editors post at the same moment while a third is offline; back, all three end with the same messages in the same order', async () => {
     const w = await room(['a', 'b', 'c']);
     const [a, b, c] = [by(w, 'a'), by(w, 'b'), by(w, 'c')];
-    // Only the room carries the chat here.
     w.drive.pause();
     w.hub.disconnect(c.transport);
     await tick(1_000);
@@ -1891,7 +1799,6 @@ describe('the chat in a room (M4i)', () => {
     expect(new Set(list.map((m) => m.id)).size).toBe(3);
     expect(b.session.chat.messages()).toEqual(list);
     expect(c.session.chat.messages()).toEqual(list);
-    // Equal times are ordered by id, the same everywhere.
     const same = list.filter((m) => m.text.endsWith('same moment'));
     expect(same[0]?.at).toBe(same[1]?.at);
     expect((same[0]?.id ?? '') < (same[1]?.id ?? '')).toBe(true);
@@ -1926,14 +1833,11 @@ describe('the chat in a room (M4i)', () => {
     const [a, b, v] = [by(w, 'a'), by(w, 'b'), by(w, 'v')];
     a.session.chat.post('Before');
     await tick(SEND_WINDOW_MS + 50);
-    // Through the session: refused before anything is written.
     expect(() => v.session.chat.post('typed by the viewer')).toThrow(ReadOnlyProjectError);
-    // Through its chat document: the room does not send a viewer's change.
     w.hub.clearLog();
     chatOf(v).post({ id: 'v-doc', author: { id: 'v@example.test', name: 'Person V' }, at: Date.now(), text: 'FORCED through the document', editedAt: null });
     await tick(SEND_WINDOW_MS + 50);
     expect(w.hub.sent(v.transport).length).toBe(0);
-    // Sealed and signed by the viewer's device key, as a modified client would.
     const { copy, updates } = chatCopy(v);
     copy.post({ id: 'v-frame', author: { id: 'v@example.test', name: 'Person V' }, at: Date.now(), text: 'FORCED through a frame', editedAt: null });
     const keys = roomKeys(await accessOf(a));
@@ -1943,7 +1847,6 @@ describe('the chat in a room (M4i)', () => {
     await tick(1_000);
     for (const x of [a, b]) expect(chatTexts(x)).toEqual(['Before']);
     expect([statsOf(a).unknownSigner, statsOf(b).unknownSigner]).toEqual([(before[0] ?? 0) + 1, (before[1] ?? 0) + 1]);
-    // The saver writes the file (a change to make it upload): the forced messages are not in it.
     editor(a).setText('main.tex', doc('After the attempt.'));
     await tick(SEND_WINDOW_MS + AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 2_000);
     for (const x of [a, b]) await x.session.syncNow();
@@ -1959,7 +1862,6 @@ describe('the chat in a room (M4i)', () => {
     await tick(SEND_WINDOW_MS + 50);
     const id = a.session.chat.messages()[0]?.id ?? '';
     expect(() => b.session.chat.edit(id, 'B edits A')).toThrow(NotOwnMessageError);
-    // B's client made to edit A's message anyway: a version authored "A", signed by B's listed key.
     const { copy, updates } = chatCopy(b);
     copy.edit(id, 'FORGED by B', Date.now());
     expect(updates).toHaveLength(1);
@@ -1971,7 +1873,6 @@ describe('the chat in a room (M4i)', () => {
       expect(chatTexts(x)).toEqual(['By A']);
       expect(statsOf(x).chatRefused).toBe(1);
     }
-    // The author's own edit goes through; B removes the message (any editor may), and it is gone everywhere.
     a.session.chat.edit(id, 'By A, edited');
     await tick(SEND_WINDOW_MS + 50);
     for (const x of [b, c]) expect(chatTexts(x)).toEqual(['By A, edited']);
@@ -1987,7 +1888,6 @@ describe('the chat in a room (M4i)', () => {
     const [a, b, c] = [by(w, 'a'), by(w, 'b'), by(w, 'c')];
     const me = { id: 'b@example.test', name: 'Person B' };
     const now = Date.now();
-    // Straight into B's chat document, past the session's checks: 35 in a minute, one too long, one empty.
     for (let i = 0; i < 35; i++) chatOf(b).post({ id: `b-${String(i).padStart(2, '0')}`, author: me, at: now + i, text: `burst ${i}`, editedAt: null });
     chatOf(b).post({ id: 'b-long', author: me, at: now - 10, text: 'x'.repeat(10_001), editedAt: null });
     chatOf(b).post({ id: 'b-empty', author: me, at: now - 5, text: '  ', editedAt: null });
@@ -2022,7 +1922,6 @@ describe('the chat in a room (M4i)', () => {
   it('a message written while the sign-in window is open reaches the others, and so do the later ones (chat cx1, cx2, cx4)', async () => {
     const w = await room(['a', 'b']);
     const [a, b] = [by(w, 'a'), by(w, 'b')];
-    // Only the room carries the chat here.
     w.drive.pause();
     a.auth.expire();
     a.auth.holdNextSignIn();
@@ -2039,7 +1938,6 @@ describe('the chat in a room (M4i)', () => {
     await tick(SEND_WINDOW_MS + 50);
     expect(chatTexts(b)).toEqual(['during', 'after']);
     expect(b.session.chat.messages()[1]?.author).toEqual({ id: 'a@example.test', name: 'Person A' });
-    // Its own to its writer: never unread, and still editable.
     expect(a.session.chat.unread()).toBe(0);
     a.session.chat.edit(a.session.chat.messages()[0]?.id ?? '', 'during, edited');
     await tick(SEND_WINDOW_MS + 50);

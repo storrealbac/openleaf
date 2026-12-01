@@ -1,7 +1,3 @@
-// The LaTeX the "Insert figure" and "Insert table" dialogs insert (app/features/visual/insert-latex.ts,
-// M4h Task 8): the text, where the cursor goes, the packages it needs, what it refuses, and that the
-// table editor's reader (parseTabular in @core/domain) reads every table it writes. The dialogs
-// themselves are tested end to end (tests/e2e/138 and 139).
 import { parseTabular, type Tabular, type TabularUnsupported } from '@core/domain';
 import { describe, expect, it } from 'vitest';
 import {
@@ -27,7 +23,6 @@ function inserted(built: Built): Insertion {
   return built;
 }
 
-/** The text with `|` where the cursor goes. */
 const withCursor = (i: Insertion) => i.text.slice(0, i.cursorOffset) + '|' + i.text.slice(i.cursorOffset);
 
 const ALL = ['h', 't', 'b', 'p'] as const;
@@ -205,7 +200,6 @@ describe('tableLatex', () => {
             expect(row.cells).toHaveLength(columns);
             for (const cell of row.cells) expect(cell.text).toBe('');
           }
-          // The cursor is in the first cell: on its line, with only white space between it and the cell.
           const first = read.rows[0]?.cells[0];
           if (!first) throw new Error('no first cell');
           const lineStart = i.text.lastIndexOf('\n', first.from - 1) + 1;

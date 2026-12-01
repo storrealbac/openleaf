@@ -5,10 +5,6 @@ import type { YjsProjectDocument } from '../src/document';
 import { createYjsDocuments } from '../src/index';
 import { SETTINGS, m1State, m1Text, sync, ytext } from './helpers';
 
-// The Yjs side of file links (M4c): what the contract suite leaves to each
-// adapter (old documents, a link written by another copy) and what Yjs makes
-// possible (a refresh that keeps a collaborator's place in the text).
-
 const port = createYjsDocuments();
 
 describe('file links in the Yjs document', () => {
@@ -16,7 +12,6 @@ describe('file links in the Yjs document', () => {
     const doc = port.decode(m1State((files) => m1Text(files, 'aa', 'refs.bib', '@book{a,}'))) as YjsProjectDocument;
     expect(doc.fileLinks().size).toBe(0);
     doc.setFileLink('refs.bib', sampleLink());
-    // What other copies in the room read: one plain value under the record's 'link' key.
     const id = doc.fileIds().get('refs.bib') ?? '';
     expect(doc.ydoc.getMap<Y.Map<unknown>>('files').get(id)?.get('link')).toEqual(sampleLink());
     expect(doc.fileLinks().get('refs.bib')).toEqual(sampleLink());
@@ -40,7 +35,6 @@ describe('file links in the Yjs document', () => {
     const a = port.create(SETTINGS) as YjsProjectDocument;
     a.createText('refs.bib', '@book{one, title={One}}\n@book{two, title={Two}}\n');
     const b = port.decode(a.encode()) as YjsProjectDocument;
-    // B's cursor, as a relative position, at the end of the first entry.
     const at = '@book{one, title={One}}'.length;
     const cursor = Y.createRelativePositionFromTypeIndex(ytext(b, 'refs.bib'), at);
     a.setFileLink('refs.bib', sampleLink(), '@book{one, title={One}}\n@book{two, title={Second}}\n');

@@ -4,13 +4,6 @@ import { apply, cellRefusal, editsInOrder, planAction, rectOf } from '../src/vis
 import { cellAt, cellView, headerRow, multicolumnAlign, multicolumnBars, readTable } from '../src/visual/table/model';
 import { ENGLISH_TABLE_TEXTS, tableTextsFrom, tableTextsSample } from '../src/visual/table/texts';
 
-/*
- * The table editor's pure parts (M4h Part 2, Task 7): what a cell shows, when the first row is
- * a header, which tables are drawn and why the others are not, the selection rectangle, and the
- * toolbar's plans as edits of parseTabular's model. Written without being run (see the task's
- * report): the organizer runs them.
- */
-
 const R = String.raw;
 const lines = (...l: string[]): string => l.join('\n');
 const T1 = lines(R`\begin{tabular}{lc}`, R`a & b \\`, R`c & d \\`, R`\end{tabular}`);

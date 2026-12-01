@@ -1,7 +1,3 @@
-/**
- * A download's body, unchanged, that says when bytes of it pass and, once, when it is over: read to its last byte,
- * failed (then with the error, before whoever reads it gets it), or given up by whoever reads it.
- */
 export function watchBody(
   body: ReadableStream<Uint8Array<ArrayBuffer>>,
   onBytes: (count: number) => void,

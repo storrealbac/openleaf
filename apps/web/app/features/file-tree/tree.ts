@@ -22,7 +22,6 @@ function sort(nodes: TreeNode[]): TreeNode[] {
   return nodes;
 }
 
-/** Nested folders and files from the document's flat path list, folders first. */
 export function buildTree(files: ReadonlyMap<string, DocEntry>, emptyFolders: readonly string[] = []): TreeNode[] {
   const root: TreeNode[] = [];
   const folders = new Map<string, FolderNode>();
@@ -45,7 +44,6 @@ export function buildTree(files: ReadonlyMap<string, DocEntry>, emptyFolders: re
   return sort(root);
 }
 
-/** Paths of the files inside a folder (or the file itself). */
 export function pathsUnder(files: ReadonlyMap<string, DocEntry>, path: string): string[] {
   return [...files.keys()].filter((p) => p === path || p.startsWith(`${path}/`));
 }

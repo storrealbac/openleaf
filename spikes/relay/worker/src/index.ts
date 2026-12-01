@@ -1,6 +1,3 @@
-// Spike relay on Cloudflare Workers + Durable Objects (WebSocket Hibernation API).
-// Behavior: join a room by URL path (/room/<id>), broadcast each binary message to every
-// other socket in the room, hold nothing. No storage calls. The relay never sees plaintext.
 import { DurableObject } from "cloudflare:workers";
 
 const MAX_PEERS = 32;
@@ -12,7 +9,6 @@ interface Env {
   DEBUG_ENDPOINTS?: string;
 }
 
-// Spike-only switch that simulates the free-plan over-cap state: every new connection gets 429.
 let overCap = false;
 
 export default {
@@ -24,7 +20,6 @@ export default {
       overCap = url.searchParams.get("on") === "1";
       const room = url.searchParams.get("room");
       if (overCap && room) {
-        // Existing sockets also stop working when the daily cap is hit (incoming messages are requests).
         await env.ROOM.get(env.ROOM.idFromName(room)).fetch("https://do/__close-all");
       }
       return Response.json({ overCap });
@@ -49,7 +44,6 @@ interface Attachment {
 }
 
 export class Room extends DurableObject<Env> {
-  // In-memory only; lost on hibernation, which is fine: nothing here is document state.
   private instanceId = crypto.randomUUID();
   private bornAt = Date.now();
   private messagesSinceWake = 0;
@@ -57,7 +51,6 @@ export class Room extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    // Heartbeat answered by the runtime without waking the object (no billed duration).
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 

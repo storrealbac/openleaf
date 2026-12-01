@@ -1,27 +1,15 @@
-// Which relay decides whether a publication stays (deploy.mjs). Pure functions of plain values, so
-// apps/web/test/release-relays.test.ts tests them without publishing anything.
-//
-// The site connects to every relay of VITE_RELAY_URLS, but deploy.mjs publishes one of them: the
-// Worker of proposed/relay.wrangler.jsonc, at that file's custom domains. Only those addresses say
-// whether the new version works. Another relay of the list (a home server, for example) can be down
-// on its own, and putting the Worker's previous version back would not bring it up.
 import ts from 'typescript';
-// The app's own parser: the relays here are the ones the site connects to.
 import { ConfigError, parseRelayUrls } from '../../apps/web/app/config.ts';
 
-/** VITE_RELAY_URLS and the relay's production configuration name no relay in common. */
 export class PublishedRelayError extends Error {
   override readonly name = 'PublishedRelayError';
 }
 
-/** The /health addresses of the relays the site connects to: wss://<host> becomes https://<host>/health. */
 export interface RelayHealth {
-  /** Of the Worker that deploy.mjs publishes. Never empty. */
   published: readonly string[];
   others: readonly string[];
 }
 
-/** The custom domains of a Wrangler configuration (JSON with comments), in lower case. */
 function customDomains(configText: string): string[] | PublishedRelayError {
   const { config, error } = ts.parseConfigFileTextToJson('relay.wrangler.jsonc', configText) as { config?: unknown; error?: ts.Diagnostic };
   if (error) return new PublishedRelayError(`relay.wrangler.jsonc does not parse: ${ts.flattenDiagnosticMessageText(error.messageText, ' ')}`);
@@ -32,11 +20,6 @@ function customDomains(configText: string): string[] | PublishedRelayError {
     .map((route) => (route.pattern as string).toLowerCase());
 }
 
-/**
- * The relays of VITE_RELAY_URLS, split into the one this release publishes and the others. A list
- * the app would refuse is the app's ConfigError; a list that names no published relay is a
- * PublishedRelayError, because then no answer could say whether the new version works.
- */
 export function relayHealth(relayUrls: unknown, relayConfigText: string): RelayHealth | ConfigError | PublishedRelayError {
   const relays = parseRelayUrls(relayUrls, { insecureAllowed: false });
   if (relays instanceof ConfigError) return relays;
@@ -55,13 +38,10 @@ export function relayHealth(relayUrls: unknown, relayConfigText: string): RelayH
 }
 
 export interface RelayVerdict {
-  /** The published relay's addresses that did not answer. When there is one, the previous version goes back. */
   broken: readonly string[];
-  /** Other relays that did not answer: a warning, and nothing else. */
   warnings: readonly string[];
 }
 
-/** What to do about the /health addresses that did not answer `ok` after the relay was published. */
 export function relayVerdict(health: RelayHealth, silent: readonly string[]): RelayVerdict {
   return {
     broken: health.published.filter((url) => silent.includes(url)),

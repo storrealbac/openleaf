@@ -1,4 +1,3 @@
-// e2e 63: restoring one file of a version leaves the other files as they are now.
 import { expect, test } from '@playwright/test';
 import { editorOf, exportFiles, fileRow, newFile } from './actions';
 import { createProject, replaceText } from './helpers';
@@ -24,7 +23,6 @@ test('restoring one file leaves the other files as they are', async ({ page }) =
   await page.keyboard.insertText('Chapter text, first.');
   await nameFromEditor(page, 'Both first');
 
-  // Both files change after the version.
   await editorOf(page, 'chapter.tex').click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText('Chapter text, second.');
@@ -33,7 +31,6 @@ test('restoring one file leaves the other files as they are', async ({ page }) =
 
   const view = await openHistory(page);
   await selectVersion(versionNamed(view, 'Both first'));
-  // Against the project as it is now: both files differ.
   await compareWith(page, 'Current state');
   await expect(comparison(view)).toContainText('Changes from “Both first”');
   await expect(comparison(view)).toContainText('to the current state');
@@ -45,7 +42,6 @@ test('restoring one file leaves the other files as they are', async ({ page }) =
 
   const result = await restoreSelectedFile(page, 'chapter.tex');
   await expect(result).toContainText('chapter.tex was restored as it was in “Both first”');
-  // Compared with now, the restored file is no longer listed; main.tex still is.
   await expect(fileItem(view, 'changed', 'chapter.tex')).toHaveCount(0);
   await expect(fileItem(view, 'changed', 'main.tex')).toBeVisible();
   await closeHistory(page);

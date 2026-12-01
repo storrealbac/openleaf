@@ -296,7 +296,6 @@ describe('createGoogleAuth', () => {
     ].join('\n');
     expect(stored).not.toContain(token as string);
 
-    // about.get refuses the next token: signIn fails, and the error does not carry it.
     sim.rejectTokens(true);
     await vi.advanceTimersByTimeAsync(HOUR + 1);
     const error: unknown = await auth.signIn().catch((e: unknown) => e);
@@ -310,11 +309,6 @@ describe('createGoogleAuth', () => {
   });
 });
 
-/*
- * The session kept past a page reload. A "reload" here is a second createGoogleAuth on the same
- * storage, with its own copy of Google's script, as a new page has. The storage is the browser's
- * real localStorage, because only a real Storage can be named by a `storage` event.
- */
 describe('createGoogleAuth with a storage', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: 1_700_000_000_000 });
@@ -325,14 +319,12 @@ describe('createGoogleAuth with a storage', () => {
     localStorage.removeItem(GOOGLE_SESSION_KEY);
   });
 
-  /** One page of the app: its own Google script, the shared simulator, the shared storage. */
   function page(sim: DriveSimulator, storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null = localStorage, fetch: FetchLike = sim.fetch) {
     const google = googleStandIn(sim);
     const auth = createGoogleAuth({ clientId: CLIENT_ID, loadScript: google.loadScript, baseUrl: sim.origin, fetch, storage });
     return { google, auth };
   }
 
-  /** A fetch whose next answer waits for `release()` once `hold()` was called; hold() resolves when that answer is there. */
   function gate(sim: DriveSimulator) {
     let held: (() => void) | null = null;
     let arrived: (() => void) | null = null;
@@ -351,14 +343,12 @@ describe('createGoogleAuth with a storage', () => {
     return { fetch, hold: () => new Promise<void>((resolve) => (arrived = resolve)), release: () => held?.() };
   }
 
-  /** What a promise settles with: 'resolved', or its error. */
   const outcome = (p: Promise<void>): Promise<unknown> =>
     p.then(
       () => 'resolved',
       (e: unknown) => e,
     );
 
-  /** Another page of this browser changed the stored session: the event that page's write gives this one. */
   function otherPageChangedIt(): void {
     window.dispatchEvent(new StorageEvent('storage', { key: GOOGLE_SESSION_KEY, newValue: localStorage.getItem(GOOGLE_SESSION_KEY), storageArea: localStorage }));
   }
@@ -406,7 +396,6 @@ describe('createGoogleAuth with a storage', () => {
     const token = first.auth.token() as string;
     const left = localStorage.getItem(GOOGLE_SESSION_KEY) as string;
     await vi.advanceTimersByTimeAsync(HOUR - 30_000);
-    // The first page was closed before that minute began: the storage still holds what it left.
     localStorage.setItem(GOOGLE_SESSION_KEY, left);
 
     const second = page(sim);
@@ -451,7 +440,6 @@ describe('createGoogleAuth with a storage', () => {
     const token = first.auth.token() as string;
     const left = localStorage.getItem(GOOGLE_SESSION_KEY) as string;
     await vi.advanceTimersByTimeAsync(HOUR + 1);
-    // The first page was closed before its token ran out: the storage still holds what it left.
     localStorage.setItem(GOOGLE_SESSION_KEY, left);
 
     expect(page(sim).auth.getState()).toEqual({ status: 'expired', account: ADA });
@@ -513,7 +501,6 @@ describe('createGoogleAuth with a storage', () => {
     expect(auth.getState()).toEqual({ status: 'signed-out' });
     expect(auth.token()).toBeNull();
     expect(seen).toEqual(['signed-out']);
-    // Its timer went with the session: nothing more is told when the old token's time comes.
     await vi.advanceTimersByTimeAsync(HOUR + 1);
     expect(seen).toEqual(['signed-out']);
   });
@@ -529,7 +516,6 @@ describe('createGoogleAuth with a storage', () => {
     localStorage.removeItem(GOOGLE_SESSION_KEY);
     otherPageChangedIt();
     await vi.advanceTimersByTimeAsync(0);
-    // The person still presses "Allow" in Google's window.
     google.release({ access_token: sim.issueToken(ADA, HOUR), expires_in: 3600, scope: `${DRIVE_FILE_SCOPE} ${DRIVE_INSTALL_SCOPE}` });
     const ended = await grant;
     expect(auth.getState()).toEqual({ status: 'signed-out' });
@@ -565,7 +551,6 @@ describe('createGoogleAuth with a storage', () => {
     const grant = outcome(auth.grantScope(DRIVE_INSTALL_SCOPE));
     await asked;
 
-    // The other page has emptied the storage; the event of it has not been delivered here yet.
     localStorage.removeItem(GOOGLE_SESSION_KEY);
     net.release();
     const ended = await grant;
@@ -581,7 +566,6 @@ describe('createGoogleAuth with a storage', () => {
     const { auth } = page(sim);
     await auth.signIn();
     await auth.grantScope(DRIVE_INSTALL_SCOPE);
-    // Two pages are two processes: this one wrote before it could see that the other had emptied the storage.
     window.dispatchEvent(new StorageEvent('storage', { key: GOOGLE_SESSION_KEY, newValue: null, storageArea: localStorage }));
     expect(auth.getState()).toEqual({ status: 'signed-out' });
     expect(localStorage.getItem(GOOGLE_SESSION_KEY)).toBeNull();

@@ -1,4 +1,3 @@
-// Fixtures written by scripts/make-fixtures.mjs. Keep the colors and marks in sync.
 export type Rgb = readonly [number, number, number];
 
 export const SOLID: Record<'a' | 'b' | 'c', readonly Rgb[]> = {
@@ -19,7 +18,6 @@ export const SOLID: Record<'a' | 'b' | 'c', readonly Rgb[]> = {
   ],
 };
 
-/** Black 10 x 10 pt marks in solid-a.pdf: page number and the mark's center, in PDF points. */
 export const MARKS = [
   { page: 1, x: 105, y: 205 },
   { page: 2, x: 405, y: 605 },
@@ -33,7 +31,6 @@ export interface FixtureBox {
   height: number;
 }
 
-/** mixed.pdf: white pages of three sizes, black boxes near the top and the bottom of each, a gray paragraph-sized box on page 3. */
 export const MIXED = {
   sizes: [
     { width: 612, height: 792 },

@@ -1,21 +1,13 @@
-// The Node relay's settings, read once from the environment by main.ts. A setting that is
-// missing or wrong stops the relay before it listens, with a RelayEnvError that names the
-// variable: no other value is put in its place, because a relay that starts with the wrong
-// origins or port looks healthy and refuses the real site where nobody can read why.
 import { DEFAULT_HEARTBEAT_MS, DEFAULT_PORT, type RelayOptions } from './relay.ts';
 
 export const DEFAULT_HOST = '0.0.0.0';
-/** A shorter interval drops sockets that are only slow to answer a ping. */
 export const MIN_HEARTBEAT_MS = 1_000;
-/** Node runs a longer setInterval delay as 1 ms (TimeoutOverflowWarning), which would drop every socket. */
 export const MAX_HEARTBEAT_MS = 2_147_483_647;
 
 export type RelayVariable = 'PORT' | 'HOST' | 'ALLOWED_ORIGINS' | 'TRUST_PROXY_HEADER' | 'HEARTBEAT_MS';
 
 export class RelayEnvError extends Error {
   override readonly name = 'RelayEnvError';
-  // A plain field, not a constructor parameter property: Node runs this file by stripping
-  // types, and it refuses parameter properties.
   readonly variable: RelayVariable;
   constructor(variable: RelayVariable, message: string) {
     super(message);
@@ -29,14 +21,8 @@ export interface RelayEnv extends RelayOptions {
   heartbeatMs: number;
 }
 
-/** A header name as HTTP defines it (a token): letters, digits and !#$%&'*+-.^_`|~. */
 const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
-/**
- * The value of an optional variable, or undefined when it is not set. Set but empty is an
- * error: nothing that starts the relay passes an empty value to mean "not set" (compose
- * passes only ALLOWED_ORIGINS, required, and TRUST_PROXY_HEADER, which it never leaves empty).
- */
 function optional(env: Readonly<Record<string, string | undefined>>, variable: RelayVariable): string | undefined {
   const value = env[variable];
   if (value === undefined) return undefined;
@@ -70,7 +56,6 @@ function origins(raw: string | undefined): string[] {
     const n = index + 1;
     if (origin === '') throw new RelayEnvError('ALLOWED_ORIGINS', `ALLOWED_ORIGINS entry ${n} is blank`);
     if (origin === '*') return origin;
-    // The browser's Origin header is compared as is, so a trailing slash, a path or capitals would refuse the site.
     if (originOf(origin) !== origin) {
       throw new RelayEnvError(
         'ALLOWED_ORIGINS',
@@ -81,7 +66,6 @@ function origins(raw: string | undefined): string[] {
   });
 }
 
-/** The relay's options from the environment, or a RelayEnvError naming the first wrong variable. */
 export function parseRelayEnv(env: Readonly<Record<string, string | undefined>>): RelayEnv {
   const allowedOrigins = origins(env['ALLOWED_ORIGINS']);
   const rawPort = optional(env, 'PORT');

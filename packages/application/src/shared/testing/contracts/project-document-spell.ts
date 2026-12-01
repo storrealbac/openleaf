@@ -1,9 +1,3 @@
-// The M4f cases of the ProjectDocumentPort contract: the project's spell check
-// language in its settings. Registered by projectDocumentContract.
-//
-// That a document from before M4f reads with no language (absent or null)
-// depends on the adapter's old format, so the adapter that has stored documents
-// tests that with a state of its own (libs/collab-yjs).
 import { expect } from 'vitest';
 import type { ProjectDocument, ProjectDocumentPort, ProjectSettings } from '../../ports/project-document';
 
@@ -15,7 +9,6 @@ const S = {
   versions: 'spellLanguage: restoring a version leaves it as it is',
 } as const;
 
-/** The names of the M4f cases, for `expectedFailures`. */
 export const PROJECT_DOCUMENT_SPELL_CASES: readonly string[] = Object.values(S);
 
 type Factory = () => ProjectDocumentPort | Promise<ProjectDocumentPort>;

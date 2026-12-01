@@ -17,64 +17,29 @@ import { markLineColour, reviewColours } from './review-colours';
 import { cleanColor, cleanName, HIDDEN } from './remote-cursors';
 import { editorPalettes } from './theme';
 
-/*
- * Review marks: comments and tracked changes drawn in the editor from a ReviewMarksSource,
- * the keyboard and pointer ways to reach them, and the control that starts a comment on the
- * selection. Nothing here changes the document.
- *
- * - A comment: a pale fill and a dotted line under the text. Where two or more comments
- *   cover the same text, a stronger fill.
- * - An insertion: a solid line under the text.
- * - A deletion: its removed text struck through, in a small widget at its position. The
- *   widget is not document text: the caret steps over it, it cannot be selected or copied,
- *   and it is hidden from assistive technology (the text is announced instead, see below).
- * - The active mark (the one selected in the panel): a ring and a blue fill.
- * The lines are in the author's colour, made readable (markLineColour); the kinds differ by
- * the line's style, never by colour alone.
- *
- * Keyboard (reviewKeys): next and previous mark, open the mark at the cursor, comment on the
- * selection. Reaching a mark moves the cursor to its start, tells the panel (selectMark), says
- * what it is through CodeMirror's live region ("Comment by Ada, 2 of 5") and shows a small
- * card above it with the same words and, for a deletion, its full text; the card goes as soon
- * as the cursor moves or the text changes. Moving the cursor by any other means announces
- * nothing, so typing inside a mark stays quiet.
- */
-
 export interface ReviewMark {
   kind: 'comment' | 'insert' | 'delete';
   id: string;
-  from: number; to: number;          // equal for a deletion
-  text?: string;                     // a deletion's kept text
+  from: number; to: number;
+  text?: string;
   author: string; color: string;
-  active?: boolean;                  // the one selected in the panel
+  active?: boolean;
 }
 export interface ReviewMarksSource { marks(): readonly ReviewMark[]; onChange(listener: () => void): () => void }
 
-/** An author's name is cut to this many code points where it is shown or read out. */
 export const MAX_AUTHOR_LENGTH = 60;
-/** A deletion's widget shows this many code points of its text, then an ellipsis. */
 export const DELETION_PREVIEW_LENGTH = 40;
-/** The card shown when a mark is reached holds this much of a deletion's text. */
 export const REVEAL_TEXT_LENGTH = 2_000;
-/** The announcement holds this much of a deletion's text. */
 export const ANNOUNCE_TEXT_LENGTH = 200;
 const MAX_ID_LENGTH = 200;
 
-/**
- * The shortcuts. None is bound by CodeMirror's keymaps the editor installs (default, search,
- * lint, history, completion, close brackets) nor by the app (Mod-s, Mod-Enter, Mod-k,
- * Mod-Shift-p). Mod-Alt-m adds a comment in Google Docs too. On Windows, CodeMirror does not
- * read Ctrl+Alt as AltGr's characters, so these do not take a typed character away.
- */
 export const reviewKeys = { next: 'Mod-Alt-n', previous: 'Mod-Alt-p', open: 'Mod-Alt-o', addComment: 'Mod-Alt-m' } as const;
 
-/** What the marks say, in the UI language. */
 export interface ReviewTexts {
   comment(author: string): string;
   insertion(author: string): string;
   deletion(author: string): string;
   removedText(text: string): string;
-  /** A removed text of only white space, in words: "3 spaces", "a line break". */
   blank(spaces: number, lineBreaks: number): string;
   announce(mark: string, index: number, total: number): string;
   none: string;
@@ -85,16 +50,8 @@ export interface ReviewTexts {
 
 export interface ReviewOptions {
   texts: ReviewTexts;
-  /** Marks come from a source: draw them and offer the keys to reach them. */
   source: ReviewMarksSource | undefined;
-  /** Offer the add-comment control and shortcut (onAddComment given, editor editable). */
   commentable: boolean;
-  /**
-   * The text comes from a binding, after the view is created and possibly in steps: a read
-   * with marks past the end of the text is for text that has not arrived yet, so none of it
-   * is drawn until the text changes again (see reviewField). Without a binding the text is
-   * there from the start, and a mark past its end is simply dropped.
-   */
   textFromBinding: boolean;
   selectMark(id: string): void;
   addComment(range: TextRange): void;
@@ -104,13 +61,11 @@ const optionsFacet = Facet.define<Omit<ReviewOptions, 'source'>, Omit<ReviewOpti
   combine: (values) => values.at(-1) ?? null,
 });
 
-/** A mark as drawn: cleaned, and mapped through the edits made since the source was read. */
 interface Mark {
   kind: ReviewMark['kind'];
   id: string;
   from: number;
   to: number;
-  /** A deletion's removed text, cleaned (line breaks kept as `\n`); empty for the other kinds. */
   text: string;
   author: string;
   color: string;
@@ -124,7 +79,6 @@ function cut(text: string, max: number): { text: string; cut: boolean } {
   return points.length > max ? { text: points.slice(0, max).join(''), cut: true } : { text, cut: false };
 }
 
-/** Text from another device, line breaks kept: hidden characters dropped, cut to the stored limit. */
 function cleanDeletedText(text: unknown): string {
   const lines = String(text ?? '')
     .replace(/\t/g, ' ')
@@ -133,12 +87,10 @@ function cleanDeletedText(text: unknown): string {
   return cut(lines.join('\n'), MAX_DELETED_TEXT_LENGTH).text;
 }
 
-/** The marks that can be drawn in a text of `length`, cleaned, in document order (stable). */
 export function cleanMarks(marks: readonly ReviewMark[], length: number): Mark[] {
   return readMarks(marks, length).marks;
 }
 
-/** cleanMarks, and whether a mark that is otherwise well formed ends past the end of the text. */
 function readMarks(marks: readonly ReviewMark[], length: number): { marks: Mark[]; pastEnd: boolean } {
   const position = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
   const valid = (n: unknown): n is number => position(n) && n <= length;
@@ -165,7 +117,6 @@ function readMarks(marks: readonly ReviewMark[], length: number): { marks: Mark[
   return { marks: out.sort((a, b) => a.from - b.from), pastEnd };
 }
 
-/** The change deletes all of a non-empty text (a binding loading another file, select all and type). */
 function replacesAll(tr: Transaction): boolean {
   const length = tr.startState.doc.length;
   if (length === 0) return false;
@@ -190,10 +141,6 @@ const drawable = (m: Mark) => m.kind === 'delete' || m.from < m.to;
 
 const NO_MARKS: readonly Mark[] = [];
 
-/**
- * The marks drawn now (positions in the current text), for the visual mode, which shows as
- * source any construct that would hide one. The same array while the marks do not change.
- */
 export function reviewRangesOf(state: EditorState): readonly { kind: ReviewMark['kind']; from: number; to: number }[] {
   return state.field(reviewField, false)?.marks ?? NO_MARKS;
 }
@@ -201,9 +148,7 @@ export function reviewRangesOf(state: EditorState): readonly { kind: ReviewMark[
 interface ReviewState {
   marks: readonly Mark[];
   activeId: string | null;
-  /** Counts the times a new mark became active, so the view scrolls once per change. */
   activeSeq: number;
-  /** The mark last reached by keyboard or pointer, while the cursor stays on it. */
   reached: { id: string; card: boolean } | null;
 }
 
@@ -214,17 +159,11 @@ const reviewField = StateField.define<ReviewState>({
   create: () => ({ marks: [], activeId: null, activeSeq: 0, reached: null }),
   update(value, tr) {
     let { marks, activeId, activeSeq, reached } = value;
-    // Marks are positions in the text they were read for. Mapped through an edit they stay
-    // right; squeezed through the replacement of the whole text they would land anywhere, so
-    // they go until the next read (the reader reads again after any change from outside).
     if (tr.docChanged && marks.length > 0) marks = replacesAll(tr) ? [] : marks.map((m) => mapMark(m, tr.changes));
     let reachedNow = false;
     for (const e of tr.effects) {
       if (e.is(setMarks)) {
         const read = readMarks(e.value, tr.newDoc.length);
-        // Marks past the end of a text a binding is still filling belong to text that has not
-        // arrived: draw none of this read rather than the ones that happen to fit, which may sit
-        // on the wrong words. The next change from outside reads again.
         marks = read.pastEnd && tr.state.facet(optionsFacet)?.textFromBinding ? [] : read.marks;
         const active = marks.find((m) => m.active)?.id ?? null;
         if (active !== activeId) {
@@ -255,7 +194,6 @@ function label(m: Mark, texts: ReviewTexts): string {
   return texts.deletion(m.author);
 }
 
-/** A deletion's text on one line: each line break shown as ↵, nothing but spaces as ␣. */
 const oneLine = (text: string) => text.replace(/[ ]*\n[ ]*/g, ' ↵ ').trim() || '␣';
 
 function cardTooltip(m: Mark, texts: ReviewTexts): Tooltip {
@@ -274,7 +212,6 @@ function cardTooltip(m: Mark, texts: ReviewTexts): Tooltip {
         const body = document.createElement('div');
         body.className = 'cm-review-revealText';
         body.dir = 'auto';
-        // Scrolls when long; focusable so a keyboard can scroll it.
         body.tabIndex = 0;
         body.textContent = shown.text;
         dom.append(body);
@@ -303,9 +240,6 @@ function announcement(m: Mark, index: number, total: number, texts: ReviewTexts)
   }
   return texts.announce(what, index, total);
 }
-
-// ---------------------------------------------------------------------------------------
-// Reaching marks: keyboard and pointer.
 
 function marksOf(state: EditorState): readonly Mark[] {
   return (state.field(reviewField, false)?.marks ?? []).filter(drawable);
@@ -349,18 +283,14 @@ function step(direction: 1 | -1): Command {
   };
 }
 
-/** Goes to the next mark after the cursor (wrapping round), tells the panel and says what it is. */
 export const nextMark: Command = step(1);
-/** Goes to the mark before the cursor (wrapping round). */
 export const previousMark: Command = step(-1);
 
-/** The marks covering `pos`: deletions there first, then the shortest comment or insertion. */
 function marksAt(list: readonly Mark[], pos: number): number[] {
   const at = list.map((m, i) => ({ m, i })).filter(({ m }) => (m.kind === 'delete' ? m.from === pos : m.from <= pos && pos <= m.to));
   return at.sort((a, b) => a.m.to - a.m.from - (b.m.to - b.m.from)).map(({ i }) => i);
 }
 
-/** Selects the mark at the cursor in the panel and says what it is (or that there is none). */
 export const openMarkAtCursor: Command = (view) => {
   const options = view.state.facet(optionsFacet);
   if (!options || view.state.field(reviewField, false) === undefined) return false;
@@ -377,7 +307,6 @@ export const openMarkAtCursor: Command = (view) => {
   return true;
 };
 
-/** Calls addComment with the main selection, when it is not empty and commenting is offered. */
 export const addCommentOnSelection: Command = (view) => {
   const options = view.state.facet(optionsFacet);
   const { from, to, empty } = view.state.selection.main;
@@ -386,7 +315,6 @@ export const addCommentOnSelection: Command = (view) => {
   return true;
 };
 
-/** A click (not a drag) inside a drawn mark selects the innermost mark there. */
 const pointer = EditorView.domEventHandlers({
   click(event, view) {
     const options = view.state.facet(optionsFacet);
@@ -409,9 +337,6 @@ const pointer = EditorView.domEventHandlers({
   },
 });
 
-// ---------------------------------------------------------------------------------------
-// Drawing: only the marks in the viewport.
-
 class DeletionWidget extends WidgetType {
   constructor(
     readonly id: string,
@@ -430,7 +355,6 @@ class DeletionWidget extends WidgetType {
     const dom = document.createElement('span');
     dom.className = this.active ? 'cm-review-deletion cm-review-active' : 'cm-review-deletion';
     dom.contentEditable = 'false';
-    // The removed text is not part of the line; it is announced when the mark is reached.
     dom.setAttribute('aria-hidden', 'true');
     dom.dir = 'auto';
     dom.dataset['reviewId'] = this.id;
@@ -492,8 +416,6 @@ function decorationsFor(view: EditorView): DecorationSet {
       ranges.push(Decoration.widget({ widget: new DeletionWidget(m.id, preview(m.text), lineOf(m.color), m.active), side: -1 }).range(m.from));
     }
   }
-  // Comments may overlap: draw each stretch between two comment edges once, with the ids of
-  // every comment over it (innermost first) and stronger when more than one covers it.
   if (comments.length > 0) {
     const edges = [...new Set(comments.flatMap((c) => [Math.max(c.from, top), Math.min(c.to, bottom)]))].sort((a, b) => a - b);
     for (let i = 0; i + 1 < edges.length; i++) {
@@ -532,7 +454,6 @@ class MarksView implements PluginValue {
   }
 }
 
-/** Scrolls the active mark into view when none of it is visible; never moves focus or the cursor. */
 function scrollToActive(view: EditorView): void {
   view.requestMeasure({
     read(v) {
@@ -552,15 +473,8 @@ function scrollToActive(view: EditorView): void {
   });
 }
 
-// Lowest precedence: the marks wrap (are drawn outside) the lint underline, search matches and other people's
-// selections, so those stay drawn on top of a comment's fill.
 const marksView = Prec.lowest(ViewPlugin.fromClass(MarksView, { decorations: (v) => v.decorations }));
 
-/**
- * The selection over a filled mark (a comment, the active mark). CodeMirror draws the selection
- * in a layer under the text, which a mark's fill would hide; this paints the selection's colour
- * inside the mark instead, so selected text in a comment still looks selected.
- */
 function selectedFor(view: EditorView): DecorationSet {
   const state = view.state.field(reviewField, false);
   if (!state || state.marks.length === 0 || view.state.selection.ranges.every((r) => r.empty)) return Decoration.none;
@@ -591,12 +505,8 @@ const selectionOverMarks = ViewPlugin.define(
   { decorations: (v) => v.decorations },
 );
 
-// ---------------------------------------------------------------------------------------
-// Reading the source.
-
 const readers = new WeakMap<ReviewMarksSource, Extension>();
 
-/** Reads the source when it reports a change, at most once a microtask, never during an IME composition. */
 function readerFor(source: ReviewMarksSource): Extension {
   let reader = readers.get(source);
   if (reader) return reader;
@@ -605,7 +515,6 @@ function readerFor(source: ReviewMarksSource): Extension {
     let destroyed = false;
     const read = (): void => {
       if (destroyed) return;
-      // Redrawing during a composition could disturb it: wait until it ends.
       if (view.compositionStarted) {
         setTimeout(read, 30);
         return;
@@ -624,9 +533,6 @@ function readerFor(source: ReviewMarksSource): Extension {
     schedule();
     return {
       update(u: ViewUpdate) {
-        // A change that is not the user's (a binding filling the text, a peer's edit, a whole
-        // file loaded): read again, so the marks match the text that is there now, whatever
-        // the order in which the text and the first read arrived. Microtask, so before paint.
         if (u.transactions.some((tr) => tr.docChanged && tr.annotation(Transaction.userEvent) === undefined)) schedule();
       },
       destroy() {
@@ -638,9 +544,6 @@ function readerFor(source: ReviewMarksSource): Extension {
   readers.set(source, reader);
   return reader;
 }
-
-// ---------------------------------------------------------------------------------------
-// The add-comment control.
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -664,13 +567,6 @@ function commentIcon(): SVGSVGElement {
   return svg;
 }
 
-/**
- * A small button in a strip kept free at the end of the lines, level with the line where the
- * selection started (its anchor, which stays put while the selection grows), so it never
- * covers the selected text and does not jump while the selection is extended. It sits after
- * the text in the tab order: Tab reaches it once Ctrl-m (Shift-Alt-m on macOS), CodeMirror's
- * switch between Tab indenting and Tab moving focus, is pressed. The shortcut does the same.
- */
 class CommentControl implements PluginValue {
   button: HTMLButtonElement | null = null;
   constructor(readonly view: EditorView) {
@@ -720,7 +616,6 @@ class CommentControl implements PluginValue {
     button.className = 'cm-review-addComment';
     button.setAttribute('aria-keyshortcuts', isMac ? 'Meta+Alt+M' : 'Control+Alt+M');
     button.append(commentIcon());
-    // Keep the editor's focus and selection on a pointer press.
     button.addEventListener('mousedown', (event) => event.preventDefault());
     button.addEventListener('click', () => {
       const options = this.view.state.facet(optionsFacet);
@@ -744,8 +639,6 @@ class CommentControl implements PluginValue {
 
 const commentControl = ViewPlugin.fromClass(CommentControl);
 const commentable = EditorView.editorAttributes.of({ class: 'cm-review-commentable' });
-
-// ---------------------------------------------------------------------------------------
 
 const light = reviewColours.light;
 const dark = reviewColours.dark;
@@ -822,11 +715,6 @@ const theme = EditorView.baseTheme({
   '&dark .cm-review-addComment:focus-visible': { outlineColor: dark.activeRing },
 });
 
-/**
- * Everything the review needs, for the editor's review compartment. With no source and no
- * commenting, nothing. The source is read when it reports a change (and once at the start);
- * between two reads the marks move with the text.
- */
 export function reviewExtension(options: ReviewOptions): Extension {
   const { source, ...rest } = options;
   if (!source && !rest.commentable) return [];

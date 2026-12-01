@@ -1,4 +1,3 @@
-/** Waits for `p`, or rejects with the signal's reason as soon as it is aborted; what `p` ends with later is dropped. */
 export function abortable<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   if (!signal) return p;
   return new Promise<T>((resolve, reject) => {

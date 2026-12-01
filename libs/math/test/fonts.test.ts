@@ -1,5 +1,3 @@
-// The font: our tables cover every file the font names, and a character of a range not fetched up
-// front is typeset once its data arrives (the element is filled in place).
 import { describe, expect, it, vi } from 'vitest';
 import { MathJaxNewcmFont } from '@mathjax/mathjax-newcm-font/js/chtml.js';
 import { DYNAMIC_FILES, WOFF2_FILES } from '../src/font-files';
@@ -7,7 +5,6 @@ import { PRELOADED_FONT_FILES } from '../src/engine';
 import { loadMath, MATH_FAILED_ATTRIBUTE, MATH_PENDING_ATTRIBUTE, MATH_SETTLED_EVENT } from '../src/index';
 import { clearStage, rendered, stage } from './harness';
 
-/** The font's own tables, which MathJax's types keep protected. */
 const font = MathJaxNewcmFont as unknown as {
   dynamicFiles: Record<string, unknown>;
   defaultFonts: Record<string, { src?: string }>;
@@ -45,7 +42,6 @@ describe('a range fetched when first needed', () => {
     stage().append(el);
     expect(el.getAttribute('aria-label')).toBe('\\text{שלום} = x');
     expect(el.getAttribute('role')).toBe('math');
-    // Either it was already there (another test fetched it), or it is pending and gets filled.
     const wasPending = el.hasAttribute(MATH_PENDING_ATTRIBUTE);
     const events: { pending: boolean; failed: boolean; typeset: boolean }[] = [];
     el.addEventListener(MATH_SETTLED_EVENT, () =>
@@ -53,7 +49,6 @@ describe('a range fetched when first needed', () => {
     );
     await vi.waitFor(() => expect(el.hasAttribute('data-math-pending')).toBe(false), { timeout: 20_000, interval: 50 });
     if (wasPending) {
-      // Once, and only after the element has its final content and attributes.
       await new Promise((r) => setTimeout(r, 50));
       expect(events).toEqual([{ pending: false, failed: false, typeset: true }]);
     } else {
@@ -63,7 +58,6 @@ describe('a range fetched when first needed', () => {
     expect(el.querySelector('mjx-math')).not.toBeNull();
     expect(el.querySelector('mjx-assistive-mml')?.textContent).toContain('שלום');
     expect(el.getAttribute('aria-label')).toBe('\\text{שלום} = x');
-    // Now the range is loaded: the same formula is typeset synchronously.
     const again = rendered(math, '\\text{שלום} = y');
     expect(again?.hasAttribute('data-math-pending')).toBe(false);
     expect(again?.querySelector('mjx-math')).not.toBeNull();

@@ -295,13 +295,16 @@ export class RemoteSync {
     return this.syncNow(true);
   }
 
-  /** Re-reads the remote file for its access list (an unknown signer, a moved room): at most once every ACCESS_REREAD_MS unless urgent. */
-  refreshAccess(urgent = false): void {
-    if (!this.canSync()) return;
+  /**
+   * Re-reads the remote file for its access list (an unknown signer, a moved room): at most once every ACCESS_REREAD_MS
+   * unless urgent. Resolves once that read ended, whatever its result; never rejects.
+   */
+  refreshAccess(urgent = false): Promise<void> {
+    if (!this.canSync()) return Promise.resolve();
     const now = this.ports.now();
-    if (!urgent && now - this.lastAccessRead < ACCESS_REREAD_MS) return;
+    if (!urgent && now - this.lastAccessRead < ACCESS_REREAD_MS) return Promise.resolve();
     this.lastAccessRead = now;
-    void this.syncNow();
+    return this.syncNow();
   }
 
   /** Standing by (another editor saves) or not. */

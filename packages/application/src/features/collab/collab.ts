@@ -114,6 +114,20 @@ export const BLOB_RETRY_MAX_MS = 300_000;
  * sides would forget each other and fall silent for good.
  */
 export const LINGER_MS = 120_000;
+/**
+ * Between `moved` and the end of the read of Drive it sets off, the updates of
+ * the old room wait, because the list to check them against is on its way
+ * (hold()). They wait at most HOLD_MS and HOLD_BYTES, and at most
+ * HOLD_AFTER_READ_MS once that read ended without a new room; then they are
+ * applied as without the `moved`. A new wait starts at the earliest HOLD_EVERY_MS
+ * after the last one, so that no one can stop the room with `moved` messages.
+ */
+export const HOLD_MS = 30_000;
+export const HOLD_AFTER_READ_MS = 2_000;
+export const HOLD_BYTES = 4 * 1024 * 1024;
+export const HOLD_EVERY_MS = 60_000;
+/** What a held update counts for besides its bytes. */
+const HOLD_OVERHEAD = 256;
 
 export const WIRE_VERSION = 1;
 export const SIGNATURE_LABEL = 'room-message-signature-v1';
@@ -631,8 +645,8 @@ export interface CollabHost {
   addBlob(hash: string, bytes: Uint8Array): void;
   /** A verified `saved` from another editor. */
   peerSaved(revision: string, fingerprint: string): void;
-  /** Re-read the access list from Drive: rate limited unless urgent. */
-  rereadAccess(urgent: boolean): void;
+  /** Re-read the access list from Drive: rate limited unless urgent. Resolves, and never rejects, once the read ended, whatever its result. */
+  rereadAccess(urgent: boolean): Promise<void>;
   /** The state, the peers or the saver changed. */
   changed(): void;
   /** A peer's updates were applied to the document (one may carry only a version or a label, which fires no onChange). */
@@ -665,6 +679,15 @@ interface Partial {
   /** When its last chunk arrived. */
   lastAt: number;
   signer: string | null;
+}
+
+type AnyUpdate = Extract<Message, { type: 'update' | 'chat-update' }>;
+
+/** The updates that wait, after a `moved`, for the read of Drive. */
+interface Held {
+  readonly items: { from: string; signer: string | null; message: AnyUpdate }[];
+  bytes: number;
+  timer: ReturnType<typeof setTimeout>;
 }
 
 /** One room joined: its keys, its socket set and its own pace. */
@@ -744,6 +767,9 @@ export class CollabSession {
   private outChain: Promise<void> = Promise.resolve();
   private inChain: Promise<void> = Promise.resolve();
   private readonly offs: (() => void)[] = [];
+  private held: Held | null = null;
+  /** When the last wait ended (HOLD_EVERY_MS). */
+  private heldAt = -Infinity;
   /** Counters for tests and diagnostics. */
   readonly stats = { decryptFailures: 0, unknownSigner: 0, badSignature: 0, replays: 0, applied: 0, chatApplied: 0, chatRefused: 0 };
 
@@ -845,6 +871,7 @@ export class CollabSession {
     if (old && (old.keys.roomId !== access.roomId || old.keys.epoch !== access.epoch)) {
       // Only the epoch goes into the old room: the new room's id and key travel through Drive alone.
       this.send({ type: 'moved', epoch: access.epoch }, old);
+      this.releaseHeld(true);
       this.joined = null;
       this.resetRoomState();
       const leaving = this.leaveRoom({ leaving: false, flush: false }, old);
@@ -865,6 +892,7 @@ export class CollabSession {
 
   /** Leaves the room (sharing off, unlinked). */
   leave(): Promise<void> {
+    this.releaseHeld(true);
     this.trust(null);
     return this.leaveRoom({ leaving: true, flush: true });
   }
@@ -982,6 +1010,7 @@ export class CollabSession {
   private async leaveRoom(say: { leaving: boolean; flush: boolean }, which: Joined | null = this.joined): Promise<void> {
     if (!which || which.left) return;
     if (which === this.joined) {
+      this.releaseHeld(true);
       if (say.flush) this.flushWindow();
       if (say.leaving && this.host.role() === 'editor' && this.knowsPeer()) this.announce(true);
       this.joined = null;
@@ -1002,6 +1031,9 @@ export class CollabSession {
     this.nonces.clear();
     this.partials.clear();
     this.dropped.clear();
+    if (this.held) clearTimeout(this.held.timer);
+    this.held = null;
+    this.heldAt = -Infinity;
     this.departed.clear();
     this.lostAt = -Infinity;
     this.greetedAt = -Infinity;
@@ -1184,7 +1216,8 @@ export class CollabSession {
   }
 
   private checkLacks(id: string, e: EditorInfo): void {
-    if (this.awaiting) return;
+    // While updates wait, what is announced may be among them.
+    if (this.awaiting || this.held) return;
     let lacks: boolean;
     try {
       lacks = this.host.document.lacks(e.vector);
@@ -1202,7 +1235,7 @@ export class CollabSession {
    */
   private checkChatLacks(id: string, e: EditorInfo): void {
     const chat = this.host.chat;
-    if (this.awaiting || !chat || !e.chatVector || this.chatRefusedFrom.has(id)) return;
+    if (this.awaiting || this.held || !chat || !e.chatVector || this.chatRefusedFrom.has(id)) return;
     if (sameBytes(e.chatVector, chat.encodeStateVector())) return;
     const now = this.host.now();
     if (now - e.lastChatTargeted < TARGETED_EVERY_MS) return;
@@ -1343,7 +1376,7 @@ export class CollabSession {
     if (this.listed(signer)) return false;
     this.stats.unknownSigner++;
     this.dropped.set(session, signer);
-    if (!this.withdrawn.has(signer)) this.host.rereadAccess(false);
+    if (!this.withdrawn.has(signer)) void this.host.rereadAccess(false);
     return true;
   }
 
@@ -1396,7 +1429,7 @@ export class CollabSession {
   private dispatch(from: string, signer: string | null, m: Message): boolean {
     switch (m.type) {
       case 'update':
-        this.onUpdate(from, signer, m);
+        if (!this.hold(from, signer, m)) this.onUpdate(from, signer, m);
         return true;
       case 'editor-state':
         return this.onEditorState(from, signer, m);
@@ -1404,7 +1437,7 @@ export class CollabSession {
         this.host.peerSaved(m.revision, m.fingerprint);
         return true;
       case 'moved':
-        if (this.access && m.epoch > this.access.epoch) this.host.rereadAccess(true);
+        if (this.access && m.epoch > this.access.epoch) this.onMoved();
         return true;
       case 'sync-request':
         this.onRequest(from, m);
@@ -1419,7 +1452,7 @@ export class CollabSession {
         void this.onBlob(m);
         return true;
       case 'chat-update':
-        this.onChatUpdate(from, signer, m);
+        if (!this.hold(from, signer, m)) this.onChatUpdate(from, signer, m);
         return true;
       case 'chat-state':
         this.onChatState(from, signer, m);
@@ -1473,7 +1506,69 @@ export class CollabSession {
     return e;
   }
 
-  private onUpdate(from: string, signer: string | null, m: Extract<Message, { type: 'update' }>): void {
+  /**
+   * Drive holds a list with a higher epoch: it is read now. Until that read ends,
+   * this session cannot tell the people who stay from the one who was removed,
+   * so the updates wait (hold). `setAccess` with the new room ends the wait.
+   */
+  private onMoved(): void {
+    const read = this.host.rereadAccess(true);
+    if (!this.held) {
+      if (this.host.now() - this.heldAt < HOLD_EVERY_MS) return;
+      this.held = { items: [], bytes: 0, timer: setTimeout(() => this.releaseHeld(), HOLD_MS) };
+    }
+    const held = this.held;
+    const ended = (): void => {
+      if (this.held !== held) return;
+      // The read ended and the room is the same: it failed, or Drive has no new list.
+      clearTimeout(held.timer);
+      held.timer = setTimeout(() => this.releaseHeld(), HOLD_AFTER_READ_MS);
+    };
+    void read.then(ended, ended);
+  }
+
+  /** Keeps an update until the wait ends; false when there is no wait. */
+  private hold(from: string, signer: string | null, message: AnyUpdate): boolean {
+    const held = this.held;
+    if (!held) return false;
+    // It arrived, so its number is not a gap.
+    if (message.seq > 0) this.track(from, signer, message.seq);
+    held.items.push({ from, signer, message });
+    held.bytes += message.updates.reduce((n, u) => n + u.length, HOLD_OVERHEAD);
+    if (held.bytes > HOLD_BYTES) this.releaseHeld();
+    return true;
+  }
+
+  /**
+   * Ends the wait: what is signed by a key listed now is applied, the rest is
+   * dropped. `leaving`: the session leaves this room, so only the content counts
+   * and nothing is answered or asked in it.
+   */
+  private releaseHeld(leaving = false): void {
+    const held = this.held;
+    if (!held) return;
+    this.held = null;
+    this.heldAt = this.host.now();
+    clearTimeout(held.timer);
+    for (const { from, signer, message } of held.items) {
+      // In the room it stays in, an unknown signer is remembered and looked up as for a frame that just came.
+      if (signer === null || (leaving ? !this.listed(signer) : this.refuses(from, signer))) continue;
+      if (message.type === 'update') this.onUpdate(from, signer, message, leaving);
+      else this.onChatUpdate(from, signer, message);
+    }
+    if (leaving) return;
+    for (const [id, e] of this.freshEditors()) {
+      this.checkLacks(id, e);
+      this.checkChatLacks(id, e);
+    }
+  }
+
+  /** Applies what a `moved` made wait: the session is about to close, and its read of Drive will not end. */
+  applyHeld(): void {
+    this.releaseHeld(true);
+  }
+
+  private onUpdate(from: string, signer: string | null, m: Extract<Message, { type: 'update' }>, leaving = false): void {
     const doc = this.host.document;
     for (const u of m.updates) {
       try {
@@ -1482,6 +1577,10 @@ export class CollabSession {
       } catch {
         // Not an update this document reads: ignored.
       }
+    }
+    if (leaving) {
+      this.host.applied?.();
+      return;
     }
     if (m.seq > 0) this.track(from, signer, m.seq);
     if (m.replyTo === this.sessionId) this.answered();

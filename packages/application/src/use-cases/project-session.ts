@@ -792,6 +792,8 @@ class Session implements ProjectSession {
   }
 
   private async doClose(): Promise<void> {
+    // What the room holds back is applied before this session stops saving.
+    this.collab?.applyHeld();
     // Who saves, as the room saw it just before leaving (rule 9 and the last run below).
     const versions = this.makesVersions();
     const saverOrAlone = !this.collab || !this.collab.isJoined() || !this.collab.knowsPeer() || this.collab.saver() === 'me';

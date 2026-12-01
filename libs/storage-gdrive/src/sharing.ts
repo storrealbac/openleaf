@@ -28,7 +28,7 @@ import { loadGooglePicker, type GooglePickerApi, type PickerInstance, type Picke
  * the access token goes only into the Authorization header and setOAuthToken.
  */
 
-/** An unanswered Picker counts as unavailable after this long (see requestAccess). */
+/** An unanswered Picker that never said 'loaded' counts as unavailable after this long (see requestAccess). */
 export const PICKER_TIMEOUT_MS = 60_000;
 /**
  * A Picker that has not said 'loaded' after this long is blocked in this browser (see requestAccess).
@@ -186,7 +186,7 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
     return fromPermission(op, await readJson(op, res));
   }
 
-  /** Opens the Picker on one file and settles on the first answer, or after the time limit. */
+  /** Opens the Picker on one file and settles on the first answer, or after a time limit while it has not said 'loaded'. */
   function pick(api: GooglePickerApi, token: string, fileId: string): Promise<'granted' | 'cancelled'> {
     return new Promise((resolve, reject) => {
       let picker: PickerInstance | null = null;
@@ -212,7 +212,11 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
         if (readyTimer !== null) clearTimeout(readyTimer);
         readyTimer = null;
         const action = isRecord(data) ? data.action : undefined;
-        if (action === api.Action.PICKED) {
+        if (action === (api.Action.LOADED ?? 'loaded')) {
+          // It works here: from now on only the person decides when it closes.
+          if (timer !== null) clearTimeout(timer);
+          timer = null;
+        } else if (action === api.Action.PICKED) {
           const ids = Array.isArray(data.docs) ? data.docs.map((d) => (isRecord(d) ? d['id'] : undefined)) : [];
           finish(ids.includes(fileId) ? 'granted' : 'cancelled');
         } else if (action === api.Action.CANCEL) {
@@ -220,7 +224,7 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
         } else if (action === (api.Action.ERROR ?? 'error')) {
           finish(new SharingUnavailableError('requestAccess: Google Picker reported an error'));
         }
-        // 'loaded' and anything else: Picker is still open.
+        // Anything else: Picker is still open.
       };
       try {
         // https://developers.google.com/workspace/drive/picker/reference/picker.docsview.setfileids
@@ -294,7 +298,8 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
      * Google Picker filtered to the one file: picking it grants the app drive.file access to it for this
      * account. The script loads here, never earlier. It is unavailable (SharingUnavailableError) when
      * the script does not load within pickerLoadTimeoutMs, the builder throws, Picker answers ERROR, it
-     * does not say 'loaded' within PICKER_READY_TIMEOUT_MS, or it gives no answer within pickerTimeoutMs.
+     * does not say 'loaded' within PICKER_READY_TIMEOUT_MS, or it neither says 'loaded' nor answers within
+     * pickerTimeoutMs. Once it has said 'loaded' it stays open for as long as the person takes.
      * The 'loaded' limit is for a browser that blocks Google's frame (a content blocker, blocked
      * third-party cookies): the frame then shows Google's own sign-in page and tells this page nothing,
      * and its "Sign in" button opens a second window whose Select does nothing (measured on 2026-11-30

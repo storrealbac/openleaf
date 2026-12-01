@@ -39,10 +39,7 @@
       "errors_other": "{{count, number}} errores",
       "warnings_one": "{{count, number}} advertencia",
       "warnings_many": "{{count, number}} de advertencias",
-      "warnings_other": "{{count, number}} advertencias",
-      "infos_one": "{{count, number}} mensaje",
-      "infos_many": "{{count, number}} de mensajes",
-      "infos_other": "{{count, number}} mensajes"
+      "warnings_other": "{{count, number}} advertencias"
     },
     "empty": "No hay errores ni advertencias.",
     "noLog": "Todavía no hay registro. Compila para ver uno.",

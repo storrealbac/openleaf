@@ -21,12 +21,10 @@
     "report": {
       "title": "Importación terminada",
       "imported": "Se importó {{name}}.",
-      "allImported": "Se importaron todos los archivos.",
       "skipped_one": "Se omitió {{count, number}} archivo:",
       "skipped_many": "Se omitieron {{count, number}} de archivos:",
       "skipped_other": "Se omitieron {{count, number}} archivos:",
       "skippedReason": "Se omiten los archivos de sistema y ocultos (como __MACOSX, .DS_Store y las carpetas que empiezan con un punto) y las rutas que no están permitidas en un proyecto.",
-      "noMainFile": "Ningún archivo contiene \\documentclass, así que todavía no hay archivo principal. Elige uno en el editor.",
       "open": "Abrir proyecto"
     }
   },

@@ -34,9 +34,7 @@
       "errors_one": "{{count, number}} Fehler",
       "errors_other": "{{count, number}} Fehler",
       "warnings_one": "{{count, number}} Warnung",
-      "warnings_other": "{{count, number}} Warnungen",
-      "infos_one": "{{count, number}} Hinweis",
-      "infos_other": "{{count, number}} Hinweise"
+      "warnings_other": "{{count, number}} Warnungen"
     },
     "empty": "Keine Fehler oder Warnungen.",
     "noLog": "Noch kein Protokoll. Kompilieren Sie, um eines zu sehen.",

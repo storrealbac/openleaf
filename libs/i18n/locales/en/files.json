@@ -4,7 +4,6 @@
     "empty": "This project has no files.",
     "folder": "Folder {{path}}",
     "mainFileBadge": "Main file",
-    "binaryBadge": "Binary",
     "emptyFolder": "Empty folder"
   },
   "actions": {

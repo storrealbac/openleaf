@@ -1185,7 +1185,6 @@
       "retry": "Reintentar",
       "dismiss": "Ocultar este aviso"
     },
-    "keysInMode": "En el modo {{mode}} estas teclas de formato hacen lo que hace {{mode}} dentro del editor; la barra de formato y la paleta de comandos siguen dando formato:",
     "insertOnly": "solo en el modo de inserción"
   },
   "visualPaste": {

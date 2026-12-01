@@ -1152,7 +1152,6 @@
       "retry": "Erneut versuchen",
       "dismiss": "Hinweis ausblenden"
     },
-    "keysInMode": "Im Modus {{mode}} tun diese Formatierungstasten im Editor, was {{mode}} tut; die Formatierungsleiste und die Befehlspalette formatieren weiterhin:",
     "insertOnly": "nur im Einfügemodus"
   },
   "visualPaste": {

@@ -1185,7 +1185,6 @@
       "retry": "Réessayer",
       "dismiss": "Masquer cette note"
     },
-    "keysInMode": "En mode {{mode}}, ces touches de mise en forme font ce que fait {{mode}} dans l’éditeur ; la barre de mise en forme et la palette de commandes mettent toujours en forme :",
     "insertOnly": "seulement en mode insertion"
   },
   "visualPaste": {

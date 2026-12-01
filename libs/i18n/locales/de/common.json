@@ -50,11 +50,6 @@
     "xelatex": "XeLaTeX",
     "lualatex": "LuaLaTeX"
   },
-  "tools": {
-    "bibtex": "BibTeX",
-    "biber": "Biber",
-    "makeindex": "MakeIndex"
-  },
   "errors": {
     "unexpected": "Etwas ist schiefgelaufen. Laden Sie die Seite neu und versuchen Sie es noch einmal.",
     "notFound": "Diese Seite gibt es nicht.",

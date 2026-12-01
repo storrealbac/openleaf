@@ -4,7 +4,6 @@
     "empty": "Este proyecto no tiene archivos.",
     "folder": "Carpeta {{path}}",
     "mainFileBadge": "Archivo principal",
-    "binaryBadge": "Binario",
     "emptyFolder": "Carpeta vacía"
   },
   "actions": {

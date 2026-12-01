@@ -8,8 +8,7 @@
     "label": "Self-test results",
     "check": "Check",
     "result": "Result",
-    "time": "Time",
-    "details": "Details"
+    "time": "Time"
   },
   "checks": {
     "webassembly": "WebAssembly",

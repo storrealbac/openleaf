@@ -2,9 +2,10 @@
 // comes from a reference manager, and from where). Registered by
 // projectDocumentContract.
 //
-// That a document from before M4c reads as having no links depends on each
-// adapter's old format, so each adapter tests that with a state of its own
-// (memory-project-document.test.ts, libs/collab-yjs).
+// That a document from before M4c reads as having no links depends on the
+// adapter's old format, so the adapter that has stored documents tests that
+// with a state of its own (libs/collab-yjs). The memory fake never ships, so no
+// state in an old format of its exists.
 import { expect } from 'vitest';
 import { MAX_LINK_TEXT_LENGTH, type FileLink, type ProjectDocument, type ProjectDocumentPort, type ProjectSettings } from '../../ports/project-document';
 

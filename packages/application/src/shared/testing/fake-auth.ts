@@ -49,8 +49,6 @@ export class FakeAuth implements AuthPort {
   windowsOpened = 0;
   /** Tokens handed out so far; each grant issues a new one. */
   tokensIssued = 0;
-  /** prepare() calls so far. */
-  prepared = 0;
 
   private state: AuthState = { status: 'signed-out' };
   private currentToken: string | null = null;
@@ -124,10 +122,8 @@ export class FakeAuth implements AuthPort {
     return this.pending;
   }
 
-  /** Counts the call (`prepared`); loads nothing, opens nothing, changes no state. */
-  prepare(): void {
-    this.prepared++;
-  }
+  /** Loads nothing, opens nothing, changes no state. */
+  prepare(): void {}
 
   async signOut(): Promise<void> {
     this.clearToken();

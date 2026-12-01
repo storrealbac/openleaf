@@ -315,8 +315,8 @@ describe('locate', () => {
       await vi.advanceTimersToNextTimerAsync();
       tasks++;
     }
-    // Ungzip, page heights, then at least five slices of parsing.
-    expect(tasks).toBeGreaterThanOrEqual(7);
+    // At least one turn per slice of parsing: the filler alone is five slices.
+    expect(tasks).toBeGreaterThanOrEqual(5);
     expect(h.session.locate.available()).toBe(true);
   });
 

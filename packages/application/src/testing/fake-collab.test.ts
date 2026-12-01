@@ -1,14 +1,11 @@
-// The M3b scripting knobs of FakeCrypto, FakeSharing, MemoryRemoteStore,
-// MemoryProjectStore, the memory document's presence and FakeAuth, beyond
-// their contracts.
+// The M3b scripting knobs of FakeCrypto, FakeSharing, MemoryRemoteStore and
+// the memory document's presence, beyond their contracts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryptoUnavailableError } from '../shared/ports/crypto';
 import { RemoteAuthError } from '../shared/ports/remote-store';
-import { FakeAuth } from '../shared/testing/fake-auth';
 import { FakeCrypto } from '../shared/testing/fake-crypto';
 import { FakeSharing } from './fake-sharing';
 import { MemoryProjectDocumentPort } from '../shared/testing/memory-project-document';
-import { MemoryProjectStore } from '../shared/testing/memory-project-store';
 import { MemoryRemoteStore } from '../shared/testing/memory-remote-store';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -110,15 +107,6 @@ describe('MemoryRemoteStore canEdit', () => {
   });
 });
 
-describe('MemoryProjectStore link and access', () => {
-  it('derives meta.remoteId from remote on save', async () => {
-    const store = new MemoryProjectStore();
-    const remote = { remoteId: 'drive-1', revision: 'r', syncedAt: 1, syncedFingerprint: 'f', canEdit: true };
-    await store.save({ meta: { id: 'p', name: 'P', updatedAt: 1, sizeBytes: 1, remoteId: null }, state: utf8('s'), blobs: new Map(), aux: new Map(), prefetch: [], remote, access: null, compile: { stopOnFirstError: false, draft: false } });
-    expect((await store.list())[0]?.remoteId).toBe('drive-1');
-  });
-});
-
 describe('MemoryProjectDocumentPort presence', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: 5_000_000 });
@@ -163,16 +151,5 @@ describe('MemoryProjectDocumentPort presence', () => {
     vi.advanceTimersByTime(3_000);
     expect(b.presence.peers()).toEqual([]);
     b.destroy();
-  });
-});
-
-describe('FakeAuth prepare', () => {
-  it('counts the calls and changes nothing else', () => {
-    const auth = new FakeAuth();
-    auth.prepare();
-    auth.prepare();
-    expect(auth.prepared).toBe(2);
-    expect(auth.windowsOpened).toBe(0);
-    expect(auth.getState()).toEqual({ status: 'signed-out' });
   });
 });

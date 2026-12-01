@@ -165,7 +165,9 @@ describe('references: link', () => {
   });
 
   it('an export that arrives after the caller cancelled, or after this person became a viewer, is not written', async () => {
-    const { s, d } = await setup();
+    const { s, d, remote } = await setup();
+    await s.linkToRemote();
+    const remoteId = remote.files()[0]?.meta.remoteId ?? '';
     const real = d.source.export.bind(d.source);
     let release = (): void => {};
     // A port that does not watch the signal: its answer arrives anyway, when released.
@@ -185,7 +187,10 @@ describe('references: link', () => {
     expect(await cancelled).toBe(reason);
     const demoted = rejection(s.references.link('refs.bib', thesis(), NAMES));
     await tick(0);
-    vi.spyOn(s, 'getRole').mockReturnValue('viewer');
+    // Drive takes the right to edit away while the export is on its way.
+    remote.setCanEdit(remoteId, false);
+    await s.syncNow();
+    expect(s.getRole()).toBe('viewer');
     release();
     expect(await demoted).toBeInstanceOf(ReadOnlyProjectError);
     expect(s.document.listFiles().has('refs.bib')).toBe(false);

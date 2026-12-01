@@ -2,8 +2,8 @@
 // language in its settings. Registered by projectDocumentContract.
 //
 // That a document from before M4f reads with no language (absent or null)
-// depends on each adapter's old format, so each adapter tests that with a state
-// of its own (memory-project-document.test.ts, libs/collab-yjs).
+// depends on the adapter's old format, so the adapter that has stored documents
+// tests that with a state of its own (libs/collab-yjs).
 import { expect } from 'vitest';
 import type { ProjectDocument, ProjectDocumentPort, ProjectSettings } from '../../ports/project-document';
 

@@ -876,7 +876,9 @@ describe('binary files, presence and close (step 7)', () => {
     for (const f of await sealMessage(a.crypto, keys, 'e'.repeat(32), 1, { type: 'blob', hash: 'ab'.repeat(32), bytes: fake })) w.hub.inject(keys.roomId, f);
     await tick(1_000);
     expect(() => b.session.readBinary('other.png')).toThrow();
-    expect(entry).toBeDefined();
+    // The forged blob left the real image as it was.
+    expect(b.session.document.listFiles().get('img.png')).toEqual(entry);
+    expect(b.session.readBinary('img.png')).toEqual(image);
     await closeAll(w);
   });
 

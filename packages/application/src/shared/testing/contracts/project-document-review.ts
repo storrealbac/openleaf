@@ -7,9 +7,10 @@
 // beforeEdit(changes) before the edit, apply it, then record().
 //
 // That a document from before M4b reads as having no review data depends on
-// each adapter's old format, so each adapter tests that with a state of its own
-// (memory-project-document.test.ts, libs/collab-yjs). So do limits applied
-// when reading another copy's data.
+// the adapter's old format, so the adapter that has stored documents tests that
+// with a state of its own (libs/collab-yjs). So do limits applied when reading
+// another copy's data. The memory fake never ships, so no state in an old
+// format of its exists.
 import { expect } from 'vitest';
 import { MAX_COMMENT_LENGTH, MAX_DELETED_TEXT_LENGTH, MAX_NAME_LENGTH, MAX_QUOTE_LENGTH, beforeEdit } from '@core/domain';
 import type { FileTrackedChange, ProjectDocument, ProjectDocumentPort, ProjectSettings, TextEdit } from '../../ports/project-document';

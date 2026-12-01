@@ -4,9 +4,9 @@
 // Registered by projectDocumentContract.
 //
 // That a version recorded before authors existed reads `author: null` depends
-// on how each adapter stored versions then, so each adapter tests that with a
-// state of its own old format (memory-project-document.test.ts,
-// libs/collab-yjs/test/history.test.ts). Here: a version recorded with no
+// on how the adapter stored versions then, so the adapter that has stored
+// documents tests that with a state of its own old format
+// (libs/collab-yjs/test/history.test.ts). Here: a version recorded with no
 // author reads null.
 import { expect } from 'vitest';
 import { MAX_AUTHOR_LENGTH, type ProjectDocument, type ProjectDocumentPort, type ProjectSettings, type VersionFile } from '../../ports/project-document';

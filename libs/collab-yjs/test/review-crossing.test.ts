@@ -379,8 +379,6 @@ describe('random edits, reviews and exchanges on three copies', () => {
         if (!c) return;
         const verb = int(2) === 0 ? 'accept' : 'reject';
         const chars = new Set(c.kind === 'insert' ? doc.readText('main.tex').slice(c.range.from, c.range.to) : c.text);
-        // Two people rejecting one deletion at once, with more characters on one copy than on the other, is another matter (open in the design).
-        if (c.kind === 'delete' && verb === 'reject' && [...chars].some((ch) => seen.back.has(ch))) return;
         script.push(`${who} ${verb} ${c.kind} ${[...chars].join('')}`);
         const into = c.kind === 'delete' ? (verb === 'accept' ? seen.struck : seen.back) : verb === 'accept' ? seen.accepted : seen.rejected;
         for (const ch of chars) into.add(ch);
@@ -468,8 +466,7 @@ describe('random edits, reviews and exchanges on three copies', () => {
         } else if (k < 7) {
           const changes = doc.review.changes();
           const c = changes[int(changes.length)];
-          // Only one person rejects deletions (two at once is open in the design).
-          if (c) doc.review[int(2) === 0 && (c.kind === 'insert' || who === 0) ? 'reject' : 'accept'](c.id);
+          if (c) doc.review[int(2) === 0 ? 'reject' : 'accept'](c.id);
         } else {
           send(doc, docs[(who + 1 + int(2)) % 3] ?? first);
         }

@@ -154,6 +154,28 @@ describe('a deletion rejected on two copies at once with different characters of
   });
 });
 
+describe('comments and suggestions after that', () => {
+  it('are the same on a copy that was there and on one opened later, when the character is removed again on both', () => {
+    for (const [a, b] of IDS) {
+      const { ada, bob, thread } = split(a, b);
+      rejectAll(ada);
+      rejectAll(bob);
+      // Ada removes her "c" again before she hears of Bob's; his is the one in the text then, until he removes it too.
+      tracked(ada, 'Ada', 2, 1, '');
+      settle(ada, bob);
+      tracked(bob, 'Bob', bob.readText('main.tex').indexOf('c'), 1, '');
+      settle(ada, bob);
+      const later = copyOf(bob);
+      expect(later.readText('main.tex')).toBe('abdef.');
+      expect(later.review.threads().map((t) => t.id)).toEqual([thread]);
+      for (const d of [ada, bob]) {
+        expect(d.review.threads(), `${a}`).toEqual(later.review.threads());
+        expect(d.review.changes(), `${a}`).toEqual(later.review.changes());
+      }
+    }
+  });
+});
+
 // --- random ---
 
 const SEED = 20261202;
@@ -237,6 +259,7 @@ describe('random deletions and rejections on three copies', () => {
         for (const ch of back.keys()) if (!again.has(ch)) expect(text.includes(ch), `${ch} is missing: ${text}`).toBe(true);
         // A copy that reads it all at once has it so too.
         expect(copyOf(docs[0] ?? first).readText('main.tex')).toBe(text);
+        for (const d of [...docs, copyOf(docs[0] ?? first)]) expect(d.review.changes(), 'the lists').toEqual((docs[0] ?? first).review.changes());
         // Then everyone rejects what is left, at once.
         const left = (docs[0] ?? first).review.changes().flatMap((c) => (c.kind === 'delete' ? [...c.text] : []));
         for (let round = 0; round < 3; round++) {

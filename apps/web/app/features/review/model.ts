@@ -285,6 +285,34 @@ export class ReviewFeed {
 }
 
 // ---------------------------------------------------------------------------
+// The panel's confirmations
+
+/** What a confirmation dialog of the panel asks: accept or reject all of a file's suggestions, or delete a thread. */
+export type Confirm = { kind: 'accept-all' | 'reject-all'; path: string; count: number } | { kind: 'thread'; thread: ThreadView };
+
+/** The dialog for accepting or rejecting every suggestion of the file `snapshot` lists. */
+export function confirmAll(kind: 'accept-all' | 'reject-all', path: string, snapshot: ReviewSnapshot): Confirm {
+  return { kind, path, count: snapshot.changeCount };
+}
+
+/** The dialog for deleting `thread`, as the panel shows it. */
+export function confirmThread(thread: ThreadView): Confirm {
+  return { kind: 'thread', thread };
+}
+
+/** What confirming did. `count`: the suggestions accepted or rejected (0 for a thread). */
+export type Confirmed = { kind: 'done'; count: number };
+
+/** Does what the dialog `c` asked, once the user confirmed it. Throws as the review does. */
+export function confirmed(review: ProjectReview, c: Confirm): Confirmed {
+  if (c.kind === 'thread') {
+    review.deleteThread(c.thread.id);
+    return { kind: 'done', count: 0 };
+  }
+  return { kind: 'done', count: c.kind === 'accept-all' ? review.acceptAll(c.path) : review.rejectAll(c.path) };
+}
+
+// ---------------------------------------------------------------------------
 // The selection, shared by the panel and the editor
 
 export interface Selected {

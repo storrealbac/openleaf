@@ -26,9 +26,13 @@ import {
   CHANGE_PREVIEW,
   MESSAGE_PREVIEW,
   PAGE_SIZE,
+  confirmAll,
+  confirmThread,
+  confirmed,
   preview,
   when,
   type ChangeView,
+  type Confirm,
   type DraftStore,
   type ItemView,
   type ReviewFeed,
@@ -58,8 +62,6 @@ export interface ReviewPanelProps {
 const SELECT = 'data-review-select';
 const SHORTCUT_PC = 'Ctrl+Alt+M';
 const SHORTCUT_MAC = '⌘⌥M';
-
-type Confirm = { kind: 'accept-all' | 'reject-all'; path: string; count: number } | { kind: 'thread'; thread: ThreadView };
 
 /** What an item can do, from the panel. Stable for the panel's life, so memoized items do not draw again. */
 interface Actions {
@@ -177,11 +179,11 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
       edit: (threadId, messageId, text) => act(() => review.editMessage(threadId, messageId, text)),
       deleteMessage: (thread, messageId) => {
         // The last message: the thread goes with it, so it is confirmed like deleting the thread.
-        if (thread.messages.length === 1) setConfirm({ kind: 'thread', thread });
+        if (thread.messages.length === 1) setConfirm(confirmThread(thread));
         else act(() => review.deleteMessage(thread.id, messageId));
       },
       resolve: (threadId, resolved) => act(() => review.setResolved(threadId, resolved)),
-      confirmDelete: (thread) => setConfirm({ kind: 'thread', thread }),
+      confirmDelete: (thread) => setConfirm(confirmThread(thread)),
       accept: (id) => act(() => review.accept(id)),
       reject: (id) => act(() => review.reject(id)),
     }),
@@ -249,11 +251,11 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
 
       {!readOnly && path !== null && snapshot.changeCount > 0 ? (
         <div className="flex flex-wrap items-center gap-1 border-b px-2 py-1.5" data-slot="review-all">
-          <Button variant="outline" size="sm" onClick={() => setConfirm({ kind: 'accept-all', path, count: snapshot.changeCount })} data-slot="review-accept-all">
+          <Button variant="outline" size="sm" onClick={() => setConfirm(confirmAll('accept-all', path, snapshot))} data-slot="review-accept-all">
             <Check aria-hidden />
             {t('review.all.accept')}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setConfirm({ kind: 'reject-all', path, count: snapshot.changeCount })} data-slot="review-reject-all">
+          <Button variant="outline" size="sm" onClick={() => setConfirm(confirmAll('reject-all', path, snapshot))} data-slot="review-reject-all">
             <CircleSlash aria-hidden />
             {t('review.all.reject')}
           </Button>
@@ -354,15 +356,11 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
                 onClick={() => {
                   const c = confirm;
                   setConfirm(null);
-                  if (c.kind === 'thread') {
-                    act(() => review.deleteThread(c.thread.id));
-                    return;
-                  }
                   let count = 0;
                   const ok = act(() => {
-                    count = c.kind === 'accept-all' ? review.acceptAll(c.path) : review.rejectAll(c.path);
+                    count = confirmed(review, c).count;
                   });
-                  if (ok) toast.success(c.kind === 'accept-all' ? t('review.all.accepted', { count }) : t('review.all.rejected', { count }));
+                  if (ok && c.kind !== 'thread') toast.success(c.kind === 'accept-all' ? t('review.all.accepted', { count }) : t('review.all.rejected', { count }));
                 }}
               >
                 {confirmTexts(confirm).action}

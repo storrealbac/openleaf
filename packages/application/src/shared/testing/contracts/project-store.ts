@@ -525,6 +525,22 @@ export function projectStoreContract(
       await expect(store.remove('never-existed')).resolves.toBeUndefined();
     });
 
+    it('remove: tells the record it removed as the listing shows it, with the link the latest save stored, and nothing when there was none', async () => {
+      const store = await factory();
+      const owner = { name: 'Ada Lovelace', me: true };
+      await store.save(project('a', 1));
+      await store.save(project('b', 2, { remote: { ...(LINK as NonNullable<Remote>), owner } }));
+      expect(await store.remove('a')).toMatchObject({ id: 'a', name: 'Project a', remoteId: null });
+      // A save issued before the removal, and not answered yet, is in what it tells.
+      const writes = (await store.load('b'))?.writes ?? 0;
+      const saving = store.save(project('b', 3, { remote: { ...(LINK as NonNullable<Remote>), remoteId: 'drive-file-9', canEdit: false, owner: { name: 'Bob', me: false } } }), { writes });
+      const removed = await store.remove('b');
+      expect(await saving).toMatchObject({ status: 'saved' });
+      expect(removed).toMatchObject({ id: 'b', remoteId: 'drive-file-9', owner: { name: 'Bob', me: false }, canEdit: false });
+      expect(await store.load('b')).toBeNull();
+      expect(await store.remove('b')).toBeUndefined();
+    });
+
     it('is not affected by later changes to the saved or loaded objects', async () => {
       const store = await factory();
       const state = utf8('original');

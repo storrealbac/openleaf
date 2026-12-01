@@ -108,6 +108,23 @@ function deferred(): { promise: Promise<void>; release: () => void; reject: (err
   return { promise, release, reject };
 }
 
+/** The device's `n`th listing from now on waits for `release()`; `listed` settles once it has been read. */
+function holdListing(d: Device, n: number): { release: () => void; listed: Promise<void> } {
+  const answer = deferred();
+  const read = deferred();
+  const list = d.store.list.bind(d.store);
+  let left = n;
+  d.store.list = async () => {
+    const metas = await list();
+    if (--left === 0) {
+      read.release();
+      await answer.promise;
+    }
+    return metas;
+  };
+  return { release: answer.release, listed: read.promise };
+}
+
 /** "Save to Google Drive" on a project, in a tab of its own. */
 async function saveToDrive(tab: App, id: string): Promise<void> {
   const s = await tab.openProject(id);
@@ -756,6 +773,45 @@ describe('a row acted on after the project or the list changed (project-list-act
     });
   }
 
+  it('DeletedStaysDeleted (cx2): a link stored between the last listing of a delete and its removal takes its file to the trash too', async () => {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    const key = `local:${id}`;
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    const held = holdListing(d, 2);
+    const deleting = d.app.projects.deleteOrLeave(key);
+    await held.listed;
+    await saveToDrive(createApp(d.ports), id);
+    const [file] = liveFiles(remote);
+    held.release();
+    expect(await deleting).toBe('deleted');
+    expect(await d.store.load(id)).toBeNull();
+    expect(liveFiles(remote)).toEqual([]);
+    expect((await d.organization.load()).trashed).toEqual([`remote:${file ?? ''}`]);
+  });
+
+  it('(cx2) the same with Drive out of reach by then is an error, not "deleted": the file is in the trash list at the next load', async () => {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    const key = `local:${id}`;
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    const held = holdListing(d, 2);
+    const deleting = d.app.projects.deleteOrLeave(key);
+    await held.listed;
+    await saveToDrive(createApp(d.ports), id);
+    const [file] = liveFiles(remote);
+    remote.failNext('network');
+    held.release();
+    const error = await deleting.catch((e: unknown) => e);
+    // Not the error the screen answers with "Nothing was removed".
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(RemoteNetworkError);
+    const after = await d.app.projects.load();
+    expect(keysOf(after.projects, after.organization, 'trashed')).toEqual([`remote:${file ?? ''}`]);
+  });
+
   it('a key that names no project any more is an UnknownProjectError, never "deleted", and touches nothing', async () => {
     const remote = new MemoryRemoteStore();
     const d = device(remote);
@@ -773,23 +829,6 @@ describe('a row acted on after the project or the list changed (project-list-act
 });
 
 describe('a project restored in another tab while it is being deleted or left (project-list-actions cx1)', () => {
-  /** The device's `n`th listing from now on waits for `release()`; `listed` settles once it has been read. */
-  function holdListing(d: Device, n: number): { release: () => void; listed: Promise<void> } {
-    const answer = deferred();
-    const read = deferred();
-    const list = d.store.list.bind(d.store);
-    let left = n;
-    d.store.list = async () => {
-      const metas = await list();
-      if (--left === 0) {
-        read.release();
-        await answer.promise;
-      }
-      return metas;
-    };
-    return { release: answer.release, listed: read.promise };
-  }
-
   const restore = (d: Device, key: string) => createApp(d.ports).projects.organize((o) => withProjectsTrashed(o, [key], false));
 
   it('RestoreWins: restored while its file goes to the Drive trash, its copy on this device stays', async () => {

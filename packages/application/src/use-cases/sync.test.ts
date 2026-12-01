@@ -20,7 +20,7 @@ import {
 import { createApp } from './create-app';
 import { decodeProjectFile, encodeProjectFile } from '../shared/project-storage/project-file';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
-import { MAX_MERGE_ROUNDS, NETWORK_RETRY_MS, REMOTE_CHECK_MS, RemoteSync, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from '../features/drive-sync/sync';
+import { LAST_RUN_WAIT_MS, MAX_MERGE_ROUNDS, NETWORK_RETRY_MS, REMOTE_CHECK_MS, RemoteSync, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from '../features/drive-sync/sync';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -1434,6 +1434,95 @@ describe('what another tab stored and did not upload (drive-sync-runs cx2)', () 
     expect(h.session.hasUnsynced()).toBe(false);
     await tick(REMOTE_CHECK_MS + UPLOAD_DEBOUNCE_MS);
     expect(savedUpdates(h.remote)).toHaveLength(uploads);
+    expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+});
+
+describe('an upload still on its way when the project is left (drive-sync-runs cx7)', () => {
+  /** As Drive: the check and the write are two requests. The first update's write lands when the test says so, whatever was written meanwhile. */
+  class SplitUpdates extends MemoryRemoteStore {
+    armed = false;
+    land: () => void = () => {};
+
+    override async update(remoteId: string, bytes: Uint8Array, expectedRevision: string) {
+      if (!this.armed) return super.update(remoteId, bytes, expectedRevision);
+      this.armed = false;
+      const now = this.file(remoteId)?.meta;
+      if (!now || now.revision !== expectedRevision) return super.update(remoteId, bytes, expectedRevision);
+      await new Promise<void>((resolve) => {
+        this.land = resolve;
+      });
+      return { saved: true, meta: this.writeBehind(remoteId, bytes) };
+    }
+  }
+
+  async function leftWhileUploading() {
+    const remote = new SplitUpdates();
+    const h = await linked({ remote, auth: new FakeAuth({ signedIn: true }) });
+    await tick(1_000);
+    h.editor.createText('one.tex', '1\n');
+    remote.armed = true;
+    await tick(EDIT_TO_UPLOAD + 10);
+    expect(h.session.getSyncState().status).toBe('syncing');
+    h.editor.createText('two.tex', '2\n');
+    await h.session.close();
+    await tick(1_000);
+    return { h, remote };
+  }
+
+  it('LastEditReaches: the last run waits for it, so what was typed last is what Drive ends with', async () => {
+    const { h, remote } = await leftWhileUploading();
+    expect(h.app.lastRunsInFlight()).toBe(1);
+    remote.land();
+    await tick(1_000);
+    expect((await remoteDoc(h)).readText('two.tex')).toBe('2\n');
+    expect((await remoteDoc(h)).readText('one.tex')).toBe('1\n');
+    expect(h.app.lastRunsInFlight()).toBe(0);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('one that never ends does not keep the last run from going: it waits a minute', async () => {
+    const { h } = await leftWhileUploading();
+    await tick(LAST_RUN_WAIT_MS - 2_000);
+    expect((await remoteDoc(h)).listFiles().has('two.tex')).toBe(false);
+    await tick(2_000);
+    expect((await remoteDoc(h)).readText('two.tex')).toBe('2\n');
+    expect(h.app.lastRunsInFlight()).toBe(0);
+  });
+});
+
+describe('the saver of another session saves while this one encodes its upload (drive-sync-runs cx6)', () => {
+  it('WritesOnMerged: an older snapshot is never written over the newer file', async () => {
+    const h = await linked();
+    await tick(1_000);
+    h.editor.createText('mine.tex', 'mine\n');
+    const zip = h.ports.archive.zip.bind(h.ports.archive);
+    let release = (): void => {};
+    let held = false;
+    h.ports.archive.zip = async (...args: Parameters<typeof zip>) => {
+      if (!held) {
+        held = true;
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      return zip(...args);
+    };
+    await tick(EDIT_TO_UPLOAD + 10);
+    expect(held).toBe(true);
+    // The peer's edit arrives, the peer writes both, and says `saved`.
+    const peer = h.ports.documents.decode(h.session.document.encode()) as MemoryProjectDocument;
+    peer.createText('peer.tex', 'peer\n');
+    h.editor.applyUpdate(peer.updateSince(h.session.document.stateVector()));
+    const meta = h.remote.writeBehind(h.remoteId, await encodeProjectFile(h.ports, { state: peer.encode(), blobs: new Map(), access: null, chat: null }, Date.now()));
+    expect((h.session as unknown as { sync: RemoteSync }).sync.recordSaved(meta.revision, contentFingerprint(peer))).toBe(true);
+    release();
+    await tick(10);
+    const d = await remoteDoc(h);
+    expect([d.readText('mine.tex'), d.readText('peer.tex')]).toEqual(['mine\n', 'peer\n']);
+    expect(savedUpdates(h.remote).length).toBeLessThanOrEqual(1);
+    await tick(EDIT_TO_UPLOAD);
     expect(h.session.getSyncState().status).toBe('synced');
     await h.session.close();
   });

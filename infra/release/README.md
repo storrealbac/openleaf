@@ -119,7 +119,7 @@ Pages read on 2026-11-30; the date in brackets is the page's own "modified" date
   ([R2 CORS](https://developers.cloudflare.com/r2/buckets/cors/), [2026-09-23]). The policy is set
   before the first read, with the one origin `https://openleaf.seba.zip`
   ([`proposed/upload-r2.sh`](proposed/upload-r2.sh)). The files are plain cross-origin GETs with no
-  custom header: no preflight (`spikes/texlive-hosting/RESULT.md`).
+  custom header: no preflight (`spikes/texlive-hosting/RESULT.md` at commit 5d5dd45).
 - Range requests: "Cloudflare can serve these requests from complete or partial cached files"
   (Default cache behavior). The engine does not send them (`libs/compiler-busytex`); stated for
   completeness.

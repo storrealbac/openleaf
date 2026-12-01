@@ -3,8 +3,9 @@
 Rewritten on 2026-11-30 for the zone `seba.zip` on Cloudflare (README, "The hosting"). Limits read
 that day from Cloudflare's documentation (each cited where used, with the page's own date). Sizes
 from `infra/texlive/SIZES.md` and `vendor/site/manifest.json` (manifest version
-`tl2026.1.0-b63c4427d457`), request counts from `spikes/texlive-hosting/RESULT.md`,
-`spikes/relay/RESULT.md` and `libs/compiler-busytex/src/default-prefetch.json`. MB = 10^6 bytes.
+`tl2026.1.0-b63c4427d457`), request counts from `spikes/texlive-hosting/RESULT.md`
+and `spikes/relay/RESULT.md` (at commit 5d5dd45, since removed) and
+`libs/compiler-busytex/src/default-prefetch.json`. MB = 10^6 bytes.
 
 **In one line:** the site and the TeX files no longer run on Workers, so the account's **100,000
 Worker requests a day now count only the relay** (one per WebSocket connection, plus `/health`),

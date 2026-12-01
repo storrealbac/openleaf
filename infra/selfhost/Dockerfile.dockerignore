@@ -8,6 +8,5 @@
 **/playwright-report
 .git
 .claude
-spikes
 tests
 docs

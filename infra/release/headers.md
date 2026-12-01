@@ -108,8 +108,9 @@ partly]**. `same-origin-allow-popups` keeps other sites that open Openleaf from 
 keeps the sign-in window working.
 
 Not set: `Cross-Origin-Embedder-Policy`. The engine needs no cross-origin isolation
-(`crossOriginIsolated` was false in every run of the M0 spikes, design "M0 results"), and COEP would
-block Google's and the TeX host's responses unless they sent CORP headers.
+(`crossOriginIsolated` was false in every run of the M0 spikes: `spikes/engine-bench/RESULT.md` and
+`spikes/texlive-hosting/RESULT.md` at commit 5d5dd45), and COEP would block Google's and the TeX
+host's responses unless they sent CORP headers.
 
 ## Caching
 

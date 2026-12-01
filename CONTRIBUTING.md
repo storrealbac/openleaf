@@ -16,7 +16,7 @@ Bun installs the packages and launches the scripts; Node runs every tool (Vitest
 React Router, tsc, ESLint, turbo, wrangler), because Bun honours their `#!/usr/bin/env node` line. Keep Node
 on `PATH`: without it Bun would run those tools itself. Never add `--bun` to these commands.
 
-Ports: web dev 5200, e2e preview 5201, TeX assets 5190. Port 5173 is left to the Drive spike.
+Ports: web dev 5200, e2e preview 5201, TeX assets 5190.
 
 ## Tests
 
@@ -84,8 +84,6 @@ Configuration rules (`libs/config/eslint/configuration.js`):
 - `openleaf/no-fallback-destination`: no address literal stands in for a missing value.
 - `openleaf/test-hooks-in-composition`: the end-to-end `window.__<name>` globals only in
   `apps/web/app/composition/page-hooks.ts`.
-
-`spikes/` is throwaway M0 code: outside the workspace, lint and tests.
 
 Packages are consumed as TypeScript source through `exports`; there is no per-package build.
 

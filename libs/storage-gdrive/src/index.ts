@@ -8,6 +8,7 @@ export {
   createGoogleAuth,
   DRIVE_FILE_SCOPE,
   DRIVE_INSTALL_SCOPE,
+  GOOGLE_SESSION_KEY,
   type GoogleAuth,
   type GoogleAuthOptions,
   type GoogleIdentity,

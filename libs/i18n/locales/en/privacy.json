@@ -21,7 +21,7 @@
     "title": "Google sign-in and Google Drive",
     "p1": "Signing in with Google is optional. You need it only to save projects to your Google Drive, to share them, to edit them live with others, and to keep your tags and words in your Drive. Google’s sign-in script is loaded only when you reach a sign-in button with the pointer or the keyboard, or press it.",
     "p2": "At sign-in, the app asks Google for one permission: to use only the Google Drive files that this app created or that you opened with it. It cannot see your other files. It also reads your account’s name and email address from Google Drive, to show who is signed in and to name you to the people you share with. If you turn on “Keep my tags and my words in my Google Drive”, it asks for one more permission, for its own hidden folder in your Drive (see below).",
-    "p3": "Google gives the app a token that lasts about an hour. The app keeps it only in the memory of the open page: it is never saved in the browser, and it is sent only to Google. When it runs out, or after you reload the page, you sign in again. Signing out forgets the token but does not take back the permission, which you can remove in your Google Account’s settings. What you keep in Google Drive is subject to Google’s own privacy terms."
+    "p3": "Google gives the app a token that lasts about an hour. The app keeps it in this browser, so that reloading the page does not sign you out, and sends it only to Google. When it runs out, the app deletes it, at the latest the next time you open the app, and keeps only your account’s name and email address, so that signing in again does not ask which account. Signing out removes all of this from the browser but does not take back the permission, which you can remove in your Google Account’s settings. What you keep in Google Drive is subject to Google’s own privacy terms."
   },
   "sharing": {
     "title": "Sharing and live editing",
@@ -55,8 +55,8 @@
   },
   "storage": {
     "title": "What is stored in your browser",
-    "p1": "Your projects with their files, comments, chat and history; for projects in Google Drive, the link to the file and its owner’s name, and for shared projects the room key; the TeX engine and the TeX Live files downloaded for compiling, and the list of files each project used; your tags, your archived and trashed projects, and your personal words; how far you have read each chat; this browser’s signing key; your Zotero key, only if you asked to remember it; if you keep your tags and words in Google Drive, which account they belong to; and your settings, such as the language, the theme and the editor’s options.",
-    "p2": "The Google sign-in token is never stored. Clearing this site’s data in your browser deletes everything listed above, but not the project files in your Google Drive. Export a zip to keep a copy of a project that is only in this browser."
+    "p1": "Your projects with their files, comments, chat and history; for projects in Google Drive, the link to the file and its owner’s name, and for shared projects the room key; the TeX engine and the TeX Live files downloaded for compiling, and the list of files each project used; your tags, your archived and trashed projects, and your personal words; how far you have read each chat; this browser’s signing key; your Zotero key, only if you asked to remember it; your Google sign-in (the token, and your account’s name and email address), until you sign out; if you keep your tags and words in Google Drive, which account they belong to; and your settings, such as the language, the theme and the editor’s options.",
+    "p2": "Clearing this site’s data in your browser deletes everything listed above, but not the project files in your Google Drive. Export a zip to keep a copy of a project that is only in this browser."
   },
   "hosting": {
     "title": "Hosting",

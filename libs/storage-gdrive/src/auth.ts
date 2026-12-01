@@ -16,7 +16,10 @@ import { isRecord, type FetchLike } from './http';
  * token, and only a person's own click opens the window. So nothing here ever opens a window by
  * itself: when the token expires the state becomes `expired` and waits for signIn() from a click.
  *
- * The token lives in this closure only: never in storage, a log, or an error message.
+ * The token lives in this closure, and never in a log or an error message. With `storage` (the page
+ * passes localStorage) the session is also kept there, so that a page reload does not end it: the
+ * token until its time is up, then only the account, so that the next sign-in skips the account
+ * chooser. signOut() empties it. Without `storage` nothing is kept and a reload starts signed out.
  */
 
 export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
@@ -29,6 +32,8 @@ export const DRIVE_INSTALL_SCOPE = 'https://www.googleapis.com/auth/drive.instal
 const GSI_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 /** token() returns null this long before expiry: the port promises at least 60 more seconds. */
 const TOKEN_MARGIN_MS = 60_000;
+/** The storage key of the session kept past a reload. Neutral: no product name in storage identifiers. */
+export const GOOGLE_SESSION_KEY = 'google-session';
 
 export interface GoogleTokenResponse {
   access_token?: string;
@@ -72,6 +77,11 @@ export interface GoogleAuthOptions {
   baseUrl?: string;
   /** Default: the global fetch. */
   fetch?: FetchLike;
+  /**
+   * Where the session is kept, under GOOGLE_SESSION_KEY, so that a page reload does not end it: the
+   * page passes localStorage. Default null: memory only, and a reload starts signed out.
+   */
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 }
 
 /** The Google sign-in: the AuthPort, and one more consent for an extra scope. */
@@ -106,8 +116,36 @@ interface Session {
   scopes: ReadonlySet<string>;
 }
 
+/** What is kept under GOOGLE_SESSION_KEY: the account, and the token with its end and scopes while it is live. */
+type StoredSession = { account: Account; live: { token: string; expiresAt: number; scopes: string[] } | null };
+
+/** Reads a stored value. Null for anything this version did not write. */
+function parseStored(text: string): StoredSession | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isRecord(value) || value['v'] !== 1) return null;
+  const account = value['account'];
+  if (!isRecord(account)) return null;
+  const email = account['email'];
+  const name = account['name'];
+  if (typeof email !== 'string' || email === '' || (name !== null && typeof name !== 'string')) return null;
+  const known: Account = { email, name };
+  const token = value['token'];
+  if (token === undefined) return { account: known, live: null };
+  const expiresAt = value['expiresAt'];
+  const scopes = value['scopes'];
+  if (typeof token !== 'string' || token === '' || typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) return null;
+  if (!Array.isArray(scopes) || !scopes.every((scope): scope is string => typeof scope === 'string')) return null;
+  return { account: known, live: { token, expiresAt, scopes } };
+}
+
 export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
   const loadScript = opts.loadScript ?? loadGoogleScript;
+  const storage = opts.storage ?? null;
   const base = (opts.baseUrl ?? 'https://www.googleapis.com').replace(/\/+$/, '');
   const fetchImpl: FetchLike = opts.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const listeners = new Set<(s: AuthState) => void>();
@@ -126,6 +164,37 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
   /** Extra scopes asked for with every sign-in (askAtSignIn). */
   const kept = new Set<string>();
 
+  /**
+   * The stored session, or null. A value this version cannot read counts as none and is left as it is (another
+   * version of the app, open on another page, may have written it); the next sign-in or sign-out replaces it.
+   * A storage that throws counts as empty.
+   */
+  function readStored(): StoredSession | null {
+    if (!storage) return null;
+    try {
+      const text = storage.getItem(GOOGLE_SESSION_KEY);
+      return text === null ? null : parseStored(text);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Stores the session, or with null removes it. A storage that refuses (full, blocked) leaves the session in memory only. */
+  function writeStored(stored: StoredSession | null): void {
+    if (!storage) return;
+    try {
+      if (!stored) storage.removeItem(GOOGLE_SESSION_KEY);
+      else storage.setItem(GOOGLE_SESSION_KEY, JSON.stringify({ v: 1, account: stored.account, ...stored.live }));
+    } catch {
+      // Not stored: this page keeps working, and a reload starts signed out.
+    }
+  }
+
+  /** Takes a token whose time is up out of the storage, leaving the account. A newer token another page stored is left alone. */
+  function forgetStoredToken(token: string, account: Account): void {
+    if (readStored()?.live?.token === token) writeStored({ account, live: null });
+  }
+
   function current(): AuthState {
     if (signingIn) return { status: 'signing-in' };
     if (session) return { status: 'signed-in', account: { ...session.account }, expiresAt: session.expiresAt };
@@ -143,6 +212,7 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
   /** Ends a session whose time is up: the token is dropped, the account kept for `expired`. */
   function checkExpiry(): void {
     if (session && Date.now() >= session.expiresAt) {
+      forgetStoredToken(session.token, session.account);
       expiredAccount = session.account;
       session = null;
       clearExpiryTimer();
@@ -256,14 +326,46 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
     startSession(token, account, receivedAt + expiresIn * 1000, scopes);
   }
 
-  function startSession(token: string, account: Account, expiresAt: number, scopes: ReadonlySet<string>): void {
+  /** Holds a session in memory and sets the timer of its end. */
+  function hold(next: Session): void {
     clearExpiryTimer();
-    session = { token, account, expiresAt, scopes };
+    session = next;
     expiredAccount = null;
     expiryTimer = setTimeout(() => {
       expiryTimer = null;
       checkExpiry();
-    }, Math.max(0, session.expiresAt - Date.now()));
+    }, Math.max(0, next.expiresAt - Date.now()));
+  }
+
+  function startSession(token: string, account: Account, expiresAt: number, scopes: ReadonlySet<string>): void {
+    hold({ token, account, expiresAt, scopes });
+    writeStored({ account, live: { token, expiresAt, scopes: [...scopes] } });
+  }
+
+  // What the page before this one left (a reload, or the last visit): a live token is a session again,
+  // with no window and no request; one whose time is up leaves only its account, as `expired`.
+  const left = readStored();
+  if (left?.live && Date.now() < left.live.expiresAt) {
+    hold({ token: left.live.token, account: left.account, expiresAt: left.live.expiresAt, scopes: new Set(left.live.scopes) });
+  } else if (left) {
+    expiredAccount = left.account;
+    if (left.live) writeStored({ account: left.account, live: null });
+  }
+  last = current();
+
+  // Another page of this browser removed the stored session (it signed out, or the storage was cleared, which
+  // the event reports with a null key): this page is signed out too. A session another page stored is not
+  // taken over: this page keeps its own until a reload. A sign-in window open here is left to finish.
+  if (storage && typeof globalThis.addEventListener === 'function') {
+    globalThis.addEventListener('storage', (event) => {
+      if (event.storageArea !== storage) return;
+      const removed = event.key === null || (event.key === GOOGLE_SESSION_KEY && event.newValue === null);
+      if (!removed) return;
+      clearExpiryTimer();
+      session = null;
+      expiredAccount = null;
+      publish();
+    });
   }
 
   return {
@@ -342,6 +444,7 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
       // Only forgotten: revoking would also take back the app's access to the files it was granted.
       session = null;
       expiredAccount = null;
+      writeStored(null);
       publish();
     },
 

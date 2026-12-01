@@ -42,6 +42,15 @@ function clientIdFrom(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
+/** This browser's localStorage, or null where it is missing or blocked (some browsers throw on access). */
+function deviceStorage(): Storage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
 let compiler: CompilerPort | null = null;
 
 /** The page's one engine. */
@@ -94,7 +103,9 @@ function remotePorts(): RemotePorts {
     // pointer reaches a sign-in control), the store makes no call without a token, the
     // Picker loads only when the user asks to approve a file, and a socket opens only
     // for a shared project.
-    const auth = createGoogleAuth({ clientId: GOOGLE_CLIENT_ID });
+    // The sign-in is kept in this browser's localStorage, so that a page reload does not end it: the token
+    // until its hour is up, then only the account (auth.ts). Reading it back sends nothing to Google.
+    const auth = createGoogleAuth({ clientId: GOOGLE_CLIENT_ID, storage: deviceStorage() });
     // The personal data's adapter asks for drive.appdata through this same sign-in (grantScope, askAtSignIn).
     return {
       auth,

@@ -27,9 +27,11 @@ stays out of the repository. The client must list the page's origin (for example
 `https://www.googleapis.com/auth/drive.file` scope.
 
 With a client id set, nothing contacts Google until the user points at or focuses a sign-in control:
-Google's sign-in script loads then, so the window can open inside the click. The token stays in memory
-and is never stored. Google Picker's script loads only when someone presses "Choose the file in Google
-Drive" on the join page.
+Google's sign-in script loads then, so the window can open inside the click. The sign-in is kept in
+this browser's localStorage (`google-session`: the token until its hour is up, then only the
+account), so a reload does not end it, and a page that starts signed in talks to Google Drive at once.
+Signing out empties it. Google Picker's script loads only when someone presses "Choose the file in
+Google Drive" on the join page.
 
 Live collaboration: a project is shared from its Share dialog; the link it copies is
 `<site>/join#<Drive file id>` (the id is in the fragment, so no server log sees it). Google Drive's

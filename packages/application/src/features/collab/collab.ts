@@ -1109,9 +1109,15 @@ export class CollabSession {
   async close(stored: ProjectAccess | null = null): Promise<void> {
     if (this.closed) return;
     this.closing = true;
-    this.endFarewells();
+    // A `moved` that waits for its moment in a room moved out of goes out now; with no relay open there, it is given up.
+    for (const j of [...this.farewells]) {
+      if (j.farewell && j.farewell.next !== null && isOpen(j)) this.send({ type: 'moved', epoch: j.farewell.epoch }, j);
+      else this.endFarewell(j);
+    }
+    const said = this.outChain.then(() => this.endFarewells());
     const moved = this.joined && stored && stored.epoch > this.joined.keys.epoch ? stored.epoch : null;
     await this.leaveRoom({ leaving: true, flush: true, moved });
+    await said;
     await Promise.allSettled(this.leaves);
     this.closed = true;
     for (const off of this.offs.splice(0)) off();
@@ -1173,17 +1179,23 @@ export class CollabSession {
   private async sayGoodbye(say: Goodbye, which: Joined | null): Promise<void> {
     if (!which || which.left) return;
     const moved = this.host.role() === 'editor' && this.deviceKey ? (say.moved ?? null) : null;
+    /** Whether a relay was open when `moved` was sealed: one that opens while `leaving` is sealed did not get it. */
+    let told = Promise.resolve(false);
     if (which === this.joined) {
       this.releaseHeld(true);
       if (say.flush) this.flushWindow();
-      if (moved !== null) this.send({ type: 'moved', epoch: moved }, which);
+      if (moved !== null) {
+        this.send({ type: 'moved', epoch: moved }, which);
+        told = this.outChain.then(() => isOpen(which));
+      }
       if (say.leaving && this.host.role() === 'editor' && this.knowsPeer()) this.announce(true);
       this.joined = null;
       this.resetRoomState();
     }
     await this.outChain;
     which.pacer.flushAll();
-    if (moved !== null && !isOpen(which) && (await this.opened(which, MOVED_CLOSE_MS))) {
+    const untold = moved !== null && (!(await told) || !isOpen(which));
+    if (untold && (isOpen(which) || (await this.opened(which, MOVED_CLOSE_MS)))) {
       this.send({ type: 'moved', epoch: moved }, which);
       await this.outChain;
       which.pacer.flushAll();
@@ -1210,7 +1222,7 @@ export class CollabSession {
   /** `moved` goes out in a moment, for everyone who joined by then, and at most every TARGETED_EVERY_MS. */
   private cueMoved(j: Joined): void {
     const f = j.farewell;
-    if (!f || f.next !== null) return;
+    if (!f || f.next !== null || j.left) return;
     f.next = setTimeout(() => {
       f.next = null;
       f.saidAt = this.host.now();

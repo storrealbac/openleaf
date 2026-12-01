@@ -1,6 +1,9 @@
 // Catalogs that do not arrive (offline, or a deploy removed them): no page is ever drawn with raw keys, and a catalog
 // that failed is asked for again. The real catalogs, each download of one held or failed by the test.
-import type { ReadCallback } from 'i18next';
+import type { i18n as I18n, ReadCallback } from 'i18next';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { I18nextProvider, useTranslation } from 'react-i18next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Lazy from '../src/lazy';
 import { chooseLanguage, createI18n, loadI18n, rememberLanguage, type LanguageStorage } from '../src/index';
@@ -51,6 +54,18 @@ function memoryStorage(initial: string | null = null): LanguageStorage & { value
   };
 }
 
+/** The i18n a component gets: not the instance itself, but a Proxy of it that react-i18next makes. */
+function inAComponent(instance: I18n): I18n {
+  let given: I18n | null = null;
+  function Switcher() {
+    given = useTranslation('common').i18n;
+    return null;
+  }
+  renderToStaticMarkup(createElement(I18nextProvider, { i18n: instance }, createElement(Switcher)));
+  if (!given) throw new Error('nothing was rendered');
+  return given;
+}
+
 beforeEach(() => {
   before.clear();
   asked.length = 0;
@@ -70,8 +85,11 @@ describe('loadI18n when a catalog does not arrive (shell, cx1 and cx2)', () => {
   });
 });
 
-describe('chooseLanguage when a catalog does not arrive (shell, cx3)', () => {
-  const load = (storage: LanguageStorage) => loadI18n({ namespaces: ['projects', 'editor'], storage, browserLanguages: ['en'], document: null });
+describe.each([
+  ['given the instance', (i18n: I18n) => i18n],
+  ['given a component’s i18n, as the switcher and the menus do', inAComponent],
+])('chooseLanguage when a catalog does not arrive (shell, cx3), %s', (_how, as) => {
+  const load = async (storage: LanguageStorage) => as(await loadI18n({ namespaces: ['projects', 'editor'], storage, browserLanguages: ['en'], document: null }));
 
   it.each(['common', 'editor'] as const)('rejects when its %s fails: the language, its texts and the remembered choice stay', async (namespace) => {
     const storage = memoryStorage();
@@ -130,7 +148,7 @@ describe('chooseLanguage when a catalog does not arrive (shell, cx3)', () => {
   it('also when the last choice was made on a public page, which has its own instance and only remembers', async () => {
     const storage = memoryStorage();
     const i18n = await load(storage);
-    const publicPage = createI18n('fr', { fr: { common: {} } }, { storage, document: null });
+    const publicPage = as(createI18n('fr', { fr: { common: {} } }, { storage, document: null }));
     const arrive = hold('es/common');
     const spanish = chooseLanguage(i18n, 'es');
     rememberLanguage(publicPage, 'fr');

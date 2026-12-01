@@ -45,3 +45,13 @@ test('a language picked on a public page is the editor’s too, in a tab where t
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(PROJECTS_TITLE.es);
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 });
+
+test('a language chosen in the editor is remembered past a reload', async ({ page }) => {
+  await page.goto('/projects');
+  await page.getByRole('combobox', { name: LANGUAGE_LABEL.en }).click();
+  await page.getByRole('option', { name: NAMES.de }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(PROJECTS_TITLE.de);
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(PROJECTS_TITLE.de);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+});

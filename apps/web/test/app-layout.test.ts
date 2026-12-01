@@ -5,6 +5,7 @@ import { chooseLanguage, createI18n, rememberLanguage, useT, type LanguageStorag
 import type { i18n as I18n } from 'i18next';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { I18nextProvider, useTranslation } from 'react-i18next';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Layout from '../app/routes/app-layout';
@@ -114,8 +115,14 @@ describe('translations that do not arrive (shell, cx1 and cx2)', () => {
 });
 
 describe('the app’s language (shell, cx4 to cx6)', () => {
-  /** Another language picked on a public page: it has an instance of its own, which only remembers. */
-  const pickOnAPublicPage = (language: 'es' | 'de') => rememberLanguage(createI18n('en', { en: { common: {} } }, { storage: stored, document: null }), language);
+  /** Another language picked on a public page: it has an instance of its own, which only remembers, and the switcher has a component's i18n. */
+  function pickOnAPublicPage(language: 'es' | 'de'): void {
+    function Switcher() {
+      rememberLanguage(useTranslation('common').i18n, language);
+      return null;
+    }
+    renderToStaticMarkup(createElement(I18nextProvider, { i18n: createI18n('en', { en: { common: {} } }, { storage: stored, document: null }) }, createElement(Switcher)));
+  }
 
   it('a language picked on a public page is the app’s when the person comes back to it', async () => {
     const layout = await page();

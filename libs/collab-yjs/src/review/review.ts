@@ -211,6 +211,18 @@ function readRevived(value: unknown): [number, number, number] | null {
   return clock(l) && l > 0 && clock(c) && clock(k) ? [l, c, k] : null;
 }
 
+/** A value of reviewRevived: the characters with clocks [from, to) of a client were brought back as those from `target` on. */
+interface Revival { from: number; to: number; target: Id; stamp: string }
+/** Values about the same characters of one client. */
+interface RevivalGroup { client: number; of: Revival[] }
+/** Where characters were brought back, as part of which stretch: `length` characters from `start` on, as one item before the first of them. */
+interface Target { client: number; clock: number; start: number; length: number }
+/**
+ * Which of two copies of a character goes first. A stretch stands where its first character was, so the ones that begin
+ * first, and reach furthest, come first: then what is kept of several stretches is in the order it had. Else by id.
+ */
+const byPlace = (a: Target, b: Target): number => a.start - b.start || b.length - a.length || b.client - a.client || b.clock - a.clock;
+
 const newMap = (entries: Record<string, unknown>): Y.Map<unknown> => {
   const m = new Y.Map<unknown>();
   for (const [k, v] of Object.entries(entries)) if (v !== undefined) m.set(k, v);
@@ -250,7 +262,7 @@ export class YjsReview implements DocumentReview {
   private pendingFire = false;
   /** Per text, the delete set of the last transaction that changed it (record() reads the removed characters from it). */
   private readonly lastDeletes = new WeakMap<Y.Text, DeleteSet>();
-  /** reviewRevived entries already read into Item.redone, as "key=value". */
+  /** reviewRevived values already read into Item.redone, as "key=value". Not the ones whose characters are not all here. */
   private readonly applied = new Set<string>();
   /** The names this copy has recorded edits under. */
   private readonly names = new Set<string>();
@@ -565,7 +577,6 @@ export class YjsReview implements DocumentReview {
       });
       for (const [key, value] of entries) {
         this.revivedMap.set(key, value);
-        this.applied.add(`${key}=${value.join()}`);
       }
     }, this.host.origin);
   }
@@ -850,7 +861,6 @@ export class YjsReview implements DocumentReview {
         const key = `${item.id.client}:${item.id.clock}`;
         const value: [number, number, number] = [item.length, id.client, id.clock];
         this.revivedMap.set(key, value);
-        this.applied.add(`${key}=${value.join()}`);
         back.push([id.client, id.clock, item.length]);
       }
     }
@@ -882,55 +892,113 @@ export class YjsReview implements DocumentReview {
   }
 
   /**
-   * Reads reviewRevived into Item.redone. When the entry now names another copy
-   * of the characters (two copies brought them back at once, and Yjs kept the
-   * other write), the copy `redone` named before is removed. Whoever made that
-   * copy: the copy that made it may have been reopened under a new client id
-   * since, and then only the copies that read the entry are left to remove it.
+   * Reads reviewRevived into Item.redone. Characters may have been brought back
+   * more than once, by copies that did not know of each other: one value per key
+   * then loses in Yjs, and copies that had different characters of one deletion
+   * write different keys. So every value ever written counts (nothing is
+   * collected), and of the copies of a character that are in the text one is kept
+   * (byPlace), whoever made it and in whatever order the values came; the others
+   * are removed. One that is not in the text (removed again, or by an earlier
+   * version's rule) never stands in the way of one that is.
    */
   private readRevived(): void {
-    const entries: { key: string; old: Id; len: number; to: Id }[] = [];
-    for (const [key, v] of this.revivedMap) {
+    const byClient = new Map<number, Revival[]>();
+    let fresh = false;
+    for (const key of this.revivedMap.keys()) {
       const old = readKey(key);
-      const val = readRevived(v);
-      if (!old || !val || this.applied.has(`${key}=${val.join()}`)) continue;
-      entries.push({ key, old, len: val[0], to: [val[1], val[2]] });
+      if (!old) continue;
+      const list = byClient.get(old[0]) ?? [];
+      byClient.set(old[0], list);
+      for (const { value } of values(this.revivedMap, key)) {
+        const val = readRevived(value);
+        if (!val) continue;
+        const stamp = `${key}=${val.join()}`;
+        fresh ||= !this.applied.has(stamp);
+        list.push({ from: old[1], to: old[1] + val[0], target: [val[1], val[2]], stamp });
+      }
     }
-    if (entries.length === 0) return;
-    entries.sort((a, b) => a.to[0] - b.to[0] || a.to[1] - b.to[1]);
-    const doc = this.host.ydoc;
+    if (!fresh) return;
+    // Values about the same characters, in groups; one alone that was read already needs nothing.
+    const groups: RevivalGroup[] = [];
+    for (const [client, list] of byClient) {
+      list.sort((x, y) => x.from - y.from);
+      let end = -1;
+      for (const r of list) {
+        if (r.from >= end) groups.push({ client, of: [] });
+        groups.at(-1)?.of.push(r);
+        end = Math.max(end, r.to);
+      }
+    }
+    this.settleRevived(groups.filter((g) => g.of.length > 1 || g.of.some((r) => !this.applied.has(r.stamp))));
+  }
+
+  private settleRevived(groups: readonly RevivalGroup[]): void {
     this.host.ydoc.transact((tr) => {
-      const losers: Y.Item[] = [];
-      for (const e of entries) {
-        this.applied.add(`${e.key}=${e.len},${e.to[0]},${e.to[1]}`);
-        for (let off = 0; off < e.len; ) {
-          const [c, k] = [e.old[0], e.old[1] + off];
-          if (Y.getState(doc.store, c) <= k) break;
-          const start = Y.getItemCleanStart(tr, Y.createID(c, k));
-          if (start.length > e.len - off) Y.getItemCleanEnd(tr, doc.store, Y.createID(c, k + e.len - off - 1));
-          const item = Y.getItem(doc.store, Y.createID(c, k));
-          const n = Math.min(item.length, e.len - off);
-          const target = Y.createID(e.to[0], e.to[1] + off);
-          // Only a deleted character of a text, brought back as a character of the same text.
-          const targetItem = Y.getState(doc.store, target.client) > target.clock ? Y.getItem(doc.store, target) : null;
-          if (item instanceof Y.Item && item.deleted && item.parent instanceof Y.Text && targetItem instanceof Y.Item && targetItem.parent === item.parent) {
-            const was = item.redone;
-            if (!was || was.client !== target.client || was.clock !== target.clock) {
-              if (was && Y.getState(doc.store, was.client) > was.clock) {
-                const copy = Y.getItemCleanStart(tr, was);
-                if (copy.length > n) Y.getItemCleanEnd(tr, doc.store, Y.createID(was.client, was.clock + n - 1));
-                const mine = Y.getItem(doc.store, was);
-                if (mine instanceof Y.Item && !mine.deleted && mine.redone === null) losers.push(mine);
-              }
-              item.redone = target;
-            }
+      // A character brought back twice may have been brought back again since, so one answer can change another.
+      for (let round = 0, changed = true; changed && round < 20; round++) {
+        changed = false;
+        for (const { client, of } of groups) {
+          let complete = true;
+          // Cut where one of the values begins or ends.
+          const cuts = [...new Set(of.flatMap((r) => [r.from, r.to]))].sort((x, y) => x - y);
+          for (const [j, from] of cuts.entries()) {
+            const to = cuts[j + 1];
+            if (to === undefined) break;
+            const targets = of.filter((r) => r.from <= from && to <= r.to).map((r) => ({ client: r.target[0], clock: r.target[1] + from - r.from, start: r.from, length: r.to - r.from }));
+            const kept = this.keepOne(tr, client, from, to - from, targets);
+            changed ||= kept.changed;
+            complete &&= kept.complete;
           }
-          off += n;
+          if (complete) for (const r of of) this.applied.add(r.stamp);
+        }
+        if (changed) this.gen++;
+      }
+    }, this.host.origin);
+  }
+
+  /** The characters (client, from) on, `length` of them, were brought back as those from each of `targets` on: keeps one of each. `changed`: anything did; `complete`: they were all here. */
+  private keepOne(tr: Y.Transaction, client: number, from: number, length: number, targets: readonly Target[]): { changed: boolean; complete: boolean } {
+    const doc = this.host.ydoc;
+    const store = doc.store;
+    let changed = false;
+    let complete = true;
+    for (let off = 0; off < length; ) {
+      const k = from + off;
+      if (Y.getState(store, client) <= k) return { changed, complete: false };
+      const item = Y.getItemCleanStart(tr, Y.createID(client, k));
+      let n = Math.min(length - off, item.length);
+      if (item instanceof Y.Item && item.parent instanceof Y.Text) {
+        if (!item.deleted) complete = false;
+        const copies: { target: Target; now: Id; visible: boolean }[] = [];
+        for (const t of targets) {
+          const now = follow(doc, t.client, t.clock + off);
+          if (!now) complete = false;
+          // Only a character of the same text.
+          if (!now || now.item.parent !== item.parent || now.item === item) continue;
+          n = Math.min(n, now.length);
+          copies.push({ target: t, now: [now.item.id.client, now.item.id.clock + now.diff], visible: !now.item.deleted && now.item.countable });
+        }
+        const best = copies.sort((x, y) => Number(y.visible) - Number(x.visible) || byPlace(x.target, y.target))[0];
+        if (best && item.deleted) {
+          if (item.length > n) Y.getItemCleanEnd(tr, store, Y.createID(client, k + n - 1));
+          const old = Y.getItem(store, Y.createID(client, k)) as Y.Item;
+          const to = Y.createID(best.target.client, best.target.clock + off);
+          if (!Y.compareIDs(old.redone, to)) {
+            old.redone = to;
+            changed = true;
+          }
+          for (const c of copies) {
+            if (!c.visible || c.now.join() === best.now.join()) continue;
+            const copy = Y.getItemCleanStart(tr, Y.createID(c.now[0], c.now[1]));
+            if (copy.length > n) Y.getItemCleanEnd(tr, store, Y.createID(c.now[0], c.now[1] + n - 1));
+            Y.getItem(store, Y.createID(c.now[0], c.now[1])).delete(tr);
+            changed = true;
+          }
         }
       }
-      for (const l of losers) l.delete(tr);
-      this.gen++;
-    }, this.host.origin);
+      off += n;
+    }
+    return { changed, complete };
   }
 
   /**

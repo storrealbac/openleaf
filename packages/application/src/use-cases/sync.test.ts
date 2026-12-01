@@ -987,6 +987,53 @@ describe('close with content not yet in Drive (fix to M2)', () => {
   });
 });
 
+describe('lastRunsInFlight: the uploads of projects that were left (unsaved-guard cx10)', () => {
+  it('counts the last run of a closed project until Drive answers, and no run that has nothing to do', async () => {
+    const h = await linked({ auth: new FakeAuth({ signedIn: true }) });
+    await h.session.syncNow();
+    const other = await h.app.openProject(await h.app.createProject('Other'));
+    other.setAutoCompile(false);
+    other.document.createText('a.tex', 'A');
+    await other.close();
+    expect(h.app.lastRunsInFlight()).toBe(0);
+    h.editor.setText('main.tex', doc('Typed just before leaving'));
+    h.remote.pause();
+    await h.session.close();
+    expect(h.app.lastRunsInFlight()).toBe(1);
+    await tick(0);
+    expect(h.remote.inFlight).toBe(1);
+    expect(h.app.lastRunsInFlight()).toBe(1);
+    h.remote.resume();
+    await tick(0);
+    expect((await remoteDoc(h)).readText('main.tex')).toBe(doc('Typed just before leaving'));
+    expect(h.app.lastRunsInFlight()).toBe(0);
+  });
+
+  it('a last run that fails is not counted any more: the next open uploads', async () => {
+    const h = await linked({ auth: new FakeAuth({ signedIn: true }) });
+    await h.session.syncNow();
+    h.editor.setText('main.tex', doc('Typed just before leaving'));
+    h.remote.failWith('network');
+    h.remote.calls.length = 0;
+    await h.session.close();
+    await tick(0);
+    expect(h.remote.calls.map((c) => c.outcome)).toEqual(['network']);
+    expect(h.app.lastRunsInFlight()).toBe(0);
+  });
+
+  it('counts the upload of a rename made in the list', async () => {
+    const h = await linked({ auth: new FakeAuth({ signedIn: true }) });
+    await h.session.close();
+    h.remote.pause();
+    const [meta] = await h.app.listProjects();
+    await h.app.projects.rename(`remote:${meta?.remoteId ?? ''}`, 'New name');
+    expect(h.app.lastRunsInFlight()).toBe(1);
+    h.remote.resume();
+    await tick(0);
+    expect(h.app.lastRunsInFlight()).toBe(0);
+  });
+});
+
 describe('the project list (fixes to M2)', () => {
   it('renaming a linked project from the list reaches Drive with a token, without opening it again', async () => {
     const auth = new FakeAuth({ signedIn: true });

@@ -711,6 +711,14 @@ interface Joined {
   farewell: Farewell | null;
 }
 
+/** What leaveRoom() says before it goes. */
+interface Goodbye {
+  leaving: boolean;
+  flush: boolean;
+  moved?: number | null;
+  later?: number;
+}
+
 /** What a room moved out of with no relay open still has to say. */
 interface Farewell {
   readonly epoch: number;
@@ -756,6 +764,8 @@ export class CollabSession {
   private closing = false;
   /** Rooms moved out of with no relay open (sayMovedLater). */
   private readonly farewells = new Set<Joined>();
+  /** The leaves in progress: close() waits for them too. */
+  private readonly leaves = new Set<Promise<void>>();
 
   /** Session ids heard from in this room, with the time last heard. */
   private readonly heard = new Map<string, number>();
@@ -999,7 +1009,8 @@ export class CollabSession {
   /**
    * Sends what waits in the send window and `leaving`, leaves the room, and stops every timer and listener. `stored`:
    * the project's access list. When it names a higher epoch than the room's, this device rotated and will not see the
-   * answer of that write: the room is told with `moved`, so that the others read Drive now.
+   * answer of that write: the room is told with `moved`, so that the others read Drive now. Resolves once every leave,
+   * also one already in progress (lose(), a move), has closed its sockets.
    */
   async close(stored: ProjectAccess | null = null): Promise<void> {
     if (this.closed) return;
@@ -1007,6 +1018,7 @@ export class CollabSession {
     this.endFarewells();
     const moved = this.joined && stored && stored.epoch > this.joined.keys.epoch ? stored.epoch : null;
     await this.leaveRoom({ leaving: true, flush: true, moved });
+    await Promise.allSettled(this.leaves);
     this.closed = true;
     for (const off of this.offs.splice(0)) off();
     this.clearTimers();
@@ -1050,7 +1062,15 @@ export class CollabSession {
    * a little for a relay when none is open. `later`: as `moved`, for a session
    * that goes on in another room: that frame waits for a relay by itself.
    */
-  private async leaveRoom(say: { leaving: boolean; flush: boolean; moved?: number | null; later?: number }, which: Joined | null = this.joined): Promise<void> {
+  private leaveRoom(say: Goodbye, which: Joined | null = this.joined): Promise<void> {
+    const leaving = this.sayGoodbye(say, which);
+    const done = (): void => void this.leaves.delete(leaving);
+    this.leaves.add(leaving);
+    void leaving.then(done, done);
+    return leaving;
+  }
+
+  private async sayGoodbye(say: Goodbye, which: Joined | null): Promise<void> {
     if (!which || which.left) return;
     const moved = this.host.role() === 'editor' && this.deviceKey ? (say.moved ?? null) : null;
     if (which === this.joined) {

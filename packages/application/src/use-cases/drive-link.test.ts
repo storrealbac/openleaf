@@ -1,0 +1,350 @@
+// Linking a project to Google Drive ("Save to Google Drive": a Drive file is created, then the link is stored with
+// the project). Each test forces the order of a counterexample of the formal review (drive-link-lifecycle and
+// project-record-two-writers, VERDICT-cx<n>) through the fakes: a create Drive has applied but whose answer is held,
+// a compile held open so that a closing session's flush comes late, a final run's update answer held.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { App, Ports } from '../index';
+import type { Account } from '../shared/ports/auth';
+import type { RemoteProjectMeta } from '../shared/ports/remote-store';
+import {
+  FakeArchive,
+  FakeAuth,
+  FakeCompiler,
+  FakeCrypto,
+  FakeReferenceSource,
+  FakeSharing,
+  MemoryOrganizationDevice,
+  MemoryProjectDocumentPort,
+  MemoryProjectStore,
+  MemoryRelayHub,
+  MemoryRemoteStore,
+  inMemoryPorts,
+} from '../testing/index';
+import { createApp } from './create-app';
+import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
+
+const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
+
+/**
+ * Drive, with answers that can be held: `holdNext(op)` makes the next call of that kind take effect in Drive at once
+ * while its answer reaches the caller only on `release()` (a slow response on the wire).
+ */
+class HeldRemote extends MemoryRemoteStore {
+  private holds: { op: 'create' | 'update'; gate: Promise<void>; release: () => void }[] = [];
+  private armed: ('create' | 'update')[] = [];
+  /** Settles once a held call has taken effect in Drive. */
+  applied: Promise<void> = Promise.resolve();
+  private onApplied: (() => void) | null = null;
+
+  holdNext(op: 'create' | 'update'): void {
+    this.armed.push(op);
+    this.applied = new Promise<void>((resolve) => {
+      this.onApplied = resolve;
+    });
+  }
+
+  release(): void {
+    for (const h of this.holds.splice(0)) h.release();
+  }
+
+  override create(name: string, bytes: Uint8Array): Promise<RemoteProjectMeta> {
+    return this.held('create', super.create(name, bytes));
+  }
+
+  override update(remoteId: string, bytes: Uint8Array, expectedRevision: string): Promise<{ saved: boolean; meta: RemoteProjectMeta }> {
+    return this.held('update', super.update(remoteId, bytes, expectedRevision));
+  }
+
+  private held<T>(op: 'create' | 'update', answer: Promise<T>): Promise<T> {
+    const i = this.armed.indexOf(op);
+    if (i < 0) return answer;
+    this.armed.splice(i, 1);
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.holds.push({ op, gate, release });
+    const applied = this.onApplied;
+    return answer.then(
+      async (value) => {
+        applied?.();
+        await gate;
+        return value;
+      },
+      async (error: unknown) => {
+        applied?.();
+        await gate;
+        throw error;
+      },
+    );
+  }
+}
+
+interface Browser {
+  ports: Ports;
+  store: MemoryProjectStore;
+  remote: HeldRemote;
+  compiler: FakeCompiler;
+  /** Every tab of this browser runs its own app on the one store (one IndexedDB database) and the one Drive. */
+  tab: () => App;
+}
+
+function browser(): Browser {
+  const store = new MemoryProjectStore();
+  const remote = new HeldRemote({ accountName: 'Ada Lovelace' });
+  const compiler = new FakeCompiler();
+  const organization = new MemoryOrganizationDevice();
+  let n = 0;
+  const ports = (): Ports => ({
+    ...inMemoryPorts(),
+    compiler,
+    store,
+    documents: new MemoryProjectDocumentPort(),
+    archive: new FakeArchive(),
+    crypto: new FakeCrypto(),
+    auth: new FakeAuth({ signedIn: true, account: ADA }),
+    remote,
+    transport: new MemoryRelayHub({ relays: 0 }).transport(),
+    sharing: new FakeSharing(),
+    references: new FakeReferenceSource(),
+    organization: organization.tab(),
+    newId: () => `p${++n}`,
+    now: () => Date.now(),
+  });
+  const first = ports();
+  return { ports: first, store, remote, compiler, tab: () => createApp(ports()) };
+}
+
+/** The Drive files of this account that are not in Drive's trash. */
+const liveFiles = (b: Browser) => b.remote.files().filter((f) => !f.trashed).map((f) => f.meta.remoteId);
+
+/** The Drive file the device's record of the project is linked to. */
+async function storedLink(b: Browser, id: string): Promise<string | null> {
+  return (await b.store.load(id))?.remote?.remoteId ?? null;
+}
+
+/** Live Drive files that nothing on the device names: the project's record links to none of them. */
+async function unknownFiles(b: Browser, id: string): Promise<string[]> {
+  const linked = await storedLink(b, id);
+  return liveFiles(b).filter((remoteId) => remoteId !== linked);
+}
+
+/** How a promise settled, without letting a rejection escape. */
+function outcome(p: Promise<unknown>): Promise<'resolved' | 'rejected'> {
+  return p.then(
+    () => 'resolved' as const,
+    () => 'rejected' as const,
+  );
+}
+
+/** Runs fake time past the autosave delay and the compile an edit starts. */
+const autosave = () => vi.advanceTimersByTimeAsync(5 * AUTOSAVE_DEBOUNCE_MS);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('a session closed while its first link is in flight', () => {
+  it('drive-link cx9: a close right after the click does not end in a success with nothing linked', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    const linking = outcome(session.linkToRemote());
+    const closing = session.close();
+    const result = await linking;
+    await closing;
+    await autosave();
+    if (result === 'resolved') expect(await storedLink(b, id)).not.toBeNull();
+    expect(await unknownFiles(b, id)).toEqual([]);
+  });
+
+  it('drive-link cx1: a close while Drive creates the file still stores the link, and linkToRemote resolves only with it stored', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    b.remote.holdNext('create');
+    const linking = outcome(session.linkToRemote());
+    await b.remote.applied;
+    expect(liveFiles(b)).toHaveLength(1);
+    const closing = session.close();
+    b.remote.release();
+    const result = await linking;
+    await closing;
+    await autosave();
+    if (result === 'resolved') expect(await storedLink(b, id)).toBe(liveFiles(b)[0]);
+    expect(await unknownFiles(b, id)).toEqual([]);
+  });
+
+  it('drive-link cx6: coming back and saving to Drive again while the first answer is still on the wire leaves one live file, the linked one', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const first = await b.tab().openProject(id);
+    b.remote.holdNext('create');
+    const linking1 = outcome(first.linkToRemote());
+    await b.remote.applied;
+    const closing = first.close();
+    const second = await b.tab().openProject(id);
+    const linking2 = outcome(second.linkToRemote());
+    expect(await linking2).toBe('resolved');
+    b.remote.release();
+    await linking1;
+    await closing;
+    await autosave();
+    expect(liveFiles(b)).toHaveLength(1);
+    expect(await unknownFiles(b, id)).toEqual([]);
+    expect(second.isLinked()).toBe(true);
+    await second.close();
+    expect(await storedLink(b, id)).toBe(liveFiles(b)[0]);
+  });
+
+  it('drive-link cx6, then again: a third "Save to Google Drive" after both settled creates no file', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const first = await b.tab().openProject(id);
+    b.remote.holdNext('create');
+    const linking = outcome(first.linkToRemote());
+    await b.remote.applied;
+    const closing = first.close();
+    b.remote.release();
+    await linking;
+    await closing;
+    const again = await b.tab().openProject(id);
+    await again.linkToRemote();
+    await again.close();
+    await autosave();
+    expect(liveFiles(b)).toHaveLength(1);
+    expect(await storedLink(b, id)).toBe(liveFiles(b)[0]);
+  });
+});
+
+describe("a closing session's flush around the moment the link is stored", () => {
+  it('drive-link cx3, cx10, cx14: the flush of a session closed before the link was made does not erase it, and linkToRemote resolves with it stored', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const first = await b.tab().openProject(id);
+    // A compile held open: the first session's close waits for it before its flush.
+    let finishCompile = (): void => {};
+    b.compiler.enqueue(
+      (req) =>
+        new Promise((resolve) => {
+          finishCompile = () => resolve(b.compiler.simulate(req));
+        }),
+    );
+    first.compileNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(b.compiler.inFlight).toBe(1);
+    first.document.createText('a.tex', 'A');
+    const closing = first.close();
+    // "Save to Google Drive" on the dashboard (or the project opened again): a session of its own.
+    const second = await b.tab().openProject(id);
+    await second.linkToRemote();
+    const remoteId = liveFiles(b)[0];
+    expect(await storedLink(b, id)).toBe(remoteId);
+    await second.close();
+    finishCompile();
+    await closing;
+    await autosave();
+    expect(await storedLink(b, id)).toBe(remoteId);
+    expect(await unknownFiles(b, id)).toEqual([]);
+    const stored = await b.store.load(id);
+    const doc = b.ports.documents.decode(stored?.state ?? new Uint8Array());
+    expect(doc.readText('a.tex')).toBe('A');
+    doc.destroy();
+  });
+});
+
+describe('two writers that link one project', () => {
+  it('two-writers cx9: after the dashboard linked the project and an open tab autosaved, the next "Save to Google Drive" creates no file', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const tab = await b.tab().openProject(id);
+    const dashboard = await b.tab().openProject(id);
+    await dashboard.linkToRemote();
+    await dashboard.close();
+    tab.document.createText('a.tex', 'A');
+    await autosave();
+    const again = await b.tab().openProject(id);
+    await again.linkToRemote();
+    await again.close();
+    await tab.close();
+    await autosave();
+    expect(liveFiles(b)).toHaveLength(1);
+    expect(await unknownFiles(b, id)).toEqual([]);
+  });
+
+  it('two-writers cx10: a tab that opened before another tab stored the link takes that link instead of creating a second file', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const tab1 = await b.tab().openProject(id);
+    const tab2 = await b.tab().openProject(id);
+    await tab1.linkToRemote();
+    await tab2.linkToRemote();
+    expect(liveFiles(b)).toHaveLength(1);
+    expect(tab2.isLinked()).toBe(true);
+    expect(await storedLink(b, id)).toBe(liveFiles(b)[0]);
+    await tab1.close();
+    await tab2.close();
+    await autosave();
+    expect(liveFiles(b)).toHaveLength(1);
+    expect(await storedLink(b, id)).toBe(liveFiles(b)[0]);
+  });
+
+  it('two-writers cx11: two tabs that both created a file keep the link stored first, and the other file goes to the trash', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const tab1 = await b.tab().openProject(id);
+    const tab2 = await b.tab().openProject(id);
+    b.remote.pause();
+    const linking1 = outcome(tab1.linkToRemote());
+    const linking2 = outcome(tab2.linkToRemote());
+    await vi.waitFor(() => {
+      expect(b.remote.inFlight).toBe(2);
+    });
+    b.remote.resume();
+    expect(await linking1).toBe('resolved');
+    expect(await linking2).toBe('resolved');
+    await autosave();
+    expect(liveFiles(b)).toHaveLength(1);
+    expect(await unknownFiles(b, id)).toEqual([]);
+    expect(tab1.isLinked()).toBe(true);
+    expect(tab2.isLinked()).toBe(true);
+    tab1.document.createText('a.tex', 'A');
+    tab2.document.createText('b.tex', 'B');
+    await tab1.close();
+    await tab2.close();
+    await autosave();
+    expect(liveFiles(b)).toHaveLength(1);
+    expect(await storedLink(b, id)).toBe(liveFiles(b)[0]);
+  });
+});
+
+describe('a run of an older link generation', () => {
+  it("drive-link cx13: the last run after close does not link again a file the user chose to forget", async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const first = await b.tab().openProject(id);
+    await first.linkToRemote();
+    const remoteId = liveFiles(b)[0] ?? '';
+    first.document.createText('a.tex', 'A');
+    // The last run's upload reaches Drive; its answer is slow.
+    b.remote.holdNext('update');
+    await first.close();
+    await b.remote.applied;
+    // The file is trashed on another device; the project, opened again, finds it gone, and the user keeps it here only.
+    b.remote.removeBehind(remoteId);
+    const second = await b.tab().openProject(id);
+    await vi.waitFor(() => {
+      expect(second.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    });
+    await second.unlinkFromRemote();
+    expect(await storedLink(b, id)).toBeNull();
+    b.remote.release();
+    await autosave();
+    expect(await storedLink(b, id)).toBeNull();
+    await second.close();
+    expect(await storedLink(b, id)).toBeNull();
+  });
+});

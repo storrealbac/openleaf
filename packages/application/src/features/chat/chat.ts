@@ -265,7 +265,8 @@ export class SessionChat implements ProjectChat {
     const problem = chatProblem(text);
     if (problem) throw new ChatError(problem, problem === 'empty' ? 'a message needs some text' : 'a message is at most 10,000 characters');
     if (text === message.text) return;
-    this.host.part.doc.edit(id, text, Math.max(this.host.now(), message.at));
+    // Later than the edit it replaces: every copy shows the latest by its time, whatever the clocks of the two said.
+    this.host.part.doc.edit(id, text, Math.max(this.host.now(), message.at, (message.editedAt ?? -1) + 1));
   }
 
   remove(id: string): void {

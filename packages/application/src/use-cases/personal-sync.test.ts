@@ -488,6 +488,81 @@ describe('PersonalSync: other tabs, sign-outs and other accounts during a sync',
     return () => release();
   }
 
+  /**
+   * Lets `d`'s next write reach the cloud at once and holds its answer until the returned function is called: Drive
+   * has saved, the sync has not heard it yet.
+   */
+  function holdNextWrite(d: Device): () => void {
+    const write = d.remote.write.bind(d.remote);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    d.remote.write = async (data, revision) => {
+      d.remote.write = write;
+      const result = await write(data, revision);
+      await gate;
+      return result;
+    };
+    return () => release();
+  }
+
+  it('signed out while Drive answers a sync\'s write: a word then removed on another computer does not come back after the next sign-in', async () => {
+    const cloud = new FakePersonalCloud();
+    const c1 = await on(cloud);
+    const c2 = await on(cloud);
+    const release = holdNextWrite(c1);
+    await c1.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    expect(cloud.read(ADA.email)?.words).toEqual(['w']);
+    await c1.auth.signOut();
+    release();
+    await run();
+    // The second computer takes w at its pull, then the person removes it there.
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect(await c2.ports.personalWords!.words()).toEqual(['w']);
+    await c2.ports.personalWords!.remove('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    expect(cloud.read(ADA.email)?.words).toEqual([]);
+    // Signed in again on the first computer: its sync takes the removal instead of sending w back.
+    c1.auth.grant();
+    await run();
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect(cloud.read(ADA.email)?.words).toEqual([]);
+    expect(await c2.ports.personalWords!.words()).toEqual([]);
+    expect(await c1.ports.personalWords!.words()).toEqual([]);
+  });
+
+  it('turned off in another tab while Drive answers a sync\'s write: a word then removed on another computer does not come back after a turn-on', async () => {
+    const cloud = new FakePersonalCloud();
+    const c1 = await on(cloud);
+    // A tab of the first computer without a session of its own: it stores the choice and never syncs itself.
+    const other = device(cloud, { store: c1.store, organization: c1.organization, words: c1.words, signedIn: false });
+    const c2 = await on(cloud);
+    const release = holdNextWrite(c1);
+    await c1.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    expect(cloud.read(ADA.email)?.words).toEqual(['w']);
+    other.app.personalSync.turnOff();
+    await run();
+    release();
+    await run();
+    // Off stays off, in the store and in the tab whose sync was running.
+    expect((await c1.store.load()).choice).toBe('off');
+    expect(c1.app.personalSync.state().status).toBe('off');
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect(await c2.ports.personalWords!.words()).toEqual(['w']);
+    await c2.ports.personalWords!.remove('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    expect(cloud.read(ADA.email)?.words).toEqual([]);
+    await c1.app.personalSync.turnOn();
+    await run();
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect(cloud.read(ADA.email)?.words).toEqual([]);
+    expect(await c2.ports.personalWords!.words()).toEqual([]);
+    expect(await c1.ports.personalWords!.words()).toEqual([]);
+  });
+
   it('turned off in one tab: another tab of the browser writes nothing more to Drive, keeps it off, and shows it off', async () => {
     const cloud = new FakePersonalCloud();
     const t1 = await on(cloud);

@@ -372,7 +372,7 @@ export function withProjectsTrashed(o: Organization, keys: readonly string[], on
   return withFlag(o, keys, on, 'trashed');
 }
 
-/** Forgets a key everywhere (after a delete or a leave). */
+/** Forgets a key everywhere (after a device-only project is deleted, or a leave). */
 export function withProjectForgotten(o: Organization, key: string): Organization {
   const inTagged = Object.hasOwn(o.tagged, key);
   if (!inTagged && !o.archived.includes(key) && !o.trashed.includes(key)) return o;
@@ -424,6 +424,27 @@ export function withKeyMoved(o: Organization, from: string, to: string): Organiz
     else archived.push(to);
   }
   return { tags: o.tags, tagged: Object.fromEntries(entries), archived, trashed, left: o.left };
+}
+
+/**
+ * A project let go of its Drive file ("Keep on this device") or got another one ("Save as a new file"): its tags and its
+ * place in the archive are kept under `to` too. Tags join those `to` already has, at most MAX_TAGS_PER_PROJECT, in
+ * their order; a `to` in the trash stays there. `from` keeps everything: another computer may have the project under
+ * it. Its place in the trash is not copied: the project was just kept on purpose. Unchanged: nothing to copy, from
+ * equal to, or a list that would pass MAX_KEYS_PER_LIST.
+ */
+export function withKeyCopied(o: Organization, from: string, to: string): Organization {
+  if (from === to || !isId(to)) return o;
+  const had = tagsOn(o, to);
+  const joined = [...new Set([...had, ...tagsOn(o, from)])].slice(0, MAX_TAGS_PER_PROJECT);
+  let out = o;
+  if (joined.length > had.length) {
+    const entries = new Map(Object.entries(o.tagged));
+    entries.set(to, joined);
+    if (entries.size > MAX_KEYS_PER_LIST) return o;
+    out = { ...o, tagged: Object.fromEntries(entries) };
+  }
+  return o.archived.includes(from) && !o.trashed.includes(to) ? withProjectsArchived(out, [to], true) : out;
 }
 
 /**

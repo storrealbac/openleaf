@@ -4,7 +4,7 @@
 // text, goes back to main.tex.
 import { expect, test } from '@playwright/test';
 import { editorOf, editorTab } from './actions';
-import { doubleClickWord, expectLocateReady, importProject } from './compile-tools';
+import { doubleClickWord, expectLocateReady, importAndCompile } from './compile-tools';
 import { downloadPdf, expectOutcome, pdfText } from './helpers';
 
 const FILES = {
@@ -29,7 +29,7 @@ Fulmars nest on the cliffs.
 };
 
 test('a double click on text from an \\input file three levels deep opens that file at its line', async ({ page }, testInfo) => {
-  await importProject(page, 'Seabird report', FILES);
+  await importAndCompile(page, 'Seabird report', FILES);
   await expectOutcome(page, 'ok');
   const pdf = await downloadPdf(page);
   expect(pdfText(pdf)).toContain('Petrels follow the trawlers.');

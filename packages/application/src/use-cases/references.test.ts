@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseBibEntries } from '@core/domain';
 import type { Ports, ProjectSession } from '../index';
 import { NotLinkedError, ReadOnlyProjectError } from '../index';
-import type { Account } from '../ports/auth';
-import { ReferenceAuthError, ReferenceNetworkError, ReferenceNotFoundError } from '../ports/reference-source';
+import type { Account } from '../shared/ports/auth';
+import { ReferenceAuthError, ReferenceNetworkError, ReferenceNotFoundError } from '../features/references/reference-source-port';
 import {
   FAKE_REFERENCE_COLLECTIONS,
   FAKE_REFERENCE_KEYS,
@@ -25,7 +25,8 @@ import {
 } from '../testing/index';
 import { createApp } from './create-app';
 import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
-import { UPLOAD_DEBOUNCE_MS, contentFingerprint } from './sync';
+import { UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../features/drive-sync/sync';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const settle = () => tick(COMPILE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + AUTOSAVE_DEBOUNCE_MS + 1_000);
@@ -45,6 +46,7 @@ function device(remote: MemoryRemoteStore, service: FakeReferenceService, accoun
   const source = new FakeReferenceSource({ service });
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler,
     store,
     documents: new MemoryProjectDocumentPort(),
@@ -165,7 +167,9 @@ describe('references: link', () => {
   });
 
   it('an export that arrives after the caller cancelled, or after this person became a viewer, is not written', async () => {
-    const { s, d } = await setup();
+    const { s, d, remote } = await setup();
+    await s.linkToRemote();
+    const remoteId = remote.files()[0]?.meta.remoteId ?? '';
     const real = d.source.export.bind(d.source);
     let release = (): void => {};
     // A port that does not watch the signal: its answer arrives anyway, when released.
@@ -185,7 +189,10 @@ describe('references: link', () => {
     expect(await cancelled).toBe(reason);
     const demoted = rejection(s.references.link('refs.bib', thesis(), NAMES));
     await tick(0);
-    vi.spyOn(s, 'getRole').mockReturnValue('viewer');
+    // Drive takes the right to edit away while the export is on its way.
+    remote.setCanEdit(remoteId, false);
+    await s.syncNow();
+    expect(s.getRole()).toBe('viewer');
     release();
     expect(await demoted).toBeInstanceOf(ReadOnlyProjectError);
     expect(s.document.listFiles().has('refs.bib')).toBe(false);

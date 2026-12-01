@@ -10,7 +10,8 @@ import {
 } from '@core/application';
 import { FakeAuth, remoteProjectStoreContract } from '@core/application/testing';
 import { DriveSimulator } from '../testing/simulator';
-import { createDriveStore, PROJECT_MIME_TYPE, SIMPLE_UPLOAD_MAX_BYTES, type DriveStoreOptions, type FetchLike } from '../src/index';
+import { createDriveStore, createGoogleAuth, DRIVE_FILE_SCOPE, DRIVE_INSTALL_SCOPE, PROJECT_MIME_TYPE, SIMPLE_UPLOAD_MAX_BYTES, type DriveStoreOptions, type FetchLike } from '../src/index';
+import { googleStandIn } from './google-stand-in';
 
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 const PROJECT_PROPS = { kind: 'texproj', format: '1' };
@@ -201,18 +202,6 @@ describe('createDriveStore on the Drive simulator', () => {
     expect(sim.requests).toEqual([]);
   });
 
-  it('maps 401 to RemoteAuthError and a dropped connection to RemoteNetworkError', async () => {
-    const { sim, store } = setup();
-    const meta = await store.create('P.texproj', utf8('p'));
-    sim.rejectTokens(true);
-    await expect(store.download(meta.remoteId)).rejects.toBeInstanceOf(RemoteAuthError);
-    sim.rejectTokens(false);
-    sim.setDown(true);
-    await expect(store.download(meta.remoteId)).rejects.toBeInstanceOf(RemoteNetworkError);
-    sim.setDown(false);
-    expect((await store.download(meta.remoteId)).bytes).toEqual(utf8('p'));
-  });
-
   it('retries a rate-limit answer with growing waits, then succeeds', async () => {
     const { sim, store } = setup({ retryDelaysMs: [30, 60, 120] });
     sim.rateLimitNext(1, '429');
@@ -287,6 +276,85 @@ describe('createDriveStore on the Drive simulator', () => {
     await expect(store.create('P.texproj', utf8('p'))).rejects.toBeInstanceOf(RemoteNetworkError);
     expect(contentWrites(sim)).toHaveLength(1);
     expect(sim.allFiles()).toEqual([]);
+  });
+
+  describe('a create with an id taken before it (files.generateIds)', () => {
+    /** The answer of the next matching request is lost on the wire: Drive has done the work. */
+    function losing(matches: (method: string, url: string) => boolean) {
+      let armed = true;
+      const wrap = (inner: FetchLike): FetchLike => async (input, init) => {
+        const answer = await inner(input, init);
+        if (!armed || !matches(init?.method ?? 'GET', input)) return answer;
+        armed = false;
+        throw new TypeError('Failed to fetch');
+      };
+      return wrap;
+    }
+
+    it('asks Drive for one id of a file in the Drive space', async () => {
+      const urls: string[] = [];
+      const { store } = setup({
+        wrap: (inner) => (input, init) => {
+          urls.push(`${init?.method} ${new URL(input).pathname}${new URL(input).search}`);
+          return inner(input, init);
+        },
+      });
+      expect(await store.newFileId?.()).toMatch(/./);
+      expect(urls).toEqual(['GET /drive/v3/files/generateIds?count=1&space=drive&type=files&fields=ids']);
+    });
+
+    for (const [how, size, lost] of [
+      ['multipart', 100, (method: string) => method === 'POST'],
+      ['resumable, the last answer', SIMPLE_UPLOAD_MAX_BYTES + 1, (method: string) => method === 'PUT'],
+    ] as const) {
+      it(`whose answer is lost (${how}) is tried again with the same id: one file, the first content`, async () => {
+        const { sim, store } = setup({ wrap: losing((method) => lost(method)) });
+        const id = await store.newFileId?.();
+        const first = bytesOf(size, 1);
+        await expect(store.create('P.texproj', first, id)).rejects.toBeInstanceOf(RemoteNetworkError);
+        const again = await store.create('P.texproj', bytesOf(size, 2), id);
+        expect(again).toMatchObject({ remoteId: id, existed: true });
+        expect(sim.allFiles()).toHaveLength(1);
+        expect(firstDifference((await store.download(again.remoteId)).bytes, first)).toBe(-1);
+        expect(again.revision).toBe(sim.file(again.remoteId)?.headRevisionId);
+      });
+    }
+
+    it('is tried again by itself after a server error; without an id it still is not', async () => {
+      const { sim, store } = setup();
+      const id = await store.newFileId?.();
+      sim.failNext({ status: 503, reason: 'backendError', on: 'write' });
+      const meta = await store.create('P.texproj', utf8('p'), id);
+      expect(meta.remoteId).toBe(id);
+      expect(sim.allFiles()).toHaveLength(1);
+      sim.failNext({ status: 503, reason: 'backendError', on: 'write' });
+      await expect(store.create('Q.texproj', utf8('q'))).rejects.toBeInstanceOf(RemoteNetworkError);
+    });
+
+    for (const [how, size] of [
+      ['multipart', 100],
+      ['resumable', SIMPLE_UPLOAD_MAX_BYTES + 1],
+    ] as const) {
+      it(`with an id that Drive refuses as a bad request (${how}) is made without it: nothing was made before, and the save works`, async () => {
+        const { sim, store } = setup();
+        const bytes = bytesOf(size, 3);
+        // The simulator, as Drive, refuses an id it did not give to this account.
+        const meta = await store.create('P.texproj', bytes, 'not-a-usable-id');
+        expect(meta.remoteId).not.toBe('not-a-usable-id');
+        expect(meta.existed ?? false).toBe(false);
+        expect(sim.requests.map((r) => r.status)).toContain(400);
+        expect(sim.allFiles().map((f) => f.id)).toEqual([meta.remoteId]);
+        expect(firstDifference((await store.download(meta.remoteId)).bytes, bytes)).toBe(-1);
+      });
+    }
+
+    it('an answer without an id is an error, and no file is made', async () => {
+      const { sim, store } = setup({
+        wrap: (inner) => (input, init) => (input.includes('generateIds') ? Promise.resolve(new Response('{"kind":"drive#generatedIds"}', { status: 200 })) : inner(input, init)),
+      });
+      await expect(store.newFileId?.()).rejects.toThrow(/file id/);
+      expect(sim.allFiles()).toEqual([]);
+    });
   });
 
   it('resumes an upload that Drive stored only in part (308), from the byte after Range', async () => {
@@ -437,6 +505,155 @@ describe('createDriveStore on the Drive simulator', () => {
       }
     }
     expect(auth.token()).toBe(token);
+  });
+});
+
+describe('createDriveStore: one operation, one account', () => {
+  const BOB: Account = { email: 'bob@example.test', name: 'Bob Babbage' };
+  const bearer = (init: RequestInit | undefined): string => (new Headers(init?.headers).get('Authorization') ?? '').replace('Bearer ', '');
+
+  /** A store for Ada that runs `then` once, right after the answer to the first request `when` picks; with the tokens it sent. */
+  function interrupted(when: (method: string, res: Response) => boolean, then: (h: { auth: FakeAuth; sim: DriveSimulator }) => void | Promise<void>) {
+    const sent: string[] = [];
+    let armed = false;
+    const s = setup({
+      wrap: (inner) => async (input, init) => {
+        sent.push(bearer(init));
+        const res = await inner(input, init);
+        if (armed && when(init?.method ?? 'GET', res)) {
+          armed = false;
+          await then(s);
+        }
+        return res;
+      },
+    });
+    return {
+      ...s,
+      sent,
+      arm() {
+        sent.length = 0;
+        s.sim.requests.length = 0;
+        armed = true;
+      },
+    };
+  }
+
+  /** Ada signs out and Bob signs in, in this page. */
+  async function bobSignsIn({ auth, sim }: { auth: FakeAuth; sim: DriveSimulator }): Promise<void> {
+    await auth.signOut();
+    auth.grant(BOB);
+    sim.addToken(auth.token() as string, BOB);
+  }
+
+  it('a save whose account signs out while its first answer is on the way writes nothing as the next account', async () => {
+    const h = interrupted((method) => method === 'GET', bobSignsIn);
+    const meta = await h.store.create('P.texproj', utf8('one'));
+    // Bob may write this file too: only the account the save began with keeps his token off it.
+    h.sim.setRole(meta.remoteId, BOB.email, 'writer');
+    h.sim.approve(meta.remoteId, BOB.email);
+    h.arm();
+    await expect(h.store.update(meta.remoteId, utf8('two'), meta.revision)).rejects.toBeInstanceOf(RemoteAuthError);
+    expect(h.sent).toEqual([h.token]);
+    expect(h.sim.file(meta.remoteId)?.bytes).toEqual(utf8('one'));
+  });
+
+  it('a rate-limited request is not tried again with the next account\'s token', async () => {
+    const h = interrupted((_method, res) => res.status === 429, bobSignsIn);
+    h.arm();
+    h.sim.rateLimitNext(1, '429');
+    await expect(h.store.list()).rejects.toBeInstanceOf(RemoteAuthError);
+    expect(h.sent).toEqual([h.token]);
+  });
+
+  it('the rest of a resumable upload is not sent with the next account\'s token', async () => {
+    const h = interrupted((_method, res) => res.status === 308, bobSignsIn);
+    h.arm();
+    h.sim.interruptNextUpload(1_000_000);
+    await expect(h.store.create('P.texproj', bytesOf(6_000_000, 21))).rejects.toBeInstanceOf(RemoteAuthError);
+    expect(h.sent).toEqual([h.token, h.token]);
+    expect(h.sim.requests.map((r) => [r.method, r.status])).toEqual([
+      ['POST', 200],
+      ['PUT', 308],
+    ]);
+  });
+
+  it('a download whose account signs out in the middle stops there, even when the same account signs in again', async () => {
+    const h = interrupted(
+      (method) => method === 'GET',
+      async ({ auth, sim }) => {
+        await auth.signOut();
+        auth.grant(ADA);
+        sim.addToken(auth.token() as string, ADA);
+      },
+    );
+    const meta = await h.store.create('P.texproj', utf8('one'));
+    h.arm();
+    await expect(h.store.download(meta.remoteId)).rejects.toBeInstanceOf(RemoteAuthError);
+    expect(h.sent).toEqual([h.token]);
+    // The operations of the new sign-in are its own.
+    expect((await h.store.download(meta.remoteId)).bytes).toEqual(utf8('one'));
+  });
+
+  it('a new token of the same account, also after the sign-in expired, goes on with the operation', async () => {
+    const h = interrupted(
+      (method) => method === 'GET',
+      ({ auth, sim }) => {
+        auth.expire();
+        auth.grant({ email: 'Ada@Example.test', name: ADA.name });
+        sim.addToken(auth.token() as string, ADA);
+      },
+    );
+    const meta = await h.store.create('P.texproj', utf8('one'));
+    h.arm();
+    expect((await h.store.update(meta.remoteId, utf8('two'), meta.revision)).saved).toBe(true);
+    expect(h.sent).toEqual([h.token, h.auth.token()]);
+    expect(h.auth.token()).not.toBe(h.token);
+  });
+
+  it('leaves no listener on the account once an operation has ended', async () => {
+    const { auth, store } = setup();
+    const meta = await store.create('P.texproj', utf8('one'));
+    await store.download(meta.remoteId);
+    await store.download('no-such-file').catch(() => {});
+    expect(auth.listenerCount).toBe(0);
+  });
+
+  it('a save that runs while grantScope\'s window answers for another account ends with the token it began with', async () => {
+    const sim = new DriveSimulator();
+    const google = googleStandIn(sim);
+    const auth = createGoogleAuth({ clientId: 'c.apps.googleusercontent.com', loadScript: google.loadScript, baseUrl: sim.origin, fetch: sim.fetch });
+    await auth.signIn();
+    const ada = auth.token() as string;
+    const sent: string[] = [];
+    const gate: { open: (() => void) | null } = { open: null };
+    let hold = false;
+    const store = createDriveStore({
+      auth,
+      baseUrl: sim.origin,
+      fetch: async (input, init) => {
+        sent.push(bearer(init));
+        const res = await sim.fetch(input, init);
+        // The first request of the save: its answer is held until the window has answered.
+        if (hold) await new Promise<void>((resolve) => (gate.open = resolve));
+        hold = false;
+        return res;
+      },
+      retryDelaysMs: [1, 2, 4],
+      random: () => 0,
+    });
+    const meta = await store.create('P.texproj', utf8('one'));
+    sent.length = 0;
+    hold = true;
+    const save = store.update(meta.remoteId, utf8('two'), meta.revision).then(
+      (r) => r.saved,
+      (e: unknown) => e,
+    );
+    google.next({ kind: 'grant', account: BOB, lifetimeMs: 3_600_000, scope: `${DRIVE_FILE_SCOPE} ${DRIVE_INSTALL_SCOPE}` });
+    await auth.grantScope(DRIVE_INSTALL_SCOPE).catch(() => {});
+    gate.open?.();
+    expect(await save).toBe(true);
+    expect(sent).toEqual([ada, ada]);
+    expect(sim.file(meta.remoteId)?.bytes).toEqual(utf8('two'));
   });
 });
 

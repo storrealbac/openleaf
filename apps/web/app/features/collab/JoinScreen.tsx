@@ -1,29 +1,17 @@
-import { RemoteAuthError, RemoteNotFoundError, SharingUnavailableError } from '@core/application';
 import { useT } from '@lib/i18n';
 import { Button, buttonVariants, cn } from '@lib/ui';
 import { CircleAlert, ExternalLink, FileQuestion, FolderOpen, LoaderCircle, LogIn, Share2 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
 import { signInFromClick, useAuthState } from '../drive/hooks';
 import { AppHeader } from '../settings/AppHeader';
+import { ChooserCancel } from './ChooserCancel';
+import { askForAccess, joinStage, openLink, phaseAfterAuth, signedInAs, type JoinFailure, type JoinPhase, type JoinStage } from './join';
 
 /** Where Drive's "Shared with me" is, for the "Open with" steps. */
 const DRIVE_SHARED_URL = 'https://drive.google.com/drive/shared-with-me';
-
-export type JoinStage =
-  | { status: 'invalid' }
-  | { status: 'unavailable' }
-  | { status: 'signed-out'; signingIn: boolean }
-  | { status: 'opening' }
-  | { status: 'needs-approval'; cancelled: boolean; busy: boolean }
-  | { status: 'chooser-unavailable'; busy: boolean }
-  | { status: 'not-found'; email: string | null }
-  | { status: 'failed' }
-  | { status: 'opened' };
-
-type Phase = 'idle' | 'opening' | 'needs-approval' | 'chooser-unavailable' | 'not-found' | 'failed' | 'opened';
 
 /**
  * `/join#<file id>` (a share link) and `/open?state=…` (Google Drive's "Open with"):
@@ -35,45 +23,50 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
   const t = useT('projects');
   const navigate = useNavigate();
   const auth = useAuthState(app.auth);
-  const signedIn = auth.status === 'signed-in';
-  const [phase, setPhase] = useState<Phase>('idle');
+  const account = signedInAs(auth);
+  const [phase, setPhase] = useState<JoinPhase>('idle');
   const [cancelled, setCancelled] = useState(false);
   const [busy, setBusy] = useState(false);
   const approved = useRef(false);
   /** The automatic open after signing in has been started (once per sign-in). */
   const started = useRef(false);
+  /** The account `approved` and `started` are about. */
+  const startedAs = useRef<string | null>(null);
+  /** Gives up the request for Google's chooser that is pending. */
+  const giveUp = useRef<(() => void) | null>(null);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
     return () => {
       live.current = false;
+      // Left by another route of the app: Google's overlay is outside this screen, and would stay over that page.
+      giveUp.current?.();
     };
+  }, []);
+
+  const moveTo = useCallback((next: JoinFailure) => {
+    if (next.startOver) started.current = false;
+    setPhase(next.phase);
   }, []);
 
   /** Downloads (or finds) the project and goes to it. The phase it sets comes from the answer only. */
   const run = useCallback(() => {
     if (remoteId === null) return;
-    app.openRemoteProject(remoteId).then(
-      (localId) => {
+    openLink({
+      auth: app.auth,
+      via,
+      approved: () => approved.current,
+      open: () => app.openRemoteProject(remoteId),
+      opened: (localId) => {
         if (!live.current) return;
         setPhase('opened');
         void navigate(`/p/${localId}`, { replace: true });
       },
-      (error: unknown) => {
-        if (!live.current) return;
-        if (error instanceof RemoteNotFoundError) {
-          // A link to a file shared with this account: Google must first approve it for this app.
-          setPhase(via === 'link' && !approved.current ? 'needs-approval' : 'not-found');
-        } else if (error instanceof RemoteAuthError && app.auth.token() === null) {
-          // Signed out meanwhile: the sign-in button is shown, and signing in tries again.
-          started.current = false;
-          setPhase('idle');
-        } else {
-          setPhase('failed');
-        }
+      failed: (next) => {
+        if (live.current) moveTo(next);
       },
-    );
-  }, [app, navigate, remoteId, via]);
+    });
+  }, [app, moveTo, navigate, remoteId, via]);
 
   /** From a button: shows "opening" while it runs. */
   const open = () => {
@@ -81,29 +74,26 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
     run();
   };
 
-  // A sign-out drops the answer the last account got (not found, failed, approval, a cancelled chooser): the
-  // next sign-in, maybe with the account the file was shared with, starts over.
-  const [wasSignedIn, setWasSignedIn] = useState(signedIn);
-  if (wasSignedIn !== signedIn) {
-    setWasSignedIn(signedIn);
-    if (!signedIn) {
-      setCancelled(false);
-      if (phase !== 'idle' && phase !== 'opened') setPhase('idle');
-    }
+  // The page is the newest account's: what an earlier one was shown goes while the change renders.
+  const [shownTo, setShownTo] = useState(account);
+  if (shownTo !== account) {
+    setShownTo(account);
+    setCancelled(false);
+    setPhase(phaseAfterAuth(phase));
   }
 
   // Opens once signed in (also right away when the account is already signed in). While
   // the phase is idle and signed in, the page shows "opening"; the answer moves it on.
   useEffect(() => {
-    if (!signedIn) {
+    if (account === null || startedAs.current !== account) {
+      startedAs.current = account;
       started.current = false;
       approved.current = false;
-      return;
     }
-    if (phase !== 'idle' || remoteId === null || !drive || started.current) return;
+    if (account === null || phase !== 'idle' || remoteId === null || !drive || started.current) return;
     started.current = true;
     run();
-  }, [signedIn, phase, remoteId, drive, run]);
+  }, [account, phase, remoteId, drive, run]);
 
   const signIn = () => {
     // Straight from the click: the sign-in window may open only inside the gesture.
@@ -113,33 +103,37 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
   const approve = () => {
     if (remoteId === null) return;
     // Inside the click: Google's chooser may open only from a user gesture.
-    const asked = app.requestRemoteAccess(remoteId);
+    giveUp.current = askForAccess({
+      auth: app.auth,
+      ask: (signal) => app.requestRemoteAccess(remoteId, signal),
+      answered: (answer) => {
+        giveUp.current = null;
+        if (!live.current) return;
+        setBusy(false);
+        if (answer.kind === 'granted') {
+          approved.current = true;
+          open();
+        } else if (answer.kind === 'cancelled') setCancelled(true);
+        else if (answer.kind === 'failed') moveTo(answer.next);
+        // 'dropped': the page already starts over for the account that is signed in now.
+      },
+    });
     setBusy(true);
     setCancelled(false);
-    asked
-      .then(
-        (outcome) => {
-          if (!live.current) return;
-          if (outcome === 'granted') {
-            approved.current = true;
-            open();
-          } else {
-            setCancelled(true);
-          }
-        },
-        (error: unknown) => {
-          if (!live.current) return;
-          if (error instanceof SharingUnavailableError) setPhase('chooser-unavailable');
-          else if (error instanceof RemoteAuthError) {
-            started.current = false;
-            setPhase('idle');
-          } else setPhase('failed');
-        },
-      )
-      .finally(() => {
-        if (live.current) setBusy(false);
-      });
   };
+
+  // The control that gave the chooser up goes with it: the button that opened it has the focus again.
+  const choose = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  const cancelChooser = useCallback(() => {
+    refocus.current = true;
+    giveUp.current?.();
+  }, []);
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    choose.current?.focus();
+  }, [busy]);
 
   /** "Try again" after the chooser did not work: back to the approval step, with the chooser open again. */
   const retryChooser = () => {
@@ -147,24 +141,20 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
     approve();
   };
 
-  let stage: JoinStage;
-  if (!drive) stage = { status: 'unavailable' };
-  else if (remoteId === null) stage = { status: 'invalid' };
-  else if (phase === 'opened') stage = { status: 'opened' };
-  else if (!signedIn) stage = { status: 'signed-out', signingIn: auth.status === 'signing-in' };
-  else if (phase === 'idle' || phase === 'opening') stage = { status: 'opening' };
-  else if (phase === 'needs-approval') stage = { status: 'needs-approval', cancelled, busy };
-  else if (phase === 'not-found') stage = { status: 'not-found', email: 'account' in auth ? auth.account.email : null };
-  else if (phase === 'chooser-unavailable') stage = { status: 'chooser-unavailable', busy };
-  else stage = { status: phase };
+  const stage = joinStage({ drive: Boolean(drive), remoteId, phase, auth, cancelled, busy });
 
   return (
-    <JoinView stage={stage} onSignIn={signIn} onPrepareSignIn={() => app.auth.prepare()} onApprove={approve} onRetryChooser={retryChooser} onRetry={open} />
+    <>
+      <JoinView stage={stage} chooseRef={choose} onSignIn={signIn} onPrepareSignIn={() => app.auth.prepare()} onApprove={approve} onRetryChooser={retryChooser} onRetry={open} />
+      {busy ? <ChooserCancel onCancel={cancelChooser} /> : null}
+    </>
   );
 }
 
-export interface JoinViewProps {
+interface JoinViewProps {
   stage: JoinStage;
+  /** The button that opens Google's chooser. */
+  chooseRef: Ref<HTMLButtonElement>;
   onSignIn(): void;
   onPrepareSignIn(): void;
   onApprove(): void;
@@ -173,7 +163,7 @@ export interface JoinViewProps {
   onRetry(): void;
 }
 
-export function JoinView({ stage, onSignIn, onPrepareSignIn, onApprove, onRetryChooser, onRetry }: JoinViewProps) {
+function JoinView({ stage, chooseRef, onSignIn, onPrepareSignIn, onApprove, onRetryChooser, onRetry }: JoinViewProps) {
   const t = useT('projects');
   const back = (
     <Link to="/projects" className={buttonVariants({ variant: 'outline' })}>
@@ -209,7 +199,7 @@ export function JoinView({ stage, onSignIn, onPrepareSignIn, onApprove, onRetryC
               {t('join.needsApproval.cancelled')}
             </p>
           ) : null}
-          <Button onClick={onApprove} disabled={stage.busy}>
+          <Button ref={chooseRef} onClick={onApprove} disabled={stage.busy}>
             {stage.busy ? <LoaderCircle className="animate-spin" aria-hidden /> : <FolderOpen aria-hidden />}
             {t('join.needsApproval.action')}
           </Button>

@@ -1,6 +1,6 @@
 // Editor aids (app/features/editor-aids): the completion source from the project
 // index, the editor settings kept on the device, the symbol catalog and its search,
-// and the window-level shortcuts. The screens are tested as stories and end to end
+// and the window-level shortcuts. The screens are tested end to end
 // (tests/e2e/100 to 105).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -195,6 +195,9 @@ describe('editor settings', () => {
       mode: 'source',
     });
     expect(parseEditorSettings('{"keyBindings":"vim","fontSize":15.5}')).toMatchObject({ keyBindings: 'vim', fontSize: 14 });
+    // A user's "off" for spell check survives; a value that is not a boolean is on.
+    expect(parseEditorSettings('{"spellCheck":false}').spellCheck).toBe(false);
+    expect(parseEditorSettings('{"spellCheck":"no"}').spellCheck).toBe(true);
     for (const raw of ['not json', '[]', 'null', '42', '"vim"', '{"fontSize":null}']) expect(parseEditorSettings(raw)).toEqual(DEFAULT_EDITOR_SETTINGS);
   });
 

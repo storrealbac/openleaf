@@ -2,8 +2,8 @@
 import { countWords } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CompileState, Ports, ProjectSession } from '../index';
-import type { ProjectStorePort, StoredProject } from '../ports/project-store';
-import type { ToolResult, ToolRun } from '../ports/compiler';
+import type { ProjectStorePort, StoredProject } from '../shared/ports/project-store';
+import type { ToolResult, ToolRun } from '../features/compile/compiler-port';
 import {
   FakeArchive,
   FakeAuth,
@@ -19,7 +19,8 @@ import {
   FakeReferenceSource,
 } from '../testing/index';
 import { createApp } from './create-app';
-import { LOCATE_SLICE_LINES, projectPaths } from './locate';
+import { LOCATE_SLICE_LINES, projectPaths } from '../features/locate/locate';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const SP_PER_BP = 65781.76;
@@ -81,6 +82,7 @@ async function open(options: { store?: ProjectStorePort; delayMs?: number } = {}
   const archive = new FakeArchive();
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler,
     store: options.store ?? store,
     documents: new MemoryProjectDocumentPort(),
@@ -315,8 +317,8 @@ describe('locate', () => {
       await vi.advanceTimersToNextTimerAsync();
       tasks++;
     }
-    // Ungzip, page heights, then at least five slices of parsing.
-    expect(tasks).toBeGreaterThanOrEqual(7);
+    // At least one turn per slice of parsing: the filler alone is five slices.
+    expect(tasks).toBeGreaterThanOrEqual(5);
     expect(h.session.locate.available()).toBe(true);
   });
 
@@ -332,6 +334,72 @@ describe('locate', () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(changes).not.toHaveBeenCalled();
     expect(h.archive.gunzipCalls).toBe(0);
+  });
+
+  it('never answers a jump with the data of a PDF that is no longer shown, while a compile shows its first pass', async () => {
+    const h = await withChapter();
+    // Engine runs 1 and 2 (the first compile) write data with line 3 at the first line box; runs 3
+    // and 4 (the second compile) moved it to line 30. Run 3 changes the aux file, so the planner
+    // asks for run 4 and the pane shows run 3's PDF while run 4 is held open.
+    let n = 0;
+    let release: () => void = () => {};
+    h.compiler.setHandler((req: ToolRun): ToolResult | Promise<ToolResult> => {
+      const r = h.compiler.simulate(req);
+      if (!ENGINES.has(req.tool)) return r;
+      n++;
+      const outputs = new Map(r.outputs);
+      outputs.set('main.pdf', pdfOfPages(500));
+      outputs.set('main.synctex.gz', gzipStored(utf8(n <= 2 ? synctexOf() : synctexOf().replace('g1,3:', 'g1,30:'))));
+      if (n === 3) outputs.set('main.aux', utf8('\\relax\n\\gdef \\@abspage@last{2}\n'));
+      const out = { ...r, outputs };
+      if (n === 4) return new Promise<ToolResult>((resolve) => (release = () => resolve(out)));
+      return out;
+    });
+    const first = await compileAndWait(h);
+    expect(h.session.locate.toPdf('main.tex', 3)).not.toBeNull();
+
+    h.session.compileNow();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(n).toBe(4);
+    const state = h.session.getCompileState();
+    expect(state).toMatchObject({ status: 'compiling', pass: 2 });
+    expect(state.status === 'compiling' && state.pdf !== first.pdf).toBe(true);
+    // The PDF on screen is run 3's: line 3 is no longer at that box, so no answer from run 2's data.
+    expect(h.session.locate.toPdf('main.tex', 3)).toBeNull();
+    expect(h.session.locate.toSource(1, 100, yOf(9000000) + 1)?.line ?? 30).toBe(30);
+
+    release();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(h.session.getCompileState()).toMatchObject({ status: 'done', outcome: 'ok' });
+    expect(h.session.locate.toPdf('main.tex', 30)).not.toBeNull();
+    expect(h.session.locate.toPdf('main.tex', 3)).toBeNull();
+  });
+
+  it('a compile stopped after it showed a pass: a jump uses that pass\'s data, as its PDF is shown', async () => {
+    const h = await withChapter();
+    // As above: run 3 moved line 3 to line 30 and is shown; run 4 never ends.
+    let n = 0;
+    h.compiler.setHandler((req: ToolRun): ToolResult | Promise<ToolResult> => {
+      const r = h.compiler.simulate(req);
+      if (!ENGINES.has(req.tool)) return r;
+      n++;
+      if (n === 4) return new Promise<ToolResult>(() => {});
+      const outputs = new Map(r.outputs);
+      outputs.set('main.pdf', pdfOfPages(500));
+      outputs.set('main.synctex.gz', gzipStored(utf8(n <= 2 ? synctexOf() : synctexOf().replace('g1,3:', 'g1,30:'))));
+      if (n === 3) outputs.set('main.aux', utf8('\\relax\n\\gdef \\@abspage@last{2}\n'));
+      return { ...r, outputs };
+    });
+    await compileAndWait(h);
+    h.session.compileNow();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(h.session.getCompileState()).toMatchObject({ status: 'compiling', pass: 2 });
+
+    h.session.stopCompile();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(h.session.getCompileState()).toMatchObject({ status: 'stopped', pdfFresh: true });
+    expect(h.session.locate.toPdf('main.tex', 30)).not.toBeNull();
+    expect(h.session.locate.toPdf('main.tex', 3)).toBeNull();
   });
 });
 
@@ -444,6 +512,8 @@ describe('compile choices', () => {
       list: () => inner.list(),
       save: (p) => inner.save(p),
       remove: (id) => inner.remove(id),
+      readMark: (id) => inner.readMark(id),
+      setReadMark: (id, mark) => inner.setReadMark(id, mark),
       load: async (id) => {
         const p = await inner.load(id);
         if (!p) return null;

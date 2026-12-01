@@ -29,7 +29,17 @@ const VENDOR = process.env.TEX_VENDOR_DIR ?? join(ROOT, 'infra/texlive/vendor');
 const SITE = join(VENDOR, 'site');
 const BR = join(VENDOR, '.br-cache/site');
 const BUCKET = process.env.BUCKET ?? 'openleaf-texlive';
-const CONCURRENCY = Number(process.env.CONCURRENCY ?? 48);
+// Uploads at once: 48 unless CONCURRENCY says otherwise. Anything but a whole number from 1 to 256
+// stops here, before anything is listed or sent: with no worker the run would send nothing and then
+// publish manifest.json, the one state this script must never leave.
+const CONCURRENCY = concurrencyFrom(process.env.CONCURRENCY);
+function concurrencyFrom(value) {
+  if (value === undefined) return 48;
+  const n = /^\d{1,3}$/.test(value.trim()) ? Number(value.trim()) : NaN;
+  if (n >= 1 && n <= 256) return n;
+  console.error(`upload-r2: CONCURRENCY must be a whole number from 1 to 256, got "${value}"`);
+  process.exit(2);
+}
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 
 /** The .data files are stored Brotli-compressed under their own names: Cloudflare does not compress application/octet-stream. */

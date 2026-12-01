@@ -1,5 +1,4 @@
-// Public API of @core/domain. Signatures are fixed by the plan's "Contracts";
-// Task 1 ships stubs that throw Error('not implemented'), Task 2 implements them.
+// Public API of @core/domain.
 export type {
   CompilePlan,
   Diagnostic,
@@ -71,6 +70,7 @@ export {
   sameOrganization,
   tagName,
   visibleProjects,
+  withKeyCopied,
   withKeyMoved,
   withProjectForgotten,
   withProjectsArchived,

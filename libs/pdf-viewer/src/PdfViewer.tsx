@@ -16,19 +16,17 @@ export interface PdfViewerLabels {
   pageStatus(page: number, total: number): string;
   /**
    * Accessible name of the scrolling area that holds the pages (it takes the
-   * focus, and the locate keys work there). Optional until the app supplies it;
-   * without it the area has no name.
+   * focus, and the locate keys work there). Without it the area has no name.
    */
   pages?: string;
   /**
    * Name of the toolbar button that asks where the center of the view comes
-   * from. Optional until the app supplies it; without it there is no button
-   * (the keys still work).
+   * from. Without it there is no button (the keys still work).
    */
   locate?: string;
   /**
-   * Announced politely when a highlight is shown. Optional until the app
-   * supplies it; without it nothing is announced.
+   * Announced politely when a highlight is shown. Without it nothing is
+   * announced.
    */
   highlighted?(page: number): string;
 }
@@ -44,11 +42,11 @@ export interface PdfViewerProps {
   theme: 'light' | 'dark';
   labels: PdfViewerLabels;
   onPointClick?(p: { page: number; x: number; y: number }): void;   // PDF points, origin bottom-left
-  highlight?: { box: PdfBox; token: number } | null;    // scrolls the box into view and marks it briefly; a new token repeats it for the same box
+  highlight?: PdfHighlight | null;    // scrolls the box into view and marks it briefly; a new token repeats it for the same box
   onLocate?(p: { page: number; x: number; y: number }): void;   // the user asked where this place comes from (double click, or the context key on a focused page)
   /**
-   * For tests and stories only: how long a highlight stays, in milliseconds,
-   * instead of about two seconds. `Infinity` holds it, for stable screenshots.
+   * For tests only: how long a highlight stays, in milliseconds,
+   * instead of about two seconds. `Infinity` holds it.
    */
   testHighlightDurationMs?: number;
 }

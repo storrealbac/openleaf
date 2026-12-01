@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ports } from '../index';
-import type { ArchiveEntry } from '../ports/archive';
+import type { ArchiveEntry } from '../shared/ports/archive';
 import {
   FakeArchive,
   FakeCompiler,
@@ -15,6 +15,7 @@ import {
   FakeReferenceSource,
 } from '../testing/index';
 import { createApp } from './create-app';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const text = (b: Uint8Array | undefined) => (b ? new TextDecoder().decode(b) : '');
@@ -27,6 +28,7 @@ function setup() {
   const archive = new FakeArchive();
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler: new FakeCompiler(),
     store,
     documents: new MemoryProjectDocumentPort(),

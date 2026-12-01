@@ -8,11 +8,10 @@ import { isLatexPath } from '../spelling/language';
  */
 
 export type FormatToolbarCommand = 'bold' | 'italic' | 'itemize' | 'enumerate' | 'indent' | 'outdent' | 'inlineMath' | 'displayMath' | 'link' | 'cite' | 'ref';
-/** The buttons that open a dialog (Task 8) instead of formatting: insert-dialog.ts. */
+/** The buttons that open a dialog instead of formatting: insert-dialog.ts. */
 export type InsertCommand = 'insertFigure' | 'insertTable';
 export type ToolbarCommand = FormatToolbarCommand | InsertCommand;
 
-export const INSERT_COMMANDS: readonly InsertCommand[] = ['insertFigure', 'insertTable'];
 export const isInsertCommand = (c: ToolbarCommand): c is InsertCommand => c === 'insertFigure' || c === 'insertTable';
 export type HeadingLevel = 'text' | 'section' | 'subsection' | 'subsubsection' | 'paragraph';
 

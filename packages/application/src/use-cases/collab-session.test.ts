@@ -4,9 +4,9 @@
 import { beforeEdit, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotOwnMessageError, ReadOnlyProjectError, ReferenceAuthError, type App, type CollabState, type Ports, type ProjectSession } from '../index';
-import type { ChatDocument } from '../ports/chat-document';
-import type { Account } from '../ports/auth';
-import { RemoteAuthError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../ports/remote-store';
+import type { ChatDocument } from '../features/chat/chat-document-port';
+import type { Account } from '../shared/ports/auth';
+import { RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,
@@ -42,12 +42,13 @@ import {
   roomKeys,
   sealMessage,
   type Message,
-} from './collab';
+} from '../features/collab/collab';
 import { createApp } from './create-app';
-import { decodeProjectFile } from './project-file';
+import { decodeProjectFile, encodeProjectFile } from '../shared/project-storage/project-file';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
-import { INDEX_DEBOUNCE_MS, type SessionIndex } from './project-index';
-import { TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from './sync';
+import { INDEX_DEBOUNCE_MS, type SessionIndex } from '../features/project-index/project-index';
+import { REMOTE_CHECK_MS, TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from '../features/drive-sync/sync';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -79,8 +80,9 @@ class AccountRemote implements RemoteProjectStorePort {
       throw new RemoteNotFoundError(`${op}: access removed`);
     }
     if (write && !this.canEdit) {
+      // As Drive answers it: the same as for a file whose access was removed.
       this.ops.push(`${op}:read-only`);
-      throw new RemoteAuthError(`${op}: this account may only read the file`);
+      throw new RemoteNotFoundError(`${op}: this account may only read the file`);
     }
   }
 
@@ -109,7 +111,10 @@ class AccountRemote implements RemoteProjectStorePort {
   }
 
   async update(remoteId: string, bytes: Uint8Array, expectedRevision: string) {
-    this.check('update', true);
+    this.check('update', false);
+    const now = this.drive.file(remoteId)?.meta;
+    // As Drive: the revision is compared before the write that a viewer is refused.
+    if (!now || now.revision === expectedRevision) this.check('update', true);
     if (this.stall) await new Promise<never>(() => {});
     if (this.updateDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.updateDelayMs));
     const r = await this.drive.update(remoteId, bytes, expectedRevision);
@@ -183,6 +188,7 @@ function makeBrowser(w: World, name: string): Browser {
   const refs = new FakeReferenceSource({ service: w.references });
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler,
     store,
     documents: new MemoryProjectDocumentPort(),
@@ -350,6 +356,77 @@ describe('roles and sharing (step 2)', () => {
       ['a@example.test', 'owner'],
       ['bob@example.test', 'editor'],
     ]);
+    await closeAll(w);
+  });
+
+  it('a project open on another device when sharing is turned on joins the room at its next read of Drive (X1)', async () => {
+    const w = makeWorld();
+    const a = makeBrowser(w, 'a');
+    a.session = await a.app.openProject(await a.app.createProject('Paper'));
+    watch(a);
+    await a.session.linkToRemote();
+    w.remoteId = w.drive.files()[0]?.meta.remoteId ?? '';
+    const b = await joiner(w, 'b');
+    await tick(10_000);
+    expect(b.session.isShared()).toBe(false);
+    await a.session.enableSharing();
+    // No room before that read: nothing has told b.
+    await tick(1_000);
+    expect(b.transport.rooms()).toEqual([]);
+    await tick(REMOTE_CHECK_MS + ANSWER_WAIT_MS + ANNOUNCE_MS);
+    expect([live(a)?.saver, live(b)?.saver].sort()).toEqual(['me', 'peer']);
+    expect((await accessOf(b)).editors.map((e) => e.email).sort()).toEqual(['a@example.test', 'b@example.test']);
+    editor(b).setText('main.tex', doc('From the other device.'));
+    await tick(SEND_WINDOW_MS + 100);
+    expect(a.session.document.readText('main.tex')).toBe(doc('From the other device.'));
+    await closeAll(w);
+  });
+
+  it('a project open in another tab when sharing is turned on joins the room too (X1)', async () => {
+    const w = makeWorld();
+    const a = makeBrowser(w, 'a');
+    const id = await a.app.createProject('Paper');
+    a.session = await a.app.openProject(id);
+    watch(a);
+    await a.session.linkToRemote();
+    w.remoteId = w.drive.files()[0]?.meta.remoteId ?? '';
+    const tab = await a.app.openProject(id);
+    tab.setAutoCompile(false);
+    await tick(10_000);
+    await a.session.enableSharing();
+    await tick(REMOTE_CHECK_MS + ANSWER_WAIT_MS + ANNOUNCE_MS);
+    expect(tab.isShared()).toBe(true);
+    expect(tab.getCollabState()).toMatchObject({ status: 'live' });
+    expect(a.transport.rooms()).toHaveLength(2);
+    await tab.close();
+    await closeAll(w);
+  });
+
+  it('a project that was not read from Drive in this session does not join a room it hears of from another tab', async () => {
+    const w = makeWorld();
+    const a = makeBrowser(w, 'a');
+    const id = await a.app.createProject('Paper');
+    a.session = await a.app.openProject(id);
+    watch(a);
+    await a.session.linkToRemote();
+    w.remoteId = w.drive.files()[0]?.meta.remoteId ?? '';
+    await a.session.flush();
+    // The second tab opens with Drive out of reach.
+    w.drive.pause();
+    const tab = await a.app.openProject(id);
+    tab.setAutoCompile(false);
+    await tick(100);
+    const second = a.transport.rooms().length;
+    void a.session.enableSharing().catch(() => {});
+    await tick(5_000);
+    tab.document.createText('second.tex', 'x');
+    await tick(AUTOSAVE_DEBOUNCE_MS + 1_000);
+    expect(tab.isShared()).toBe(true);
+    expect(a.transport.rooms()).toHaveLength(second);
+    w.drive.resume();
+    await tick(REMOTE_CHECK_MS + ANSWER_WAIT_MS + ANNOUNCE_MS);
+    expect(tab.getCollabState()).toMatchObject({ status: 'live' });
+    await tab.close();
     await closeAll(w);
   });
 
@@ -617,6 +694,335 @@ describe('sync rules 1 to 5 (step 4)', () => {
   });
 });
 
+describe('joining while relays open at different moments (J1, J2, J3)', () => {
+  async function reopen(b: Browser): Promise<void> {
+    b.session = await b.app.openProject(b.session.id);
+    watch(b);
+  }
+
+  /** Two editors closed long ago: nobody lingers, nothing is out. */
+  async function bothAway(hub: MemoryRelayHubOptions = {}) {
+    const w = await room(['a', 'b'], { hub });
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    await a.session.close();
+    await b.session.close();
+    await tick(LINGER_MS);
+    w.hub.clearLog();
+    return { w, a, b };
+  }
+
+  /** The two know each other: one saver, and what one types is at the other at once. */
+  async function expectTogether(w: World, a: Browser, b: Browser): Promise<void> {
+    await tick(2 * ANSWER_WAIT_MS + 1_000);
+    expect([live(a)?.saver, live(b)?.saver].sort()).toEqual(['me', 'peer']);
+    a.session.document.createText('together.tex', 'typed in a\n');
+    await tick(SEND_WINDOW_MS + 100);
+    expect(b.session.document.listFiles().has('together.tex')).toBe(true);
+    await closeAll(w);
+  }
+
+  it('a newcomer finds someone who reaches only the relay that opened second for it (J2)', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    await b.session.close();
+    await tick(LINGER_MS + PRESENT_MS);
+    // a reaches relay 1 only: relay 0 refuses it.
+    w.hub.closeRelay(0, 4001);
+    await tick(100);
+    expect(live(a)?.relaysOpen).toBe(1);
+    w.hub.holdRelay(1);
+    await reopen(b);
+    await tick(200);
+    expect(live(b)?.relaysOpen).toBe(1);
+    w.hub.relayUp(1);
+    await expectTogether(w, a, b);
+  });
+
+  it('two who open at the same moment, each on another relay first, find each other (J1)', async () => {
+    const { w, a, b } = await bothAway();
+    w.hub.holdRelay(1);
+    await reopen(a);
+    await tick(50);
+    // Relay 1 answers b and not yet a (the hub's relayUp would let both in), relay 0 is slow for b.
+    const relay1 = (w.hub as unknown as { relays: { mode: string }[] }).relays[1];
+    if (!relay1) throw new Error('no relay 1');
+    relay1.mode = 'up';
+    w.hub.holdRelay(0);
+    await reopen(b);
+    await tick(50);
+    expect([live(a)?.relaysOpen, live(b)?.relaysOpen]).toEqual([1, 1]);
+    w.hub.relayUp(0);
+    w.hub.relayUp(1);
+    await expectTogether(w, a, b);
+  });
+
+  it('someone whose connection was lost and is back within the wait finds who asked meanwhile (J3)', async () => {
+    const { w, a, b } = await bothAway({ relays: 1 });
+    await reopen(a);
+    await tick(50);
+    w.hub.disconnect(a.transport);
+    await reopen(b);
+    await tick(50);
+    w.hub.reconnect(a.transport);
+    await expectTogether(w, a, b);
+  });
+
+  it('someone alone asks each relay that opened once, and then nothing more', async () => {
+    const { w, a } = await bothAway();
+    const keys = roomKeys(await accessOf(a));
+    w.hub.holdRelay(1);
+    await reopen(a);
+    await tick(1_000);
+    w.hub.relayUp(1);
+    await tick(10 * 60_000);
+    const asked = w.hub.sent(a.transport);
+    expect((await opened(keys, asked)).map((m) => m.type)).toEqual(['sync-request', 'sync-request']);
+    expect(new Set(asked.map((f) => f.relay))).toEqual(new Set([0, 1]));
+    await closeAll(w);
+  });
+});
+
+/** The tab goes: what it stores at page hide is stored, nothing is said in the room, and nothing of it runs any more. */
+async function tabGoes(w: World, b: Browser): Promise<void> {
+  await b.session.flush();
+  w.hub.disconnect(b.transport);
+  const gone = b.session as unknown as { sync: { close(): void }; collab: { closed: boolean }; closed: boolean; saveTimer: ReturnType<typeof setTimeout> | null; versionTimer: ReturnType<typeof setTimeout> | null };
+  gone.sync.close();
+  gone.collab.closed = true;
+  gone.closed = true;
+  for (const timer of [gone.saveTimer, gone.versionTimer]) if (timer !== null) clearTimeout(timer);
+}
+
+describe('opening a shared project with something to upload that cannot be written (J9, J10)', () => {
+  async function reopen(b: Browser): Promise<void> {
+    b.session = await b.app.openProject(b.session.id);
+    watch(b);
+  }
+
+  const reads = (b: Browser, path: string): string | null => (b.session.document.listFiles().has(path) ? b.session.document.readText(path) : null);
+  const refused = () => Promise.reject(new RemoteQuotaError('update: Google Drive answered 403 storageQuotaExceeded'));
+
+  it('Joins (J10): a page reloaded before an image of the room had arrived joins again, gets the image, and its edits reach the others and Drive', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    const image = utf8('image bytes');
+    await a.session.addBinary('img.png', image);
+    await tick(10);
+    expect(b.session.document.listFiles().has('img.png')).toBe(true);
+    await tabGoes(w, b);
+    // The bytes were still on their way: b's record names the image and does not hold it.
+    const stored = await b.store.load(b.session.id);
+    if (stored) await b.store.save({ ...stored, blobs: new Map() });
+    w.hub.reconnect(b.transport);
+    await reopen(b);
+    await tick(ANSWER_WAIT_MS + 5_000);
+    expect(live(b)?.peers).toHaveLength(1);
+    expect(b.session.readBinary('img.png')).toEqual(image);
+    b.session.document.createText('b2.tex', 'b2');
+    a.session.document.createText('a2.tex', 'a2');
+    await tick(SEND_WINDOW_MS + 100);
+    expect([reads(b, 'a2.tex'), reads(a, 'b2.tex')]).toEqual(['a2', 'b2']);
+    await tick(TAKEOVER_MS + UPLOAD_DEBOUNCE_MS);
+    const content = await decodeProjectFile(a.ports, w.drive.file(w.remoteId)?.bytes ?? new Uint8Array());
+    const saved = a.ports.documents.decode(content.state);
+    expect(saved.readText('b2.tex')).toBe('b2');
+    saved.destroy();
+    await closeAll(w);
+  });
+
+  it('Joins (J9): with the Drive full, people see each other and what they type', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    for (const x of [a, b]) x.remote.update = refused;
+    b.session.document.createText('b.tex', 'b');
+    await tick(AUTOSAVE_DEBOUNCE_MS + 100);
+    await b.session.close();
+    await tick(1_000);
+    await reopen(b);
+    await tick(ANSWER_WAIT_MS + 1_000);
+    expect(b.session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-full' });
+    expect(live(b)?.peers).toHaveLength(1);
+    a.session.document.createText('a2.tex', 'a2');
+    b.session.document.createText('b2.tex', 'b2');
+    await tick(SEND_WINDOW_MS + 100);
+    expect([reads(b, 'a2.tex'), reads(a, 'b2.tex')]).toEqual(['a2', 'b2']);
+    await closeAll(w);
+  });
+
+  it('Joins (J9): also when Drive has moved meanwhile: it is read, though nothing can be written', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    b.session.document.createText('b.tex', 'b');
+    b.remote.update = refused;
+    await tick(AUTOSAVE_DEBOUNCE_MS + 100);
+    await b.session.close();
+    a.session.document.createText('moved.tex', 'moved');
+    await tick(TAKEOVER_MS + UPLOAD_DEBOUNCE_MS);
+    for (const x of [a, b]) x.remote.update = refused;
+    await reopen(b);
+    await tick(ANSWER_WAIT_MS + 1_000);
+    expect(b.remote.downloads()).toBeGreaterThan(0);
+    expect(reads(b, 'moved.tex')).toBe('moved');
+    expect(live(b)?.peers).toHaveLength(1);
+    await closeAll(w);
+  });
+
+  it('a project opened with Drive out of reach does not join until Drive answers', async () => {
+    const w = await room(['a', 'b']);
+    const b = by(w, 'b');
+    b.session.document.createText('b.tex', 'b');
+    await b.session.close();
+    await tick(1_000);
+    const list = b.remote.list.bind(b.remote);
+    b.remote.list = () => Promise.reject(new RemoteNetworkError('no network'));
+    const before = b.transport.joins.length;
+    await reopen(b);
+    await tick(10_000);
+    expect(b.transport.joins).toHaveLength(before);
+    b.remote.list = list;
+    await b.session.syncNow();
+    await tick(ANSWER_WAIT_MS);
+    expect(live(b)?.peers).toHaveLength(1);
+    await closeAll(w);
+  });
+});
+
+describe("a session that follows another tab's new file of a shared project (J11)", () => {
+  /** The record names another file, chosen later, with a room of its own; the session meets it at its next save. */
+  async function followed(epoch: number) {
+    const w = await room(['a']);
+    const a = by(w, 'a');
+    const old = await accessOf(a);
+    const stored = await a.store.load(a.session.id);
+    if (!stored?.remote) throw new Error('not linked');
+    const other = w.drive.seed('Other.texproj', w.drive.file(w.remoteId)?.bytes ?? new Uint8Array());
+    const access: ProjectAccess = { ...old, roomId: 'f'.repeat(32), epoch };
+    const content = await decodeProjectFile(a.ports, other ? (w.drive.file(other.remoteId)?.bytes ?? new Uint8Array()) : new Uint8Array());
+    const bytes = await encodeProjectFile(a.ports, { state: content.state, blobs: content.blobs, access, chat: null }, 1);
+    const meta = w.drive.writeBehind(other.remoteId, bytes);
+    const d = a.ports.documents.decode(content.state);
+    const syncedFingerprint = syncFingerprint(d, access);
+    d.destroy();
+    await a.store.save({ ...stored, access, remote: { ...stored.remote, remoteId: other.remoteId, revision: meta.revision, syncedFingerprint }, linkChosenAt: Date.now() + 5_000 });
+    return { w, a, old, access };
+  }
+
+  it('JoinsAfterRead: it leaves the old room at once, and joins the new one once Drive has answered, not before', async () => {
+    const { w, a, access } = await followed(1);
+    w.drive.pause();
+    a.session.setCompileChoices({ draft: true });
+    await tick(5_000);
+    expect(a.transport.rooms()).toEqual([]);
+    expect(a.session.getCollabState().status).not.toBe('live');
+    w.drive.resume();
+    await tick(ANSWER_WAIT_MS);
+    expect(a.transport.rooms()).toEqual([access.roomId]);
+    await closeAll(w);
+  });
+
+  it("what Drive held of the old file's list moves nobody out of the new room, however high its epoch", async () => {
+    const { w, a, access, old } = await followed(1);
+    const sync = (a.session as unknown as { sync: { inDrive: ProjectAccess | null } }).sync;
+    sync.inDrive = { ...old, epoch: 5 };
+    a.session.setCompileChoices({ draft: true });
+    await tick(ANSWER_WAIT_MS + 1_000);
+    expect(a.transport.rooms()).toEqual([access.roomId]);
+    await tick(3 * REMOTE_CHECK_MS);
+    expect(a.transport.rooms()).toEqual([access.roomId]);
+    await closeAll(w);
+  });
+});
+
+describe('an editor that leaves with something not in Drive, whoever the saver is (J5, J6)', () => {
+  /** The saver and the one who stands by. */
+  async function two(hub?: MemoryRelayHubOptions) {
+    const w = await room(['a', 'b'], hub ? { hub } : {});
+    const [saver] = saverOf(w);
+    const standby = w.browsers.find((x) => x !== saver);
+    if (!saver || !standby) throw new Error('no saver');
+    return { w, saver, standby };
+  }
+
+  /** The text of a file in Drive, or null. */
+  async function inDrive(w: World, b: Browser, path: string): Promise<string | null> {
+    const content = await decodeProjectFile(b.ports, w.drive.file(w.remoteId)?.bytes ?? new Uint8Array());
+    const d = b.ports.documents.decode(content.state);
+    try {
+      return d.listFiles().has(path) ? d.readText(path) : null;
+    } finally {
+      d.destroy();
+    }
+  }
+
+  it("LastEditKept (J6a): the saver's tab was closed without a word; the other types a last sentence and leaves within 25 s", async () => {
+    const { w, saver, standby } = await two();
+    await tabGoes(w, saver);
+    await tick(5_000);
+    standby.session.document.createText('last.tex', 'last');
+    await tick(10_000);
+    expect(live(standby)?.saver).toBe('peer');
+    await standby.session.close();
+    await tick(1_000);
+    expect(await inDrive(w, standby, 'last.tex')).toBe('last');
+    expect(standby.app.lastRunsInFlight()).toBe(0);
+    await closeAll(w);
+  });
+
+  it('LastEditKept (J6b): it lost its own connection to the relays', async () => {
+    const { w, saver, standby } = await two();
+    w.hub.disconnect(standby.transport);
+    await tick(2_000);
+    standby.session.document.createText('last.tex', 'last');
+    await tick(2_000);
+    await standby.session.close();
+    await tick(1_000);
+    expect(await inDrive(w, standby, 'last.tex')).toBe('last');
+    await saver.session.syncNow();
+    expect(saver.session.document.readText('last.tex')).toBe('last');
+    await closeAll(w);
+  });
+
+  it("LastEditKept (J5): both leave at about the same moment, and the saver's goodbye is still on its way", async () => {
+    const { w, saver, standby } = await two();
+    w.hub.setDelay(100);
+    const first = saver.session.close();
+    await tick(10);
+    standby.session.document.createText('last.tex', 'last');
+    const second = standby.session.close();
+    await tick(2_000);
+    await first;
+    await second;
+    expect(await inDrive(w, standby, 'last.tex')).toBe('last');
+    await closeAll(w);
+  });
+
+  it('one that was told of the save has nothing to write: it leaves without an upload', async () => {
+    const { w, saver, standby } = await two();
+    standby.session.document.createText('told.tex', 'told');
+    await tick(SEND_WINDOW_MS + AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 2_000);
+    expect(standby.session.getSyncState().status).toBe('synced');
+    expect(await inDrive(w, saver, 'told.tex')).toBe('told');
+    await standby.session.close();
+    await tick(1_000);
+    expect(standby.remote.uploads()).toBe(0);
+    await closeAll(w);
+  });
+
+  it('one that leaves before the save uploads once; the saver merges it, and no edit is lost', async () => {
+    const { w, saver, standby } = await two();
+    saver.session.document.createText('mine.tex', 'mine');
+    standby.session.document.createText('last.tex', 'last');
+    await tick(SEND_WINDOW_MS + 100);
+    await standby.session.close();
+    await tick(1_000);
+    expect(standby.remote.uploads()).toBe(1);
+    await tick(AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 2_000);
+    expect(saver.session.getSyncState().status).toBe('synced');
+    expect([await inDrive(w, saver, 'mine.tex'), await inDrive(w, saver, 'last.tex')]).toEqual(['mine', 'last']);
+    await closeAll(w);
+  });
+});
+
 describe('saving, rules 7 to 9 (step 5)', () => {
   it('in a room of three one editor uploads; the others become synced from `saved`, with no download', async () => {
     const w = await room(['a', 'b', 'c']);
@@ -837,6 +1243,26 @@ describe('registering and rotating, rules 10 and 11 (step 6)', () => {
   });
 });
 
+describe("a role changed in Google Drive's own page (cx5)", () => {
+  it('an editor made a viewer while it types stays in the room and sees what the others type', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    const [saver] = saverOf(w);
+    if (!saver) throw new Error('no saver');
+    const other = saver === a ? b : a;
+    saver.remote.canEdit = false;
+    editor(saver).createText('refused.tex', 'x');
+    await tick(AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 1_000);
+    expect(saver.session.getRole()).toBe('viewer');
+    expect(saver.session.getSyncState().status).toBe('synced');
+    expect(live(saver)?.peers).toHaveLength(1);
+    editor(other).createText('seen.tex', 'seen');
+    await tick(SEND_WINDOW_MS + 100);
+    expect(saver.session.document.readText('seen.tex')).toBe('seen');
+    await closeAll(w);
+  });
+});
+
 describe('binary files, presence and close (step 7)', () => {
   it('an image added in one session reaches the other through the room, with no Drive download, and compiles there', async () => {
     const w = await room(['a', 'b']);
@@ -876,7 +1302,9 @@ describe('binary files, presence and close (step 7)', () => {
     for (const f of await sealMessage(a.crypto, keys, 'e'.repeat(32), 1, { type: 'blob', hash: 'ab'.repeat(32), bytes: fake })) w.hub.inject(keys.roomId, f);
     await tick(1_000);
     expect(() => b.session.readBinary('other.png')).toThrow();
-    expect(entry).toBeDefined();
+    // The forged blob left the real image as it was.
+    expect(b.session.document.listFiles().get('img.png')).toEqual(entry);
+    expect(b.session.readBinary('img.png')).toEqual(image);
     await closeAll(w);
   });
 
@@ -1471,6 +1899,28 @@ describe('the chat in a room (M4i)', () => {
     await closeAll(w);
   });
 
+  it('what someone wrote offline, before the last message read, counts as unread when it arrives with the pane closed (chat cx5)', async () => {
+    const w = await room(['a', 'b', 'c']);
+    const [a, b, c] = [by(w, 'a'), by(w, 'b'), by(w, 'c')];
+    w.drive.pause();
+    w.hub.disconnect(c.transport);
+    await tick(1_000);
+    c.session.chat.post('C, offline');
+    await tick(1_000);
+    a.session.chat.post('A, after it');
+    await tick(SEND_WINDOW_MS + 50);
+    b.session.chat.markRead();
+    expect(b.session.chat.unread()).toBe(0);
+    w.hub.reconnect(c.transport);
+    await tick(ANSWER_WAIT_MS + ANNOUNCE_MS + GAP_MS + 5_000);
+    expect(chatTexts(b)).toEqual(['C, offline', 'A, after it']);
+    expect(b.session.chat.unread()).toBe(1);
+    b.session.chat.markRead();
+    expect(b.session.chat.unread()).toBe(0);
+    w.drive.resume();
+    await closeAll(w);
+  });
+
   it('Review Focus 2: a viewer whose client is made to send a chat message changes nothing on any other client, nor the saved file', async () => {
     const w = await room(['a', 'b'], { viewers: ['v'] });
     const [a, b, v] = [by(w, 'a'), by(w, 'b'), by(w, 'v')];
@@ -1566,6 +2016,109 @@ describe('the chat in a room (M4i)', () => {
     await tick(ANSWER_WAIT_MS + ANNOUNCE_MS + GAP_MS + 2_000);
     expect(chatTexts(b)).toEqual(['Written while unreachable']);
     w.drive.resume();
+    await closeAll(w);
+  });
+
+  it('a message written while the sign-in window is open reaches the others, and so do the later ones (chat cx1, cx2, cx4)', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    // Only the room carries the chat here.
+    w.drive.pause();
+    a.auth.expire();
+    a.auth.holdNextSignIn();
+    const signingIn = a.auth.signIn();
+    expect(a.auth.getState()).toEqual({ status: 'signing-in' });
+    a.session.chat.post('during');
+    await tick(SEND_WINDOW_MS + 50);
+    expect(statsOf(b).chatRefused).toBe(0);
+    expect(chatTexts(b)).toEqual(['during']);
+    expect(b.session.chat.messages()[0]?.author.id).toBe('a@example.test');
+    a.auth.pendingSignIn?.grant();
+    await signingIn;
+    a.session.chat.post('after');
+    await tick(SEND_WINDOW_MS + 50);
+    expect(chatTexts(b)).toEqual(['during', 'after']);
+    expect(b.session.chat.messages()[1]?.author).toEqual({ id: 'a@example.test', name: 'Person A' });
+    // Its own to its writer: never unread, and still editable.
+    expect(a.session.chat.unread()).toBe(0);
+    a.session.chat.edit(a.session.chat.messages()[0]?.id ?? '', 'during, edited');
+    await tick(SEND_WINDOW_MS + 50);
+    expect(chatTexts(b)).toEqual(['during, edited', 'after']);
+    expect(statsOf(b).chatRefused).toBe(0);
+    w.drive.resume();
+    await closeAll(w);
+  });
+
+  it('a message written after a sign-out in another tab reaches the others (chat cx1)', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    w.drive.pause();
+    await a.auth.signOut();
+    a.session.chat.post('signed out');
+    await tick(SEND_WINDOW_MS + 50);
+    expect(chatTexts(b)).toEqual(['signed out']);
+    expect(b.session.chat.messages()[0]?.author).toEqual({ id: 'a@example.test', name: 'a@example.test' });
+    expect(statsOf(b).chatRefused).toBe(0);
+    w.drive.resume();
+    await closeAll(w);
+  });
+
+  it("another account on a device whose key is listed writes under the key's email, with its own name, and is not refused (chat cx3)", async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    w.drive.pause();
+    a.auth.grant({ email: 'x@example.test', name: 'Person X' });
+    a.session.chat.post('from X');
+    await tick(SEND_WINDOW_MS + 50);
+    expect(statsOf(b).chatRefused).toBe(0);
+    expect(b.session.chat.messages().map((m) => [m.text, m.author])).toEqual([['from X', { id: 'a@example.test', name: 'Person X' }]]);
+    w.drive.resume();
+    await closeAll(w);
+  });
+
+  it('with no account and a key the list does not have, a post is refused and nothing is written; signed in, it is written under the account (chat cx1)', async () => {
+    const w = await room(['a']);
+    const b = makeBrowser(w, 'b');
+    await b.auth.signOut();
+    b.session = await b.app.openProject(await b.app.openRemoteProject(w.remoteId));
+    watch(b);
+    await settle(w);
+    expect(b.session.getRole()).toBe('editor');
+    expect((await accessOf(b)).editors.map((e) => e.email)).toEqual(['a@example.test']);
+    let refused: unknown = null;
+    try {
+      b.session.chat.post('who?');
+    } catch (error) {
+      refused = error;
+    }
+    expect(refused).toMatchObject({ reason: 'no-author' });
+    expect(chatTexts(b)).toEqual([]);
+    expect(b.session.chat.canPost()).toBe(true);
+    b.auth.grant();
+    b.session.chat.post('me');
+    expect(b.session.chat.messages().map((m) => [m.text, m.author.id])).toEqual([['me', 'b@example.test']]);
+    await closeAll(w);
+  });
+
+  it("authorId is what a post writes: the listed key's email whatever the account, the account's, '' in a project of one's own, null when none can be given", async () => {
+    const w = await room(['a', 'b']);
+    const a = by(w, 'a');
+    expect(a.session.chat.authorId()).toBe('a@example.test');
+    a.auth.grant({ email: 'x@example.test', name: 'Person X' });
+    expect(a.session.chat.authorId()).toBe('a@example.test');
+    await a.auth.signOut();
+    expect(a.session.chat.authorId()).toBe('a@example.test');
+    const c = makeBrowser(w, 'c');
+    await c.auth.signOut();
+    c.session = await c.app.openProject(await c.app.openRemoteProject(w.remoteId));
+    watch(c);
+    await settle(w);
+    expect(c.session.chat.authorId()).toBeNull();
+    const own = await c.app.openProject(await c.app.createProject('Not shared'));
+    expect(own.chat.authorId()).toBe('');
+    c.auth.grant({ email: 'C@Example.test', name: null });
+    expect(own.chat.authorId()).toBe('c@example.test');
+    await own.close();
     await closeAll(w);
   });
 

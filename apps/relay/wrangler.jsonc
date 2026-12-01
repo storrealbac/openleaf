@@ -13,8 +13,9 @@
   // No Workers Logs or traces: the relay must not record room ids, addresses or frames.
   "observability": { "enabled": false },
   "vars": {
-    // Comma-separated, exact origins; "*" allows any. Set the deployed site's origin here
-    // or with `wrangler deploy --var ALLOWED_ORIGINS:...`.
+    // Required. Comma-separated, exact origins; "*" allows any. Set the deployed site's origin
+    // here or with `wrangler deploy --var ALLOWED_ORIGINS:...`. Missing, empty or with an entry
+    // that is not a bare origin, the Worker answers every request with 500 (src/index.ts).
     "ALLOWED_ORIGINS": "http://localhost:5200,http://localhost:5201,http://localhost:5203"
   },
   "durable_objects": {

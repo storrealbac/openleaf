@@ -1,5 +1,5 @@
 /*
- * Pasting formatted text in the visual mode (M4h, Part 2, Task 6): the clipboard's HTML, from a
+ * Pasting formatted text in the visual mode: the clipboard's HTML, from a
  * word processor or a web page, arrives as LaTeX; a small control after the paste offers "Keep
  * formatting" and "Paste as plain text"; Mod-Shift-v pastes the plain text directly. In source
  * mode none of this is installed: paste is CodeMirror's own.
@@ -49,28 +49,16 @@ import { editorPalettes } from '../theme';
  *   Cmd-Alt-Shift-V and gives only plain text anyway), the mark lapses after a second.
  * - `options` (Mod-Alt-v): moves the focus into the control shown after a formatted paste.
  * - Escape, while the control is shown and the focus is in the text: dismisses it.
+ * On Linux and Windows, Vim and Emacs keep Escape for themselves (Vim: leaves insert mode;
+ * Emacs: its Meta prefix) and bind neither paste key (read from @replit/codemirror-vim 6.4.0
+ * and @replit/codemirror-emacs 6.1.0; on macOS Mod is Cmd, which neither binds). The control
+ * also goes when the cursor leaves the pasted text or on the next edit, so it never needs
+ * Escape. None of the keys is an app window shortcut (Mod-s, Mod-Enter, Mod-k, Mod-Shift-p),
+ * the editor's (Mod-b, Mod-i, Mod-., Mod-Alt-., Mod-Alt-,, Mod-Alt-Enter, Mod-Alt-n/p/o/m) or
+ * one of CodeMirror's keymaps that the editor installs (Escape there simplifies a selection;
+ * the control's Escape runs only while the control is shown).
  */
 export const visualPasteKeys = { plain: 'Mod-Shift-v', options: 'Mod-Alt-v', dismiss: 'Escape' } as const;
-
-/**
- * The paste keys a key-binding mode keeps for itself inside the editor, on Linux and Windows
- * (on macOS Mod is Cmd, which neither binds). Read from @replit/codemirror-vim 6.4.0 (its core's
- * default key map and key names) and @replit/codemirror-emacs 6.1.0:
- * - Vim: Escape in insert mode leaves insert mode (in normal mode it reaches the editor's keys);
- *   `<C-S-V>` and `<C-A-v>` are not bound (only `<C-v>`, visual block).
- * - Emacs: Escape is its Meta prefix (and `unsetTransientMark`); C-v and M-v page, C-S-v and
- *   C-M-v are not bound.
- * The control also goes when the cursor leaves the pasted text or on the next edit, so it never
- * needs Escape. None of the keys is an app window shortcut (Mod-s, Mod-Enter, Mod-k,
- * Mod-Shift-p), the editor's (Mod-b, Mod-i, Mod-., Mod-Alt-., Mod-Alt-,, Mod-Alt-Enter,
- * Mod-Alt-n/p/o/m) or one of CodeMirror's keymaps that the editor installs (Escape there
- * simplifies a selection; the control's Escape runs only while the control is shown).
- */
-export const visualPasteKeyCollisions = {
-  default: [],
-  vim: ['Escape'],
-  emacs: ['Escape'],
-} as const satisfies Readonly<Record<'default' | 'vim' | 'emacs', readonly string[]>>;
 
 /** HTML longer than this (in UTF-16 code units, about 2 MB of text) is pasted as plain text. */
 export const MAX_PASTE_HTML = 2_000_000;

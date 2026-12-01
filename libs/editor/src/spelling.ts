@@ -720,8 +720,7 @@ const theme = EditorView.baseTheme({
     textDecorationThickness: '1.5px',
     textDecorationSkipInk: 'none',
     // Close under the letters. A tracked insertion's solid line (0.3em down) and a comment's
-    // dotted border sit lower: the wave touches them but all stay visible (story
-    // SpellingWithReviewMarks). A 1px wave would clear them but reads too faint.
+    // dotted border sit lower: the wave touches them but all stay visible. A 1px wave would clear them but reads too faint.
     textUnderlineOffset: '1px',
   },
   '&light .cm-spellingError': { textDecorationColor: spellingColours.light },

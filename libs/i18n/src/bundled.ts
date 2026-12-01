@@ -1,6 +1,6 @@
 // Every catalog of every language, imported statically, and an i18next instance
-// built from them, ready synchronously. Entry `@lib/i18n/bundled`: for tests,
-// stories and build-time prerendering only. Anything that imports this file
+// built from them, ready synchronously. Entry `@lib/i18n/bundled`: for tests
+// and build-time prerendering only. Anything that imports this file
 // bundles all the catalogs; the app's pages use `loadI18n` from `@lib/i18n`.
 import type { i18n } from 'i18next';
 import type { Language } from './languages';
@@ -58,7 +58,7 @@ export function bundledCatalogs(language: Language, namespaces: readonly Namespa
 
 /**
  * An i18next instance with every catalog bundled, ready synchronously.
- * For tests, stories and prerendering a page in a known language. Does not
+ * For tests and prerendering a page in a known language. Does not
  * remember choices unless given a `storage`.
  */
 export function initI18n(

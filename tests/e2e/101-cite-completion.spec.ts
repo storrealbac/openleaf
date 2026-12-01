@@ -2,10 +2,10 @@
 // second key is offered after the comma, and choosing it keeps the first; both are in
 // the PDF's bibliography.
 import { expect, test } from '@playwright/test';
-import { cursorAtEndOf, documentText } from './collab';
-import { importProject } from './compile-tools';
+import { cursorAtEndOf } from './collab';
+import { importAndCompile } from './compile-tools';
 import { completionList, completionOption, expectOffered, lineWith } from './editor-aids';
-import { expectOutcome, expectPdfText } from './helpers';
+import { documentText, expectOutcome, expectPdfText } from './helpers';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
@@ -31,7 +31,7 @@ const BIB = `@book{marlow2020,
 `;
 
 test('\\cite{ offers the .bib entries, a second key after a comma, and both reach the bibliography', async ({ page }, testInfo) => {
-  await importProject(page, 'Citation completion', { 'main.tex': MAIN, 'refs.bib': BIB });
+  await importAndCompile(page, 'Citation completion', { 'main.tex': MAIN, 'refs.bib': BIB });
   await expectOutcome(page, 'ok');
 
   await cursorAtEndOf(page, 'Marsupials');

@@ -289,7 +289,7 @@ function useRemoteId(session: ProjectSession, linked: boolean): string | null {
 
 export type { ShareStage } from './share-stage';
 
-export interface ShareDialogViewProps {
+interface ShareDialogViewProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   name: string;
@@ -323,7 +323,7 @@ export interface ShareDialogViewProps {
   onCopyLink(): void;
 }
 
-export function ShareDialogView(props: ShareDialogViewProps) {
+function ShareDialogView(props: ShareDialogViewProps) {
   const { open, onOpenChange, name, stage, error, confirmRemove } = props;
   const t = useT('editor');
   const unnamed = t('share.noName');

@@ -23,7 +23,7 @@ export function AccountControl() {
 }
 
 /** Sign in, the signed-in account's address, sign out. */
-export function AccountMenu({ auth }: { auth: AuthPort }) {
+function AccountMenu({ auth }: { auth: AuthPort }) {
   const t = useT();
   const state = useAuthState(auth);
   // Straight from the click: the sign-in window may open only inside the gesture.

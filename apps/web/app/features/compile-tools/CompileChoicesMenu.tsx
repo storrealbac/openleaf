@@ -17,12 +17,9 @@ export const isDefault = (c: CompileChoices): boolean => !c.stopOnFirstError && 
 export function CompileChoicesMenu({
   choices,
   onChange,
-  defaultOpen,
 }: {
   choices: CompileChoices;
   onChange(patch: Partial<CompileChoices>): void;
-  /** Stories: the menu open from the start. */
-  defaultOpen?: boolean;
 }) {
   const t = useT('editor');
   const changed = !isDefault(choices);
@@ -30,7 +27,7 @@ export function CompileChoicesMenu({
   const stopHint = useId();
   const draftHint = useId();
   return (
-    <DropdownMenu {...(defaultOpen ? { defaultOpen: true } : {})}>
+    <DropdownMenu>
       <DropdownMenuTrigger
         render={
           <Button

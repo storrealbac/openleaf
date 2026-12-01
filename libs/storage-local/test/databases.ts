@@ -9,6 +9,11 @@ export function freshDbName(): string {
   return name;
 }
 
+/** A database the store derives from a fresh name (its read marks): deleted after the current test as well. */
+export function deleteAfterTest(name: string): void {
+  opened.push(name);
+}
+
 function deleteDatabase(name: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.deleteDatabase(name);

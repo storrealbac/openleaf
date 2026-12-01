@@ -144,7 +144,7 @@ export function SpellingSettings({ enabled, onEnabledChange, state, onLanguageCh
           </ul>
         )}
       </section>
-      {/* M4g Task 6: beside "My words", the switch that keeps them (and the tags) in the user's Drive. Only where Drive can be used. */}
+      {/* Beside "My words", the switch that keeps them (and the tags) in the user's Drive. Only where Drive can be used. */}
       <PersonalSyncSetting place="editor" />
       <a
         href={licensesHref}

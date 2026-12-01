@@ -12,7 +12,7 @@ import { formatSyncedAt, offersRetry, shownOf, statusKey, switchEnabled, switchO
 /** Where the switch is shown: the dashboard's side list (under the tags), or the editor settings (beside "My words"). */
 export type PersonalSyncPlace = 'dashboard' | 'editor';
 
-export interface PersonalSyncViewProps {
+interface PersonalSyncViewProps {
   place: PersonalSyncPlace;
   shown: PersonalSyncShown;
   /** Signed in to Google now: "Try again" needs it. */
@@ -22,23 +22,21 @@ export interface PersonalSyncViewProps {
   onTurnOff(): void;
   /** Loads Google's script ahead of the click (prepareSignIn). */
   prepare?: { onPointerEnter(): void; onFocus(): void };
-  /** For stories: the time zone the time of the last sync is shown in. Default the reader's. */
-  timeZone?: string;
 }
 
 /**
- * The switch "Keep my tags and my words in my Google Drive" (M4g, Task 6): what it means in one
+ * The switch "Keep my tags and my words in my Google Drive": what it means in one
  * sentence, then where it stands in words (role="status"), what turning it off does while it is on,
  * and "Try again" after a declined permission or an error. The same view in both places.
  */
-export function PersonalSyncView({ place, shown, signedIn, onTurnOn, onTurnOff, prepare, timeZone }: PersonalSyncViewProps) {
+function PersonalSyncView({ place, shown, signedIn, onTurnOn, onTurnOff, prepare }: PersonalSyncViewProps) {
   const t = useT('projects');
   const { i18n } = useTranslation();
   const ids = { title: useId(), what: useId(), status: useId() };
   const on = switchOn(shown);
   const retry = offersRetry(shown, signedIn);
   const key = statusKey(shown);
-  const text = shown.kind === 'synced' && shown.at !== null ? t('personalSync.status.synced', { when: formatSyncedAt(shown.at, i18n.language, timeZone) }) : t(`personalSync.status.${key}`);
+  const text = shown.kind === 'synced' && shown.at !== null ? t('personalSync.status.synced', { when: formatSyncedAt(shown.at, i18n.language) }) : t(`personalSync.status.${key}`);
   const alarming = shown.kind === 'error';
   return (
     <div
@@ -118,7 +116,7 @@ function StatusIcon({ shown }: { shown: PersonalSyncShown }) {
 
 /**
  * The switch wired to the app: shown only where Google Drive can be used at all (services.drive),
- * and nowhere outside the app's services (a story of another view, the public pages).
+ * and nowhere outside the app's services (the public pages).
  */
 export function PersonalSyncSetting({ place }: { place: PersonalSyncPlace }) {
   const services = useOptionalServices();
@@ -132,13 +130,16 @@ function ConnectedPersonalSync({ app, place }: { app: App; place: PersonalSyncPl
   const [asking, setAsking] = useState(false);
   const [turnedOff, setTurnedOff] = useState(false);
   const signedIn = auth.status === 'signed-in';
-  const shown = shownOf({ state, signedIn, asking, turnedOff });
+  const shown = shownOf({ state, signedIn, signingIn: auth.status === 'signing-in', asking, turnedOff });
   const turnOn = () => {
     // First, with nothing before it: Google's window may open only inside this click. turnOn never rejects.
     const done = app.personalSync.turnOn();
     setTurnedOff(false);
     setAsking(true);
-    void done.finally(() => setAsking(false));
+    // turnOn reports its failures through the sync state; the second handler only keeps a
+    // rejection, should one ever come, from going unhandled.
+    const stopAsking = () => setAsking(false);
+    void done.then(stopAsking, stopAsking);
   };
   const turnOff = () => {
     app.personalSync.turnOff();

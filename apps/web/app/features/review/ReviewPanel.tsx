@@ -21,14 +21,20 @@ import { Check, ChevronRight, CircleSlash, MessageSquare, Pencil, Reply, RotateC
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { useToday } from '../../state/clock';
 import { displayName, safeColor } from '../collab/names';
 import {
   CHANGE_PREVIEW,
   MESSAGE_PREVIEW,
   PAGE_SIZE,
+  confirmAll,
+  confirmThread,
+  confirmed,
   preview,
   when,
   type ChangeView,
+  type Confirm,
+  type Confirmed,
   type DraftStore,
   type ItemView,
   type ReviewFeed,
@@ -47,10 +53,6 @@ export interface ReviewPanelProps {
   /** The name this device writes under: its own messages can be edited and deleted. */
   me: string;
   onClose(): void;
-  /** The clock that says which day is today (stories fix it). */
-  now?: () => number;
-  /** The time zone of times and days; the browser's by default. */
-  timeZone?: string;
   /** The heading takes the focus when the panel opens (opened from its control; not when a mark in the editor opened it). */
   focusOnOpen?: boolean;
 }
@@ -58,8 +60,6 @@ export interface ReviewPanelProps {
 const SELECT = 'data-review-select';
 const SHORTCUT_PC = 'Ctrl+Alt+M';
 const SHORTCUT_MAC = '⌘⌥M';
-
-type Confirm = { kind: 'accept-all' | 'reject-all'; path: string; count: number } | { kind: 'thread'; thread: ThreadView };
 
 /** What an item can do, from the panel. Stable for the panel's life, so memoized items do not draw again. */
 interface Actions {
@@ -79,25 +79,23 @@ interface Labels {
   time(at: number): { iso: string; text: string };
 }
 
-function useLabels(now: () => number, timeZone: string | undefined): Labels {
+function useLabels(): Labels {
   const t = useT('editor');
   const { i18n } = useTranslation();
   const language = i18n.language;
   const anonymous = t('review.anonymous');
   const yesterday = t('review.yesterday', { time: '\u0001' });
   // A new object only when the language or the clock's day may have changed.
-  const day = Math.floor(now() / 3_600_000);
+  const today = useToday();
   return useMemo(
     () => ({
       author: (raw: string) => (raw === SIGNED_OUT_AUTHOR ? anonymous : displayName(raw, anonymous)),
       time: (at: number) => {
-        const w = when(at, now(), language, timeZone);
+        const w = when(at, today, language);
         return { iso: new Date(at).toISOString(), text: w.kind === 'yesterday' ? yesterday.replace('\u0001', w.text) : w.text };
       },
     }),
-    // `day` stands for now(): the labels change when the day does.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [anonymous, yesterday, language, timeZone, day],
+    [anonymous, yesterday, language, today],
   );
 }
 
@@ -121,12 +119,12 @@ function onItemsKey(e: KeyboardEvent<HTMLElement>): void {
  * every action on them. Selecting an item marks it in the editor and scrolls the
  * editor to it; an item reached in the editor is selected and scrolled to here.
  */
-export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onClose, now = Date.now, timeZone, focusOnOpen = false }: ReviewPanelProps) {
+export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onClose, focusOnOpen = false }: ReviewPanelProps) {
   const t = useT('editor');
   const snapshot = useSyncExternalStore(feed.subscribe, feed.getSnapshot);
   const selected = useSyncExternalStore(selection.subscribe, selection.get);
   const draft = useSyncExternalStore(drafts.subscribe, drafts.get);
-  const labels = useLabels(now, timeZone);
+  const labels = useLabels();
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   // Items drawn, per file: back to one page when another file is shown.
   const [paging, setPaging] = useState<{ path: string | null; limit: number }>({ path: null, limit: PAGE_SIZE });
@@ -177,11 +175,11 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
       edit: (threadId, messageId, text) => act(() => review.editMessage(threadId, messageId, text)),
       deleteMessage: (thread, messageId) => {
         // The last message: the thread goes with it, so it is confirmed like deleting the thread.
-        if (thread.messages.length === 1) setConfirm({ kind: 'thread', thread });
+        if (thread.messages.length === 1) setConfirm(confirmThread(thread));
         else act(() => review.deleteMessage(thread.id, messageId));
       },
       resolve: (threadId, resolved) => act(() => review.setResolved(threadId, resolved)),
-      confirmDelete: (thread) => setConfirm({ kind: 'thread', thread }),
+      confirmDelete: (thread) => setConfirm(confirmThread(thread)),
       accept: (id) => act(() => review.accept(id)),
       reject: (id) => act(() => review.reject(id)),
     }),
@@ -249,11 +247,11 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
 
       {!readOnly && path !== null && snapshot.changeCount > 0 ? (
         <div className="flex flex-wrap items-center gap-1 border-b px-2 py-1.5" data-slot="review-all">
-          <Button variant="outline" size="sm" onClick={() => setConfirm({ kind: 'accept-all', path, count: snapshot.changeCount })} data-slot="review-accept-all">
+          <Button variant="outline" size="sm" onClick={() => setConfirm(confirmAll('accept-all', path, snapshot))} data-slot="review-accept-all">
             <Check aria-hidden />
             {t('review.all.accept')}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setConfirm({ kind: 'reject-all', path, count: snapshot.changeCount })} data-slot="review-reject-all">
+          <Button variant="outline" size="sm" onClick={() => setConfirm(confirmAll('reject-all', path, snapshot))} data-slot="review-reject-all">
             <CircleSlash aria-hidden />
             {t('review.all.reject')}
           </Button>
@@ -345,6 +343,11 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
             <AlertDialogHeader>
               <AlertDialogTitle className="break-words">{confirmTexts(confirm).title}</AlertDialogTitle>
               <AlertDialogDescription className="break-words">{confirmTexts(confirm).body}</AlertDialogDescription>
+              {confirm.changed ? (
+                <p role="status" className="text-sm font-medium" data-slot="review-confirm-changed">
+                  {t(confirm.kind === 'thread' ? 'review.thread.changed' : 'review.all.changed')}
+                </p>
+              ) : null}
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t('common:actions.cancel')}</AlertDialogCancel>
@@ -354,15 +357,17 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
                 onClick={() => {
                   const c = confirm;
                   setConfirm(null);
-                  if (c.kind === 'thread') {
-                    act(() => review.deleteThread(c.thread.id));
-                    return;
-                  }
-                  let count = 0;
+                  let done = null as Confirmed | null;
                   const ok = act(() => {
-                    count = c.kind === 'accept-all' ? review.acceptAll(c.path) : review.rejectAll(c.path);
+                    done = confirmed(review, c);
                   });
-                  if (ok) toast.success(c.kind === 'accept-all' ? t('review.all.accepted', { count }) : t('review.all.rejected', { count }));
+                  if (!ok || done === null) return;
+                  // Something arrived while the dialog was open: it is shown again with it, and nothing changed.
+                  if (done.kind === 'changed') setConfirm(done.confirm);
+                  else if (c.kind !== 'thread') {
+                    const { count } = done;
+                    toast.success(c.kind === 'accept-all' ? t('review.all.accepted', { count }) : t('review.all.rejected', { count }));
+                  }
                 }}
               >
                 {confirmTexts(confirm).action}

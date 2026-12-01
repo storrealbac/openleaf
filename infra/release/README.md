@@ -362,7 +362,8 @@ objects in the dashboard, or with an object lifecycle rule).
    It stores every object with `Cache-Control: public, max-age=31536000, immutable`, the two
    `.data` files Brotli-compressed under their own names (`Content-Encoding: br`), checks each
    answer's ETag against the MD5 of what it sent, and sends `manifest.json` last. Run again, it
-   sends only what is missing. `CONCURRENCY` (default 48) sets the connections at once.
+   sends only what is missing. `CONCURRENCY` (default 48) sets the connections at once: a whole
+   number from 1 to 256, anything else stops the script before it lists or sends anything.
 4. Delete the key (API Tokens, the token's menu, Delete) and the file, once `--verify` passes.
 
 Creates: the CORS policy and 155,969 objects under `tl2026.1.0-b63c4427d457/`, 3.36 GB. Takes: 20
@@ -553,8 +554,14 @@ commit as the version's tag (`wrangler versions view <id> --name openleaf-web --
 - The relay: published only when a file it is built from differs from the live relay's commit
   (`RELAY_PATHS` in the script: `apps/relay/src`, `packages/relay-core/src`, their `package.json`,
   the production configuration). A new relay version can end the rooms that are open, so a merge
-  that does not touch the relay leaves it alone. It is published before the site, and put back
-  when `/health` does not answer `ok`.
+  that does not touch the relay leaves it alone. It is published before the site. Afterwards every
+  relay of `VITE_RELAY_URLS` is asked for `/health` (`wss://<host>` at `https://<host>/health`), and
+  only the relay the script publishes decides: when it does not answer `ok`, the previous version is
+  put back and the site is not published. Another relay of the list that does not answer is a
+  `WARNING` line, because putting this relay back would not bring that one up. The published relay
+  is the entry at a custom domain of [`proposed/relay.wrangler.jsonc`](proposed/relay.wrangler.jsonc).
+  A list that names no such entry stops the script with a `PublishedRelayError`, and a list the app
+  would refuse stops it with a `ConfigError`, both before anything is built or published.
 - The TeX files: never. A new TeX set is still part B, step 4, by hand
   (`node infra/release/upload-r2.mjs`). Then set the repository variable `VITE_ASSETS_BASE_URL` to
   the new version's folder and run the deploy workflow by hand with "force" (Actions, deploy, Run

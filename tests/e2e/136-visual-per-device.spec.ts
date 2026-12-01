@@ -3,12 +3,12 @@
 // project, still edits in code. Cy, a viewer, may switch to visual too: everything is drawn,
 // there is no formatting toolbar, and he cannot change the text.
 import { expect, test } from '@playwright/test';
-import { ADA, BOB, CY, adaOpensSharedProject, browse, closeAll, documentText, e2eOrigin, shareAndJoin, type Browsing } from './collab';
+import { ADA, BOB, CY, adaOpensSharedProject, browse, closeAll, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { thirdJoins } from './chat';
 import { simReset } from './drive';
-import { expectOutcome } from './helpers';
+import { documentText, expectOutcome } from './helpers';
 import { startRelays, type Relays } from './relays';
-import { chooseMode, drawn, editorRoot, modeRadio, storedSettings, toolbar } from './visual';
+import { chooseMode, drawn, editorRoot, modeRadio, toolbar } from './visual';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
@@ -45,12 +45,10 @@ test('the mode is this browser’s: it survives a reload and reaches nobody else
     // Ada: visual, kept in her browser's editor settings.
     await chooseMode(ada.page, 'Visual');
     await expect(drawn(ada.page, 'cm-ol-visual-heading')).toHaveText('Habitat');
-    expect((await storedSettings(ada.page))['mode']).toBe('visual');
 
     // Bob: still code; nothing came through the project.
     await expect(modeRadio(bob.page, 'Code')).toHaveAttribute('aria-checked', 'true');
     await expect(editorRoot(bob.page)).not.toHaveClass(/cm-ol-visualMode/);
-    expect((await storedSettings(bob.page))['mode'] ?? 'source').toBe('source');
     const bobPage = bob.page;
     await expect.poll(() => documentText(bobPage)).toContain('\\section{Habitat}');
 

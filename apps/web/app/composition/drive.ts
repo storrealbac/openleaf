@@ -16,25 +16,19 @@
 //   script loads on the first press of Sign in, not before.
 // - Neither: inert stand-ins, and `drive: null` hides every Drive control.
 //
-// The simulator switch works only in a build made with VITE_E2E_HOOKS=1, which is
-// how `bun run selftest` builds the app for its end-to-end layers. A deployed build
-// does not have it, so no page script can swap the account or the Drive address
-// there. Within a test build it is read from a global and accepts only a loopback
-// origin.
+// The simulator switch works only in a build made with VITE_E2E_HOOKS=1 (page-hooks.ts).
+// Within a test build it accepts only a loopback origin and a `.test` account; a
+// global set to anything else is a ConfigError, and the page then has no Drive and
+// no relay rather than Google's or the build's (production.ts, remotePorts).
 import type { Account, AuthState, ProjectStorePort } from '@core/application';
 import type { FakeAuth } from '@core/application/fakes';
 import type { PickerOutcome } from '@lib/storage-gdrive/testing/picker';
+import { ConfigError } from '../config';
 import type { DriveServices } from './services';
 
 declare global {
   interface Window {
-    /** Origin of the Drive simulator, set by end-to-end tests before the app loads. */
-    __driveSimulator?: string;
-    /** The fake account of this browser context, with the prefix of the tokens its FakeAuth issues. Only with `__driveSimulator`. */
-    __driveAccount?: { email: string; name: string | null; tokenPrefix: string };
-    /** ws:// loopback relays for this context's rooms. Only with `__driveSimulator`. */
-    __collabRelays?: readonly string[];
-    /** Installed only when `__driveSimulator` is set. */
+    /** Installed only when `__driveSimulator` is set (page-hooks.ts). */
     __driveTest?: DriveTestHooks;
   }
 }
@@ -53,7 +47,7 @@ export interface DriveTestHooks {
   authState(): AuthState['status'];
   /** Sign-in windows opened so far: nothing but a press of a sign-in control may open one. */
   windowsOpened(): number;
-  /** M4g Task 6: windows that asked for one more scope (the personal sync's drive.appdata) so far. */
+  /** Windows that asked for one more scope (the personal sync's drive.appdata) so far. */
   scopeWindowsOpened(): number;
   /** Takes the simulator down (every Drive connection drops) or brings it back. */
   simulatorDown(on: boolean): Promise<void>;
@@ -61,40 +55,22 @@ export interface DriveTestHooks {
   nextPicker(outcome: Extract<PickerOutcome, 'grant' | 'cancel' | 'unavailable' | 'error' | 'silent'>): void;
 }
 
-const LOOPBACK_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):\d{1,5}$/;
-const LOOPBACK_RELAY = /^ws:\/\/(localhost|127\.0\.0\.1|\[::1\]):\d{1,5}$/;
 const TOKEN_PREFIX = /^[a-z][a-z0-9]{0,15}-token-$/;
 const EMAIL = /^[^\s@]{1,64}@[a-z0-9.-]{1,64}\.test$/;
 
-/** The Drive simulator's origin when an end-to-end run asked for it, else null. */
-export function driveSimulatorOrigin(): string | null {
-  if (import.meta.env['VITE_E2E_HOOKS'] !== '1') return null;
-  if (typeof window === 'undefined') return null;
-  const origin = window.__driveSimulator;
-  return typeof origin === 'string' && LOOPBACK_ORIGIN.test(origin) ? origin : null;
-}
-
 /**
- * The fake account an end-to-end context asked for, or null for FakeAuth's default
- * (ada@example.test with fake-token-N, as e2e 30 to 38 use). Only an `.test`
- * address and a short `<name>-token-` prefix are accepted.
+ * The fake account an end-to-end context asked for in window.__driveAccount: null when it asked
+ * for none (FakeAuth's default, ada@example.test with fake-token-N, as e2e 30 to 38 use). Only an
+ * `.test` address and a short `<name>-token-` prefix are accepted; anything else is a ConfigError
+ * (the value is not printed: it names a person, even if a made-up one).
  */
-export function testAccount(): { account: Account; tokenPrefix: string } | null {
-  if (driveSimulatorOrigin() === null) return null;
-  const wanted = window.__driveAccount;
-  if (!wanted || typeof wanted !== 'object') return null;
-  const { email, name, tokenPrefix } = wanted;
-  if (typeof email !== 'string' || !EMAIL.test(email) || typeof tokenPrefix !== 'string' || !TOKEN_PREFIX.test(tokenPrefix)) return null;
+export function testAccount(wanted: unknown): { account: Account; tokenPrefix: string } | null | ConfigError {
+  if (wanted === undefined) return null;
+  const invalid = new ConfigError('__driveAccount', 'not-a-test-account', 'is not a test account: { email: "<name>@<host>.test", name, tokenPrefix: "<name>-token-" }');
+  if (!wanted || typeof wanted !== 'object') return invalid;
+  const { email, name, tokenPrefix } = wanted as { email?: unknown; name?: unknown; tokenPrefix?: unknown };
+  if (typeof email !== 'string' || !EMAIL.test(email) || typeof tokenPrefix !== 'string' || !TOKEN_PREFIX.test(tokenPrefix)) return invalid;
   return { account: { email, name: typeof name === 'string' && name !== '' ? name : null }, tokenPrefix };
-}
-
-/** The relays an end-to-end context asked for (ws:// on this machine only), or null. */
-export function testRelays(): string[] | null {
-  if (driveSimulatorOrigin() === null) return null;
-  const wanted: unknown = window.__collabRelays;
-  if (!Array.isArray(wanted)) return null;
-  const relays = wanted.filter((r): r is string => typeof r === 'string' && LOOPBACK_RELAY.test(r));
-  return relays.length > 0 && relays.length === wanted.length ? [...new Set(relays)] : null;
 }
 
 /** Puts the test hooks on `window.__driveTest`. */
@@ -129,9 +105,4 @@ export function driveServices(store: ProjectStorePort): DriveServices {
       return new Set((await store.list()).filter((meta) => meta.remoteId !== null).map((meta) => meta.id));
     },
   };
-}
-
-/** A Drive file's name without the project-file extension, for display. */
-export function remoteDisplayName(name: string): string {
-  return name.replace(/\.texproj$/i, '') || name;
 }

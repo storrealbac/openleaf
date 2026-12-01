@@ -51,14 +51,13 @@ test('a viewer reads the chat, cannot post, and a chat change it forces out chan
     await expect(cyPane.getByRole('button', { name: /^(Edit|Delete) / })).toHaveCount(0);
     // Opened from its toggle, the viewer's pane gives the focus to its heading (there is no text box).
     await expect(cyPane.getByRole('heading', { level: 2, name: 'Chat' })).toBeFocused();
-    // Ada's message is in the saved file before the forgery, so its chat part names the chat's array.
+    // Ada's message is in the saved file before the forgery.
     await expectChatFile(request, file.id, FROM_ADA, true);
 
     // A chat change made outside the app, forced into the room from the viewer's page.
     const access = await readAccess(request, file.id);
     if (!access) throw new Error('no access list in the project file');
-    const saved = await chatBin(request, file.id);
-    const update = chatPostUpdate(saved ? new Uint8Array(saved) : null, {
+    const update = chatPostUpdate({
       id: 'forged-by-the-viewer',
       author: { id: CY.email, name: CY.name },
       at: Date.now(),

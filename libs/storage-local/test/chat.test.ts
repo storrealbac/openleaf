@@ -1,8 +1,8 @@
 // M4i: the chat part of a stored project and this device's read marks.
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { StoredProject } from '@core/application';
 import { createIndexedDbStore, readMarksDbName } from '../src/index';
-import { freshDbName } from './databases';
+import { deleteAfterTest, freshDbName } from './databases';
 
 const encoder = new TextEncoder();
 
@@ -20,26 +20,12 @@ function project(id: string, updatedAt: number, overrides: Partial<StoredProject
   };
 }
 
-const marksDbs: string[] = [];
-
 /** A fresh projects database whose read marks database is deleted after the test as well. */
 function freshStoreName(): string {
   const name = freshDbName();
-  marksDbs.push(readMarksDbName(name));
+  deleteAfterTest(readMarksDbName(name));
   return name;
 }
-
-function deleteDatabase(name: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.deleteDatabase(name);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error ?? new Error(`could not delete ${name}`));
-  });
-}
-
-afterEach(async () => {
-  await Promise.all(marksDbs.splice(0).map(deleteDatabase));
-});
 
 function rawOpen(dbName: string, version: number, stores: readonly string[]): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

@@ -19,8 +19,6 @@ export interface TemplateGalleryProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   catalog: TemplateCatalog;
-  /** Starts on this template's name step (stories). */
-  initialTemplate?: string;
   /** Where focus goes when the gallery closes (base-ui's finalFocus). */
   finalFocus?: true | (() => HTMLElement | null);
 }
@@ -31,7 +29,7 @@ export interface TemplateGalleryProps {
  * one asks for the project's name, creates the project from the template's zip
  * through app.createFromTemplate, and opens it.
  */
-export function TemplateGallery({ open, onOpenChange, catalog, initialTemplate, finalFocus = true }: TemplateGalleryProps) {
+export function TemplateGallery({ open, onOpenChange, catalog, finalFocus = true }: TemplateGalleryProps) {
   const t = useT('projects');
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -41,20 +39,20 @@ export function TemplateGallery({ open, onOpenChange, catalog, initialTemplate, 
         data-slot="template-gallery"
         className="flex max-h-[min(52rem,calc(100svh-2rem))] flex-col gap-4 sm:max-w-5xl"
       >
-        {open ? <Gallery catalog={catalog} initialTemplate={initialTemplate} onCancel={() => onOpenChange(false)} /> : null}
+        {open ? <Gallery catalog={catalog} onCancel={() => onOpenChange(false)} /> : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-function Gallery({ catalog, initialTemplate, onCancel }: { catalog: TemplateCatalog; initialTemplate?: string | undefined; onCancel(): void }) {
+function Gallery({ catalog, onCancel }: { catalog: TemplateCatalog; onCancel(): void }) {
   const t = useT('projects');
   const text = useTemplateText();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ attempt: number; listing: Listing } | null>(null);
   const listing: Listing = result !== null && result.attempt === attempt ? result.listing : { status: 'loading' };
   const [category, setCategory] = useState<TemplateCategory | null>(null);
-  const [chosen, setChosen] = useState<string | null>(initialTemplate ?? null);
+  const [chosen, setChosen] = useState<string | null>(null);
   const backTo = useRef<string | null>(null);
   const grid = useRef<HTMLUListElement>(null);
 

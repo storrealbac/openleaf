@@ -153,13 +153,11 @@ function yjs(): Yjs {
  * send it. The chat is a `Y.Array` of plain message objects in a document of its
  * own (plan M4i, Task 2); the array is named "chat", as the adapter in
  * `libs/collab-yjs/src/chat.ts` names it, so the update is a real chat change. The
- * tests that use it check that its text reaches no page and no saved file.
+ * tests that use it check that its text reaches no page and no saved file. It is built on an
+ * empty document: the saved chat part is not read.
  */
-export function chatPostUpdate(saved: Uint8Array | null, message: { id: string; author: { id: string; name: string }; at: number; text: string }): Uint8Array {
+export function chatPostUpdate(message: { id: string; author: { id: string; name: string }; at: number; text: string }): Uint8Array {
   const Y = yjs();
-  // The adapter's layout (libs/collab-yjs/src/chat.ts): the array is named "chat", and the saved
-  // part is a marker and a format byte followed by a Yjs update, so it is not read here.
-  void saved;
   const name = 'chat';
   const doc = new Y.Doc();
   const before = Y.encodeStateVector(doc);

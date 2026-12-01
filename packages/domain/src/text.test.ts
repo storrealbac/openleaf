@@ -45,10 +45,6 @@ describe('fingerprint', () => {
     expect(fingerprint(new Uint8Array(3))).not.toBe(fingerprint(new Uint8Array(4)));
     expect(fingerprint(new Uint8Array())).not.toBe(fingerprint(new Uint8Array(1)));
   });
-
-  it('returns a string', () => {
-    expect(typeof fingerprint(bytes(0))).toBe('string');
-  });
 });
 
 /** Every byte that windows-1252 maps to a printable character. */

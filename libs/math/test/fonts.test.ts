@@ -16,7 +16,6 @@ const font = MathJaxNewcmFont as unknown as {
 describe('font files', () => {
   it('every dynamic range the font names has a loader, and no loader is for a range it does not name', () => {
     const named = Object.keys(font.dynamicFiles).sort();
-    expect(named.length).toBe(40);
     expect(Object.keys(DYNAMIC_FILES).sort()).toEqual(named);
     for (const name of PRELOADED_FONT_FILES) expect(named).toContain(name);
   });

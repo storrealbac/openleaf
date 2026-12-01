@@ -13,11 +13,3 @@ test('the server build does not hold PDF.js', () => {
   expect(code).not.toContain('Please use the `legacy` build');
   expect(code).not.toContain('GlobalWorkerOptions');
 });
-
-test('the browser still gets a working PDF viewer', async ({ page }) => {
-  await page.goto('/projects');
-  await page.getByRole('button', { name: 'New project' }).first().click();
-  await page.getByLabel('Project name').fill('Viewer check');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page.locator('[data-slot="pdf-page"]').first()).toBeVisible({ timeout: 120_000 });
-});

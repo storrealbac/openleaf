@@ -26,7 +26,7 @@ Ports: web dev 5200, e2e preview 5201, TeX assets 5190. Port 5173 is left to the
 
 | Folder | Role | May import |
 |---|---|---|
-| `packages/domain`, `packages/application` (`@core/*`) | The hexagon: pure TypeScript domain rules, use cases, port interfaces | `application` imports `domain`; nothing else, no vendor package (`vitest` only in tests and `src/testing/`) |
+| `packages/domain`, `packages/application` (`@core/*`) | The hexagon: pure TypeScript domain rules, use cases, port interfaces; in `application`, `src/features/<slice>/` holds one use case with its own port, fake and contract suite | `application` imports `domain`; nothing else, no vendor package (`vitest` only in tests and in a `testing/` folder under `src/`) |
 | `libs/*` (`@lib/*`) | One adapter per technology, plus the shared `ui`, `i18n`, `config` | `@core/*`, `@lib/ui`, `@lib/i18n`, `@lib/config`; never another adapter |
 | `apps/web`, `apps/relay`, `apps/relay-node` (`@app/*`) | Deployables and wiring | anything |
 | `infra/*` (`@infra/*`) | Asset builds (TeX Live tree, engine bundle) | anything |
@@ -34,6 +34,11 @@ Ports: web dev 5200, e2e preview 5201, TeX assets 5190. Port 5173 is left to the
 
 The import rules are the ESLint rule `openleaf/boundaries` (`libs/config/eslint/boundaries.js`), proved by
 `libs/config/test/boundaries.test.mjs`. Relative paths that climb into another package count too.
+In `packages/application/src`, a slice (`features/<slice>/`) imports its own files, `shared/` and `@core/domain`, and another
+slice only through its `api.ts` and `*-port.ts` files; `shared/` imports no slice; neither imports the barrels or `use-cases/`;
+shipped code imports no `testing/` folder (`libs/config/test/slice-boundaries.test.mjs`).
+Rules born of past bugs, each proved by a test beside it: `openleaf/no-unhandled-chain` (a discarded `.then`/`.finally` chain handles its rejection), `no-restricted-imports` in `apps/web/app` (PDF.js, MathJax, Hunspell, the engine and every catalog only where they belong, `libs/config/eslint/web-entries.js`), `no-restricted-properties` in tests (`indexedDB.deleteDatabase` only in a `test/databases.ts` helper).
+Configuration rules (`libs/config/eslint/configuration.js`): `openleaf/config-read-once` (`import.meta.env` and `process.env` only in `apps/web/app/config.ts` and `apps/relay-node/src/main.ts`), `openleaf/no-fallback-destination` (no address literal stands in for a missing value), `openleaf/test-hooks-in-composition` (the end-to-end `window.__<name>` globals only in `apps/web/app/composition/page-hooks.ts`).
 `spikes/` is throwaway M0 code: outside the workspace, lint and tests.
 
 Packages are consumed as TypeScript source through `exports`; there is no per-package build.
@@ -61,6 +66,10 @@ bun run --filter @core/domain --filter @core/application test
   `projectStoreContract`, `projectDocumentContract`, `archiveContract`, `cryptoContract`, and
   `FakeCompiler`, `MemoryProjectStore`, `MemoryProjectDocumentPort`, `FakeArchive`, `FakeCrypto`.
   An adapter proves itself with, for example, `archiveContract(() => createZipArchive())` in a test file.
+- **Every port is required.** `createApp` throws `MissingPortError` (its `missing` lists the names) for a
+  composition that leaves one out, and builds nothing; no in-memory stand-in takes its place. Tests and the
+  self-test page pass `inMemoryPorts()` from `@core/application/fakes` for the ports they are not about (no spell
+  check engine, the chat, organization, personal words and sync choice in memory, `personalRemote: null`).
 
 ## UI kit and translations
 

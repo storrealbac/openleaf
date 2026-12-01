@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
+import { useNow } from '../../state/clock';
 import { referenceError, refreshedByLabel, useReferenceAccount, whichIsGone, type ReferenceError } from './model';
 import { ErrorLine, KeyWarnings } from './parts';
 import { ZoteroAccountDialog } from './ZoteroAccountDialog';
@@ -35,14 +36,13 @@ export interface LinkedFileBarProps {
   link: FileLink;
   /** A viewer: the bar and no action. */
   readOnly: boolean;
-  /** The clock of "refreshed 5 minutes ago" (stories fix it). */
-  now?: () => number;
 }
 
 /** Above a linked file's editor: where it comes from, when and by whom it was refreshed; Refresh and Unlink for editors. */
-export function LinkedFileBar({ session, path, link, readOnly, now = Date.now }: LinkedFileBarProps) {
+export function LinkedFileBar({ session, path, link, readOnly }: LinkedFileBarProps) {
   const t = useT('editor');
   const { app } = useServices();
+  const now = useNow();
   const references = app.references;
   const account = useReferenceAccount(references);
   const [state, setState] = useState<RefreshState>({ kind: 'idle' });
@@ -117,7 +117,7 @@ export function LinkedFileBar({ session, path, link, readOnly, now = Date.now }:
       <LinkedFileBarView
         path={path}
         link={link}
-        now={now()}
+        now={now}
         canEdit={!readOnly}
         state={state}
         onRefresh={refresh}
@@ -134,7 +134,7 @@ export function LinkedFileBar({ session, path, link, readOnly, now = Date.now }:
   );
 }
 
-export interface LinkedFileBarViewProps {
+interface LinkedFileBarViewProps {
   path: string;
   link: FileLink;
   /** The time "refreshed … ago" counts from. */
@@ -152,7 +152,7 @@ export interface LinkedFileBarViewProps {
   onCancelUnlink(): void;
 }
 
-export function LinkedFileBarView(props: LinkedFileBarViewProps) {
+function LinkedFileBarView(props: LinkedFileBarViewProps) {
   const t = useT('editor');
   const { i18n } = useTranslation();
   const { path, link, canEdit, state } = props;

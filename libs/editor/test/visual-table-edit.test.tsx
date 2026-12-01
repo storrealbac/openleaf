@@ -1,7 +1,8 @@
 import { undo } from '@codemirror/commands';
 import { Annotation, Transaction } from '@codemirror/state';
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
-import { describe, expect, it, vi } from 'vitest';
+import { editTabular, parseTabular, type SourceChange, type TabularEdit } from '@core/domain';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { gridsIn, TABLE_USER_EVENT, type Grid } from '../src/visual/table/grid';
 import type { TableAction } from '../src/visual/table/texts';
@@ -11,8 +12,9 @@ import { at, cursor, recordingBinding } from './visual-helpers';
 /*
  * Editing a table in the visual mode (M4h Part 2, Task 7): the cell editor, moving and
  * selecting in the grid, the toolbar's actions with literal documents before and after, one
- * undo step each, the user's edit for a tracking binding, read-only, and a collaborator's edit
- * while this user is in the grid. The rules are at the top of src/visual/table/grid.ts.
+ * undo step each, the user's edit for a tracking binding, read-only, a collaborator's edit
+ * while this user is in the grid, and what becomes of the text typed in an open cell whose grid is
+ * drawn again, goes or is taken for another table. The rules are at the top of src/visual/table/grid.ts.
  * Written without being run (see the task's report): the organizer runs them.
  */
 
@@ -551,5 +553,344 @@ describe('a collaborator’s edit while this user is in the grid', () => {
     for (const key of ['{ArrowRight}', '{ArrowDown}', '{Shift>}{ArrowLeft}{/Shift}', '{Escape}']) await userEvent.keyboard(key);
     expect(b.changes).toHaveLength(0);
     expect(view.state.doc.toString()).toBe(text);
+  });
+});
+
+/** The typed texts shown outside the document, in the panel under the text. */
+const keptTexts = (view: EditorView): string[] => [...view.dom.querySelectorAll<HTMLTextAreaElement>('.cm-panels .cm-ol-tableKept textarea')].map((a) => a.value);
+const keptPanel = (view: EditorView): HTMLElement | null => view.dom.querySelector<HTMLElement>('.cm-panels .cm-ol-tableKept');
+const keptButton = (view: EditorView, name: string): HTMLButtonElement => {
+  const b = [...(keptPanel(view)?.querySelectorAll('button') ?? [])].find((x) => x.textContent === name);
+  if (!b) throw new Error(`no button ${name}`);
+  return b;
+};
+const edited = (source: string, edit: TabularEdit): SourceChange[] => {
+  const t = parseTabular(source, 0);
+  if ('reason' in t) throw new Error(t.reason);
+  const changes = editTabular(source, t, edit);
+  if (!changes) throw new Error(`refused: ${edit.kind}`);
+  return changes;
+};
+const applied = (s: string, changes: readonly SourceChange[]): string => {
+  let out = '';
+  let p = 0;
+  for (const c of changes) {
+    out += s.slice(p, c.from) + c.insert;
+    p = c.to;
+  }
+  return out + s.slice(p);
+};
+const EMPTY = lines(R`\begin{tabular}{lc}`, R` & b \\`, R`c & d \\`, R`\end{tabular}`);
+const EMPTY_LOWER = lines(R`\begin{tabular}{lc}`, R` & q \\`, R`r & s \\`, R`\end{tabular}`);
+const BLANK = lines(R`\begin{tabular}{lc}`, R` &  \\`, R` &  \\`, R`\end{tabular}`);
+
+describe('a text typed in an open cell is never lost, and never saved elsewhere', () => {
+  async function typed(view: EditorView, row: number, col: number, text: string): Promise<void> {
+    await userEvent.click(cellAt(view, row, col));
+    await userEvent.fill(inputAt(view), text);
+  }
+  const filler = Array.from({ length: 400 }, (_, i) => `Line ${i}.`).join('\n\n');
+  /** As a wheel does, until the table is not drawn any more (one jump is not enough in Firefox). */
+  async function scrolledAway(view: EditorView): Promise<void> {
+    for (let y = 100; y <= 6000 && gridsIn(view).length > 0; y += 100) {
+      view.scrollDOM.scrollTop = y;
+      await frames();
+    }
+    expect(gridsIn(view)).toHaveLength(0);
+    await frames();
+  }
+
+  it('scrolled out of the drawn part: saved in its cell, one undo step', async () => {
+    const text = `Before.\n${T1}\n${filler}`;
+    const { view } = await visual(text);
+    view.scrollDOM.scrollTop = 0;
+    await expect.poll(() => cellOf(view, 0, 0)).not.toBeNull();
+    await typed(view, 0, 0, 'zebra');
+    await scrolledAway(view);
+    expect(view.state.doc.toString()).toBe(text.replace('a & b', 'zebra & b'));
+    view.scrollDOM.scrollTop = 0;
+    await expect.poll(() => cellOf(view, 0, 0)?.textContent).toBe('zebra');
+    expect(inputOf(view)).toBeNull();
+    undo(view);
+    expect(view.state.doc.toString()).toBe(text);
+  });
+
+  it('a refused text scrolled out is shown with its reason, and open again when its table is back', async () => {
+    const text = `Before.\n${T1}\n${filler}`;
+    const { view } = await visual(text);
+    view.scrollDOM.scrollTop = 0;
+    await expect.poll(() => cellOf(view, 0, 0)).not.toBeNull();
+    await typed(view, 0, 0, 'x & zebra');
+    await scrolledAway(view);
+    expect(view.state.doc.toString()).toBe(text);
+    expect(keptTexts(view)).toEqual(['x & zebra']);
+    expect(keptPanel(view)?.textContent).toContain('Not saved: & would start a new cell.');
+    view.scrollDOM.scrollTop = 0;
+    await expect.poll(() => inputOf(view)?.value).toBe('x & zebra');
+    expect(inputAt(view).closest('td')?.dataset['row']).toBe('0');
+    expect(view.contentDOM.querySelector('.cm-ol-tableMessage')?.textContent).toContain('Not saved: &');
+    expect(keptPanel(view)).toBeNull();
+  });
+
+  it('a diagnostic that shows the table as source: saved in its cell', async () => {
+    const { view, rerender } = await visual(doc(T1));
+    await typed(view, 0, 0, 'zebra');
+    await rerender({ diagnostics: [{ line: 3, severity: 'warning', message: 'Overfull' }] });
+    await frames();
+    expect(gridsIn(view)).toHaveLength(0);
+    expect(view.state.doc.toString()).toBe(doc(T1.replace('a & b', 'zebra & b')));
+    expect(keptPanel(view)).toBeNull();
+  });
+
+  it('the table deleted by someone else: the text is on the page, said, copied, and closed', async () => {
+    const { view } = await visual(doc(T1));
+    await typed(view, 0, 0, 'zebra');
+    peer(view, 0, at(view, 'After'), '');
+    await frames();
+    expect(view.state.doc.toString()).toBe('After.');
+    expect(keptTexts(view)).toEqual(['zebra']);
+    expect(keptPanel(view)?.getAttribute('role')).toBe('region');
+    expect(keptPanel(view)?.getAttribute('aria-label')).toBe('Text not saved in the table');
+    await expect.poll(() => announced(view)).toBe('Not saved: the table is gone or can no longer be read. Your text is below the document.');
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    onTestFinished(() => write.mockRestore());
+    await userEvent.click(keptButton(view, 'Copy'));
+    expect(write).toHaveBeenCalledWith('zebra');
+    await expect.poll(() => announced(view)).toBe('Copied');
+    await userEvent.click(keptButton(view, 'Close'));
+    expect(keptPanel(view)).toBeNull();
+    expect(view.hasFocus).toBe(true);
+  });
+
+  it('the clipboard refused: the text is selected for the keyboard', async () => {
+    const { view } = await visual(doc(T1));
+    await typed(view, 0, 0, 'zebra');
+    peer(view, 0, at(view, 'After'), '');
+    await frames();
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+    onTestFinished(() => write.mockRestore());
+    await userEvent.click(keptButton(view, 'Copy'));
+    const area = keptPanel(view)?.querySelector('textarea');
+    await expect.poll(() => document.activeElement).toBe(area);
+    expect([area?.selectionStart, area?.selectionEnd]).toEqual([0, 5]);
+  });
+
+  it.each(['$', '%', R`\begin{verbatim}`, '{', R`\verb|`, R`\begin{itemize}`])('%s typed by someone in the line above: saved, or still open', async (insert) => {
+    const { view } = await visual(`Before\n${T1}\nAfter.`);
+    await typed(view, 0, 0, 'zebra');
+    peer(view, 3, 3, insert);
+    await frames();
+    if (inputOf(view)) {
+      expect(inputAt(view).value).toBe('zebra');
+      expect(document.activeElement).toBe(inputOf(view));
+      await userEvent.keyboard('{Enter}');
+    }
+    expect(view.state.doc.toString()).toBe(`Bef${insert}ore\n${T1.replace('a & b', 'zebra & b')}\nAfter.`);
+  });
+
+  it('a change far above that is not read again in time: saved in its cell', { timeout: 60_000 }, async () => {
+    const para = Array.from({ length: 2500 }, (_, i) => `Paragraph ${i} with \\textbf{bold} and $x_${i}$ and \\cite{a${i}} and some more words here.`).join('\n');
+    const { view } = await visual(`Before\n\n${para}\n\n${T1}\nAfter.`);
+    await expect
+      .poll(
+        () => {
+          view.scrollDOM.scrollTop = 1e7;
+          return cellOf(view, 0, 0);
+        },
+        { timeout: 30_000 },
+      )
+      .not.toBeNull();
+    await typed(view, 0, 0, 'zebra');
+    peer(view, 3, 3, R`\section{`);
+    // The reader had 20 ms: it stopped before the table, so no grid is drawn.
+    expect(gridsIn(view)).toHaveLength(0);
+    await frames();
+    expect(view.state.doc.toString()).toContain('\nzebra & b \\\\\n');
+    expect(keptPanel(view)).toBeNull();
+  });
+
+  it('a row put in above by someone else: the cell stays open, nothing is said, Enter saves it in its own row', async () => {
+    const { view } = await visual(doc(T1));
+    await typed(view, 0, 0, 'zebra');
+    const input = inputAt(view);
+    input.setSelectionRange(2, 3);
+    peer(view, at(view, R`a & b \\`), at(view, R`a & b \\`), 'n & m \\\\\n');
+    await frames();
+    expect(inputOf(view)).toBe(input);
+    expect(input.value).toBe('zebra');
+    expect(document.activeElement).toBe(input);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([2, 3]);
+    expect(input.closest('td')?.dataset['row']).toBe('1');
+    expect(input.getAttribute('aria-label')).toBe('Cell, row 2, column 1');
+    expect(announced(view)).toBe('');
+    expect(view.contentDOM.querySelector('.cm-ol-tableNote')?.textContent).toBe('');
+    await userEvent.keyboard('{Enter}');
+    expect(view.state.doc.toString()).toBe(doc(T1.replace('a & b', 'n & m \\\\\nzebra & b')));
+    expect(document.activeElement).toBe(cellOf(view, 1, 0));
+  });
+
+  it('an empty cell, and a row put in above whose cell is empty too: never saved in that row', async () => {
+    const { view } = await visual(doc(EMPTY));
+    await typed(view, 0, 0, 'zebra');
+    const p = at(view, R` & b \\`);
+    peer(view, p, p, ' & new \\\\\n');
+    await frames();
+    expect(inputAt(view).value).toBe('zebra');
+    expect(inputAt(view).closest('td')?.dataset['row']).toBe('1');
+    await userEvent.keyboard('{Enter}');
+    expect(view.state.doc.toString()).toBe(doc(EMPTY.replace(' & b', ' & new \\\\\n zebra& b')));
+  });
+
+  it.each([
+    ['a row below', T1, [0, 1], { kind: 'insert-row', at: 1 }, [0, 1]],
+    ['a row above', BLANK, [1, 0], { kind: 'insert-row', at: 0 }, [2, 0]],
+    ['a row above', BLANK, [0, 1], { kind: 'insert-row', at: 0 }, [1, 1]],
+    ['a row between', BLANK, [1, 1], { kind: 'insert-row', at: 1 }, [2, 1]],
+    ['a row above deleted', T3, [2, 1], { kind: 'delete-row', at: 0 }, [1, 1]],
+    ['a column on the left', T1, [0, 1], { kind: 'insert-column', at: 1 }, [0, 2]],
+    ['a column on the right', T1, [0, 1], { kind: 'insert-column', at: 2 }, [0, 1]],
+    ['a first column', BLANK, [0, 0], { kind: 'insert-column', at: 0 }, [0, 1]],
+    ['a column on the right', BLANK, [0, 0], { kind: 'insert-column', at: 1 }, [0, 0]],
+    ['a column on the left', BLANK, [1, 1], { kind: 'insert-column', at: 1 }, [1, 2]],
+    ['a last column', BLANK, [1, 1], { kind: 'insert-column', at: 2 }, [1, 1]],
+    ['a column on the left deleted', T1, [1, 1], { kind: 'delete-column', at: 0 }, [1, 0]],
+    ['borders', T1, [1, 1], { kind: 'set-row-border', row: 1, side: 'top', on: true }, [1, 1]],
+    ['another cell of the row', EMPTY, [0, 0], { kind: 'set-cell', row: 0, column: 1, text: 'other' }, [0, 0]],
+    ['another empty cell of the row', BLANK, [0, 1], { kind: 'set-cell', row: 0, column: 0, text: 'other' }, [0, 1]],
+  ] as [string, string, [number, number], TabularEdit, [number, number]][])('%s by someone else: the open cell is followed (case %#)', async (_name, table, [row, col], edit, [nextRow, nextCol]) => {
+    const { view } = await visual(doc(table));
+    await typed(view, row, col, 'zebra');
+    const base = at(view, R`\begin{tabular}`);
+    const changes = edited(table, edit);
+    view.dispatch({ changes: changes.map((c) => ({ from: base + c.from, to: base + c.to, insert: c.insert })), annotations: Transaction.addToHistory.of(false) });
+    await frames();
+    const after = applied(table, changes);
+    expect(view.state.doc.toString()).toBe(doc(after));
+    expect(inputAt(view).value).toBe('zebra');
+    expect(announced(view)).toBe('');
+    await userEvent.keyboard('{Enter}');
+    expect(view.state.doc.toString()).toBe(doc(applied(after, edited(after, { kind: 'set-cell', row: nextRow, column: nextCol, text: 'zebra' }))));
+  });
+
+  it('the row deleted by someone else: nothing is saved in the row that took its place, and the text is on the page', async () => {
+    const { view } = await visual(doc(BLANK));
+    await typed(view, 0, 0, 'zebra');
+    const row = at(view, ' &  \\\\\n');
+    peer(view, row, row + ' &  \\\\\n'.length, '');
+    await frames();
+    expect(view.state.doc.toString()).not.toContain('zebra');
+    expect(inputOf(view)).toBeNull();
+    expect(keptTexts(view)).toEqual(['zebra']);
+  });
+
+  it('the same cell changed by someone else: closed and said as before, and the typed text is on the page', async () => {
+    const { view } = await visual(doc(T1));
+    await typed(view, 1, 1, 'draft');
+    const d = at(view, 'd \\\\');
+    peer(view, d, d + 1, 'delta');
+    await frames();
+    expect(inputOf(view)).toBeNull();
+    expect(document.activeElement).toBe(cellOf(view, 1, 1));
+    await expect.poll(() => announced(view)).toBe('Someone else changed this cell: your edit was closed.');
+    expect(view.state.doc.toString()).toBe(doc(T1.replace('d \\\\', 'delta \\\\')));
+    expect(keptTexts(view)).toEqual(['draft']);
+  });
+
+  it('nothing typed: a cell that goes leaves nothing on the page', async () => {
+    const { view } = await visual(doc(T1));
+    await userEvent.click(cellAt(view, 0, 0));
+    peer(view, 0, at(view, 'After'), '');
+    await frames();
+    expect(view.state.doc.toString()).toBe('After.');
+    expect(keptPanel(view)).toBeNull();
+  });
+
+  it.each([
+    ['a line between them', '\nBetween.\n', 9, EMPTY_LOWER],
+    ['on neighbouring lines', '\n', 7, EMPTY_LOWER],
+    ['equal, a line between them', '\nBetween.\n', 9, EMPTY],
+    ['equal, on neighbouring lines', '\n', 7, EMPTY],
+  ])('two tables, %s: what was typed in the upper one never reaches the lower one', async (_name, between, lowerLine, lower) => {
+    const errors: string[] = [];
+    const onError = (e: ErrorEvent) => {
+      errors.push(e.message);
+      e.preventDefault();
+    };
+    window.addEventListener('error', onError);
+    onTestFinished(() => window.removeEventListener('error', onError));
+    const { view, rerender } = await visual(`Before.\n${EMPTY}${between}${lower}\nAfter.`, { diagnostics: [{ line: lowerLine, severity: 'warning', message: 'lower' }] });
+    expect(gridsIn(view)).toHaveLength(1);
+    await typed(view, 0, 0, 'zebra');
+    // The next compile: its diagnostic is on the upper table, none on the lower one.
+    await rerender({ diagnostics: [{ line: 3, severity: 'warning', message: 'upper' }] });
+    await frames();
+    expect(inputOf(view)).toBeNull();
+    expect(view.state.doc.toString()).toBe(`Before.\n${EMPTY.replace(' & b', ' zebra& b')}${between}${lower}\nAfter.`);
+    expect(errors).toEqual([]);
+  });
+
+  it('the editor becomes read-only: nothing is written, and the text is on the page', async () => {
+    const { view, rerender } = await visual(doc(T1));
+    await typed(view, 0, 0, 'zebra');
+    await rerender({ readOnly: true });
+    await frames();
+    expect(view.state.doc.toString()).toBe(doc(T1));
+    expect(inputOf(view)).toBeNull();
+    expect(keptTexts(view)).toEqual(['zebra']);
+    await expect.poll(() => announced(view)).toBe('Not saved: this file can no longer be edited here. Your text is below the document.');
+  });
+
+  it('a refused text and the switch to code: on the page with its reason, and open again in visual mode', async () => {
+    const { view, rerender } = await visual(doc(T1));
+    await typed(view, 0, 1, 'x & zebra');
+    view.focus();
+    await frames();
+    await rerender({ mode: 'source' });
+    await frames();
+    expect(view.state.doc.toString()).toBe(doc(T1));
+    expect(keptTexts(view)).toEqual(['x & zebra']);
+    expect(keptPanel(view)?.textContent).toContain('Not saved: & would start a new cell.');
+    await rerender({ mode: 'visual' });
+    await frames();
+    expect(inputAt(view).value).toBe('x & zebra');
+    expect(inputAt(view).getAttribute('aria-invalid')).toBe('true');
+    expect(keptPanel(view)).toBeNull();
+    await userEvent.fill(inputAt(view), 'zebra');
+    await userEvent.keyboard('{Enter}');
+    expect(view.state.doc.toString()).toBe(doc(T1.replace('a & b', 'a & zebra')));
+  });
+
+  it.each(['{Enter}', '{F2}', 'q'])('a refused text and %s on another cell: it stays in its editor, with its reason and the focus', async (key) => {
+    const { view } = await visual(doc(T1));
+    await typed(view, 0, 1, 'x & zebra');
+    view.focus();
+    await frames();
+    await cursor(view, at(view, 'Before.') + 7);
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(cellOf(view, 0, 0));
+    await userEvent.keyboard(key);
+    await frames();
+    expect(inputAt(view).value).toBe('x & zebra');
+    expect(inputAt(view).closest('td')?.dataset['col']).toBe('1');
+    expect(inputAt(view).getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(inputOf(view));
+    expect(keptPanel(view)).toBeNull();
+    expect(view.state.doc.toString()).toBe(doc(T1));
+  });
+
+  it('a table that cannot be read for a moment: the text is on the page, and open again when it can', async () => {
+    const { view } = await visual(doc(T1));
+    await typed(view, 0, 0, 'zebra');
+    const d = at(view, 'd \\\\');
+    peer(view, d, d, '{');
+    await frames();
+    expect(keptTexts(view)).toEqual(['zebra']);
+    peer(view, d + 2, d + 2, '}');
+    await frames();
+    expect(inputAt(view).value).toBe('zebra');
+    expect(keptPanel(view)).toBeNull();
+    inputAt(view).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(view.state.doc.toString()).toBe(doc(lines(R`\begin{tabular}{lc}`, R`zebra & b \\`, R`c & {d} \\`, R`\end{tabular}`)));
   });
 });

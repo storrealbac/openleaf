@@ -1,5 +1,5 @@
 /**
- * SpellCheckPort on Hunspell compiled to WebAssembly, in a module Web Worker (M4f, Task 2).
+ * SpellCheckPort on Hunspell compiled to WebAssembly, in a module Web Worker.
  * Plan: docs/superpowers/plans/2026-11-30-m4f-spell-check.md.
  *
  * Engine: `hunspell-wasm` 0.3.0 (Rotem Dan; Hunspell under MPL-1.1 / GPL-2.0+ / LGPL-2.1+), its

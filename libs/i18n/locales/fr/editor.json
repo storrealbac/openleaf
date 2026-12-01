@@ -29,6 +29,7 @@
     "hint": "Compile automatiquement quand vous arrêtez de taper."
   },
   "recompile": "Recompiler",
+  "stopCompile": "Arrêter la compilation",
   "downloadPdf": "Télécharger le PDF",
   "exportZip": "Exporter en zip",
   "exporting": "Préparation du zip…",
@@ -45,6 +46,7 @@
     },
     "commands": {
       "recompile": "Recompiler",
+      "stopCompile": "Arrêter la compilation",
       "autoCompileOn": "Activer la compilation automatique",
       "autoCompileOff": "Désactiver la compilation automatique",
       "downloadPdf": "Télécharger le PDF",
@@ -107,6 +109,7 @@
     "saveAsNew": "Enregistrer comme nouveau fichier",
     "keepLocal": "Garder uniquement dans ce navigateur",
     "saveAsNewFailed": "Le projet n’a pas pu être enregistré dans Google Drive. Réessayez dans un instant.",
+    "deleted": "Ce projet a été supprimé de ce navigateur et n’a donc pas été enregistré dans Google Drive. Il reviendra ici si vous continuez à le modifier.",
     "saveToDrive": "Enregistrer dans Google Drive",
     "saving": "Enregistrement dans Google Drive…",
     "saved": "Enregistré dans Google Drive.",
@@ -383,7 +386,8 @@
       "accepted_other": "{{count, number}} suggestions acceptées",
       "rejected_one": "Suggestion refusée",
       "rejected_many": "{{count, number}} de suggestions refusées",
-      "rejected_other": "{{count, number}} suggestions refusées"
+      "rejected_other": "{{count, number}} suggestions refusées",
+      "changed": "De nouvelles suggestions sont arrivées pendant que cette fenêtre était ouverte, et rien n’a été modifié. Vérifiez le nombre, puis confirmez à nouveau."
     },
     "detached": {
       "heading": "Sur du texte supprimé",
@@ -412,7 +416,8 @@
       "deleteTitle": "Supprimer ce fil de commentaires ?",
       "deleteBody_one": "Le commentaire de {{author}} sera supprimé pour tout le monde. Cette action est irréversible.",
       "deleteBody_many": "Le commentaire de {{author}} et ses réponses, {{count, number}} de messages en tout, seront supprimés pour tout le monde. Cette action est irréversible.",
-      "deleteBody_other": "Le commentaire de {{author}} et ses réponses, {{count, number}} messages en tout, seront supprimés pour tout le monde. Cette action est irréversible."
+      "deleteBody_other": "Le commentaire de {{author}} et ses réponses, {{count, number}} messages en tout, seront supprimés pour tout le monde. Cette action est irréversible.",
+      "changed": "Une nouvelle réponse est arrivée pendant que cette fenêtre était ouverte, et rien n’a été supprimé. Vérifiez le nombre, puis confirmez à nouveau."
     },
     "message": {
       "edit": "Modifier",
@@ -518,6 +523,7 @@
       "hide": "Masquer la clé",
       "remember": "Mémoriser sur cet appareil",
       "rememberHint": "Garde la clé dans ce navigateur jusqu’à ce que vous l’oubliiez, pour rester connecté après un rechargement. Désactivé : la clé est oubliée quand vous fermez ou rechargez la page.",
+      "held": "Une clé Zotero est conservée sur cet appareil et cette page n’est pas connectée avec elle. Rechargez la page pour la réessayer, ou oubliez-la.",
       "connect": "Se connecter",
       "connecting": "Vérification de la clé…"
     },
@@ -628,6 +634,8 @@
       "keyEmpty": "Collez d’abord votre clé d’API Zotero.",
       "keyShape": "Cela ne ressemble pas à une clé d’API Zotero, qui compte 24 lettres et chiffres. Copiez-la à nouveau depuis zotero.org.",
       "wrongKey": "Zotero n’a pas accepté cette clé. Elle est peut-être mal copiée ou révoquée : copiez-la à nouveau, ou créez une nouvelle clé.",
+      "keyForgotten": "La clé Zotero a été oubliée sur cet appareil pendant la vérification de cette clé, qui n’a donc pas été conservée. Pour l’utiliser, connectez-la de nouveau.",
+      "forgetFailed": "Le navigateur n’a pas retiré la clé : elle est peut-être encore conservée sur cet appareil. Réessayez avec « Oublier la clé ».",
       "noAccess": "Votre clé Zotero ne peut pas lire cette bibliothèque. Créez une clé qui peut la lire, ou demandez l’accès à la personne propriétaire du groupe.",
       "noKey": "Connectez votre propre clé Zotero pour actualiser ce fichier. Chacun actualise avec sa propre clé et son propre accès à la bibliothèque.",
       "libraryGone": "Cette bibliothèque n’existe plus dans Zotero. Le fichier et son lien restent tels quels.",
@@ -642,6 +650,7 @@
       "offline": "Ce navigateur est hors ligne. Connectez-vous à Internet et réessayez.",
       "readOnly": "Vous pouvez seulement consulter ce projet : vous ne pouvez pas modifier ses fichiers de références.",
       "notLinked": "Ce fichier a été délié ou supprimé pendant son actualisation. Rien n’a été modifié.",
+      "linkTargetChanged": "Le fichier portant ce nom a changé pendant la récupération des références. Rien n’a été écrit.",
       "other": "Un problème est survenu en communiquant avec Zotero. Réessayez."
     }
   },
@@ -1046,7 +1055,18 @@
     "merged": "Cellules fusionnées",
     "split": "Cellule scindée",
     "cellsCleared": "Cellules vidées",
-    "cellChangedByOther": "Quelqu’un d’autre a modifié cette cellule : votre modification a été fermée."
+    "cellChangedByOther": "Quelqu’un d’autre a modifié cette cellule : votre modification a été fermée.",
+    "kept": {
+      "label": "Texte non enregistré dans le tableau",
+      "text": "Votre texte",
+      "gone": "Non enregistré : le tableau n’existe plus ou ne peut plus être lu.",
+      "readOnly": "Non enregistré : ce fichier ne peut plus être modifié ici.",
+      "said": "{{reason}} Votre texte est sous le document.",
+      "copy": "Copier",
+      "copied": "Copié",
+      "copyFailed": "La copie a échoué. Le texte est sélectionné : copiez-le avec le clavier.",
+      "close": "Fermer"
+    }
   },
   "chat": {
     "open": "Discussion",
@@ -1108,6 +1128,7 @@
       "tooLong": "Un message peut compter au plus {{max, number}} caractères ; celui-ci en compte {{count, number}}.",
       "tooFast": "Vous envoyez des messages trop vite. Attendez un instant, puis renvoyez.",
       "unreadable": "Cette discussion a été écrite par une version plus récente de $t(common:appName) ; on ne peut rien y écrire ici.",
+      "noAuthor": "Non envoyé : connectez-vous d’abord à Google, pour que les autres voient qui écrit. Votre texte est conservé ici.",
       "readOnly": "Seuls le propriétaire et les éditeurs de ce projet peuvent écrire dans la discussion.",
       "notOwn": "Seule la personne qui a écrit un message peut le modifier.",
       "other": "Cela n’a pas fonctionné. Réessayez."
@@ -1238,6 +1259,7 @@
     "errors": {
       "chooseImage": "Choisissez une image ou importez-en une.",
       "placement": "Choisissez au moins une position.",
+      "blocked": "Ce fichier ne peut pas être modifié pour le moment, donc rien n’est inséré. Ce que vous avez saisi reste ici.",
       "number": "Saisissez un nombre entier de {{min}} à {{max}}.",
       "uploadName": "{{name}} ne peut pas être utilisé dans LaTeX sous ce nom. Renommez-le sans { } # % & ~ ^ ni guillemets, puis importez-le de nouveau.",
       "uploadType": "{{name}} n’est pas une image PNG, JPEG ou PDF.",

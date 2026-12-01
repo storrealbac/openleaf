@@ -1,9 +1,23 @@
-import { describe, expect, it } from 'vitest';
-import { PersonalAccessError, type Account } from '@core/application';
-import { personalRemoteContract } from '@core/application/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+import { AuthOtherAccountError, createApp, PersonalAccessError, RemoteAuthError, type Account } from '@core/application';
+import {
+  FakeArchive,
+  FakeCompiler,
+  FakeCrypto,
+  FakeReferenceSource,
+  FakeSharing,
+  inMemoryPorts,
+  MemoryPersonalSyncStore,
+  MemoryPersonalWords,
+  MemoryProjectDocumentPort,
+  MemoryProjectStore,
+  MemoryRelayHub,
+  MemoryRemoteStore,
+  personalRemoteContract,
+} from '@core/application/testing';
 import { EMPTY_ORGANIZATION, type PersonalData } from '@core/domain';
 import { DriveSimulator, SIM_APPDATA_SCOPE } from '../testing/simulator';
-import { createDrivePersonalRemote, createDriveStore, createGoogleAuth, DRIVE_APPDATA_SCOPE, DRIVE_FILE_SCOPE, DRIVE_INSTALL_SCOPE, PERSONAL_FILE_NAME, type FetchLike } from '../src/index';
+import { createDrivePersonalRemote, createDriveStore, createGoogleAuth, DRIVE_APPDATA_SCOPE, DRIVE_FILE_SCOPE, DRIVE_INSTALL_SCOPE, GOOGLE_SESSION_KEY, PERSONAL_FILE_NAME, type FetchLike } from '../src/index';
 import { googleStandIn } from './google-stand-in';
 
 const CLIENT_ID = 'test-client.apps.googleusercontent.com';
@@ -13,9 +27,12 @@ const HOUR = 3_600_000;
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 const words = (list: string[]): PersonalData => ({ organization: EMPTY_ORGANIZATION, words: list });
 
-async function setup(account: Account = ADA) {
+/** `storage`: the session is kept in the browser's localStorage, which its other tabs share. */
+async function setup(account: Account = ADA, { storage = false }: { storage?: boolean } = {}) {
   const sim = new DriveSimulator();
   const google = googleStandIn(sim);
+  /** What the next request of the sign-in (about.get, which names the account) waits for before it is answered. */
+  let beforeAccount: (() => Promise<void>) | null = null;
   let failNetwork = 0;
   const fetch: FetchLike = (input, init) => {
     if (failNetwork > 0) {
@@ -24,7 +41,14 @@ async function setup(account: Account = ADA) {
     }
     return sim.fetch(input, init);
   };
-  const auth = createGoogleAuth({ clientId: CLIENT_ID, loadScript: google.loadScript, baseUrl: sim.origin, fetch: sim.fetch });
+  const authFetch: FetchLike = async (input, init) => {
+    const wait = beforeAccount;
+    beforeAccount = null;
+    const res = await sim.fetch(input, init);
+    await wait?.();
+    return res;
+  };
+  const auth = createGoogleAuth({ clientId: CLIENT_ID, loadScript: google.loadScript, baseUrl: sim.origin, fetch: authFetch, storage: storage ? localStorage : null });
   google.next({ kind: 'grant', account, lifetimeMs: HOUR });
   await auth.signIn();
   const remote = createDrivePersonalRemote({ auth, baseUrl: sim.origin, fetch, retryDelaysMs: [1, 2, 4], random: () => 0 });
@@ -38,7 +62,32 @@ async function setup(account: Account = ADA) {
     if (existing) sim.writeBehind(existing.id, utf8(text));
     else sim.seedFile({ name: PERSONAL_FILE_NAME, bytes: utf8(text), owner: account.email, mimeType: 'application/json', space: 'appDataFolder' });
   };
-  return { sim, google, auth, remote, folderRequests, putDocument, failNetworkNext: () => (failNetwork = 1) };
+  const whileNaming = (during: () => Promise<void>) => (beforeAccount = during);
+  return { sim, google, auth, remote, folderRequests, putDocument, whileNaming, failNetworkNext: () => (failNetwork = 1) };
+}
+
+type Harness = Awaited<ReturnType<typeof setup>>;
+
+/** The app on `h`'s sign-in and hidden folder; `store`: what this device keeps of the personal sync. */
+function appOn(h: Harness, more: { store?: MemoryPersonalSyncStore; personalWords?: MemoryPersonalWords } = {}) {
+  return createApp({
+    ...inMemoryPorts(),
+    compiler: new FakeCompiler(),
+    store: new MemoryProjectStore(),
+    documents: new MemoryProjectDocumentPort(),
+    archive: new FakeArchive(),
+    crypto: new FakeCrypto(),
+    auth: h.auth,
+    remote: new MemoryRemoteStore(),
+    transport: new MemoryRelayHub({ relays: 0 }).transport(),
+    sharing: new FakeSharing(),
+    references: new FakeReferenceSource(),
+    newId: () => 'id',
+    now: () => Date.now(),
+    personalWords: more.personalWords ?? new MemoryPersonalWords(),
+    personalRemote: h.remote,
+    ...(more.store ? { personalSyncStore: more.store } : {}),
+  });
 }
 
 personalRemoteContract(async () => {
@@ -161,6 +210,147 @@ describe('createDrivePersonalRemote', () => {
     expect(h.google.requests.at(-1)?.scope).toBe(`${DRIVE_FILE_SCOPE} ${DRIVE_APPDATA_SCOPE} ${DRIVE_INSTALL_SCOPE}`);
     expect(h.auth.hasScope(DRIVE_APPDATA_SCOPE)).toBe(true);
     expect(h.auth.hasScope(DRIVE_INSTALL_SCOPE)).toBe(true);
+  });
+});
+
+describe('createDrivePersonalRemote: one operation, one account', () => {
+  it('a write whose account signs out after its first answer reads and writes nothing as the next account', async () => {
+    const h = await setup();
+    await h.remote.request();
+    const sent: string[] = [];
+    let armed = false;
+    const remote = createDrivePersonalRemote({
+      auth: h.auth,
+      baseUrl: h.sim.origin,
+      fetch: async (input, init) => {
+        sent.push((new Headers(init?.headers).get('Authorization') ?? '').replace('Bearer ', ''));
+        const res = await h.sim.fetch(input, init);
+        if (armed) {
+          armed = false;
+          await h.auth.signOut();
+          h.remote.askAtSignIn?.(true);
+          h.google.next({ kind: 'grant', account: BOB, lifetimeMs: HOUR });
+          await h.auth.signIn();
+        }
+        return res;
+      },
+      retryDelaysMs: [1, 2, 4],
+      random: () => 0,
+    });
+    const ada = h.auth.token() as string;
+    armed = true;
+    await expect(remote.write(words(['Ada\'s']), null)).rejects.toBeInstanceOf(RemoteAuthError);
+    expect(h.auth.getState()).toMatchObject({ status: 'signed-in', account: BOB });
+    expect(sent).toEqual([ada]);
+    expect([ADA, BOB].flatMap((a) => h.sim.appDataFiles(a.email))).toEqual([]);
+  });
+});
+
+describe('a request for the permission that nobody answered in Google\'s window', () => {
+  afterEach(() => {
+    localStorage.removeItem(GOOGLE_SESSION_KEY);
+  });
+
+  /** Another tab of this browser signs out: it empties the storage, and (`told`) the news of it reaches this tab. */
+  function signOutInAnotherTab(told = true): void {
+    localStorage.removeItem(GOOGLE_SESSION_KEY);
+    if (told) window.dispatchEvent(new StorageEvent('storage', { key: GOOGLE_SESSION_KEY, newValue: null, storageArea: localStorage }));
+  }
+
+  /** The window of `ask` is open; `during` happens; what `ask` gave. */
+  async function windowOpen<T>(h: Harness, ask: () => Promise<T>, during: () => Promise<void> | void): Promise<T> {
+    h.google.next({ kind: 'hold' });
+    const asked = ask();
+    const windows = h.google.windowsOpened();
+    while (h.google.windowsOpened() === windows) await Promise.resolve();
+    await during();
+    return asked;
+  }
+
+  /** The window of `ask` was answered with the permission, and Drive is asked which account it is for; `during` happens meanwhile. */
+  async function accountBeingNamed<T>(h: Harness, ask: () => Promise<T>, during: () => Promise<void> | void): Promise<T> {
+    h.whileNaming(async () => during());
+    return ask();
+  }
+
+  const signInAsBob = async (h: Harness): Promise<void> => {
+    h.google.next({ kind: 'grant', account: BOB, lifetimeMs: HOUR });
+    await h.auth.signIn();
+  };
+
+  type During = <T>(h: Harness, ask: () => Promise<T>, during: () => Promise<void> | void) => Promise<T>;
+  const endings: [string, During, (h: Harness) => Promise<void> | void, string][] = [
+    ['a sign-out here, the window open', windowOpen, (h) => h.auth.signOut(), 'signed-out'],
+    ['a sign-out here, the account being named', accountBeingNamed, (h) => h.auth.signOut(), 'signed-out'],
+    ['a sign-out here, and then no answer about the account', accountBeingNamed, async (h) => {
+      await h.auth.signOut();
+      throw new TypeError('Failed to fetch');
+    }, 'signed-out'],
+    ['a sign-out in another tab, the window open', windowOpen, () => signOutInAnotherTab(), 'signed-out'],
+    ['a sign-out in another tab, the account being named', accountBeingNamed, () => signOutInAnotherTab(), 'signed-out'],
+    ['a sign-out in another tab of which this one has not heard', accountBeingNamed, () => signOutInAnotherTab(false), 'signed-out'],
+    ['a sign-in as another account, the window open', windowOpen, signInAsBob, 'signed-in'],
+    ['a sign-in as another account, the account being named', accountBeingNamed, signInAsBob, 'signed-in'],
+    ['a later window for another permission', windowOpen, async (h) => {
+      await h.auth.grantScope(DRIVE_INSTALL_SCOPE);
+    }, 'signed-in'],
+  ];
+
+  for (const [ending, when, during, session] of endings) {
+    it(`${ending}: request() says it ended, not that it was declined`, async () => {
+      const h = await setup(ADA, { storage: true });
+      expect(await when(h, () => h.remote.request(), () => during(h))).toBe('ended');
+      expect(h.auth.getState().status).toBe(session);
+      expect(h.remote.granted()).toBe(false);
+    });
+
+    it(`${ending}: the personal sync stays off, as stored and as shown`, async () => {
+      const h = await setup(ADA, { storage: true });
+      const store = new MemoryPersonalSyncStore();
+      const app = appOn(h, { store });
+      await when(h, () => app.personalSync.turnOn(), () => during(h));
+      expect((await store.load()).choice).toBe('off');
+      expect(app.personalSync.state()).toEqual({ status: 'off', syncedAt: null });
+    });
+  }
+
+  it('only an answer in the window is one: closed, refused and unticked are declined, another account\'s is said', async () => {
+    const h = await setup();
+    h.google.next({ kind: 'cancel' });
+    expect(await h.remote.request()).toBe('declined');
+    h.google.next({ kind: 'deny' });
+    expect(await h.remote.request()).toBe('declined');
+    h.google.next({ kind: 'grant', account: ADA, lifetimeMs: HOUR, scope: DRIVE_FILE_SCOPE });
+    expect(await h.remote.request()).toBe('declined');
+    h.google.next({ kind: 'grant', account: BOB, lifetimeMs: HOUR });
+    await expect(h.remote.request()).rejects.toBeInstanceOf(AuthOtherAccountError);
+  });
+});
+
+describe('the personal sync switched on, and another account chosen in Google\'s window', () => {
+  it('says so, sends nothing to either account\'s folder, and the signed-in account stays signed in', async () => {
+    const h = await setup();
+    const personalWords = new MemoryPersonalWords();
+    await personalWords.add('Kubernetes');
+    const app = appOn(h, { personalWords });
+    h.google.next({ kind: 'grant', account: BOB, lifetimeMs: HOUR });
+    await app.personalSync.turnOn();
+    expect(app.personalSync.state()).toEqual({ status: 'error', syncedAt: null, reason: 'other-account' });
+    expect(h.auth.getState()).toMatchObject({ status: 'signed-in', account: ADA });
+    expect(h.folderRequests()).toBe(0);
+    expect([ADA, BOB].flatMap((a) => h.sim.appDataFiles(a.email))).toEqual([]);
+
+    // Declined before: the message still names the other account, and the right account turns it on.
+    h.google.cancelNext();
+    await app.personalSync.turnOn();
+    expect(app.personalSync.state().status).toBe('declined');
+    h.google.next({ kind: 'grant', account: BOB, lifetimeMs: HOUR });
+    await app.personalSync.turnOn();
+    expect(app.personalSync.state()).toMatchObject({ status: 'error', reason: 'other-account' });
+    await app.personalSync.turnOn();
+    expect(app.personalSync.state().status).toBe('synced');
+    expect(h.sim.appDataFiles(ADA.email)).toHaveLength(1);
+    app.personalSync.turnOff();
   });
 });
 

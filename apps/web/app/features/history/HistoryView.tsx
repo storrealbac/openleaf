@@ -32,6 +32,7 @@ import { ArrowLeft, CircleAlert, CircleCheck, Columns2, FileImage, Pencil, Rotat
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { useToday } from '../../state/clock';
 import {
   HistoryBrowser,
   MAX_VERSION_NAME_LENGTH,
@@ -56,12 +57,6 @@ export interface HistoryViewProps {
   /** A viewer browses and compares; nothing that names or restores is shown. */
   readOnly: boolean;
   onClose(): void;
-  /** The clock that says which day is today. */
-  now?: () => number;
-  /** The time zone of days and times; the browser's by default. Stories fix it. */
-  timeZone?: string;
-  /** What is selected when the view opens (stories). By default nothing: opening reads no version. */
-  initial?: { select: Point; compare?: Compare; file?: string };
 }
 
 const ITEM = 'data-history-item';
@@ -111,7 +106,7 @@ function useRovingTabStop(container: RefObject<HTMLElement | null>, deps: readon
  * day (newest first, the project as it is now at the top), what changed in the
  * selected one, a file's diff, and (for editors) naming and restoring.
  */
-export function HistoryView({ history, document, readOnly, onClose, now = Date.now, timeZone, initial }: HistoryViewProps) {
+export function HistoryView({ history, document, readOnly, onClose }: HistoryViewProps) {
   const t = useT('editor');
   const { i18n } = useTranslation();
   const language = i18n.language;
@@ -126,16 +121,6 @@ export function HistoryView({ history, document, readOnly, onClose, now = Date.n
   const listRef = useRef<HTMLDivElement>(null);
   const filesRef = useRef<HTMLUListElement>(null);
 
-  // Stories may open on a selection; the app opens on none, so opening reads no version.
-  const initialRef = useRef(initial);
-  useEffect(() => {
-    const first = initialRef.current;
-    if (!first) return;
-    browser.select(first.select);
-    if (first.compare) browser.compareWith(first.compare);
-    if (first.file) browser.selectFile(first.file);
-  }, [browser]);
-
   // The focus goes to the list when the view opens.
   useEffect(() => {
     const root = listRef.current;
@@ -145,7 +130,8 @@ export function HistoryView({ history, document, readOnly, onClose, now = Date.n
 
   // Paged: 500 versions render as 50 buttons until more are asked for.
   const visible = useMemo(() => versions.slice(0, pages * PAGE_SIZE), [versions, pages]);
-  const groups = useMemo(() => groupByDay(visible, now(), language, timeZone), [visible, now, language, timeZone]);
+  const today = useToday();
+  const groups = useMemo(() => groupByDay(visible, today, language), [visible, today, language]);
   useRovingTabStop(listRef, [visible, state.selected]);
   useRovingTabStop(filesRef, [state.changes, state.file?.key]);
 
@@ -159,11 +145,11 @@ export function HistoryView({ history, document, readOnly, onClose, now = Date.n
       if (p.kind === 'now') return t('history.point.now');
       const v = byId.get(p.id);
       if (!v) return t('history.point.start');
-      const when = formatWhen(v.at, language, timeZone);
+      const when = formatWhen(v.at, language);
       const name = nameOf(v);
       return name === null ? t('history.point.unnamed', { when }) : t('history.point.named', { name, when });
     },
-    [byId, language, nameOf, t, timeZone],
+    [byId, language, nameOf, t],
   );
   /** A point as a short column heading: its name, or its day and time. */
   const short = useCallback(
@@ -172,11 +158,11 @@ export function HistoryView({ history, document, readOnly, onClose, now = Date.n
       if (p.kind === 'now') return t('history.short.now');
       const v = byId.get(p.id);
       if (!v) return t('history.short.start');
-      const when = formatWhen(v.at, language, timeZone);
+      const when = formatWhen(v.at, language);
       const name = nameOf(v);
       return name === null ? when : `${name} (${when})`;
     },
-    [byId, language, nameOf, t, timeZone],
+    [byId, language, nameOf, t],
   );
 
   const act = (run: () => void): boolean => {
@@ -252,7 +238,7 @@ export function HistoryView({ history, document, readOnly, onClose, now = Date.n
                         slot="history-version"
                         versionId={v.id}
                         label={v.label}
-                        time={formatTime(v.at, language, timeZone)}
+                        time={formatTime(v.at, language)}
                         primary={nameOf(v)}
                         secondary={v.author === null ? null : t('history.by', { name: v.author })}
                       />
@@ -283,7 +269,7 @@ export function HistoryView({ history, document, readOnly, onClose, now = Date.n
               describe={describe}
               short={short}
               nameOf={nameOf}
-              when={(at) => formatWhen(at, language, timeZone)}
+              when={(at) => formatWhen(at, language)}
               language={language}
               filesRef={filesRef}
               onCompare={(c) => browser.compareWith(c)}

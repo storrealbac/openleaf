@@ -283,6 +283,27 @@ describe('review section, Yjs adapter', () => {
     }
   });
 
+  it('has the text once when a copy that rejected a deletion is reopened before the other copy, rejecting it too, reaches it', () => {
+    const a = fresh('Keep. Drop. Stay.');
+    tracked(a, 'Ada', 1, 6, 6, '');
+    const b = port.decode(a.encode()) as YjsProjectDocument;
+    const id = a.review.changes()[0]?.id ?? '';
+    // Yjs keeps the write of the higher client id: Bob's copy of the characters wins over Ada's.
+    a.ydoc.clientID = 2;
+    b.ydoc.clientID = 3;
+    a.review.reject(id);
+    // Ada reloads the page: her copy is read from its saved state, under a new client id.
+    const reopened = port.decode(a.encode()) as YjsProjectDocument;
+    reopened.ydoc.clientID = 1;
+    b.review.reject(id);
+    exchange(reopened, b);
+    exchange(reopened, b);
+    for (const d of [reopened, b]) {
+      expect(d.readText('main.tex')).toBe('Keep. Drop. Stay.');
+      expect(d.review.changes()).toEqual([]);
+    }
+  });
+
   it('records an edit whose removed characters this copy cannot find (another transaction since) with tombstones of its text', () => {
     const doc = fresh('abcdef');
     const before = beforeEdit(doc.review.changes('main.tex'), 2, 2);

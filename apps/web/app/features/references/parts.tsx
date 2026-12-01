@@ -70,6 +70,10 @@ export interface KeyFormProps {
   onInvalid(error: ReferenceError): void;
   /** The key was edited after a failure: the failure no longer applies. */
   onClearError(): void;
+  /** The device holds a key this page is not connected with: "Forget key" is offered here too. */
+  held: boolean;
+  forgetting: boolean;
+  onForget(): void;
 }
 
 /**
@@ -77,7 +81,7 @@ export interface KeyFormProps {
  * password field (shown on request, never stored by this form or offered to a
  * password manager) with "Remember on this device", off unless the user turns it on.
  */
-export function KeyForm({ connecting, error, remember, onRememberChange, onConnect, onInvalid, onClearError }: KeyFormProps) {
+export function KeyForm({ connecting, error, remember, onRememberChange, onConnect, onInvalid, onClearError, held, forgetting, onForget }: KeyFormProps) {
   const t = useT('editor');
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -94,10 +98,13 @@ export function KeyForm({ connecting, error, remember, onRememberChange, onConne
       field.focus();
       return;
     }
-    void onConnect(field.value.trim()).then((connected) => {
-      if (connected && input.current) input.current.value = '';
-      else input.current?.focus();
-    });
+    // onConnect reports its own failures and resolves false; a rejection counts as one of them.
+    void onConnect(field.value.trim())
+      .catch(() => false)
+      .then((connected) => {
+        if (connected && input.current) input.current.value = '';
+        else input.current?.focus();
+      });
   };
 
   return (
@@ -179,6 +186,12 @@ export function KeyForm({ connecting, error, remember, onRememberChange, onConne
           <ErrorLine error={error} />
         </div>
       ) : null}
+      {held ? (
+        <div data-slot="zotero-held" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-sm">
+          <p className="min-w-48 flex-1">{t('references.key.held')}</p>
+          <ForgetButton forgetting={forgetting} disabled={connecting} onForget={onForget} />
+        </div>
+      ) : null}
       <div className="flex justify-end">
         <Button type="submit" disabled={connecting} data-slot="zotero-connect">
           {connecting ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
@@ -186,6 +199,16 @@ export function KeyForm({ connecting, error, remember, onRememberChange, onConne
         </Button>
       </div>
     </form>
+  );
+}
+
+function ForgetButton({ forgetting, disabled = false, onForget }: { forgetting: boolean; disabled?: boolean; onForget(): void }) {
+  const t = useT('editor');
+  return (
+    <Button type="button" variant="outline" size="sm" onClick={onForget} disabled={forgetting || disabled} title={t('references.account.forgetHint')}>
+      {forgetting ? <LoaderCircle className="animate-spin" aria-hidden /> : <LogOut aria-hidden />}
+      {t('references.account.forget')}
+    </Button>
   );
 }
 
@@ -205,10 +228,7 @@ export function AccountSummary({ account, forgetting, onForget, compact = false 
           </span>
         )}
       </div>
-      <Button variant="outline" size="sm" onClick={onForget} disabled={forgetting} title={t('references.account.forgetHint')}>
-        {forgetting ? <LoaderCircle className="animate-spin" aria-hidden /> : <LogOut aria-hidden />}
-        {t('references.account.forget')}
-      </Button>
+      <ForgetButton forgetting={forgetting} onForget={onForget} />
     </div>
   );
 }

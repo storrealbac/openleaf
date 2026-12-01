@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ports, ProjectSession } from '../index';
 import { ReadOnlyProjectError } from '../index';
-import type { Account } from '../ports/auth';
+import type { Account } from '../shared/ports/auth';
 import {
   FakeArchive,
   FakeAuth,
@@ -18,9 +18,10 @@ import {
   FakeReferenceSource,
 } from '../testing/index';
 import { createApp } from './create-app';
-import { BEFORE_RESTORE_LABEL } from './history';
+import { BEFORE_RESTORE_LABEL } from '../features/history/history';
 import { AUTO_VERSION_MS, AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
-import { UPLOAD_DEBOUNCE_MS } from './sync';
+import { UPLOAD_DEBOUNCE_MS } from '../features/drive-sync/sync';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const tex = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
@@ -40,6 +41,7 @@ function device(remote: MemoryRemoteStore, account: Account | null = { email: 'a
   const auth = account ? new FakeAuth({ signedIn: true, account }) : new FakeAuth();
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler,
     store,
     documents: new MemoryProjectDocumentPort(),

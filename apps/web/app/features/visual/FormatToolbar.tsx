@@ -86,7 +86,6 @@ export function FormatToolbar({
   onInsert,
   onFocusText,
   keyBindings = 'default',
-  mac,
 }: {
   state: FormatState | null;
   /** Runs the command on the editor's selection and gives the editor the focus. */
@@ -96,8 +95,6 @@ export function FormatToolbar({
   /** Gives the editor the focus (after the select or the menu closed on a choice). */
   onFocusText(): void;
   keyBindings?: KeyBindingsChoice;
-  /** Stories and tests: how keys are named. */
-  mac?: boolean;
 }) {
   const t = useT('editor');
   const bar = useRef<HTMLDivElement>(null);
@@ -130,7 +127,7 @@ export function FormatToolbar({
 
   const name = (c: ToolbarCommand) => (isInsertCommand(c) ? t(c === 'insertFigure' ? 'visualInsert.figure.command' : 'visualInsert.table.command') : t(`visualBar.commands.${c}`));
   const tip = (c: ToolbarCommand) => {
-    const hint = keyHintFor(c, keyBindings, mac);
+    const hint = keyHintFor(c, keyBindings);
     if (!hint) return name(c);
     return `${name(c)} (${hint.insertOnly ? t('visualBar.keyInInsertMode', { key: hint.label }) : hint.label})`;
   };
@@ -216,7 +213,7 @@ export function FormatToolbar({
             {visible.map((c) => {
               const Icon = ICONS[c];
               const pressed = pressedOf(c, state);
-              const hint = keyHintFor(c, keyBindings, mac);
+              const hint = keyHintFor(c, keyBindings);
               return (
                 <Tooltip key={c}>
                   <TooltipTrigger
@@ -285,7 +282,7 @@ export function FormatToolbar({
               {foldedInOrder.map((c) => {
                 const Icon = ICONS[c];
                 const pressed = pressedOf(c, state);
-                const hint = keyHintFor(c, keyBindings, mac);
+                const hint = keyHintFor(c, keyBindings);
                 const content = (
                   <>
                     <Icon aria-hidden />

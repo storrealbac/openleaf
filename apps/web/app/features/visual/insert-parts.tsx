@@ -7,7 +7,7 @@ import { useMemo, type Ref } from 'react';
 import { labelProblem, loadedPackages, captionProblem, type CaptionProblem, type LabelProblem, type NeededPackage } from './insert-latex';
 
 /*
- * What the two insert dialogs share (M4h, Task 8): the caption and label fields with their
+ * What the two insert dialogs share: the caption and label fields with their
  * errors, the line that says a package is missing, and the project's labels and packages.
  */
 
@@ -49,6 +49,17 @@ export function FieldError({ id, children }: { id: string; children: string | nu
   return (
     <p id={id} data-slot="insert-field-error" className="text-sm text-destructive">
       {children}
+    </p>
+  );
+}
+
+/** Said while the file cannot be edited: the dialog stays, with what was typed, and inserts nothing. */
+export function InsertBlocked({ blocked }: { blocked: boolean }) {
+  const t = useT('editor');
+  if (!blocked) return null;
+  return (
+    <p role="alert" data-slot="insert-blocked" className="text-sm text-destructive">
+      {t('visualInsert.errors.blocked')}
     </p>
   );
 }

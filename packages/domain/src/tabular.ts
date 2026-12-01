@@ -1,6 +1,6 @@
 /*
  * A LaTeX `tabular` read into a grid, and edits of the grid made back into the
- * source, for the visual table editor (M4h, Task 7). A tolerant reader of text
+ * source, for the visual table editor. A tolerant reader of text
  * other people write: it never throws, reads the table once (linear time,
  * whatever the input), and returns as unsupported, with a reason, every table
  * it cannot read with certainty: it never guesses. Every rule below has its

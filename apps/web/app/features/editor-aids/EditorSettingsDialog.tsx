@@ -57,7 +57,6 @@ export function EditorSettingsDialog({
   onOpenChange,
   settings,
   onChange,
-  mac = isMac,
   spelling,
   focus = null,
 }: {
@@ -65,8 +64,6 @@ export function EditorSettingsDialog({
   onOpenChange(open: boolean): void;
   settings: EditorSettings;
   onChange(patch: Partial<EditorSettings>): void;
-  /** Stories and tests: how the keys are named (macOS or not). */
-  mac?: boolean;
   /** The spell check part; absent, it is not shown. Its switch is `settings.spellCheck`. */
   spelling?: Omit<SpellingSettingsProps, 'enabled' | 'onEnabledChange'>;
   /** The control that gets the focus when the dialog opens. */
@@ -76,9 +73,9 @@ export function EditorSettingsDialog({
   const ids = { keys: useId(), keysHint: useId(), size: useId(), wrap: useId(), wrapHint: useId(), completion: useId(), completionHint: useId(), collisions: useId() };
   const mode = settings.keyBindings;
   const modeName = t(`editorAids.settings.modes.${mode}`);
-  const collisions = collisionsOf(mode, mac);
+  const collisions = collisionsOf(mode, isMac);
   // The formatting keys (M4h) a mode keeps: Vim formats with them in insert mode only, Emacs's Ctrl+B moves back.
-  const formatCollisions = formatCollisionsOf(mode, mac);
+  const formatCollisions = formatCollisionsOf(mode, isMac);
   const total = collisions.length + formatCollisions.length;
   const sizeLabel = (size: number) =>
     size === DEFAULT_EDITOR_SETTINGS.fontSize ? t('editorAids.settings.fontSizeDefault', { size }) : t('editorAids.settings.fontSizeValue', { size });
@@ -144,7 +141,7 @@ export function EditorSettingsDialog({
                         const action = ACTIONS[key];
                         return (
                           <li key={key} data-key={key} className="flex flex-wrap items-baseline gap-x-2">
-                            <kbd className="rounded border bg-background px-1 font-mono text-xs">{keyLabel(key, mac)}</kbd>
+                            <kbd className="rounded border bg-background px-1 font-mono text-xs">{keyLabel(key, isMac)}</kbd>
                             {action ? <span>{t(`editorAids.shortcuts.${action}`)}</span> : null}
                           </li>
                         );
@@ -153,7 +150,7 @@ export function EditorSettingsDialog({
                         const key = formatKeys[command];
                         return (
                           <li key={key} data-key={key} data-format={command} className="flex flex-wrap items-baseline gap-x-2">
-                            <kbd className="rounded border bg-background px-1 font-mono text-xs">{keyLabel(key, mac)}</kbd>
+                            <kbd className="rounded border bg-background px-1 font-mono text-xs">{keyLabel(key, isMac)}</kbd>
                             <span>
                               {t(`visualBar.commands.${command}`)}
                               {mode === 'vim' ? <span className="text-muted-foreground"> ({t('visualBar.insertOnly')})</span> : null}

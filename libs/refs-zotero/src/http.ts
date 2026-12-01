@@ -1,4 +1,4 @@
-import { ReferenceAuthError, ReferenceBusyError, ReferenceNetworkError, ReferenceNotFoundError } from '@core/application';
+import { ReferenceAuthError, ReferenceBusyError, ReferenceKeyRemovedError, ReferenceNetworkError, ReferenceNotFoundError } from '@core/application';
 
 /*
  * One request to the Zotero Web API, with Zotero's waits obeyed and its errors mapped to the port's.
@@ -106,10 +106,6 @@ export class ZoteroClient {
   }
 }
 
-/** Why an operation's signal fired. */
-export const FORGOTTEN = Symbol('forgotten');
-export const SUPERSEDED = Symbol('superseded');
-
 /** One port call: its name, its signals and its share of the wait budget. */
 export interface Operation {
   name: string;
@@ -126,10 +122,10 @@ export interface Operation {
   coveredUntil: number;
 }
 
-/** The error an aborted operation rejects with: the caller's reason, or ReferenceAuthError after forget(). */
+/** The error an aborted operation rejects with: the caller's reason, or ReferenceKeyRemovedError after forget() or a new connect(). */
 export function abortError(op: Operation): unknown {
   if (op.userSignal?.aborted) return op.userSignal.reason;
-  if (op.sessionSignal.aborted) return new ReferenceAuthError(`${op.name}: the Zotero key was removed`);
+  if (op.sessionSignal.aborted) return new ReferenceKeyRemovedError(`${op.name}: the Zotero key was removed`);
   return op.signal.reason;
 }
 

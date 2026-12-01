@@ -6,20 +6,26 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useServices } from '../composition/services';
 import { Workspace } from '../features/workspace/Workspace';
+import { useRouteAhead } from '../lazy/route-ahead';
 
-type Opening = { id: string } & ({ status: 'open'; session: ProjectSession } | { status: 'not-found' } | { status: 'failed' });
+type Opening = { id: string } & ({ status: 'open'; session: ProjectSession; runsSince: number } | { status: 'not-found' } | { status: 'failed' });
 
 /** `/p/:id`: opens the project's session, compiles once, closes it (saving) on leave. */
 export default function ProjectRoute() {
   const { id = '' } = useParams();
-  const { app } = useServices();
+  const { app, monitor } = useServices();
   const t = useT('projects');
   const [result, setOpening] = useState<Opening | null>(null);
   const opening = result !== null && result.id === id ? result : ({ status: 'loading' } as const);
+  // Opened by its address, the project is in a page that never had the list: the way back must not need the network.
+  useRouteAhead('routes/projects', opening.status === 'open');
 
   useEffect(() => {
     let cancelled = false;
     let session: ProjectSession | null = null;
+    // A session of this project may still be closing (its compile in the engine) after the route left and came back:
+    // the runs asked for until now are its, not the new session's.
+    const runsSince = monitor.calls();
     app.openProject(id).then(
       (s) => {
         session = s;
@@ -27,7 +33,7 @@ export default function ProjectRoute() {
           void s.close();
           return;
         }
-        setOpening({ id, status: 'open', session: s });
+        setOpening({ id, status: 'open', session: s, runsSince });
         // A session does not compile when it opens.
         s.compileNow();
       },
@@ -52,9 +58,9 @@ export default function ProjectRoute() {
       document.removeEventListener('visibilitychange', onHidden);
       void session?.close();
     };
-  }, [app, id]);
+  }, [app, monitor, id]);
 
-  if (opening.status === 'open') return <Workspace key={opening.session.id} session={opening.session} />;
+  if (opening.status === 'open') return <Workspace key={opening.session.id} session={opening.session} runsSince={opening.runsSince} />;
   if (opening.status === 'loading') {
     return (
       <div className="flex h-svh items-center justify-center gap-2 text-sm text-muted-foreground" role="status">

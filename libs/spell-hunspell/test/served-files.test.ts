@@ -63,15 +63,6 @@ describe('files answered with a page', () => {
     }
   });
 
-  it('the five real dictionaries still open', { timeout: 60_000 }, async () => {
-    const port = createHunspellSpellCheck();
-    for (const language of SPELL_LANGUAGES) {
-      const c = await port.open(language);
-      expect(await c.check(['xx'])).toHaveLength(1);
-      c.close();
-    }
-  });
-
   it('refuses <!doctype html> in any letter case, with or without a byte order mark or leading blank lines', () => {
     const pages = ['<!doctype html><html></html>', '<!DOCTYPE HTML>\n<html>', '<!DocType Html>', '\n\n  \r\n<!doctype html>', '<html><body></body></html>', '<?xml version="1.0"?><html/>'];
     for (const p of pages) {

@@ -4,7 +4,8 @@
 // Clicking the entry goes to that line, and nothing throws.
 //
 // Before the log parser looked past TeX's "Emergency stop" line this error had no line at
-// all; a component story still covers an entry without one.
+// all. No test draws a log entry without a line any more (a component story did until
+// Storybook was removed).
 import { expect, test } from '@playwright/test';
 import { pageErrors } from './actions';
 import { createProject, expectOutcome, replaceText, status } from './helpers';

@@ -8,7 +8,7 @@
 // remote-full or other). `data-synced-at` is the time of the last successful sync: it changes
 // with every sync, so a spec waits for it to change rather than for a time.
 //
-// The sync's own timing (packages/application/src/use-cases/personal-sync.ts): right after
+// The sync's own timing (packages/application/src/features/personal-sync/personal-sync.ts): right after
 // sign-in and after turnOn; 2 s after the last change of the tags or the words
 // (PERSONAL_SYNC_DEBOUNCE_MS); every 5 min while on (PERSONAL_SYNC_PULL_MS), too long for a spec;
 // 30 s after a failed sync (PERSONAL_SYNC_RETRY_MS). So a device receives another's changes at its

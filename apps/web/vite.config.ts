@@ -1,10 +1,33 @@
 import { reactRouter } from '@react-router/dev/vite';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
 import { mathOptimizeDeps } from '@lib/math/optimize-deps';
+import { buildConfigErrors } from './app/config.ts';
+
+/**
+ * Stops `vite build` and the development server on a configuration the app would refuse
+ * (app/config.ts): the same parser over the environment Vite resolved (env files and the
+ * process environment). A build must also be given VITE_RELAY_URLS (empty: no collaboration)
+ * and VITE_ASSETS_BASE_URL. The check runs when a build or the server starts, not when the
+ * config is only resolved (`react-router typegen` resolves it as a build, with no variables).
+ */
+function configCheck(): Plugin {
+  let resolved: ResolvedConfig | null = null;
+  return {
+    name: 'openleaf:config-check',
+    configResolved(config) {
+      resolved = config;
+    },
+    buildStart() {
+      if (!resolved) return;
+      const errors = buildConfigErrors(resolved.env, resolved.command);
+      if (errors.length > 0) throw new Error(`The app's configuration is not valid (apps/web/README.md, infra/release/env.md):\n${errors.map(String).join('\n')}`);
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [tailwindcss(), reactRouter()],
+  plugins: [configCheck(), tailwindcss(), reactRouter()],
   // The engine and PDF.js workers are ES modules that import other modules.
   worker: { format: 'es' },
   // PDF.js's worker build is found only after a page using it has loaded; optimizing

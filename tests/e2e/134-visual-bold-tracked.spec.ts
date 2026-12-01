@@ -3,8 +3,8 @@
 // nothing untracked; while they are suggestions the construct is shown as source; accepted, the
 // word is drawn bold. The editor keeps the focus through the click.
 import { expect, test } from '@playwright/test';
-import { createProject, editor, expectOutcome, replaceText } from './helpers';
-import { changes, selectPhrase, sourceText, turnTrackingOn } from './review';
+import { createProject, documentText, editor, expectOutcome, replaceText } from './helpers';
+import { changes, selectPhrase, turnTrackingOn } from './review';
 import { chooseMode, drawn, toolButton } from './visual';
 
 const MAIN = String.raw`\documentclass{article}
@@ -34,7 +34,7 @@ test('bold from the toolbar with track changes on is two tracked insertions, sho
   // A suggestion inside the markup: the construct is shown as its source, markup and all (the
   // word keeps its bold look: styles are drawn whatever is shown).
   await expect(editor(page)).toContainText('\\textbf{quokkas}');
-  await expect.poll(() => sourceText(page)).toContain('We like \\textbf{quokkas} very much.');
+  await expect.poll(() => documentText(page)).toContain('We like \\textbf{quokkas} very much.');
   await page.screenshot({ path: testInfo.outputPath('tracked.png') });
 
   // Accepted, and the cursor elsewhere: drawn bold.

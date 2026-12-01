@@ -3,9 +3,9 @@
 // into source), her view does not jump, and her own cursor stays where it was: what she types
 // next lands there.
 import { expect, test } from '@playwright/test';
-import { ADA, BOB, adaOpensSharedProject, browse, closeAll, cursorAtEndOf, documentText, e2eOrigin, shareAndJoin, type Browsing } from './collab';
+import { ADA, BOB, adaOpensSharedProject, browse, closeAll, cursorAtEndOf, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { simReset } from './drive';
-import { editor, expectOutcome } from './helpers';
+import { documentText, editor, expectOutcome } from './helpers';
 import { startRelays, type Relays } from './relays';
 import { chooseMode, typesetFormulas } from './visual';
 

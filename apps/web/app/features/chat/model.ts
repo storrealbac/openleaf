@@ -2,7 +2,7 @@
 // day and author, which of them are drawn (the last page, then older pages), how
 // a long message is cut without breaking a link or a formula, which arrival is
 // announced, the page title with the unread count, and how a refusal is said in
-// words. The screen is ChatPane.tsx; it is tested as stories and end to end
+// words. The screen is ChatPane.tsx; it is tested end to end
 // (tests/e2e/140 to 145), this file by apps/web/test/chat.test.ts.
 //
 // A message's text is never HTML: ChatText.tsx draws the segments that
@@ -169,7 +169,7 @@ export function safeHref(href: string): string | null {
 export class ArrivalWatcher {
   private seen: Set<string> | null = null;
 
-  next(messages: readonly ChatMessage[], me: string): ChatMessage | null {
+  next(messages: readonly ChatMessage[], me: string | null): ChatMessage | null {
     if (this.seen === null) {
       this.seen = new Set(messages.map((m) => m.id));
       return null;
@@ -205,7 +205,7 @@ export function counter(length: number): { show: boolean; over: number } {
   return { show: length >= COUNT_FROM, over: Math.max(0, length - MAX_CHAT_MESSAGE_LENGTH) };
 }
 
-export type Refusal = 'empty' | 'too-long' | 'too-fast' | 'unreadable' | 'read-only' | 'not-own' | 'other';
+export type Refusal = 'empty' | 'too-long' | 'too-fast' | 'unreadable' | 'no-author' | 'read-only' | 'not-own' | 'other';
 
 /** Why a post, an edit or a removal did not happen, as the key of its words. */
 export function refusalOf(error: unknown): Refusal {

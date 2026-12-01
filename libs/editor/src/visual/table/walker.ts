@@ -40,7 +40,7 @@ export function tableWalker(kit: BuildKit): { enter(node: SyntaxNode): boolean }
         return false;
       }
       const c = kit.construct(first.from, last.to);
-      const widget = new TableWidget({ model: read.model, beginOffset: node.from - first.from, length: last.to - first.from }, texts, state.readOnly);
+      const widget = new TableWidget({ model: read.model, beginOffset: node.from - first.from, length: last.to - first.from, begin: node.from }, texts, state.readOnly);
       kit.hide(c, first.from, last.to, widget, true);
       return true;
     },

@@ -1,4 +1,4 @@
-// The personal sync's Google side in an end-to-end run (M4g, Task 6): a stand-in for the part
+// The personal sync's Google side in an end-to-end run: a stand-in for the part
 // of Google Identity Services that grants one more scope, for a FakeAuth account, against the
 // Drive simulator. The real Drive adapter (createDrivePersonalRemote) runs unchanged on top of it.
 //

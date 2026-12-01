@@ -632,11 +632,15 @@ export class YjsProjectDocument implements ProjectDocument {
     return this.destroyed ? null : (this.records.get(id)?.path ?? null);
   }
 
-  /** Whether `text` is still the live text of record `id` (not removed, not replaced). */
+  /**
+   * Whether `text` is still the live text of record `id`: not removed, not
+   * replaced, and the record that wins its path. Text written into a record that
+   * lost its path (to one made apart on another copy) would be read by no one.
+   */
   isLive(id: string, text: Y.Text): boolean {
     if (this.destroyed) return false;
     const r = this.records.get(id);
-    return r?.kind === 'text' && r.text === text;
+    return r?.kind === 'text' && r.text === text && this.winner(r.path)?.id === id;
   }
 
   get isDestroyed(): boolean {

@@ -20,19 +20,19 @@ export function MathNote({ math, active }: { math: MathLoading; active: boolean 
  * - when it could not be loaded: one note that formulas stay source, with "Try again" and a way
  *   to hide it. Never a dialog, never a toast. A polite live region, always there.
  */
-export function MathNoteView({ status, active, onRetry, delayMs = MATH_NOTE_DELAY_MS }: { status: MathStatus; active: boolean; onRetry(): void; delayMs?: number }) {
+function MathNoteView({ status, active, onRetry }: { status: MathStatus; active: boolean; onRetry(): void }) {
   const t = useT('editor');
   const [dismissed, setDismissed] = useState(false);
   const loading = active && status === 'loading';
   const [loadingShown, setLoadingShown] = useState(false);
   useEffect(() => {
-    if (!loading || delayMs <= 0) return;
-    const timer = setTimeout(() => setLoadingShown(true), delayMs);
+    if (!loading) return;
+    const timer = setTimeout(() => setLoadingShown(true), MATH_NOTE_DELAY_MS);
     return () => {
       clearTimeout(timer);
       setLoadingShown(false);
     };
-  }, [loading, delayMs]);
+  }, [loading]);
   // Hidden, it stays hidden while the project is open (a retry is only offered by the note itself).
   const failed = active && status === 'failed' && !dismissed;
   return (
@@ -53,7 +53,7 @@ export function MathNoteView({ status, active, onRetry, delayMs = MATH_NOTE_DELA
             <X aria-hidden />
           </Button>
         </div>
-      ) : loading && (loadingShown || delayMs <= 0) ? (
+      ) : loading && loadingShown ? (
         <p data-slot="math-note" data-kind="loading" className="flex items-center gap-1.5 rounded-md border bg-popover/95 px-2 py-1 text-xs text-muted-foreground shadow-xs">
           <LoaderCircle className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />
           {t('visualBar.math.loading')}

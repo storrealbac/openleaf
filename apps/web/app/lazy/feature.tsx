@@ -1,13 +1,15 @@
 // A part of the app whose code is fetched the first time it is needed, and what is shown
 // meanwhile. Not React.lazy: a rejected lazy() keeps its rejection for good, so a part whose
 // download failed (offline for a moment) could never be tried again without a reload
-// (https://react.dev/reference/react/lazy). Not Suspense either: a boundary that suspends
+// (https://react.dev/reference/react/lazy). A part that a deploy removed can never be, and then
+// "Try again" reloads the page. Not Suspense either: a boundary that suspends
 // would hide what is already on screen, and the app layout's own boundary would blank the page.
 // See apps/web/CODE-SPLITTING.md for every part loaded this way.
 import { useT } from '@lib/i18n';
 import { Button, cn } from '@lib/ui';
 import { CircleAlert, LoaderCircle, RotateCw } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { reloadIfSiteAnswers } from './reload';
 
 export type FeatureStatus = 'idle' | 'loading' | 'ready' | 'failed';
 
@@ -24,6 +26,8 @@ export interface Feature<M> {
   load(): Promise<M>;
   /** Starts fetching, for a pointer over or a focus on the control that opens the part. Failures are quiet. */
   preload(): void;
+  /** Fetches again because the person asked to; when that fails too, the page reloads if the site answers. */
+  retry(): void;
   getSnapshot(): FeatureSnapshot<M>;
   subscribe(listener: () => void): () => void;
 }
@@ -62,6 +66,9 @@ export function feature<M>(name: string, importer: () => Promise<M>): Feature<M>
     preload() {
       load().catch(() => {});
     },
+    retry() {
+      load().catch(reloadIfSiteAnswers);
+    },
     getSnapshot: () => snapshot,
     subscribe(listener) {
       listeners.add(listener);
@@ -83,7 +90,7 @@ export function useFeature<M>(part: Feature<M>, wanted: boolean): FeatureSnapsho
     if (status === 'idle' || status === 'failed') part.load().catch(() => {});
   }, [part, wanted]);
   const status: FeatureStatus = snapshot.status === 'idle' && wanted ? 'loading' : snapshot.status;
-  return { status, module: snapshot.module, retry: part.preload };
+  return { status, module: snapshot.module, retry: part.retry };
 }
 
 /**

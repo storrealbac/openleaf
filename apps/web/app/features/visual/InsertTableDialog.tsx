@@ -3,7 +3,7 @@ import { useT } from '@lib/i18n';
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Switch, cn } from '@lib/ui';
 import { useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { BORDERS, MAX_TABLE_SIZE, MIN_TABLE_SIZE, isTableSize, tableLatex, type Borders, type Insertion } from './insert-latex';
-import { CaptionAndLabel, FieldError, NeedsPackage, checkCaption, checkLabel, projectLabels, useCaptionError, useLabelError, useLoadedPackages } from './insert-parts';
+import { CaptionAndLabel, FieldError, InsertBlocked, NeedsPackage, checkCaption, checkLabel, projectLabels, useCaptionError, useLabelError, useLoadedPackages } from './insert-parts';
 
 /** The size picker's grid: rows and columns up to this; larger through the number fields. */
 export const GRID_SIZE = 8;
@@ -12,14 +12,16 @@ export const DEFAULT_TABLE = { rows: 3, columns: 3 } as const;
 export interface InsertTableDialogProps {
   session: ProjectSession;
   files: ReadonlyMap<string, DocEntry>;
+  /** The file cannot be edited now (a viewer, a linked file): nothing is inserted, and that is said. */
+  blocked: boolean;
   /** Inserts at the shown editor's cursor (one undo step). */
   onInsert(insertion: Insertion): void;
   /** The dialog has closed (inserted or cancelled): the text takes the focus back. */
   onClosed(): void;
 }
 
-/** "Insert table" (M4h, Task 8): the entry point, mounted while it is open (and loadable on demand). */
-export function InsertTableDialog({ session, files, onInsert, onClosed }: InsertTableDialogProps) {
+/** "Insert table": the entry point, mounted while it is open (and loadable on demand). */
+export function InsertTableDialog({ session, files, blocked, onInsert, onClosed }: InsertTableDialogProps) {
   const [open, setOpen] = useState(true);
   const labels = useMemo(() => projectLabels(session), [session]);
   const packages = useLoadedPackages(session, files);
@@ -30,6 +32,7 @@ export function InsertTableDialog({ session, files, onInsert, onClosed }: Insert
       onOpenChangeComplete={(o) => {
         if (!o) onClosed();
       }}
+      blocked={blocked}
       labels={labels}
       booktabsLoaded={packages.has('booktabs')}
       onInsert={(insertion) => {
@@ -40,17 +43,16 @@ export function InsertTableDialog({ session, files, onInsert, onClosed }: Insert
   );
 }
 
-export interface InsertTableDialogViewProps {
+interface InsertTableDialogViewProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   onOpenChangeComplete?(open: boolean): void;
+  blocked: boolean;
   /** The project's labels, each with the file that defines it. */
   labels: ReadonlyMap<string, string>;
   /** The project loads booktabs: no note when its rules are chosen. */
   booktabsLoaded: boolean;
   onInsert(insertion: Insertion): void;
-  /** Stories: the fields as they start. */
-  initial?: { rows?: string; columns?: string; header?: boolean; borders?: Borders; caption?: string; label?: string };
 }
 
 const sizeOf = (value: string): number | null => {
@@ -58,16 +60,16 @@ const sizeOf = (value: string): number | null => {
   return value.trim() !== '' && isTableSize(n) ? n : null;
 };
 
-export function InsertTableDialogView(props: InsertTableDialogViewProps) {
+function InsertTableDialogView(props: InsertTableDialogViewProps) {
   const t = useT('editor');
   const id = useId();
-  const { initial, labels } = props;
-  const [rows, setRows] = useState(initial?.rows ?? String(DEFAULT_TABLE.rows));
-  const [columns, setColumns] = useState(initial?.columns ?? String(DEFAULT_TABLE.columns));
-  const [header, setHeader] = useState(initial?.header ?? true);
-  const [borders, setBorders] = useState<Borders>(initial?.borders ?? 'none');
-  const [caption, setCaption] = useState(initial?.caption ?? '');
-  const [label, setLabel] = useState(initial?.label ?? '');
+  const { labels } = props;
+  const [rows, setRows] = useState(String(DEFAULT_TABLE.rows));
+  const [columns, setColumns] = useState(String(DEFAULT_TABLE.columns));
+  const [header, setHeader] = useState(true);
+  const [borders, setBorders] = useState<Borders>('none');
+  const [caption, setCaption] = useState('');
+  const [label, setLabel] = useState('');
   const [hover, setHover] = useState<{ rows: number; columns: number } | null>(null);
   const rowsField = useRef<HTMLInputElement>(null);
   const columnsField = useRef<HTMLInputElement>(null);
@@ -107,6 +109,7 @@ export function InsertTableDialogView(props: InsertTableDialogViewProps) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (props.blocked) return;
     if (rowCount === null || columnCount === null || captionText !== null || labelText !== null) {
       const first = rowCount === null ? rowsField.current : columnCount === null ? columnsField.current : captionText !== null ? captionField.current : labelField.current;
       first?.focus();
@@ -249,6 +252,7 @@ export function InsertTableDialogView(props: InsertTableDialogViewProps) {
             labelRef={labelField}
           />
 
+          <InsertBlocked blocked={props.blocked} />
           <DialogFooter>
             <Button type="button" variant="outline" data-slot="insert-cancel" onClick={() => props.onOpenChange(false)}>
               {t('common:actions.cancel')}

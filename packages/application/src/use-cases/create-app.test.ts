@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Ports } from '../index';
+import { MissingPortError, type Ports } from '../index';
 import {
+  FakePersonalRemote,
+  FakeSpellCheck,
+  MemoryChatDocumentFactory,
+  MemoryOrganization,
+  MemoryPersonalSyncStore,
+  MemoryPersonalWords,
   FakeArchive,
   FakeAuth,
   FakeSharing,
@@ -13,8 +19,10 @@ import {
   FakeReferenceSource,
 } from '../testing/index';
 import { blankMainTex, createApp } from './create-app';
-import { encodeProjectFile } from './project-file';
-import { contentFingerprint } from './sync';
+import { encodeProjectFile } from '../shared/project-storage/project-file';
+import { contentFingerprint } from '../features/drive-sync/sync';
+import { RemoteAuthError, RemoteNotFoundError } from '../shared/ports/remote-store';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 function setup() {
   let n = 0;
@@ -22,6 +30,7 @@ function setup() {
   const compiler = new FakeCompiler();
   const remote = new MemoryRemoteStore();
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler,
     store: new MemoryProjectStore(),
     documents: new MemoryProjectDocumentPort(),
@@ -177,5 +186,223 @@ describe('createApp with the remote store', () => {
     remote.failNext('network');
     await expect(app.openRemoteProject(meta.remoteId)).rejects.toThrow();
     expect(await app.listProjects()).toEqual([]);
+  });
+});
+
+/** A remote whose downloads wait until the test answers them: with the file, or with an error. */
+class HeldDownloads extends MemoryRemoteStore {
+  readonly waiting: ((answer: 'file' | Error) => void)[] = [];
+  override download(remoteId: string): ReturnType<MemoryRemoteStore['download']> {
+    return new Promise((resolve, reject) => {
+      this.waiting.push((answer) => (answer === 'file' ? resolve(super.download(remoteId)) : reject(answer)));
+    });
+  }
+}
+
+describe('openRemoteProject when the account changes while the file downloads', () => {
+  const BOB = { email: 'bob@example.test', name: 'Bob Babbage' };
+
+  /** The app signed in as FakeAuth's account, with the file "Shared" in a remote whose downloads the test answers. */
+  async function heldSetup() {
+    const { ports } = setup();
+    const auth = new FakeAuth({ signedIn: true });
+    const remote = new HeldDownloads();
+    const app = createApp({ ...ports, auth, remote });
+    const doc = ports.documents.create({ name: 'Shared', mainFile: 'main.tex', engine: 'pdflatex' });
+    const bytes = await encodeProjectFile(ports, { state: doc.encode(), blobs: new Map(), access: null, chat: null }, 0);
+    doc.destroy();
+    const { remoteId } = remote.seed('Shared.texproj', bytes);
+    /** Starts an open and lets it reach the remote; `settled` is what it settles with. */
+    const open = async (): Promise<{ settled: Promise<unknown> }> => {
+      const settled = app.openRemoteProject(remoteId).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(0);
+      return { settled };
+    };
+    return { auth, remote, app, open };
+  }
+
+  it('the next account starts its own download, and the first account\'s answer is not its answer', async () => {
+    const h = await heldSetup();
+    const asAda = await h.open();
+    await h.auth.signOut();
+    h.auth.grant(BOB);
+    const asBob = await h.open();
+    expect(h.remote.waiting).toHaveLength(2);
+    h.remote.waiting[0]?.(new RemoteNotFoundError('not shared with Ada'));
+    h.remote.waiting[1]?.('file');
+    expect(await asAda.settled).toBeInstanceOf(RemoteNotFoundError);
+    expect(typeof (await asBob.settled)).toBe('string');
+    expect((await h.app.listProjects()).map((p) => p.name)).toEqual(['Shared']);
+  });
+
+  it('a file that arrives after another account signed in is not stored, and the open rejects', async () => {
+    const h = await heldSetup();
+    const asAda = await h.open();
+    await h.auth.signOut();
+    h.auth.grant(BOB);
+    h.remote.waiting[0]?.('file');
+    const answer = await asAda.settled;
+    expect(await h.app.listProjects()).toEqual([]);
+    expect(answer).toBeInstanceOf(RemoteAuthError);
+  });
+
+  it('after a sign-out the same account starts its own download too', async () => {
+    const h = await heldSetup();
+    const first = await h.open();
+    await h.auth.signOut();
+    h.auth.grant();
+    const again = await h.open();
+    expect(h.remote.waiting).toHaveLength(2);
+    h.remote.waiting[0]?.('file');
+    h.remote.waiting[1]?.('file');
+    expect(await first.settled).toBeInstanceOf(RemoteAuthError);
+    expect(typeof (await again.settled)).toBe('string');
+    expect(await h.app.listProjects()).toHaveLength(1);
+  });
+
+  it('a new token of the same account goes on, and shares the download with the open that follows', async () => {
+    const h = await heldSetup();
+    const first = await h.open();
+    h.auth.expire();
+    h.auth.grant();
+    const again = await h.open();
+    expect(h.remote.waiting).toHaveLength(1);
+    h.remote.waiting[0]?.('file');
+    expect(typeof (await first.settled)).toBe('string');
+    expect(await again.settled).toBe(await first.settled);
+    expect(h.auth.listenerCount).toBe(0);
+  });
+});
+
+describe('createApp checks the composition before it builds anything', () => {
+  /** Every port a composition must pass, each one wrapped so that any call on it is written to `calls`. */
+  function everyPort() {
+    const calls: string[] = [];
+    const watch = <T extends object>(name: string, port: T): T =>
+      new Proxy(port, {
+        get(target, key) {
+          const value: unknown = Reflect.get(target, key, target);
+          if (typeof value !== 'function') return value;
+          return (...args: unknown[]) => {
+            calls.push(`${name}.${String(key)}`);
+            return (value as (...a: unknown[]) => unknown).apply(target, args);
+          };
+        },
+      });
+    let n = 0;
+    const ports: Ports = {
+      compiler: watch('compiler', new FakeCompiler()),
+      store: watch('store', new MemoryProjectStore()),
+      documents: watch('documents', new MemoryProjectDocumentPort()),
+      archive: watch('archive', new FakeArchive()),
+      crypto: watch('crypto', new FakeCrypto()),
+      auth: watch('auth', new FakeAuth()),
+      remote: watch('remote', new MemoryRemoteStore()),
+      transport: watch('transport', new MemoryRelayHub({ relays: 0 }).transport()),
+      sharing: watch('sharing', new FakeSharing()),
+      references: watch('references', new FakeReferenceSource()),
+      newId: () => (calls.push('newId'), `id${++n}`),
+      now: () => (calls.push('now'), 100),
+      spellCheck: watch('spellCheck', new FakeSpellCheck()),
+      personalWords: watch('personalWords', new MemoryPersonalWords()),
+      spellLanguage: 'en-US',
+      organization: watch('organization', new MemoryOrganization()),
+      chats: watch('chats', new MemoryChatDocumentFactory()),
+      personalRemote: watch('personalRemote', new FakePersonalRemote()),
+      personalSyncStore: watch('personalSyncStore', new MemoryPersonalSyncStore()),
+    };
+    return { ports, calls };
+  }
+
+  function thrownBy(run: () => unknown): (Error & { missing?: readonly string[] }) | null {
+    try {
+      run();
+      return null;
+    } catch (error) {
+      return error as Error & { missing?: readonly string[] };
+    }
+  }
+
+  const REQUIRED = [
+    'compiler', 'store', 'documents', 'archive', 'crypto', 'auth', 'remote', 'transport', 'sharing', 'references', 'newId', 'now',
+    'spellCheck', 'personalWords', 'spellLanguage', 'organization', 'chats', 'personalRemote', 'personalSyncStore',
+  ] as const;
+
+  it.each(REQUIRED)('a composition without %s gets a MissingPortError naming it, and no port is called', (name) => {
+    const { ports, calls } = everyPort();
+    const rest: Partial<Ports> = { ...ports };
+    delete rest[name];
+    const error = thrownBy(() => createApp(rest as Ports));
+    expect(error?.name).toBe('MissingPortError');
+    expect(error).toBeInstanceOf(MissingPortError);
+    expect(error?.missing).toEqual([name]);
+    expect(error?.message).toContain(name);
+    expect(calls).toEqual([]);
+  });
+
+  it('names every missing port at once, and a store without read marks', () => {
+    const { ports, calls } = everyPort();
+    const store = new MemoryProjectStore();
+    const withoutMarks = {
+      list: () => store.list(),
+      load: (id: string) => store.load(id),
+      save: (p: Parameters<MemoryProjectStore['save']>[0]) => store.save(p),
+      remove: (id: string) => store.remove(id),
+    };
+    const rest: Partial<Ports> = { ...ports, store: withoutMarks as unknown as Ports['store'] };
+    delete rest.organization;
+    delete rest.chats;
+    const error = thrownBy(() => createApp(rest as Ports));
+    expect(error?.name).toBe('MissingPortError');
+    expect(error?.missing).toEqual(['store.readMark', 'store.setReadMark', 'organization', 'chats']);
+    expect(calls).toEqual([]);
+  });
+
+  it('a personal sync store without update is refused the same way, before the sync saves a choice it cannot store', () => {
+    const { ports, calls } = everyPort();
+    const store = new MemoryPersonalSyncStore();
+    const withoutUpdate = {
+      load: () => store.load(),
+      save: (record: Parameters<MemoryPersonalSyncStore['save']>[0]) => store.save(record),
+    };
+    const error = thrownBy(() => createApp({ ...ports, personalSyncStore: withoutUpdate as unknown as Ports['personalSyncStore'] }));
+    expect(error?.name).toBe('MissingPortError');
+    expect(error?.missing).toEqual(['personalSyncStore.update']);
+    expect(error?.message).toContain('personalSyncStore.update');
+    expect(calls).toEqual([]);
+  });
+
+  it('a spell language that is no SpellLanguage is refused the same way', () => {
+    const { ports, calls } = everyPort();
+    const error = thrownBy(() => createApp({ ...ports, spellLanguage: 'klingon' } as unknown as Ports));
+    expect(error?.name).toBe('MissingPortError');
+    expect(error?.missing).toEqual(['spellLanguage']);
+    expect(error?.message).toContain('spellLanguage');
+    expect(calls).toEqual([]);
+  });
+
+  it('a port set to undefined counts as missing', () => {
+    const { ports } = everyPort();
+    const error = thrownBy(() => createApp({ ...ports, personalRemote: undefined } as unknown as Ports));
+    expect(error?.name).toBe('MissingPortError');
+    expect(error?.missing).toEqual(['personalRemote']);
+  });
+
+  it('with every port the app is built as before', async () => {
+    const { ports } = everyPort();
+    const app = createApp(ports);
+    const id = await app.createProject('Paper');
+    expect((await app.listProjects()).map((p) => p.id)).toEqual([id]);
+    expect(app.personalSync.state().status).toBe('off');
+  });
+
+  it('personalRemote: null is a page without Google Drive: the personal sync is off and turnOn does nothing', async () => {
+    const { ports, calls } = everyPort();
+    const app = createApp({ ...ports, personalRemote: null });
+    expect(app.personalSync.state()).toEqual({ status: 'off', syncedAt: null });
+    await app.personalSync.turnOn();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(app.personalSync.state()).toEqual({ status: 'off', syncedAt: null });
+    expect(calls.filter((c) => c.startsWith('personalSyncStore.'))).toEqual([]);
   });
 });

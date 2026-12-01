@@ -3,10 +3,10 @@
 // survives a reload; Bob, a second account in the same shared project, still has the
 // standard keys, because the choice belongs to Ada's browser.
 import { expect, test } from '@playwright/test';
-import { ADA, BOB, LIVE_TIMEOUT, adaOpensSharedProject, browse, closeAll, documentText, e2eOrigin, shareAndJoin, type Browsing } from './collab';
+import { ADA, BOB, LIVE_TIMEOUT, adaOpensSharedProject, browse, closeAll, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { simReset } from './drive';
 import { chooseIn, clickLineStart, closeEditorSettings, openEditorSettings, vimMode } from './editor-aids';
-import { expectOutcome } from './helpers';
+import { documentText, expectOutcome } from './helpers';
 import { startRelays, type Relays } from './relays';
 
 const MAIN = String.raw`\documentclass{article}

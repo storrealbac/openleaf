@@ -1,7 +1,7 @@
 import type { CompileChoices, PdfBox, ProjectSession, WordCount } from '@core/application';
 import type { Diagnostic, EngineKind } from '@core/domain';
 import type { FormatCommand } from '@lib/editor';
-import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
+import { languageNames, supportedLanguages, useT } from '@lib/i18n';
 import {
   Button,
   DropdownMenu,
@@ -29,13 +29,14 @@ import {
   buttonVariants,
 } from '@lib/ui';
 import type { TextRange } from '@core/domain';
-import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MessageSquare, MoreHorizontal, Package, Play, Share2, SlidersHorizontal, SpellCheck, SunMoon, WholeWord } from 'lucide-react';
+import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MessageSquare, MoreHorizontal, Package, Play, Share2, SlidersHorizontal, SpellCheck, Square, SunMoon, WholeWord } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { usePanelRef } from 'react-resizable-panels';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
+import { useAskBeforeUnload } from '../../state/before-unload';
 import { useThemeStore, type ThemeChoice } from '../../state/theme';
 import { useWorkspaceStore } from '../../state/workspace';
 // The parts opened later load then (apps/web/CODE-SPLITTING.md): same names and props as the features' own.
@@ -54,33 +55,35 @@ import {
   sharePart,
 } from '../../lazy/workspace';
 import { ChatButton } from '../chat/ChatButton';
-import { chatConnection, useChatUnread, useOnline } from '../chat/hooks';
+import { chatConnection, useChatAuthorId, useChatUnread, useOnline, useRereadMark } from '../chat/hooks';
 import { titleWithUnread } from '../chat/model';
 import { CollabBanner, CollabStatus } from '../collab/CollabStatus';
 import { CompileLog } from '../compile-log/CompileLog';
 import { CompileChoicesMenu } from '../compile-tools/CompileChoicesMenu';
 import { LocateModel } from '../compile-tools/locate';
-import { NOTICE_MS, useLocateNotice } from '../compile-tools/LocateNotice';
+import { useLocateNotice } from '../compile-tools/LocateNotice';
 import { ProjectCompletion } from '../editor-aids/completion';
 import type { EditorSettingsFocus } from '../editor-aids/EditorSettingsDialog';
-import { deviceEditorSettings, useEditorSettings, type EditorSettingsStore } from '../editor-aids/settings';
+import { deviceEditorSettings, useEditorSettings } from '../editor-aids/settings';
 import { windowShortcut } from '../editor-aids/shortcuts';
 import { signInFromClick, useAuthState, useCollabState, useRole, useSyncOnFocus, useSyncState } from '../drive/hooks';
 import { FileTree, type TreeCommands } from '../file-tree/FileTree';
 import { useFileLinks } from '../references/model';
 import { useFollowDraft } from '../review/follow-draft';
 import { DraftStore, ReviewFeed, ReviewSelection, type ReviewSnapshot } from '../review/model';
+import { useChooseLanguage } from '../settings/language';
 import { useLatch, useSpellingSwitch } from '../spelling/hooks';
 import { isLatexPath } from '../spelling/language';
 import { ProjectSpellingSource } from '../spelling/source';
 import { canBeVisual } from '../visual/commands';
-import { appMath, useChatMathLoader, type MathLoading } from '../visual/math';
+import { appMath, useChatMathLoader } from '../visual/math';
 import { CompileStatus } from './CompileStatus';
 import { EditorPane, EditorRegistry } from './EditorPane';
 import { useCompileState, useCompileStats, useFiles, useFinishedCompiles, useSettings } from './hooks';
 import { PdfPane, pdfOf } from './PdfPane';
-import { SaveIndicator, useSaveState } from './SaveIndicator';
-import { hasChangesNotInDrive } from './unsaved';
+import { SaveIndicator } from './SaveIndicator';
+import { editorLinkFailure } from './link-failure';
+import { asksBeforeClose } from './unsaved';
 import { SyncBanner } from './SyncBanner';
 
 const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
@@ -111,21 +114,12 @@ export function fileBaseName(name: string): string {
 
 export interface WorkspaceProps {
   session: ProjectSession;
-  /** The clock and time zone of the history's days and times (stories fix them). */
-  now?: () => number;
-  timeZone?: string;
-  /** Stories: how long a located box (PDF) and a revealed line (editor) stay marked; Infinity holds them. */
-  testMarkDurationMs?: number;
-  /** Stories: how long a "nothing found" note stays; Infinity holds it. */
-  testNoticeMs?: number;
-  /** Where the editor settings are kept: this browser's (the default), or a story's own. */
-  editorSettingsStore?: EditorSettingsStore;
-  /** The formula typesetter (visual mode and chat): the page's MathJax, imported on first need, or a story's stand-in. */
-  math?: MathLoading;
+  /** The compiler monitor's calls() before the session was opened: earlier runs are not counted in its stats. */
+  runsSince?: number;
 }
 
 /** `/p/:id`: file tree, editor and log, PDF; or the history in place of the editor and PDF. */
-export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoticeMs, editorSettingsStore = deviceEditorSettings, math = appMath }: WorkspaceProps) {
+export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   const t = useT('editor');
   const { monitor, app, drive, collab } = useServices();
   const navigate = useNavigate();
@@ -134,30 +128,28 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   // The tab title follows the project name, also when it is renamed here; unread chat messages come first ("(3) ").
   const appName = t('common:appName');
   const chatUnread = useChatUnread(session.chat);
+  useRereadMark(session.chat);
   useEffect(() => {
     document.title = titleWithUnread(`${settings.name} · ${appName}`, chatUnread);
   }, [settings.name, appName, chatUnread]);
   const state = useCompileState(session);
-  const stats = useCompileStats(session, monitor);
+  const stats = useCompileStats(session, monitor, runsSince);
   const compiles = useFinishedCompiles(session);
-  // The clock of tracked edits (stories fix it): the first one given, so a new function on every render changes nothing.
-  const [clock] = useState(() => now ?? Date.now);
   // Comments and track changes, per session: the selection shared by the panel and the editors, the comment being written, the snapshots.
   const { selection, drafts, feed } = useMemo(
     () => ({ selection: new ReviewSelection(), drafts: new DraftStore(), feed: new ReviewFeed(session.review, session.document, () => session.review.author()) }),
     [session],
   );
   // Read on every render; the account's state is subscribed to so a sign-in or sign-out draws again.
-  const auth = useAuthState(app.auth);
-  // The chat's author id of this account: its email in lower case ('' signed out), as the session writes it.
-  const chatMe = 'account' in auth ? auth.account.email.toLowerCase() : '';
+  useAuthState(app.auth);
+  const chatMe = useChatAuthorId(session.chat);
   const me = session.review.author();
   const registry = useMemo(
-    () => new EditorRegistry(session, collab !== null, { selection, author: () => session.review.author(), now: clock }),
-    [session, collab, selection, clock],
+    () => new EditorRegistry(session, collab !== null, { selection, author: () => session.review.author(), now: Date.now }),
+    [session, collab, selection],
   );
   // Editor aids (M4e): this device's editor settings, one completion source for every editor of the project, the symbol palette.
-  const editorSettings = useEditorSettings(editorSettingsStore);
+  const editorSettings = useEditorSettings(deviceEditorSettings);
   const completion = useMemo(() => new ProjectCompletion(session.index), [session]);
   useEffect(() => completion.start(), [completion]);
   const [editorSettingsOpen, setEditorSettingsOpen] = useState(false);
@@ -232,7 +224,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   const locateReady = useSyncExternalStore(subscribeLocate, () => session.locate.available());
   const [highlight, setHighlight] = useState<{ box: PdfBox; token: number } | null>(null);
   const highlightToken = useRef(0);
-  const { notice, show: showNotice, clear: clearNotice } = useLocateNotice(testNoticeMs ?? NOTICE_MS);
+  const { notice, show: showNotice, clear: clearNotice } = useLocateNotice();
 
   const setLogOpen = (open: boolean, tab?: 'diagnostics' | 'raw') => {
     store().setLog(open, tab);
@@ -324,6 +316,15 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   );
 
   const recompile = useCallback(() => session.compileNow(), [session]);
+  const stopCompile = useCallback(() => session.stopCompile(), [session]);
+  const recompileButton = useRef<HTMLButtonElement>(null);
+  // Stop goes with the compile it ends; the focus it had then goes to Recompile.
+  const stopButton = useCallback(
+    (button: HTMLButtonElement) => () => {
+      if (document.activeElement === button) recompileButton.current?.focus();
+    },
+    [],
+  );
   const downloadPdf = useCallback(() => {
     if (pdf) saveBytes(pdf, `${fileBaseName(settings.name)}.pdf`, 'application/pdf');
   }, [pdf, settings.name]);
@@ -358,7 +359,6 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   // Drive: check for other devices' changes when the tab comes back.
   useSyncOnFocus(session, drive !== null);
   const sync = useSyncState(session);
-  const save = useSaveState(session);
   // A viewer (the Drive file was shared with this account to read) changes nothing.
   const role = useRole(session);
   const readOnly = role === 'viewer';
@@ -369,7 +369,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   const latexEditorOpen = !readOnly && openFiles.some((p) => isLatexPath(p) && files.get(p)?.kind === 'text' && !fileLinks.has(p));
   const latexSeen = useLatch(latexEditorOpen, session);
   useSpellingSwitch(session, editorSettings.spellCheck && latexSeen);
-  const toggleSpellCheck = useCallback(() => editorSettingsStore.set({ spellCheck: !editorSettingsStore.get().spellCheck }), [editorSettingsStore]);
+  const toggleSpellCheck = useCallback(() => deviceEditorSettings.set({ spellCheck: !deviceEditorSettings.get().spellCheck }), []);
   const [zoteroOpen, setZoteroOpen] = useState(false);
   // The history takes the place of the editor and the PDF; they stay mounted (and live) behind it.
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -378,7 +378,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
     // Back to the control that opened it (found by its slot: the tooltip trigger owns the element's ref).
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="history-open"]')?.focus());
   }, []);
-  useWarnBeforeUnload(drive !== null && !readOnly && hasChangesNotInDrive(save, sync));
+  useAskBeforeUnload(() => asksBeforeClose(session, drive !== null));
   const saveToDrive = useCallback(() => {
     // Straight from the click when a sign-in is needed: the window may open only inside the gesture.
     const signedIn = app.auth.token() !== null ? Promise.resolve(true) : signInFromClick(app.auth);
@@ -392,7 +392,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
         await session.linkToRemote();
         toast.success(t('drive.saved'), { id: pending });
       })
-      .catch(() => toast.error(t('drive.saveFailed'), { id: pending }));
+      .catch((error: unknown) => toast.error(t(editorLinkFailure(error, 'drive.saveFailed')), { id: pending }));
   }, [app, session, t]);
 
   // Review: the panel beside the editor, the counts in the tree, the switch's state above the editor.
@@ -456,10 +456,10 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   }, []);
   const toggleChat = useCallback(() => (chatOpen ? closeChat() : setChatOpen({ focus: true })), [chatOpen, closeChat]);
   // The chat typesets its formulas with the same MathJax as the visual mode (loaded once, on first need).
-  const chatMath = useChatMathLoader(math);
+  const chatMath = useChatMathLoader(appMath);
 
   // Visual mode (M4h): this device's choice; the formatting commands act on the shown editor and give it the focus back.
-  const setEditorMode = useCallback((mode: 'source' | 'visual') => editorSettingsStore.set({ mode }), [editorSettingsStore]);
+  const setEditorMode = useCallback((mode: 'source' | 'visual') => deviceEditorSettings.set({ mode }), []);
   const formattable = activeIsText && active !== null && canBeVisual(active) && !readOnly && !fileLinks.has(active);
   const formatActive = useCallback(
     (command: FormatCommand) => {
@@ -492,6 +492,15 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
         <CollabStatus session={session} onOpenFile={(path) => openFile(path, true)} />
         <div className="ms-auto flex min-w-0 items-center gap-1">
           <CompileStatus state={state} stats={stats} compiles={compiles} onClick={() => setLogOpen(true, 'diagnostics')} />
+          {/* Beside the status, whose width changes with each compile anyway, so that the controls after it stay where
+              they are: a click meant for Recompile never lands on Stop. */}
+          {state.status === 'compiling' ? (
+            <Button ref={stopButton} variant="outline" size="sm" data-slot="compile-stop" title={t('stopCompile')} onClick={stopCompile}>
+              <Square aria-hidden />
+              {/* Icon only below 1,536 px, like History: the bar is full at 1,280 px. */}
+              <span className="sr-only 2xl:not-sr-only">{t('stopCompile')}</span>
+            </Button>
+          ) : null}
           <Select
             items={ENGINES.map((e) => ({ value: e, label: t(`common:engines.${e}`) }))}
             value={settings.engine}
@@ -534,7 +543,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
             <Switch size="sm" checked={autoCompile} onCheckedChange={(on: boolean) => setAutoCompile(on)} aria-label={t('autoCompile.label')} />
             <span className="hidden xl:inline">{t('autoCompile.label')}</span>
           </label>
-          <Button size="sm" onClick={recompile} title={t('recompile')} disabled={state.status === 'loading-engine'}>
+          <Button ref={recompileButton} size="sm" onClick={recompile} title={t('recompile')} disabled={state.status === 'loading-engine'}>
             <Play aria-hidden />
             {/* Icon only below 1,280 px, where the German labels would push the bar's end out of view. */}
             <span className="sr-only xl:not-sr-only">{t('recompile')}</span>
@@ -612,13 +621,13 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
         open={editorSettingsOpen}
         onOpenChange={setEditorSettingsOpen}
         settings={editorSettings}
-        onChange={(patch) => editorSettingsStore.set(patch)}
+        onChange={(patch) => deviceEditorSettings.set(patch)}
         focus={settingsFocus}
       />
       {readOnly ? null : <NewFromZoteroDialog session={session} files={files} open={zoteroOpen} onOpenChange={setZoteroOpen} onOpenFile={(path) => openFile(path, true)} />}
 
       {historyOpen ? (
-        <HistoryView history={session.history} document={session.document} readOnly={readOnly} onClose={closeHistory} now={now} timeZone={timeZone} />
+        <HistoryView history={session.history} document={session.document} readOnly={readOnly} onClose={closeHistory} />
       ) : null}
       {/* A wrapper: the panel group sets its own inline display. */}
       <div className={historyOpen ? 'hidden' : 'flex min-h-0 flex-1'} data-slot="workspace-panes">
@@ -651,10 +660,8 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
                   onTurnOffTracking={turnOffTracking}
                   onSelectMark={onSelectMark}
                   onAddComment={onAddComment}
-                  now={now}
                   onShowInPdf={showInPdf}
                   notice={notice}
-                  {...(testMarkDurationMs === undefined ? {} : { testRevealDurationMs: testMarkDurationMs })}
                   editorSettings={editorSettings}
                   completion={completion}
                   symbolsOpen={symbolsOpen}
@@ -662,7 +669,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
                   onOpenSettings={() => openEditorSettings()}
                   {...(editorSettings.spellCheck ? { spelling: spellSource } : {})}
                   onEditorModeChange={setEditorMode}
-                  math={math}
+                  math={appMath}
                 />
               </ResizablePanel>
               <ResizableHandle aria-label={t('panes.resize')} />
@@ -702,8 +709,6 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
                   readOnly={readOnly}
                   me={me}
                   onClose={closeReview}
-                  now={now}
-                  timeZone={timeZone}
                   focusOnOpen={reviewOpen.focus}
                 />
               </ResizablePanel>
@@ -721,8 +726,6 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
                   connection={chatConnectionState}
                   onClose={closeChat}
                   active={!historyOpen}
-                  now={now}
-                  timeZone={timeZone}
                   focusOnOpen={chatOpen.focus}
                   math={chatMath}
                 />
@@ -742,7 +745,6 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
               onLocate={showInSource}
               locateReady={locateReady}
               notice={notice}
-              {...(testMarkDurationMs === undefined ? {} : { testHighlightDurationMs: testMarkDurationMs })}
             />
           </ResizablePanel>
         </ResizablePanelGroup>
@@ -755,6 +757,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
         autoCompile={autoCompile}
         engine={settings.engine}
         hasPdf={pdf !== null}
+        compiling={state.status === 'compiling'}
         reviewOpen={reviewOpen !== null}
         chatOpen={chatOpen !== null}
         readOnly={readOnly}
@@ -764,6 +767,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
         formatting={formattable}
         actions={{
           recompile,
+          stopCompile,
           setAutoCompile,
           downloadPdf,
           exportZip: () => void exportZip(),
@@ -793,23 +797,6 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
       />
     </div>
   );
-}
-
-/**
- * Asks before the tab closes while `on`: a linked project has changes that are not
- * in Google Drive yet. Never for a project only on this device, never when all is saved.
- */
-function useWarnBeforeUnload(on: boolean): void {
-  useEffect(() => {
-    if (!on) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      // Older browsers ask only when returnValue is set.
-      event.returnValue = true;
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [on]);
 }
 
 /** Said in words, not by greying alone: this account can only view the project. */
@@ -910,6 +897,7 @@ function MoreMenu({
 }) {
   const t = useT('editor');
   const { i18n } = useTranslation();
+  const chooseLanguage = useChooseLanguage();
   const choice = useThemeStore((s) => s.choice);
   const setChoice = useThemeStore((s) => s.setChoice);
   return (
@@ -977,7 +965,7 @@ function MoreMenu({
               value={i18n.language}
               onValueChange={(v: unknown) => {
                 const lang = supportedLanguages.find((l) => l === v);
-                if (lang) void chooseLanguage(i18n, lang);
+                if (lang) chooseLanguage(lang);
               }}
             >
               {supportedLanguages.map((l) => (

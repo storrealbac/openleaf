@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
 import { signInFromClick, useSyncState } from '../drive/hooks';
+import { editorLinkFailure } from './link-failure';
 
 /** The Drive states that need the user: a line under the top bar with what to do. Nothing otherwise. */
 export function SyncBanner({ session }: { session: ProjectSession }) {
@@ -24,8 +25,8 @@ export function SyncBanner({ session }: { session: ProjectSession }) {
     setBusy(true);
     try {
       await session.linkToRemote();
-    } catch {
-      toast.error(t('drive.saveAsNewFailed'));
+    } catch (error) {
+      toast.error(t(editorLinkFailure(error, 'drive.saveAsNewFailed')));
     } finally {
       setBusy(false);
     }
@@ -52,7 +53,7 @@ export function SyncBanner({ session }: { session: ProjectSession }) {
   );
 }
 
-export interface SyncBannerViewProps {
+interface SyncBannerViewProps {
   sync: SyncState;
   busy?: boolean;
   onSignIn(): void;
@@ -63,7 +64,7 @@ export interface SyncBannerViewProps {
   onRetry(): void;
 }
 
-export function SyncBannerView({ sync, busy = false, onSignIn, onPrepareSignIn, onSaveAsNew, onKeepLocal, onRetry }: SyncBannerViewProps) {
+function SyncBannerView({ sync, busy = false, onSignIn, onPrepareSignIn, onSaveAsNew, onKeepLocal, onRetry }: SyncBannerViewProps) {
   const t = useT('editor');
   const kind =
     sync.status === 'needs-sign-in'

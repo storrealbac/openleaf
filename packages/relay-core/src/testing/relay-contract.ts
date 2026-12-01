@@ -7,12 +7,14 @@
 //    WebSocket accepts. The suite uses it to send an `Origin` header (a browser sends one
 //    by itself) and, for the address limits, a client address.
 //  - The relay takes the client address from `X-Forwarded-For` or `CF-Connecting-IP`,
-//    the way it does behind its proxy in production. Sockets the suite opens without
-//    such a header all come from one address.
+//    the way it does behind its proxy in production. Every socket the suite opens carries
+//    both; those that name no address of their own all come from ONE_ADDRESS.
 //  - `fetch` reaches the relay's HTTP side at the same host as `url()`, with ws: mapped to
 //    http: and wss: to https:.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CLOSE, HEARTBEAT, LIMITS } from '../index';
+
+const ONE_ADDRESS = '192.0.2.1';
 
 export interface RelayUnderTest { url(roomId: string): string; origin: string; stop(): Promise<void> }
 
@@ -182,13 +184,10 @@ export function relayContract(start: () => Promise<RelayUnderTest>, opts?: { web
     });
 
     function connect(roomId: string, options: { origin?: string | null; address?: string } = {}): Client {
-      const headers: Record<string, string> = {};
+      const address = options.address ?? ONE_ADDRESS;
+      const headers: Record<string, string> = { 'X-Forwarded-For': address, 'CF-Connecting-IP': address };
       const origin = options.origin === undefined ? relay.origin : options.origin;
       if (origin !== null) headers['Origin'] = origin;
-      if (options.address !== undefined) {
-        headers['X-Forwarded-For'] = options.address;
-        headers['CF-Connecting-IP'] = options.address;
-      }
       const client = new Client(new Socket(relay.url(roomId), { headers }));
       open.push(client);
       return client;

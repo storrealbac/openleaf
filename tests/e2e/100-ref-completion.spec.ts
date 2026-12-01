@@ -3,10 +3,10 @@
 // compiles to the section's number.
 import { expect, test } from '@playwright/test';
 import { editorOf, fileRow } from './actions';
-import { cursorAtEndOf, documentText } from './collab';
-import { importProject } from './compile-tools';
+import { cursorAtEndOf } from './collab';
+import { importAndCompile } from './compile-tools';
 import { expectOffered, lineWith } from './editor-aids';
-import { expectOutcome, expectPdfText } from './helpers';
+import { documentText, expectOutcome, expectPdfText } from './helpers';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
@@ -20,7 +20,7 @@ Quokkas live on Rottnest Island.
 `;
 
 test('a label from another file is offered after \\ref{ with its heading, and compiles', async ({ page }, testInfo) => {
-  await importProject(page, 'Label completion', { 'main.tex': MAIN, 'chapters/habitats.tex': CHAPTER });
+  await importAndCompile(page, 'Label completion', { 'main.tex': MAIN, 'chapters/habitats.tex': CHAPTER });
   await expectOutcome(page, 'ok');
 
   // The label, typed in the chapter (the brace closes itself as it is typed, and `}` steps over it).

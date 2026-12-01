@@ -1,7 +1,7 @@
 import { MAX_LABEL_KEY_LENGTH, scanLatex } from '@core/domain';
 
 /*
- * The LaTeX the "Insert figure" and "Insert table" dialogs insert (M4h, Part 2, Task 8). Pure:
+ * The LaTeX the "Insert figure" and "Insert table" dialogs insert. Pure:
  * no React, no session; the dialogs validate each field with the checks below (to say every
  * problem next to its field), then build the text with figureLatex or tableLatex, which refuse
  * (with the field and the reason) anything the checks refuse.

@@ -5,7 +5,7 @@ import { LatexEditor, showInPdfKey, type EditorApi, type EditorDiagnostic, type 
 import { useCodemirrorPhrases, useT } from '@lib/i18n';
 import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from '@lib/ui';
 import { ArrowRightToLine, FileQuestion, FileText, ImageIcon, Sigma, SlidersHorizontal, X } from 'lucide-react';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 type Extension = ReturnType<typeof editorBinding>;
 import { useWorkspaceStore } from '../../state/workspace';
@@ -28,7 +28,7 @@ import { SpellingNote } from '../spelling/SpellingNote';
 import { canBeVisual } from '../visual/commands';
 import { FormatStates, useFormatState } from '../visual/format-state';
 import { ProjectImages } from '../visual/images';
-import { insertDialogOf, useInsertDialog } from '../visual/insert-dialog';
+import { dialogOver, insertDialogOf, shownFileOf, useInsertDialog } from '../visual/insert-dialog';
 import type { Insertion } from '../visual/insert-latex';
 import { appMath, useMathLoader, type MathLoading } from '../visual/math';
 import { MathNote } from '../visual/MathNote';
@@ -56,7 +56,11 @@ export interface EditorReview {
  * One binding and one editor per open text file. A binding follows the file's
  * text, not its path, so a rename keeps the editor (and its undo history); the
  * cache entry moves with the path. A removed file's binding is dropped: its
- * editor stops accepting input and is closed. With `live`, each editor also shows
+ * editor stops accepting input and is closed. When the record at a path is no
+ * longer the one an entry is bound to (the file was deleted and made again, a
+ * history restore replaced it, another copy renamed it away and made a new one,
+ * or a record made apart on another copy took the path), entry() binds a new
+ * editor to the record there now, with a new key. With `live`, each editor also shows
  * other people's cursors in its file (the binding publishes this user's). With
  * `review`, the binding records tracked edits under the session's author while
  * the project's switch is on, and the editor draws the file's comments and
@@ -66,7 +70,15 @@ export class EditorRegistry {
   private next = 1;
   private readonly entries = new Map<
     string,
-    { key: number; binding: Extension; cursors: RemoteCursorSource | undefined; marks: ReviewMarksSource | undefined; api: EditorApi | null }
+    {
+      key: number;
+      /** The id of the file record the binding edits (ProjectDocument.fileIds). */
+      file: string | undefined;
+      binding: Extension;
+      cursors: RemoteCursorSource | undefined;
+      marks: ReviewMarksSource | undefined;
+      api: EditorApi | null;
+    }
   >();
 
   constructor(
@@ -76,12 +88,14 @@ export class EditorRegistry {
   ) {}
 
   entry(path: string) {
+    const document = this.session.document;
+    const file = document.fileIds().get(path);
     let entry = this.entries.get(path);
-    if (!entry) {
-      const document = this.session.document;
+    if (!entry || entry.file !== file) {
       const review = this.review;
       entry = {
         key: this.next++,
+        file,
         binding: review ? editorBinding(document, path, { author: () => review.author(), now: () => review.now() }) : editorBinding(document, path),
         cursors: this.live ? remoteCursorSource(document, path) : undefined,
         marks: review ? review.selection.marks(reviewMarksSource(document, path)) : undefined,
@@ -146,10 +160,8 @@ export function EditorPane({
   onTurnOffTracking,
   onSelectMark,
   onAddComment,
-  now,
   onShowInPdf,
   notice = null,
-  testRevealDurationMs,
   editorSettings = DEFAULT_EDITOR_SETTINGS,
   completion,
   symbolsOpen = false,
@@ -173,14 +185,10 @@ export function EditorPane({
   onSelectMark?(id: string): void;
   /** Comment on the selection of the file at `path` (editors). */
   onAddComment?(path: string, range: TextRange): void;
-  /** The clock of the linked file bar's "refreshed … ago" (stories fix it). */
-  now?: () => number;
   /** "Show in PDF" from the file at `path` (its shortcut, or the control above the editor); for viewers and linked files too: it edits nothing. */
   onShowInPdf?(path: string, place: { line: number; column: number }): void;
   /** A quiet note on a jump that found nothing (shown when it is the editor's). */
   notice?: LocateNoticeState | null;
-  /** Stories: how long a revealed line stays marked. */
-  testRevealDurationMs?: number;
   /** This device's editor settings (editor-aids/settings.ts), applied to every open editor in place. */
   editorSettings?: EditorSettings;
   /** Labels, citations and files of the project, for every editor (each gets its own view). */
@@ -241,12 +249,17 @@ export function EditorPane({
     api.format(command);
     api.focus();
   };
-  // Insert figure and insert table (M4h, Task 8): opened by the toolbar or the command palette; they insert at the shown
+  // Insert figure and insert table: opened by the toolbar or the command palette; they insert at the shown
   // editor's cursor, and the text takes the focus back when they close.
-  const insertOpen = useInsertDialog((s) => s.open);
+  const shownFile = shownFileOf(session.document, files, active, { readOnly, linked: activeLink !== undefined });
+  const shownId = shownFile?.id ?? null;
+  const shownEditable = shownFile?.editable === true;
+  const insertOpen = useInsertDialog((s) => dialogOver(s, shownFile));
   const showInsert = useInsertDialog((s) => s.show);
   const closeInsert = useInsertDialog((s) => s.close);
-  useEffect(() => () => closeInsert(), [closeInsert]);
+  const fileShown = useInsertDialog((s) => s.fileShown);
+  useLayoutEffect(() => fileShown(shownId === null ? null : { id: shownId, editable: shownEditable }), [fileShown, shownId, shownEditable]);
+  useEffect(() => () => fileShown(null), [fileShown]);
   const insertBlock = (insertion: Insertion) => {
     const api = active === null ? null : registry.api(active);
     api?.insert(insertion.text, { cursorOffset: insertion.cursorOffset });
@@ -384,7 +397,7 @@ export function EditorPane({
           ) : null}
         </div>
       ) : null}
-      {activeLink && active !== null ? <LinkedFileBar key={active} session={session} path={active} link={activeLink} readOnly={readOnly} now={now} /> : null}
+      {activeLink && active !== null ? <LinkedFileBar key={active} session={session} path={active} link={activeLink} readOnly={readOnly} /> : null}
       {tracking && activeEntry?.kind === 'text' ? <TrackingIndicator onTurnOff={readOnly ? null : (onTurnOffTracking ?? null)} /> : null}
       {formattable ? (
         <FormatToolbar
@@ -407,7 +420,6 @@ export function EditorPane({
                 onSelectMark={onSelectMark}
                 onAddComment={onAddComment && !readOnly ? (range) => onAddComment(path, range) : undefined}
                 onShowInPdf={onShowInPdf ? (place) => onShowInPdf(path, place) : undefined}
-                testRevealDurationMs={testRevealDurationMs}
                 readOnly={readOnly || links.has(path)}
                 diagnostics={byFile.get(path) ?? NONE}
                 theme={theme}
@@ -439,10 +451,10 @@ export function EditorPane({
         <MathNote math={math} active={activeIsLatex && editorSettings.mode === 'visual'} />
         <SpellingNote spelling={session.spelling} active={active !== null && activeEntry?.kind === 'text' && checked(active)} onRetry={() => retrySpelling(session)} />
       </div>
-      {formattable && insertOpen === 'figure' ? (
-        <InsertFigureDialog session={session} files={files} imageUrl={(path) => images.urlFor(path)} onInsert={insertBlock} onClosed={insertClosed} />
+      {insertOpen === 'figure' ? (
+        <InsertFigureDialog session={session} files={files} imageUrl={(path) => images.urlFor(path)} blocked={!shownEditable} onInsert={insertBlock} onClosed={insertClosed} />
       ) : null}
-      {formattable && insertOpen === 'table' ? <InsertTableDialog session={session} files={files} onInsert={insertBlock} onClosed={insertClosed} /> : null}
+      {insertOpen === 'table' ? <InsertTableDialog session={session} files={files} blocked={!shownEditable} onInsert={insertBlock} onClosed={insertClosed} /> : null}
       {symbolsOpen ? <SymbolPalette onInsert={insertSymbol} onClose={closeSymbols} blocked={symbolsBlocked} /> : null}
     </section>
   );

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import type { ProjectAccess } from '@core/domain';
 import type { StoredProject } from '@core/application';
 import { createIndexedDbStore, StorageQuotaError } from '../src/index';
 import { freshDbName } from './databases';
@@ -38,11 +39,47 @@ const HASH_A = 'a'.repeat(64);
 const HASH_B = 'b'.repeat(64);
 const HASH_C = 'c'.repeat(64);
 
+const LINK = { remoteId: 'drive-file-1', revision: 'rev-3', syncedAt: 1_700_000_000_000, syncedFingerprint: 'f'.repeat(64), canEdit: true, owner: null };
+const key = (c: string): string => `${c.repeat(42)}A`;
+const ACCESS: ProjectAccess = {
+  roomId: 'r'.repeat(32),
+  roomKey: key('k'),
+  epoch: 3,
+  editors: [{ publicKey: key('a'), email: 'ada@example.test', addedAt: 1_700_000_000_000 }],
+  removed: [{ publicKey: key('b'), at: 1_700_000_100_000 }],
+};
+
 /** Bytes equality without a per-byte diff, which is unusable at 20 MB. */
 function sameBytes(a: Uint8Array | undefined, b: Uint8Array): boolean {
   if (!a || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
+}
+
+/** Takes the write counter out of a listing record, as code from before the counter saved it. */
+function withoutWrites(dbName: string, id: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(dbName);
+    open.onerror = () => reject(open.error ?? new Error('open failed'));
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('projects', 'readwrite');
+      const store = tx.objectStore('projects');
+      const get = store.get(id);
+      get.onsuccess = () => {
+        const { writes: _writes, ...rest } = get.result as Record<string, unknown>;
+        store.put(rest);
+      };
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onabort = () => {
+        db.close();
+        reject(tx.error ?? new Error('aborted'));
+      };
+    };
+  });
 }
 
 function countRecords(dbName: string, storeName: string): Promise<number> {
@@ -115,12 +152,13 @@ describe('createIndexedDbStore', () => {
   it('issues the whole write in the calling task, with no read first, once the database is open', async () => {
     // A save started at page hide must reach IndexedDB before the page is gone:
     // a request whose result the save waits for would never be answered.
+    // A shared project, so the link, the access list and the compile choices are in the write too.
     const store = createIndexedDbStore(freshDbName());
-    await store.save(project('p', 1, { blobs: new Map([[HASH_A, encoder.encode('a')], [HASH_B, encoder.encode('b')]]) }));
+    await store.save(project('p', 1, { remote: LINK, access: ACCESS, blobs: new Map([[HASH_A, encoder.encode('a')], [HASH_B, encoder.encode('b')]]) }));
     const reads: string[] = [];
     const commits: IDBTransaction[] = [];
     const proto = IDBObjectStore.prototype;
-    const { getAllKeys, getAll, get } = proto;
+    const { getAllKeys, getAll, get, openCursor } = proto;
     const commit = IDBTransaction.prototype.commit;
     proto.getAllKeys = function (this: IDBObjectStore, ...args: Parameters<typeof getAllKeys>) {
       reads.push('getAllKeys');
@@ -134,21 +172,33 @@ describe('createIndexedDbStore', () => {
       reads.push('get');
       return get.apply(this, args);
     };
+    proto.openCursor = function (this: IDBObjectStore, ...args: Parameters<typeof openCursor>) {
+      reads.push('openCursor');
+      return openCursor.apply(this, args);
+    };
     IDBTransaction.prototype.commit = function (this: IDBTransaction) {
       commits.push(this);
       commit.call(this);
     };
-    let saved: Promise<void>;
+    const rotated: ProjectAccess = { ...ACCESS, epoch: 4, roomId: 's'.repeat(32) };
+    let saved: ReturnType<typeof store.save>;
     try {
       // M4i: the chat part goes with the same write; it needs no read either.
       saved = store.save(
-        project('p', 2, { state: encoder.encode('at page hide'), blobs: new Map([[HASH_B, encoder.encode('b')], [HASH_C, encoder.encode('c')]]), chat: encoder.encode('chat at page hide') }),
+        project('p', 2, {
+          state: encoder.encode('at page hide'),
+          blobs: new Map([[HASH_B, encoder.encode('b')], [HASH_C, encoder.encode('c')]]),
+          chat: encoder.encode('chat at page hide'),
+          remote: LINK,
+          access: rotated,
+          compile: { stopOnFirstError: true, draft: true },
+        }),
       );
       // Synchronously, before any task or microtask runs.
       expect(reads).toEqual([]);
       expect(commits).toHaveLength(1);
     } finally {
-      Object.assign(proto, { getAllKeys, getAll, get });
+      Object.assign(proto, { getAllKeys, getAll, get, openCursor });
       IDBTransaction.prototype.commit = commit;
     }
     await saved;
@@ -156,6 +206,9 @@ describe('createIndexedDbStore', () => {
     expect(loaded?.state).toEqual(encoder.encode('at page hide'));
     expect([...(loaded?.blobs.keys() ?? [])].sort()).toEqual([HASH_B, HASH_C]);
     expect(loaded?.chat).toEqual(encoder.encode('chat at page hide'));
+    expect(loaded?.remote).toEqual(LINK);
+    expect(loaded?.access).toEqual(rotated);
+    expect(loaded?.compile).toEqual({ stopOnFirstError: true, draft: true });
   });
 
   it('puts back a blob another store instance deleted, when this one still lists it', async () => {
@@ -181,14 +234,144 @@ describe('createIndexedDbStore', () => {
     expect([...((await createIndexedDbStore(dbName).load('p'))?.blobs.keys() ?? [])]).toEqual([HASH_B]);
   });
 
-  it('lists newest first, with metadata only', async () => {
+  it('two tabs: a checked save from a tab that did not see the other tab\'s save writes nothing, and the blobs stay', async () => {
+    const dbName = freshDbName();
+    const tab1 = createIndexedDbStore(dbName);
+    const tab2 = createIndexedDbStore(dbName);
+    await tab1.save(project('p', 1));
+    const seen1 = (await tab1.load('p'))?.writes ?? 0;
+    const seen2 = (await tab2.load('p'))?.writes ?? 0;
+    expect(seen2).toBe(seen1);
+    // Tab 1 adds an image; tab 2, which never saw it, saves without it.
+    const saved = await tab1.save(project('p', 2, { state: encoder.encode('tab 1'), blobs: new Map([[HASH_A, encoder.encode('image')]]) }), { writes: seen1 });
+    expect(saved).toMatchObject({ status: 'saved' });
+    expect(await tab2.save(project('p', 3, { state: encoder.encode('tab 2') }), { writes: seen2 })).toMatchObject({ status: 'changed' });
+    const stored = await createIndexedDbStore(dbName).load('p');
+    expect(stored?.state).toEqual(encoder.encode('tab 1'));
+    expect(stored?.blobs.get(HASH_A)).toEqual(encoder.encode('image'));
+  });
+
+  it('an urgent save issues its whole write and asks for the commit in the calling task, though it reads what it replaces', async () => {
     const store = createIndexedDbStore(freshDbName());
-    await store.save(project('b', 20));
-    await store.save(project('c', 5));
-    await store.save(project('a', 30));
-    const list = await store.list();
-    expect(list.map((m) => m.id)).toEqual(['a', 'b', 'c']);
-    expect(list[0]).toEqual({ id: 'a', name: 'Project a', updatedAt: 30, sizeBytes: 10, remoteId: null, owner: null, canEdit: true });
+    await store.save(project('p', 1));
+    const writes = (await store.load('p'))?.writes ?? 0;
+    const commits: IDBTransaction[] = [];
+    const puts: string[] = [];
+    const commit = IDBTransaction.prototype.commit;
+    const put = IDBObjectStore.prototype.put;
+    IDBTransaction.prototype.commit = function (this: IDBTransaction) {
+      commits.push(this);
+      commit.call(this);
+    };
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<typeof put>) {
+      puts.push(this.name);
+      return put.apply(this, args);
+    };
+    let saved: ReturnType<typeof store.save>;
+    try {
+      saved = store.save(project('p', 2, { state: encoder.encode('at page hide') }), { writes, urgent: true });
+      // Synchronously, before any task or microtask runs.
+      expect(commits).toHaveLength(1);
+      expect(puts).toEqual(['projects', 'contents']);
+    } finally {
+      IDBTransaction.prototype.commit = commit;
+      IDBObjectStore.prototype.put = put;
+    }
+    expect(await saved).toMatchObject({ status: 'saved' });
+    expect((await store.load('p'))?.state).toEqual(encoder.encode('at page hide'));
+  });
+
+  it('after a refused checked save, an urgent save puts the blobs it uses itself, though the page goes before the repair step', async () => {
+    const dbName = freshDbName();
+    const tab1 = createIndexedDbStore(dbName);
+    const tab2 = createIndexedDbStore(dbName);
+    const image = encoder.encode('image');
+    await tab1.save(project('p', 1, { blobs: new Map([[HASH_A, image]]) }));
+    const seen1 = (await tab1.load('p'))?.writes ?? 0;
+    const seen2 = (await tab2.load('p'))?.writes ?? 0;
+    // Tab 2 removes the image and saves; tab 1, which still has it, is refused.
+    expect(await tab2.save(project('p', 2, { state: encoder.encode('tab 2') }), { writes: seen2 })).toMatchObject({ status: 'saved' });
+    expect(await tab1.save(project('p', 3, { blobs: new Map([[HASH_A, image]]) }), { writes: seen1 })).toMatchObject({ status: 'changed' });
+    // Tab 1 saves urgently at page hide, with the image; the page is gone before any later transaction is created.
+    const transaction = IDBDatabase.prototype.transaction;
+    let saved: ReturnType<typeof tab1.save>;
+    try {
+      saved = tab1.save(project('p', 4, { state: encoder.encode('at page hide'), blobs: new Map([[HASH_A, image]]) }), { writes: seen1, urgent: true });
+      IDBDatabase.prototype.transaction = () => {
+        throw new Error('the page is gone');
+      };
+      await saved.catch(() => null);
+    } finally {
+      IDBDatabase.prototype.transaction = transaction;
+    }
+    const stored = await createIndexedDbStore(dbName).load('p');
+    expect(stored?.state).toEqual(encoder.encode('at page hide'));
+    expect(stored?.blobs.get(HASH_A)).toEqual(image);
+  });
+
+  describe('a record saved before the write counter, or by a tab of that version', () => {
+    it('opens, and a checked save with what load gave writes it', async () => {
+      const dbName = freshDbName();
+      await createIndexedDbStore(dbName).save(project('p', 1));
+      await withoutWrites(dbName, 'p');
+      const store = createIndexedDbStore(dbName);
+      const writes = (await store.load('p'))?.writes ?? 0;
+      const saved = await store.save(project('p', 2, { state: encoder.encode('next') }), { writes });
+      expect(saved).toMatchObject({ status: 'saved' });
+      expect((await store.load('p'))?.state).toEqual(encoder.encode('next'));
+      expect((await store.load('p'))?.writes).toBe(saved && saved.status === 'saved' ? saved.writes : null);
+    });
+
+    it('is not taken for the one read before it: a checked save writes nothing, an urgent one gives it back', async () => {
+      const dbName = freshDbName();
+      const old = createIndexedDbStore(dbName);
+      await old.save(project('p', 1));
+      await withoutWrites(dbName, 'p');
+      const store = createIndexedDbStore(dbName);
+      const writes = (await store.load('p'))?.writes ?? 0;
+      // The older version's tab saves again: no counter either.
+      await old.save(project('p', 2, { state: encoder.encode('theirs') }));
+      await withoutWrites(dbName, 'p');
+      const refused = await store.save(project('p', 3, { state: encoder.encode('mine') }), { writes });
+      expect(refused).toEqual({ status: 'changed', writes: (await store.load('p'))?.writes });
+      expect((await store.load('p'))?.state).toEqual(encoder.encode('theirs'));
+      const urgent = await store.save(project('p', 4, { state: encoder.encode('mine') }), { writes, urgent: true });
+      expect(urgent && urgent.status === 'saved' ? urgent.overwritten?.state : null).toEqual(encoder.encode('theirs'));
+    });
+
+    it('never gets a counter the record had before: a writer that read it then is refused', async () => {
+      const dbName = freshDbName();
+      const store = createIndexedDbStore(dbName);
+      await store.save(project('p', 1));
+      await withoutWrites(dbName, 'p');
+      const first = await store.save(project('p', 2), { writes: (await store.load('p'))?.writes ?? 0 });
+      const seen = first && first.status === 'saved' ? first.writes : 0;
+      // The older version's tab saves over it, and another tab of this version after that one.
+      await store.save(project('p', 3));
+      await withoutWrites(dbName, 'p');
+      const second = await store.save(project('p', 4, { state: encoder.encode('theirs') }), { writes: (await store.load('p'))?.writes ?? 0 });
+      expect(second).toMatchObject({ status: 'saved' });
+      expect(await store.save(project('p', 5), { writes: seen })).toMatchObject({ status: 'changed' });
+      expect((await store.load('p'))?.state).toEqual(encoder.encode('theirs'));
+    });
+  });
+
+  it('two tabs that add the same Drive file at once: one record, whose id both get, and its blobs alone', async () => {
+    const dbName = freshDbName();
+    const tab1 = createIndexedDbStore(dbName);
+    const tab2 = createIndexedDbStore(dbName);
+    const image = encoder.encode('image');
+    const added = await Promise.all([
+      tab1.addLinked?.(project('p1', 1, { remote: LINK, blobs: new Map([[HASH_A, image]]) })),
+      tab2.addLinked?.(project('p2', 1, { remote: LINK, blobs: new Map([[HASH_A, image]]) })),
+    ]);
+    expect(added[0]).toBe(added[1]);
+    const stored = await createIndexedDbStore(dbName).list();
+    expect(stored.map((m) => m.id)).toEqual([added[0]]);
+    expect(await countRecords(dbName, 'blobs')).toBe(1);
+    // The tab that lost saves the winner's record whole, blobs included.
+    const loaded = await (added[0] === 'p1' ? tab2 : tab1).load(added[0] ?? '');
+    expect(loaded?.blobs.get(HASH_A)).toEqual(image);
   });
 
   it('removes a project together with its blobs, leaving other projects’ blobs alone', async () => {
@@ -238,6 +421,7 @@ describe('createIndexedDbStore', () => {
     const store = createIndexedDbStore(dbName);
     await store.save(project('p', 1));
     await new Promise<void>((resolve, reject) => {
+      // eslint-disable-next-line no-restricted-properties -- the test itself: another tab deletes the database, and 'blocked' must fail at once
       const request = indexedDB.deleteDatabase(dbName);
       request.onsuccess = () => resolve();
       request.onerror = () => reject(request.error ?? new Error('delete failed'));

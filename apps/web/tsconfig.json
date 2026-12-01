@@ -3,6 +3,7 @@
   "include": ["app", "scripts", "test", ".react-router/types/**/*", "*.config.ts"],
   "compilerOptions": {
     "types": ["node", "vite/client"],
+    "allowImportingTsExtensions": true,
     "rootDirs": [".", "./.react-router/types"]
   }
 }

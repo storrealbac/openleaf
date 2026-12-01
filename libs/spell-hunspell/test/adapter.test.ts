@@ -171,8 +171,10 @@ describe('the Hunspell adapter', () => {
     const de = await createHunspellSpellCheck().open('de', { onProgress: (p) => seen.push(p) });
     open.push(de);
     const last = seen.at(-1);
-    // hunspell.wasm 811,567 + index.aff 19,199 + index.dic 1,118,194, as the dev server sends them.
-    expect(last?.loaded).toBe(811_567 + 19_199 + 1_118_194);
+    // The bytes of the three files as the server sends them (the engine, the .aff, the .dic).
+    const files = assetsFor('de');
+    const sizes = await Promise.all([files.wasm, files.aff, files.dic].map(async (url) => (await (await fetch(url)).arrayBuffer()).byteLength));
+    expect(last?.loaded).toBe(sizes.reduce((a, b) => a + b, 0));
     expect(last?.total).toBe(last?.loaded);
     expect(seen.length).toBeGreaterThan(2);
   });

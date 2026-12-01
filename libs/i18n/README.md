@@ -48,17 +48,26 @@ checks both forms, and that a wrong key in either form fails `tsc`.
   pages use it with the catalogs their build-time loader returned, so those
   catalogs travel in the page, not in the JavaScript.
 - `initI18n(language)`, from the separate entry `@lib/i18n/bundled`, returns
-  an instance with every catalog of every language: for tests, stories and
+  an instance with every catalog of every language: for tests and
   build-time code. `bundledCatalogs(language, namespaces)` (same entry) picks
   some of them, for a prerender loader. Anything that imports
   `@lib/i18n/bundled` bundles all the catalogs, so the app's browser code
   never does; `test/entry-imports.test.ts` fails if the main entry imports a
   catalog statically.
+- A catalog that does not arrive is never drawn as keys: `loadI18n` rejects
+  (call it again to ask again), and `chooseLanguage` rejects and leaves the
+  language and the remembered choice as they were. What the app says when it
+  has no catalogs is in `src/without-catalogs.ts`, in every language.
 - `chooseLanguage(i18n, 'de')` switches language and remembers the choice
-  (`localStorage`, key `ui-language`). `LanguageSwitcher` calls it.
+  (`localStorage`, key `ui-language`) once the new language's catalogs are
+  here; a later choice takes the place of one still loading.
+  `LanguageSwitcher` calls it, and `onFailed` when it rejects.
   `rememberLanguage(i18n, 'de')` only remembers: `LanguageSwitcher` uses it
   when given `onNavigate`, for pages whose URL carries the language.
-- Both keep `<html lang>` and `<html dir>` in sync with the language. Use
+- Both keep `<html lang>` and `<html dir>` in sync with the language, unless
+  given `document: null` (the app's root writes both itself, `dir` with
+  `directionOf`, as a page of another language may be shown when a change
+  arrives). Use
   logical CSS properties (`ms-*`, `ps-*`, `start-*`) so right-to-left
   languages can be added later.
 - Keys are typed from the English catalogs (`CustomTypeOptions`), so a typo
@@ -112,8 +121,8 @@ ayer").
 | `common` | Product name, generic actions (cancel, delete …), language and theme controls, navigation, engine and tool names, storage errors, footer |
 | `projects` | Project list: new, import zip (button and drop target, import report with skipped files), rename, delete with confirmation, empty state, last edited, size |
 | `files` | File tree: new file and folder, rename, delete with confirmation, upload, name validation, image and binary preview |
-| `editor` | Editor shell: back to projects, panes, the editing area's accessible name (`source.*`), engine, main file, auto-compile, recompile, download PDF, export zip, command palette, and CodeMirror's own phrases (`codemirror.*`) |
-| `compile` | Every `CompileState`: idle, engine download with progress, compiling pass N, up to date, LaTeX errors with a count, no main file, network error with retry; the log panel and severities |
+| `editor` | Editor shell: back to projects, panes, the editing area's accessible name (`source.*`), engine, main file, auto-compile, recompile, stop compiling, download PDF, export zip, command palette, and CodeMirror's own phrases (`codemirror.*`) |
+| `compile` | Every `CompileState`: idle, engine download with progress, compiling pass N, stopped, up to date, LaTeX errors with a count, no main file, network error with retry; the log panel and severities |
 | `pdf` | PDF viewer labels: `toolbar`, `zoomIn`, `zoomOut`, `fitWidth`, `empty`, `pageStatus` |
 | `selftest` | `/selftest`: check names, results (pass, fail, not configured, skipped), summary, copy results |
 | `landing` | `/` |
@@ -124,8 +133,9 @@ How `CompileState` maps to keys:
 | State | Key |
 |---|---|
 | `idle` | `compile:status.idle` |
-| `loading-engine` | `compile:status.loadingEngine` (`loaded`, `total`), or `loadingEngineUnknownTotal` when `totalBytes` is null; `loadingEngineHint` below it |
-| `compiling` | `compile:status.compiling` (`pass`) |
+| `loading-engine` | `compile:status.loadingEngine` (`loaded`, `total`), or `loadingEngineUnknownTotal` when `totalBytes` is null; `loadingEngineHint` below it while no PDF is shown |
+| `compiling` | `compile:status.compiling` (`pass`); the button `editor:stopCompile` |
+| `stopped` | `compile:status.stopped` |
 | `done`, `ok` | `compile:status.upToDate`; `compile:status.details` (`duration`, `count` = passes) |
 | `done`, `latex-error` | `compile:status.latexError` (`count` = error diagnostics), or `latexErrorUnknown` when there are none; `stalePdf` when an older PDF is shown |
 | `done`, `no-main-file` | `compile:status.noMainFile` |
@@ -170,6 +180,7 @@ One term per concept:
 |---|---|---|---|
 | compile (verb / noun) | compilar / compilación | kompilieren / Kompilieren, Kompiliervorgang | compiler / compilation |
 | recompile | volver a compilar | neu kompilieren | recompiler |
+| stop compiling | detener la compilación | Kompilieren anhalten | arrêter la compilation |
 | auto-compile | compilación automática | automatisch kompilieren | compilation automatique |
 | pass | pasada | Durchlauf | passe |
 | engine | motor | Engine | moteur |

@@ -25,7 +25,8 @@
     "saveFailedDetail": "Der Browser hat das Speichern des Projekts verweigert ({{message}}). Ihre Änderungen bleiben auf dieser Seite erhalten; bei der nächsten Änderung wird erneut gespeichert."
   },
   "language": {
-    "label": "Sprache"
+    "label": "Sprache",
+    "failed": "{{language}} konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut; wenn es weiterhin fehlschlägt, laden Sie die Seite neu."
   },
   "theme": {
     "label": "Farbschema",

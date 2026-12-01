@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { parseLatexLog, sourceToPdf } from '@core/domain';
 import type { CompilerPort, ToolResult } from '@core/application';
 import { createBusytexCompiler } from '../src/index';
-import { runCompile } from '../../../packages/application/src/use-cases/compile-loop';
+import { runCompile } from '../../../packages/application/src/features/compile/compile-loop';
 import { ASSETS, files } from './support';
 import { readSynctex } from './real-output';
 
@@ -80,7 +80,7 @@ async function compile(engine: (typeof ENGINES)[number], main: string, haltOnErr
     previousSynctex: null,
     options: { haltOnError, draft: false },
     onPass: () => {},
-    isCancelled: () => false,
+    signal: new AbortController().signal,
   });
   if (!out) throw new Error('cancelled');
   return { state: out.state, results, last: results.at(-1) as ToolResult };

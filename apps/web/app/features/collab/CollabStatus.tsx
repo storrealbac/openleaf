@@ -43,7 +43,7 @@ function useShown(state: CollabState): Shown | null {
 }
 
 /** The state as shown: an icon, a short text, the longer reason in a tooltip and for screen readers; then the people present. */
-export function CollabStatusView({ state, onOpenFile }: { state: CollabState; onOpenFile?(path: string): void }) {
+function CollabStatusView({ state, onOpenFile }: { state: CollabState; onOpenFile?(path: string): void }) {
   const shown = useShown(state);
   if (!shown) return null;
   const { icon, label, detail, tone } = shown;
@@ -92,7 +92,7 @@ export function CollabBanner({ session }: { session: ProjectSession }) {
   return <CollabBannerView state={state} />;
 }
 
-export function CollabBannerView({ state }: { state: CollabState }) {
+function CollabBannerView({ state }: { state: CollabState }) {
   const t = useT('editor');
   if (state.status !== 'access-lost') return null;
   return (

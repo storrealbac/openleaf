@@ -10,33 +10,29 @@
 //   the app loads (tests/e2e/zotero.ts): the same adapter then talks to the
 //   simulator (libs/refs-zotero/testing/server.mjs) instead.
 //
-// Like the Drive simulator switch (drive.ts), the switch exists only in a build
-// made with VITE_E2E_HOOKS=1, which is how `bun run selftest` builds the app for its
-// end-to-end layers. A deployed build does not have it, so no page script can
-// send a Zotero key anywhere but api.zotero.org.
+// Like the Drive simulator switch, the switch exists only in a build made with
+// VITE_E2E_HOOKS=1 (page-hooks.ts). A deployed build does not have it, so no page
+// script can send a Zotero key anywhere but api.zotero.org. In a test build, a
+// `__zoteroSimulator` that is not a loopback origin is a ConfigError: the page then
+// has no Zotero at all, never api.zotero.org.
 import type { ReferenceSourcePort } from '@core/application';
 import { createZoteroSource } from '@lib/refs-zotero';
+import { BUILD_CONFIG, ConfigError, reportConfigError } from '../config';
+import { loopbackOrigin, pageHooks, type PageHooks } from './page-hooks';
+import { inertReferences } from './references-inert';
 
-declare global {
-  interface Window {
-    /** Origin of the Zotero simulator, set by end-to-end tests before the app loads. */
-    __zoteroSimulator?: string;
-  }
-}
-
-const LOOPBACK_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):\d{1,5}$/;
-
-/** The Zotero simulator's origin when an end-to-end run asked for it, else null. */
-export function zoteroSimulatorOrigin(): string | null {
-  if (import.meta.env['VITE_E2E_HOOKS'] !== '1') return null;
-  if (typeof window === 'undefined') return null;
-  const origin = window.__zoteroSimulator;
-  return typeof origin === 'string' && LOOPBACK_ORIGIN.test(origin) ? origin : null;
+/** The Zotero simulator's origin when an end-to-end run asked for it; null when not; a ConfigError for anything else. */
+export function zoteroSimulatorOrigin(hooks: PageHooks | null = pageHooks(BUILD_CONFIG.e2eHooks)): string | null | ConfigError {
+  return hooks ? loopbackOrigin(hooks.zoteroSimulator, '__zoteroSimulator') : null;
 }
 
 /** The page's reference source. Makes no request; call once per page. */
-export function zoteroReferences(): ReferenceSourcePort {
-  const simulator = zoteroSimulatorOrigin();
+export function zoteroReferences(hooks: PageHooks | null): ReferenceSourcePort {
+  const simulator = zoteroSimulatorOrigin(hooks);
+  if (simulator instanceof ConfigError) {
+    reportConfigError(simulator);
+    return inertReferences;
+  }
   return simulator ? createZoteroSource({ baseUrl: simulator }) : createZoteroSource();
 }
 

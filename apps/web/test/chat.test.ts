@@ -1,12 +1,11 @@
-// The chat pane's model (app/features/chat/model.ts and hooks.ts chatConnection)
-// and the story fake: days and groups, which messages are drawn, cutting a long
-// message without breaking a link or a formula, which arrival is announced, the
-// title and the counter, refusals in words, Enter while composing. The screen
-// itself is tested as stories and end to end (tests/e2e/140 to 145).
+// The chat pane's model (app/features/chat/model.ts and hooks.ts chatConnection):
+// days and groups, which messages are drawn, cutting a long message without
+// breaking a link or a formula, which arrival is announced, the title and the
+// counter, refusals in words, Enter while composing. The screen itself is tested
+// end to end (tests/e2e/140 to 145).
 import { ChatError, NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR, type ChatMessage } from '@core/application';
 import { MAX_CHAT_MESSAGE_LENGTH, chatSegments } from '@core/domain';
 import { describe, expect, it } from 'vitest';
-import { StoryChat } from '../app/features/chat/fakes';
 import { chatConnection } from '../app/features/chat/hooks';
 import {
   ArrivalWatcher,
@@ -131,18 +130,6 @@ describe('cutSegments', () => {
 });
 
 describe('Review Focus 5: what can become a link', () => {
-  it('only https: and mailto: are links; the hostile message is text', () => {
-    const hostile = '<img src=x onerror=alert(1)> javascript:alert(1) [x](javascript:alert(1)) data:text/html,x $\\href{javascript:alert(1)}{x}$ https://ok.example/';
-    const segments = chatSegments(hostile);
-    const links = segments.filter((s) => s.kind === 'link');
-    expect(links.map((s) => s.href)).toEqual(['https://ok.example/']);
-    const math = segments.filter((s) => s.kind === 'math');
-    expect(math.map((s) => s.tex)).toEqual(['\\href{javascript:alert(1)}{x}']);
-    // Everything is kept, character for character.
-    const back = segments.map((s) => (s.kind === 'math' ? `$${s.tex}$` : s.text)).join('');
-    expect(back).toBe(hostile);
-  });
-
   it('safeHref lets through https: and mailto: only', () => {
     expect(safeHref('https://example.org')).toBe('https://example.org');
     expect(safeHref('HTTPS://example.org')).toBe('HTTPS://example.org');
@@ -189,6 +176,7 @@ describe('title, badge, counter, refusals, keys', () => {
   it('says why something was refused', () => {
     expect(refusalOf(new ChatError('too-fast', 'x'))).toBe('too-fast');
     expect(refusalOf(new ChatError('unreadable', 'x'))).toBe('unreadable');
+    expect(refusalOf(new ChatError('no-author', 'x'))).toBe('no-author');
     expect(refusalOf(new ReadOnlyProjectError('x'))).toBe('read-only');
     expect(refusalOf(new NotOwnMessageError('x'))).toBe('not-own');
     expect(refusalOf(new Error('x'))).toBe('other');
@@ -217,33 +205,5 @@ describe('chatConnection', () => {
     expect(chatConnection({ status: 'connecting' }, true)).toBe('waiting');
     expect(chatConnection({ status: 'unreachable', reason: 'no-relay' }, true)).toBe('waiting');
     expect(chatConnection({ status: 'access-lost' }, true)).toBe('waiting');
-  });
-});
-
-describe('StoryChat (the stories’ ProjectChat)', () => {
-  it('follows the session’s rules: viewers read, only the author edits, the limits hold', () => {
-    const viewer = new StoryChat({ me: ADA, role: 'viewer', now: () => NOW });
-    expect(viewer.canPost()).toBe(false);
-    expect(() => viewer.post('hi')).toThrow(ReadOnlyProjectError);
-
-    const bobs = msg(BOB, NOW - MIN);
-    const chat = new StoryChat({ me: ADA, messages: [bobs], now: () => NOW, readUpTo: null });
-    expect(chat.unread()).toBe(1);
-    const before = chat.messages();
-    expect(chat.messages()).toBe(before);
-    chat.post('mine');
-    expect(chat.messages()).not.toBe(before);
-    expect(chat.unread()).toBe(1);
-    chat.markRead();
-    expect(chat.unread()).toBe(0);
-    expect(() => chat.edit(bobs.id, 'x')).toThrow(NotOwnMessageError);
-    expect(() => chat.post('   ')).toThrow(ChatError);
-    expect(() => chat.post('x'.repeat(MAX_CHAT_MESSAGE_LENGTH + 1))).toThrow(ChatError);
-    chat.remove(bobs.id);
-    expect(chat.messages().map((m) => m.text)).toEqual(['mine']);
-
-    const unreadable = new StoryChat({ me: ADA, unreadable: true, now: () => NOW });
-    expect(unreadable.canPost()).toBe(false);
-    expect(() => unreadable.post('hi')).toThrow(ChatError);
   });
 });

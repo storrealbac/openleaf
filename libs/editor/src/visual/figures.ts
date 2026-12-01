@@ -14,7 +14,8 @@
  * if it is a blob: or same-origin URL; the space is reserved before the image arrives; a PDF,
  * an SVG or any other type is a quiet placeholder with the file's name (Overleaf renders a
  * PDF's first page with PDF.js and fetches SVGs itself); an image inside a line of text and
- * every unclear option or path are left as source; no figure modal (Task 8). See NOTICE.md.
+ * every unclear option or path are left as source; an existing figure is not edited in a dialog
+ * (new figures come from "Insert figure" in the app). See NOTICE.md.
  *
  * The rules:
  * - `\includegraphics[options]{path}`, alone on its line, with braces, a path that is plain text

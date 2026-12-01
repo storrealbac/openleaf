@@ -3,8 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ports, ProjectRole, SpellingState } from '../index';
 import { ReadOnlyProjectError } from '../index';
-import { PersonalWordError } from '../ports/personal-words';
-import type { SpellCheckPort, SpellChecker, SpellLanguage } from '../ports/spell-check';
+import { PersonalWordError } from '../features/spelling/personal-words-port';
+import type { SpellCheckPort, SpellChecker, SpellLanguage } from '../features/spelling/spell-check-port';
 import {
   FakeArchive,
   FakeAuth,
@@ -21,8 +21,9 @@ import {
   type MemoryProjectDocument,
 } from '../testing/index';
 import { createApp } from './create-app';
-import { COMPILE_DEBOUNCE_MS } from './project-session';
-import { SPELL_CACHE_SIZE, SessionSpelling } from './spelling';
+import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
+import { SPELL_CACHE_SIZE, SessionSpelling } from '../features/spelling/spelling';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
@@ -459,17 +460,20 @@ describe('SessionSpelling: listeners', () => {
 });
 
 describe('ProjectSession.spelling', () => {
-  function app(spell: { spellCheck?: FakeSpellCheck; personalWords?: MemoryPersonalWordsDevice; spellLanguage?: SpellLanguage } = {}) {
+  /** With `remote`, a device signed in to that Drive as `account` (Ada by default). */
+  function app(spell: { spellCheck?: FakeSpellCheck; personalWords?: MemoryPersonalWordsDevice; spellLanguage?: SpellLanguage; remote?: MemoryRemoteStore; account?: { email: string; name: string } } = {}) {
     const compiler = new FakeCompiler({ delayMs: 10 });
+    const store = new MemoryProjectStore();
     let n = 0;
     const ports: Ports = {
+      ...inMemoryPorts(),
       compiler,
-      store: new MemoryProjectStore(),
+      store,
       documents: new MemoryProjectDocumentPort(),
       archive: new FakeArchive(),
       crypto: new FakeCrypto(),
-      auth: new FakeAuth(),
-      remote: new MemoryRemoteStore(),
+      auth: spell.remote ? new FakeAuth({ signedIn: true, account: spell.account ?? { email: 'ada@example.test', name: 'Ada Lovelace' } }) : new FakeAuth(),
+      remote: spell.remote ?? new MemoryRemoteStore(),
       transport: new MemoryRelayHub({ relays: 0 }).transport(),
       sharing: new FakeSharing(),
       references: new FakeReferenceSource(),
@@ -479,7 +483,7 @@ describe('ProjectSession.spelling', () => {
       ...(spell.personalWords ? { personalWords: spell.personalWords.tab() } : {}),
       ...(spell.spellLanguage ? { spellLanguage: spell.spellLanguage } : {}),
     };
-    return { compiler, app: createApp(ports) };
+    return { compiler, store, app: createApp(ports) };
   }
 
   it('a session has one, in the language the app was opened in; setting the language saves the project and compiles nothing', async () => {
@@ -504,17 +508,30 @@ describe('ProjectSession.spelling', () => {
     expect(engine.openCheckers()).toEqual([]);
   });
 
-  it('a viewer gets ReadOnlyProjectError from setLanguage', async () => {
-    const { app: a } = app({ spellCheck: new FakeSpellCheck() });
-    const s = await a.openProject(await a.createProject('Paper'));
+  it('a viewer gets ReadOnlyProjectError from setLanguage, and nothing is saved', async () => {
+    const remote = new MemoryRemoteStore();
+    const { app: owner } = app({ remote });
+    const o = await owner.openProject(await owner.createProject('Paper'));
+    o.setAutoCompile(false);
+    await o.linkToRemote();
+    await o.close();
+    const remoteId = remote.files()[0]?.meta.remoteId ?? '';
+    remote.setCanEdit(remoteId, false);
+    const { app: a, store } = app({ spellCheck: new FakeSpellCheck(), remote, account: { email: 'vera@example.test', name: 'Vera' } });
+    const s = await a.openProject(await a.openRemoteProject(remoteId));
     s.setAutoCompile(false);
-    vi.spyOn(s, 'getRole').mockReturnValue('viewer');
+    await tick(0);
+    expect(s.getRole()).toBe('viewer');
+    await tick(AUTOSAVE_DEBOUNCE_MS);
+    const saves = store.saves;
     expect(() => s.spelling.setLanguage('de')).toThrow(ReadOnlyProjectError);
     expect(s.document.getSettings().spellLanguage ?? null).toBeNull();
+    await tick(AUTOSAVE_DEBOUNCE_MS + 1_000);
+    expect(store.saves).toBe(saves);
     await s.close();
   });
 
-  it('without the spell check ports: unavailable when switched on, words learned last for the app, English by default', async () => {
+  it('with the in-memory spell check ports of the self-test page: unavailable when switched on, words learned last for the app, English by default', async () => {
     const { app: a } = app();
     const s = await a.openProject(await a.createProject('Paper'));
     s.setAutoCompile(false);

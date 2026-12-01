@@ -74,7 +74,7 @@ const timers = new WeakMap<EditorView, ReturnType<typeof setTimeout>>();
 export interface RevealOptions {
   /** Give the editor the focus as well. */
   focus?: boolean;
-  /** How long the mark stays; Infinity holds it (stories). */
+  /** How long the mark stays; Infinity holds it (tests). */
   durationMs?: number;
 }
 

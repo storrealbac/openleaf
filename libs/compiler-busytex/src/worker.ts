@@ -16,6 +16,7 @@
 import type { FailureKind, FromWorker, RunReply, RunRequest, ToWorker, WorkerConfig } from './protocol';
 import { patchBusytexSource, wasmMemoryPatchStream } from './engine-patch';
 import { BIBER_PERL_ARGS, BIBER_PERL_DIR, BIBER_PERL_MODULE, BIBER_UTF8_MODULE } from './biber-utf8';
+import { watchBody } from './watch-body';
 import { REMOTE_DIR, TreeClient, TreeFetchError, extensionAlias, type TexEngine } from './tree-client';
 
 interface EmFS {
@@ -51,6 +52,8 @@ interface BiberModule {
 
 interface BusytexBiber {
   last_output: string;
+  /** biber.js and biber.wasm, loaded or failed: kept for the next runs either way. */
+  assets_promise: Promise<unknown> | null;
   work_dir: string;
   bin_biber: string;
   instantiate(): Promise<BiberModule>;
@@ -98,7 +101,7 @@ const MARKER = 'https://texlive-lookup.invalid/';
 const MEM_HEADER_SIZE = 2 ** 26; // as busytex_pipeline.js: the heap is reset to this after each command
 
 class AssetError extends Error {
-  constructor(url: string, detail: string) {
+  constructor(readonly url: string, detail: string) {
     super(`could not download ${url}: ${detail}`);
     this.name = 'AssetError';
   }
@@ -114,8 +117,14 @@ let memHeader: Uint8Array | null = null;
 let currentEngine: TexEngine = 'pdflatex';
 /** The engine's file system, for the extension aliases of fetched files. */
 let engineFS: EmFS | null = null;
-/** Set while warmUp runs: a failed asset download rejects init at once instead of hanging. */
+/**
+ * Set while warmUp runs and while biber starts: a failed asset download, also one that breaks off half way, rejects
+ * them at once instead of hanging. The engine's scripts do not always pass such a failure on (core.js leaves the engine
+ * waiting for its data, biber.js leaves biber).
+ */
 let onAssetFailure: ((error: AssetError) => void) | null = null;
+/** Downloads by the engine's scripts that are unfinished now. */
+let open = 0;
 
 // ---------- downloads ----------
 
@@ -125,7 +134,11 @@ function urlOf(input: RequestInfo | URL): string {
   return input.url;
 }
 
-/** fetch() for the engine scripts: counts bytes of the big files for warmUp's progress, flags failures. */
+/**
+ * fetch() for the engine scripts: counts bytes of the big files for warmUp's progress, flags failures. While the
+ * engine loads it also tells the page of every other byte and of the unfinished downloads: the page gives up a load
+ * whose downloads bring nothing for a while.
+ */
 function installFetch(config: WorkerConfig): void {
   const totals = config.progressTotals;
   const tracked = [config.busytexWasm, config.coreData, config.indexUrl];
@@ -141,29 +154,51 @@ function installFetch(config: WorkerConfig): void {
   stopProgress = () => {
     reporting = false;
   };
+  const started = (): void => {
+    open++;
+    if (reporting) post({ type: 'downloads', open });
+  };
+  const over = (): void => {
+    open--;
+    if (reporting) post({ type: 'downloads', open });
+  };
   scope.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = urlOf(input);
     let res: Response;
+    const failed = (e: unknown): AssetError => {
+      const error = new AssetError(url, e instanceof Error ? e.message : String(e));
+      onAssetFailure?.(error);
+      return error;
+    };
+    started();
     try {
       res = await realFetch(input, init);
     } catch (e) {
-      const error = new AssetError(url, e instanceof Error ? e.message : String(e));
-      onAssetFailure?.(error);
-      throw error;
+      over();
+      throw failed(e);
     }
     if (!res.ok) {
+      over();
       onAssetFailure?.(new AssetError(url, `HTTP ${res.status}`));
       return res;
     }
-    if (!loaded.has(url) || !res.body) return res;
-    let body = res.body.pipeThrough(
-      new TransformStream<Uint8Array, Uint8Array>({
-        transform(chunk, controller) {
-          loaded.set(url, (loaded.get(url) ?? 0) + chunk.byteLength);
+    const counted = loaded.has(url);
+    if (!res.body || (!counted && !reporting && !onAssetFailure)) {
+      over();
+      return res;
+    }
+    let body: ReadableStream<Uint8Array> = watchBody(
+      res.body,
+      (count) => {
+        if (counted) {
+          loaded.set(url, (loaded.get(url) ?? 0) + count);
           report();
-          controller.enqueue(chunk);
-        },
-      }),
+        } else if (reporting) post({ type: 'bytes' });
+      },
+      (error) => {
+        over();
+        if (error !== undefined) failed(error);
+      },
     );
     const headers = new Headers(res.headers);
     if (url === config.busytexWasm) {
@@ -178,6 +213,8 @@ let stopProgress = (): void => {};
 
 /** busytex.js gets patched as it loads (engine-patch.ts); set by init. */
 let busytexJsUrl: string | null = null;
+/** The data file whose failure biber never tells of (see runBiber); set by init. */
+let biberDataUrl: string | null = null;
 
 /** Loads one of the engine's classic scripts as a global script. */
 async function loadScript(url: string): Promise<void> {
@@ -260,6 +297,7 @@ function addExtensionAlias(name: string, format: number, treePath: string): void
 async function init(config: WorkerConfig): Promise<void> {
   installFetch(config);
   busytexJsUrl = config.busytexJs;
+  biberDataUrl = config.biberData;
   const failed = new Promise<never>((_, reject) => {
     onAssetFailure = reject;
   });
@@ -526,12 +564,26 @@ async function runBiber(
   if (!biber) throw new RunFailure('internal', 'biber is not configured', false);
   biber.last_output = '';
   let module: BiberModule;
+  const failures: AssetError[] = [];
+  // biber.js asks for a failed data file once more, at once, and when that fails too its module waits for the file
+  // without end. So the start has failed when the data file did and, once biber.js had its say, nothing is on the way.
+  const withoutData = new Promise<never>((_, reject) => {
+    onAssetFailure = (error) => {
+      failures.push(error);
+      if (error.url === biberDataUrl) setTimeout(() => open === 0 && reject(error));
+    };
+  });
+  withoutData.catch(() => {});
   try {
-    module = await biber.instantiate();
+    module = await Promise.race([biber.instantiate(), withoutData]);
   } catch (e) {
-    // The biber files load on first use; a failed download is a network failure.
-    const network = e instanceof AssetError || (e instanceof Error && /fetch|network|HTTP/i.test(e.message));
-    throw new RunFailure(network ? 'network' : 'internal', `biber failed to start: ${String(e)}`, false);
+    // The biber files load on first use; a failed download is a network failure, and the next run downloads them again.
+    const network = failures.length > 0 || e instanceof AssetError || (e instanceof Error && /fetch|network|HTTP/i.test(e.message));
+    if (network) biber.assets_promise = null;
+    const waits = e instanceof AssetError && e.url === biberDataUrl;
+    throw new RunFailure(network ? 'network' : 'internal', `biber failed to start: ${String(e)}`, waits);
+  } finally {
+    onAssetFailure = null;
   }
   const { FS } = module;
   // Biber's text from XML must come out as characters (see biber-utf8.ts).

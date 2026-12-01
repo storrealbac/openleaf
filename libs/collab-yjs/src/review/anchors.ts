@@ -28,10 +28,14 @@ export type Run = readonly [client: number, clock: number, length: number];
 
 const isClock = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
 
-/** The item holding the character with that id now (after every redo), and its offset in the item; null when unknown here. */
-export function follow(doc: Y.Doc, client: number, clock: number): { item: Y.Item; diff: number } | null {
+/**
+ * The item holding the character with that id now (after every redo), and its offset in the item; null when unknown here.
+ * `length`: how many of the characters from that id on are found this way, one after the other from that offset.
+ */
+export function follow(doc: Y.Doc, client: number, clock: number): { item: Y.Item; diff: number; length: number } | null {
   let c = client;
   let k = clock;
+  let length = Infinity;
   for (let hops = 0; hops < 10_000; hops++) {
     if (!isClock(c) || !isClock(k) || Y.getState(doc.store, c) <= k) return null;
     const structs = doc.store.clients.get(c);
@@ -39,7 +43,8 @@ export function follow(doc: Y.Doc, client: number, clock: number): { item: Y.Ite
     const s = structs[Y.findIndexSS(structs, k)];
     if (!(s instanceof Y.Item)) return null;
     const diff = k - s.id.clock;
-    if (s.redone === null) return { item: s, diff };
+    length = Math.min(length, s.length - diff);
+    if (s.redone === null) return { item: s, diff, length };
     c = s.redone.client;
     k = s.redone.clock + diff;
   }
@@ -233,3 +238,32 @@ export function joinRuns(a: readonly Run[], b: readonly Run[]): Run[] {
 }
 
 export const runsLength = (runs: readonly Run[]): number => runs.reduce((n, r) => n + r[2], 0);
+
+/** Characters by id, as runs: however many a run says it holds, it costs one entry. Runs of one client are taken not to overlap. */
+export class RunSet {
+  private readonly starts = new Map<number, Run[]>();
+
+  constructor(runs: readonly Run[]) {
+    for (const r of runs) {
+      const list = this.starts.get(r[0]);
+      if (list) list.push(r);
+      else this.starts.set(r[0], [r]);
+    }
+    for (const list of this.starts.values()) list.sort((a, b) => a[1] - b[1]);
+  }
+
+  has(client: number, clock: number): boolean {
+    const list = this.starts.get(client);
+    if (!list) return false;
+    // The last run that begins at or before it.
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((list[mid] as Run)[1] <= clock) lo = mid + 1;
+      else hi = mid;
+    }
+    const run = list[lo - 1];
+    return run !== undefined && clock < run[1] + run[2];
+  }
+}

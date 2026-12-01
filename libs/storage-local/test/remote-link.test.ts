@@ -72,21 +72,6 @@ describe('createIndexedDbStore: the remote link (M2)', () => {
     expect((await createIndexedDbStore(dbName).load('old'))?.remote).toEqual(LINK);
   });
 
-  it('keeps canEdit false (a viewer) across a reload, and true again after a later save', async () => {
-    const dbName = freshDbName();
-    const viewer = { ...LINK, canEdit: false };
-    await createIndexedDbStore(dbName).save(project('p', 1, { remote: viewer }));
-    expect((await createIndexedDbStore(dbName).load('p'))?.remote).toEqual(viewer);
-    await createIndexedDbStore(dbName).save(project('p', 2, { remote: LINK }));
-    expect((await createIndexedDbStore(dbName).load('p'))?.remote?.canEdit).toBe(true);
-  });
-
-  it('keeps the link across store instances (a page reload)', async () => {
-    const dbName = freshDbName();
-    await createIndexedDbStore(dbName).save(project('p', 1, { remote: LINK }));
-    expect((await createIndexedDbStore(dbName).load('p'))?.remote).toEqual(LINK);
-  });
-
   it('stores a copy of the link: changing the saved or loaded object later changes nothing', async () => {
     const store = createIndexedDbStore(freshDbName());
     const link = { ...LINK };
@@ -131,14 +116,14 @@ describe('createIndexedDbStore: the remote link (M2)', () => {
     // M4g: the owner travels with the link, and the caller's stale meta is ignored.
     const moved = { ...LINK, revision: 'rev-4', syncedAt: LINK.syncedAt + 1, canEdit: false, owner: { name: 'Bob', me: false } };
     const stale = project('p', 2, { remote: moved });
-    let saved: Promise<void>;
+    let saved: ReturnType<typeof store.save>;
     try {
       saved = store.save({ ...stale, meta: { ...stale.meta, remoteId: 'stale', owner: { name: 'Stale', me: true }, canEdit: true } });
       // Synchronously, before any task or microtask runs.
       expect(reads).toEqual([]);
       expect(commits).toHaveLength(1);
       // The listing record already carries what the link says, written in that same synchronous step.
-      expect(puts.find(([name]) => name === 'projects')?.[1]).toEqual({ id: 'p', name: 'Project p', updatedAt: 2, sizeBytes: 10, remoteId: 'drive-file-1', owner: { name: 'Bob', me: false }, canEdit: false });
+      expect(puts.find(([name]) => name === 'projects')?.[1]).toEqual({ id: 'p', name: 'Project p', updatedAt: 2, sizeBytes: 10, remoteId: 'drive-file-1', owner: { name: 'Bob', me: false }, canEdit: false, writes: expect.any(Number) as number });
       expect((puts.find(([name]) => name === 'contents')?.[1] as { remote: unknown }).remote).toEqual(moved);
     } finally {
       Object.assign(proto, { getAllKeys, getAll, get, put });

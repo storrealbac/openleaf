@@ -2,8 +2,8 @@
 // was; after the library changes in the simulator, Refresh brings the change into
 // the file and, through the compile that follows, into the PDF.
 import { expect, test } from '@playwright/test';
-import { createProject, expectPdfText, replaceText } from './helpers';
-import { adaLibrary, linkCollection, linkedBar, useZotero, visibleText, zoteroAddItem, zoteroFixture, zoteroRequests, zoteroReset, zoteroUpdateItem } from './zotero';
+import { createProject, documentText, expectPdfText, replaceText } from './helpers';
+import { adaLibrary, linkCollection, linkedBar, useZotero, zoteroAddItem, zoteroFixture, zoteroRequests, zoteroReset, zoteroUpdateItem } from './zotero';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
@@ -34,14 +34,14 @@ test('Refresh says when nothing changed, and brings a change into the file and t
   await replaceText(page, MAIN);
   await linkCollection(page, { key: F.keys.good, collection: 'Thesis', entries: 5 });
   await expectPdfText(page, 'Quokkasworth.');
-  const before = await visibleText(page);
+  const before = await documentText(page);
 
   // Nothing changed: one cheap question, the answer said in words, the file untouched.
   const bar = linkedBar(page);
   await bar.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(bar).toHaveAttribute('data-state', 'unchanged');
   await expect(bar.locator('[data-slot="linked-file-status"]')).toHaveText(/Nothing changed in Zotero since the last refresh/);
-  expect(await visibleText(page)).toBe(before);
+  expect(await documentText(page)).toBe(before);
   const asked = (await zoteroRequests(request)).filter((r) => r.ifModifiedSinceVersion !== null);
   expect(asked.length).toBeGreaterThan(0);
   expect(asked.at(-1)?.status).toBe(304);
@@ -52,8 +52,8 @@ test('Refresh says when nothing changed, and brings a change into the file and t
   await bar.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(bar).toHaveAttribute('data-state', 'updated');
   await expect(bar.locator('[data-slot="linked-file-status"]')).toHaveText(/Updated from Zotero: 6 entries/);
-  await expect.poll(() => visibleText(page)).toContain('Quokkasmith');
-  expect(await visibleText(page)).toContain('menabrea1842');
+  await expect.poll(() => documentText(page)).toContain('Quokkasmith');
+  expect(await documentText(page)).toContain('menabrea1842');
   await page.screenshot({ path: testInfo.outputPath('updated.png') });
   await expectPdfText(page, 'Quokkasmith.');
 });

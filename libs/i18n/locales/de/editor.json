@@ -29,6 +29,7 @@
     "hint": "Kompiliert automatisch, sobald Sie mit dem Tippen aufhören."
   },
   "recompile": "Neu kompilieren",
+  "stopCompile": "Kompilieren anhalten",
   "downloadPdf": "PDF herunterladen",
   "exportZip": "ZIP exportieren",
   "exporting": "ZIP-Datei wird vorbereitet …",
@@ -45,6 +46,7 @@
     },
     "commands": {
       "recompile": "Neu kompilieren",
+      "stopCompile": "Kompilieren anhalten",
       "autoCompileOn": "Automatisches Kompilieren einschalten",
       "autoCompileOff": "Automatisches Kompilieren ausschalten",
       "downloadPdf": "PDF herunterladen",
@@ -107,6 +109,7 @@
     "saveAsNew": "Als neue Datei speichern",
     "keepLocal": "Nur in diesem Browser behalten",
     "saveAsNewFailed": "Das Projekt konnte nicht in Google Drive gespeichert werden. Versuchen Sie es gleich noch einmal.",
+    "deleted": "Dieses Projekt wurde aus diesem Browser gelöscht und deshalb nicht in Google Drive gespeichert. Es kommt hierher zurück, wenn Sie es weiter bearbeiten.",
     "saveToDrive": "In Google Drive speichern",
     "saving": "Wird in Google Drive gespeichert…",
     "saved": "In Google Drive gespeichert.",
@@ -370,7 +373,8 @@
       "accepted_one": "Vorschlag angenommen",
       "accepted_other": "{{count, number}} Vorschläge angenommen",
       "rejected_one": "Vorschlag abgelehnt",
-      "rejected_other": "{{count, number}} Vorschläge abgelehnt"
+      "rejected_other": "{{count, number}} Vorschläge abgelehnt",
+      "changed": "Während dieses Fenster offen war, sind neue Vorschläge eingetroffen, und nichts wurde geändert. Prüfen Sie die Anzahl und bestätigen Sie dann erneut."
     },
     "detached": {
       "heading": "Zu gelöschtem Text",
@@ -398,7 +402,8 @@
       "deleteLabel": "Kommentarunterhaltung von {{author}} löschen",
       "deleteTitle": "Diese Kommentarunterhaltung löschen?",
       "deleteBody_one": "Der Kommentar von {{author}} wird für alle gelöscht. Das lässt sich nicht rückgängig machen.",
-      "deleteBody_other": "Der Kommentar von {{author}} und die Antworten darauf, insgesamt {{count, number}} Nachrichten, werden für alle gelöscht. Das lässt sich nicht rückgängig machen."
+      "deleteBody_other": "Der Kommentar von {{author}} und die Antworten darauf, insgesamt {{count, number}} Nachrichten, werden für alle gelöscht. Das lässt sich nicht rückgängig machen.",
+      "changed": "Während dieses Fenster offen war, ist eine neue Antwort eingetroffen, und nichts wurde gelöscht. Prüfen Sie die Anzahl und bestätigen Sie dann erneut."
     },
     "message": {
       "edit": "Bearbeiten",
@@ -502,6 +507,7 @@
       "hide": "Schlüssel verbergen",
       "remember": "Auf diesem Gerät merken",
       "rememberHint": "Behält den Schlüssel in diesem Browser, bis Sie ihn vergessen, damit Sie nach dem Neuladen verbunden bleiben. Aus: Der Schlüssel wird vergessen, wenn Sie die Seite schließen oder neu laden.",
+      "held": "Auf diesem Gerät ist ein Zotero-Schlüssel gespeichert, und diese Seite ist nicht damit verbunden. Laden Sie die Seite neu, um es noch einmal zu versuchen, oder vergessen Sie den Schlüssel.",
       "connect": "Verbinden",
       "connecting": "Schlüssel wird geprüft …"
     },
@@ -604,6 +610,8 @@
       "keyEmpty": "Fügen Sie zuerst Ihren Zotero-API-Schlüssel ein.",
       "keyShape": "Das sieht nicht wie ein Zotero-API-Schlüssel aus, der aus 24 Buchstaben und Ziffern besteht. Kopieren Sie ihn noch einmal von zotero.org.",
       "wrongKey": "Zotero hat diesen Schlüssel nicht angenommen. Vielleicht ist er falsch kopiert oder widerrufen: Kopieren Sie ihn noch einmal oder erstellen Sie einen neuen Schlüssel.",
+      "keyForgotten": "Der Zotero-Schlüssel wurde auf diesem Gerät vergessen, während dieser Schlüssel geprüft wurde; er wurde deshalb nicht behalten. Um ihn zu verwenden, verbinden Sie ihn noch einmal.",
+      "forgetFailed": "Der Browser hat den Schlüssel nicht entfernt; möglicherweise ist er noch auf diesem Gerät gespeichert. Versuchen Sie es noch einmal mit „Schlüssel vergessen“.",
       "noAccess": "Ihr Zotero-Schlüssel kann diese Bibliothek nicht lesen. Erstellen Sie einen Schlüssel, der sie lesen kann, oder bitten Sie die Person, der die Gruppe gehört, um Zugriff.",
       "noKey": "Verbinden Sie Ihren eigenen Zotero-Schlüssel, um diese Datei zu aktualisieren. Jede Person aktualisiert mit dem eigenen Schlüssel und dem eigenen Zugriff auf die Bibliothek.",
       "libraryGone": "Diese Bibliothek gibt es in Zotero nicht mehr. Die Datei und ihre Verknüpfung bleiben, wie sie sind.",
@@ -616,6 +624,7 @@
       "offline": "Dieser Browser ist offline. Stellen Sie eine Internetverbindung her und versuchen Sie es noch einmal.",
       "readOnly": "Sie können dieses Projekt nur ansehen und deshalb seine Literaturdateien nicht ändern.",
       "notLinked": "Die Verknüpfung dieser Datei wurde während der Aktualisierung gelöst, oder die Datei wurde entfernt. Es wurde nichts geändert.",
+      "linkTargetChanged": "Die Datei mit diesem Namen hat sich geändert, während die Literatur abgerufen wurde. Es wurde nichts geschrieben.",
       "other": "Bei der Verbindung mit Zotero ist etwas schiefgegangen. Versuchen Sie es noch einmal."
     }
   },
@@ -1016,7 +1025,18 @@
     "merged": "Zellen verbunden",
     "split": "Zelle geteilt",
     "cellsCleared": "Zellen geleert",
-    "cellChangedByOther": "Jemand anderes hat diese Zelle geändert: Ihre Bearbeitung wurde geschlossen."
+    "cellChangedByOther": "Jemand anderes hat diese Zelle geändert: Ihre Bearbeitung wurde geschlossen.",
+    "kept": {
+      "label": "Nicht in der Tabelle gespeicherter Text",
+      "text": "Ihr Text",
+      "gone": "Nicht gespeichert: die Tabelle ist nicht mehr da oder nicht mehr lesbar.",
+      "readOnly": "Nicht gespeichert: diese Datei kann hier nicht mehr bearbeitet werden.",
+      "said": "{{reason}} Ihr Text steht unter dem Dokument.",
+      "copy": "Kopieren",
+      "copied": "Kopiert",
+      "copyFailed": "Kopieren fehlgeschlagen. Der Text ist markiert: kopieren Sie ihn mit der Tastatur.",
+      "close": "Schließen"
+    }
   },
   "chat": {
     "open": "Chat",
@@ -1075,6 +1095,7 @@
       "tooLong": "Eine Nachricht darf höchstens {{max, number}} Zeichen haben; diese hat {{count, number}}.",
       "tooFast": "Sie senden zu schnell Nachrichten. Warten Sie einen Moment und senden Sie dann erneut.",
       "unreadable": "Dieser Chat wurde von einer neueren Version von $t(common:appName) geschrieben; hier kann nichts hineingeschrieben werden.",
+      "noAuthor": "Nicht gesendet: Melden Sie sich zuerst bei Google an, damit die anderen sehen, wer schreibt. Ihr Text bleibt hier stehen.",
       "readOnly": "Nur Eigentümer und Bearbeiter dieses Projekts können im Chat schreiben.",
       "notOwn": "Nur wer eine Nachricht geschrieben hat, kann sie bearbeiten.",
       "other": "Das hat nicht geklappt. Versuchen Sie es erneut."
@@ -1205,6 +1226,7 @@
     "errors": {
       "chooseImage": "Wählen Sie ein Bild aus oder laden Sie eines hoch.",
       "placement": "Wählen Sie mindestens eine Platzierung.",
+      "blocked": "Diese Datei kann gerade nicht bearbeitet werden, deshalb wird nichts eingefügt. Ihre Eingaben bleiben hier stehen.",
       "number": "Geben Sie eine ganze Zahl von {{min}} bis {{max}} ein.",
       "uploadName": "{{name}} kann mit diesem Namen nicht in LaTeX verwendet werden. Benennen Sie die Datei ohne { } # % & ~ ^ oder Anführungszeichen um und laden Sie sie erneut hoch.",
       "uploadType": "{{name}} ist kein PNG-, JPEG- oder PDF-Bild.",

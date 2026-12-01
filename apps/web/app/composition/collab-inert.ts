@@ -1,5 +1,6 @@
 // Collaboration stand-ins that do nothing, for a page without collaboration (no
-// relay or no Google client id configured), the self-test page and the stories: a
+// relay or no Google client id configured, or a relay list that is a ConfigError:
+// collab.ts) and the self-test page: a
 // transport with no relay (the core opens no socket) and a sharing port that
 // refuses every call.
 import { SharingUnavailableError, type CollabTransportPort, type Room, type SharingPort } from '@core/application';

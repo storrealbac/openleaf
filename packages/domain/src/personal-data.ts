@@ -1,4 +1,4 @@
-// One person's own data that follows them between computers (M4g, Task 6):
+// One person's own data that follows them between computers:
 // their arrangement of the project list (Organization: tags, archived,
 // trashed) and the spell check's personal words. Kept on each device and, when
 // the person turns it on, in one small document in the app's own hidden folder

@@ -2,7 +2,7 @@
 // make one (`preload`). Until then the pane shows a stand-in drawn exactly like the viewer with
 // no document (libs/pdf-viewer/src/PdfViewer.tsx: toolbar with its controls disabled, the
 // "no PDF" text), so nothing moves or changes when the viewer takes its place. Keep the two in
-// step: the PdfPane and Workspace stories' screenshots of a pane without a PDF compare them.
+// step by hand: nothing compares them now.
 import { useT } from '@lib/i18n';
 import type { PdfViewerProps } from '@lib/pdf-viewer';
 import { Button, cn } from '@lib/ui';

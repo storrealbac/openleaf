@@ -1,7 +1,7 @@
 /*
  * Formatted text (the clipboard's HTML, already turned into a tree of
  * RichNodes by the browser's parser in the editor) made into LaTeX, for
- * "paste with formatting" (M4h, Task 6). Pure: no HTML text, no DOM.
+ * "paste with formatting". Pure: no HTML text, no DOM.
  *
  * Adapted from Overleaf (AGPL-3.0), commit e039ad26c5bf5422eb57b89fc7e57c75055e631d:
  *   services/web/frontend/js/features/source-editor/extensions/visual/paste-html.ts

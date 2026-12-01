@@ -19,7 +19,8 @@ import {
   type MemoryProjectDocument,
 } from '../testing/index';
 import { createApp } from './create-app';
-import { INDEX_DEBOUNCE_MS, INDEX_SLICE_CHARS, SessionIndex } from './project-index';
+import { INDEX_DEBOUNCE_MS, INDEX_SLICE_CHARS, SessionIndex } from '../features/project-index/project-index';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
@@ -338,6 +339,7 @@ interface Device {
 function device(remote: MemoryRemoteStore, email: string): Device {
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler: new FakeCompiler({ delayMs: 10 }),
     store: new MemoryProjectStore(),
     documents: new MemoryProjectDocumentPort(),

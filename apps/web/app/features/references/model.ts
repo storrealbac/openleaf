@@ -2,10 +2,12 @@
 // libraries' labels, and the hooks that follow the device's account and the
 // project's file links.
 import {
+  LinkTargetChangedError,
   NotLinkedError,
   ReadOnlyProjectError,
   ReferenceAuthError,
   ReferenceBusyError,
+  ReferenceKeyRemovedError,
   ReferenceNetworkError,
   ReferenceNotFoundError,
   SIGNED_OUT_AUTHOR,
@@ -24,6 +26,8 @@ export type ReferenceErrorKind =
   | 'keyEmpty'
   | 'keyShape'
   | 'wrongKey'
+  | 'keyForgotten'
+  | 'forgetFailed'
   | 'noAccess'
   | 'noKey'
   | 'libraryGone'
@@ -33,6 +37,7 @@ export type ReferenceErrorKind =
   | 'offline'
   | 'readOnly'
   | 'notLinked'
+  | 'linkTargetChanged'
   | 'other';
 
 export interface ReferenceError {
@@ -61,7 +66,7 @@ export function keyProblem(raw: string): ReferenceError | null {
  */
 export function referenceError(error: unknown, where: { connect?: boolean; connected: boolean; collection?: string | null }): ReferenceError {
   if (error instanceof ReferenceAuthError) {
-    if (where.connect) return { kind: 'wrongKey' };
+    if (where.connect) return { kind: error instanceof ReferenceKeyRemovedError ? 'keyForgotten' : 'wrongKey' };
     return { kind: where.connected ? 'noAccess' : 'noKey' };
   }
   if (error instanceof ReferenceBusyError) return { kind: 'busy', retryAfterMs: error.retryAfterMs };
@@ -71,6 +76,7 @@ export function referenceError(error: unknown, where: { connect?: boolean; conne
   }
   if (error instanceof ReadOnlyProjectError) return { kind: 'readOnly' };
   if (error instanceof NotLinkedError) return { kind: 'notLinked' };
+  if (error instanceof LinkTargetChangedError) return { kind: 'linkTargetChanged' };
   return { kind: 'other' };
 }
 
@@ -89,14 +95,31 @@ export async function whichIsGone(references: ReferenceSourcePort, libraryId: st
   }
 }
 
+/** "Forget key": null once the key is gone from the device, else what to say. This page's own key is gone either way. */
+export async function forgetKey(references: ReferenceSourcePort): Promise<ReferenceError | null> {
+  try {
+    await references.forget();
+    return null;
+  } catch {
+    return { kind: 'forgetFailed' };
+  }
+}
+
+/**
+ * Whether "Forget key" goes with the key form: the device holds a key this page is not connected with (it could not be
+ * checked, or another tab was not allowed to remove it), or the last "Forget key" here failed, whatever the device says.
+ */
+export async function keyHeld(references: ReferenceSourcePort, forgetFailed: boolean): Promise<boolean> {
+  try {
+    return (await references.remembered()) || forgetFailed;
+  } catch {
+    return forgetFailed;
+  }
+}
+
 /** The browser says it is offline (a hint only: a failed request still says why). */
 export function isOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
-}
-
-/** Whether an abort came from the caller's own cancel. */
-export function isAbort(error: unknown, signal: AbortSignal): boolean {
-  return signal.aborted && (error === signal.reason || (error instanceof DOMException && error.name === 'AbortError'));
 }
 
 /** The default file name of a new linked file. */

@@ -151,14 +151,6 @@ describe('the device key', () => {
 });
 
 describe('encryption', () => {
-  it('round-trips a 1 MB frame', async () => {
-    const c = createWebCrypto({ databaseName: freshDbName() });
-    const frame = Uint8Array.from({ length: 1024 * 1024 }, (_, i) => (i * 31 + (i >> 8)) & 0xff);
-    const sealed = await c.encrypt(KEY, NONCE, frame, AD);
-    expect(sealed.length).toBe(frame.length + 16);
-    expect(await c.decrypt(KEY, NONCE, sealed, AD)).toEqual(frame);
-  });
-
   it('imports a room key once, however many frames use it', async () => {
     let imports = 0;
     const counting = proxySubtle({

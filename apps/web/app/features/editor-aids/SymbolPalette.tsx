@@ -29,24 +29,17 @@ export function SymbolPalette({
   onInsert,
   onClose,
   blocked = null,
-  initialQuery = '',
-  initialCategory = 'greek',
-  initialActive,
   autoFocus = true,
 }: {
   onInsert(symbol: SymbolEntry): void;
   onClose(): void;
   blocked?: SymbolPaletteBlock | null;
-  /** Stories: the palette as left after a search, a category, a move. */
-  initialQuery?: string;
-  initialCategory?: SymbolCategory;
-  initialActive?: string;
   /** The search field takes the focus when the palette opens. */
   autoFocus?: boolean;
 }) {
   const t = useT('editor');
-  const [query, setQuery] = useState(initialQuery);
-  const [category, setCategory] = useState<SymbolCategory>(initialCategory);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<SymbolCategory>('greek');
   const name = (s: Sym) => t(`editorAids.symbols.names.${s.id}`);
   const searching = query.trim() !== '';
   const shown: readonly Sym[] = useMemo(
@@ -55,7 +48,7 @@ export function SymbolPalette({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [searching, query, category, t],
   );
-  const [activeId, setActiveId] = useState<string | undefined>(initialActive);
+  const [activeId, setActiveId] = useState<string | undefined>(undefined);
   const active = shown.find((s) => s.id === activeId) ?? shown[0];
   const base = useId();
   const optionId = (s: Sym) => `${base}-${s.id}`;

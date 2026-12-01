@@ -1,5 +1,6 @@
-import type { CompileChoices, CompileState, PdfBox } from '@core/application';
+import type { CompileChoices, CompileState } from '@core/application';
 import { usePdfViewerLabels, useT } from '@lib/i18n';
+import type { PdfHighlight } from '@lib/pdf-viewer';
 // PDF.js loads when a PDF is to be shown (apps/web/CODE-SPLITTING.md).
 import { PdfViewer } from '../../lazy/pdf-viewer';
 import { Button, Progress } from '@lib/ui';
@@ -9,20 +10,23 @@ import { CircleAlert, CloudDownload, FileWarning, History, ImageOff, OctagonPaus
 import { useTheme } from '../../state/theme';
 import { DEFAULT_CHOICES } from '../compile-tools/CompileChoicesMenu';
 import { LocateNotice, type LocateNoticeState } from '../compile-tools/LocateNotice';
+import { networkErrorKey } from './CompileStatus';
 
 /** The PDF shown for a compile state: the newest one, or the last good one. */
 export function pdfOf(state: CompileState): Uint8Array | null {
-  if (state.status === 'compiling' || state.status === 'done') return state.pdf;
-  return null;
+  return state.status === 'idle' ? null : state.pdf;
 }
 
 /**
  * What the PDF shown is: `fresh` written by the last compile, `errors` written
- * by it with errors TeX went on past, `kept` an older one kept because the last
- * compile made none, `none` no PDF; `pending` while a compile runs or before.
+ * by it with errors TeX went on past, `kept` the last one shown, kept because
+ * the last compile was stopped or did not end with one (an older compile's, or a pass
+ * of the last compile shown while it ran: never an older one than that), `none` no
+ * PDF; `pending` while a compile runs or before.
  */
 export function pdfKind(state: CompileState, pdf: Uint8Array | null): 'none' | 'pending' | 'fresh' | 'errors' | 'kept' {
   if (pdf === null) return 'none';
+  if (state.status === 'stopped') return 'kept';
   if (state.status !== 'done') return 'pending';
   if (!state.pdfFresh) return 'kept';
   return state.outcome === 'ok' ? 'fresh' : 'errors';
@@ -47,7 +51,6 @@ export function PdfPane({
   onLocate,
   locateReady = false,
   notice = null,
-  testHighlightDurationMs,
 }: {
   state: CompileState;
   pdf: Uint8Array | null;
@@ -55,12 +58,11 @@ export function PdfPane({
   onShowLog(): void;
   choices?: CompileChoices;
   onChoicesChange?(patch: Partial<CompileChoices>): void;
-  highlight?: { box: PdfBox; token: number } | null;
+  highlight?: PdfHighlight | null;
   onLocate?(p: { page: number; x: number; y: number }): void;
   /** The shown PDF's SyncTeX data is read (for the end-to-end tests: `data-locate`). */
   locateReady?: boolean;
   notice?: LocateNoticeState | null;
-  testHighlightDurationMs?: number;
 }) {
   const t = useT('compile');
   const base = usePdfViewerLabels();
@@ -90,7 +92,7 @@ export function PdfPane({
     >
       {done?.outcome === 'network-error' ? (
         <Banner tone="error" icon={<WifiOff aria-hidden />}>
-          <span className="min-w-0 flex-1">{t('status.networkError')}</span>
+          <span className="min-w-0 flex-1">{t(networkErrorKey(done))}</span>
           <Button size="sm" variant="outline" onClick={onRetry}>
             <RotateCw aria-hidden />
             {t('status.retry')}
@@ -127,7 +129,6 @@ export function PdfPane({
           highlight={highlight}
           preload={state.status === 'compiling'}
           {...(onLocate ? { onLocate } : {})}
-          {...(testHighlightDurationMs === undefined ? {} : { testHighlightDurationMs })}
         />
         {state.status === 'loading-engine' && pdf === null ? <EngineDownload loaded={state.loadedBytes} total={state.totalBytes} /> : null}
         <LocateNotice notice={notice?.where === 'pdf' ? notice : null} />

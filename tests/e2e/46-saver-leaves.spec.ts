@@ -47,11 +47,9 @@ test('the saver closes its tab; the other uploads within 40 s', async ({ browser
     // The one left types; nobody else can save it.
     await cursorAtEndOf(standby.page, 'Shags and cormorants.');
     await standby.page.keyboard.type(' Saved by the one who stayed.');
-    const typedAt = Date.now();
     await expect
       .poll(async () => (await projectFile(request, file.id)).get('main.tex')?.toString('utf8') ?? '', { timeout: 40_000, intervals: [1_000] })
       .toContain('Saved by the one who stayed.');
-    expect(Date.now() - typedAt).toBeLessThanOrEqual(40_000);
     // It saves for itself now.
     await expect(collabState(standby.page)).toHaveAttribute('data-saver', 'me', { timeout: 30_000 });
     await expectSync(standby.page, 'synced');

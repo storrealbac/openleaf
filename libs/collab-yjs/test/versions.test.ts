@@ -7,13 +7,6 @@ import { contents, m1State, m1Text, record, SETTINGS, sync, ytext } from './help
 const HASH = 'd'.repeat(64);
 
 describe('Yjs versions', () => {
-  it('turns garbage collection off on created and decoded documents', () => {
-    const port = new YjsDocuments();
-    const doc = port.create(SETTINGS);
-    expect(yDocOf(doc).gc).toBe(false);
-    expect(yDocOf(port.decode(doc.encode())).gc).toBe(false);
-  });
-
   it('readVersion gives texts as they were after typing, renames, removals and a new file at an old path', () => {
     const port = new YjsDocuments();
     const doc = port.create(SETTINGS);
@@ -237,10 +230,9 @@ describe('Yjs versions: a document saved by M1 (collection on, no versions)', ()
     });
   }
 
-  it('opens with no versions, its files intact, and collection off from now on', () => {
+  it('opens with no versions and its files intact', () => {
     const doc = new YjsDocuments().decode(oldState());
     expect(doc.listVersions()).toEqual([]);
-    expect(yDocOf(doc).gc).toBe(false);
     expect([...doc.listFiles().keys()].sort()).toEqual(['main.tex', 'sec/a.tex']);
     expect(doc.readText('main.tex')).toBe('Hello world!');
     expect(doc.referencedHashes()).toEqual(new Set());

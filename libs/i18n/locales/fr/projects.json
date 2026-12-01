@@ -74,6 +74,7 @@
     "linkingShort": "Enregistrement dans Google Drive…",
     "linked": "{{name}} est enregistré dans Google Drive.",
     "linkFailed": "{{name}} n’a pas pu être enregistré dans Google Drive.",
+    "linkDeleted": "{{name}} a été supprimé pendant son enregistrement et n’est donc pas dans Google Drive.",
     "inDrive": "Dans Google Drive",
     "localOnly": "Uniquement dans ce navigateur",
     "notHere": "Dans Google Drive, pas encore dans ce navigateur",
@@ -90,7 +91,8 @@
     "needsApproval": {
       "body": "Ce projet a été partagé avec vous. $t(common:appName) ne peut ouvrir que les fichiers Drive que vous choisissez pour lui : choisissez ce fichier une fois dans la fenêtre de Google, et il s’ouvre.",
       "action": "Choisir le fichier dans Google Drive",
-      "cancelled": "Le fichier n’a pas été choisi. Choisissez-le pour ouvrir le projet."
+      "cancelled": "Le fichier n’a pas été choisi. Choisissez-le pour ouvrir le projet.",
+      "giveUp": "Annuler le choix du fichier"
     },
     "chooserUnavailable": {
       "body": "Le sélecteur de fichiers de Google ne fonctionne pas dans ce navigateur tel qu’il est réglé : le fichier ne peut donc pas être choisi ici. Un bloqueur de contenu ou un réglage de confidentialité en est souvent la cause, par exemple le blocage des cookies tiers. Si Google a ouvert une seconde fenêtre, fermez-la : y choisir le fichier ne fait rien.",
@@ -394,6 +396,7 @@
       "declined": "L’autorisation n’a pas été donnée. Tout continue de fonctionner sur cet appareil ; seule la synchronisation est désactivée.",
       "newerApp": "Vos données dans Google Drive ont été enregistrées par une version plus récente de l’application ; elles n’ont pas été modifiées. Rechargez la page pour obtenir la dernière version.",
       "remoteFull": "Votre Google Drive est plein : rien n’a pu y être enregistré. Tout est conservé sur cet appareil.",
+      "otherAccount": "Un autre compte Google que celui connecté ici a été choisi dans la fenêtre de Google : rien n’a été activé ni modifié. Réessayez en choisissant le compte avec lequel vous êtes connecté.",
       "other": "La synchronisation n’a pas fonctionné cette fois. Tout est conservé sur cet appareil ; elle sera retentée."
     }
   }

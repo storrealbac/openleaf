@@ -43,5 +43,5 @@ export {
   type DriveSharing,
   type DriveSharingOptions,
 } from './sharing';
-// M4g Task 6: one person's own data in the app's hidden folder in their Drive.
+// One person's own data in the app's hidden folder in their Drive.
 export { createDrivePersonalRemote, DRIVE_APPDATA_SCOPE, PERSONAL_FILE_NAME, type DrivePersonalRemoteOptions, type PersonalRemoteAuth } from './personal-remote';

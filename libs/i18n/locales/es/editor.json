@@ -29,6 +29,7 @@
     "hint": "Compila automáticamente cuando dejas de escribir."
   },
   "recompile": "Volver a compilar",
+  "stopCompile": "Detener la compilación",
   "downloadPdf": "Descargar PDF",
   "exportZip": "Exportar zip",
   "exporting": "Preparando el zip…",
@@ -45,6 +46,7 @@
     },
     "commands": {
       "recompile": "Volver a compilar",
+      "stopCompile": "Detener la compilación",
       "autoCompileOn": "Activar la compilación automática",
       "autoCompileOff": "Desactivar la compilación automática",
       "downloadPdf": "Descargar PDF",
@@ -107,6 +109,7 @@
     "saveAsNew": "Guardar como archivo nuevo",
     "keepLocal": "Mantener solo en este navegador",
     "saveAsNewFailed": "No se pudo guardar el proyecto en Google Drive. Vuelve a intentarlo en un momento.",
+    "deleted": "Este proyecto se eliminó de este navegador, así que no se guardó en Google Drive. Volverá aquí si sigues editándolo.",
     "saveToDrive": "Guardar en Google Drive",
     "saving": "Guardando en Google Drive…",
     "saved": "Guardado en Google Drive.",
@@ -383,7 +386,8 @@
       "accepted_other": "{{count, number}} sugerencias aceptadas",
       "rejected_one": "Sugerencia rechazada",
       "rejected_many": "{{count, number}} de sugerencias rechazadas",
-      "rejected_other": "{{count, number}} sugerencias rechazadas"
+      "rejected_other": "{{count, number}} sugerencias rechazadas",
+      "changed": "Llegaron sugerencias nuevas mientras esto estaba abierto y no se cambió nada. Revisa el número y vuelve a confirmar."
     },
     "detached": {
       "heading": "Sobre texto borrado",
@@ -412,7 +416,8 @@
       "deleteTitle": "¿Eliminar este hilo de comentarios?",
       "deleteBody_one": "El comentario de {{author}} se eliminará para todos. No se puede deshacer.",
       "deleteBody_many": "El comentario de {{author}} y sus respuestas, {{count, number}} de mensajes en total, se eliminarán para todos. No se puede deshacer.",
-      "deleteBody_other": "El comentario de {{author}} y sus respuestas, {{count, number}} mensajes en total, se eliminarán para todos. No se puede deshacer."
+      "deleteBody_other": "El comentario de {{author}} y sus respuestas, {{count, number}} mensajes en total, se eliminarán para todos. No se puede deshacer.",
+      "changed": "Llegó una respuesta nueva mientras esto estaba abierto y no se eliminó nada. Revisa el número y vuelve a confirmar."
     },
     "message": {
       "edit": "Editar",
@@ -518,6 +523,7 @@
       "hide": "Ocultar la clave",
       "remember": "Recordar en este dispositivo",
       "rememberHint": "Guarda la clave en este navegador hasta que la olvides, para que sigas conectado al recargar. Desactivado: la clave se olvida al cerrar o recargar la página.",
+      "held": "En este dispositivo hay guardada una clave de Zotero y esta página no está conectada con ella. Recarga la página para probarla de nuevo, u olvídala.",
       "connect": "Conectar",
       "connecting": "Comprobando la clave…"
     },
@@ -628,6 +634,8 @@
       "keyEmpty": "Pega primero tu clave de API de Zotero.",
       "keyShape": "Eso no parece una clave de API de Zotero, que tiene 24 letras y cifras. Cópiala de nuevo desde zotero.org.",
       "wrongKey": "Zotero no aceptó esta clave. Puede estar mal escrita o revocada: cópiala de nuevo o crea una clave nueva.",
+      "keyForgotten": "La clave de Zotero se olvidó en este dispositivo mientras se comprobaba esta clave, así que no se conservó. Para usarla, conéctala de nuevo.",
+      "forgetFailed": "El navegador no quitó la clave, así que puede seguir guardada en este dispositivo. Prueba de nuevo con «Olvidar la clave».",
       "noAccess": "Tu clave de Zotero no puede leer esta biblioteca. Crea una clave que pueda leerla o pide acceso a quien administra el grupo.",
       "noKey": "Conecta tu propia clave de Zotero para actualizar este archivo. Cada persona actualiza con su propia clave y su propio acceso a la biblioteca.",
       "libraryGone": "Esta biblioteca ya no existe en Zotero. El archivo y su vínculo se quedan como están.",
@@ -642,6 +650,7 @@
       "offline": "Este navegador no tiene conexión. Conéctate a internet e inténtalo de nuevo.",
       "readOnly": "Solo puedes ver este proyecto, así que no puedes cambiar sus archivos de referencias.",
       "notLinked": "Este archivo se desvinculó o se eliminó mientras se actualizaba. No se cambió nada.",
+      "linkTargetChanged": "El archivo con este nombre cambió mientras se traían las referencias. No se escribió nada.",
       "other": "Algo salió mal al comunicarse con Zotero. Inténtalo de nuevo."
     }
   },
@@ -1046,7 +1055,18 @@
     "merged": "Celdas combinadas",
     "split": "Celda dividida",
     "cellsCleared": "Celdas vaciadas",
-    "cellChangedByOther": "Otra persona cambió esta celda: se cerró tu edición."
+    "cellChangedByOther": "Otra persona cambió esta celda: se cerró tu edición.",
+    "kept": {
+      "label": "Texto no guardado en la tabla",
+      "text": "Tu texto",
+      "gone": "No se guardó: la tabla ya no está o no se puede leer.",
+      "readOnly": "No se guardó: este archivo ya no se puede editar aquí.",
+      "said": "{{reason}} Tu texto está debajo del documento.",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar. El texto está seleccionado: cópialo con el teclado.",
+      "close": "Cerrar"
+    }
   },
   "chat": {
     "open": "Chat",
@@ -1108,6 +1128,7 @@
       "tooLong": "Un mensaje puede tener como máximo {{max, number}} caracteres; este tiene {{count, number}}.",
       "tooFast": "Estás enviando mensajes demasiado rápido. Espera un momento y vuelve a enviarlo.",
       "unreadable": "Este chat lo escribió una versión más reciente de $t(common:appName); aquí no se puede escribir en él.",
+      "noAuthor": "No se envió: inicia sesión en Google primero, para que los demás vean quién escribe. Tu texto se conserva aquí.",
       "readOnly": "Solo el propietario y los editores de este proyecto pueden escribir en el chat.",
       "notOwn": "Solo quien escribió un mensaje puede editarlo.",
       "other": "No se pudo hacer. Inténtalo de nuevo."
@@ -1238,6 +1259,7 @@
     "errors": {
       "chooseImage": "Elige una imagen o sube una.",
       "placement": "Elige al menos una ubicación.",
+      "blocked": "Este archivo no se puede editar ahora, así que no se inserta nada. Lo que escribiste se queda aquí.",
       "number": "Escribe un número entero de {{min}} a {{max}}.",
       "uploadName": "{{name}} no puede usarse en LaTeX con ese nombre. Cámbiale el nombre sin { } # % & ~ ^ ni comillas y vuelve a subirla.",
       "uploadType": "{{name}} no es una imagen PNG, JPEG o PDF.",

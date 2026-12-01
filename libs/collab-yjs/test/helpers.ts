@@ -63,3 +63,30 @@ export function m1Text(files: Y.Map<Y.Map<unknown>>, id: string, path: string, t
   ytext.insert(0, text);
   return ytext;
 }
+
+/** A tracked edit of main.tex as the editor binding makes it: the text and its record in one transaction. */
+export function trackedEdit(doc: YjsProjectDocument, author: string, from: number, removedLength: number, inserted: string): void {
+  const { id, text } = doc.textAt('main.tex');
+  const removed = doc.readText('main.tex').slice(from, from + removedLength);
+  doc.ydoc.transact(() => doc.review.trackedEdit(id, text, from, removed, inserted, author, 1));
+}
+
+/** What `to` lacks goes from `from` to `to`. */
+export const send = (from: ProjectDocument, to: ProjectDocument): void => to.applyUpdate(from.updateSince(to.stateVector()));
+
+/** The copies exchange until nothing is left to send. */
+export function settle(...docs: readonly ProjectDocument[]): void {
+  for (let round = 0; round < 4; round++) for (const a of docs) for (const b of docs) if (a !== b) send(a, b);
+}
+
+/** mulberry32: small, seeded, the same on every machine. */
+export function random(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

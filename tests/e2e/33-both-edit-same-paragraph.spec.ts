@@ -2,8 +2,8 @@
 // each other (Drive is down for both). When Drive is back and both have synced, both
 // show the same text, and both edits are in it.
 import { expect, test, type Page } from '@playwright/test';
-import { editor } from './helpers';
-import { editorText, expectSync, openFromDrive, openProject, projectInDrive, regainFocus, secondDevice, simDown, simReset, useDrive } from './drive';
+import { documentText, editor } from './helpers';
+import { expectSync, openFromDrive, openProject, projectInDrive, regainFocus, secondDevice, simDown, simReset, useDrive } from './drive';
 
 const PARAGRAPH = 'Herons wade in shallow water.';
 const MAIN = String.raw`\documentclass{article}
@@ -59,8 +59,8 @@ test('edits of one paragraph made apart on two devices both survive the merge', 
     await expectSync(page, 'synced');
 
     // The same text on both, with both edits in the one paragraph.
-    await expect.poll(async () => (await editorText(page)) === (await editorText(b.page)), { timeout: 15_000 }).toBe(true);
-    const text = await editorText(page);
+    await expect.poll(async () => (await documentText(page)) === (await documentText(b.page)), { timeout: 15_000 }).toBe(true);
+    const text = await documentText(page);
     const line = text.split('\n').find((l) => l.includes('shallow water')) ?? '';
     expect(line).toContain(FROM_A.trim());
     expect(line).toContain(FROM_B.trim());

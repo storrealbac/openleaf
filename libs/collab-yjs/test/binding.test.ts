@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import * as Y from 'yjs';
 import { EditorState } from '@codemirror/state';
@@ -119,6 +119,27 @@ describe('editorBinding', () => {
     expect(doc.readText('main.tex')).toBe('api');
   });
 
+  it('each change of the table grid is an undo step of its own, however close to the next change', async () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.createText('main.tex', 'a & b');
+    const view = open(doc, 'main.tex');
+    type(view, 5, ' typed');
+    view.dispatch({ changes: { from: 0, to: 1, insert: 'one' }, userEvent: 'input.table' });
+    view.dispatch({ changes: { from: 6, to: 7, insert: 'two' }, userEvent: 'input.table' });
+    type(view, 9, '!');
+    type(view, 10, '!');
+    expect(doc.readText('main.tex')).toBe('one & two!! typed');
+    // Typing that follows is joined with itself as before, not with the grid's change.
+    await undoIn(view);
+    expect(doc.readText('main.tex')).toBe('one & two typed');
+    await undoIn(view);
+    expect(doc.readText('main.tex')).toBe('one & b typed');
+    await undoIn(view);
+    expect(doc.readText('main.tex')).toBe('a & b typed');
+    await undoIn(view);
+    expect(doc.readText('main.tex')).toBe('a & b');
+  });
+
   it('shows a restoreVersion, keeps working after it, and undo reverts the restore of its file', async () => {
     const doc = createYjsDocuments().create(SETTINGS);
     doc.createText('main.tex', 'one');
@@ -126,6 +147,23 @@ describe('editorBinding', () => {
     doc.createText('main.tex', 'two');
     const view = open(doc, 'main.tex');
     doc.restoreVersion(v1.id);
+    expect(view.state.doc.toString()).toBe('one');
+
+    await undoIn(view);
+    expect(doc.readText('main.tex')).toBe('two');
+    expect(view.state.doc.toString()).toBe('two');
+
+    type(view, 3, '!');
+    expect(doc.readText('main.tex')).toBe('two!');
+  });
+
+  it('shows a restoreVersionFile, and undo gives the newer text back', async () => {
+    const doc = createYjsDocuments().create(SETTINGS);
+    doc.createText('main.tex', 'one');
+    const v1 = doc.createVersion(1000);
+    doc.createText('main.tex', 'two');
+    const view = open(doc, 'main.tex');
+    doc.restoreVersionFile(v1.id, 'main.tex');
     expect(view.state.doc.toString()).toBe('one');
 
     await undoIn(view);
@@ -185,6 +223,34 @@ describe('editorBinding', () => {
     doc.createText('a.tex', 'new');
     type(view, 0, '?');
     expect(doc.readText('a.tex')).toBe('new');
+  });
+
+  it('stops local edits once a record made apart on another copy takes its path', () => {
+    // Record ids are random; the greater one wins a path. Fix them so the other copy's wins.
+    const withIdBytes = (byte: number, fn: () => void): void => {
+      const spy = vi.spyOn(crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {
+        if (array instanceof Uint8Array) array.fill(byte);
+        return array;
+      });
+      try {
+        fn();
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    const port = createYjsDocuments();
+    const mine = port.create(SETTINGS);
+    const theirs = port.decode(mine.encode());
+    withIdBytes(0x00, () => mine.createText('notes.tex', 'mine'));
+    withIdBytes(0xff, () => theirs.createText('notes.tex', 'theirs'));
+    const view = open(mine, 'notes.tex');
+
+    mine.applyUpdate(theirs.updateSince(mine.stateVector()));
+    expect(mine.readText('notes.tex')).toBe('theirs');
+    type(view, 0, '!');
+    // Typing into the record that lost the path would put text where no reader of the file sees it.
+    expect(view.state.doc.toString()).toBe('mine');
+    expect(mine.readText('notes.tex')).toBe('theirs');
   });
 
   it('stops local edits once the document is destroyed', () => {

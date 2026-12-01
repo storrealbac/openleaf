@@ -18,6 +18,7 @@ import {
 import { ArrowDown, CloudOff, HardDrive, MessagesSquare, Pencil, Send, Trash2, X } from 'lucide-react';
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useToday } from '../../state/clock';
 import { displayName, safeColor } from '../collab/names';
 import { ChatText, type MathLoader } from './ChatText';
 import { useCanPost, useChatMessages, useMarkRead, type ChatConnection } from './hooks';
@@ -42,8 +43,8 @@ import {
 
 export interface ChatPaneProps {
   chat: ProjectChat;
-  /** This account's author id (its email in lower case; '' signed out): its own messages can be edited. */
-  me: string;
+  /** The author id the session writes (ProjectChat.authorId; null: none can be given): its own messages can be edited. */
+  me: string | null;
   /** A viewer reads the messages and is offered nothing that writes. */
   readOnly: boolean;
   /** How the chat reaches the others (hooks.ts chatConnection). */
@@ -51,16 +52,10 @@ export interface ChatPaneProps {
   onClose(): void;
   /** The pane is on screen (false while the history covers it): messages are marked read only then. */
   active?: boolean;
-  /** The clock that says which day is today (stories fix it). */
-  now?: () => number;
-  /** The time zone of times and days; the browser's by default. */
-  timeZone?: string;
   /** The text box (a viewer: the heading) takes the focus when the pane opens. */
   focusOnOpen?: boolean;
   /** Typesets formulas; without it they show as their source. */
   math?: MathLoader;
-  /** Stories: what the text box holds at first. */
-  initialDraft?: string;
 }
 
 /** How a person's name is shown: the signed-out author translated, hidden characters dropped. */
@@ -77,7 +72,7 @@ function useNameOf(): (name: string) => string {
  * connection means for the messages written now. The list is a `log`; a new
  * message from someone else is said once, politely, through one status line.
  */
-export function ChatPane({ chat, me, readOnly, connection, onClose, active = true, now = Date.now, timeZone, focusOnOpen = false, math, initialDraft = '' }: ChatPaneProps) {
+export function ChatPane({ chat, me, readOnly, connection, onClose, active = true, focusOnOpen = false, math }: ChatPaneProps) {
   const t = useT('editor');
   const { i18n } = useTranslation();
   const language = i18n.language;
@@ -114,7 +109,7 @@ export function ChatPane({ chat, me, readOnly, connection, onClose, active = tru
   const [firstId, setFirstId] = useState<string | null>(null);
   const start = windowStart(messages, firstId);
   const visible = useMemo(() => messages.slice(start), [messages, start]);
-  const days = useMemo(() => groupMessages(visible, timeZone), [visible, timeZone]);
+  const days = useMemo(() => groupMessages(visible), [visible]);
 
   // Scrolling: stay at the bottom when a message arrives only if the view was there; keep the place when older ones load.
   const atBottom = useRef(true);
@@ -233,7 +228,7 @@ export function ChatPane({ chat, me, readOnly, connection, onClose, active = tru
   const confirmName = confirm ? nameOf(confirm.author.name) : '';
   const confirmOwn = confirm !== null && confirm.author.id === me;
   const empty = messages.length === 0;
-  const today = now();
+  const today = useToday();
 
   return (
     <section
@@ -299,7 +294,7 @@ export function ChatPane({ chat, me, readOnly, connection, onClose, active = tru
               </div>
             ) : (
               days.map((day) => {
-                const label = dayLabel(day.at, today, language, timeZone);
+                const label = dayLabel(day.at, today, language);
                 return (
                   <div key={day.key} data-slot="chat-day" data-day={day.key} className="flex flex-col gap-3 pb-3">
                     <h3 className="sticky top-0 z-10 bg-background py-1 text-center text-xs font-medium text-muted-foreground">
@@ -316,7 +311,6 @@ export function ChatPane({ chat, me, readOnly, connection, onClose, active = tru
                           editing={editing}
                           actions={actions}
                           language={language}
-                          timeZone={timeZone}
                           math={math}
                         />
                       ))}
@@ -340,7 +334,7 @@ export function ChatPane({ chat, me, readOnly, connection, onClose, active = tru
           {t('chat.readOnly')}
         </p>
       ) : unreadable ? null : (
-        <Composer box={box} initial={initialDraft} onPost={post} refusal={refusal} onDraftChange={() => (refusal?.reason === 'too-long' || refusal?.reason === 'empty' ? setRefusal(null) : null)} />
+        <Composer box={box} onPost={post} refusal={refusal} onDraftChange={() => (refusal?.reason === 'too-long' || refusal?.reason === 'empty' ? setRefusal(null) : null)} />
       )}
 
       <p role="status" aria-live="polite" className="sr-only" data-slot="chat-announce">
@@ -388,17 +382,16 @@ interface MessageActions {
 interface GroupProps {
   group: ChatGroup;
   name: string;
-  me: string;
+  me: string | null;
   canWrite: boolean;
   editing: string | null;
   actions: MessageActions;
   language: string;
-  timeZone: string | undefined;
   math: MathLoader | undefined;
 }
 
 /** One author's run of messages: the name and the first time once, then each message. */
-const Group = memo(function Group({ group, name, me, canWrite, editing, actions, language, timeZone, math }: GroupProps) {
+const Group = memo(function Group({ group, name, me, canWrite, editing, actions, language, math }: GroupProps) {
   const own = group.authorId === me;
   return (
     <li data-slot="chat-group" data-author={group.authorId} data-own={own} className="flex gap-2">
@@ -409,7 +402,7 @@ const Group = memo(function Group({ group, name, me, canWrite, editing, actions,
             <bdi>{name}</bdi>
           </span>
           <time dateTime={new Date(group.at).toISOString()} className="shrink-0 text-xs text-muted-foreground tabular-nums">
-            {timeLabel(group.at, language, timeZone)}
+            {timeLabel(group.at, language)}
           </time>
         </p>
         <ol className="flex flex-col gap-1">
@@ -424,7 +417,7 @@ const Group = memo(function Group({ group, name, me, canWrite, editing, actions,
               canDelete={canWrite}
               editing={editing === m.id}
               actions={actions}
-              time={timeLabel(m.at, language, timeZone)}
+              time={timeLabel(m.at, language)}
               math={math}
             />
           ))}
@@ -590,20 +583,18 @@ function EditBox({ initial, onCancel, onSave }: { initial: string; onCancel(): v
 /** The text box: Enter sends, Shift+Enter breaks the line, nothing is sent while an input method composes. */
 function Composer({
   box,
-  initial,
   onPost,
   refusal,
   onDraftChange,
 }: {
   box: RefObject<HTMLTextAreaElement | null>;
-  initial: string;
   onPost(text: string): boolean;
   refusal: { reason: Refusal; length: number } | null;
   onDraftChange(): void;
 }) {
   const t = useT('editor');
   const id = useId();
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraft] = useState('');
   const count = counter(draft.length);
   const blank = draft.trim() === '';
   const send = () => {
@@ -685,6 +676,8 @@ function RefusalText({ refusal }: { refusal: { reason: Refusal; length: number }
       return t('chat.refused.tooFast');
     case 'unreadable':
       return t('chat.refused.unreadable');
+    case 'no-author':
+      return t('chat.refused.noAuthor');
     case 'read-only':
       return t('chat.refused.readOnly');
     case 'not-own':

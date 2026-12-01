@@ -16,6 +16,9 @@ describe('file links in the Yjs document', () => {
     const doc = port.decode(m1State((files) => m1Text(files, 'aa', 'refs.bib', '@book{a,}'))) as YjsProjectDocument;
     expect(doc.fileLinks().size).toBe(0);
     doc.setFileLink('refs.bib', sampleLink());
+    // What other copies in the room read: one plain value under the record's 'link' key.
+    const id = doc.fileIds().get('refs.bib') ?? '';
+    expect(doc.ydoc.getMap<Y.Map<unknown>>('files').get(id)?.get('link')).toEqual(sampleLink());
     expect(doc.fileLinks().get('refs.bib')).toEqual(sampleLink());
     expect(port.decode(doc.encode()).fileLinks().get('refs.bib')).toEqual(sampleLink());
   });
@@ -31,17 +34,6 @@ describe('file links in the Yjs document', () => {
     expect(doc.fileLinks().size).toBe(0);
     record?.set('link', { ...sampleLink(), libraryName: 'n'.repeat(5000) });
     expect(doc.fileLinks().get('refs.bib')?.libraryName).toHaveLength(200);
-  });
-
-  it('is stored in the file record as one value, and onChange names the path', () => {
-    const doc = port.create(SETTINGS) as YjsProjectDocument;
-    doc.createText('refs.bib', 'x');
-    const events: string[][] = [];
-    doc.onChange((e) => events.push([...e.paths]));
-    doc.setFileLink('refs.bib', sampleLink());
-    const id = doc.fileIds().get('refs.bib') ?? '';
-    expect(doc.ydoc.getMap<Y.Map<unknown>>('files').get(id)?.get('link')).toEqual(sampleLink());
-    expect(events).toEqual([['refs.bib']]);
   });
 
   it('a refresh replaces only what changed, so a collaborator typing elsewhere in the file keeps their text and place', () => {

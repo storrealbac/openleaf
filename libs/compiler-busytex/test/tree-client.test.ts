@@ -50,7 +50,7 @@ describe('extension alias for files the engine saves under the name asked', () =
     });
   });
 
-  it('needs no alias when the name asked already has the extension, or is not a prefix of the file', () => {
+  it('needs no alias when the name has the extension or is not a prefix of the file; needs one when it is the bare prefix', () => {
     expect(extensionAlias('lmroman10-regular.otf', 47, 'fonts/opentype/public/lm/lmroman10-regular.otf')).toBeNull();
     expect(extensionAlias('article', 26, 'tex/latex/base/article.cls')).not.toBeNull();
     expect(extensionAlias('other', 47, 'fonts/opentype/public/lm/lmroman10-regular.otf')).toBeNull();

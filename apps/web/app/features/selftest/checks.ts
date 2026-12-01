@@ -2,6 +2,7 @@ import type { App, CompileState, CompilerPort } from '@core/application';
 import { toBase64url } from '@core/domain';
 import { createWebCrypto, isCollabCryptoAvailable } from '@lib/crypto-web';
 import { createIndexedDbStore } from '@lib/storage-local';
+import { ConfigError, type RelaySetting } from '../../config';
 
 export type CheckId = 'webassembly' | 'storage' | 'crypto' | 'packageServer' | 'engineDownload' | 'compile' | 'collabCrypto' | 'relay' | 'google';
 
@@ -50,8 +51,8 @@ function waitForDone(subscribe: (l: (s: CompileState) => void) => () => void, ti
 
 /** What this build is set up with, for the collaboration and Google rows. */
 export interface SelftestConfig {
-  /** The relays of the build (VITE_RELAY_URLS). */
-  relays: readonly string[];
+  /** The relays the page's rooms use (VITE_RELAY_URLS, or an end-to-end page's own), or why they are not valid. */
+  relays: RelaySetting;
   /** Which Google settings are set; their values are never shown. */
   google: { clientId: boolean; apiKey: boolean; appId: boolean };
 }
@@ -126,6 +127,30 @@ export function relayRoundTrip(base: string, timeoutMs = RELAY_TIMEOUT_MS): Prom
 }
 
 /**
+ * The relay row. Absent: "not configured", as before. A ConfigError: the row fails with the error,
+ * and no relay is contacted, not even the list's valid entries. Otherwise a round trip through each.
+ */
+export function relayCheck(relays: RelaySetting, roundTrip: (relay: string) => Promise<number> = relayRoundTrip): Check {
+  if (relays instanceof ConfigError) return { id: 'relay', run: () => Promise.resolve({ ok: false, details: String(relays) }) };
+  if (relays.kind === 'absent') return { id: 'relay', notConfigured: true };
+  const urls = relays.urls;
+  return {
+    id: 'relay',
+    async run() {
+      const results = await Promise.all(
+        urls.map((relay) =>
+          roundTrip(relay).then(
+            (ms) => ({ ok: true, text: `${relay}: ${Math.round(ms)} ms` }),
+            (error: unknown) => ({ ok: false, text: `${relay}: ${message(error)}` }),
+          ),
+        ),
+      );
+      return { ok: results.every((r) => r.ok), details: results.map((r) => r.text).join('; ') };
+    },
+  };
+}
+
+/**
  * The checks `/selftest` runs in the visitor's browser. `app` stores projects in
  * memory (composition/selftest.ts), so the visitor's projects are never touched;
  * the storage check uses its own throwaway database.
@@ -134,11 +159,12 @@ export function browserChecks({
   app,
   compiler,
   assetsBaseUrl,
-  config = { relays: [], google: { clientId: false, apiKey: false, appId: false } },
+  config = { relays: { kind: 'absent' }, google: { clientId: false, apiKey: false, appId: false } },
 }: {
   app: App;
   compiler: CompilerPort;
-  assetsBaseUrl: string;
+  /** A ConfigError fails the TeX files' row with it, and nothing is fetched. */
+  assetsBaseUrl: string | ConfigError;
   config?: SelftestConfig;
 }): Check[] {
   return [
@@ -181,6 +207,7 @@ export function browserChecks({
     {
       id: 'packageServer',
       async run() {
+        if (assetsBaseUrl instanceof ConfigError) return { ok: false, details: String(assetsBaseUrl) };
         const base = new URL(assetsBaseUrl, location.href);
         const started = performance.now();
         const res = await fetch(new URL('manifest.json', base), { cache: 'no-cache' });
@@ -230,22 +257,7 @@ export function browserChecks({
         return { ok, details: ok ? 'AES-256-GCM, Ed25519' : 'AES-GCM or Ed25519 is missing: live editing is off in this browser' };
       },
     },
-    config.relays.length === 0
-      ? { id: 'relay', notConfigured: true }
-      : {
-          id: 'relay',
-          async run() {
-            const results = await Promise.all(
-              config.relays.map((relay) =>
-                relayRoundTrip(relay).then(
-                  (ms) => ({ ok: true, text: `${relay}: ${Math.round(ms)} ms` }),
-                  (error: unknown) => ({ ok: false, text: `${relay}: ${message(error)}` }),
-                ),
-              ),
-            );
-            return { ok: results.every((r) => r.ok), details: results.map((r) => r.text).join('; ') };
-          },
-        },
+    relayCheck(config.relays),
     config.google.clientId
       ? {
           id: 'google',

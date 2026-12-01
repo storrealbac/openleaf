@@ -82,6 +82,8 @@ function ChatMath({ tex, display, math }: { tex: string; display: boolean; math?
         // The renderer's own element, attached as a node: no markup string is ever parsed here.
         target.replaceChildren(out);
         setTypeset(true);
+      }).catch(() => {
+        // A formula that cannot be typeset keeps showing its source, as when render throws above.
       });
     };
     // Typeset when it comes into view, so a flood of formulas cannot freeze the page.

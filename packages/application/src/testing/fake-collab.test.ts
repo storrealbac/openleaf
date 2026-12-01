@@ -1,15 +1,12 @@
-// The M3b scripting knobs of FakeCrypto, FakeSharing, MemoryRemoteStore,
-// MemoryProjectStore, the memory document's presence and FakeAuth, beyond
-// their contracts.
+// The M3b scripting knobs of FakeCrypto, FakeSharing, MemoryRemoteStore and
+// the memory document's presence, beyond their contracts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CryptoUnavailableError } from '../ports/crypto';
-import { RemoteAuthError } from '../ports/remote-store';
-import { FakeAuth } from './fake-auth';
-import { FakeCrypto } from './fake-crypto';
-import { FakeSharing } from './fake-sharing';
-import { MemoryProjectDocumentPort } from './memory-project-document';
-import { MemoryProjectStore } from './memory-project-store';
-import { MemoryRemoteStore } from './memory-remote-store';
+import { CryptoUnavailableError } from '../shared/ports/crypto';
+import { RemoteNotFoundError } from '../shared/ports/remote-store';
+import { FakeCrypto } from '../shared/testing/fake-crypto';
+import { FakeSharing } from '../features/collab/testing/fake-sharing';
+import { MemoryProjectDocumentPort } from '../shared/testing/memory-project-document';
+import { MemoryRemoteStore } from '../shared/testing/memory-remote-store';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
@@ -101,21 +98,12 @@ describe('MemoryRemoteStore canEdit', () => {
     expect(meta.canEdit).toBe(true);
     remote.setCanEdit(meta.remoteId, false);
     expect((await remote.download(meta.remoteId)).meta.canEdit).toBe(false);
-    await expect(remote.update(meta.remoteId, utf8('q'), meta.revision)).rejects.toBeInstanceOf(RemoteAuthError);
-    await expect(remote.rename(meta.remoteId, 'Q')).rejects.toBeInstanceOf(RemoteAuthError);
+    await expect(remote.update(meta.remoteId, utf8('q'), meta.revision)).rejects.toBeInstanceOf(RemoteNotFoundError);
+    await expect(remote.rename(meta.remoteId, 'Q')).rejects.toBeInstanceOf(RemoteNotFoundError);
     expect(remote.calls.map((c) => c.outcome)).toEqual(['ok', 'ok', 'read-only', 'read-only']);
     expect(remote.uploads).toBe(1);
     const shared = remote.seed('S.texproj', utf8('s'), { canEdit: false });
     expect(shared.canEdit).toBe(false);
-  });
-});
-
-describe('MemoryProjectStore link and access', () => {
-  it('derives meta.remoteId from remote on save', async () => {
-    const store = new MemoryProjectStore();
-    const remote = { remoteId: 'drive-1', revision: 'r', syncedAt: 1, syncedFingerprint: 'f', canEdit: true };
-    await store.save({ meta: { id: 'p', name: 'P', updatedAt: 1, sizeBytes: 1, remoteId: null }, state: utf8('s'), blobs: new Map(), aux: new Map(), prefetch: [], remote, access: null, compile: { stopOnFirstError: false, draft: false } });
-    expect((await store.list())[0]?.remoteId).toBe('drive-1');
   });
 });
 
@@ -163,16 +151,5 @@ describe('MemoryProjectDocumentPort presence', () => {
     vi.advanceTimersByTime(3_000);
     expect(b.presence.peers()).toEqual([]);
     b.destroy();
-  });
-});
-
-describe('FakeAuth prepare', () => {
-  it('counts the calls and changes nothing else', () => {
-    const auth = new FakeAuth();
-    auth.prepare();
-    auth.prepare();
-    expect(auth.prepared).toBe(2);
-    expect(auth.windowsOpened).toBe(0);
-    expect(auth.getState()).toEqual({ status: 'signed-out' });
   });
 });

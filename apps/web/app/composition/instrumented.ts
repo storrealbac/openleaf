@@ -2,6 +2,8 @@ import type { CompilerPort, ToolResult, ToolRun } from '@core/application';
 
 /** One tool run as the app saw it, for the compile details and the self-test. */
 export interface RunRecord {
+  /** The order in which run() was called on this page, from 1: a screen ignores the runs asked for before its session. */
+  call: number;
   tool: ToolRun['tool'];
   exitCode: number;
   ms: number;
@@ -22,6 +24,8 @@ export interface CompilerMonitor {
   onRun(listener: (run: RunRecord) => void): () => void;
   /** The last warm-up seen (null before the first). */
   lastWarmUp(): WarmUpRecord | null;
+  /** How many runs were asked for so far: those of every session opened before now. */
+  calls(): number;
 }
 
 /**
@@ -31,6 +35,7 @@ export interface CompilerMonitor {
 export function monitorCompiler(inner: CompilerPort): { compiler: CompilerPort; monitor: CompilerMonitor } {
   const listeners = new Set<(run: RunRecord) => void>();
   let warm: WarmUpRecord | null = null;
+  let calls = 0;
   const compiler: CompilerPort = {
     async warmUp(onProgress) {
       const started = performance.now();
@@ -41,9 +46,11 @@ export function monitorCompiler(inner: CompilerPort): { compiler: CompilerPort; 
       });
       warm = { ...(warm ?? { loadedBytes: 0, totalBytes: null }), ms: performance.now() - started, done: true };
     },
-    async run(req): Promise<ToolResult> {
-      const result = await inner.run(req);
+    async run(req, opts): Promise<ToolResult> {
+      const call = ++calls;
+      const result = await inner.run(req, opts);
       const record: RunRecord = {
+        call,
         tool: req.tool,
         exitCode: result.exitCode,
         ms: result.ms,
@@ -65,6 +72,7 @@ export function monitorCompiler(inner: CompilerPort): { compiler: CompilerPort; 
         };
       },
       lastWarmUp: () => warm,
+      calls: () => calls,
     },
   };
 }

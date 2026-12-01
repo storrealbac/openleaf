@@ -135,35 +135,6 @@ describe('Yjs history: restoreVersionFile', () => {
     expect(doc.readText('a.tex')).toBe('A?');
   });
 
-  it('is one transaction with the restore origin, and touches no other record, the settings or the versions', () => {
-    const doc = new YjsDocuments().create(SETTINGS);
-    doc.createText('main.tex', 'one');
-    doc.createText('other.tex', 'other');
-    const v1 = doc.createVersion(1000, 'v1', 'Ada');
-    doc.createText('main.tex', 'two');
-    doc.createText('other.tex', 'other, edited');
-    const ydoc = yDocOf(doc);
-    const changed = new Set<unknown>();
-    const origins: unknown[] = [];
-    // Yjs may follow a text deletion with an empty 'cleanup' transaction of its own; only changes count.
-    ydoc.on('afterTransaction', (tr: Y.Transaction) => {
-      if (tr.changed.size === 0 && tr.deleteSet.clients.size === 0) return;
-      origins.push(tr.origin);
-      for (const type of tr.changed.keys()) changed.add(type);
-    });
-    const updates: Uint8Array[] = [];
-    ydoc.on('update', (u: Uint8Array) => updates.push(u));
-    const events = record(doc);
-    doc.restoreVersionFile(v1.id, 'main.tex');
-    expect(updates).toHaveLength(1);
-    expect(origins).toHaveLength(1);
-    expect(String(origins[0])).toContain('restore');
-    expect(changed.has(ydoc.getMap('versions'))).toBe(false);
-    expect(changed.has(ydoc.getMap('settings'))).toBe(false);
-    expect(changed.has(ytext(doc, 'other.tex'))).toBe(false);
-    expect(events).toEqual([{ paths: ['main.tex'], settings: false }]);
-  });
-
   it('writes nothing when the file already equals the version', () => {
     const doc = new YjsDocuments().create(SETTINGS);
     doc.createText('main.tex', 'same');

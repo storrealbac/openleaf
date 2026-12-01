@@ -18,17 +18,11 @@ import {
   DialogTitle,
   Input,
   Label,
-  cn,
 } from '@lib/ui';
 import { Check } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { colorName, tagNameProblem } from './model';
 import type { FinalFocus } from './ProjectDialogs';
-
-/** A tag's colour as a small swatch. Never the only sign of a tag: its name is always beside it. */
-export function TagSwatch({ color, className }: { color: string; className?: string }) {
-  return <span aria-hidden className={cn('inline-block size-2.5 shrink-0 rounded-full ring-1 ring-foreground/20', className)} style={{ backgroundColor: color }} />;
-}
 
 export type TagDialogState =
   | { kind: 'new'; applyTo: readonly string[] }

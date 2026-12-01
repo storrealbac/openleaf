@@ -99,7 +99,7 @@ export function createApp(ports: Ports): App {
 
     removeProject: (id) => changing(ports.store.remove(id)),
 
-    openProject: (id) => openSession(ports, id),
+    openProject: (id) => openSession(ports, id, { linkStored: () => projects.emit() }),
 
     listRemoteProjects: () => listRemoteProjects(ports),
 

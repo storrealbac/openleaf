@@ -160,7 +160,7 @@ export function ProjectsScreen() {
   const organize = async (change: (o: Organization) => Organization, done: string | null): Promise<boolean> => {
     try {
       await app.projects.organize(change);
-      list.refreshOrganization();
+      list.refresh();
       if (done) toast.success(done);
       return true;
     } catch {
@@ -225,7 +225,7 @@ export function ProjectsScreen() {
     setBusy(false);
     setRemoving(null);
     list.forget(gone);
-    list.refreshOrganization();
+    list.refresh();
     if (deleted > 0) toast.success(t('done.deleted', { count: deleted }));
     if (left > 0) toast.success(t('done.left', { count: left }));
     afterRowsLeft();

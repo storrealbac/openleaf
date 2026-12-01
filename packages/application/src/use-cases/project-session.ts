@@ -103,10 +103,16 @@ function compileSettingsKey(document: ProjectDocument): string {
   return JSON.stringify([name, mainFile, engine]);
 }
 
-export async function openSession(ports: Ports, id: string): Promise<ProjectSession> {
+/** What the app that opens a session does for it. */
+export interface SessionApp {
+  /** "Save to Google Drive" (or "Save as a new file") stored its link, maybe after the session closed: the project list changed. */
+  linkStored(): void;
+}
+
+export async function openSession(ports: Ports, id: string, app: SessionApp): Promise<ProjectSession> {
   const stored = await ports.store.load(id);
   if (!stored) throw new Error(`project not found: ${id}`);
-  const session = new Session(ports, id, ports.documents.decode(stored.state), stored);
+  const session = new Session(ports, id, ports.documents.decode(stored.state), stored, app);
   session.startSync();
   return session;
 }
@@ -234,6 +240,7 @@ class Session implements ProjectSession {
     readonly id: string,
     readonly document: ProjectDocument,
     stored: StoredProject,
+    private readonly app: SessionApp,
   ) {
     this.blobs = new Map(stored.blobs);
     this.aux = new Map(stored.aux);
@@ -263,7 +270,11 @@ class Session implements ProjectSession {
         },
         storeLink: (link) => this.storeLink(link),
         storedLink: () => this.storedLink(),
-        claimLink: (link, known) => this.claimLink(link, known),
+        claimLink: async (link, known) => {
+          const kept = await this.claimLink(link, known);
+          this.app.linkStored();
+          return kept;
+        },
         merged: () => this.history.check(),
         accessChanged: (access, ownRoom) => this.accessChanged(access, ownRoom),
         inDrive: (access) => void this.moveIfRotated(access)?.catch(() => {}),

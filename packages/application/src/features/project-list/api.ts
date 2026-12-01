@@ -28,7 +28,7 @@ import type { OrganizationPort } from './organization-port';
  */
 export interface ProjectList {
   load(): Promise<{ projects: readonly ListedProject[]; organization: Organization; remote: 'ok' | 'signed-out' | 'offline' | 'error' }>;   // the device's projects merged with Drive's listing
-  /** The organization changed (here or in another tab), or a project was added, renamed or removed through this app. Call load() again. */
+  /** The organization changed (here or in another tab), or a project was added, renamed, removed or saved to Drive through this app. Call load() again. */
   onChange(listener: () => void): () => void;
   organize(change: (current: Organization) => Organization): Promise<void>;
   /** Editors only (else ReadOnlyProjectError). Renames on this device at once (a project in Drive only is fetched first); Drive's copy follows in the background. */

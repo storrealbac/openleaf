@@ -3,8 +3,9 @@
 // what is here is only what the screen decides: which actions a list offers, what
 // "delete" means for a selection, why a tag name is refused, the default direction of
 // a sort, and the list drawn from the device alone while Drive answers.
-import { ProjectDeletedError, type ProjectMeta } from '@core/application';
+import { ProjectDeletedError, type App, type ProjectMeta } from '@core/application';
 import {
+  EMPTY_ORGANIZATION,
   MAX_LISTED_NAME_LENGTH,
   MAX_TAGS,
   MAX_TAGS_PER_PROJECT,
@@ -236,6 +237,46 @@ export function deviceView(metas: readonly ProjectMeta[]): ListedProject[] {
     });
   }
   return out;
+}
+
+/** What the list reads again without asking Drive: the organization, and the device's projects (null when they cannot be read). */
+export async function readAgain(app: App): Promise<{ organization: Organization; metas: readonly ProjectMeta[] | null }> {
+  // ProjectList has no read of the organization alone, and load() lists Drive: an edit that
+  // changes nothing reads it (the port neither writes nor announces an unchanged organization).
+  let organization = EMPTY_ORGANIZATION;
+  await app.projects.organize((o) => {
+    organization = o;
+    return o;
+  });
+  // The device's projects after it: a key moves only once the link it moves for is stored.
+  const metas = await app.listProjects().catch(() => null);
+  return { organization, metas };
+}
+
+/**
+ * The rows shown, with the keys the device's projects have now: a project saved to Drive (or let go of its file) since
+ * the list was read, here or in another tab, changed its key, and its tags and flags are kept under the new one. One
+ * row per key: a Drive file that was listed on its own and is now known as a project of this device stays as Drive said
+ * it, and opens from here. A row only on this device whose project is gone from it goes too. Nothing to change: the
+ * very rows given.
+ */
+export function rekeyed(rows: readonly ListedProject[], metas: readonly ProjectMeta[]): readonly ListedProject[] {
+  const stored = new Map(metas.map((m) => [m.id, m]));
+  const kept: ListedProject[] = [];
+  const moved: ListedProject[] = [];
+  for (const row of rows) {
+    const meta = row.localId === null ? undefined : stored.get(row.localId);
+    if (meta && meta.remoteId !== row.remoteId) moved.push(...deviceView([meta]));
+    else if (meta || row.remoteId !== null) kept.push(row);
+  }
+  if (kept.length === rows.length) return rows;
+  const out = new Map(kept.map((p) => [p.key, p]));
+  for (const p of moved) {
+    const listed = out.get(p.key);
+    if (!listed) out.set(p.key, p);
+    else if (listed.localId === null) out.set(p.key, { ...listed, localId: p.localId });
+  }
+  return [...out.values()];
 }
 
 /** A safe file name for a download, from the project's name (other people's text). */

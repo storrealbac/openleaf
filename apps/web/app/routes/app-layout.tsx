@@ -6,6 +6,7 @@ import { I18nextProvider } from 'react-i18next';
 import { Outlet, useRevalidator } from 'react-router';
 import { productionServices } from '../composition/production';
 import { ServicesContext } from '../composition/services';
+import { MessagePage } from '../features/settings/MessagePage';
 import { useAskBeforeUnload } from '../state/before-unload';
 import { useLanguageStore } from '../state/language';
 import { useTheme } from '../state/theme';
@@ -44,14 +45,11 @@ function TextsFailed() {
   const texts = textsWithoutCatalogs(preferredLanguage());
   const { revalidate, state } = useRevalidator();
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
-      <p role="alert" className="max-w-md text-sm">
-        {texts.textsFailed}
-      </p>
+    <MessagePage message={texts.textsFailed}>
       <Button onClick={() => void revalidate()} disabled={state === 'loading'}>
         {texts.retry}
       </Button>
-    </main>
+    </MessagePage>
   );
 }
 

@@ -64,6 +64,10 @@ calls, and the chunk names.
 | Editor, no PDF | The workspace without the parts below. |
 | Editor with a PDF | The above, then `pdf-viewer.client` (PDF.js) and PDF.js's worker. |
 
+Once a project is open, the editor also fetches the code of the projects page (`lazy/route-ahead.ts`), so
+that its way back works offline. React Router's own prefetch is not used for it: it reloads the window when
+its download fails.
+
 ### Every lazy boundary
 
 All in `app/lazy/` (the machinery in `feature.tsx`). Each wrapper has the name and props of the

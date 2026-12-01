@@ -759,6 +759,62 @@ describe("a claim whose write fails while the session closes (drive-link VERDICT
   }
 });
 
+describe('a "Save to Google Drive" that fails after another tab saved the project there', () => {
+  for (const merged of [true, false]) {
+    it(`the tab takes that file${merged ? ', met already by its autosave' : ''}: its edits are uploaded, and closing asks until they are`, async () => {
+      const b = browser();
+      const id = await b.tab().createProject('X');
+      const tab1 = await b.tab().openProject(id);
+      tab1.setAutoCompile(false);
+      const tab2 = await b.tab().openProject(id);
+      tab2.setAutoCompile(false);
+      // Tab 1's create is on its way; tab 2's goes through meanwhile.
+      const create = vi.spyOn(b.remote, 'create');
+      let fail = (): void => {};
+      create.mockImplementationOnce(() => new Promise((_, reject) => {
+        fail = () => reject(new RemoteNetworkError('no network'));
+      }));
+      const linking = outcome(tab1.linkToRemote());
+      await vi.waitFor(() => {
+        expect(create).toHaveBeenCalledTimes(1);
+      });
+      await tab2.linkToRemote();
+      const file = await storedLink(b, id);
+      expect(file).not.toBeNull();
+      tab1.document.createText('a.tex', 'A');
+      if (merged) await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+      fail();
+      expect(await linking).toBe('resolved');
+      expect(tab1.isLinked()).toBe(true);
+      expect(tab1.hasUnsynced()).toBe(true);
+      await autosave();
+      await tab1.syncNow();
+      expect(tab1.getSyncState().status).toBe('synced');
+      expect(tab1.hasUnsynced()).toBe(false);
+      const content = await decodeProjectFile(b.ports, b.remote.file(file ?? '')?.bytes ?? new Uint8Array());
+      const doc = b.ports.documents.decode(content.state);
+      expect(doc.readText('a.tex')).toBe('A');
+      doc.destroy();
+      await tab1.close();
+      await tab2.close();
+      await autosave();
+      expect(liveFiles(b)).toEqual([file]);
+      expect(await storedLink(b, id)).toBe(file);
+    });
+  }
+
+  it('with no link stored, it ends in the error and the project stays on this device, as before', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const tab = await b.tab().openProject(id);
+    b.remote.failNext('network');
+    await expect(tab.linkToRemote()).rejects.toBeInstanceOf(RemoteNetworkError);
+    expect(tab.getSyncState()).toEqual({ status: 'local-only' });
+    expect(tab.hasUnsynced()).toBe(false);
+    await tab.close();
+  });
+});
+
 describe('a link the device cannot store, with the session open (drive-link cx8, cx11)', () => {
   /** Every save fails from now on, as in a browser whose storage is full; mockRestore() ends it. */
   const storageFull = (b: Browser) => vi.spyOn(b.store, 'save').mockRejectedValue(Object.assign(new Error('no space left'), { name: 'QuotaExceededError' }));

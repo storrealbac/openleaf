@@ -60,8 +60,8 @@ export { NewerFormatError, NotAProjectFileError, decodeProjectFile, encodeProjec
 export { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from './shared/errors';
 export { BEFORE_RESTORE_LABEL } from './features/history/history';
 export { ReviewItemGoneError } from './features/review/review';
-// NotLinkedError lives beside the references for the same reason.
-export { NotLinkedError } from './features/references/references';
+// NotLinkedError and LinkTargetChangedError live beside the references for the same reason.
+export { LinkTargetChangedError, NotLinkedError } from './features/references/references';
 export { BUILT_IN_WORDS } from './features/spelling/spelling';
 // ChatError lives beside the chat for the same reason.
 export { ChatError } from './features/chat/chat';

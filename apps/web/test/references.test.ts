@@ -1,4 +1,5 @@
 import {
+  LinkTargetChangedError,
   NotLinkedError,
   ReadOnlyProjectError,
   ReferenceAuthError,
@@ -8,7 +9,6 @@ import {
   SIGNED_OUT_AUTHOR,
   type FileLink,
 } from '@core/application';
-import * as application from '@core/application';
 import { FAKE_REFERENCE_KEYS, FAKE_REFERENCE_LIBRARIES, FakeReferenceSource } from '@core/application/fakes';
 import { describe, expect, it } from 'vitest';
 import { zoteroSimulatorOrigin } from '../app/composition/references';
@@ -51,10 +51,6 @@ describe('what a failure says', () => {
   });
 
   it('says a file that took the path during the fetch was kept, in its own words', () => {
-    // The screens can only recognise the error if the package exports it.
-    const LinkTargetChangedError = (application as Record<string, unknown>).LinkTargetChangedError as (new (message: string) => Error) | undefined;
-    expect(LinkTargetChangedError).toBeTypeOf('function');
-    if (!LinkTargetChangedError) return;
     expect(referenceError(new LinkTargetChangedError('taken'), { connected: true }).kind).toBe('linkTargetChanged');
   });
 

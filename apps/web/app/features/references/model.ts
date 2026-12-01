@@ -2,6 +2,7 @@
 // libraries' labels, and the hooks that follow the device's account and the
 // project's file links.
 import {
+  LinkTargetChangedError,
   NotLinkedError,
   ReadOnlyProjectError,
   ReferenceAuthError,
@@ -33,6 +34,7 @@ export type ReferenceErrorKind =
   | 'offline'
   | 'readOnly'
   | 'notLinked'
+  | 'linkTargetChanged'
   | 'other';
 
 export interface ReferenceError {
@@ -71,6 +73,7 @@ export function referenceError(error: unknown, where: { connect?: boolean; conne
   }
   if (error instanceof ReadOnlyProjectError) return { kind: 'readOnly' };
   if (error instanceof NotLinkedError) return { kind: 'notLinked' };
+  if (error instanceof LinkTargetChangedError) return { kind: 'linkTargetChanged' };
   return { kind: 'other' };
 }
 

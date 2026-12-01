@@ -618,6 +618,7 @@
       "offline": "This browser is offline. Connect to the internet and try again.",
       "readOnly": "You can only view this project, so you cannot change its reference files.",
       "notLinked": "This file was unlinked or removed while it was being refreshed. Nothing was changed.",
+      "linkTargetChanged": "A file with this name appeared while the references were being fetched. That file was kept, and nothing was written.",
       "other": "Something went wrong while talking to Zotero. Try again."
     }
   },

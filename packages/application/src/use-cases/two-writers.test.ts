@@ -249,6 +249,71 @@ describe('two writers of one project record', () => {
     expect(await b.store.load(id)).toBeNull();
   });
 
+  describe("a tab that leaves while its refused save loads another writer's record (VERDICT-after-b1)", () => {
+    /**
+     * Tab 2 types B; its autosave is refused ("changed") and its merge's load is held. Until `release()`, the caller
+     * leaves (close or flush), which writes tab 2's snapshot urgently over the other writer's record.
+     */
+    async function refusedSaveMerging(b: Browser, tab: Awaited<ReturnType<App['openProject']>>): Promise<void> {
+      tab.document.createText('b.tex', 'B');
+      // Hold exactly the merge's load: the autosave's checked write is refused, then the session loads the record.
+      b.store.holdLoads(1);
+      await vi.advanceTimersByTimeAsync(2 * AUTOSAVE_DEBOUNCE_MS);
+      await b.store.held;
+    }
+
+    it('EditKeptAtRest (after-b1): a tab closed while its save merges the other tab\'s text keeps that text on the device', async () => {
+      const b = browser();
+      const id = await b.tab().createProject('X');
+      const tab1 = await b.tab().openProject(id);
+      const tab2 = await b.tab().openProject(id);
+      tab1.document.createText('a.tex', 'A');
+      await tab1.close();
+      await refusedSaveMerging(b, tab2);
+      const closing = tab2.close();
+      await vi.advanceTimersByTimeAsync(0);
+      b.store.release();
+      await closing;
+      expect((await onDevice(b, id))?.files).toEqual({ 'a.tex': 'A', 'b.tex': 'B' });
+    });
+
+    it('RenameKeptAtRest (after-b1): a tab closed while its save merges a dashboard rename keeps the new name on the device', async () => {
+      const b = browser();
+      const id = await b.tab().createProject('Old');
+      const tab = await b.tab().openProject(id);
+      await b.tab().projects.rename(`local:${id}`, 'New');
+      await refusedSaveMerging(b, tab);
+      const closing = tab.close();
+      await vi.advanceTimersByTimeAsync(0);
+      b.store.release();
+      await closing;
+      expect(await onDevice(b, id)).toMatchObject({ files: { 'b.tex': 'B' }, name: 'New' });
+    });
+
+    it('LinkKeptAtRest (after-b1): a hidden tab whose save was merging a Drive link stored by another writer keeps the link on the device', async () => {
+      const b = browser();
+      const id = await b.tab().createProject('X');
+      const tab = await b.tab().openProject(id);
+      // The dashboard's "Save to Google Drive": a session of its own, linked and closed.
+      const dashboard = await b.tab().openProject(id);
+      await dashboard.linkToRemote();
+      await dashboard.close();
+      const remoteId = (await onDevice(b, id))?.remoteId;
+      expect(remoteId).not.toBeNull();
+      await refusedSaveMerging(b, tab);
+      // Drive does not answer for now (offline, or slow): no Drive run of the tab stores the link it learnt.
+      b.remote.pause();
+      // The tab is hidden: flush() saves urgently, the tab stays open.
+      const flushing = tab.flush();
+      b.store.release();
+      await flushing;
+      expect((await onDevice(b, id))?.remoteId).toBe(remoteId);
+      expect(tab.isLinked()).toBe(true);
+      b.remote.resume();
+      await tab.close();
+    });
+  });
+
   it('cx4, kept on purpose: an open tab that types after the project was deleted elsewhere puts it back with what was typed', async () => {
     const b = browser();
     const id = await b.tab().createProject('X');

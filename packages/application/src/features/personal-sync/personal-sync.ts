@@ -28,11 +28,16 @@ import { RemoteAuthError, RemoteNetworkError, RemoteQuotaError } from '../../sha
  * Every tab of the browser shares the device's record, so a sync reads it from
  * the store again before each step that acts (the read of Drive, the write to
  * Drive, the write to the device), not from this tab's copy. 'off' or
- * 'declined' stored by another tab wins: the sync stops there, writes nothing
- * more, and this tab shows it. A sync belongs to the account signed in when it
- * started: once another account (or none) is signed in, it stops without
- * writing, and a sign-in of the other account syncs again with no base. Only
+ * 'declined' stored by another tab wins: the sync writes nothing more to
+ * Drive, and this tab shows it. A sync belongs to the account signed in when it
+ * started: once another account (or none) is signed in, it writes nothing more
+ * to Drive, and a sign-in of the other account syncs again with no base. Only
  * a missing permission while that same account is signed in is 'declined'.
+ * Before its own write to Drive has succeeded, such a check stops the sync.
+ * After it, the sync still writes the device and saves the base for its
+ * account (Drive already holds the merge; a base left behind would make an item
+ * removed elsewhere later look added here), unless another account is signed
+ * in by then.
  *
  * One sync, step by step:
  *  1. The record (base, account) from the device store, as stored now. A base
@@ -278,14 +283,24 @@ export class AppPersonalSync implements PersonalSync {
     return s.status === 'signed-in' && s.account.email === account;
   }
 
+  private signedInAsAnother(account: string): boolean {
+    const s = this.ports.auth.getState();
+    return s.status === 'signed-in' && s.account.email !== account;
+  }
+
   /**
    * The base after a sync whose merge is in Drive and on the device: saved even when the sync was turned off or the
-   * account changed meanwhile (it is what that account's document holds, and the device matches it), but never with a
-   * choice: the stored one is kept, so another tab's 'off' stays.
+   * account signed out meanwhile (it is what that account's document holds, and the device matches it), but never with
+   * a choice: the stored one is kept, so another tab's 'off' stays. `lateOver`: the record this sync read before its
+   * Drive write, given when it goes on after a check failed; then the base is written only over a record of the same
+   * account or over that one unchanged, so a base another tab's sync stored for another account meanwhile stays.
    */
-  private saveBase(base: PersonalData, account: string, syncedAt: number): Promise<void> {
+  private saveBase(base: PersonalData, account: string, syncedAt: number, lateOver: PersonalSyncRecord | null = null): Promise<void> {
     return this.updateRecord(
-      (stored) => ({ ...stored, base, account, syncedAt }),
+      (stored) =>
+        lateOver === null || stored.account === account || (stored.account === lateOver.account && stored.syncedAt === lateOver.syncedAt)
+          ? { ...stored, base, account, syncedAt }
+          : stored,
       (stored) => this.adopt(stored),
     );
   }
@@ -399,20 +414,34 @@ export class AppPersonalSync implements PersonalSync {
         const device = await this.loadDevice();
         const merged = mergePersonalData(base, device, drive);
         const shared = shareablePersonalData(merged);
+        // The record as stored just before this attempt's Drive write; null: no write in this attempt.
+        let readAtWrite: PersonalSyncRecord | null = null;
         if (!samePersonalData(shared, drive) || (!doc && !samePersonalData(shared, EMPTY_PERSONAL_DATA))) {
           if (!(await goOn())) return this.stopped(account);
+          const before = this.record;
           const result = await remote.write(shared, doc?.revision ?? null);
           if (!result.saved) continue;
+          readAtWrite = before;
         }
-        // Turned off meanwhile: Drive holds the merge, the device and the base stay as they were (the next sync repairs it).
-        if (!(await goOn())) return this.stopped(account);
+        let lateOver: PersonalSyncRecord | null = null;
+        if (!(await goOn())) {
+          // Nothing written to Drive in this attempt: Drive is ahead of the device and the base, which the next merge
+          // handles, so the sync stops. Another account signed in: stop too, so the device and the base never take
+          // this account's merge on that account's behalf.
+          if (readAtWrite === null || this.signedInAsAnother(account)) return this.stopped(account);
+          // Drive already holds the merge (signed out, expired, signing in, or off stored by another tab since): the
+          // device and the base must follow it, or an item removed elsewhere later would look added here and come back.
+          // Nothing more goes to Drive, and the stored choice is kept.
+          lateOver = readAtWrite;
+        }
         const refused = await this.writeDevice(device, merged);
         const at = this.ports.now();
         // A word the device could not take (its list full) is left out of the base: the next sync sees it as Drive's, not as removed here.
         const base2 = refused.size === 0 ? shared : { organization: shared.organization, words: shared.words.filter((w) => !refused.has(w)) };
-        await this.saveBase(base2, account, at);
+        await this.saveBase(base2, account, at, lateOver);
         // What this sync put on the device (not a fresh read: a change the person made meanwhile must still sync).
         this.lastDevice = { organization: merged.organization, words: refused.size === 0 ? merged.words : merged.words.filter((w) => !refused.has(w)) };
+        if (lateOver) return this.stopped(account);
         this.outcome = { status: 'synced' };
         return;
       }

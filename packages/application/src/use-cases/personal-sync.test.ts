@@ -563,6 +563,24 @@ describe('PersonalSync: other tabs, sign-outs and other accounts during a sync',
     expect(await c1.ports.personalWords!.words()).toEqual([]);
   });
 
+  it("signed out while Drive answers a sync's write, as another tab of the browser syncs as another account: that account's stored base stays", async () => {
+    const cloud = new FakePersonalCloud();
+    const c1 = await on(cloud);
+    const release = holdNextWrite(c1);
+    await c1.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    await c1.auth.signOut();
+    // Another tab, with a session of Bob's own, syncs and stores Bob's base while the first tab waits for Drive's answer.
+    device(cloud, { store: c1.store, organization: c1.organization, words: c1.words, account: BOB, granted: true });
+    await run();
+    expect((await c1.store.load()).account).toBe(BOB.email);
+    release();
+    await run();
+    const stored = await c1.store.load();
+    expect(stored.account).toBe(BOB.email);
+    expect(stored.base?.words).toEqual(cloud.read(BOB.email)?.words);
+  });
+
   it('turned off in one tab: another tab of the browser writes nothing more to Drive, keeps it off, and shows it off', async () => {
     const cloud = new FakePersonalCloud();
     const t1 = await on(cloud);

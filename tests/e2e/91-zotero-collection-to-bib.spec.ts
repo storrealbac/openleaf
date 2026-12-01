@@ -51,6 +51,8 @@ test('a collection becomes references.bib, and a citation of it is in the PDF', 
 
   // The citation is resolved in the PDF: the entry's author in the bibliography, no [?].
   await expectPdfText(page, 'Quokkasworth.');
+  // The bibliography is drawn by pass 2; the citation is resolved by the last pass, whose PDF is the one to download.
+  await expect(page.locator('[data-slot="compile-status"]')).toHaveAttribute('data-outcome', 'ok', { timeout: 60_000 });
   const text = pdfText(await downloadPdf(page));
   expect(text).toContain('[1]');
   expect(text).not.toContain('[?]');

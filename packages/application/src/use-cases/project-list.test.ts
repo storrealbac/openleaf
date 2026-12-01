@@ -726,6 +726,71 @@ describe('a row acted on after the project or the list changed (project-list-act
   });
 });
 
+describe('a load on its way while a project changes (project-list-actions)', () => {
+  it('ListedOnce (cx11): a project saved to Drive after the load read this device, and before Drive listed its files, is one row', async () => {
+    const remote = new HeldListings();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    const listing = deferred();
+    remote.holds = [listing.promise];
+    const load = d.app.projects.load();
+    await Promise.resolve();
+    await saveToDrive(createApp(d.ports), id);
+    listing.release();
+    const [file] = liveFiles(remote);
+    expect((await load).projects.map((p) => [p.key, p.localId])).toEqual([[`remote:${file ?? ''}`, id]]);
+  });
+
+  it('GoneNotShown (cx8): a project only on this device, deleted while a load waits for Drive, does not come back with its answer', async () => {
+    const remote = new HeldListings();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    const key = `local:${id}`;
+    await d.app.projects.load();
+    const listing = deferred();
+    remote.holds = [listing.promise];
+    const load = d.app.projects.load();
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    expect(await d.app.projects.deleteOrLeave(key)).toBe('deleted');
+    listing.release();
+    expect((await load).projects).toEqual([]);
+  });
+
+  it('GoneNotShown (cx8): nor one in Drive, when Drive made its answer before the delete', async () => {
+    // The answer is made at once and reaches the browser when the test says.
+    const answer = deferred();
+    let hold = false;
+    const remote = new (class extends MemoryRemoteStore {
+      override async list(): ReturnType<MemoryRemoteStore['list']> {
+        const made = await super.list();
+        if (hold) await answer.promise;
+        return made;
+      }
+    })();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    await saveToDrive(d.app, id);
+    const key = (await d.app.projects.load()).projects[0]?.key ?? '';
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    hold = true;
+    const load = d.app.projects.load();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await d.app.projects.deleteOrLeave(key)).toBe('deleted');
+    answer.release();
+    expect((await load).projects).toEqual([]);
+    // Nor do the actions know it: they act on what is shown.
+    await expect(d.app.projects.deleteOrLeave(key)).rejects.toBeInstanceOf(UnknownProjectError);
+  });
+
+  it('a store that cannot be read fails the load at once, without waiting for Drive', async () => {
+    const remote = new HeldListings();
+    const d = device(remote);
+    d.store.list = () => Promise.reject(new Error('the database is gone'));
+    remote.holds = [deferred().promise];
+    await expect(d.app.projects.load()).rejects.toThrow('the database is gone');
+  });
+});
+
 describe('exportZip and templates', () => {
   it('exports a device project and a Drive-only one (not stored)', async () => {
     const remote = new MemoryRemoteStore();

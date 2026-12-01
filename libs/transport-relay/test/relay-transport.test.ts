@@ -9,6 +9,8 @@ const B = 'ws://relay-b.test:8789';
 const ROOM = 'Zk3vQ9mN2pL7xR4tW8yB1cD6fH0jK5sA';
 const OTHER = 'Qw3vQ9mN2pL7xR4tW8yB1cD6fH0jK5sB';
 const START = 1_700_000_000_000;
+/** How long a new socket must stay open, when its relay says nothing, to count as open. */
+const SETTLE_MS = 50;
 
 const bytes = (...values: number[]): Uint8Array => Uint8Array.from(values);
 
@@ -46,7 +48,7 @@ async function joined(options: Partial<RelayTransportOptions> = {}) {
   const room = transport.join(ROOM, r);
   relays.accept(0);
   relays.accept(1);
-  await settle();
+  await settle(SETTLE_MS);
   expect(states(room.status())).toEqual(['open', 'open']);
   return { relays, transport, r, room };
 }
@@ -202,7 +204,7 @@ describe('createRelayTransport: failures', () => {
     expect(first.closedByClient).not.toBeNull();
     expect(r.statuses.at(-1)).toEqual(['waiting', 'open']);
     relays.restore(0);
-    await settle(RELAY_TIMING.reconnectDelaysMs[0] * 1.2 + 10);
+    await settle(RELAY_TIMING.reconnectDelaysMs[0] * 1.2 + SETTLE_MS + 10);
     expect(states(room.status())).toEqual(['open', 'open']);
     expect(relays.latest(0, ROOM)).not.toBe(first);
     room.leave();
@@ -221,7 +223,7 @@ describe('createRelayTransport: failures', () => {
     await settle(RELAY_TIMING.reconnectDelaysMs[0]);
     expect(relays.created(0)).toBe(2);
     relays.accept(0);
-    await settle();
+    await settle(SETTLE_MS);
     expect(states(room.status())).toEqual(['open', 'open']);
     room.leave();
   });
@@ -265,7 +267,7 @@ describe('createRelayTransport: failures', () => {
     const r = recorder();
     const room = transport.join(ROOM, r);
     relays.accept(1);
-    await settle();
+    await settle(SETTLE_MS);
     relays.latest(0, ROOM)!.open();
     relays.close(0, CLOSE.roomFull);
     await settle(10);
@@ -281,6 +283,68 @@ describe('createRelayTransport: failures', () => {
     room.leave();
   });
 
+  for (const code of [CLOSE.roomFull, CLOSE.tooManyFromAddress]) {
+    it(`a relay that refuses the first connection at once (${code}) never reports open`, async () => {
+      // As above, but with no refusal before it: "open" and the close follow each other.
+      const { relays, transport } = setup({ random: () => 0 });
+      const r = recorder();
+      const room = transport.join(ROOM, r);
+      relays.latest(0, ROOM)!.open();
+      relays.close(0, code);
+      await settle(1_000);
+      expect(r.statuses.map(([relay0]) => relay0)).not.toContain('open');
+      expect(room.status()[0]?.state).toBe('refused');
+      room.leave();
+    });
+  }
+
+  it('a refusal whose close event comes late, when the closing handshake ends, never reports open either', async () => {
+    const { relays, transport } = setup({ random: () => 0 });
+    const r = recorder();
+    const room = transport.join(ROOM, r);
+    const socket = relays.latest(0, ROOM)!;
+    socket.open();
+    // The browser has the relay's close frame: the socket is CLOSING, and "close" fires a round trip later.
+    socket.readyState = 2;
+    await settle(1_000);
+    expect(r.statuses.map(([relay0]) => relay0)).not.toContain('open');
+    socket.serverClose(CLOSE.roomFull);
+    await settle();
+    expect(r.statuses.map(([relay0]) => relay0)).toEqual(['refused']);
+    room.leave();
+  });
+
+  it('a socket that stays in its closing handshake is given up on after the connect wait', async () => {
+    const { relays, transport } = setup({ random: () => 0 });
+    const room = transport.join(ROOM, recorder());
+    const socket = relays.latest(0, ROOM)!;
+    socket.open();
+    socket.readyState = 2;
+    await settle(RELAY_TIMING.connectWithinMs + 10);
+    expect(room.status()[0]?.state).toBe('waiting');
+    room.leave();
+  });
+
+  it('a relay that takes the socket is open after 50 ms, or with its first message when that comes sooner', async () => {
+    const { relays, transport } = setup();
+    const r = recorder();
+    const room = transport.join(ROOM, r);
+    relays.latest(0, ROOM)!.open();
+    relays.latest(1, ROOM)!.open();
+    await settle(10);
+    expect(states(room.status())).toEqual(['connecting', 'connecting']);
+    relays.latest(1, ROOM)!.message(bytes(7));
+    expect(states(room.status())).toEqual(['connecting', 'open']);
+    expect(r.frames).toEqual([bytes(7)]);
+    await settle(SETTLE_MS - 11);
+    expect(states(room.status())).toEqual(['connecting', 'open']);
+    await settle(1);
+    expect(states(room.status())).toEqual(['open', 'open']);
+    room.send(bytes(8));
+    expect(relays.sent(0, ROOM)).toEqual([bytes(8)]);
+    room.leave();
+  });
+
   for (const code of [CLOSE.messageTooLarge, CLOSE.rateLimited, CLOSE.unsupportedData]) {
     it(`close ${code} is reported, retried at once the first time, then after 30 s`, async () => {
       const onRelayError = vi.fn();
@@ -290,7 +354,7 @@ describe('createRelayTransport: failures', () => {
       expect(states(room.status())).toEqual(['waiting', 'open']);
       expect(r.statuses.at(-1)).toEqual(['waiting', 'open']);
       expect(onRelayError).toHaveBeenCalledWith({ url: A, code });
-      await settle(RELAY_TIMING.reconnectDelaysMs[0]);
+      await settle(RELAY_TIMING.reconnectDelaysMs[0] + SETTLE_MS);
       expect(states(room.status())).toEqual(['open', 'open']);
       // A second time within five minutes is a bug that repeats: back off.
       relays.close(0, code);
@@ -337,7 +401,7 @@ describe('createRelayTransport: failures', () => {
     await settle(10);
     // Now the relay answers again: the next attempt comes after 5 s and opens.
     relays.accept(0);
-    await settle(5_000);
+    await settle(5_000 + SETTLE_MS);
     expect(room.status()[0]?.state).toBe('open');
     relays.deliver(0, ROOM, bytes(1));
     relays.close(0, 1006);
@@ -351,7 +415,7 @@ describe('createRelayTransport: failures', () => {
   it('a socket that opens and closes without hearing anything does not start the delays over', async () => {
     const { relays, room } = await joined({ random: () => 0 });
     relays.close(0, 1006);
-    await settle(1_000 + 10);
+    await settle(1_000 + SETTLE_MS + 10);
     expect(room.status()[0]?.state).toBe('open');
     relays.close(0, 1006);
     await settle(10);
@@ -474,7 +538,7 @@ describe('createRelayTransport: the page', () => {
     const made = relays.created(0);
     relays.accept(0);
     window.dispatchEvent(new Event('online'));
-    await settle();
+    await settle(SETTLE_MS);
     expect(relays.created(0)).toBe(made + 1);
     expect(states(room.status())).toEqual(['open', 'open']);
     room.leave();

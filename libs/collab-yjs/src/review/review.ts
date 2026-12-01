@@ -93,6 +93,8 @@ interface DeleteRecord { kind: 'delete'; id: string; map: Y.Map<unknown>; file: 
 type ChangeRecord = InsertRecord | DeleteRecord;
 
 interface Resolved { change: FileTrackedChange; order: number; record: ChangeRecord }
+/** A removed character: where it is, its id and itself. */
+interface RemovedChar { at: Point; run: Run; text: string }
 
 /** What the review needs from its document. */
 export interface ReviewHost {
@@ -196,7 +198,7 @@ interface Seen { had: Clocks; gone: RunSet; accepted: boolean; stored: unknown }
 
 /** A value of `seen` as another copy wrote it: checked whole, null for anything that is not one (it then counts as none). */
 function readSeenValue(value: unknown): Seen | null {
-  if (!isObject(value) || typeof value.accepted !== 'boolean' || !Array.isArray(value.had) || value.had.length % 2 !== 0 || !Array.isArray(value.gone)) return null;
+  if (!isObject(value) || typeof value.accepted !== 'boolean' || !Array.isArray(value.had) || !Array.isArray(value.gone)) return null;
   const clocks = new Map<number, number>();
   for (let i = 0; i < value.had.length; i += 2) {
     const [c, k] = [value.had[i] as unknown, value.had[i + 1] as unknown];
@@ -304,6 +306,10 @@ export class YjsReview implements DocumentReview {
    * last read, and the suggestions made of the rest, and of the cuts.
    */
   private readonly removed = new Map<string, { map: Y.Map<unknown>; seen: number; made: string[] | null; cut: Map<string, { key: string; id: string }> }>();
+  /** The deletions keepUnseen made (and followUndo again). */
+  private readonly madeDeletions = new Set<string>();
+  /** Characters an undo here took out of those, with the deletion they were in. */
+  private undone: { of: DeleteRecord; char: RemovedChar }[] = [];
   private groups: { gen: number; threads: Map<string, ThreadRecord[]>; changes: Map<string, ChangeRecord[]> } | null = null;
   private destroyed = false;
 
@@ -622,6 +628,37 @@ export class YjsReview implements DocumentReview {
         this.revivedMap.set(key, value);
       }
     }, this.host.origin);
+    this.followUndo(text);
+  }
+
+  /**
+   * After an undo or redo here: what it brought back goes out of the deletions keepUnseen made, which are no part of the
+   * undo step (its own records the undo manager takes along), and what it removed again comes back into one.
+   */
+  private followUndo(text: Y.Text): void {
+    const shows = (run: Run): boolean => follow(this.host.ydoc, run[0], run[1])?.item.deleted === false;
+    const back: { of: DeleteRecord; chars: RemovedChar[] }[] = [];
+    for (const key of this.madeDeletions) {
+      const d = readChange(key, this.changeMap.get(key));
+      if (d?.kind !== 'delete' || this.host.liveText(d.file)?.text !== text) continue;
+      const chars = this.charsOf(d, text).filter((x) => shows(x.run));
+      if (chars.length > 0) back.push({ of: d, chars });
+    }
+    const gone = this.undone.filter((x) => this.host.liveText(x.of.file)?.text === text && !shows(x.char.run));
+    if (back.length === 0 && gone.length === 0) return;
+    this.undone = [...this.undone.filter((x) => !gone.includes(x)), ...back.flatMap(({ of, chars }) => chars.map((char) => ({ of, char })))];
+    this.write(() => {
+      for (const { of, chars } of back) this.dropFrom(of.id, new Set(chars.map((x) => `${x.run[0]}:${x.run[1]}`)));
+      this.gen++;
+      for (const of of new Set(gone.map((x) => x.of))) {
+        const index = this.index(text);
+        const chars = gone.filter((x) => x.of === of).flatMap(({ char }) => {
+          const at = index.point(char.run[0], char.run[1]);
+          return at ? [{ ...char, at }] : [];
+        });
+        this.addDeletions(of, text, chars);
+      }
+    });
   }
 
   // --- internals ---
@@ -750,38 +787,16 @@ export class YjsReview implements DocumentReview {
         if (!a || !range) continue;
         out.push({ change: { id, kind: 'insert', path, range, author: r.author, at: r.at }, order: a.order, record: r });
       } else {
-        const { text, runs } = this.stillRemoved(r);
-        const first = runs[0];
+        const first = r.runs[0];
         const p: Point | null = first ? index.point(first[0], first[1]) : null;
         if (!p) continue;
-        const change: FileTrackedChange = { id, kind: 'delete', path, position: p.offset, text, author: r.author, at: r.at };
+        const change: FileTrackedChange = { id, kind: 'delete', path, position: p.offset, text: r.text, author: r.author, at: r.at };
         if (r.insertion) change.insertion = { ...r.insertion };
         out.push({ change, order: p.order, record: r });
       }
     }
     const pos = (c: TrackedChange): number => (c.kind === 'insert' ? c.range.from : c.position);
     return out.sort((a, b) => pos(a.change) - pos(b.change) || a.order - b.order || byCodeUnit(a.change.id, b.change.id));
-  }
-
-  /**
-   * A deletion's characters that are not in the text. Some may be: an undo of the edit that removed them does not take
-   * them out of a record made after it (keepUnseen). A redo removes them again, and they are the deletion's again.
-   */
-  private stillRemoved(d: DeleteRecord): { text: string; runs: readonly Run[] } {
-    const parts: { text: string; run: Run; removed: boolean }[] = [];
-    let at = 0;
-    for (const [c, k, l] of d.runs) {
-      for (let i = 0; i < l; ) {
-        const now = follow(this.host.ydoc, c, k + i);
-        const n = now ? Math.min(l - i, now.length) : l - i;
-        parts.push({ text: d.text.slice(at, at + n), run: [c, k + i, n], removed: !now || now.item.deleted });
-        at += n;
-        i += n;
-      }
-    }
-    if (parts.every((x) => x.removed)) return d;
-    const left = parts.filter((x) => x.removed);
-    return { text: left.map((x) => x.text).join(''), runs: left.map((x) => x.run) };
   }
 
   private computeThreads(fileId: string, path: string, text: Y.Text): CommentThread[] {
@@ -1195,9 +1210,28 @@ export class YjsReview implements DocumentReview {
     }
     if (dropped.size > 0) for (const key of new Set([...made.values()].map((m) => m.key))) this.dropFrom(key, dropped);
     this.gen++;
-    const pending = this.resolvedOf(c.file, '', text).filter((r) => r.change.kind === 'delete');
-    const blocks: { at: Point; chars: { of: string; id: string; run: Run; text: string }[] }[] = [];
-    for (const x of [...wanted.values()].sort((p, q) => p.at.order - q.at.order)) {
+    for (const { key, chars } of this.addDeletions(c, text, [...wanted.values()])) for (const x of chars) made.set(x.of, { key, id: x.id });
+  }
+
+  /** The characters of a deletion that this copy knows, each by itself. */
+  private charsOf(d: DeleteRecord, text: Y.Text): RemovedChar[] {
+    const index = this.index(text);
+    const out: RemovedChar[] = [];
+    let i = 0;
+    for (const [c, k, l] of d.runs) {
+      for (let j = 0; j < l; j++, i++) {
+        const at = index.point(c, k + j);
+        if (at) out.push({ at, run: [c, k + j, 1], text: d.text.charAt(i) });
+      }
+    }
+    return out;
+  }
+
+  /** Makes deletions of removed characters, under the name and time of `like`: one for each block of them. */
+  private addDeletions<C extends RemovedChar>(like: ChangeRecord, text: Y.Text, chars: readonly C[]): { key: string; chars: C[] }[] {
+    const pending = this.resolvedOf(like.file, '', text).filter((r) => r.change.kind === 'delete');
+    const blocks: { at: Point; chars: C[] }[] = [];
+    for (const x of [...chars].sort((p, q) => p.at.order - q.at.order)) {
       const last = blocks.at(-1);
       // One block as long as no character of the text, and of no other pending deletion, lies between.
       if (last && last.at.offset === x.at.offset && !pending.some((r) => r.order > last.at.order && r.order < x.at.order)) {
@@ -1207,13 +1241,16 @@ export class YjsReview implements DocumentReview {
         blocks.push({ at: x.at, chars: [x] });
       }
     }
-    for (const { chars } of blocks) {
-      const key = this.host.newId();
-      const runs = joinRuns([], chars.map((x) => x.run));
-      this.changeMap.set(key, newMap({ kind: 'delete', file: c.file, author: c.author, at: c.at, text: chars.map((x) => x.text).join(''), runs: runsToList(runs) }));
-      for (const x of chars) made.set(x.of, { key, id: x.id });
+    // A deletion cut from an insertion names it only while that one is pending.
+    const insertion = like.kind === 'delete' && like.insertion && this.changeMap.has(like.insertion.id) ? like.insertion : undefined;
+    const made = blocks.map((block) => ({ key: this.host.newId(), chars: block.chars }));
+    for (const { key, chars: of } of made) {
+      const runs = runsToList(joinRuns([], of.map((x) => x.run)));
+      this.changeMap.set(key, newMap({ kind: 'delete', file: like.file, author: like.author, at: like.at, text: of.map((x) => x.text).join(''), runs, insertion }));
+      this.madeDeletions.add(key);
     }
     this.gen++;
+    return made;
   }
 
   /** What this copy removed from insertion `id`, and from the ones made of what a resolution of it had not seen. */
@@ -1269,6 +1306,7 @@ export class YjsReview implements DocumentReview {
       const id = this.host.newId();
       this.changeMap.set(id, newMap({ kind: c.kind, file: c.file, author: c.author, at: c.at, ...part, insertion }));
       made.push(id);
+      if (c.kind === 'delete') this.madeDeletions.add(id);
     }
     this.gen++;
   }

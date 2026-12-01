@@ -639,3 +639,29 @@ describe('a rotation made with no relay reachable (cx7)', () => {
     expect(vi.getTimerCount()).toBe(6);
   });
 });
+
+describe('closing while a leave is in progress (cx8)', () => {
+  it('close() resolves only once the room that access-lost was leaving has closed its sockets', async () => {
+    const w = await room(['b']);
+    const [, b] = w.browsers as [Browser, Browser];
+    // A frame of b is being sealed, for as long as the test says.
+    const sealing = deferred();
+    const encrypt = b.crypto.encrypt.bind(b.crypto);
+    b.crypto.encrypt = async (...args: Parameters<FakeCrypto['encrypt']>) => {
+      await sealing.promise;
+      return encrypt(...args);
+    };
+    editor(b).setText('main.tex', doc('Being sent.'));
+    await tick(SEND_WINDOW_MS + 100);
+    // Drive refuses the file to b: it leaves the room for good, after that frame.
+    b.remote.revoked = true;
+    await b.session.syncNow();
+    expect(b.session.getCollabState()).toEqual({ status: 'access-lost' });
+    expect(b.transport.rooms()).toHaveLength(1);
+    const roomsAtClose = b.session.close().then(() => b.transport.rooms());
+    await tick(1_000);
+    sealing.release();
+    expect(await roomsAtClose).toEqual([]);
+    await closeAll(w);
+  });
+});

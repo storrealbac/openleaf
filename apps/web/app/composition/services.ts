@@ -1,5 +1,6 @@
 import type { App } from '@core/application';
 import { createContext, useContext } from 'react';
+import type { ConfigError } from '../config';
 import type { CompilerMonitor } from './instrumented';
 
 /**
@@ -30,7 +31,8 @@ export interface CollabServices {
 export interface Services {
   app: App;
   monitor: CompilerMonitor;
-  assetsBaseUrl: string;
+  /** Where the TeX files are served, or why the build has no valid address (the self-test shows it). */
+  assetsBaseUrl: string | ConfigError;
   drive: DriveServices | null;
   collab: CollabServices | null;
 }

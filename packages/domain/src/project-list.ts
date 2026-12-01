@@ -427,6 +427,27 @@ export function withKeyMoved(o: Organization, from: string, to: string): Organiz
 }
 
 /**
+ * A project let go of its Drive file ("Keep on this device") or got another one ("Save as a new file"): its tags and its
+ * place in the archive are kept under `to` too. Tags join those `to` already has, at most MAX_TAGS_PER_PROJECT, in
+ * their order; a `to` in the trash stays there. `from` keeps everything: another computer may have the project under
+ * it. Its place in the trash is not copied: the project was just kept on purpose. Unchanged: nothing to copy, from
+ * equal to, or a list that would pass MAX_KEYS_PER_LIST.
+ */
+export function withKeyCopied(o: Organization, from: string, to: string): Organization {
+  if (from === to || !isId(to)) return o;
+  const had = tagsOn(o, to);
+  const joined = [...new Set([...had, ...tagsOn(o, from)])].slice(0, MAX_TAGS_PER_PROJECT);
+  let out = o;
+  if (joined.length > had.length) {
+    const entries = new Map(Object.entries(o.tagged));
+    entries.set(to, joined);
+    if (entries.size > MAX_KEYS_PER_LIST) return o;
+    out = { ...o, tagged: Object.fromEntries(entries) };
+  }
+  return o.archived.includes(from) && !o.trashed.includes(to) ? withProjectsArchived(out, [to], true) : out;
+}
+
+/**
  * An organization read from storage or from another device: anything that is
  * not one becomes EMPTY_ORGANIZATION, and every part is checked. Tags with a
  * bad id or name, or an id or name (any case) already seen, are dropped (the

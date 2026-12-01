@@ -32,7 +32,7 @@ import { runCompile } from '../features/compile/compile-loop';
 import { MAX_SAVE_ROUNDS, exportEntries, referencedBlobs, storedProject } from '../shared/project-storage/import-export';
 import { RemoteSync, runFinalSync } from '../features/drive-sync/sync';
 import type { FinalSync, RemoteLink } from '../features/drive-sync/api';
-import { moveProjectKey } from '../features/project-list/project-list';
+import { copyProjectKey, moveProjectKey } from '../features/project-list/project-list';
 
 /** The plan's timing constants. */
 export const COMPILE_DEBOUNCE_MS = 500;
@@ -1121,17 +1121,26 @@ class Session implements ProjectSession {
 
   /** Stores the project with this link at once. Never rejects: a failed local save shows in the save state. */
   private storeLink(link: RemoteLink | null): Promise<void> {
-    const wasLinked = this.remote !== null;
+    const before = this.remote;
     this.remote = link ? { ...link } : null;
     // Null only from "Keep on this device": the person's choice, later than any this session knows.
     if (!link) this.linkChosenAt = laterChoice(this.ports.now(), this.linkChosenAt);
-    // M4g: a device-only project just got its Drive file. Its key becomes 'remote:<id>', so its tags and flags move
-    // with it, right after the link is stored (until then the list still knows it by its device key; a move cut short
-    // is finished by the next ProjectList.load()).
-    const moveKey = !wasLinked && link !== null ? () => moveProjectKey(this.ports, this.id, link.remoteId) : () => Promise.resolve();
-    if (this.closed) return moveKey();
+    const keyFollows = () => this.keyFollows(before, link);
+    if (this.closed) return keyFollows();
     this.dirty = true;
-    return this.save().catch(() => {}).then(moveKey);
+    return this.save().catch(() => {}).then(keyFollows);
+  }
+
+  /**
+   * M4g: the project's key in the list is its Drive file's id, else its id on this device. A device-only project that
+   * got its Drive file: its tags and flags move with it, right after the link is stored (until then the list still knows
+   * it by its device key; a move cut short is finished by the next ProjectList.load()). One that let go of its file, or
+   * got another: its tags and its place in the archive are kept under the new key too. Never rejects.
+   */
+  private keyFollows(from: RemoteLink | null, to: RemoteLink | null): Promise<void> {
+    if (from?.remoteId === to?.remoteId) return Promise.resolve();
+    if (from) return copyProjectKey(this.ports, `remote:${from.remoteId}`, to ? `remote:${to.remoteId}` : `local:${this.id}`);
+    return to ? moveProjectKey(this.ports, this.id, to.remoteId) : Promise.resolve();
   }
 
   /**
@@ -1199,7 +1208,7 @@ class Session implements ProjectSession {
       this.dirty = true;
       this.save().catch(() => {});
     }
-    if (start.remote === null) await moveProjectKey(this.ports, this.id, link.remoteId);
+    await this.keyFollows(start.remote, link);
     return link;
   }
 
@@ -1210,7 +1219,6 @@ class Session implements ProjectSession {
    */
   private async claimStored(link: RemoteLink, known: string | null, start: { remote: RemoteLink | null }): Promise<{ kept: RemoteLink | null } | null> {
     start.remote = this.remote;
-    const wasLinked = this.remote !== null;
     for (let round = 1; round <= MAX_SAVE_ROUNDS; round++) {
       const stored = await this.ports.store.load(this.id);
       await this.urgentAnswers;
@@ -1247,8 +1255,7 @@ class Session implements ProjectSession {
       if (result?.status === 'changed') continue;
       if (result?.status === 'gone') throw projectDeleted(this.id);
       this.linkChosenAt = target.at;
-      // M4g: as in storeLink, a device-only project's tags and flags move to its Drive key.
-      if (!wasLinked && target.remote) await moveProjectKey(this.ports, this.id, target.remote.remoteId);
+      if (target.remote) await this.keyFollows(start.remote, target.remote);
       return { kept: target.remote && { ...target.remote } };
     }
     return null;

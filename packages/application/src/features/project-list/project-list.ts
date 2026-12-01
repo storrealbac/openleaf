@@ -2,6 +2,7 @@ import {
   MAX_LISTED_NAME_LENGTH,
   cutName,
   projectKey,
+  withKeyCopied,
   withKeyMoved,
   withProjectForgotten,
   withProjectLeft,
@@ -58,6 +59,18 @@ export async function moveProjectKey(ports: Ports, localId: string, remoteId: st
     await ports.organization.update((o) => (mentions(o, from) ? withKeyMoved(o, from, `remote:${remoteId}`) : o));
   } catch {
     // Repaired by the next load().
+  }
+}
+
+/**
+ * A project let go of its Drive file, or got another one: its tags and its place in the archive are kept under its new
+ * key too. Never rejects (a failure leaves them under the old key only).
+ */
+export async function copyProjectKey(ports: Ports, from: string, to: string): Promise<void> {
+  try {
+    await ports.organization.update((o) => withKeyCopied(o, from, to));
+  } catch {
+    // The project is listed without them; the old key keeps them.
   }
 }
 

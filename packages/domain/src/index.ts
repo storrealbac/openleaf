@@ -70,6 +70,7 @@ export {
   sameOrganization,
   tagName,
   visibleProjects,
+  withKeyCopied,
   withKeyMoved,
   withProjectForgotten,
   withProjectsArchived,

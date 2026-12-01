@@ -36,14 +36,14 @@ import { prepareSignIn, signInFromClick } from '../drive/hooks';
 import { AppHeader } from '../settings/AppHeader';
 import { httpTemplateCatalog } from '../templates/catalog';
 // The gallery loads when first opened (apps/web/CODE-SPLITTING.md).
-import { TemplateGallery } from '../../lazy/projects';
+import { DeleteTagDialog, TagDialog, tagDialogsPart, TemplateGallery } from '../../lazy/projects';
 import { DriveNotice } from './DriveNotice';
 import { ALL, DEFAULT_SORT, PAGE_SIZE, countTagged, downloadName, freshColor, linkFailureKey, listActions, listOf, nextSort, removalKinds, sameFilter } from './model';
 import { CopyProjectDialog, ImportReportDialog, NewProjectDialog, RemoveDialog, RenameProjectDialog, type ImportReport } from './ProjectDialogs';
 import { ProjectTable, type RowHandlers } from './ProjectTable';
 import { SelectionBar } from './SelectionBar';
 import { SideList } from './SideList';
-import { DeleteTagDialog, TagDialog, type TagDialogState } from './TagDialogs';
+import type { TagDialogState } from './TagDialogs';
 import { useProjectList } from './useProjectList';
 
 function isZip(file: File): boolean {
@@ -100,6 +100,8 @@ export function ProjectsScreen() {
   const [copying, setCopying] = useState<ListedProject | null>(null);
   const [removing, setRemoving] = useState<readonly ListedProject[] | null>(null);
   const [tagDialog, setTagDialog] = useState<TagDialogState | null>(null);
+  // Not part of what the page needs before it is usable, and there before a tag is made, also offline.
+  useEffect(() => tagDialogsPart.preload(), []);
   const [deletingTag, setDeletingTag] = useState<Tag | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [importing, setImporting] = useState<string | null>(null);

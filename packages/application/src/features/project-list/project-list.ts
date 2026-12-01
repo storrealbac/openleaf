@@ -253,21 +253,31 @@ export class AppProjectList implements ProjectList {
     const onDevice = local.filter((m) => projectKey({ localId: m.id, remoteId: m.remoteId }) === key).map((m) => m.id);
     const entry = this.last.get(key) ?? mergeProjects(local, null).find((p) => p.key === key) ?? null;
     const mine = entry === null || entry.owner === null || entry.owner.me;
-    if (mine && entry?.remoteId) {
-      try {
-        // To Drive's trash, never a delete. Any failure but "not there any more" removes nothing and is passed on.
-        await this.ports.remote.trash(entry.remoteId);
-      } catch (error) {
-        if (!(error instanceof RemoteNotFoundError)) throw error;
-      }
+    if (mine && entry?.remoteId) await this.trashFile(entry.remoteId);
+    const keys = [key];
+    // Put in Drive since it was listed above ("Save to Google Drive" in another tab, or still running in this one): the
+    // delete wins, and the new file goes to Drive's trash with it.
+    for (const m of mine ? await this.localMetas() : []) {
+      if (!onDevice.includes(m.id) || m.remoteId === null || m.remoteId === entry?.remoteId || !(m.owner?.me ?? m.canEdit)) continue;
+      await this.trashFile(m.remoteId);
+      keys.push(projectKey({ localId: m.id, remoteId: m.remoteId }));
     }
     for (const id of onDevice) await this.ports.store.remove(id);
     // Forgotten only after the rest succeeded. A project left is remembered as left (it is still shared with this
     // account in Drive, so the next listing would bring it back); one deleted is forgotten.
-    await organizations.update((o) => (mine ? withProjectForgotten(o, key) : withProjectLeft(o, key)));
+    await organizations.update((o) => (mine ? keys.reduce(withProjectForgotten, o) : withProjectLeft(o, key)));
     this.last.delete(key);
     this.emit();
     return mine ? 'deleted' : 'left';
+  }
+
+  /** To Drive's trash, never a delete. Any failure but "not there any more" is passed on: the caller removes nothing then. */
+  private async trashFile(remoteId: string): Promise<void> {
+    try {
+      await this.ports.remote.trash(remoteId);
+    } catch (error) {
+      if (!(error instanceof RemoteNotFoundError)) throw error;
+    }
   }
 
   async exportZip(key: string): Promise<{ name: string; bytes: Uint8Array }> {

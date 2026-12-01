@@ -84,14 +84,16 @@ export interface SyncHost {
   storeLink(link: RemoteLink | null): Promise<void>;
   /**
    * The Drive link stored for this project now: another writer (the dashboard, another tab) may have stored one since
-   * this service started. Read before a link creates a file. Absent: none is read.
+   * this service started. Read before a link creates a file; rejects when the project was removed from the device
+   * (no file is made then). Absent: none is read.
    */
   storedLink?(): Promise<RemoteLink | null>;
   /**
    * Stores the link of a file this service just created, unless the stored record already holds a link to another
    * file than `known` (the one this link replaces, or null): that one stays. Returns the link the record keeps; works
    * after close too. Null: the person chose "Keep on this device" in another session since the link began, and the
-   * record keeps none. Rejects when the device cannot store it. Absent: storeLink.
+   * record keeps none. Rejects when the device cannot store it (ProjectDeletedError: the project was removed from the
+   * device). Absent: storeLink.
    */
   claimLink?(link: RemoteLink, known: string | null): Promise<RemoteLink | null>;
   /**
@@ -360,8 +362,9 @@ export class RemoteSync {
   /**
    * Creates the remote file from the current state, and resolves once its link is stored. Does nothing when already
    * linked to a live file; takes the link another writer stored instead of creating a second file. Rejects when the
-   * device cannot store the link (the file then goes to Drive's trash), and when the session closes before the file is
-   * created; a close after that waits for nothing, and the link is still stored.
+   * device cannot store the link (the file then goes to Drive's trash; ProjectDeletedError when the project was deleted
+   * meanwhile), and when the session closes before the file is created; a close after that waits for nothing, and the
+   * link is still stored.
    */
   linkToRemote(): Promise<void> {
     if (this.closed) return Promise.reject(new Error('project session is closed'));

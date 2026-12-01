@@ -37,7 +37,7 @@ import { httpTemplateCatalog } from '../templates/catalog';
 // The gallery loads when first opened (apps/web/CODE-SPLITTING.md).
 import { TemplateGallery } from '../../lazy/projects';
 import { DriveNotice } from './DriveNotice';
-import { ALL, DEFAULT_SORT, PAGE_SIZE, downloadName, freshColor, listActions, listOf, nextSort, removalKinds, sameFilter } from './model';
+import { ALL, DEFAULT_SORT, PAGE_SIZE, downloadName, freshColor, linkFailureKey, listActions, listOf, nextSort, removalKinds, sameFilter } from './model';
 import { CopyProjectDialog, ImportReportDialog, NewProjectDialog, RemoveDialog, RenameProjectDialog, type ImportReport } from './ProjectDialogs';
 import { ProjectTable, type RowHandlers } from './ProjectTable';
 import { SelectionBar } from './SelectionBar';
@@ -306,8 +306,8 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
           await session.close();
         }
         toast.success(t('drive.linked', { name: p.name }), { id: pending });
-      } catch {
-        toast.error(t('drive.linkFailed', { name: p.name }), { id: pending });
+      } catch (error) {
+        toast.error(t(linkFailureKey(error), { name: p.name }), { id: pending });
       } finally {
         setLinking(null);
         list.reload();

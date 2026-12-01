@@ -3,7 +3,7 @@
 // what is here is only what the screen decides: which actions a list offers, what
 // "delete" means for a selection, why a tag name is refused, the default direction of
 // a sort, and the list drawn from the device alone while Drive answers.
-import type { ProjectMeta } from '@core/application';
+import { ProjectDeletedError, type ProjectMeta } from '@core/application';
 import {
   MAX_LISTED_NAME_LENGTH,
   MAX_TAGS,
@@ -120,6 +120,11 @@ export function removalVerb(kinds: RemovalKinds): 'delete' | 'leave' | 'mixed' {
   const deletes = kinds.deleteDrive + kinds.deleteLocal;
   if (kinds.leave === 0) return 'delete';
   return deletes === 0 ? 'leave' : 'mixed';
+}
+
+/** What the list says when "Save to Google Drive" on a project failed: the message's key. */
+export function linkFailureKey(error: unknown): 'drive.linkDeleted' | 'drive.linkFailed' {
+  return error instanceof ProjectDeletedError ? 'drive.linkDeleted' : 'drive.linkFailed';
 }
 
 // --- tags ---

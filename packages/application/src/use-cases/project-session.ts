@@ -15,6 +15,7 @@ import {
 import type { CollabState, CompileChoices, CompileState, Ports, ProjectRole, ProjectSession, SaveState, SyncState } from '../index';
 import { CompilerNetworkError } from '../features/compile/compiler-port';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError } from '../shared/ports/remote-store';
+import { ProjectDeletedError } from '../shared/errors';
 import type { SharePerson, ShareRole } from '../features/collab/sharing-port';
 import type { ProjectDocument, VersionInfo } from '../shared/ports/project-document';
 import type { StoredProject } from '../shared/ports/project-store';
@@ -1024,24 +1025,26 @@ class Session implements ProjectSession {
    * The Drive link stored for this project now, read before "Save to Google Drive" creates a file: the dashboard or
    * another tab may have stored one since this session opened. A link to another file than this session's becomes
    * this session's (its sync takes it). Null when there is none, when the record cannot be read, and for one chosen
-   * before this session's own choice (a file let go here, stored again by an older version of the app).
+   * before this session's own choice (a file let go here, stored again by an older version of the app). Rejects with
+   * ProjectDeletedError when the project was removed from the device.
    */
   private async storedLink(): Promise<RemoteLink | null> {
     this.linkBeganAt = this.linkChosenAt;
+    let stored: StoredProject | null;
     try {
-      const stored = await this.ports.store.load(this.id);
-      if (!stored) return null;
-      const { remote, at } = choiceOf(stored);
-      this.linkBeganAt = Math.max(this.linkChosenAt, at);
-      if (!remote || at < this.linkChosenAt) return null;
-      if (remote.remoteId !== this.remote?.remoteId) {
-        this.remote = { ...remote };
-        this.linkChosenAt = at;
-      }
-      return remote;
+      stored = await this.ports.store.load(this.id);
     } catch {
       return null;
     }
+    if (!stored) throw projectDeleted(this.id);
+    const { remote, at } = choiceOf(stored);
+    this.linkBeganAt = Math.max(this.linkChosenAt, at);
+    if (!remote || at < this.linkChosenAt) return null;
+    if (remote.remoteId !== this.remote?.remoteId) {
+      this.remote = { ...remote };
+      this.linkChosenAt = at;
+    }
+    return remote;
   }
 
   /**
@@ -1053,8 +1056,8 @@ class Session implements ProjectSession {
    * stored, since its flush saves its content. Either way without an access list: a new file starts unshared. When the
    * store fails, the session gives up the link it took for the claim, so no later save of its own carries it; an urgent
    * save issued before that (a close's flush or a hidden page's, while the claim wrote) may have stored it all the
-   * same: then the link is kept. Otherwise it rejects with the store's error (or one saying the link was not stored),
-   * and the file goes to Drive's trash.
+   * same: then the link is kept. Otherwise it rejects with the store's error (ProjectDeletedError when the project was
+   * removed from the device meanwhile, or one saying the link was not stored), and the file goes to Drive's trash.
    */
   private async claimLink(link: RemoteLink, known: string | null): Promise<RemoteLink | null> {
     const start: { remote: RemoteLink | null } = { remote: this.remote };
@@ -1088,8 +1091,8 @@ class Session implements ProjectSession {
   }
 
   /**
-   * The claim against the store: the link the record keeps. Null when it could not write (failed, removed, or changed
-   * every round). `start` gets the link the session held when the claim began, before it takes the new one.
+   * The claim against the store: the link the record keeps. Null when the record changed every round; rejects when it
+   * is gone (ProjectDeletedError) or the store fails. `start` gets the link the session held when the claim began, before it takes the new one.
    */
   private async claimStored(link: RemoteLink, known: string | null, start: { remote: RemoteLink | null }): Promise<{ kept: RemoteLink | null } | null> {
     start.remote = this.remote;
@@ -1097,7 +1100,7 @@ class Session implements ProjectSession {
     for (let round = 1; round <= MAX_SAVE_ROUNDS; round++) {
       const stored = await this.ports.store.load(this.id);
       await this.urgentAnswers;
-      if (!stored) return null;
+      if (!stored) throw projectDeleted(this.id);
       const theirs = choiceOf(stored);
       // What another writer chose last: the record's, or what an urgent save of this session wrote over (see `erased`),
       // whatever that save stored in its place (no link, the file this one replaces, or this new file, taken by a claim
@@ -1128,7 +1131,7 @@ class Session implements ProjectSession {
         result = await this.saveWithLink(stored, target);
       }
       if (result?.status === 'changed') continue;
-      if (result?.status === 'gone') return null;
+      if (result?.status === 'gone') throw projectDeleted(this.id);
       this.linkChosenAt = target.at;
       // M4g: as in storeLink, a device-only project's tags and flags move to its Drive key.
       if (!wasLinked && target.remote) await moveProjectKey(this.ports, this.id, target.remote.remoteId);
@@ -1142,6 +1145,9 @@ class Session implements ProjectSession {
    * session did is merged in first, as a save does. The stored content and the link's fingerprint then agree.
    */
   private async saveWithLink(stored: StoredProject, link: LinkChoice): Promise<Awaited<ReturnType<typeof this.ports.store.save>>> {
+    // A link that is not stored leaves nothing to save that was not there before: what is merged in below is stored
+    // already, and a project deleted meanwhile must not be put back by the close of a session in which nothing was typed.
+    const wasDirty = this.dirty;
     if ((stored.writes ?? 0) !== this.writes) {
       // Not its access list: that belongs to the file this new one replaces, and a new file starts unshared.
       this.absorb({ ...stored, access: null });
@@ -1155,11 +1161,11 @@ class Session implements ProjectSession {
     try {
       result = await this.ports.store.save(this.snapshot(link.at), { writes: this.writes });
     } catch (error) {
-      if (taken === this.snapshots) this.dirty = true;
+      if (taken === this.snapshots && wasDirty) this.dirty = true;
       throw error;
     }
     if (result?.status === 'saved') this.writes = this.wrote = result.writes;
-    else if (result) this.dirty = true;
+    else if (result && wasDirty) this.dirty = true;
     return result;
   }
 
@@ -1317,7 +1323,7 @@ class Session implements ProjectSession {
   /**
    * The record was removed (deleted from the dashboard, in another tab) while this session has changes. It is put
    * back with them, as before the write counter existed: the only way to keep what was typed here after the delete.
-   * Deliberate and open (formal review cx4): the owner may rather have the editor stop saving and say so.
+   * Decided (formal review cx4): nothing typed is lost. A "Save to Google Drive" never puts it back (claimStored).
    */
   private async putBack(): Promise<void> {
     this.dirty = false;
@@ -1371,6 +1377,10 @@ class Session implements ProjectSession {
 interface LinkChoice {
   remote: RemoteLink | null;
   at: number;
+}
+
+function projectDeleted(id: string): ProjectDeletedError {
+  return new ProjectDeletedError(`the project was deleted from this device: ${id}`);
 }
 
 function choiceOf(stored: StoredProject): LinkChoice {

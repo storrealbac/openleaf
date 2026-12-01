@@ -72,6 +72,7 @@
     "linkingShort": "Saving to Google Drive…",
     "linked": "{{name}} is saved to Google Drive.",
     "linkFailed": "{{name}} could not be saved to Google Drive.",
+    "linkDeleted": "{{name}} was deleted while it was being saved, so it is not in Google Drive.",
     "inDrive": "In Google Drive",
     "localOnly": "In this browser only",
     "notHere": "In Google Drive, not in this browser yet",

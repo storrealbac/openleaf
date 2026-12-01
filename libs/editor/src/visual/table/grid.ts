@@ -25,7 +25,7 @@
  *   the grid's (ignoreEvent), so CodeMirror never reads the grid's keys as editing input.
  * - Every change is one transaction with the user event `input.table` (the user's edit: a
  *   binding writes it, a suggestion while track changes is on; the read-only filter refuses
- *   it), one undo step (isolateHistory), and an announcement through the editor's live region.
+ *   it), one undo step (isolateHistory; a binding tells it by the user event), and an announcement through the editor's live region.
  *   Nothing is changed in a read-only editor: the grid is drawn and can be moved through.
  * - Offsets go stale: the table is read again from the current text at the moment of every
  *   change, and refused when it is not the table drawn (the grid is drawn again instead).

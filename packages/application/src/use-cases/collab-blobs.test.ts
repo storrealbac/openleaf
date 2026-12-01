@@ -1,0 +1,240 @@
+// Binary files through the room when the link is poor: copies lost on the way,
+// and a sender whose chunks come out slowly (a throttled background tab). Each
+// simulated browser has its own ports and shares one Drive stand-in and one
+// MemoryRelayHub; a browser's link to the relays can lose or hold large frames
+// (the chunks of a binary) while the small ones (updates, announcements) pass.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { App, Ports, ProjectSession } from '../index';
+import type { Account } from '../shared/ports/auth';
+import {
+  FakeArchive,
+  FakeAuth,
+  FakeCompiler,
+  FakeCrypto,
+  FakeReferenceSource,
+  FakeSharing,
+  MemoryProjectDocumentPort,
+  MemoryProjectStore,
+  MemoryRelayHub,
+  MemoryRemoteStore,
+  type MemoryCollabTransport,
+  type MemoryProjectDocument,
+} from '../testing/index';
+import { ANNOUNCE_MS, ANSWER_WAIT_MS, openFrame, parseInner, roomKeys } from './collab';
+import { createApp } from './create-app';
+import { AUTO_VERSION_MS } from './project-session';
+import { inMemoryPorts } from '../testing/in-memory-ports';
+
+const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const doc = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
+
+/** A frame this large carries a chunk of a binary; updates and announcements are far smaller. */
+const LARGE = 10_000;
+
+interface Browser {
+  name: string;
+  /** What the link does with a large frame: send it, lose it, or hold it until release(). */
+  large: 'send' | 'lose' | 'hold';
+  held: (() => void)[];
+  transport: MemoryCollabTransport;
+  store: MemoryProjectStore;
+  app: App;
+  session: ProjectSession;
+}
+
+interface World {
+  hub: MemoryRelayHub;
+  drive: MemoryRemoteStore;
+  remoteId: string;
+  browsers: Browser[];
+}
+
+function makeBrowser(w: World, name: string): Browser {
+  const account: Account = { email: `${name}@example.test`, name: `Person ${name.toUpperCase()}` };
+  const transport = w.hub.transport(name);
+  const store = new MemoryProjectStore();
+  let n = 0;
+  const ports: Ports = {
+    ...inMemoryPorts(),
+    compiler: new FakeCompiler({ delayMs: 10 }),
+    store,
+    documents: new MemoryProjectDocumentPort(),
+    archive: new FakeArchive(),
+    crypto: new FakeCrypto(),
+    auth: new FakeAuth({ signedIn: true, account, tokenPrefix: `${name}-token-` }),
+    remote: w.drive,
+    transport,
+    sharing: new FakeSharing({ account }),
+    references: new FakeReferenceSource(),
+    newId: () => `${name}-${++n}`,
+    now: () => Date.now(),
+  };
+  const b = { name, large: 'send', held: [], transport, store, app: createApp(ports) } as unknown as Browser;
+  const join = transport.join.bind(transport);
+  transport.join = (roomId, handlers) => {
+    const room = join(roomId, handlers);
+    return {
+      send: (frame) => {
+        if (frame.length < LARGE || b.large === 'send') room.send(frame);
+        else if (b.large === 'hold') b.held.push(() => room.send(frame));
+      },
+      status: () => room.status(),
+      leave: () => room.leave(),
+    };
+  };
+  w.browsers.push(b);
+  return b;
+}
+
+/** Sends the `n` oldest large frames this browser's link holds. */
+function release(b: Browser, n: number): void {
+  for (const send of b.held.splice(0, n)) send();
+}
+
+/** A room of two editors, settled: a owns the file in Drive and shares it, b opened it from Drive. */
+async function room(): Promise<World> {
+  const w: World = { hub: new MemoryRelayHub(), drive: new MemoryRemoteStore(), remoteId: '', browsers: [] };
+  const a = makeBrowser(w, 'a');
+  a.session = await a.app.openProject(await a.app.createProject('Paper'));
+  a.session.setAutoCompile(false);
+  (a.session.document as MemoryProjectDocument).setText('main.tex', doc('Start.'));
+  await a.session.linkToRemote();
+  await a.session.enableSharing();
+  w.remoteId = w.drive.files()[0]?.meta.remoteId ?? '';
+  const b = makeBrowser(w, 'b');
+  b.session = await b.app.openProject(await b.app.openRemoteProject(w.remoteId));
+  b.session.setAutoCompile(false);
+  await tick(ANSWER_WAIT_MS + 1_000);
+  for (const x of w.browsers) await x.session.syncNow();
+  await tick(ANNOUNCE_MS + 1_000);
+  w.hub.clearLog();
+  return w;
+}
+
+const by = (w: World, name: string): Browser => {
+  const b = w.browsers.find((x) => x.name === name);
+  if (!b) throw new Error(`no browser ${name}`);
+  return b;
+};
+
+const holds = (b: Browser, path: string): boolean => {
+  try {
+    b.session.readBinary(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Large frames this browser sent that reached a relay, counted once whatever the number of relays. */
+const largeSent = (w: World, b: Browser): number => new Set(w.hub.sent(b.transport).filter((f) => f.bytes.length >= LARGE).map((f) => f.seq)).size;
+
+/** The blob-requests a browser sent (each counted once), opened with the room's keys. */
+async function blobRequests(w: World, b: Browser): Promise<number> {
+  const access = (await b.store.load(b.session.id))?.access;
+  if (!access) throw new Error(`${b.name} has no access list`);
+  const keys = roomKeys(access);
+  const crypto = new FakeCrypto();
+  const seen = new Set<number>();
+  let count = 0;
+  for (const f of w.hub.sent(b.transport)) {
+    if (seen.has(f.seq)) continue;
+    seen.add(f.seq);
+    const plain = await openFrame(crypto, keys, f.bytes).catch(() => null);
+    if (plain && parseInner(plain)?.type === 'blob-request') count++;
+  }
+  return count;
+}
+
+async function closeAll(w: World): Promise<void> {
+  w.drive.resume();
+  for (const b of w.browsers) await b.session.close();
+  await tick(0);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('binary files when copies are lost or slow', () => {
+  it('in a quiet room, a binary whose every copy was lost asks again and arrives, and the asking stops once it is there', async () => {
+    const w = await room();
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    // Drive brings no bytes here: only the room can.
+    w.drive.pause();
+    const image = Uint8Array.from({ length: 300_000 }, (_, i) => (i * 7) & 0xff);
+    // a's network loses the offer, the answer to b's request and the answer to its `everyone`.
+    a.large = 'lose';
+    await a.session.addBinary('figures/plot.png', image);
+    await tick(ANSWER_WAIT_MS + 2_000);
+    expect(b.session.document.listFiles().get('figures/plot.png')).toMatchObject({ kind: 'binary' });
+    expect(holds(b, 'figures/plot.png')).toBe(false);
+    expect(await blobRequests(w, b)).toBe(2);
+    // The losses go on past a's automatic version (the one update a quiet room still sends, AUTO_VERSION_MS after the
+    // change): b asks again on that update, and that round is lost too.
+    await tick(AUTO_VERSION_MS + 60_000);
+    expect(holds(b, 'figures/plot.png')).toBe(false);
+    expect(await blobRequests(w, b)).toBeGreaterThanOrEqual(4);
+    // The link is good again. Nobody types, nothing else is sent: only the clock moves.
+    a.large = 'send';
+    await tick(20 * 60_000);
+    expect(holds(b, 'figures/plot.png')).toBe(true);
+    expect(b.session.readBinary('figures/plot.png')).toEqual(image);
+    // Once the bytes are there, b asks no more and a sends no more copies.
+    const requests = await blobRequests(w, b);
+    const copies = largeSent(w, a);
+    await tick(30 * 60_000);
+    expect(await blobRequests(w, b)).toBe(requests);
+    expect(largeSent(w, a)).toBe(copies);
+    await closeAll(w);
+  });
+
+  it('a session that never gets a lost binary asks less and less often, and not at all once it left the room', async () => {
+    const w = await room();
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    w.drive.pause();
+    a.large = 'lose';
+    await a.session.addBinary('figures/plot.png', Uint8Array.from({ length: 300_000 }, (_, i) => i & 0xff));
+    await tick(30 * 60_000);
+    expect(holds(b, 'figures/plot.png')).toBe(false);
+    // It keeps asking (more than the first round and the round set off by a's automatic version), backing off:
+    // fewer than one round (a request, then `everyone`) a minute over half an hour.
+    const asked = await blobRequests(w, b);
+    expect(asked).toBeGreaterThan(4);
+    expect(asked).toBeLessThanOrEqual(2 * 30);
+    await b.session.close();
+    await tick(0);
+    const after = w.hub.sent(b.transport).length;
+    await tick(30 * 60_000);
+    expect(w.hub.sent(b.transport).length).toBe(after);
+    await closeAll(w);
+  });
+
+  it('a binary sent slowly, a few chunks a minute (a throttled background tab), is assembled from the chunks already received', async () => {
+    const w = await room();
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    w.drive.pause();
+    // 1 MB: five chunks of 200 kB.
+    const image = Uint8Array.from({ length: 1_000_000 }, (_, i) => (i * 13) & 0xff);
+    a.large = 'hold';
+    await a.session.addBinary('figures/big.png', image);
+    await tick(1_000);
+    // The first windows leave at once; then the tab's timers fire once a minute, one chunk each time.
+    release(a, 2);
+    await tick(1_000);
+    for (let i = 0; i < 3; i++) {
+      await tick(61_000);
+      release(a, 1);
+    }
+    await tick(1_000);
+    // Every chunk of the first copy reached b.
+    const chunks = new Set(w.hub.received(b.transport).filter((d) => d.from === 'a' && d.bytes.length >= LARGE).map((d) => d.seq));
+    expect(chunks.size).toBe(5);
+    expect(holds(b, 'figures/big.png')).toBe(true);
+    expect(b.session.readBinary('figures/big.png')).toEqual(image);
+    await closeAll(w);
+  });
+});

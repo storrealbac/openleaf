@@ -573,9 +573,11 @@ class Session implements ProjectSession {
     const answered = asked.then(async (answer) => {
       written = this.rotate(email(answer));
       written.catch(() => {});
-      // Stored now, not after the autosave's pause: the page may go.
+      // Stored now, not after the autosave's pause: the page may go. With something typed, in a save of it; else alone,
+      // so that a project deleted meanwhile does not come back by this answer.
       if (this.closed) await this.storeAccess();
-      else this.save().catch(() => {});
+      else if (this.dirty) this.save().catch(() => {});
+      else void this.storeAccess();
       return answer;
     });
     const settled = answered.then(
@@ -593,8 +595,9 @@ class Session implements ProjectSession {
   }
 
   /**
-   * The access list of a closed session into the record as stored: what was typed is stored by the flushes of close(),
-   * and a project deleted meanwhile stays deleted. Never rejects.
+   * The access list into the record as stored, when nothing else of this session is to be saved (a closed session's
+   * text is stored by the flushes of close()): a project deleted meanwhile stays deleted. Never rejects; what an open
+   * session could not store goes with its next save.
    */
   private storeAccess(): Promise<void> {
     const run = this.writing.then(async () => {
@@ -604,10 +607,15 @@ class Session implements ProjectSession {
         // Deleted, or saved elsewhere since: the list belongs to the file it was made for.
         if (!access || !stored || stored.remote?.remoteId !== this.sync.getLink()?.remoteId) return;
         const result = await this.ports.store.save({ ...stored, access: stored.access ? mergeAccess(stored.access, access) : access }, { writes: stored.writes ?? 0 });
+        // Nobody else wrote since this session did: the record is this session's last save with the list.
+        if (result?.status === 'saved' && (stored.writes ?? 0) === this.writes) this.writes = this.wrote = result.writes;
         if (result?.status !== 'changed') return;
       }
+      throw new Error('the project kept changing in another tab');
     });
-    this.writing = run.catch(() => {});
+    this.writing = run.catch(() => {
+      if (!this.closed) this.markDirty();
+    });
     return this.writing;
   }
 
@@ -633,13 +641,17 @@ class Session implements ProjectSession {
     const now = this.ports.now();
     const removed = access.editors.filter((e) => sameEmail(e.email, email)).map((e) => ({ publicKey: e.publicKey, at: Math.max(now, e.addedAt + 1) }));
     const next = mergeAccess(access, { ...newRoom(this.ports), epoch: access.epoch + 1, editors: [], removed });
-    await this.changeAccess(next);
+    await this.writeAccess(next);
   }
 
   /** An access list changed here: stored, uploaded now; rejects when the upload did not succeed. */
-  private async changeAccess(access: ProjectAccess): Promise<void> {
-    // A closed session stores it alone (storeAccess).
-    if (!this.closed) this.markDirty();
+  private changeAccess(access: ProjectAccess): Promise<void> {
+    this.markDirty();
+    return this.writeAccess(access);
+  }
+
+  /** As changeAccess, for a caller that stores it itself (takeRights). */
+  private async writeAccess(access: ProjectAccess): Promise<void> {
     const written = this.sync.setAccess(access);
     // A rotation counts from now on, not from the upload's answer: the keys it removes are not trusted any more.
     this.notePending();
@@ -702,7 +714,8 @@ class Session implements ProjectSession {
   private accessChanged(access: ProjectAccess | null, ownRoom = false): void {
     // A closing session still merges what another writer stored (save()), but its room is gone.
     if (!this.collab || this.closed) return;
-    if (!access) {
+    // No list, or one of a file that this session has not read: it is in no room until Drive has answered (decision 5).
+    if (!access || !this.sync.hasRead()) {
       void this.collab.leave();
       return;
     }
@@ -713,7 +726,7 @@ class Session implements ProjectSession {
     if (rotating) this.notePending();
     else this.collab.setAccess(access);
     // After a rotation by someone else this device's key may need listing again (it is, unless removed).
-    if (this.sync.hasRead() && this.deviceKey && this.getRole() === 'editor') this.register(access, this.deviceKey);
+    if (this.deviceKey && this.getRole() === 'editor') this.register(access, this.deviceKey);
     // Sharing turned on in another tab or on another device, after this session's first read of Drive.
     if (!this.collab.isJoined()) this.maybeJoin();
   }

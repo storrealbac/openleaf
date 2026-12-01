@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_PERSONAL_DATA, TAG_COLORS, visibleProjects, withProjectsArchived, withProjectsTagged, withProjectsTrashed, withTag, withTagChanged, withoutTag, type ListFilter, type PersonalData } from '@core/domain';
 import type { App, Ports } from '../index';
-import type { Account } from '../shared/ports/auth';
+import { AuthOtherAccountError, type Account } from '../shared/ports/auth';
 import { RemoteNetworkError } from '../shared/ports/remote-store';
 import { PersonalAccessError } from '../features/personal-sync/personal-remote-port';
 import {
@@ -162,10 +162,15 @@ describe('PersonalSync: the switch', () => {
       });
     const heard: boolean[] = [];
     d.app.personalSync.onChange(() => heard.push(d.app.personalSync.state().asking === true));
-    // The window that could not open, the one closed with a "no", the one that gave the permission.
+    const otherAccount = () => Promise.reject(new AuthOtherAccountError('another account answered'));
+    // The window that could not open, the one another account answered, the one closed with a "no", the one that a
+    // sign-out or a later window ended, the one that gave the permission.
     const outcomes: [() => ReturnType<typeof request>, string][] = [
       [() => Promise.reject(new Error('the window could not open')), 'error'],
+      [otherAccount, 'error'],
       [() => Promise.resolve('declined'), 'declined'],
+      [otherAccount, 'error'],
+      [() => Promise.resolve('ended'), 'declined'],
       [request, 'synced'],
     ];
     for (const [from, status] of outcomes) {
@@ -178,7 +183,10 @@ describe('PersonalSync: the switch', () => {
       await done;
       await run();
       expect(d.app.personalSync.state().status).toBe(status);
+      expect(d.app.personalSync.state().reason === 'other-account').toBe(from === otherAccount);
       expect(d.app.personalSync.state().asking, status).toBeFalsy();
+      // What the screen was told last.
+      expect(heard.at(-1), status).toBe(false);
     }
     expect(heard.filter(Boolean)).toHaveLength(outcomes.length);
     // With the permission there is no window to wait for.
@@ -187,6 +195,40 @@ describe('PersonalSync: the switch', () => {
     expect(d.app.personalSync.state().asking).toBeFalsy();
     await done;
   });
+
+  // The adapter's 'ended': the request ended with nobody answering in Google's window.
+  for (const choice of ['off', 'declined', 'on'] as const) {
+    const endings: [string, (d: Device) => Promise<void> | void, string][] = [
+      ['a sign-out', (d) => d.auth.signOut(), choice === 'on' ? 'offline' : choice],
+      ["another account's sign-in", (d) => d.auth.grant(BOB), choice === 'on' ? 'synced' : choice],
+      ['a later window', () => undefined, choice === 'on' ? 'synced' : choice],
+    ];
+    for (const [ending, end, status] of endings) {
+      it(`turnOn whose request ${ending} ended, the choice ${choice}: stays ${choice}, stored and shown`, async () => {
+        const store = new MemoryPersonalSyncStore();
+        await store.save({ choice, base: null, account: null, syncedAt: null });
+        const d = device(new FakePersonalCloud(), { store, granted: choice === 'on' });
+        await run();
+        d.remote.revoke();
+        const asking = d.remote.asking;
+        let answer: (a: 'ended') => void = () => undefined;
+        d.remote.request = () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          });
+        const done = d.app.personalSync.turnOn();
+        expect(d.app.personalSync.state().asking).toBe(true);
+        await end(d);
+        answer('ended');
+        await done;
+        await run();
+        expect((await store.load()).choice).toBe(choice);
+        expect(d.app.personalSync.state()).toMatchObject({ status });
+        expect(d.app.personalSync.state().asking).toBeFalsy();
+        expect(d.remote.asking).toBe(asking);
+      });
+    }
+  }
 
   it('turnOn signed out: on, offline; the next sign-in asks with it and syncs', async () => {
     const cloud = new FakePersonalCloud();

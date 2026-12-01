@@ -1,6 +1,7 @@
 // Where configuration may be read. Each program reads its configuration in one module, checks it
 // there, and passes the values down as options (AGENTS.md, "One source per destination").
-// A missing value is a ConfigError, never another address. Tests, config files, scripts and
+// A missing value is a ConfigError, never another address. The end-to-end test globals are
+// configuration too, read in composition/page-hooks.ts. Tests, config files, scripts and
 // infra/ are tooling: they are outside these blocks.
 
 /** Shipped code of every program. */
@@ -43,6 +44,12 @@ export function configurationBlocks(testFiles) {
       files: SHIPPED,
       ignores: [...testFiles, '**/*.config.{js,mjs,cjs,ts,mts}'],
       rules: { 'openleaf/no-fallback-destination': 'error' },
+    },
+    {
+      // d89929d: the Drive simulator switch was read where it was used, and worked in every build.
+      files: SHIPPED,
+      ignores: [...testFiles, '**/*.config.{js,mjs,cjs,ts,mts}', 'apps/web/app/composition/page-hooks.ts'],
+      rules: { 'openleaf/test-hooks-in-composition': 'error' },
     },
   ];
 }

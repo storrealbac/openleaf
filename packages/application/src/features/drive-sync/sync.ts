@@ -107,8 +107,8 @@ export interface SyncHost {
   inDrive?(access: ProjectAccess): void;
   /** A remote answer said whether this account may change the file. */
   roleKnown?(canEdit: boolean): void;
-  /** This service uploaded content with this fingerprint as this revision. */
-  uploaded?(revision: string, fingerprint: string): void;
+  /** This service uploaded content with this fingerprint, and this access list, as this revision (both may have changed here since). */
+  uploaded?(revision: string, fingerprint: string, access: ProjectAccess | null): void;
   /** The remote file was merged into the document (versions and labels may have come with it). */
   merged?(): void;
   /** M4i: the project's chat, written with every upload as `.project/chat.bin` and merged at every download. */
@@ -553,7 +553,7 @@ export class RemoteSync {
       if (this.access !== access) this.mustUpload = true;
       this.clearTakeover();
       await this.setLink(gen, { remoteId: link.remoteId, revision: result.meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: result.meta.canEdit, owner: linkOwner(result.meta, link) });
-      this.host.uploaded?.(result.meta.revision, fp);
+      this.host.uploaded?.(result.meta.revision, fp, access);
       return true;
     } catch (error) {
       this.mustUpload ||= had;

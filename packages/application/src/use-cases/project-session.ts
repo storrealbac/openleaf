@@ -264,7 +264,7 @@ class Session implements ProjectSession {
           this.references.roleChanged();
           this.collabChanged();
         },
-        uploaded: (revision, fp) => this.uploaded(revision, fp),
+        uploaded: (revision, fp, access) => this.uploaded(revision, fp, access),
       },
       this.remote,
       { access: stored.access },
@@ -634,23 +634,26 @@ class Session implements ProjectSession {
     const sameRoom = access !== null && access.roomId === inDrive.roomId;
     // On equal epochs (two rotations at once) only the room both lists name is the one that stays.
     if (inDrive.epoch < epoch || (inDrive.epoch === epoch && !sameRoom)) return null;
-    return collab.moveTo(sameRoom ? access : inDrive);
+    const move = collab.moveTo(sameRoom ? access : inDrive);
+    // Another rotation may already be on its way after this one.
+    this.notePending();
+    return move;
   }
 
-  /** An upload went through: tell the room, and move rooms when the uploaded list names a new one. */
-  private uploaded(revision: string, fp: string): void {
+  /** An upload went through: tell the room, and move rooms when the list it wrote names a new one (a list changed here meanwhile is not in Drive yet). */
+  private uploaded(revision: string, fp: string, access: ProjectAccess | null): void {
     const collab = this.collab;
-    const access = this.sync.getAccess();
     if (!collab) return;
-    if (access && collab.isJoined() && collab.roomId() !== access.roomId) {
-      // A move that failed tells the room nothing; the room's own state shows it.
-      void collab.moveTo(access).then(
-        () => collab.saved(revision, fp),
-        () => {},
-      );
+    const move = access ? this.moveIfRotated(access) : null;
+    if (!move) {
+      collab.saved(revision, fp);
       return;
     }
-    collab.saved(revision, fp);
+    // A move that failed tells the room nothing; the room's own state shows it.
+    void move.then(
+      () => collab.saved(revision, fp),
+      () => {},
+    );
   }
 
   /** The room hears which access list is on its way to Drive, or that its write failed: the sync tries again later. */

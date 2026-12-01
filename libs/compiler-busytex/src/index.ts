@@ -56,7 +56,13 @@ async function loadManifest(manifestUrl: string, signal: AbortSignal): Promise<T
     throw new CompilerNetworkError(`could not download ${manifestUrl}: ${String(e)}`);
   }
   if (!res.ok) throw new CompilerNetworkError(`could not download ${manifestUrl}: HTTP ${res.status}`);
-  return (await res.json()) as TexAssetManifest;
+  try {
+    return (await res.json()) as TexAssetManifest;
+  } catch (e) {
+    // A whole answer that is not a manifest is a fault of the host, not of the connection.
+    if (e instanceof SyntaxError) throw e;
+    throw new CompilerNetworkError(`could not download ${manifestUrl}: ${String(e)}`);
+  }
 }
 
 /** Resolves the manifest's relative URLs into what the worker needs. */

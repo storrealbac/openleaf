@@ -310,6 +310,40 @@ describe('editorBinding with track changes', () => {
     }
   });
 
+  it('undo of what stayed pending because a reviewer had not seen it removes its suggestion, redo brings both back', async () => {
+    for (const verb of ['accept', 'reject'] as const) {
+      for (const kind of ['insert', 'delete'] as const) {
+        const doc = fresh('one two three');
+        const view = open(doc);
+        if (kind === 'insert') type(view, 4, 'big ');
+        else backspace(view, 6, 8);
+        const other = port.decode(doc.encode());
+        // Ada goes on while the other copy resolves what it has of the suggestion.
+        if (kind === 'insert') type(view, 8, 'fat ');
+        else backspace(view, 4, 6);
+        other.review[verb](other.review.changes().map((c) => c.id));
+        exchange(doc, other);
+        exchange(doc, other);
+        const pending = [[kind, 'Ada', kind === 'insert' ? 'fat ' : 'tw']];
+        const text = doc.readText('main.tex');
+        for (const d of [doc, other]) expect(shown(d), `${verb} ${kind}`).toEqual(pending);
+        await undo(view);
+        exchange(doc, other);
+        for (const d of [doc, other]) {
+          expect(d.readText('main.tex'), `${verb} ${kind}`).toBe('one two three');
+          expect(shown(d), `${verb} ${kind}`).toEqual([]);
+          consistent(d);
+        }
+        await redo(view);
+        exchange(doc, other);
+        for (const d of [doc, other]) {
+          expect(d.readText('main.tex'), `${verb} ${kind}`).toBe(text);
+          expect(shown(d), `${verb} ${kind}`).toEqual(pending);
+        }
+      }
+    }
+  });
+
   it('undo of an untracked deletion brings a thread back on the other copies too', async () => {
     const doc = fresh('One two three.', false);
     const t = doc.review.startThread('main.tex', { from: 4, to: 7 }, 'Ada', 1, 'two?');

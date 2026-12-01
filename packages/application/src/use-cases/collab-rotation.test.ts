@@ -24,7 +24,7 @@ import {
   type MemoryCollabTransport,
   type MemoryProjectDocument,
 } from '../testing/index';
-import { ANNOUNCE_MS, ANSWER_WAIT_MS, HOLD_AFTER_READ_MS, HOLD_BYTES, HOLD_MS, MOVED_CLOSE_MS, SEND_WINDOW_MS, roomKeys, sealMessage, type Message } from '../features/collab/collab';
+import { ANNOUNCE_MS, ANSWER_WAIT_MS, HOLD_AFTER_READ_MS, HOLD_BYTES, HOLD_MS, MOVED_CLOSE_MS, MOVED_RETRY_MS, SEND_WINDOW_MS, openFrame, parseInner, roomKeys, sealMessage, type Message } from '../features/collab/collab';
 import { createApp } from './create-app';
 import { decodeProjectFile } from '../shared/project-storage/project-file';
 import { REMOTE_CHECK_MS, TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../features/drive-sync/sync';
@@ -578,5 +578,64 @@ describe('the owner closes the project before the answer of its rotation (cx5)',
       () => tick(MOVED_CLOSE_MS + 10),
     );
     await closeAll(gone.w);
+  });
+});
+
+describe('a rotation made with no relay reachable (cx7)', () => {
+  /** Owner a removes c while every relay is down; Drive takes the rotation. */
+  async function rotatedOffline() {
+    const w = await room(['b', 'c']);
+    const [a, b, c] = w.browsers as [Browser, Browser, Browser];
+    const carol = await a.session.invite('c@example.test', 'editor');
+    const old = await accessOf(a);
+    refuseOnRemove(a, c);
+    w.hub.relayDown(0);
+    w.hub.relayDown(1);
+    await tick(100);
+    await a.session.removePerson(carol.id);
+    await tick(100);
+    const next = await accessOf(a);
+    expect(next.epoch).toBe(2);
+    // The new room is not held back.
+    expect(a.transport.joins).toContain(next.roomId);
+    expect(b.transport.rooms()).toEqual([old.roomId]);
+    return { w, a, b, old, next };
+  }
+
+  it('the editors who stay are told when the relays are back, and leave the old room long before their 60 s check', async () => {
+    const { w, a, b, old, next } = await rotatedOffline();
+    await tick(10_000);
+    w.hub.relayUp(0);
+    w.hub.relayUp(1);
+    await tick(5_000);
+    expect(b.transport.rooms()).toEqual([next.roomId]);
+    editor(a).setText('main.tex', doc('In the new room.'));
+    await tick(SEND_WINDOW_MS + 100);
+    expect(b.session.document.readText('main.tex')).toBe(doc('In the new room.'));
+    // All the owner said in the old room is `moved`.
+    const said = new Set<string>();
+    for (const f of w.hub.sent(a.transport).filter((x) => x.roomId === old.roomId)) {
+      said.add(parseInner(await openFrame(new FakeCrypto(), roomKeys(old), f.bytes))?.type ?? 'unreadable');
+    }
+    expect([...said]).toEqual(['moved']);
+    // It waits in the old room no longer than the others' own check takes.
+    await tick(MOVED_RETRY_MS);
+    expect(a.transport.rooms()).toEqual([next.roomId]);
+    await closeAll(w);
+  });
+
+  it('the old room is left after the time of the periodic check, and at once on close', async () => {
+    const later = await rotatedOffline();
+    expect(later.a.transport.rooms()).toEqual([later.old.roomId, later.next.roomId]);
+    await tick(MOVED_RETRY_MS);
+    expect(later.a.transport.rooms()).toEqual([later.next.roomId]);
+    await closeAll(later.w);
+    const closed = await rotatedOffline();
+    expect(closed.a.transport.rooms()).toEqual([closed.old.roomId, closed.next.roomId]);
+    await closed.a.session.close();
+    expect(closed.a.transport.rooms()).toEqual([]);
+    await closeAll(closed.w);
+    // Only the accounts' token-expiry timers (FakeAuth's own) are left: three per world.
+    expect(vi.getTimerCount()).toBe(6);
   });
 });

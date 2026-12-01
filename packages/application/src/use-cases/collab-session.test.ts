@@ -80,8 +80,9 @@ class AccountRemote implements RemoteProjectStorePort {
       throw new RemoteNotFoundError(`${op}: access removed`);
     }
     if (write && !this.canEdit) {
+      // As Drive answers it: the same as for a file whose access was removed.
       this.ops.push(`${op}:read-only`);
-      throw new RemoteAuthError(`${op}: this account may only read the file`);
+      throw new RemoteNotFoundError(`${op}: this account may only read the file`);
     }
   }
 
@@ -110,7 +111,10 @@ class AccountRemote implements RemoteProjectStorePort {
   }
 
   async update(remoteId: string, bytes: Uint8Array, expectedRevision: string) {
-    this.check('update', true);
+    this.check('update', false);
+    const now = this.drive.file(remoteId)?.meta;
+    // As Drive: the revision is compared before the write that a viewer is refused.
+    if (!now || now.revision === expectedRevision) this.check('update', true);
     if (this.stall) await new Promise<never>(() => {});
     if (this.updateDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.updateDelayMs));
     const r = await this.drive.update(remoteId, bytes, expectedRevision);
@@ -1099,6 +1103,26 @@ describe('registering and rotating, rules 10 and 11 (step 6)', () => {
     editor(b).setText('main.tex', doc('Ignored.'));
     await tick(SEND_WINDOW_MS + 100);
     expect(a.session.document.readText('main.tex')).toBe(doc('Watched.'));
+    await closeAll(w);
+  });
+});
+
+describe("a role changed in Google Drive's own page (cx5)", () => {
+  it('an editor made a viewer while it types stays in the room and sees what the others type', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    const [saver] = saverOf(w);
+    if (!saver) throw new Error('no saver');
+    const other = saver === a ? b : a;
+    saver.remote.canEdit = false;
+    editor(saver).createText('refused.tex', 'x');
+    await tick(AUTOSAVE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + 1_000);
+    expect(saver.session.getRole()).toBe('viewer');
+    expect(saver.session.getSyncState().status).toBe('synced');
+    expect(live(saver)?.peers).toHaveLength(1);
+    editor(other).createText('seen.tex', 'seen');
+    await tick(SEND_WINDOW_MS + 100);
+    expect(saver.session.document.readText('seen.tex')).toBe('seen');
     await closeAll(w);
   });
 });

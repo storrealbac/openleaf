@@ -2,7 +2,7 @@
 // the memory document's presence, beyond their contracts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryptoUnavailableError } from '../shared/ports/crypto';
-import { RemoteAuthError } from '../shared/ports/remote-store';
+import { RemoteNotFoundError } from '../shared/ports/remote-store';
 import { FakeCrypto } from '../shared/testing/fake-crypto';
 import { FakeSharing } from '../features/collab/testing/fake-sharing';
 import { MemoryProjectDocumentPort } from '../shared/testing/memory-project-document';
@@ -98,8 +98,8 @@ describe('MemoryRemoteStore canEdit', () => {
     expect(meta.canEdit).toBe(true);
     remote.setCanEdit(meta.remoteId, false);
     expect((await remote.download(meta.remoteId)).meta.canEdit).toBe(false);
-    await expect(remote.update(meta.remoteId, utf8('q'), meta.revision)).rejects.toBeInstanceOf(RemoteAuthError);
-    await expect(remote.rename(meta.remoteId, 'Q')).rejects.toBeInstanceOf(RemoteAuthError);
+    await expect(remote.update(meta.remoteId, utf8('q'), meta.revision)).rejects.toBeInstanceOf(RemoteNotFoundError);
+    await expect(remote.rename(meta.remoteId, 'Q')).rejects.toBeInstanceOf(RemoteNotFoundError);
     expect(remote.calls.map((c) => c.outcome)).toEqual(['ok', 'ok', 'read-only', 'read-only']);
     expect(remote.uploads).toBe(1);
     const shared = remote.seed('S.texproj', utf8('s'), { canEdit: false });

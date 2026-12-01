@@ -41,7 +41,11 @@ export interface RemoteProjectStorePort {
    * not there any more (in the trash, for one): its id makes no file again.
    */
   create(name: string, bytes: Uint8Array, id?: string): Promise<RemoteProjectMeta & { existed?: boolean }>;
-  /** Writes only if the remote revision still equals expectedRevision. Otherwise changes nothing and returns the current meta. */
+  /**
+   * Writes only if the remote revision still equals expectedRevision. Otherwise changes nothing and returns the current
+   * meta. RemoteNotFoundError when the file is not there any more, and also when this account may only read it now
+   * (the provider answers both the same way): `list` tells which. So for rename.
+   */
   update(remoteId: string, bytes: Uint8Array, expectedRevision: string): Promise<{ saved: boolean; meta: RemoteProjectMeta }>;
   rename(remoteId: string, name: string): Promise<RemoteProjectMeta>;
   /**

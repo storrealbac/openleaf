@@ -2,6 +2,7 @@ import { toBase64url, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, CompileState, Ports, ProjectSession, SyncState } from '../index';
 import type { ProjectDocument } from '../shared/ports/project-document';
+import { RemoteNetworkError, RemoteNotFoundError } from '../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,
@@ -1195,6 +1196,175 @@ describe('a binary file the project names whose bytes are not here (drive-sync-r
     expect(h.session.readBinary('fig.png')).toEqual(image);
     expect((await remoteDoc(h)).readText('mine.tex')).toBe('mine\n');
     expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+});
+
+describe('an editor made a viewer in Drive, at any time (drive-sync-runs cx5)', () => {
+  it("GoneOnlyIfGone: its next upload is refused, and it becomes a viewer: not told that the file is gone", async () => {
+    const h = await linked();
+    h.editor.createText('one.tex', '1\n');
+    await tick(EDIT_TO_UPLOAD + 100);
+    expect(h.session.getSyncState().status).toBe('synced');
+    h.remote.setCanEdit(h.remoteId, false);
+    h.editor.createText('two.tex', '2\n');
+    await tick(EDIT_TO_UPLOAD + 100);
+    expect(h.states).not.toContainEqual(expect.objectContaining({ reason: 'remote-gone' }));
+    expect(h.session.getRole()).toBe('viewer');
+    expect(h.session.getSyncState().status).toBe('synced');
+    // What the others write is still read.
+    await otherDeviceWrites(h, (d) => d.createText('three.tex', '3\n'));
+    await tick(REMOTE_CHECK_MS + 100);
+    expect(h.session.document.readText('three.tex')).toBe('3\n');
+    // An editor again: what was typed goes.
+    h.remote.setCanEdit(h.remoteId, true);
+    await tick(REMOTE_CHECK_MS + UPLOAD_DEBOUNCE_MS + 100);
+    expect((await remoteDoc(h)).readText('two.tex')).toBe('2\n');
+    await h.session.close();
+  });
+
+  it('a file that is gone, or an access that was removed, is told as that', async () => {
+    const h = await linked();
+    h.remote.removeBehind(h.remoteId);
+    h.editor.createText('two.tex', '2\n');
+    await tick(EDIT_TO_UPLOAD + 100);
+    expect(h.session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    expect(h.session.getRole()).toBe('editor');
+    await h.session.close();
+  });
+
+  it('when Drive does not say (the list fails), nothing is decided, and the next try asks', async () => {
+    const h = await linked();
+    h.editor.createText('one.tex', '1\n');
+    await tick(EDIT_TO_UPLOAD + 100);
+    h.remote.setCanEdit(h.remoteId, false);
+    const list = h.remote.list.bind(h.remote);
+    h.remote.list = () => Promise.reject(new RemoteNetworkError('no network'));
+    h.editor.createText('two.tex', '2\n');
+    await tick(EDIT_TO_UPLOAD + 100);
+    expect(h.session.getSyncState().status).toBe('offline');
+    h.remote.list = list;
+    await tick((NETWORK_RETRY_MS[0] ?? 0) + 100);
+    expect(h.session.getRole()).toBe('viewer');
+    expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+});
+
+describe('another account signs in while a project is open (drive-sync-runs cx3, cx4)', () => {
+  const ADA = { email: 'ada@example.test', name: 'Ada Lovelace' };
+  const BOB = { email: 'b@example.test', name: 'B' };
+
+  /** One Drive as two accounts see it: each may edit the file, view it, or not reach it. */
+  class TwoAccounts extends MemoryRemoteStore {
+    readonly may: Record<string, 'edit' | 'view' | 'none'> = {};
+
+    constructor(private readonly who: FakeAuth) {
+      super({ auth: who });
+    }
+
+    private mine(): 'edit' | 'view' | 'none' {
+      const s = this.who.getState();
+      return 'account' in s && this.who.token() !== null ? (this.may[s.account.email] ?? 'none') : 'edit';
+    }
+
+    override async list() {
+      const metas = await super.list();
+      return this.mine() === 'none' ? [] : metas.map((m) => ({ ...m, canEdit: this.mine() === 'edit' }));
+    }
+
+    override async download(remoteId: string) {
+      const r = await super.download(remoteId);
+      if (this.mine() === 'none') throw new RemoteNotFoundError('download: 404');
+      return { ...r, meta: { ...r.meta, canEdit: this.mine() === 'edit' } };
+    }
+
+    override async update(remoteId: string, bytes: Uint8Array, expectedRevision: string) {
+      if (this.mine() === 'none') throw new RemoteNotFoundError('update: 404');
+      const now = this.file(remoteId)?.meta;
+      if (this.mine() === 'view' && now?.revision === expectedRevision) {
+        this.calls.push({ op: 'update', remoteId, outcome: 'read-only' });
+        throw new RemoteNotFoundError('update: 403 insufficientFilePermissions');
+      }
+      return super.update(remoteId, bytes, expectedRevision);
+    }
+  }
+
+  /** Ada typed, signed out, and B signed in on this page. */
+  async function adaThenBob(bob: 'view' | 'none') {
+    const auth = new FakeAuth({ signedIn: true, account: ADA });
+    const remote = new TwoAccounts(auth);
+    remote.may[ADA.email] = 'edit';
+    remote.may[BOB.email] = bob;
+    const h = await linked({ remote, auth });
+    await tick(1_000);
+    h.editor.createText('mine.tex', 'mine\n');
+    await auth.signOut();
+    await tick(EDIT_TO_UPLOAD + 100);
+    expect(h.session.getSyncState().status).toBe('needs-sign-in');
+    remote.calls.length = 0;
+    auth.grant(BOB);
+    await tick(100);
+    return { h, auth, remote };
+  }
+
+  for (const during of [false, true]) {
+    it(`RoleToldFirst (cx4): one who may only view is asked for first, and is a viewer here${during ? ', also after a sign-out during a run' : ''}`, async () => {
+      const auth = new FakeAuth({ signedIn: true, account: ADA });
+      const remote = new TwoAccounts(auth);
+      remote.may[ADA.email] = 'edit';
+      remote.may[BOB.email] = 'view';
+      const h = await linked({ remote, auth });
+      await tick(1_000);
+      h.editor.createText('mine.tex', 'mine\n');
+      if (during) {
+        await tick(AUTOSAVE_DEBOUNCE_MS);
+        remote.pause();
+        void h.session.syncNow();
+        await tick(10);
+      }
+      await auth.signOut();
+      if (!during) await tick(EDIT_TO_UPLOAD + 100);
+      remote.calls.length = 0;
+      auth.grant(BOB);
+      if (during) remote.resume();
+      await tick(1_000);
+      expect(h.session.getRole()).toBe('viewer');
+      expect(h.states).not.toContainEqual(expect.objectContaining({ reason: 'remote-gone' }));
+      if (!during) expect(remote.calls.map((c) => c.op)).not.toContain('update');
+      await h.session.close();
+    });
+  }
+
+  for (const bob of ['view', 'none'] as const) {
+    it(`ResumesAsA (${bob === 'view' ? 'cx4' : 'cx3'}): the first account goes on when it comes back, after one that ${bob === 'view' ? 'may only view' : 'cannot reach the file'}`, async () => {
+      const { h, auth } = await adaThenBob(bob);
+      if (bob === 'none') expect(h.session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+      await auth.signOut();
+      auth.grant(ADA);
+      await tick(UPLOAD_DEBOUNCE_MS + 1_000);
+      expect(h.session.getRole()).toBe('editor');
+      expect((await remoteDoc(h)).readText('mine.tex')).toBe('mine\n');
+      expect(h.session.getSyncState().status).toBe('synced');
+      await h.session.close();
+    });
+  }
+
+  it('the same account signing in again asks nothing anew, and a file that is gone stays told as gone', async () => {
+    const auth = new FakeAuth({ signedIn: true, account: ADA });
+    const remote = new TwoAccounts(auth);
+    remote.may[ADA.email] = 'edit';
+    const h = await linked({ remote, auth });
+    await tick(1_000);
+    remote.removeBehind(h.remoteId);
+    await h.session.syncNow();
+    expect(h.session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    remote.calls.length = 0;
+    await auth.signOut();
+    auth.grant({ email: ADA.email.toUpperCase(), name: ADA.name });
+    await tick(REMOTE_CHECK_MS);
+    expect(remote.calls).toEqual([]);
+    expect(h.session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
     await h.session.close();
   });
 });

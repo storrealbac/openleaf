@@ -72,8 +72,9 @@ class AccountRemote implements RemoteProjectStorePort {
       throw new RemoteNotFoundError(`${op}: access removed`);
     }
     if (write && !this.canEdit) {
+      // As Drive answers it: the same as for a file whose access was removed.
       this.ops.push(`${op}:read-only`);
-      throw new RemoteAuthError(`${op}: this account may only read the file`);
+      throw new RemoteNotFoundError(`${op}: this account may only read the file`);
     }
   }
 
@@ -103,7 +104,10 @@ class AccountRemote implements RemoteProjectStorePort {
   }
 
   async update(remoteId: string, bytes: Uint8Array, expectedRevision: string) {
-    this.check('update', true);
+    this.check('update', false);
+    const now = this.drive.file(remoteId)?.meta;
+    // As Drive: the revision is compared before the write that a viewer is refused.
+    if (!now || now.revision === expectedRevision) this.check('update', true);
     if (this.updateDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.updateDelayMs));
     if (this.beforeUpdate) await this.beforeUpdate;
     if (this.updateError) {

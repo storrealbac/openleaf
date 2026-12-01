@@ -147,6 +147,19 @@ export function remoteProjectStoreContract(
       expect(await store.list()).toEqual([]);
     });
 
+    it('canEdit: a write to a file shared as a viewer rejects with RemoteNotFoundError, a stale one is refused as stale, nothing changes, and the file is read as before', async () => {
+      const h = await factory();
+      const first = await h.store.create('Shared.texproj', utf8('one'));
+      const meta = (await h.store.update(first.remoteId, utf8('two'), first.revision)).meta;
+      await h.makeReadOnly(meta.remoteId);
+      await expect(h.store.update(meta.remoteId, utf8('mine'), meta.revision)).rejects.toBeInstanceOf(RemoteNotFoundError);
+      await expect(h.store.rename(meta.remoteId, 'Mine.texproj')).rejects.toBeInstanceOf(RemoteNotFoundError);
+      expect(await h.store.update(meta.remoteId, utf8('mine'), first.revision)).toMatchObject({ saved: false, meta: { revision: meta.revision, canEdit: false } });
+      const got = await h.store.download(meta.remoteId);
+      expect(got.bytes).toEqual(utf8('two'));
+      expect((await h.store.list()).map((m) => [m.remoteId, m.name, m.canEdit])).toEqual([[meta.remoteId, 'Shared.texproj', false]]);
+    });
+
     it('starts empty', async () => {
       const { store } = await factory();
       expect(await store.list()).toEqual([]);

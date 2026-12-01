@@ -54,7 +54,7 @@ export function useProjectList(app: App, driveEnabled: boolean): ProjectListStat
       ({ organization, metas }) => {
         if (id !== reads.current) return;
         setState((s) => {
-          const projects = s.projects && metas ? rekeyed(s.projects, metas) : s.projects;
+          const projects = s.projects && metas ? rekeyed(s.projects, metas, organization) : s.projects;
           return s.organization === organization && s.projects === projects ? s : { ...s, organization, projects };
         });
       },

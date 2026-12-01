@@ -275,17 +275,18 @@ export async function readAgain(app: App): Promise<{ organization: Organization;
  * The rows shown, with the keys the device's projects have now: a project saved to Drive (or let go of its file) since
  * the list was read, here or in another tab, changed its key, and its tags and flags are kept under the new one. One
  * row per key: a Drive file that was listed on its own and is now known as a project of this device stays as Drive said
- * it, and opens from here. A row only on this device whose project is gone from it goes too. Nothing to change: the
- * very rows given.
+ * it, and opens from here. A row of this device whose project is gone from it goes too, when it was only here, or is in
+ * the trash list of `organization` (read before `metas`): it was deleted, from an older row of it or in another tab, and
+ * a project deleted in Drive keeps its place there. Nothing to change: the very rows given.
  */
-export function rekeyed(rows: readonly ListedProject[], metas: readonly ProjectMeta[]): readonly ListedProject[] {
+export function rekeyed(rows: readonly ListedProject[], metas: readonly ProjectMeta[], organization: Organization): readonly ListedProject[] {
   const stored = new Map(metas.map((m) => [m.id, m]));
   const kept: ListedProject[] = [];
   const moved: ListedProject[] = [];
   for (const row of rows) {
     const meta = row.localId === null ? undefined : stored.get(row.localId);
     if (meta && meta.remoteId !== row.remoteId) moved.push(...deviceView([meta]));
-    else if (meta || row.remoteId !== null) kept.push(row);
+    else if (meta || row.localId === null || (row.remoteId !== null && !organization.trashed.includes(row.key))) kept.push(row);
   }
   if (kept.length === rows.length) return rows;
   const out = new Map(kept.map((p) => [p.key, p]));

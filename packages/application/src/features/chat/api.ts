@@ -27,7 +27,7 @@ export interface ProjectChat {
   post(text: string): void;                                         // ReadOnlyProjectError for a viewer; ChatError for an empty or too long text, too many too fast, or no author id
   edit(id: string, text: string): void;                             // the author only (NotOwnMessageError); a removed id: nothing
   remove(id: string): void;                                         // an editor, any message; a removed id: nothing
-  unread(): number;  markRead(): void;                              // this device's
+  unread(): number;  markRead(): void;                              // this device's: others' messages after the mark, and those that came in here dated before it, until markRead()
 }
 
 /** The chat's member of the composition's Ports (src/index.ts): required, as there. */

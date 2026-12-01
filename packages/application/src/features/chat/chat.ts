@@ -28,7 +28,11 @@
  *
  * What this device has read is its own: a mark (the last message read, by id
  * and time) kept through the project store's readMark and setReadMark, never
- * in the chat, never sent. unread() is 0 until the mark is loaded.
+ * in the chat, never sent; it only moves forward, here as in the store.
+ * unread() is 0 until the mark is loaded. A message that comes in dated before
+ * the mark (written offline, or by a clock behind another's) was not displayed
+ * either: it counts until markRead(). That part is this session's alone, so
+ * such a message may count here although another tab displayed it.
  *
  * The chat is not content: a chat-only change marks no file as changed,
  * compiles nothing and makes no version; the session saves it (locally, and by
@@ -37,6 +41,7 @@
 import {
   CHAT_FUTURE_MS,
   MAX_NAME_LENGTH,
+  chatOrder,
   chatProblem,
   cutText,
   fingerprint,
@@ -183,26 +188,26 @@ export class SessionChat implements ProjectChat {
   private closed = false;
   private mark: ReadMark | null = null;
   private markLoaded = false;
+  /** The ids of the messages this session has held. */
+  private readonly known: Set<string>;
+  /** Messages that came in before the stored mark was read: which of them are late is known with it. */
+  private early: { id: string; at: number }[] = [];
+  /** The ids that came in dated before the mark, and were not displayed since. */
+  private readonly late = new Set<string>();
   /** messages() as last given, the document's list it came from, and when a hidden future message is due. */
   private shown: readonly ChatMessage[] = [];
   private source: readonly ChatMessage[] | null = null;
   private revealAt = Infinity;
 
   constructor(private readonly host: ChatHost) {
-    this.off = host.part.doc.onChange(() => this.notify());
+    this.known = new Set(host.part.doc.messages().map((m) => m.id));
+    this.off = host.part.doc.onChange(() => {
+      this.noteArrivals();
+      this.notify();
+    });
     host.readMark().then(
-      (mark) => {
-        if (this.closed) return;
-        // A mark set here before the stored one arrived is newer.
-        if (!this.markLoaded) this.mark = mark;
-        this.markLoaded = true;
-        this.notify();
-      },
-      () => {
-        if (this.closed) return;
-        this.markLoaded = true;
-        this.notify();
-      },
+      (mark) => this.loaded(mark),
+      () => this.loaded(null),
     );
   }
 
@@ -277,19 +282,28 @@ export class SessionChat implements ProjectChat {
 
   unread(): number {
     if (!this.markLoaded) return 0;
-    return unread(this.messages(), this.mark, this.authorId() ?? '');
+    const me = this.authorId() ?? '';
+    const messages = this.messages();
+    const late = this.late.size === 0 ? 0 : messages.filter((m) => m.author.id !== me && this.late.has(m.id)).length;
+    return unread(messages, this.mark, me) + late;
   }
 
   markRead(): void {
     if (this.closed) return;
     const last = this.messages().at(-1);
-    if (!last || (this.mark && this.mark.id === last.id && this.mark.at === last.at)) return;
-    const mark = { id: last.id, at: last.at };
-    this.mark = mark;
-    this.markLoaded = true;
-    this.host.setReadMark(mark).catch(() => {
-      // A mark that could not be stored lasts as long as the session.
-    });
+    if (!last) return;
+    const moves = this.mark === null || chatOrder(last, this.mark) > 0;
+    if (!moves && this.late.size === 0) return;
+    this.late.clear();
+    this.early = [];
+    if (moves) {
+      const mark = { id: last.id, at: last.at };
+      this.mark = mark;
+      this.markLoaded = true;
+      this.host.setReadMark(mark).catch(() => {
+        // A mark that could not be stored lasts as long as the session.
+      });
+    }
     this.notify();
   }
 
@@ -313,6 +327,31 @@ export class SessionChat implements ProjectChat {
     const me = this.me();
     if (!me) throw new ChatError('no-author', 'sign in to write: the project is shared, and this device is in its list under no account');
     return me;
+  }
+
+  /** The stored mark was read (null: none, or it cannot be). One set here meanwhile stays when it is later. */
+  private loaded(mark: ReadMark | null): void {
+    if (this.closed) return;
+    if (mark && (!this.mark || chatOrder(mark, this.mark) > 0)) this.mark = mark;
+    this.markLoaded = true;
+    const early = this.early;
+    this.early = [];
+    for (const m of early) this.noteLate(m);
+    this.notify();
+  }
+
+  private noteArrivals(): void {
+    for (const m of this.host.part.doc.messages()) {
+      if (this.known.has(m.id)) continue;
+      this.known.add(m.id);
+      if (this.markLoaded) this.noteLate(m);
+      else this.early.push({ id: m.id, at: m.at });
+    }
+  }
+
+  /** The mark's own message was displayed by whoever set the mark (another tab, when this copy lacked it): not late. */
+  private noteLate(m: { id: string; at: number }): void {
+    if (this.mark && chatOrder(m, this.mark) < 0) this.late.add(m.id);
   }
 
   private writable(what: string): void {

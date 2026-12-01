@@ -104,7 +104,11 @@ export interface App {
   /** The reference manager account (M4c): connecting and forgetting belong to the device, not to one project. */
   readonly references: ReferenceSourcePort;
   listRemoteProjects(): Promise<RemoteListing[]>;
-  openRemoteProject(remoteId: string): Promise<string>;   // downloads it, stores it linked, returns the local id
+  /**
+   * Downloads it, stores it linked, returns the local id. For the account signed in now: once that account signs out, or
+   * another one signs in, it stores nothing and rejects with RemoteAuthError.
+   */
+  openRemoteProject(remoteId: string): Promise<string>;
   listProjects(): Promise<ProjectMeta[]>;
   createProject(name: string): Promise<string>;                       // blank project with a main.tex
   importZip(name: string, zip: Uint8Array): Promise<{ id: string; skipped: readonly string[] }>;

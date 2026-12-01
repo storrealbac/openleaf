@@ -2,6 +2,7 @@ import { fingerprint, mergeAccess, type ProjectAccess } from '@core/domain';
 import type { DriveSyncPorts as Ports, FinalSync, RemoteLink, RemoteListing, SyncState } from './api';
 import type { ProjectDocument } from '../../shared/ports/project-document';
 import type { StoredProject } from '../../shared/ports/project-store';
+import { holdAccount, type AccountHold } from '../../shared/account-hold';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../../shared/ports/remote-store';
 import { MAX_SAVE_ROUNDS, referencedBlobs, storedProject } from '../../shared/project-storage/import-export';
 import { decodeProjectFile, encodeProjectFile, projectFileName } from '../../shared/project-storage/project-file';
@@ -980,22 +981,26 @@ export async function listRemoteProjects(ports: Ports): Promise<RemoteListing[]>
 /**
  * openRemoteProject for one app: returns the local project linked to the file
  * when there is one, else downloads it and stores it linked. Two calls for the
- * same file at once share one download.
+ * same file at once share one download while the account that started it stays
+ * signed in; after that a call downloads for itself, and the earlier one stores
+ * nothing (RemoteAuthError).
  */
 export function remoteProjectOpener(ports: Ports): (remoteId: string) => Promise<string> {
-  const inFlight = new Map<string, Promise<string>>();
+  const inFlight = new Map<string, { account: AccountHold; opening: Promise<string> }>();
   return (remoteId) => {
     const existing = inFlight.get(remoteId);
-    if (existing) return existing;
-    const opening = openRemote(ports, remoteId).finally(() => {
-      inFlight.delete(remoteId);
+    if (existing && !existing.account.ended) return existing.opening;
+    const account = holdAccount(ports.auth);
+    const opening: Promise<string> = openRemote(ports, remoteId, account).finally(() => {
+      account.stop();
+      if (inFlight.get(remoteId)?.opening === opening) inFlight.delete(remoteId);
     });
-    inFlight.set(remoteId, opening);
+    inFlight.set(remoteId, { account, opening });
     return opening;
   };
 }
 
-async function openRemote(ports: Ports, remoteId: string): Promise<string> {
+async function openRemote(ports: Ports, remoteId: string, account: AccountHold): Promise<string> {
   const local = (await localLinks(ports)).get(remoteId);
   if (local !== undefined) return local;
   const { meta, bytes } = await ports.remote.download(remoteId);
@@ -1013,6 +1018,8 @@ async function openRemote(ports: Ports, remoteId: string): Promise<string> {
       canEdit: meta.canEdit,
       owner: ownerOf(meta),
     };
+    // Downloaded for an account that is no longer the page's: no copy of it is made here.
+    if (account.ended) throw new RemoteAuthError('openRemoteProject: the account that asked is no longer signed in');
     await ports.store.save(storedProject(ports, id, doc, content.blobs, new Map(), [], link, content.access, undefined, content.chat));
     return id;
   } finally {

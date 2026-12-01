@@ -22,13 +22,16 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
   const t = useT('projects');
   const navigate = useNavigate();
   const auth = useAuthState(app.auth);
-  const signedIn = auth.status === 'signed-in';
+  /** The address of the account signed in now; null with none (signed out, expired, signing in). */
+  const account = auth.status === 'signed-in' ? auth.account.email.toLowerCase() : null;
   const [phase, setPhase] = useState<JoinPhase>('idle');
   const [cancelled, setCancelled] = useState(false);
   const [busy, setBusy] = useState(false);
   const approved = useRef(false);
   /** The automatic open after signing in has been started (once per sign-in). */
   const started = useRef(false);
+  /** The account `approved` and `started` are about. */
+  const startedAs = useRef<string | null>(null);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -67,25 +70,25 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
     run();
   };
 
-  const [wasSignedIn, setWasSignedIn] = useState(signedIn);
-  if (wasSignedIn !== signedIn) {
-    setWasSignedIn(signedIn);
-    if (!signedIn) setCancelled(false);
-    setPhase(phaseAfterAuth(phase, signedIn));
+  const [shownTo, setShownTo] = useState(account);
+  if (shownTo !== account) {
+    setShownTo(account);
+    setCancelled(false);
+    setPhase(phaseAfterAuth(phase));
   }
 
   // Opens once signed in (also right away when the account is already signed in). While
   // the phase is idle and signed in, the page shows "opening"; the answer moves it on.
   useEffect(() => {
-    if (!signedIn) {
+    if (account === null || startedAs.current !== account) {
+      startedAs.current = account;
       started.current = false;
       approved.current = false;
-      return;
     }
-    if (phase !== 'idle' || remoteId === null || !drive || started.current) return;
+    if (account === null || phase !== 'idle' || remoteId === null || !drive || started.current) return;
     started.current = true;
     run();
-  }, [signedIn, phase, remoteId, drive, run]);
+  }, [account, phase, remoteId, drive, run]);
 
   const signIn = () => {
     // Straight from the click: the sign-in window may open only inside the gesture.

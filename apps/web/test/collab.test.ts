@@ -226,11 +226,9 @@ describe('the join screen', () => {
 
   it('a sign-in starts over from the answer an earlier sign-in left, and never from an open project', () => {
     for (const phase of ['idle', 'opening', 'needs-sign-in', 'needs-approval', 'chooser-unavailable', 'not-found', 'failed'] as const) {
-      expect(phaseAfterAuth(phase, false), phase).toBe('idle');
-      expect(phaseAfterAuth(phase, true), phase).toBe('idle');
+      expect(phaseAfterAuth(phase), phase).toBe('idle');
     }
-    expect(phaseAfterAuth('opened', false)).toBe('opened');
-    expect(phaseAfterAuth('opened', true)).toBe('opened');
+    expect(phaseAfterAuth('opened')).toBe('opened');
   });
 
   it('offers the sign-in when the open is refused for a token in its last minute, instead of a spinner with no control', async () => {

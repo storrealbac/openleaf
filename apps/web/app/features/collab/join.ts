@@ -1,4 +1,4 @@
-import { RemoteAuthError, RemoteNotFoundError, SharingUnavailableError, type AuthPort, type AuthState } from '@core/application';
+import { RemoteAuthError, RemoteNotFoundError, SharingUnavailableError, holdAccount, type AuthPort, type AuthState } from '@core/application';
 
 /*
  * The join screen's model (`/join#<file id>` and `/open?state=…`): what an answer moves the page to, and
@@ -48,7 +48,11 @@ export function afterApproveFailure(error: unknown): JoinFailure {
   return { phase: 'failed', startOver: false };
 }
 
-/** Opens the link's project and tells the screen what came of it. */
+/**
+ * Opens the link's project for the account signed in now and tells the screen what came of it. An answer that arrives
+ * after that account signed out, or after another one signed in, is dropped: the newest account's view wins, and it
+ * starts its own open.
+ */
 export function openLink(o: {
   auth: AuthPort;
   via: 'link' | 'open-with';
@@ -58,7 +62,15 @@ export function openLink(o: {
   opened: (localId: string) => void;
   failed: (next: JoinFailure) => void;
 }): void {
-  o.open().then(o.opened, (error: unknown) => o.failed(afterOpenFailure(error, { via: o.via, approved: o.approved(), token: () => o.auth.token() })));
+  const asker = holdAccount(o.auth);
+  const told = (tell: () => void) => {
+    asker.stop();
+    if (!asker.ended) tell();
+  };
+  o.open().then(
+    (localId) => told(() => o.opened(localId)),
+    (error: unknown) => told(() => o.failed(afterOpenFailure(error, { via: o.via, approved: o.approved(), token: () => o.auth.token() }))),
+  );
 }
 
 /** How a request for Google's chooser ended. */
@@ -73,14 +85,12 @@ export function askForAccess(o: { auth: AuthPort; ask: () => Promise<'granted' |
 }
 
 /**
- * The phase after the account signed in or out. A sign-out drops the answer the last account got (not found, failed,
- * approval, a cancelled chooser): the next sign-in, maybe with the account the file was shared with, starts over.
- * 'needs-sign-in' (an open refused for want of a token) ends with any change: an open refused after a sign-out also
- * lands there, and the sign-in that follows must start over.
+ * The phase after the signed-in account changed: signed in, signed out, or another one. The answer the last one got
+ * (not found, failed, approval, a cancelled chooser) is dropped, also when it arrived between the two: the next
+ * sign-in, maybe with the account the file was shared with, starts over.
  */
-export function phaseAfterAuth(phase: JoinPhase, signedIn: boolean): JoinPhase {
-  if (phase === 'opened') return phase;
-  return !signedIn || phase === 'needs-sign-in' ? 'idle' : phase;
+export function phaseAfterAuth(phase: JoinPhase): JoinPhase {
+  return phase === 'opened' ? phase : 'idle';
 }
 
 /** The body the page shows. */

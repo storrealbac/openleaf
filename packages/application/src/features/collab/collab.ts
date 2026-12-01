@@ -700,6 +700,8 @@ const sameStatuses = (a: readonly RelayStatus[], b: readonly RelayStatus[]): boo
 export class CollabSession {
   readonly sessionId: string;
   private access: ProjectAccess | null = null;
+  /** Keys that a rotation made here, still on its way to Drive, removes (setPending): not trusted. */
+  private withdrawn: ReadonlySet<string> = new Set();
   private joined: Joined | null = null;
   private lost = false;
   private closed = false;
@@ -778,7 +780,7 @@ export class CollabSession {
   /** Joins the access list's room (leaving another one first). */
   join(access: ProjectAccess): void {
     if (this.closed || this.lost) return;
-    this.access = access;
+    this.trust(access);
     if (this.joined && this.joined.keys.roomId === access.roomId && this.joined.keys.epoch === access.epoch) return;
     // A room left for another: nothing more goes into it (a removed person may still be there).
     if (this.joined) void this.leaveRoom({ leaving: false, flush: false });
@@ -792,18 +794,44 @@ export class CollabSession {
    */
   setAccess(access: ProjectAccess): void {
     if (this.closed || this.lost) return;
-    const before = this.access;
-    this.access = access;
+    const was = new Set(this.access?.editors.map((e) => e.publicKey).filter((key) => this.listed(key)) ?? []);
+    this.trust(access);
     if (!this.joined) return;
     if (this.joined.keys.roomId !== access.roomId || this.joined.keys.epoch !== access.epoch) {
       void this.leaveRoom({ leaving: false, flush: false });
       this.enter(access);
       return;
     }
-    const listed = new Set(access.editors.map((e) => e.publicKey));
-    const was = new Set(before?.editors.map((e) => e.publicKey) ?? []);
+    this.askDropped((key) => !was.has(key));
+  }
+
+  /**
+   * The access list this device is writing to Drive, or null when none is on its way. A rotation withdraws the trust
+   * in the keys it removes at once, not at the upload's answer; when the write failed (null until the next try) they
+   * are trusted again, and get a targeted request for what was dropped meanwhile.
+   */
+  setPending(next: ProjectAccess | null): void {
+    if (this.closed || this.lost) return;
+    const before = this.withdrawn;
+    const removed = new Set<string>();
+    if (next && this.access && next.epoch > this.access.epoch) {
+      const kept = new Set(next.editors.map((e) => e.publicKey));
+      for (const e of this.access.editors) if (!kept.has(e.publicKey)) removed.add(e.publicKey);
+    }
+    this.withdrawn = removed;
+    this.askDropped((key) => before.has(key));
+  }
+
+  /** The access list that decides whose signatures count from now on. */
+  private trust(access: ProjectAccess | null): void {
+    this.access = access;
+    this.withdrawn = new Set();
+  }
+
+  /** A targeted request to every session whose frames were dropped for a key that is trusted now and was not (`newly`). */
+  private askDropped(newly: (key: string) => boolean): void {
     for (const [session, key] of [...this.dropped]) {
-      if (!listed.has(key) || was.has(key)) continue;
+      if (!this.listed(key) || !newly(key)) continue;
       this.dropped.delete(session);
       this.targeted(session, true);
     }
@@ -813,7 +841,7 @@ export class CollabSession {
   async moveTo(access: ProjectAccess): Promise<void> {
     if (this.closed || this.lost) return;
     const old = this.joined;
-    this.access = access;
+    this.trust(access);
     if (old && (old.keys.roomId !== access.roomId || old.keys.epoch !== access.epoch)) {
       // Only the epoch goes into the old room: the new room's id and key travel through Drive alone.
       this.send({ type: 'moved', epoch: access.epoch }, old);
@@ -837,7 +865,7 @@ export class CollabSession {
 
   /** Leaves the room (sharing off, unlinked). */
   leave(): Promise<void> {
-    this.access = null;
+    this.trust(null);
     return this.leaveRoom({ leaving: true, flush: true });
   }
 
@@ -1269,17 +1297,14 @@ export class CollabSession {
     let signer: string | null = null;
     if (inner.signed && inner.signer) {
       signer = toBase64url(inner.signer);
-      if (!this.listed(signer)) {
-        this.stats.unknownSigner++;
-        this.dropped.set(inner.sender, signer);
-        this.host.rereadAccess(false);
-        return;
-      }
+      if (this.refuses(inner.sender, signer)) return;
       if (!(await verifyInner(this.host.crypto, j.keys, inner))) {
         this.stats.badSignature++;
         return;
       }
       if (j !== this.joined || this.closed) return;
+      // A rotation may have been decided here while the signature was checked.
+      if (this.refuses(inner.sender, signer)) return;
     }
     const body = this.assemble(inner, signer);
     if (!body) return;
@@ -1309,7 +1334,17 @@ export class CollabSession {
   }
 
   private listed(publicKey: string): boolean {
+    if (this.withdrawn.has(publicKey)) return false;
     return this.access?.editors.some((e) => e.publicKey === publicKey) ?? false;
+  }
+
+  /** True for a signer not trusted now: its session is remembered, and Drive is read again for its key unless it was removed here. */
+  private refuses(session: string, signer: string): boolean {
+    if (this.listed(signer)) return false;
+    this.stats.unknownSigner++;
+    this.dropped.set(session, signer);
+    if (!this.withdrawn.has(signer)) this.host.rereadAccess(false);
+    return true;
   }
 
   private pruneNonces(): void {

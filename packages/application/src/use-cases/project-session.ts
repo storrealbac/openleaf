@@ -553,7 +553,10 @@ class Session implements ProjectSession {
   /** An access list changed here: stored, uploaded now; rejects when the upload did not succeed. */
   private async changeAccess(access: ProjectAccess): Promise<void> {
     this.markDirty();
-    await this.sync.setAccess(access);
+    const written = this.sync.setAccess(access);
+    // A rotation counts from now on, not from the upload's answer: the keys it removes are not trusted any more.
+    this.notePending();
+    await written;
     this.collabChanged();
     const failure = syncFailure(this.sync.getState());
     if (failure) throw failure;
@@ -611,7 +614,8 @@ class Session implements ProjectSession {
     // stays until the upload's answer, where moveTo sends `moved` into it. Moving now would say nothing there, and
     // the editors in it would stay with the removed person until their own Drive check.
     const rotating = ownRoom && this.collab.isJoined() && this.collab.roomId() !== access.roomId;
-    if (!rotating) this.collab.setAccess(access);
+    if (rotating) this.notePending();
+    else this.collab.setAccess(access);
     // After a rotation by someone else this device's key may need listing again (it is, unless removed).
     if (this.readRemote && this.deviceKey && this.getRole() === 'editor') this.register(access, this.deviceKey);
   }
@@ -632,8 +636,14 @@ class Session implements ProjectSession {
     collab.saved(revision, fp);
   }
 
+  /** The room hears which access list is on its way to Drive, or that its write failed: the sync tries again later. */
+  private notePending(): void {
+    this.collab?.setPending(syncFailure(this.sync.getState()) ? null : this.sync.getAccess());
+  }
+
   private syncStateChanged(s: SyncState): void {
     if (this.closed) return;
+    this.notePending();
     if ((s.status === 'synced' || s.status === 'pending') && !this.readRemote && this.sync.getCanEdit() !== null) {
       this.readRemote = true;
       this.maybeJoin();

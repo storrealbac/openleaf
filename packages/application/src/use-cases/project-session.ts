@@ -818,11 +818,12 @@ class Session implements ProjectSession {
 
   /** What the last run after close needs, or null when it has nothing to do or may not run. */
   private lastRun(saverOrAlone: boolean): FinalSync | null {
-    const link = this.sync.getLink();
+    // The link as stored: the flush may have merged in a newer revision another session synced, which the run starts from.
+    const link = this.remote;
     const access = this.sync.getAccess();
     if (!link || !saverOrAlone || this.getRole() === 'viewer' || this.ports.auth.token() === null) return null;
-    // The flush merged in that another session saved the project elsewhere, or let the file go.
-    if (this.remote?.remoteId !== link.remoteId) return null;
+    // Another file than this session synced, or none: another session saved the project elsewhere, or let the file go.
+    if (this.sync.getLink()?.remoteId !== link.remoteId) return null;
     const state = this.sync.getState();
     if (state.status === 'error' && state.reason === 'remote-gone') return null;
     if (this.sync.fingerprint() === link.syncedFingerprint) return null;

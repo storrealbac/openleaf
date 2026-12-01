@@ -891,6 +891,8 @@ export async function runFinalSync(ports: Ports, last: FinalSync): Promise<void>
   const blobs = new Map(last.blobs);
   let access = last.access;
   const chat = new ChatPart(ports.chats, last.chat);
+  /** The link as this run last stored it, or as the session left it: what the record holds unless another session moved it. */
+  let stored = last.link;
   const sync = new RemoteSync(
     ports,
     {
@@ -903,7 +905,9 @@ export async function runFinalSync(ports: Ports, last: FinalSync): Promise<void>
       accessChanged: (a) => {
         access = a;
       },
-      storeLink: (link) => storeMerged(ports, last.id, doc, blobs, link, access, chat, last.link.remoteId),
+      storeLink: async (link) => {
+        if (link && (await storeMerged(ports, last.id, doc, blobs, link, access, chat, stored))) stored = link;
+      },
     },
     last.link,
     { access: last.access, canEdit: last.canEdit, timers: false },
@@ -920,36 +924,41 @@ export async function runFinalSync(ports: Ports, last: FinalSync): Promise<void>
 }
 
 /**
- * Merges a document into the stored project and stores it with this link, when the stored record is still linked to
- * `from`, the file the last run started from. A record unlinked or linked to another file since (the user chose "Keep
- * on this device" or "Save as a new file" in a session opened meanwhile) keeps its own link. Never rejects.
+ * Merges a document into the stored project and stores it with this link, when the stored record still has `from`:
+ * the same file at the same revision. A record unlinked or linked to another file since (the user chose "Keep on this
+ * device" or "Save as a new file" in a session opened meanwhile) keeps its own link and access list; one whose session
+ * synced another revision keeps that one, which may be newer (if it is older, the next sync pulls). True when it
+ * stored this link. Never rejects.
  */
 async function storeMerged(
   ports: Ports,
   id: string,
   doc: ProjectDocument,
   blobs: ReadonlyMap<string, Uint8Array>,
-  link: RemoteLink | null,
+  link: RemoteLink,
   access: ProjectAccess | null,
   chat: ChatPart,
-  from: string,
-): Promise<void> {
+  from: RemoteLink,
+): Promise<boolean> {
   try {
     // Saved against the write counter it loaded: when a tab saved in between, merged again into what is stored now.
     for (let round = 1; round <= MAX_SAVE_ROUNDS; round++) {
       const stored = await ports.store.load(id);
-      if (!stored) return;
+      if (!stored) return false;
+      const sameFile = stored.remote?.remoteId === from.remoteId;
+      const unmoved = sameFile && stored.remote?.revision === from.revision;
       const merged = ports.documents.decode(stored.state);
       try {
         merged.merge(doc.encode());
         const allBlobs = new Map([...stored.blobs, ...blobs]);
-        const storedAccess = stored.access && access ? mergeAccess(stored.access, access) : (stored.access ?? access);
+        const ours = sameFile ? access : null;
+        const storedAccess = stored.access && ours ? mergeAccess(stored.access, ours) : (stored.access ?? ours);
         // The compile choices are this device's: kept as stored.
         // The chat as stored, with what this run holds merged in.
         const storedChat = mergeChatBytes(ports.chats, stored.chat, chat.bytes());
-        const kept = stored.remote?.remoteId === from ? link : stored.remote;
+        const kept = unmoved ? link : stored.remote;
         const result = await ports.store.save(storedProject(ports, id, merged, allBlobs, stored.aux, stored.prefetch, kept, storedAccess, stored.compile, storedChat, stored.linkChosenAt), { writes: stored.writes ?? 0 });
-        if (result?.status !== 'changed') return;
+        if (result?.status !== 'changed') return unmoved && result?.status !== 'gone';
       } finally {
         merged.destroy();
       }
@@ -957,6 +966,7 @@ async function storeMerged(
   } catch {
     // A failed local store: the link stays as it was, and the next sync repairs it.
   }
+  return false;
 }
 
 // --- projects in the remote store, seen from the app ---

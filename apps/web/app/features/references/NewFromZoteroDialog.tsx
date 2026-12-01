@@ -3,6 +3,7 @@ import {
   type BibFormat,
   type BibKeyReport,
   type DocEntry,
+  type LinkTarget,
   type ProjectSession,
   type ReferenceAccount,
   type ReferenceLibrary,
@@ -82,7 +83,7 @@ export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpen
   const [path, setPath] = useState(DEFAULT_BIB_PATH);
   const [pathProblem, setPathProblem] = useState<{ problem: BibPathProblem; path?: string } | null>(null);
   const [error, setError] = useState<ReferenceError | null>(null);
-  const [confirmReplace, setConfirmReplace] = useState<string | null>(null);
+  const [confirmReplace, setConfirmReplace] = useState<{ path: string; target: LinkTarget | null } | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number | null } | null>(null);
   const [cancelled, setCancelled] = useState(false);
   const [result, setResult] = useState<{ path: string; entries: number; keys: BibKeyReport; source: string } | null>(null);
@@ -152,7 +153,8 @@ export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpen
     onOpenChange(next);
   };
 
-  const start = (target: string) => {
+  /** `confirmed`: what was there when the person said so (null: nothing). */
+  const start = (target: string, confirmed: LinkTarget | null) => {
     if (!library || !account) return;
     const id = ++runs.current;
     const controller = new AbortController();
@@ -169,6 +171,7 @@ export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpen
         onProgress: (done, total) => {
           if (run.current?.id === id) setProgress({ done, total });
         },
+        confirmed,
       })
       .then((r) => {
         if (run.current?.id !== id) return;
@@ -195,10 +198,11 @@ export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpen
       return;
     }
     if (files.has(checked.path)) {
-      setConfirmReplace(checked.path);
+      const fileId = session.document.fileIds().get(checked.path);
+      setConfirmReplace({ path: checked.path, target: fileId === undefined ? null : { id: fileId, link: session.references.links().get(checked.path) ?? null } });
       return;
     }
-    start(checked.path);
+    start(checked.path, null);
   };
 
   const cancel = () => {
@@ -260,11 +264,11 @@ export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpen
       cancelled={cancelled}
       progress={progress}
       result={result}
-      confirmReplace={confirmReplace}
+      confirmReplace={confirmReplace?.path ?? null}
       onConfirmReplace={() => {
-        const target = confirmReplace;
+        const answered = confirmReplace;
         setConfirmReplace(null);
-        if (target !== null) start(target);
+        if (answered !== null) start(answered.path, answered.target);
       }}
       onCancelReplace={() => setConfirmReplace(null)}
       onSubmit={submit}

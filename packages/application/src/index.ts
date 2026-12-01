@@ -34,7 +34,7 @@ import type { ProjectRole } from './shared/roles';
 export * from './ports/index';
 export type { CompileChoices, CompileState } from './features/compile/api';
 export type { ProjectLocate } from './features/locate/api';
-export type { ProjectReferences } from './features/references/api';
+export type { LinkTarget, ProjectReferences } from './features/references/api';
 export type { ProjectReview } from './features/review/api';
 export type { ProjectHistory } from './features/history/api';
 export type { IndexedLabel, ProjectIndex } from './features/project-index/api';

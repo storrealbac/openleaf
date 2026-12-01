@@ -18,7 +18,8 @@
  * be free, and a file that was there must still be that file, with the source it
  * had (or the one being fetched). A collaborator may create or rename a file onto
  * the path during the fetch, take the file away, unlink it or link it elsewhere:
- * LinkTargetChangedError, and what is there is kept. Neither puts back an older
+ * LinkTargetChangedError, and what is there is kept. The same, before anything is
+ * fetched, when it happened since the caller asked the person (`confirmed`). Neither puts back an older
  * library version. When someone else wrote the file during a refresh's fetch (a
  * refresh on another device, a link to the same source), its export is written
  * only if its version is newer than theirs; a link whose file is at a newer
@@ -39,7 +40,7 @@
  * merge. close() aborts a fetch in flight and drops every listener.
  */
 import { checkBibKeys, normalizePath, parseBibEntries, type BibEntry, type BibKeyReport } from '@core/domain';
-import type { ProjectReferences } from './api';
+import type { LinkTarget, ProjectReferences } from './api';
 import type { ProjectRole } from '../../shared/roles';
 import type { FileLink, ProjectDocument } from '../../shared/ports/project-document';
 import type { ReferenceSourcePort, ReferenceSourceRef } from './reference-source-port';
@@ -49,9 +50,9 @@ import { ReadOnlyProjectError } from '../../shared/errors';
 export class NotLinkedError extends Error {}
 
 /**
- * link() whose target is not what it was when the export started: a file took the free path (created, or renamed onto
- * it), or the file to replace was removed, renamed away, replaced, unlinked, or linked to another source than the one
- * link() was fetching.
+ * link() whose target is not what it was when the caller confirmed it, or else when link() was called: a file took the
+ * free path (created, or renamed onto it), or the file to replace was removed, renamed away, replaced, unlinked, or
+ * linked to another source than the one link() fetches.
  */
 export class LinkTargetChangedError extends Error {}
 
@@ -144,26 +145,35 @@ export class SessionReferences implements ProjectReferences {
     return this.all;
   }
 
-  async link(path: string, source: ReferenceSourceRef, names: { library: string; collection: string | null }, opts: { signal?: AbortSignal; onProgress?: Progress } = {}): Promise<{ entries: number; keys: BibKeyReport }> {
+  async link(path: string, source: ReferenceSourceRef, names: { library: string; collection: string | null }, opts: { signal?: AbortSignal; onProgress?: Progress; confirmed?: LinkTarget | null } = {}): Promise<{ entries: number; keys: BibKeyReport }> {
     this.editorsOnly();
     const target = normalizePath(path);
     if (!isBib(target)) throw new Error(`a linked file must be a .bib file: ${target}`);
     this.notBinary(target);
-    // What the caller decided on: a free path (undefined), or the file there now with the source it has.
     const doc = this.host.document;
-    const decided = doc.fileIds().get(target);
-    const decidedLink = doc.fileLinks().get(target);
+    const there = (): LinkTarget | null => {
+      const id = doc.fileIds().get(target);
+      return id === undefined ? null : { id, link: doc.fileLinks().get(target) ?? null };
+    };
+    // What the caller decided on: a free path (null), or a file with the source it had. Without `confirmed`, what is there now.
+    const decided = opts.confirmed === undefined ? there() : opts.confirmed;
+    /** What is there, when it still is that (or is linked to the very source that is wanted). */
+    const unchanged = (): LinkTarget | null => {
+      const now = there();
+      const link = now?.link ?? null;
+      const sourceKept = link && decided?.link ? sameSource(link, decided.link) : link === (decided?.link ?? null);
+      if (now?.id !== decided?.id || !(sourceKept || (link && sameSource(link, source)))) throw new LinkTargetChangedError(`${target} is not what it was; what is there was kept`);
+      return now;
+    };
+    unchanged();
     const fetching = this.fetchOptions(opts);
     const result = await this.host.source.export(source, fetching);
     this.stillWanted(opts.signal, fetching.signal);
     if (!result) throw new Error('the reference manager sent no export');
     this.notBinary(target);
-    const now = doc.fileLinks().get(target);
-    const fetched = now !== undefined && sameSource(now, source);
-    const sourceKept = now && decidedLink ? sameSource(now, decidedLink) : now === decidedLink;
-    if (doc.fileIds().get(target) !== decided || !(fetched || sourceKept)) throw new LinkTargetChangedError(`${target} changed while it was fetched; what is there was kept`);
+    const now = unchanged()?.link;
     // A collaborator brought this source to a newer library version during the fetch: theirs stays, and there is nothing left to do.
-    if (fetched && isNewer(now.version, result.version)) return report(doc.readText(target));
+    if (now && sameSource(now, source) && isNewer(now.version, result.version)) return report(doc.readText(target));
     const link: FileLink = {
       provider: 'zotero',
       libraryId: source.libraryId,

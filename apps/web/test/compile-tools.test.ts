@@ -78,6 +78,11 @@ function fakeSession(initial: Record<string, string>) {
       emit(done(pdfFresh));
       available = true;
     },
+    /** A compile that is stopped, after it showed a PDF of its own or before. */
+    stop(pdfFresh: boolean) {
+      emit({ status: 'compiling', pass: 1, pdf: null });
+      emit({ status: 'stopped', pdf: new Uint8Array(1), pdfFresh });
+    },
     setAvailable(on: boolean) {
       available = on;
     },
@@ -125,6 +130,22 @@ describe('LocateModel', () => {
     });
     expect(model.toPdf('main.tex', 1)).toEqual({ kind: 'nothing' });
     expect(model.toSource(1, 1, 1)).toEqual({ kind: 'nothing' });
+  });
+
+  it('after a stopped compile, maps lines through the text of the compile whose PDF stayed', () => {
+    const f = fakeSession({ 'main.tex': MAIN });
+    const model = new LocateModel(f.session);
+    model.start();
+    f.compile();
+    f.files.set('main.tex', MAIN.replace('First.', 'First.\nAdded one.\nAdded two.'));
+    // Stopped before it showed anything: the PDF is the first compile's, where "Second." was line 5.
+    f.stop(false);
+    expect(model.toPdf('main.tex', 7)).toEqual({ kind: 'found', box: BOX });
+    expect(f.calls.toPdf.at(-1)).toEqual(['main.tex', 5]);
+    // Stopped after a pass was shown: that PDF was made from the text as it is now.
+    f.stop(true);
+    expect(model.toPdf('main.tex', 7)).toEqual({ kind: 'found', box: BOX });
+    expect(f.calls.toPdf.at(-1)).toEqual(['main.tex', 7]);
   });
 
   it('after an edit above, maps the line both ways through the text the shown compile read', () => {

@@ -212,6 +212,133 @@ describe('ProjectSession compile scheduling', () => {
   });
 });
 
+describe('ProjectSession stopCompile', () => {
+  /** TeX never ends on it: the macro expands to itself. */
+  const LOOP = doc('Loop', '\\def\\a{\\a}\\a');
+
+  /** A project with a good PDF, whose next compile is in its loop. */
+  async function looping(): Promise<{ h: Harness; good: Done }> {
+    const h = await open({ main: doc('Good') });
+    const good = await compileAndWait(h);
+    h.editor.setText('main.tex', LOOP);
+    await vi.advanceTimersByTimeAsync(COMPILE_DEBOUNCE_MS + 1000);
+    expect(h.session.getCompileState()).toMatchObject({ status: 'compiling', pass: 1 });
+    expect(h.compiler.inFlight).toBe(1);
+    return { h, good };
+  }
+
+  it('ends a compile that never ends: the PDF stays, the state says stopped, no compile finished, and the next edit compiles', async () => {
+    const { h, good } = await looping();
+    h.session.stopCompile();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.session.getCompileState()).toEqual({ status: 'stopped', pdf: good.pdf, pdfFresh: false });
+    expect(h.compiler.inFlight).toBe(0);
+    expect(h.done()).toEqual([good]);
+
+    h.editor.setText('main.tex', doc('Fixed'));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.done()).toHaveLength(2);
+    expect(h.done()[1]).toMatchObject({ outcome: 'ok' });
+    expect(text(h.done()[1]?.pdf)).toContain('(Fixed) Tj');
+  });
+
+  it('nothing compiles by itself afterwards, not even edits typed before it, until the next edit', async () => {
+    const { h } = await looping();
+    // One edit whose debounce ended during the compile (a follow-up was due), one whose debounce is pending.
+    h.editor.setText('main.tex', `${LOOP}% one\n`);
+    await vi.advanceTimersByTimeAsync(COMPILE_DEBOUNCE_MS + 10);
+    h.editor.setText('main.tex', `${LOOP}% two\n`);
+    await vi.advanceTimersByTimeAsync(100);
+    const runs = h.compiler.runs.length;
+    h.session.stopCompile();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.compiler.runs).toHaveLength(runs);
+    expect(h.session.getCompileState().status).toBe('stopped');
+
+    h.editor.setText('main.tex', doc('Next'));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.session.getCompileState()).toMatchObject({ status: 'done', outcome: 'ok' });
+  });
+
+  it('Recompile compiles again, also when pressed right after Stop', async () => {
+    const { h } = await looping();
+    h.session.setAutoCompile(false);
+    h.editor.setText('main.tex', doc('By hand'));
+    h.session.stopCompile();
+    h.session.compileNow();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.session.getCompileState()).toMatchObject({ status: 'done', outcome: 'ok' });
+    expect(text(h.done().at(-1)?.pdf)).toContain('(By hand) Tj');
+  });
+
+  it('stopped in a later pass, keeps the pass already shown; an older PDF never returns', async () => {
+    const h = await open({ main: doc('Good') });
+    await compileAndWait(h);
+    // Pass 1 changes the aux file, so the planner asks for pass 2, which never ends.
+    let n = 0;
+    h.compiler.setHandler((req) => {
+      n++;
+      if (n > 1) return new Promise(() => {});
+      const r = h.compiler.simulate(req);
+      return { ...r, outputs: new Map([...r.outputs, ['main.aux', new TextEncoder().encode('\\relax % changed\n')]]) };
+    });
+    h.editor.setText('main.tex', doc('New'));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.session.getCompileState()).toMatchObject({ status: 'compiling', pass: 2 });
+    h.session.stopCompile();
+    await vi.advanceTimersByTimeAsync(0);
+    const state = h.session.getCompileState();
+    expect(state).toMatchObject({ status: 'stopped', pdfFresh: true });
+    expect(text('pdf' in state ? state.pdf : null)).toContain('(New) Tj');
+
+    h.compiler.setHandler(null);
+    h.states.length = 0;
+    await compileAndWait(h);
+    const shown = h.states.map((s) => ('pdf' in s ? text(s.pdf) : ''));
+    expect(shown.every((pdf) => pdf.includes('(New) Tj'))).toBe(true);
+  });
+
+  it('while the engine loads, stops waiting for it; the next compile uses the engine once it is there', async () => {
+    const h = await open({ main: doc('Slow engine') });
+    let loaded: () => void = () => {};
+    const warmUp = vi.spyOn(h.compiler, 'warmUp').mockImplementation(() => new Promise((resolve) => (loaded = resolve)));
+    h.session.compileNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.session.getCompileState().status).toBe('loading-engine');
+    h.session.stopCompile();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.session.getCompileState()).toEqual({ status: 'stopped', pdf: null, pdfFresh: false });
+    loaded();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.session.getCompileState().status).toBe('stopped');
+    expect(h.compiler.runs).toHaveLength(0);
+    warmUp.mockRestore();
+    expect(await compileAndWait(h)).toMatchObject({ outcome: 'ok' });
+  });
+
+  it('does nothing when no compile runs, and emits nothing once the session is closed', async () => {
+    const h = await open({ main: doc('Good') });
+    h.session.stopCompile();
+    expect(h.session.getCompileState()).toEqual({ status: 'idle' });
+    const good = await compileAndWait(h);
+    const seen = h.states.length;
+    h.session.stopCompile();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.session.getCompileState()).toBe(good);
+    expect(h.states).toHaveLength(seen);
+
+    h.editor.setText('main.tex', LOOP);
+    h.session.compileNow();
+    await vi.advanceTimersByTimeAsync(1000);
+    const before = h.states.length;
+    const closing = h.session.close();
+    h.session.stopCompile();
+    await closing;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.states).toHaveLength(before);
+  });
+});
+
 describe('ProjectSession compile outcomes', () => {
   it('gives no-main-file without calling the compiler when no file has \\documentclass', async () => {
     const h = await open({ main: 'just some text, no preamble' });

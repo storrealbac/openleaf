@@ -3,8 +3,9 @@ import { personalDataDocument } from '@core/domain';
 
 /*
  * PersonalSyncStorePort (M4g, Task 6) in IndexedDB: whether this device keeps one person's own data in their Google
- * Drive, and the base of the last sync (what it wrote to Drive) with the account it belongs to. A database of its own
- * (never the projects database or the organization's), as organization.ts and personal-words.ts do it.
+ * Drive, the base of the last sync (what it wrote to Drive) with the account it belongs to, and the device write a sync
+ * has not finished. A database of its own (never the projects database or the organization's), as organization.ts and
+ * personal-words.ts do it.
  *
  * One object store, one record at a fixed key, stored as plain data (the base as the document Drive holds). What is
  * read always goes through parsePersonalSyncRecord, so a record written by hand or by another version loads with what
@@ -64,7 +65,14 @@ async function run<T>(name: string, mode: IDBTransactionMode, body: (store: IDBO
 
 /** The record as plain data for the store. */
 function plain(record: PersonalSyncRecord): unknown {
-  return { choice: record.choice, base: record.base ? personalDataDocument(record.base) : null, account: record.account, syncedAt: record.syncedAt };
+  const pending = record.pending;
+  return {
+    choice: record.choice,
+    base: record.base ? personalDataDocument(record.base) : null,
+    account: record.account,
+    syncedAt: record.syncedAt,
+    ...(pending ? { pending: { device: personalDataDocument(pending.device), merged: personalDataDocument(pending.merged), account: pending.account } } : {}),
+  };
 }
 
 export function createIndexedDbPersonalSyncStore(dbName: string = PERSONAL_SYNC_DB.name): PersonalSyncStorePort {

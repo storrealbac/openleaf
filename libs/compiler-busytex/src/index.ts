@@ -47,7 +47,11 @@ export const LOAD_STALL_MS = 60_000;
 async function loadManifest(manifestUrl: string, signal: AbortSignal): Promise<TexAssetManifest> {
   let res: Response;
   try {
-    res = await fetch(manifestUrl, { cache: 'no-cache', signal });
+    res = await fetch(manifestUrl, { cache: 'no-cache', signal }).catch((e: unknown) => {
+      if (signal.aborted) throw e;
+      // Offline: the copy the browser kept, as for the engine's other files, so an engine ended by Stop starts again.
+      return fetch(manifestUrl, { cache: 'force-cache', signal });
+    });
   } catch (e) {
     throw new CompilerNetworkError(`could not download ${manifestUrl}: ${String(e)}`);
   }

@@ -87,6 +87,16 @@ function fakeSession(initial: Record<string, string>) {
       if (pdfFresh) pdf = new Uint8Array(1);
       emit({ status: 'stopped', pdf, pdfFresh });
     },
+    /** A compile that waits for the engine first (the first one, or the one after a stop), with this typed meanwhile. */
+    compileAfterLoad(typed: () => void) {
+      emit({ status: 'loading-engine', loadedBytes: 0, totalBytes: null, pdf });
+      typed();
+      emit({ status: 'loading-engine', loadedBytes: 1, totalBytes: 1, pdf });
+      emit({ status: 'compiling', pass: 1, pdf });
+      pdf = new Uint8Array(1);
+      emit(done(true));
+      available = true;
+    },
     /** A compile whose second pass fails: it ends on its first pass's PDF, shown while the second ran. */
     failLate() {
       emit({ status: 'compiling', pass: 1, pdf });
@@ -157,6 +167,19 @@ describe('LocateModel', () => {
     f.stop(true);
     expect(model.toPdf('main.tex', 7)).toEqual({ kind: 'found', box: BOX });
     expect(f.calls.toPdf.at(-1)).toEqual(['main.tex', 7]);
+  });
+
+  it('what is typed while a compile waits for the engine is not in the text that compile read', () => {
+    const f = fakeSession({ 'main.tex': MAIN });
+    const model = new LocateModel(f.session);
+    model.start();
+    for (const added of ['Added one.', 'Added two.']) {
+      f.files.set('main.tex', MAIN);
+      f.compileAfterLoad(() => f.files.set('main.tex', MAIN.replace('First.', `First.\n${added}`)));
+      // "Second." is on line 6 now; the PDF was made from the text where it was on line 5.
+      expect(model.toPdf('main.tex', 6)).toEqual({ kind: 'found', box: BOX });
+      expect(f.calls.toPdf.at(-1)).toEqual(['main.tex', 5]);
+    }
   });
 
   it('after a compile whose later pass failed, maps lines through the text its own shown pass was made from', () => {

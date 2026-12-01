@@ -1,6 +1,7 @@
 // e2e 24: a document TeX never ends on. Stop ends its compile: the PDF stays, the status says
-// so, nothing compiles by itself, and the mended document compiles without a reload. Leaving
-// the project ends it too: the next project in the tab compiles.
+// so, nothing compiles by itself, and the mended document compiles without a reload, the PDF
+// still shown while the engine is loaded again. Leaving the project ends it too: the next
+// project in the tab compiles.
 import { expect, test } from '@playwright/test';
 import { cursorBeforeEndDocument, createProject, downloadPdf, expectOutcome, expectPdfText, pdfText, replaceText, status } from './helpers';
 
@@ -36,7 +37,17 @@ test('Stop ends a compile that never ends', async ({ page }) => {
   expect(pdfText(await downloadPdf(page))).toContain('Good Geese');
   expect(await status(page).getAttribute('data-compiles')).toBe(finished);
 
+  // The next compile starts a fresh engine: the status says so, and the PDF stays meanwhile.
+  const whileLoading = page.waitForFunction(
+    () =>
+      document.querySelector('[data-slot="compile-status"]')?.getAttribute('data-status') === 'loading-engine'
+        ? document.querySelector('[data-slot="pdf-pane"]')?.getAttribute('data-pdf')
+        : null,
+    null,
+    { polling: 'raf', timeout: 30_000 },
+  );
   await replaceText(page, MENDED);
+  expect(await (await whileLoading).jsonValue()).toBe('pending');
   await expectOutcome(page, 'ok');
   await expectPdfText(page, 'Mended Mallards');
 });

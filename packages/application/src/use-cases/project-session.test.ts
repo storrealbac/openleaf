@@ -243,6 +243,47 @@ describe('ProjectSession stopCompile', () => {
     expect(text(h.done()[1]?.pdf)).toContain('(Fixed) Tj');
   });
 
+  it('the next compile says the engine is loaded again, with its progress, while the PDF stays', async () => {
+    const { h, good } = await looping();
+    h.session.stopCompile();
+    await vi.advanceTimersByTimeAsync(0);
+    // The stopped run took the engine with it; its load is held here.
+    let progress: (p: { loadedBytes: number; totalBytes: number | null }) => void = () => {};
+    let loaded: () => void = () => {};
+    const warmUp = vi.spyOn(h.compiler, 'warmUp').mockImplementation((onProgress) => {
+      if (onProgress) progress = onProgress;
+      return new Promise((resolve) => (loaded = resolve));
+    });
+    h.states.length = 0;
+    h.editor.setText('main.tex', doc('Fixed'));
+    await vi.advanceTimersByTimeAsync(COMPILE_DEBOUNCE_MS);
+    expect(h.session.getCompileState()).toEqual({ status: 'loading-engine', loadedBytes: 0, totalBytes: null, pdf: good.pdf });
+    progress({ loadedBytes: 400, totalBytes: 1000 });
+    expect(h.session.getCompileState()).toEqual({ status: 'loading-engine', loadedBytes: 400, totalBytes: 1000, pdf: good.pdf });
+    expect(h.compiler.inFlight).toBe(0);
+    loaded();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.session.getCompileState()).toMatchObject({ status: 'done', outcome: 'ok' });
+    expect(h.states.every((s) => 'pdf' in s && s.pdf !== null)).toBe(true);
+    warmUp.mockRestore();
+    // Loaded once: the compile after that one says nothing of it.
+    h.states.length = 0;
+    await compileAndWait(h);
+    expect(h.states.some((s) => s.status === 'loading-engine')).toBe(false);
+  });
+
+  it('when the engine cannot be loaded again, the PDF stays with the network error, and a retry loads it', async () => {
+    const { h, good } = await looping();
+    h.session.stopCompile();
+    await vi.advanceTimersByTimeAsync(0);
+    h.session.setAutoCompile(false);
+    h.editor.setText('main.tex', doc('Fixed'));
+    const warmUp = vi.spyOn(h.compiler, 'warmUp').mockImplementation(() => Promise.reject(new CompilerNetworkError('offline')));
+    expect(await compileAndWait(h)).toMatchObject({ outcome: 'network-error', pdf: good.pdf, pdfFresh: false });
+    warmUp.mockRestore();
+    expect(text((await compileAndWait(h)).pdf)).toContain('(Fixed) Tj');
+  });
+
   it('nothing compiles by itself afterwards, not even edits typed before it, until the next edit', async () => {
     const { h } = await looping();
     // One edit whose debounce ended during the compile (a follow-up was due), one whose debounce is pending.

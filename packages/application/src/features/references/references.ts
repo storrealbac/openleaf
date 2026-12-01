@@ -15,13 +15,15 @@
  * writes only onto what the caller decided on: a path that was free must still
  * be free, and a file that was there must still be that file (a collaborator
  * may create or rename a file onto the path during the fetch:
- * LinkTargetChangedError, and their file is kept). A refresh never puts back an
- * older library version: when someone else wrote the file during the fetch (a
+ * LinkTargetChangedError, and their file is kept). Neither puts back an older
+ * library version. When someone else wrote the file during a refresh's fetch (a
  * refresh on another device, a link to the same source), its export is written
- * only if its version is newer than theirs. A cancelled or failed fetch changes
- * nothing, and the port's errors are passed on as they are. A refresh the
- * service answers "nothing changed", whose text is the file's text, or that a
- * newer write overtook, touches nothing, not even refreshedAt.
+ * only if its version is newer than theirs; a link whose file is at a newer
+ * version of the very source it fetched ends as done and writes nothing. A
+ * cancelled or failed fetch changes nothing, and the port's errors are passed on
+ * as they are. A refresh the service answers "nothing changed", whose text is the
+ * file's text, or that a newer write overtook, touches nothing, not even
+ * refreshedAt.
  *
  * The key. The session never sees it: it calls the device's port, which holds
  * this person's key (or none: ReferenceAuthError from the port). So a
@@ -60,6 +62,8 @@ export interface ReferencesHost {
   /** Throws when the session is closed. */
   assertOpen(): void;
 }
+
+const sameSource = (a: ReferenceSourceRef, b: ReferenceSourceRef): boolean => a.libraryId === b.libraryId && a.collectionId === b.collectionId && a.format === b.format;
 
 type Progress = (done: number, total: number | null) => void;
 type Entry = BibEntry & { path: string };
@@ -144,6 +148,9 @@ export class SessionReferences implements ProjectReferences {
     this.notBinary(target);
     const there = this.host.document.fileIds().get(target);
     if (there !== undefined && there !== decided) throw new LinkTargetChangedError(`another file took ${target} while it was fetched; it was kept`);
+    const now = this.host.document.fileLinks().get(target);
+    // A collaborator brought this source to a newer library version during the fetch: theirs stays, and there is nothing left to do.
+    if (now && sameSource(now, source) && isNewer(now.version, result.version)) return report(this.host.document.readText(target));
     const link: FileLink = {
       provider: 'zotero',
       libraryId: source.libraryId,
@@ -172,7 +179,7 @@ export class SessionReferences implements ProjectReferences {
     // The file, wherever it is now, with the link it had.
     const now = [...doc.fileIds()].find(([, id]) => id === fileId)?.[0];
     const current = now === undefined ? undefined : doc.fileLinks().get(now);
-    if (now === undefined || !current || current.libraryId !== link.libraryId || current.collectionId !== link.collectionId || current.format !== link.format) {
+    if (now === undefined || !current || !sameSource(current, link)) {
       throw new NotLinkedError(`${path} was unlinked, removed or linked elsewhere while it was refreshed`);
     }
     // Written by someone else during the fetch: only a newer library version replaces it.

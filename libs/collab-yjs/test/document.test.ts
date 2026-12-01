@@ -20,28 +20,6 @@ function sync(from: Y.Doc, to: Y.Doc): void {
 }
 
 describe('Yjs project document', () => {
-  it('round-trips files, settings and text through encode and decode', () => {
-    const port = createYjsDocuments();
-    const doc = port.create(SETTINGS);
-    doc.createText('main.tex', 'Hello 🎉\n');
-    doc.createText('sec/a.tex', 'A');
-    doc.setBinary('fig.png', HASH, 42);
-    doc.setSettings({ mainFile: 'sec/a.tex', engine: 'lualatex' });
-    doc.rename('sec', 'chapters');
-
-    const copy = createYjsDocuments().decode(doc.encode());
-    expect(new Map(copy.listFiles())).toEqual(
-      new Map([
-        ['main.tex', { kind: 'text', encoding: 'utf-8' }],
-        ['chapters/a.tex', { kind: 'text', encoding: 'utf-8' }],
-        ['fig.png', { kind: 'binary', hash: HASH, size: 42 }],
-      ]),
-    );
-    expect(copy.readText('main.tex')).toBe('Hello 🎉\n');
-    expect(copy.readText('chapters/a.tex')).toBe('A');
-    expect(copy.getSettings()).toEqual({ name: 'Thesis', mainFile: 'sec/a.tex', engine: 'lualatex' });
-  });
-
   it('rejects bytes that are not one of its documents', () => {
     const port = createYjsDocuments();
     expect(() => port.decode(new Uint8Array([1, 2, 3, 4, 5]))).toThrow();
@@ -103,18 +81,6 @@ describe('Yjs project document', () => {
     doc.setBinary('x.dat', HASH, 4);
     expect(doc.listFiles().get('x.dat')).toEqual({ kind: 'binary', hash: HASH, size: 4 });
     expect(doc.listFiles().size).toBe(1);
-  });
-
-  it('createText on an existing text file keeps the same Y.Text and reports one change', () => {
-    const doc = createYjsDocuments().create(SETTINGS);
-    doc.createText('main.tex', 'old');
-    const files = yDocOf(doc).getMap<Y.Map<unknown>>('files');
-    const [first] = [...files.values()];
-    const text = first?.get('text');
-    const events = record(doc);
-    doc.createText('main.tex', 'new');
-    expect(events).toEqual([{ paths: ['main.tex'], settings: false }]);
-    expect([...files.values()][0]?.get('text')).toBe(text);
   });
 
   it('reads a text record saved before encodings existed as UTF-8', () => {

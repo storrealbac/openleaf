@@ -43,6 +43,12 @@ describe('slice boundaries in the application package', { timeout: 30_000 }, () 
     }
   });
 
+  it('fails when a slice imports a file of src/ports/ other than the barrel', async () => {
+    const errors = await errorsAt('slice-imports-ports-folder.ts', 'features/chat/chat.ts');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.message).toContain('src/ports/ holds only the public barrel');
+  });
+
   it('passes when use-cases/ imports the barrels and any file of a slice', async () => {
     expect(await errorsAt('use-case-imports-slices.ts', 'use-cases/project-session.ts')).toEqual([]);
   });

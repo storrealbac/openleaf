@@ -17,10 +17,12 @@
 //                         src/testing/fakes.ts, @core/application) and nothing under use-cases/:
 //                         the barrels re-export the slices, so that import is a cycle
 //   shared/               imports no slice (the known crossings are in SLICE_EXCEPTIONS below)
+//   features/<a>/         imports no file of src/ports/: that folder holds only its index.ts (a barrel);
+//                         a port lives in its slice as a *-port.ts file or in shared/ports/
 //   shipped code          imports no testing/ folder at any depth, nor src/testing/
-//   use-cases/, barrels   import any file of any slice: use-cases/ is the un-migrated remainder
-//                         (session, sync, collab, project list, personal sync, import-export,
-//                         create-app) and orchestrates every slice until it becomes slices or app/
+//   use-cases/, barrels   import any file of any slice: use-cases/ holds the session orchestrator
+//                         (project-session.ts), create-app.ts and the integration tests that run
+//                         through them, and is the one place allowed to import every slice
 //
 // Relative imports are resolved against the importing file, so `../../pdf-viewer/src`
 // is caught the same way as `@lib/pdf-viewer`.
@@ -251,8 +253,10 @@ function sliceViolation(rel, source, fileDir, rootDir, typeOnly) {
     if (inner === 'api' || /^[^/]+-port$/.test(inner)) return null;
     return `features/${fromSlice.slice} may import features/${toSlice.slice} only through its api.ts or its *-port.ts files, not '${source}'. The rest of a slice is its own; export what you need from features/${toSlice.slice}/api.ts.`;
   }
+  // src/ports/ holds only its barrel (caught above); this guard keeps a port file added there later from becoming
+  // a slice's import, which would bring back the layout the slices replaced.
   if (fromSlice && to.startsWith('ports/')) {
-    return `features/${fromSlice.slice} may not import the un-migrated port '${source}'. Move the port into the slice as a *-port.ts file, or into shared/ports/ when two slices use it.`;
+    return `features/${fromSlice.slice} may not import '${source}': src/ports/ holds only the public barrel. Put the port in its slice as a *-port.ts file, or in shared/ports/ when two slices use it.`;
   }
   if (!test && inTestingFolder(to)) {
     return `Shipped code may not import the testing/ folder '${source}'. Fakes and contract suites are for tests; take the port as a parameter so the composition passes the real adapter.`;

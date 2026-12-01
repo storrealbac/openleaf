@@ -70,8 +70,9 @@ export interface DriveSharing extends SharingPort {
    * Adds the app to the user's Google Drive "Open with" menu: one more Google consent, for the
    * drive.install scope ("Allow apps to appear as an option in the "Open with" or the "New" menu",
    * https://developers.google.com/workspace/drive/api/guides/api-specific-auth). Call it only from a
-   * button press. Rejects with AuthCancelledError when the user declines, RemoteAuthError when signed
-   * out, SharingUnavailableError when the auth given cannot ask for another scope.
+   * button press. Rejects with AuthCancelledError when the user declines, AuthOtherAccountError when
+   * another account answers, RemoteAuthError when signed out, SharingUnavailableError when the auth
+   * given cannot ask for another scope.
    */
   installOpenWith(): Promise<void>;
 }

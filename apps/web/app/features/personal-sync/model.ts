@@ -14,7 +14,8 @@ import type { PersonalSyncState } from '@core/application';
  *   runs here and the core has not moved yet. The switch is disabled and described by the text that says so.
  * - syncing, synced (with when), offline (signed out, or Drive unreachable: it syncs at the next chance).
  * - declined: the permission was not given; everything works on this device; "Try again".
- * - error: newer-app (Drive's file is from a newer app and was left alone), remote-full, other.
+ * - error: newer-app (Drive's file is from a newer app and was left alone), remote-full, other-account (another Google
+ *   account answered in the window, so nothing was turned on), other.
  */
 export type PersonalSyncShown =
   | { kind: 'needs-sign-in' }
@@ -25,7 +26,7 @@ export type PersonalSyncShown =
   | { kind: 'synced'; at: number | null }
   | { kind: 'offline' }
   | { kind: 'declined' }
-  | { kind: 'error'; reason: 'newer-app' | 'remote-full' | 'other' };
+  | { kind: 'error'; reason: 'newer-app' | 'remote-full' | 'other-account' | 'other' };
 
 export type PersonalSyncKind = PersonalSyncShown['kind'];
 
@@ -63,7 +64,8 @@ export function shownOf({ state, signedIn, signingIn = false, asking, turnedOff 
 
 /** Whether the switch shows as on: this device syncs (or is about to). */
 export function switchOn(shown: PersonalSyncShown): boolean {
-  return shown.kind === 'asking' || shown.kind === 'syncing' || shown.kind === 'synced' || shown.kind === 'offline' || shown.kind === 'error';
+  if (shown.kind === 'error') return shown.reason !== 'other-account';
+  return shown.kind === 'asking' || shown.kind === 'syncing' || shown.kind === 'synced' || shown.kind === 'offline';
 }
 
 /** Whether the switch can be pressed: not while Google's window opened from it is open, and not to turn on while signed out or signing in. */
@@ -89,7 +91,13 @@ export type PersonalSyncStatusKey =
   | 'declined'
   | 'newerApp'
   | 'remoteFull'
+  | 'otherAccount'
   | 'other';
+
+const ERROR_KEYS = { 'newer-app': 'newerApp', 'remote-full': 'remoteFull', 'other-account': 'otherAccount', other: 'other' } as const satisfies Record<
+  Extract<PersonalSyncShown, { kind: 'error' }>['reason'],
+  PersonalSyncStatusKey
+>;
 
 /** The key under `projects:personalSync.status` that says this state. */
 export function statusKey(shown: PersonalSyncShown): PersonalSyncStatusKey {
@@ -101,7 +109,7 @@ export function statusKey(shown: PersonalSyncShown): PersonalSyncStatusKey {
     case 'synced':
       return shown.at === null ? 'syncedNoTime' : 'synced';
     case 'error':
-      return shown.reason === 'newer-app' ? 'newerApp' : shown.reason === 'remote-full' ? 'remoteFull' : 'other';
+      return ERROR_KEYS[shown.reason];
     case 'off':
     case 'asking':
     case 'syncing':

@@ -9,6 +9,10 @@ export type AuthState =
   | { status: 'signed-in'; account: Account; expiresAt: number }
   | { status: 'expired'; account: Account };
 export class AuthCancelledError extends Error {}
+/** The provider's window, opened for the signed-in account, was answered by another account. The session is as it was. */
+export class AuthOtherAccountError extends Error {
+  override readonly name = 'AuthOtherAccountError';
+}
 export interface AuthPort {
   getState(): AuthState;
   onState(listener: (s: AuthState) => void): () => void;

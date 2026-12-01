@@ -11,6 +11,7 @@ import { PersonalAccessError, PersonalDataNewerError, type PersonalRemotePort } 
 import { EMPTY_PERSONAL_SYNC_RECORD, type PersonalSyncChoice, type PersonalSyncPending, type PersonalSyncRecord, type PersonalSyncStorePort } from './personal-sync-store-port';
 import { PersonalWordError, type PersonalWordsPort } from '../spelling/personal-words-port';
 import type { OrganizationPort } from '../project-list/organization-port';
+import { AuthOtherAccountError } from '../../shared/ports/auth';
 import { RemoteAuthError, RemoteNetworkError, RemoteQuotaError } from '../../shared/ports/remote-store';
 
 /*
@@ -131,8 +132,11 @@ export class AppPersonalSync implements PersonalSync {
   private current: PersonalSyncState = OFF;
   private readonly listeners = new Set<() => void>();
   private outcome: Outcome | null = null;
-  /** turnOn could not ask (the window did not open): shown as 'error' until the next turnOn or turnOff. */
-  private requestFailed = false;
+  /**
+   * turnOn got no answer it could use: the window did not open ('other'), or another account answered in it
+   * ('other-account'). Shown as 'error' until the next turnOn or turnOff.
+   */
+  private requestFailed: 'other-account' | 'other' | null = null;
   /** Google's windows turnOn opened and that are still open (a later one takes the place of an earlier one). */
   private windows = 0;
   private syncing = false;
@@ -206,7 +210,7 @@ export class AppPersonalSync implements PersonalSync {
     if (!remote) return;
     // Nothing awaited before the request when the record is loaded (it is, long before a click): the window opens inside the click.
     if (!this.loaded) await this.ready;
-    this.requestFailed = false;
+    this.requestFailed = null;
     if (this.ports.auth.getState().status === 'signed-in' && !remote.granted()) {
       let answer: 'granted' | 'declined';
       try {
@@ -215,8 +219,8 @@ export class AppPersonalSync implements PersonalSync {
         this.publish();
         // Not published when it closes with an answer: what the answer decides is, below, without the old state in between.
         answer = await asked.finally(() => this.windows--);
-      } catch {
-        this.requestFailed = true;
+      } catch (error) {
+        this.requestFailed = error instanceof AuthOtherAccountError ? 'other-account' : 'other';
         this.publish();
         return;
       }
@@ -233,7 +237,7 @@ export class AppPersonalSync implements PersonalSync {
 
   turnOff(): void {
     if (!this.remote) return;
-    this.requestFailed = false;
+    this.requestFailed = null;
     this.clearDebounce();
     this.clearPull();
     void this.setChoice('off');
@@ -253,6 +257,8 @@ export class AppPersonalSync implements PersonalSync {
   private computeSync(): PersonalSyncState {
     if (!this.remote) return OFF;
     const syncedAt = this.record.syncedAt;
+    // After a decline too: "the permission was not given" would not say that another account answered.
+    if (this.record.choice !== 'on' && this.requestFailed === 'other-account') return { status: 'error', syncedAt, reason: 'other-account' };
     if (this.record.choice === 'off') return this.requestFailed ? { status: 'error', syncedAt, reason: 'other' } : { status: 'off', syncedAt };
     if (this.record.choice === 'declined') return { status: 'declined', syncedAt };
     if (this.syncing) return { status: 'syncing', syncedAt };

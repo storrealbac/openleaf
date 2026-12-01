@@ -394,6 +394,7 @@
       "declined": "No se dio el permiso. Todo sigue funcionando en este dispositivo; solo la sincronización está desactivada.",
       "newerApp": "Tus datos en Google Drive los guardó una versión más nueva de la aplicación, así que no se tocaron. Recarga la página para obtener la versión más reciente.",
       "remoteFull": "Tu Google Drive está lleno, así que no se pudo guardar nada allí. Todo se conserva en este dispositivo.",
+      "otherAccount": "En la ventana de Google se eligió una cuenta distinta de la que tiene la sesión iniciada aquí, así que no se activó ni cambió nada. Inténtalo de nuevo y elige la cuenta con la que iniciaste sesión.",
       "other": "Esta vez la sincronización no funcionó. Todo se conserva en este dispositivo; se volverá a intentar."
     }
   }

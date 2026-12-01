@@ -129,7 +129,7 @@ export function createDrivePersonalRemote(opts: DrivePersonalRemoteOptions): Per
         await auth.grantScope(DRIVE_APPDATA_SCOPE);
       } catch (error) {
         // The window closed, access_denied, or the scope unticked: declined. Other failures (not signed in,
-        // the window could not open) are passed on.
+        // the window could not open, another account answered in it) are passed on.
         if (error instanceof AuthCancelledError) return 'declined';
         throw error;
       }

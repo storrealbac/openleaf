@@ -1,4 +1,4 @@
-import { AuthCancelledError, RemoteAuthError, type Account, type AuthPort, type AuthState } from '@core/application';
+import { AuthCancelledError, AuthOtherAccountError, RemoteAuthError, type Account, type AuthPort, type AuthState } from '@core/application';
 import { isRecord, type FetchLike } from './http';
 
 /*
@@ -94,9 +94,10 @@ export interface GoogleAuth extends AuthPort {
   /**
    * Opens Google's window once more, for the signed-in account, asking for drive.file plus `scope`
    * (e.g. DRIVE_INSTALL_SCOPE). Only inside a user gesture. On success the new token, which carries
-   * both, replaces the old one. Rejects with RemoteAuthError when nobody is signed in, and with
-   * AuthCancelledError when the window is closed or `scope` is not granted; the session is then
-   * left as it was.
+   * both, replaces the old one. Rejects with RemoteAuthError when nobody is signed in, with
+   * AuthCancelledError when the window is closed or `scope` is not granted, and with
+   * AuthOtherAccountError when the window is answered by another account (login_hint is only a hint);
+   * the session is then left as it was.
    */
   grantScope(scope: string): Promise<void>;
   /**
@@ -426,6 +427,8 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
       const answer = await askForToken('grantScope', google, { scope: scopes.join(' '), include_granted_scopes: false, prompt: '', login_hint: current.account.email }, [DRIVE_FILE_SCOPE, scope]);
       const account = await fetchAccount(answer.token);
       if (gen !== generation) throw new AuthCancelledError('grantScope: replaced by a sign-in or a sign-out');
+      // A permission asked for one account never becomes a sign-in as another one.
+      if (!sameAddress(account, current.account)) throw new AuthOtherAccountError('grantScope: another Google account answered than the one signed in');
       startSession(answer.token, account, answer.receivedAt + answer.expiresIn * 1000, answer.scopes);
       publish();
     },
@@ -467,6 +470,11 @@ function sameState(a: AuthState, b: AuthState): boolean {
   if (a.status === 'signed-in' && b.status === 'signed-in') return a.expiresAt === b.expiresAt && sameAccount(a.account, b.account);
   if (a.status === 'expired' && b.status === 'expired') return sameAccount(a.account, b.account);
   return true;
+}
+
+/** The same Google account: its address, whatever its case. */
+function sameAddress(a: Account, b: Account): boolean {
+  return a.email.toLowerCase() === b.email.toLowerCase();
 }
 
 function sameAccount(a: Account, b: Account): boolean {

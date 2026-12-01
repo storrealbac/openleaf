@@ -394,6 +394,7 @@
       "declined": "L’autorisation n’a pas été donnée. Tout continue de fonctionner sur cet appareil ; seule la synchronisation est désactivée.",
       "newerApp": "Vos données dans Google Drive ont été enregistrées par une version plus récente de l’application ; elles n’ont pas été modifiées. Rechargez la page pour obtenir la dernière version.",
       "remoteFull": "Votre Google Drive est plein : rien n’a pu y être enregistré. Tout est conservé sur cet appareil.",
+      "otherAccount": "Un autre compte Google que celui connecté ici a été choisi dans la fenêtre de Google : rien n’a été activé ni modifié. Réessayez en choisissant le compte avec lequel vous êtes connecté.",
       "other": "La synchronisation n’a pas fonctionné cette fois. Tout est conservé sur cet appareil ; elle sera retentée."
     }
   }

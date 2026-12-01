@@ -787,3 +787,224 @@ describe('PersonalSync: other tabs, sign-outs and other accounts during a sync',
     expect(stored.base?.words).toEqual(cloud.read(BOB.email)?.words);
   });
 });
+
+describe('PersonalSync: a page that goes in the middle of a sync', () => {
+  async function on(cloud: FakePersonalCloud, opts: Parameters<typeof device>[1] = {}): Promise<Device> {
+    const d = device(cloud, opts);
+    await d.app.personalSync.turnOn();
+    await run();
+    return d;
+  }
+
+  const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
+
+  /**
+   * The page of `d` goes (closed, reloaded, the browser crashed) during its next sync: before anything is written to
+   * this device, after the organization only, or after the organization and the words (so before the base is saved).
+   * What the page would do after that never happens: those calls never settle, so its sync never ends and the page
+   * does nothing more. `gone()`, once it is: the browser's store answers its other pages again. `reopen()` opens the
+   * app again on what this browser then keeps.
+   */
+  function goesDuringSync(d: Device, when: 'before the device write' | 'after the organization' | 'after the device write', cloud: FakePersonalCloud): { gone(): void; reopen(opts?: Parameters<typeof device>[1]): Device } {
+    const organization = d.ports.organization!;
+    const words = d.ports.personalWords!;
+    const update = organization.update.bind(organization);
+    const storeUpdate = d.store.update.bind(d.store);
+    organization.update = async (change) => {
+      if (when === 'before the device write') return never();
+      const written = await update(change);
+      d.store.update = () => never();
+      if (when === 'after the organization') {
+        words.add = () => never();
+        words.remove = () => never();
+      }
+      return written;
+    };
+    const gone = (): void => {
+      d.store.update = storeUpdate;
+    };
+    return {
+      gone,
+      reopen: (opts = {}) => {
+        gone();
+        return device(cloud, { store: d.store, organization: d.organization, words: d.words, granted: true, ...opts });
+      },
+    };
+  }
+
+  it('after it wrote this device, before its record is saved: a tag and a word then removed on another computer do not come back', async () => {
+    const cloud = new FakePersonalCloud();
+    const c1 = await on(cloud);
+    const c2 = await on(cloud);
+    await c1.app.projects.organize((o) => withProjectsTagged(withTag(o, { name: 'Thesis', color: RED }, 't'), ['remote:F1'], 't', true));
+    await c1.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    const page = goesDuringSync(c2, 'after the device write', cloud);
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect((await data(c2)).words).toEqual(['w']);
+    expect((await data(c2)).organization.tagged).toEqual({ 'remote:F1': ['t'] });
+    await c1.ports.personalWords!.remove('w');
+    await c1.app.projects.organize((o) => withoutTag(o, 't'));
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    expect(cloud.read(ADA.email)).toEqual(EMPTY_PERSONAL_DATA);
+    const again = page.reopen();
+    await run();
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect(cloud.read(ADA.email)).toEqual(EMPTY_PERSONAL_DATA);
+    expect(await data(c1)).toEqual(EMPTY_PERSONAL_DATA);
+    expect(await data(again)).toEqual(EMPTY_PERSONAL_DATA);
+  });
+
+  it('after it wrote this device: a word the person removes here before signing in again stays removed', async () => {
+    const cloud = new FakePersonalCloud();
+    const c1 = await on(cloud);
+    const c2 = await on(cloud);
+    await c1.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    const page = goesDuringSync(c2, 'after the device write', cloud);
+    await run(PERSONAL_SYNC_PULL_MS);
+    const again = page.reopen({ signedIn: false, granted: false });
+    await run();
+    expect(await again.ports.personalWords!.words()).toEqual(['w']);
+    await again.ports.personalWords!.remove('w');
+    again.auth.grant();
+    await run();
+    expect(await again.ports.personalWords!.words()).toEqual([]);
+    expect(cloud.read(ADA.email)?.words).toEqual([]);
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect(await c1.ports.personalWords!.words()).toEqual([]);
+  });
+
+  it('after it wrote this device, as another tab turns the sync off: a word the person removes here before turning it on again stays removed', async () => {
+    const cloud = new FakePersonalCloud();
+    const c1 = await on(cloud);
+    const c2 = await on(cloud);
+    await c1.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    const page = goesDuringSync(c2, 'after the device write', cloud);
+    await run(PERSONAL_SYNC_PULL_MS);
+    page.gone();
+    await c2.store.update((r) => ({ ...r, choice: 'off' }));
+    const again = page.reopen();
+    await run();
+    expect(again.app.personalSync.state().status).toBe('off');
+    await again.ports.personalWords!.remove('w');
+    await again.app.personalSync.turnOn();
+    await run();
+    expect(await again.ports.personalWords!.words()).toEqual([]);
+    expect(cloud.read(ADA.email)?.words).toEqual([]);
+  });
+
+  it('after it wrote this device, with another tab open: a word then removed on another computer does not come back when that tab syncs', async () => {
+    const cloud = new FakePersonalCloud();
+    const c1 = await on(cloud);
+    const c2 = await on(cloud);
+    const other = device(cloud, { store: c2.store, organization: c2.organization, words: c2.words, signedIn: false });
+    await c1.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    const page = goesDuringSync(c2, 'after the device write', cloud);
+    await run(PERSONAL_SYNC_PULL_MS);
+    page.gone();
+    expect(await other.ports.personalWords!.words()).toEqual(['w']);
+    await c1.ports.personalWords!.remove('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    other.auth.grant();
+    await run();
+    expect(await other.ports.personalWords!.words()).toEqual([]);
+    expect(cloud.read(ADA.email)?.words).toEqual([]);
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect(await c1.ports.personalWords!.words()).toEqual([]);
+  });
+
+  it('after it took a word off this device: the word put back on another computer is not removed again', async () => {
+    const cloud = new FakePersonalCloud();
+    const c1 = await on(cloud);
+    await c1.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    const c2 = await on(cloud);
+    await c1.ports.personalWords!.remove('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    const page = goesDuringSync(c2, 'after the device write', cloud);
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect(await c2.ports.personalWords!.words()).toEqual([]);
+    await c1.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    expect(cloud.read(ADA.email)?.words).toEqual(['w']);
+    const again = page.reopen();
+    await run();
+    expect(cloud.read(ADA.email)?.words).toEqual(['w']);
+    expect(await again.ports.personalWords!.words()).toEqual(['w']);
+  });
+
+  it('between the organization and the words: the tag then deleted on another computer stays deleted, the word still arrives', async () => {
+    const cloud = new FakePersonalCloud();
+    const c1 = await on(cloud);
+    const c2 = await on(cloud);
+    await c1.app.projects.organize((o) => withProjectsTagged(withTag(o, { name: 'Thesis', color: RED }, 't'), ['remote:F1'], 't', true));
+    await c1.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    const page = goesDuringSync(c2, 'after the organization', cloud);
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect((await data(c2)).organization.tags.map((t) => t.id)).toEqual(['t']);
+    expect((await data(c2)).words).toEqual([]);
+    await c1.app.projects.organize((o) => withoutTag(o, 't'));
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    const again = page.reopen();
+    await run();
+    await run(PERSONAL_SYNC_PULL_MS);
+    for (const d of [c1, again]) {
+      expect((await data(d)).organization.tags).toEqual([]);
+      expect((await data(d)).words).toEqual(['w']);
+    }
+    expect(cloud.read(ADA.email)).toEqual({ ...EMPTY_PERSONAL_DATA, words: ['w'] });
+  });
+
+  // The other window: the sync knows what it is about to write, and this device has none of it yet.
+  it('before it wrote this device: what it was bringing is not taken for removed here, and what the person adds meanwhile is kept', async () => {
+    const cloud = new FakePersonalCloud();
+    const c1 = await on(cloud);
+    await c1.ports.personalWords!.add('old');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    const c2 = await on(cloud);
+    await c1.ports.personalWords!.remove('old');
+    await c1.ports.personalWords!.add('new');
+    await c1.app.projects.organize((o) => withProjectsTagged(withTag(o, { name: 'Thesis', color: RED }, 't'), ['remote:F1'], 't', true));
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    const page = goesDuringSync(c2, 'before the device write', cloud);
+    await run(PERSONAL_SYNC_PULL_MS);
+    expect(await data(c2)).toEqual({ ...EMPTY_PERSONAL_DATA, words: ['old'] });
+    // Another page of this browser, without a session, adds a word and archives a project.
+    await c2.words.tab().add('mine');
+    await c2.organization.tab().update((o) => withProjectsArchived(o, ['remote:F2'], true));
+    const again = page.reopen();
+    await run();
+    await run(PERSONAL_SYNC_PULL_MS);
+    for (const d of [c1, again]) {
+      expect((await data(d)).words).toEqual(['mine', 'new']);
+      expect((await data(d)).organization.tagged).toEqual({ 'remote:F1': ['t'] });
+      expect((await data(d)).organization.archived).toEqual(['remote:F2']);
+    }
+    expect(cloud.read(ADA.email)?.words).toEqual(['mine', 'new']);
+  });
+
+  it("before it wrote this device, opened again as another account: nothing of the first account's sync reaches this device or the other document", async () => {
+    const cloud = new FakePersonalCloud();
+    const c1 = await on(cloud);
+    const c2 = await on(cloud);
+    await c1.ports.personalWords!.add('ada-word');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    const page = goesDuringSync(c2, 'before the device write', cloud);
+    await run(PERSONAL_SYNC_PULL_MS);
+    const bob = page.reopen({ account: BOB });
+    await run();
+    expect(await bob.ports.personalWords!.words()).toEqual([]);
+    expect(cloud.read(BOB.email)?.words ?? []).toEqual([]);
+    expect((await bob.store.load()).account).toBe(BOB.email);
+    // Ada again: her word is in her document and comes to this device.
+    await bob.auth.signOut();
+    bob.auth.grant(ADA);
+    await run();
+    expect(cloud.read(ADA.email)?.words).toEqual(['ada-word']);
+    expect(await bob.ports.personalWords!.words()).toEqual(['ada-word']);
+  });
+});

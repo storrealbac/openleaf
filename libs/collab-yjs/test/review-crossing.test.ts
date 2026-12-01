@@ -499,6 +499,100 @@ describe('an insertion resolved while someone else types inside it', () => {
   });
 });
 
+describe('an insertion that someone types inside of while its author types at its ends', () => {
+  /** Yjs keeps the write of the higher client id: either may be the one that is not kept. */
+  const IDS = [
+    [5, 9],
+    [9, 5],
+  ] as const;
+
+  for (const [a, c] of IDS) {
+    it(`leaves each with their own text pending, once (clients ${a} and ${c})`, () => {
+      const { ada, bob } = withInsertion();
+      const cy = copyOf(ada);
+      ada.ydoc.clientID = a;
+      cy.ydoc.clientID = c;
+      tracked(cy, 'Cy', 6, 0, 'X');
+      type(ada, 'Ada', 8, 'fat ');
+      settle(ada, bob, cy);
+      for (const d of [ada, bob, cy]) {
+        expect(d.readText('main.tex')).toBe('The biXg fat cat.');
+        const pending = shown(d);
+        expect(pending.filter((x) => x[1] === 'Cy')).toEqual([['insert', 'Cy', 'X']]);
+        expect(pending.filter((x) => x[1] === 'Ada').map((x) => x[2]).join('|').replace('g |fat', 'g fat')).toBe('bi|g fat ');
+      }
+      // Rejecting the one leaves the other's.
+      bob.review.reject(bob.review.changes().filter((x) => x.author === 'Ada').map((x) => x.id));
+      settle(ada, bob, cy);
+      for (const d of [ada, bob, cy]) expect([d.readText('main.tex'), shown(d)]).toEqual(['The Xcat.', [['insert', 'Cy', 'X']]]);
+    });
+
+    it(`the same when a reviewer accepts it meanwhile, having seen neither (clients ${a} and ${c})`, () => {
+      for (const way of ['Cy first', 'Bob first', 'at once'] as const) {
+        const { ada, bob, id } = withInsertion();
+        const cy = copyOf(ada);
+        ada.ydoc.clientID = a;
+        cy.ydoc.clientID = c;
+        tracked(cy, 'Cy', 6, 0, 'X');
+        type(ada, 'Ada', 8, 'fat ');
+        bob.review.accept(id);
+        if (way === 'Cy first') send(cy, ada);
+        if (way === 'Bob first') send(bob, ada);
+        if (way === 'at once') {
+          send(bob, cy);
+          send(cy, ada);
+        }
+        settle(ada, bob, cy);
+        for (const d of [ada, bob, cy]) {
+          expect(d.readText('main.tex'), way).toBe('The biXg fat cat.');
+          expect(shown(d), way).toEqual([
+            ['insert', 'Cy', 'X'],
+            ['insert', 'Ada', 'fat '],
+          ]);
+        }
+      }
+    });
+
+    it(`the same when the author goes on at its end in two windows (clients ${a} and ${c})`, () => {
+      const { ada, bob } = withInsertion();
+      const tab = copyOf(ada);
+      ada.ydoc.clientID = a;
+      tab.ydoc.clientID = c;
+      type(tab, 'Ada', 8, 'one ');
+      type(ada, 'Ada', 8, 'two ');
+      settle(ada, bob, tab);
+      for (const d of [ada, bob, tab]) {
+        expect(shown(d).map((x) => x[2]).join('')).toBe(d.readText('main.tex').slice(4, -4));
+      }
+    });
+
+    it(`and nothing twice when one of them was decided before the other is known (clients ${a} and ${c})`, () => {
+      const { ada, bob } = withInsertion();
+      const cy = copyOf(ada);
+      ada.ydoc.clientID = a;
+      cy.ydoc.clientID = c;
+      type(ada, 'Ada', 8, 'fat ');
+      settle(ada, bob);
+      tracked(cy, 'Cy', 6, 0, 'X');
+      bob.review.accept(only(bob));
+      settle(ada, bob, cy);
+      for (const d of [ada, bob, cy]) expect([d.readText('main.tex'), shown(d)]).toEqual(['The biXg fat cat.', [['insert', 'Cy', 'X']]]);
+      // Split again later: what was decided is not asked again.
+      tracked(ada, 'Ada', 9, 0, 'Y');
+      settle(ada, bob, cy);
+      tracked(cy, 'Cy', 5, 0, 'W');
+      settle(ada, bob, cy);
+      for (const d of [ada, bob, cy]) {
+        expect(shown(d)).toEqual([
+          ['insert', 'Cy', 'W'],
+          ['insert', 'Cy', 'X'],
+          ['insert', 'Ada', 'Y'],
+        ]);
+      }
+    });
+  }
+});
+
 // --- random ---
 
 const SEED = 20261201;
@@ -629,6 +723,52 @@ describe('random edits, reviews and exchanges on three copies', () => {
     // The generator does make what it is about.
     expect(checked).toBeGreaterThan(RUNS * 10);
     expect(late).toBeGreaterThan(RUNS / 4);
+  });
+
+  it(`every character typed is in a pending suggestion of who typed it, wherever three people type (seed ${SEED + 2}, ${RUNS} runs)`, () => {
+    const rand = random(SEED + 2);
+    const int = (n: number) => Math.floor(rand() * n);
+    for (let run = 0; run < RUNS; run++) {
+      const first = fresh('0');
+      const docs = [first, copyOf(first), copyOf(first)];
+      const names = ['Ada', int(3) === 0 ? 'Ada' : 'Bob', 'Cy'];
+      const by = new Map<string, string>();
+      const script: string[] = [];
+      let next = 0x4e00;
+      for (let i = 0; i < 30; i++) {
+        const who = int(3);
+        const doc = docs[who] ?? first;
+        const name = names[who] ?? '';
+        if (int(3) > 0) {
+          const length = doc.readText('main.tex').length;
+          // Often at an end of a suggestion of theirs, or inside someone's.
+          const changes = doc.review.changes();
+          const c = changes[int(changes.length)];
+          const at = c?.kind === 'insert' && int(4) > 0 ? ([c.range.to, c.range.to, c.range.from, c.range.from + int(c.range.to - c.range.from + 1)][int(4)] ?? 0) : int(length + 1);
+          const ch = String.fromCharCode(next++);
+          by.set(ch, name);
+          script.push(`${who} types ${ch} at ${at}`);
+          tracked(doc, name, at, 0, ch);
+        } else {
+          const to = (who + 1 + int(2)) % 3;
+          script.push(`${who} -> ${to}`);
+          send(doc, docs[to] ?? first);
+        }
+      }
+      settle(...docs);
+      try {
+        const text = first.readText('main.tex');
+        for (const d of docs) expect([d.readText('main.tex'), d.review.changes()]).toEqual([text, first.review.changes()]);
+        for (const [ch, name] of by) {
+          const at = text.indexOf(ch);
+          const covers = first.review.changes().some((c) => c.kind === 'insert' && c.author === name && c.range.from <= at && at < c.range.to);
+          expect(covers, `${ch} of ${name} is in no suggestion of theirs`).toBe(true);
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`run ${run}: ${message}\n--- script ---\n${script.join('\n')}`, { cause: error });
+      }
+    }
   });
 
   it(`the copies end alike when everyone edits and reviews (seed ${SEED + 1}, ${RUNS} runs)`, () => {

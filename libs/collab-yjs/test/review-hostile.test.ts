@@ -58,6 +58,8 @@ describe('a record removed with a `seen` that is not what it should be', () => {
     ['had has a clock that is none', { ...good, had: [1, 1e300] }],
     ['had is nested', { ...good, had: [[1, 2]] }],
     ['accepted is a word', { ...good, accepted: 'yes' }],
+    ['start and end are none', { ...good, gone: [], start: 'x', end: [1, -BILLIONS] }],
+    ['start and end are nowhere', { ...good, start: [1, BILLIONS], end: [BILLIONS, BILLIONS] }],
     ['it is a list of billions', [1, 0, BILLIONS]],
     ['it is null', null],
     ['it is a number', BILLIONS],
@@ -74,7 +76,7 @@ describe('a record removed with a `seen` that is not what it should be', () => {
         goesOn(ada, eve);
         expect(ada.readText('main.tex')).toBe(kind === 'insert' ? 'The big fat cat.' : 'aef.');
         // A value that cannot be read counts as none (an earlier version's removal); a list of billions is a list like another.
-        if (!name.startsWith('gone names')) expect(shown(ada)).toEqual([]);
+        if (!/^gone names|^start and end/.test(name)) expect(shown(ada)).toEqual([]);
         for (const c of ada.review.changes()) ada.review.reject(c.id);
         goesOn(ada, eve);
       });

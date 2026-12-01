@@ -7,6 +7,7 @@ import { Outlet, useRevalidator } from 'react-router';
 import { productionServices } from '../composition/production';
 import { ServicesContext } from '../composition/services';
 import { MessagePage } from '../features/settings/MessagePage';
+import { reloadIfSiteAnswers } from '../lazy/reload';
 import { useAskBeforeUnload } from '../state/before-unload';
 import { useLanguageStore } from '../state/language';
 import { useTheme } from '../state/theme';
@@ -48,9 +49,13 @@ export function HydrateFallback() {
 function TextsFailed() {
   const texts = textsWithoutCatalogs(preferredLanguage());
   const { revalidate, state } = useRevalidator();
+  const retry = async (): Promise<void> => {
+    await revalidate();
+    if (!instance) await reloadIfSiteAnswers();
+  };
   return (
     <MessagePage message={texts.textsFailed}>
-      <Button onClick={() => void revalidate()} disabled={state === 'loading'}>
+      <Button onClick={() => void retry()} disabled={state === 'loading'}>
         {texts.retry}
       </Button>
     </MessagePage>

@@ -700,14 +700,21 @@ export class RemoteSync {
    * what the other saved. `kept` is the link the session goes on with, `moved` whether it names another file than
    * before (or none): the access list is then the stored one, and this service leaves its file for that one, unless
    * it is closed or is making a file itself (its claim decides then). For the same file it keeps its own link: the
-   * remote file says which revision is newer at the next run.
+   * remote file says which revision is newer at the next run; and what the record brought counts as not in the remote
+   * file, unless its link says that just this content is.
    */
   absorbStored(stored: StoredProject, kept: RemoteLink | null, moved: boolean): void {
     const follows = !this.closed && !this.linking && kept?.remoteId !== this.link?.remoteId;
     if (follows) this.leaveFile();
     if (moved) this.replaceAccess(stored.access);
-    this.mergeIn(stored.remote?.remoteId === kept?.remoteId ? stored : { ...stored, access: null });
-    if (!follows) return;
+    const before = this.fingerprint();
+    const same = stored.remote?.remoteId === kept?.remoteId;
+    this.mergeIn(same ? stored : { ...stored, access: null });
+    if (!follows) {
+      const now = this.fingerprint();
+      if (this.link && now !== before && !(same && now === stored.remote?.syncedFingerprint)) this.noteChange();
+      return;
+    }
     if (kept) this.takeLink(kept);
     else this.emit({ status: 'local-only' });
   }

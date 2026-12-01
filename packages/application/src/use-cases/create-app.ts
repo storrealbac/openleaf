@@ -119,7 +119,7 @@ export function createApp(ports: Ports): App {
     // Opened on purpose (share link, "Open with", the picker): a project this person had left is listed again.
     openRemoteProject: (remoteId) => changing(openRemoteProject(remoteId).then(async (id) => (await rejoinProject(ports, remoteId), id))),
 
-    requestRemoteAccess: (remoteId) => ports.sharing.requestAccess(remoteId),
+    requestRemoteAccess: (remoteId, signal) => ports.sharing.requestAccess(remoteId, signal),
 
     personalSync: new AppPersonalSync(ports),
   };

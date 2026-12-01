@@ -89,7 +89,8 @@
     "needsApproval": {
       "body": "Dieses Projekt wurde mit Ihnen geteilt. $t(common:appName) darf nur Drive-Dateien öffnen, die Sie dafür auswählen: Wählen Sie diese eine Datei einmal im Fenster von Google aus, dann öffnet sie sich.",
       "action": "Datei in Google Drive auswählen",
-      "cancelled": "Die Datei wurde nicht ausgewählt. Wählen Sie sie aus, um das Projekt zu öffnen."
+      "cancelled": "Die Datei wurde nicht ausgewählt. Wählen Sie sie aus, um das Projekt zu öffnen.",
+      "giveUp": "Dateiauswahl abbrechen"
     },
     "chooserUnavailable": {
       "body": "Die Dateiauswahl von Google funktioniert in diesem Browser mit seinen jetzigen Einstellungen nicht, deshalb lässt sich die Datei hier nicht auswählen. Meist ist ein Inhaltsblocker oder eine Datenschutzeinstellung die Ursache, zum Beispiel blockierte Drittanbieter-Cookies. Falls Google ein zweites Fenster geöffnet hat, schließen Sie es: Die Datei dort auszuwählen bewirkt nichts.",

@@ -91,7 +91,8 @@
     "needsApproval": {
       "body": "Este proyecto se compartió contigo. $t(common:appName) solo puede abrir los archivos de Drive que elijas para él: elige este archivo una vez en la ventana de Google y se abrirá.",
       "action": "Elegir el archivo en Google Drive",
-      "cancelled": "No se eligió el archivo. Elígelo para abrir el proyecto."
+      "cancelled": "No se eligió el archivo. Elígelo para abrir el proyecto.",
+      "giveUp": "Cancelar la elección del archivo"
     },
     "chooserUnavailable": {
       "body": "El selector de archivos de Google no funciona en este navegador tal como está configurado, así que el archivo no se puede elegir aquí. Suele causarlo un bloqueador de contenido o un ajuste de privacidad, por ejemplo las cookies de terceros bloqueadas. Si Google abrió una segunda ventana, ciérrala: elegir el archivo ahí no hace nada.",

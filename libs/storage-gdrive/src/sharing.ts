@@ -189,7 +189,7 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
 
   /**
    * Opens the Picker on one file and settles on the first answer, after a time limit while it has not said 'loaded', or
-   * when `ended` aborts (the account that asked is no longer signed in). It is closed then, whatever settled it.
+   * when `ended` aborts (endOfRequest). It is closed then, whatever settled it.
    */
   function pick(api: GooglePickerApi, token: string, fileId: string, ended: AbortSignal): Promise<'granted' | 'cancelled'> {
     return new Promise((resolve, reject) => {
@@ -254,7 +254,7 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
         // The builder's own message may name the key: it is not passed on.
         finish(new SharingUnavailableError('requestAccess: Google Picker could not start here'));
       }
-      ended.addEventListener('abort', () => finish(chooserSignedOut()));
+      ended.addEventListener('abort', () => finish(endOfRequest(ended)));
     });
   }
 
@@ -304,7 +304,9 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
      * account. The script loads here, never earlier. It is unavailable (SharingUnavailableError) when
      * the script does not load within pickerLoadTimeoutMs, the builder throws, Picker answers ERROR, it
      * does not say 'loaded' within PICKER_READY_TIMEOUT_MS, or it neither says 'loaded' nor answers within
-     * pickerTimeoutMs. Once it has said 'loaded' it stays open for as long as the person takes.
+     * pickerTimeoutMs. Once it has said 'loaded' it stays open for as long as the person takes; when
+     * `signal` aborts (they leave it from the page) it is closed, or not built any more, and the answer is
+     * 'cancelled': a frame that said 'loaded' may then show a page of Google's own that answers nothing.
      * The 'loaded' limit is for a browser that blocks Google's frame (a content blocker, blocked
      * third-party cookies): the frame then shows Google's own sign-in page and tells this page nothing,
      * and its "Sign in" button opens a second window whose Select does nothing (measured on 2026-11-30
@@ -314,28 +316,33 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
      * no Picker is built any more, and one on screen is closed, because what is picked in it would be
      * granted to the account whose token it was built with.
      */
-    async requestAccess(remoteId) {
+    async requestAccess(remoteId, signal) {
       const asker = accountOf(opts.auth.getState());
       if (opts.auth.token() === null || asker === null) throw chooserSignedOut();
+      if (signal?.aborted) return 'cancelled';
       const ended = new AbortController();
       const off = opts.auth.onState((s) => {
-        if (accountOf(s) !== asker) ended.abort();
+        if (accountOf(s) !== asker) ended.abort(chooserSignedOut());
       });
+      const giveUp = () => ended.abort('cancelled');
+      signal?.addEventListener('abort', giveUp);
       try {
         let api: GooglePickerApi;
         try {
           api = await orAborted(withTimeout(loadPicker(), pickerLoadTimeoutMs), ended.signal);
         } catch {
-          if (ended.signal.aborted) throw chooserSignedOut();
+          if (ended.signal.aborted) return settle(ended.signal);
           // The loader's message is not passed on: it might name the key or the token.
           throw new SharingUnavailableError('requestAccess: Google Picker could not load here');
         }
         // The first load of the page takes seconds, and the token may have been renewed meanwhile: read now.
         const token = opts.auth.token();
-        if (token === null || ended.signal.aborted) throw chooserSignedOut();
+        if (ended.signal.aborted) return settle(ended.signal);
+        if (token === null) throw chooserSignedOut();
         return await pick(api, token, remoteId, ended.signal);
       } finally {
         off();
+        signal?.removeEventListener('abort', giveUp);
       }
     },
 
@@ -351,6 +358,19 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
 /** requestAccess with nobody signed in, or no longer the account that asked. */
 function chooserSignedOut(): RemoteAuthError {
   return new RemoteAuthError('requestAccess: not signed in to Google Drive, or the sign-in has expired');
+}
+
+/** A request that ended before any Picker was built, settled as endOfRequest says. */
+function settle(ended: AbortSignal): 'cancelled' {
+  const end = endOfRequest(ended);
+  if (end instanceof Error) throw end;
+  return end;
+}
+
+/** How an ended request settles: 'cancelled' when the person gave it up, else its error (the account is gone). */
+function endOfRequest(ended: AbortSignal): 'cancelled' | Error {
+  const reason: unknown = ended.reason;
+  return reason instanceof Error ? reason : 'cancelled';
 }
 
 /** `p`, or a rejection as soon as `signal` aborts. */

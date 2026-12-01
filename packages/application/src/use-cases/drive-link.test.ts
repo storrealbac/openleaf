@@ -92,8 +92,25 @@ class HeldRemote extends MemoryRemoteStore {
  * `failNextCheckedSave(how)` makes the next checked save fail instead, its answer held the same way: 'error' writes
  * nothing and rejects (the browser's database failed that one transaction); 'gone' finds the record removed (deleted
  * from the dashboard in another tab just before it).
+ * `holdNextUrgentSave()` makes the next urgent save write at once and answer only on `releaseUrgent()`: the IndexedDB
+ * store answers an urgent save after a second transaction (its blobs), so a read created in between answers first.
  */
 class HeldStore extends MemoryProjectStore {
+  private urgentArmed = false;
+  private urgentGate: Promise<void> = Promise.resolve();
+  private openUrgent: () => void = () => {};
+
+  holdNextUrgentSave(): void {
+    this.urgentArmed = true;
+    this.urgentGate = new Promise<void>((resolve) => {
+      this.openUrgent = resolve;
+    });
+  }
+
+  releaseUrgent(): void {
+    this.openUrgent();
+  }
+
   private armed = false;
   private failing: 'error' | 'gone' | null = null;
   private gate: Promise<void> = Promise.resolve();
@@ -159,6 +176,14 @@ class HeldStore extends MemoryProjectStore {
   }
 
   override save(project: StoredProject, check?: SaveCheck): Promise<SaveResult> {
+    if (check?.urgent && this.urgentArmed) {
+      this.urgentArmed = false;
+      const gate = this.urgentGate;
+      return super.save(project, check).then(async (result) => {
+        await gate;
+        return result;
+      });
+    }
     if (!this.armed || !check || check.urgent) return super.save(project, check);
     const failing = this.failing;
     this.failing = null;
@@ -352,6 +377,119 @@ describe('a session closed while its first link is in flight', () => {
     expect(await unknownFiles(b, id)).toEqual([]);
     expect(liveFiles(b)).toHaveLength(1);
   });
+
+  for (const order of ['memory', 'IndexedDB', 'memory, page hidden first'] as const) {
+    it(`NoDuplicateFile (drive-link VERDICT-after3-N1b, order: ${order}): a leave while the second claim's write is refused does not orphan the file stored first`, async () => {
+      const b = browser();
+      const id = await b.tab().createProject('X');
+      const first = await b.tab().openProject(id);
+      b.remote.holdNext('create');
+      const linking1 = outcome(first.linkToRemote());
+      await b.remote.applied;
+      await first.close();
+      const second = await b.tab().openProject(id);
+      second.document.createText('a.tex', 'A');
+      b.remote.holdNext('create');
+      const linking2 = outcome(second.linkToRemote());
+      await b.remote.applied;
+      expect(liveFiles(b)).toHaveLength(2);
+      // Both claims read the record without a link: the second's read first, its answer held.
+      b.store.holdNextLoad();
+      b.remote.releaseOne(1);
+      await b.store.loading;
+      b.remote.release();
+      expect(await linking1).toBe('resolved');
+      const file1 = await storedLink(b, id);
+      expect(file1).not.toBeNull();
+      // The second claim takes its link and writes: refused (the first one's is stored), the refusal held.
+      b.store.holdNextCheckedSave();
+      b.store.releaseLoad();
+      await b.store.held;
+      // The user leaves meanwhile: the urgent save carries the second link, over the first one.
+      second.document.createText('b.tex', 'B');
+      if (order === 'IndexedDB') b.store.holdNextUrgentSave();
+      if (order === 'memory, page hidden first') {
+        void second.flush();
+        second.document.createText('c.tex', 'C');
+      }
+      const closing = second.close();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await storedLink(b, id)).not.toBe(file1);
+      b.store.release();
+      // IndexedDB: the claim's second read answers before the urgent save does.
+      await vi.advanceTimersByTimeAsync(0);
+      b.store.releaseUrgent();
+      await linking2;
+      await closing;
+      await autosave();
+      expect(await unknownFiles(b, id)).toEqual([]);
+      expect(liveFiles(b)).toHaveLength(1);
+      expect(await storedLink(b, id)).toBe(file1);
+    });
+  }
+
+  for (const window of ['load', 'refused write'] as const) {
+    it(`NoDuplicateFile (drive-link VERDICT-after3-N1c, ${window}): two "Save as a new file", with a leave in the second claim, leave one live file, the one stored first`, async () => {
+      const b = browser();
+      const id = await b.tab().createProject('X');
+      const start = await b.tab().openProject(id);
+      await start.linkToRemote();
+      await start.close();
+      await autosave();
+      const file0 = liveFiles(b)[0] ?? '';
+      b.remote.removeBehind(file0);
+      /** A session of the project that found its Drive file gone. */
+      const open = async () => {
+        const session = await b.tab().openProject(id);
+        await session.syncNow();
+        await vi.waitFor(() => {
+          expect(session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+        });
+        return session;
+      };
+      const first = await open();
+      b.remote.holdNext('create');
+      const linking1 = outcome(first.linkToRemote());
+      await b.remote.applied;
+      await first.close();
+      const second = await open();
+      second.document.createText('a.tex', 'A');
+      b.remote.holdNext('create');
+      const linking2 = outcome(second.linkToRemote());
+      await b.remote.applied;
+      expect(liveFiles(b)).toHaveLength(2);
+      b.store.holdNextLoad();
+      b.remote.releaseOne(1);
+      await b.store.loading;
+      b.remote.release();
+      expect(await linking1).toBe('resolved');
+      const file1 = await storedLink(b, id);
+      expect(file1).not.toBe(file0);
+      let closing: Promise<void>;
+      if (window === 'load') {
+        // Left while the claim's read is open: the urgent save carries the gone file.
+        closing = second.close();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(await storedLink(b, id)).toBe(file0);
+        b.store.releaseLoad();
+      } else {
+        b.store.holdNextCheckedSave();
+        b.store.releaseLoad();
+        await b.store.held;
+        second.document.createText('b.tex', 'B');
+        closing = second.close();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(await storedLink(b, id)).not.toBe(file1);
+        b.store.release();
+      }
+      await linking2;
+      await closing;
+      await autosave();
+      expect(await unknownFiles(b, id)).toEqual([]);
+      expect(liveFiles(b)).toHaveLength(1);
+      expect(await storedLink(b, id)).toBe(file1);
+    });
+  }
 
   it('drive-link cx6, then again: a third "Save to Google Drive" after both settled creates no file', async () => {
     const b = browser();

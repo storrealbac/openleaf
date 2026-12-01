@@ -3,7 +3,7 @@ import { ReferenceAuthError, ReferenceBusyError, ReferenceNetworkError, Referenc
 import { createZoteroSource } from '../src/index';
 import { SIM_FIXTURE, ZoteroSimulator, seedFixture } from '../testing/simulator';
 import { dumpDatabase } from './databases';
-import { advance, countingFetch, createZoteroHarness, forgetTold, heldFetch } from './harness';
+import { advance, countingFetch, createZoteroHarness, forgetTold, heldFetch, holdNextEvent } from './harness';
 
 const ADA = SIM_FIXTURE.users.ada;
 
@@ -194,6 +194,39 @@ describe('remember, restore and forget', () => {
     await h.source.forget();
     expect(await dumpDatabase(h.dbName)).toEqual([]);
     expect(await h.source.remembered()).toBe(false);
+  });
+
+  it("a connect ended by another tab's forget leaves alone the same key remembered since (zotero-account cx10)", async () => {
+    const h = createZoteroHarness();
+    const saved = holdNextEvent(IDBTransaction.prototype, 'oncomplete');
+    const connecting = rejection(h.source.connect(h.keys.good, { remember: true }));
+    // The key is stored; its tab has not handled that yet.
+    await saved.reached;
+    const other = h.make();
+    const told = forgetTold(h.dbName);
+    await other.forget();
+    await told;
+    await other.connect(h.keys.good, { remember: true });
+    saved.release();
+    expect(await connecting).toBeInstanceOf(ReferenceAuthError);
+    expect(h.source.account()).toBeNull();
+    expect(other.account()).not.toBeNull();
+    expect(await h.make().restore()).not.toBeNull();
+  });
+
+  it("a key stored after another tab's forget, by a connect told of it, is taken out again", async () => {
+    const h = createZoteroHarness();
+    const opened = holdNextEvent(IDBRequest.prototype, 'onsuccess');
+    const connecting = rejection(h.source.connect(h.keys.good, { remember: true }));
+    await opened.reached;
+    const other = h.make();
+    const told = forgetTold(h.dbName);
+    await other.forget();
+    await told;
+    opened.release();
+    expect(await connecting).toBeInstanceOf(ReferenceAuthError);
+    expect(h.source.account()).toBeNull();
+    expect(await dumpDatabase(h.dbName)).toEqual([]);
   });
 
   it('a key remembered after a forget stays, when a tab is told of that forget late', async () => {

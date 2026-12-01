@@ -196,3 +196,29 @@ export function forgetTold(dbName: string): Promise<void> {
     };
   });
 }
+
+/**
+ * Holds the next IndexedDB handler set as `name` (one event of one operation) until `release()`: a tab too busy, or
+ * frozen, to handle it, while the database has long done the work. `reached` resolves when the event is there.
+ */
+export function holdNextEvent(proto: IDBTransaction | IDBRequest, name: 'oncomplete' | 'onsuccess'): { reached: Promise<void>; release(): void } {
+  const own = Object.getOwnPropertyDescriptor(proto, name);
+  const set = own?.set;
+  if (!own || !set) throw new Error(`${name} is not a settable property here`);
+  let reach = (): void => {};
+  let run = (): void => {
+    throw new Error(`${name} was not reached`);
+  };
+  const reached = new Promise<void>((resolve) => (reach = resolve));
+  Object.defineProperty(proto, name, {
+    ...own,
+    set(this: EventTarget, handler: (event: Event) => void) {
+      Object.defineProperty(proto, name, own);
+      set.call(this, (event: Event) => {
+        run = () => handler.call(this, event);
+        reach();
+      });
+    },
+  });
+  return { reached, release: () => run() };
+}

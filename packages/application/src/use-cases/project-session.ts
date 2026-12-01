@@ -225,8 +225,6 @@ class Session implements ProjectSession {
   private readonly saveListeners = new Set<(s: SaveState) => void>();
 
   private closed = false;
-  /** close() is over: the document is gone, and what comes later goes into the record as stored. */
-  private ended = false;
   /** Removals (and roles taken down) that Drive has not answered yet; none rejects. */
   private readonly takingRights = new Set<Promise<void>>();
   private closing: Promise<void> | null = null;
@@ -573,7 +571,7 @@ class Session implements ProjectSession {
       written = this.rotate(email(answer));
       written.catch(() => {});
       // Stored now, not after the autosave's pause: the page may go.
-      if (this.ended) await this.storeAccess();
+      if (this.closed) await this.storeAccess();
       else this.save().catch(() => {});
       return answer;
     });
@@ -591,7 +589,10 @@ class Session implements ProjectSession {
     }
   }
 
-  /** The access list into the record as stored, for a session that is over. Never rejects. */
+  /**
+   * The access list of a closed session into the record as stored: what was typed is stored by the flushes of close(),
+   * and a project deleted meanwhile stays deleted. Never rejects.
+   */
   private storeAccess(): Promise<void> {
     const run = this.writing.then(async () => {
       for (let round = 1; round <= MAX_SAVE_ROUNDS; round++) {
@@ -634,7 +635,8 @@ class Session implements ProjectSession {
 
   /** An access list changed here: stored, uploaded now; rejects when the upload did not succeed. */
   private async changeAccess(access: ProjectAccess): Promise<void> {
-    this.markDirty();
+    // A closed session stores it alone (storeAccess).
+    if (!this.closed) this.markDirty();
     const written = this.sync.setAccess(access);
     // A rotation counts from now on, not from the upload's answer: the keys it removes are not trusted any more.
     this.notePending();
@@ -963,21 +965,23 @@ class Session implements ProjectSession {
       if (answers) {
         await answers;
         // The list without whoever Drive just removed, when that answer is here by now.
-        await this.flush().catch(() => {});
         list = this.sync.accessPending() ? this.lastRun(true) : null;
       }
-      this.ended = true;
       this.document.destroy();
       this.chatPart.destroy();
       if (list) this.app.waits(this.listRun(list, run));
     }
   }
 
-  /** The last run of an access list that came after the one of the content (`before`): after it, from the link it left. */
+  /**
+   * The last run of an access list that came after the one of the content (`before`): after it, from the link it left.
+   * None for a project deleted meanwhile.
+   */
   private async listRun(list: FinalSync, before: Promise<void>): Promise<void> {
     await before;
-    const stored = (await this.ports.store.load(this.id).catch(() => null))?.remote;
-    await this.app.finalSync(stored?.remoteId === list.link.remoteId ? { ...list, link: stored } : list);
+    const stored = await this.ports.store.load(this.id).catch(() => undefined);
+    if (stored === null) return;
+    await this.app.finalSync(stored?.remote?.remoteId === list.link.remoteId ? { ...list, link: stored.remote } : list);
   }
 
   /** What the last run after close needs, or null when it has nothing to do, may not run or cannot be made. */

@@ -476,6 +476,63 @@ describe('two writers of one project record', () => {
   });
 });
 
+describe('a tab of an older version of the app, which saves no write counter (kept open across an update)', () => {
+  /** The older version's tab saves the project with one more file: the whole record, unchecked, without what it does not know. */
+  async function olderTabSaves(b: Browser, id: string, path: string, text: string): Promise<void> {
+    const stored = await b.store.load(id);
+    if (!stored) throw new Error('project gone');
+    const doc = b.ports.documents.decode(stored.state);
+    doc.createText(path, text);
+    b.store.saveBeforeCounters({ ...stored, meta: { ...stored.meta, updatedAt: Date.now() }, state: doc.encode() });
+    doc.destroy();
+  }
+
+  for (const how of ['autosave', 'close'] as const) {
+    it(`EditKept: what the older tab saved twice stays on the device after the ${how} of a tab that read the first of its saves`, async () => {
+      const b = browser();
+      const id = await b.tab().createProject('X');
+      await olderTabSaves(b, id, 'old1.tex', '1');
+      const tab = await b.tab().openProject(id);
+      await vi.advanceTimersByTimeAsync(10);
+      await olderTabSaves(b, id, 'old2.tex', '2');
+      tab.document.createText('a.tex', 'A');
+      if (how === 'autosave') await autosave();
+      else await tab.close();
+      expect((await onDevice(b, id))?.files).toEqual({ 'a.tex': 'A', 'old1.tex': '1', 'old2.tex': '2' });
+      await tab.close();
+    });
+  }
+
+  it('RenameKept: a dashboard rename that read the older tab\'s first save keeps what its second one added', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    await olderTabSaves(b, id, 'old1.tex', '1');
+    b.store.holdLoads(1);
+    const renaming = b.tab().projects.rename(`local:${id}`, 'New');
+    await b.store.held;
+    await vi.advanceTimersByTimeAsync(10);
+    await olderTabSaves(b, id, 'old2.tex', '2');
+    b.store.release();
+    await renaming;
+    expect(await onDevice(b, id)).toMatchObject({ files: { 'old1.tex': '1', 'old2.tex': '2' }, name: 'New' });
+  });
+
+  it('a project saved before the counter existed opens and saves at once, with no conflict on the first save', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    await olderTabSaves(b, id, 'old1.tex', '1');
+    const tab = await b.tab().openProject(id);
+    tab.setAutoCompile(false);
+    const saves = b.store.saves;
+    tab.document.createText('a.tex', 'A');
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect(b.store.saves).toBe(saves + 1);
+    expect(tab.getSaveState()).toEqual({ status: 'saved' });
+    expect((await onDevice(b, id))?.files).toEqual({ 'a.tex': 'A', 'old1.tex': '1' });
+    await tab.close();
+  });
+});
+
 describe('two writers of one project record: binary files', () => {
   it('BlobKept: a binary file another tab saved keeps its bytes after a tab with the older counter flushes urgently and merges', async () => {
     const b = browser();

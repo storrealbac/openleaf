@@ -309,14 +309,51 @@ describe('createIndexedDbStore', () => {
     expect(stored?.blobs.get(HASH_A)).toEqual(image);
   });
 
-  it('a record saved before the write counter loads with 0, and a checked save with 0 writes it', async () => {
-    const dbName = freshDbName();
-    await createIndexedDbStore(dbName).save(project('p', 1));
-    await withoutWrites(dbName, 'p');
-    const store = createIndexedDbStore(dbName);
-    expect((await store.load('p'))?.writes).toBe(0);
-    expect(await store.save(project('p', 2, { state: encoder.encode('next') }), { writes: 0 })).toEqual({ status: 'saved', writes: 1 });
-    expect((await store.load('p'))?.state).toEqual(encoder.encode('next'));
+  describe('a record saved before the write counter, or by a tab of that version', () => {
+    it('opens, and a checked save with what load gave writes it', async () => {
+      const dbName = freshDbName();
+      await createIndexedDbStore(dbName).save(project('p', 1));
+      await withoutWrites(dbName, 'p');
+      const store = createIndexedDbStore(dbName);
+      const writes = (await store.load('p'))?.writes ?? 0;
+      const saved = await store.save(project('p', 2, { state: encoder.encode('next') }), { writes });
+      expect(saved).toMatchObject({ status: 'saved' });
+      expect((await store.load('p'))?.state).toEqual(encoder.encode('next'));
+      expect((await store.load('p'))?.writes).toBe(saved && saved.status === 'saved' ? saved.writes : null);
+    });
+
+    it('is not taken for the one read before it: a checked save writes nothing, an urgent one gives it back', async () => {
+      const dbName = freshDbName();
+      const old = createIndexedDbStore(dbName);
+      await old.save(project('p', 1));
+      await withoutWrites(dbName, 'p');
+      const store = createIndexedDbStore(dbName);
+      const writes = (await store.load('p'))?.writes ?? 0;
+      // The older version's tab saves again: no counter either.
+      await old.save(project('p', 2, { state: encoder.encode('theirs') }));
+      await withoutWrites(dbName, 'p');
+      const refused = await store.save(project('p', 3, { state: encoder.encode('mine') }), { writes });
+      expect(refused).toEqual({ status: 'changed', writes: (await store.load('p'))?.writes });
+      expect((await store.load('p'))?.state).toEqual(encoder.encode('theirs'));
+      const urgent = await store.save(project('p', 4, { state: encoder.encode('mine') }), { writes, urgent: true });
+      expect(urgent && urgent.status === 'saved' ? urgent.overwritten?.state : null).toEqual(encoder.encode('theirs'));
+    });
+
+    it('never gets a counter the record had before: a writer that read it then is refused', async () => {
+      const dbName = freshDbName();
+      const store = createIndexedDbStore(dbName);
+      await store.save(project('p', 1));
+      await withoutWrites(dbName, 'p');
+      const first = await store.save(project('p', 2), { writes: (await store.load('p'))?.writes ?? 0 });
+      const seen = first && first.status === 'saved' ? first.writes : 0;
+      // The older version's tab saves over it, and another tab of this version after that one.
+      await store.save(project('p', 3));
+      await withoutWrites(dbName, 'p');
+      const second = await store.save(project('p', 4, { state: encoder.encode('theirs') }), { writes: (await store.load('p'))?.writes ?? 0 });
+      expect(second).toMatchObject({ status: 'saved' });
+      expect(await store.save(project('p', 5), { writes: seen })).toMatchObject({ status: 'changed' });
+      expect((await store.load('p'))?.state).toEqual(encoder.encode('theirs'));
+    });
   });
 
   it('removes a project together with its blobs, leaving other projects’ blobs alone', async () => {

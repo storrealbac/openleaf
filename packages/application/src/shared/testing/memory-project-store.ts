@@ -55,7 +55,7 @@ export class MemoryProjectStore implements ProjectStorePort {
     // Compared and written in one step, as the IndexedDB store does in one transaction.
     if (check && !check.urgent) {
       if (!stored) return { status: 'gone' };
-      if (stored.writes !== check.writes) return { status: 'changed', writes: stored.writes ?? 0 };
+      if ((stored.writes ?? 0) !== check.writes) return { status: 'changed', writes: stored.writes ?? 0 };
     }
     const copy = clone(project);
     // The store derives remoteId, owner and canEdit from remote; the caller's are ignored.
@@ -63,7 +63,7 @@ export class MemoryProjectStore implements ProjectStorePort {
     // Never a counter the record had before (a removed record keeps counting), so a stale writer cannot match it.
     this.counter = Math.max(this.counter, stored?.writes ?? 0) + 1;
     copy.writes = this.counter;
-    if (!check?.urgent || stored?.writes === check.writes) {
+    if (!check?.urgent || (stored && (stored.writes ?? 0) === check.writes)) {
       this.projects.set(project.meta.id, copy);
       return { status: 'saved', writes: copy.writes };
     }
@@ -72,6 +72,15 @@ export class MemoryProjectStore implements ProjectStorePort {
     if (stored) copy.blobs = new Map([...copyMap(stored.blobs), ...copy.blobs]);
     this.projects.set(project.meta.id, copy);
     return { status: 'saved', writes: copy.writes, overwritten: stored ? { ...clone(stored), blobs: new Map() } : null };
+  }
+
+  /** A save by a version of the app from before the write counter: always written, without the fields it does not know. */
+  saveBeforeCounters(project: StoredProject): void {
+    const copy = clone(project);
+    delete copy.writes;
+    delete copy.linkChosenAt;
+    copy.meta = { ...copy.meta, remoteId: copy.remote?.remoteId ?? null, owner: copy.remote?.owner ?? null, canEdit: copy.remote?.canEdit ?? true };
+    this.projects.set(project.meta.id, copy);
   }
 
   /** The last counter written to any record: counters only grow, so none is written twice. */

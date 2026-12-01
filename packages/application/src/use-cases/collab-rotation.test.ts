@@ -241,7 +241,8 @@ describe('rotation after a removal while another editor registers its key (cx6)'
     await tick(5_000);
     await removal;
     expect(a.remote.ops).toContain('update:stale');
-    expect(d.remote.ops).toEqual(['download:ok', 'update:ok']);
+    // d's registration was written as it was, not refused.
+    expect(d.remote.ops.slice(0, 2)).toEqual(['download:ok', 'update:ok']);
     const next = await accessOf(a);
     expect(next.epoch).toBe(2);
     expect(next.roomId).not.toBe(old.roomId);

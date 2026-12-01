@@ -226,7 +226,7 @@ class Session implements ProjectSession {
         storedLink: () => this.storedLink(),
         claimLink: (link, known) => this.claimLink(link, known),
         merged: () => this.history.check(),
-        accessChanged: (access) => this.accessChanged(access),
+        accessChanged: (access, ownRoom) => this.accessChanged(access, ownRoom),
         roleKnown: () => this.collabChanged(),
         uploaded: (revision, fp) => this.uploaded(revision, fp),
       },
@@ -565,14 +565,18 @@ class Session implements ProjectSession {
   }
 
   /** A merge with the remote file changed the access list: new keys, maybe a new room. */
-  private accessChanged(access: ProjectAccess | null): void {
+  private accessChanged(access: ProjectAccess | null, ownRoom = false): void {
     // A closing session still merges what another writer stored (save()), but its room is gone.
     if (!this.collab || this.closed) return;
     if (!access) {
       void this.collab.leave();
       return;
     }
-    this.collab.setAccess(access);
+    // This device's rotation, not written yet (its upload was refused, or a periodic check pulled first): the room
+    // stays until the upload's answer, where moveTo sends `moved` into it. Moving now would say nothing there, and
+    // the editors in it would stay with the removed person until their own Drive check.
+    const rotating = ownRoom && this.collab.isJoined() && this.collab.roomId() !== access.roomId;
+    if (!rotating) this.collab.setAccess(access);
     // After a rotation by someone else this device's key may need listing again (it is, unless removed).
     if (this.readRemote && this.deviceKey && this.getRole() === 'editor') this.register(access, this.deviceKey);
   }

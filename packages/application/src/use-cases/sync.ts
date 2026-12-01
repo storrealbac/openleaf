@@ -94,8 +94,12 @@ export interface SyncHost {
    * after close too. Never rejects. Absent: storeLink.
    */
   claimLink?(link: RemoteLink, known: string | null): Promise<RemoteLink>;
-  /** The access list changed through a merge with the remote file, or an unlink. Called before the merged state is stored. */
-  accessChanged?(access: ProjectAccess | null): void;
+  /**
+   * The access list changed through a merge with the remote file, or an unlink. Called before the merged state is
+   * stored. `ownRoom`: the merged list names this device's room, which the copy merged in does not name (a rotation
+   * made here and not written yet).
+   */
+  accessChanged?(access: ProjectAccess | null, ownRoom?: boolean): void;
   /** A remote answer said whether this account may change the file. */
   roleKnown?(canEdit: boolean): void;
   /** This service uploaded content with this fingerprint as this revision. */
@@ -572,7 +576,7 @@ export class RemoteSync {
     const merged = before && content.access ? mergeAccess(before, content.access) : (before ?? content.access);
     if (!sameAccess(before, merged)) {
       this.access = merged;
-      this.host.accessChanged?.(merged);
+      this.host.accessChanged?.(merged, merged !== null && content.access?.roomId !== merged.roomId);
     }
   }
 

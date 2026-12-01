@@ -327,6 +327,45 @@ describe('createDriveSharing: requestAccess through Google Picker', () => {
     expect(await result).toBeInstanceOf(SharingUnavailableError);
   });
 
+  it('builds no Picker for the account that asked when another account signed in while the script loaded', async () => {
+    const { sim, auth, picker, store } = setup();
+    const release: { load: (() => void) | null } = { load: null };
+    const held = createDriveSharing({
+      auth,
+      apiKey: API_KEY,
+      appId: APP_ID,
+      baseUrl: sim.origin,
+      fetch: (input, init) => sim.fetch(input, init),
+      // The script's first load of the page: held open until the test lets it finish.
+      loadPicker: () => new Promise((resolve) => (release.load = () => resolve(picker.load()))),
+      retryDelaysMs: [1, 2, 4],
+      random: () => 0,
+    });
+    // A third person's file, shared with Ada and Bob, approved for neither.
+    const CY: Account = { email: 'cy@example.test', name: 'Cy Owner' };
+    sim.addAccount(CY);
+    const id = sim.seedFile({ name: 'Theirs.texproj', bytes: utf8('theirs'), owner: CY.email, ...PROJECT }).id;
+    sim.setRole(id, ADA.email, 'writer');
+    sim.setRole(id, BOB.email, 'writer');
+    const asked = held.requestAccess(id).then(
+      (outcome) => outcome,
+      (e: unknown) => e,
+    );
+    // Ada signs out from the header and Bob signs in, while the script is still loading.
+    await auth.signOut();
+    auth.grant(BOB);
+    sim.addToken(auth.token() as string, BOB);
+    release.load?.();
+    expect(await asked).toBeInstanceOf(RemoteAuthError);
+    expect(picker.pickers).toEqual([]);
+    // Nothing was granted to Ada, and Bob still has his own approval step.
+    const ada = new FakeAuth({ signedIn: true, account: ADA, tokenPrefix: 'ada-again-' });
+    sim.addToken(ada.token() as string, ADA);
+    const adaStore = createDriveStore({ auth: ada, baseUrl: sim.origin, fetch: (input, init) => sim.fetch(input, init), retryDelaysMs: [1, 2, 4], random: () => 0 });
+    await expect(adaStore.download(id)).rejects.toBeInstanceOf(RemoteNotFoundError);
+    await expect(store.download(id)).rejects.toBeInstanceOf(RemoteNotFoundError);
+  });
+
   it('ignores a late answer after the time limit, and a second answer after the first', async () => {
     vi.useFakeTimers();
     type Answer = (d: { action: string; docs?: { id: string }[] }) => void;

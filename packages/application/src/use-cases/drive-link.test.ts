@@ -607,6 +607,119 @@ describe('a session that leaves while the link of its new Drive file is being st
   });
 });
 
+describe('a session that leaves while the write of its link waits for its read', () => {
+  type Session = Awaited<ReturnType<App['openProject']>>;
+
+  /** The link's claim is at the store, its write waiting for its read; something was typed since. */
+  async function claimWaiting(b: Browser, session: Session): Promise<{ linking: Promise<'resolved' | 'rejected'> }> {
+    b.remote.holdNext('create');
+    const linking = outcome(session.linkToRemote());
+    await b.remote.applied;
+    b.store.holdNextRead();
+    b.remote.release();
+    await b.store.reading;
+    session.document.createText('b.tex', 'B');
+    return { linking };
+  }
+
+  for (const how of ['hidden', 'left'] as const) {
+    it(`NoOrphanFileAtRest, LinkStoredWhenResolved: ${how}, the page going on: one file, linked, and kept when an older tab saves later`, async () => {
+      const b = browser();
+      const id = await b.tab().createProject('X');
+      const start = await b.tab().openProject(id);
+      await start.linkToRemote();
+      await start.close();
+      await autosave();
+      const file0 = liveFiles(b)[0] ?? '';
+      const older = await b.tab().openProject(id);
+      const session = await b.tab().openProject(id);
+      b.remote.removeBehind(file0);
+      await session.syncNow();
+      await vi.waitFor(() => {
+        expect(session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+      });
+      const { linking } = await claimWaiting(b, session);
+      const leaving = how === 'hidden' ? session.flush() : session.close();
+      await vi.advanceTimersByTimeAsync(0);
+      b.store.releaseRead();
+      expect(await linking).toBe('resolved');
+      await leaving;
+      const file1 = await storedLink(b, id);
+      expect(liveFiles(b)).toEqual([file1]);
+      older.document.createText('o.tex', 'O');
+      await autosave();
+      expect(await storedLink(b, id)).toBe(file1);
+      await older.close();
+      await session.close();
+      await autosave();
+      expect(liveFiles(b)).toEqual([await storedLink(b, id)]);
+      const doc = b.ports.documents.decode((await b.store.load(id))?.state ?? new Uint8Array());
+      expect([doc.readText('b.tex'), doc.readText('o.tex')]).toEqual(['B', 'O']);
+      doc.destroy();
+    });
+
+    it(`${how}, and the page goes: what was typed is on the device, with the link of the file that was made`, async () => {
+      const b = browser();
+      const id = await b.tab().createProject('X');
+      const session = await b.tab().openProject(id);
+      await claimWaiting(b, session);
+      if (how === 'hidden') void session.flush();
+      else void session.close();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await unknownFiles(b, id)).toEqual([]);
+      const doc = b.ports.documents.decode((await b.store.load(id))?.state ?? new Uint8Array());
+      expect(doc.readText('b.tex')).toBe('B');
+      doc.destroy();
+    });
+  }
+
+  it('NoDuplicateFile: a link another session stored before that write stays, and the file just made goes to the trash', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const first = await b.tab().openProject(id);
+    const second = await b.tab().openProject(id);
+    b.remote.holdNext('create');
+    const linking1 = outcome(first.linkToRemote());
+    await b.remote.applied;
+    b.remote.holdNext('create');
+    const linking = outcome(second.linkToRemote());
+    await b.remote.applied;
+    b.store.holdNextRead();
+    b.remote.releaseOne(1);
+    await b.store.reading;
+    second.document.createText('b.tex', 'B');
+    // The second claim read the record before the first one's link, and its write waits behind that link's.
+    b.remote.release();
+    expect(await linking1).toBe('resolved');
+    const file1 = await storedLink(b, id);
+    expect(file1).not.toBeNull();
+    const closing = second.close();
+    await vi.advanceTimersByTimeAsync(0);
+    b.store.releaseRead();
+    expect(await linking).toBe('resolved');
+    await closing;
+    await first.close();
+    await autosave();
+    expect(await storedLink(b, id)).toBe(file1);
+    expect(liveFiles(b)).toEqual([file1]);
+  });
+
+  it('NoStoredTrashedLink: the project deleted before that write, with something typed since: the record names no file in the trash', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    const { linking } = await claimWaiting(b, session);
+    await b.store.remove(id);
+    const closing = session.close();
+    await vi.advanceTimersByTimeAsync(0);
+    b.store.releaseRead();
+    await linking;
+    await closing;
+    await autosave();
+    expect(liveFiles(b)).toEqual([await storedLink(b, id)].filter((file) => file !== null));
+  });
+});
+
 describe("a claim whose write fails while the session closes (drive-link VERDICT-after2-N2)", () => {
   /**
    * The record names no file this device sent to Drive's trash, and the link's outcome agrees with it: resolved, the

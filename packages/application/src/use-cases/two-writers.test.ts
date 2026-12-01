@@ -476,6 +476,122 @@ describe('two writers of one project record', () => {
   });
 });
 
+describe('a page that goes while a checked save waits for its read', () => {
+  /** A tab whose autosave of a.tex is at the store, waiting for its read. */
+  async function autosaving(b: Browser) {
+    const id = await b.tab().createProject('X');
+    const tab = await b.tab().openProject(id);
+    tab.setAutoCompile(false);
+    tab.document.createText('a.tex', 'A');
+    b.store.holdNextRead();
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    await b.store.reading;
+    return { id, tab };
+  }
+
+  for (const how of ['hidden', 'left'] as const) {
+    it(`EditKept: what an autosave was storing is on the device when the page is ${how} and goes, with nothing typed since`, async () => {
+      const b = browser();
+      const { id, tab } = await autosaving(b);
+      // The page goes: the autosave's read is never answered.
+      if (how === 'hidden') void tab.flush();
+      else void tab.close();
+      await vi.advanceTimersByTimeAsync(0);
+      expect((await onDevice(b, id))?.files).toEqual({ 'a.tex': 'A' });
+    });
+  }
+
+  it('a tab switched away and back: saved, hidden again writes nothing, and the next save meets no conflict', async () => {
+    const b = browser();
+    const { id, tab } = await autosaving(b);
+    const flushing = tab.flush();
+    b.store.releaseRead();
+    await flushing;
+    expect(tab.getSaveState()).toEqual({ status: 'saved' });
+    const saves = b.store.saves;
+    await tab.flush();
+    expect(b.store.saves).toBe(saves);
+    tab.document.createText('b.tex', 'B');
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect(b.store.saves).toBe(saves + 1);
+    expect(tab.getSaveState()).toEqual({ status: 'saved' });
+    expect((await onDevice(b, id))?.files).toEqual({ 'a.tex': 'A', 'b.tex': 'B' });
+    await tab.close();
+  });
+
+  it('typed since too: both are stored, and the next save meets no conflict', async () => {
+    const b = browser();
+    const { id, tab } = await autosaving(b);
+    tab.document.createText('b.tex', 'B');
+    const flushing = tab.flush();
+    b.store.releaseRead();
+    await flushing;
+    const saves = b.store.saves;
+    tab.document.createText('c.tex', 'C');
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect(b.store.saves).toBe(saves + 1);
+    expect((await onDevice(b, id))?.files).toEqual({ 'a.tex': 'A', 'b.tex': 'B', 'c.tex': 'C' });
+    await tab.close();
+  });
+
+  it("EditKept: another tab's save that came first is merged, not overwritten", async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const other = await b.tab().openProject(id);
+    const tab = await b.tab().openProject(id);
+    tab.setAutoCompile(false);
+    other.document.createText('o.tex', 'O');
+    await other.close();
+    tab.document.createText('a.tex', 'A');
+    b.store.holdNextRead();
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    await b.store.reading;
+    const closing = tab.close();
+    await vi.advanceTimersByTimeAsync(0);
+    b.store.releaseRead();
+    await closing;
+    expect((await onDevice(b, id))?.files).toEqual({ 'a.tex': 'A', 'o.tex': 'O' });
+  });
+
+  it('RenameKept, EditKept: a rename from the dashboard of the same tab, waiting for its read as the editor leaves, is merged', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('Old');
+    const tab = await b.tab().openProject(id);
+    b.store.holdNextRead();
+    const renaming = b.tab().projects.rename(`local:${id}`, 'New');
+    await b.store.reading;
+    tab.document.createText('a.tex', 'A');
+    const closing = tab.close();
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await onDevice(b, id))?.files).toEqual({ 'a.tex': 'A' });
+    b.store.releaseRead();
+    await renaming;
+    await closing;
+    expect(await onDevice(b, id)).toMatchObject({ files: { 'a.tex': 'A' }, name: 'New' });
+  });
+
+  it('LinkKept, EditKept: a "Save to Google Drive" from the dashboard of the same tab, waiting for its read as the editor is hidden, is stored with the text', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const tab = await b.tab().openProject(id);
+    const dashboard = await b.tab().openProject(id);
+    b.store.holdNextRead();
+    const linking = dashboard.linkToRemote();
+    await b.store.reading;
+    tab.document.createText('a.tex', 'A');
+    const flushing = tab.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    b.store.releaseRead();
+    await linking;
+    await flushing;
+    await dashboard.close();
+    await autosave();
+    expect(b.remote.files().map((f) => f.trashed)).toEqual([false]);
+    expect(await onDevice(b, id)).toMatchObject({ files: { 'a.tex': 'A' }, remoteId: b.remote.files()[0]?.meta.remoteId });
+    await tab.close();
+  });
+});
+
 describe('a tab of an older version of the app, which saves no write counter (kept open across an update)', () => {
   /** The older version's tab saves the project with one more file: the whole record, unchecked, without what it does not know. */
   async function olderTabSaves(b: Browser, id: string, path: string, text: string): Promise<void> {

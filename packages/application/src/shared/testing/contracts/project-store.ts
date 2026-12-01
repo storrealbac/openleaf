@@ -367,6 +367,39 @@ export function projectStoreContract(
       expect((await store.load('p1'))?.state).toEqual(utf8('back'));
     });
 
+    // Page hide: an urgent save goes before a checked one that still waits for its read. Which of the two the store did
+    // first is its own matter; neither is lost, and neither writer is left with a counter that is not the record's.
+    it('writes: an urgent save issued beside a checked one of the same writer stands, and the checked one counts as saved', async () => {
+      const store = await factory();
+      const writer = Symbol('session');
+      await store.save(project('p1', 1, { state: utf8('first') }));
+      const writes = (await store.load('p1'))?.writes ?? 0;
+      const checked = store.save(project('p1', 2, { state: utf8('checked') }), { writes, writer });
+      const urgent = await store.save(project('p1', 3, { state: utf8('urgent') }), { writes, urgent: true, writer });
+      const answer = await checked;
+      expect(answer).toMatchObject({ status: 'saved' });
+      const now = await store.load('p1');
+      expect(now?.state).toEqual(utf8('urgent'));
+      expect(now?.writes).toBe(urgent && urgent.status === 'saved' ? urgent.writes : null);
+      // What the urgent save replaced, when that was the checked one's, is told by its counter.
+      const replaced = urgent && urgent.status === 'saved' ? urgent.overwritten : null;
+      if (replaced) expect(replaced.writes).toBe(answer && answer.status === 'saved' ? answer.writes : null);
+      expect(await store.save(project('p1', 4, { state: utf8('next') }), { writes: now?.writes ?? 0, writer })).toMatchObject({ status: 'saved' });
+    });
+
+    it('writes: an urgent save issued beside a checked one of another writer drops nothing of it: given back, or told that the record changed', async () => {
+      const store = await factory();
+      await store.save(project('p1', 1, { state: utf8('first') }));
+      const writes = (await store.load('p1'))?.writes ?? 0;
+      const theirs = store.save(project('p1', 2, { state: utf8('theirs') }), { writes, writer: Symbol('other') });
+      const urgent = await store.save(project('p1', 3, { state: utf8('urgent') }), { writes, urgent: true, writer: Symbol('session') });
+      const answer = await theirs;
+      expect((await store.load('p1'))?.state).toEqual(utf8('urgent'));
+      const replaced = urgent && urgent.status === 'saved' ? urgent.overwritten : null;
+      if (answer && answer.status === 'saved') expect(replaced?.state).toEqual(utf8('theirs'));
+      else expect(answer).toEqual({ status: 'changed', writes: urgent && urgent.status === 'saved' ? urgent.writes : null });
+    });
+
     // The record an urgent save replaced comes back without its blobs; the writer merges it by loading the record
     // again, so those blobs must still load until that writer's next checked save, which drops what it does not carry.
     it("writes: the blobs of the record an urgent save replaced still load after it, until a later checked save drops them", async () => {

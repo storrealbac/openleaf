@@ -50,8 +50,42 @@ export class MemoryProjectStore implements ProjectStorePort {
     return p ? clone(p) : null;
   }
 
+  /** Checked saves that wait for their read (holdNextRead), in the order they were issued. */
+  private waiting: { project: StoredProject; check: SaveCheck; answer: (result: SaveResult) => void }[] = [];
+  private readsHeld = 0;
+  /** Settles once a checked save held by holdNextRead() was issued. */
+  reading: Promise<void> = Promise.resolve();
+  private onReading: () => void = () => {};
+
+  /**
+   * The next checked save waits for its read until `releaseRead()`, as a transaction of the IndexedDB store does: an
+   * urgent save issued meanwhile goes first. Not released, it is a page that went.
+   */
+  holdNextRead(): void {
+    this.readsHeld++;
+    this.reading = new Promise<void>((resolve) => {
+      this.onReading = resolve;
+    });
+  }
+
+  /** The checked saves that wait read and compare now, in order. */
+  releaseRead(): void {
+    for (const { project, check, answer } of this.waiting.splice(0)) answer(this.take(project, check));
+  }
+
   async save(project: StoredProject, check?: SaveCheck): Promise<SaveResult> {
     this.saves++;
+    if (check && !check.urgent && this.readsHeld > 0) {
+      this.readsHeld--;
+      this.onReading();
+      return new Promise((answer) => {
+        this.waiting.push({ project: clone(project), check, answer });
+      });
+    }
+    return this.take(project, check);
+  }
+
+  private take(project: StoredProject, check?: SaveCheck): SaveResult {
     const stored = this.projects.get(project.meta.id);
     // Compared and written in one step, as the IndexedDB store does in one transaction.
     if (check && !check.urgent) {

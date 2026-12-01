@@ -292,6 +292,26 @@ describe('the last run of a closed session beside the session that reopened the 
     await s2.close();
   });
 
+  it("EditKept: the last run's write, waiting for its read as the reopened session leaves, is merged into what that one stored", async () => {
+    const t = tab(true);
+    const { id, remoteId } = await leftWithEdit(t);
+    t.store.holdNextRead();
+    t.remote.release();
+    await t.store.reading;
+    t.remote.failWith('network');
+    const s2 = await t.app.openProject(id);
+    s2.setAutoCompile(false);
+    s2.document.createText('e2.tex', 'E2');
+    const closing = s2.close();
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await onDevice(t, id)).files).toEqual(['e1.tex', 'e2.tex']);
+    t.store.releaseRead();
+    await closing;
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS);
+    expect((await onDevice(t, id)).files).toEqual(['e1.tex', 'e2.tex']);
+    expect((await t.store.load(id))?.remote?.revision).toBe(t.remote.file(remoteId)?.meta.revision);
+  });
+
   it('the last run alone stores the revision it uploaded', async () => {
     const t = tab(true);
     const { id, remoteId } = await leftWithEdit(t);

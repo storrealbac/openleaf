@@ -290,6 +290,7 @@ describe('a manifest that breaks off half way', () => {
     const warm = watch(c.warmUp());
     await vi.waitFor(() => expect(warm.state).toBe('rejected'));
     expect(warm.value).toBeInstanceOf(CompilerNetworkError);
+    expect(warm.value).not.toMatchObject({ appPartMissing: true });
     expect(worker(0).terminated).toBe(true);
 
     vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => MANIFEST }));
@@ -321,6 +322,8 @@ describe("a worker whose own script does not arrive (engine assets, cx3)", () =>
     for (const w of [warm, run1]) {
       expect(w.state).toBe('rejected');
       expect(w.value).toBeInstanceOf(CompilerNetworkError);
+      // Of the app itself, so after a deploy only a reloaded page has it.
+      expect(w.value).toMatchObject({ appPartMissing: true });
       expect(String(w.value)).not.toContain('undefined');
     }
     expect(worker(0).terminated).toBe(true);

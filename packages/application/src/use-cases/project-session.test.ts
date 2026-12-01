@@ -387,6 +387,16 @@ describe('ProjectSession compile outcomes', () => {
     expect(h.states[0]?.status).toBe('loading-engine');
   });
 
+  it('says when the engine could not be loaded because a part of the app itself did not arrive', async () => {
+    const h = await open({ main: doc('Net') });
+    const warmUp = vi.spyOn(h.compiler, 'warmUp').mockImplementation(() => Promise.reject(new CompilerNetworkError('the engine’s program', true)));
+    expect(await compileAndWait(h)).toMatchObject({ outcome: 'network-error', diagnostics: [], appPartMissing: true });
+    warmUp.mockImplementation(() => Promise.reject(new CompilerNetworkError('the download stalled')));
+    expect(await compileAndWait(h)).not.toHaveProperty('appPartMissing');
+    warmUp.mockRestore();
+    expect(await compileAndWait(h)).toMatchObject({ outcome: 'ok' });
+  });
+
   it('gives network-error on CompilerNetworkError, and a retry works', async () => {
     const h = await open({ main: doc('Net') });
     h.compiler.failNetwork();

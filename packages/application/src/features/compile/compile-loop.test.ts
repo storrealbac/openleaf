@@ -340,6 +340,13 @@ describe('runCompile', () => {
     });
   });
 
+  it('says when what could not be downloaded is a part of the app itself, and only then', async () => {
+    const gone = await runCompile(input(new FakeCompiler().enqueue(new CompilerNetworkError('the engine’s program', true))));
+    expect(gone?.state).toMatchObject({ outcome: 'network-error', appPartMissing: true });
+    const texFile = await runCompile(input(new FakeCompiler().failNetwork()));
+    expect(texFile?.state).not.toHaveProperty('appPartMissing');
+  });
+
   it('reports a network error distinctly and keeps the previous PDF', async () => {
     const compiler = new FakeCompiler().failNetwork();
     const out = await runCompile(input(compiler, { previousPdf: utf8('good') }));

@@ -26,3 +26,16 @@ test('a failed TeX Live download is a network error with a working retry', async
   await expectOutcome(page, 'ok');
   await expectPdfText(page, 'Network check.');
 });
+
+test('an engine worker that a deploy removed: the notice says to reload the page', async ({ page, context }) => {
+  await createProject(page, 'Deploy test');
+  await context.route('**/assets/worker-*.js', (route) => route.fulfill({ status: 404, contentType: 'text/html', body: 'gone' }));
+  await page.reload();
+  await expectOutcome(page, 'network-error');
+  await expect(page.locator('[data-slot="pdf-banner"]')).toContainText('A part of the app could not be downloaded.');
+  await expect(page.locator('[data-slot="pdf-banner"]')).toContainText('reload the page');
+
+  await context.unroute('**/assets/worker-*.js');
+  await page.reload();
+  await expectOutcome(page, 'ok');
+});

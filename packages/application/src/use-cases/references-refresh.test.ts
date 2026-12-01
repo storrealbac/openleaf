@@ -84,6 +84,10 @@ function updates(s: ProjectSession): Uint8Array[] {
 /** The call's outcome, resolved or rejected, without throwing. */
 const outcome = <T,>(p: Promise<T>): Promise<{ value: T } | { error: unknown }> => p.then((value) => ({ value }), (error: unknown) => ({ error }));
 
+const never = (): never => {
+  throw new Error('not linked');
+};
+
 function heldAt(held: Held[], i: number): Held {
   const h = held[i];
   if (!h) throw new Error(`no export number ${i} was started`);
@@ -344,6 +348,69 @@ describe('references: a replace of a file that stops being the one that was conf
     expect(s.document.readText('plain.bib')).toContain('Typed by hand');
     expect(s.document.listFiles().has('gone.bib')).toBe(false);
     expect(s.document.listFiles().has('moved.bib')).toBe(false);
+    await s.close();
+  });
+});
+
+describe('references: a target that changes while the question is open, before the fetch starts', () => {
+  const there = (s: ProjectSession, path: string) => ({ id: s.document.fileIds().get(path) ?? '', link: s.references.links().get(path) ?? null });
+
+  it('a file that is not the one the question was about is not replaced, and nothing is fetched', async () => {
+    const { service, s } = await setup();
+    const changes: [string, (path: string) => void][] = [
+      ['linked to another source', (path) => s.document.setFileLink(path, { ...(s.references.links().get(path) ?? never()), collectionId: FAKE_REFERENCE_COLLECTIONS.reading })],
+      ['unlinked', (path) => s.document.setFileLink(path, null)],
+      ['removed', (path) => s.document.remove(path)],
+      ['renamed away', (path) => s.document.rename(path, `moved-${path}`)],
+      [
+        'another file',
+        (path) => {
+          s.document.remove(path);
+          s.document.createText(path, '@book{bob, title={Bob typed this}}\n');
+        },
+      ],
+    ];
+    for (const [i, [name, change]] of changes.entries()) {
+      const path = `refs${i}.bib`;
+      await s.references.link(path, thesis, NAMES);
+      // "Replace?": the question is open, and a collaborator changes the file before the answer.
+      const confirmed = there(s, path);
+      change(path);
+      const before = { files: [...s.document.listFiles().keys()], text: s.document.listFiles().has(path) ? s.document.readText(path) : null, links: s.references.links() };
+      const requests = service.requests;
+      const result = await outcome(s.references.link(path, { ...thesis, collectionId: null }, { library: 'Ada Lovelace', collection: null }, { confirmed }));
+      expect([[...s.document.listFiles().keys()], s.document.listFiles().has(path) ? s.document.readText(path) : null, s.references.links()], name).toEqual([before.files, before.text, before.links]);
+      expect(result, name).toEqual({ error: expect.any(LinkTargetChangedError) });
+      expect(service.requests, name).toBe(requests);
+    }
+    await s.close();
+  });
+
+  it('a path that was free is not written over when a file took it', async () => {
+    const { service, s } = await setup();
+    const bobs = '@book{bob, title={Bob typed this}}\n';
+    s.document.createText('references.bib', bobs);
+    const requests = service.requests;
+    const result = await outcome(s.references.link('references.bib', thesis, NAMES, { confirmed: null }));
+    expect(s.document.readText('references.bib')).toBe(bobs);
+    expect(result).toEqual({ error: expect.any(LinkTargetChangedError) });
+    expect(service.requests).toBe(requests);
+    await s.close();
+  });
+
+  it('the file the question was about is replaced, also when it was only refreshed, or brought to the very source, meanwhile', async () => {
+    const { service, s } = await setup();
+    await s.references.link('refs.bib', thesis, NAMES);
+    const confirmed = there(s, 'refs.bib');
+    service.changeLibrary();
+    await s.references.refresh('refs.bib');
+    await s.references.link('refs.bib', reading, READING, { confirmed });
+    expect(s.references.links().get('refs.bib')?.collectionId).toBe(reading.collectionId);
+    // Someone else linked it to the reading list since the first question: the same source as is wanted.
+    expect(await outcome(s.references.link('refs.bib', reading, READING, { confirmed }))).toMatchObject({ value: { entries: 2 } });
+    // And a free path that still is free is written.
+    await s.references.link('new.bib', reading, READING, { confirmed: null });
+    expect(s.references.links().has('new.bib')).toBe(true);
     await s.close();
   });
 });

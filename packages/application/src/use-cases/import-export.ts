@@ -6,6 +6,12 @@ import type { StoredProject } from '../shared/ports/project-store';
 
 const encoder = new TextEncoder();
 
+/**
+ * How many times a writer of a stored project (a session, a rename, the last sync after close) merges and saves
+ * again when another writer saved in between (the store's write counter moved), before it gives up for now.
+ */
+export const MAX_SAVE_ROUNDS = 5;
+
 /** Names a project may already use for its latexmk configuration. */
 const LATEXMKRC_NAMES = ['latexmkrc', '.latexmkrc'];
 

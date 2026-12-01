@@ -297,6 +297,76 @@ export function projectStoreContract(
       expect((await store.load('p1'))?.remote).toBeNull();
     });
 
+    // Two writers of one record (two tabs, a tab and the dashboard): a save names the write counter it last read or
+    // wrote, and the store writes only when the record still has it.
+    it('writes: a load gives the write counter, and a save with the current one writes and gives the next', async () => {
+      const store = await factory();
+      await store.save(project('p1', 1));
+      const loaded = await store.load('p1');
+      const writes = loaded?.writes ?? 0;
+      const result = await store.save(project('p1', 2, { state: utf8('second') }), { writes });
+      expect(result).toMatchObject({ status: 'saved' });
+      const next = result && result.status === 'saved' ? result.writes : null;
+      expect(next).not.toBe(writes);
+      expect((await store.load('p1'))?.state).toEqual(utf8('second'));
+      expect((await store.load('p1'))?.writes).toBe(next);
+      // The counter just written is the current one: the same writer saves again.
+      expect(await store.save(project('p1', 3, { state: utf8('third') }), { writes: next ?? 0 })).toMatchObject({ status: 'saved' });
+      expect((await store.load('p1'))?.state).toEqual(utf8('third'));
+    });
+
+    it('writes: a save with a stale write counter writes nothing and says the record changed', async () => {
+      const store = await factory();
+      await store.save(project('p1', 1, { state: utf8('first') }));
+      const writes = (await store.load('p1'))?.writes ?? 0;
+      // Another writer saves in between, checked or not.
+      await store.save(project('p1', 2, { state: utf8('theirs'), remote: LINK }), { writes });
+      const result = await store.save(project('p1', 3, { state: utf8('mine') }), { writes });
+      const now = await store.load('p1');
+      expect(result).toEqual({ status: 'changed', writes: now?.writes });
+      expect(now?.state).toEqual(utf8('theirs'));
+      expect(linkOf(now?.remote)).toEqual(LINK);
+      await store.save(project('p1', 4, { state: utf8('unchecked') }));
+      expect(await store.save(project('p1', 5, { state: utf8('mine') }), { writes: now?.writes ?? 0 })).toMatchObject({ status: 'changed' });
+      expect((await store.load('p1'))?.state).toEqual(utf8('unchecked'));
+    });
+
+    it('writes: a checked save for a removed record writes nothing and says it is gone', async () => {
+      const store = await factory();
+      await store.save(project('p1', 1));
+      const writes = (await store.load('p1'))?.writes ?? 0;
+      await store.remove('p1');
+      expect(await store.save(project('p1', 2), { writes })).toEqual({ status: 'gone' });
+      expect(await store.load('p1')).toBeNull();
+      expect(await store.list()).toEqual([]);
+    });
+
+    it('writes: an urgent save writes at once, with a stale counter too, and gives back the record it replaced', async () => {
+      const store = await factory();
+      await store.save(project('p1', 1, { state: utf8('first') }));
+      const writes = (await store.load('p1'))?.writes ?? 0;
+      const current = await store.save(project('p1', 2, { state: utf8('mine') }), { writes, urgent: true });
+      expect(current).toMatchObject({ status: 'saved' });
+      expect(current && current.status === 'saved' ? current.overwritten : null).toBeUndefined();
+      const mine = current && current.status === 'saved' ? current.writes : 0;
+      await store.save(project('p1', 3, { state: utf8('theirs'), remote: LINK, chat: utf8('their chat') }), { writes: mine });
+      const stale = await store.save(project('p1', 4, { state: utf8('mine again') }), { writes: mine, urgent: true });
+      expect((await store.load('p1'))?.state).toEqual(utf8('mine again'));
+      const overwritten = stale && stale.status === 'saved' ? stale.overwritten : undefined;
+      expect(overwritten?.state).toEqual(utf8('theirs'));
+      expect(linkOf(overwritten?.remote)).toEqual(LINK);
+      expect(overwritten?.chat).toEqual(utf8('their chat'));
+      // Its counter is new: the writer it replaced finds its own counter stale.
+      expect(stale && stale.status === 'saved' ? stale.writes : null).toBe((await store.load('p1'))?.writes);
+      const after = await store.load('p1');
+      expect(await store.save(project('p1', 5), { writes: (after?.writes ?? 0) + 1 })).toMatchObject({ status: 'changed' });
+      // On a removed record it puts it back, and says nothing was there.
+      await store.remove('p1');
+      const back = await store.save(project('p1', 6, { state: utf8('back') }), { writes: after?.writes ?? 0, urgent: true });
+      expect(back && back.status === 'saved' ? back.overwritten : 'none').toBeNull();
+      expect((await store.load('p1'))?.state).toEqual(utf8('back'));
+    });
+
     it('starts empty', async () => {
       const store = await factory();
       expect(await store.list()).toEqual([]);

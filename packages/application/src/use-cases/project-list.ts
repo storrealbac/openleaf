@@ -19,7 +19,7 @@ import type { ProjectMeta } from '../shared/ports/project-store';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../shared/ports/remote-store';
 import { copyProject } from './copy-project';
 import { ReadOnlyProjectError } from '../shared/errors';
-import { exportEntries, importZip, storedProject } from './import-export';
+import { MAX_SAVE_ROUNDS, exportEntries, importZip, storedProject } from './import-export';
 import { PROJECT_FILE_EXTENSION, decodeProjectFile } from './project-file';
 import { runFinalSync } from './sync';
 
@@ -255,21 +255,34 @@ export class AppProjectList implements ProjectList {
     if (!entry.canEdit) throw new ReadOnlyProjectError('only an editor may rename this project');
     // A project in Drive only is fetched first: renaming changes its document.
     const id = entry.localId ?? (await this.openRemote(entry.remoteId ?? ''));
-    const stored = await this.ports.store.load(id);
-    if (!stored) throw new UnknownProjectError(`project not found: ${key}`);
-    const doc = this.ports.documents.decode(stored.state);
-    try {
-      if (doc.getSettings().name === clean) return;
-      doc.setSettings({ name: clean });
-      await this.ports.store.save(storedProject(this.ports, id, doc, stored.blobs, stored.aux, stored.prefetch, stored.remote, stored.access, stored.compile, stored.chat ?? null));
-      if (stored.remote) {
-        // Drive's copy (its content and its file name) follows in the background, as after an editor closes; never rejects.
-        const last = { id, state: doc.encode(), blobs: new Map(stored.blobs), link: stored.remote, access: stored.access, canEdit: stored.remote.canEdit, chat: stored.chat ?? null };
-        // eslint-disable-next-line openleaf/no-unhandled-chain -- temporary: runFinalSync never rejects; the file's owner adds the handler
-        void runFinalSync(this.ports, last).then(() => this.emit());
+    // Saved against the write counter it loaded, so a tab or another dashboard that saved in between (text, a Drive
+    // link) is not reverted: the rename then runs again on what is stored now. A project deleted meanwhile stays deleted.
+    for (let round = 1; ; round++) {
+      const stored = await this.ports.store.load(id);
+      if (!stored) throw new UnknownProjectError(`project not found: ${key}`);
+      const doc = this.ports.documents.decode(stored.state);
+      try {
+        if (doc.getSettings().name === clean) return;
+        doc.setSettings({ name: clean });
+        const project = storedProject(this.ports, id, doc, stored.blobs, stored.aux, stored.prefetch, stored.remote, stored.access, stored.compile, stored.chat ?? null);
+        const result = await this.ports.store.save(project, { writes: stored.writes ?? 0 });
+        if (result?.status === 'gone') throw new UnknownProjectError(`project not found: ${key}`);
+        if (result?.status === 'changed') {
+          if (round < MAX_SAVE_ROUNDS) continue;
+          throw new Error(`the project kept changing in another tab during ${MAX_SAVE_ROUNDS} attempts to rename it`);
+        }
+        if (stored.remote) {
+          // Drive's copy (its content and its file name) follows in the background, as after an editor closes; never rejects.
+          const last = { id, state: doc.encode(), blobs: new Map(stored.blobs), link: stored.remote, access: stored.access, canEdit: stored.remote.canEdit, chat: stored.chat ?? null };
+          void runFinalSync(this.ports, last).then(
+            () => this.emit(),
+            () => this.emit(),
+          );
+        }
+      } finally {
+        doc.destroy();
       }
-    } finally {
-      doc.destroy();
+      break;
     }
     this.emit();
   }

@@ -43,15 +43,56 @@ export interface StoredProject {
    * null, and readers treat an absent field as null.
    */
   chat?: Uint8Array | null;
+  /**
+   * The record's write counter, as `load` read it: every save changes it. A
+   * record saved before the counter existed loads with 0; ignored by `save`
+   * (the store sets it). Optional so that an adapter without one still fits.
+   */
+  writes?: number;
 }
+
+/**
+ * A save that names the write counter its writer last read (`load`) or wrote
+ * (a `saved` result). Two writers of one record (two tabs, a tab and the
+ * dashboard) each put the whole record, so a save from a writer that has not
+ * seen the other's must not replace it.
+ */
+export interface SaveCheck {
+  writes: number;
+  /**
+   * Write at once, without waiting to compare (a save at page hide, when no
+   * later task may run): the write is issued before `save` returns, whatever
+   * the counter. The result then gives back the record it replaced, so a
+   * writer that is still running merges it in and saves again.
+   */
+  urgent?: boolean;
+}
+
+export type SaveResult =
+  /**
+   * Written; `writes` is the record's counter now. `overwritten` (urgent saves
+   * only): the record this save replaced when its counter was not the one
+   * named, without its blobs (they stay stored); null when there was no record
+   * (the save put it back); absent when the counter matched.
+   */
+  | { status: 'saved'; writes: number; overwritten?: StoredProject | null }
+  /** Nothing written: another writer saved since; `writes` is its counter. */
+  | { status: 'changed'; writes: number }
+  /** Nothing written: the record was removed. */
+  | { status: 'gone' };
+
 export interface ProjectStorePort {
   list(): Promise<ProjectMeta[]>;                 // newest first
   load(id: string): Promise<StoredProject | null>;
   /**
    * Upsert by meta.id. Saves of one project take effect in the order they were
-   * called, even when an earlier one has not settled yet: the last call wins.
+   * called, even when an earlier one has not settled yet. Without `check` the
+   * save always writes. With one, the record is compared and written in one
+   * step: only when its counter is still `check.writes` (or at once, when
+   * urgent). An adapter from before the counter resolves with nothing and
+   * always writes.
    */
-  save(project: StoredProject): Promise<void>;
+  save(project: StoredProject, check?: SaveCheck): Promise<SaveResult | void>;
   remove(id: string): Promise<void>;
   /**
    * M4i: how far this device has read a project's chat (the last message read,

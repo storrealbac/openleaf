@@ -27,7 +27,7 @@ import { SessionIndex } from '../features/project-index/project-index';
 import { SessionSpelling, spellingPorts } from '../features/spelling/spelling';
 import { ChatPart, SessionChat, chatFactoryOf, readMarkOf, setReadMarkOf } from '../features/chat/chat';
 import { runCompile } from '../features/compile/compile-loop';
-import { exportEntries, referencedBlobs, storedProject } from './import-export';
+import { MAX_SAVE_ROUNDS, exportEntries, referencedBlobs, storedProject } from './import-export';
 import { RemoteSync, runFinalSync, type FinalSync, type RemoteLink } from './sync';
 import { moveProjectKey } from './project-list';
 
@@ -163,6 +163,14 @@ class Session implements ProjectSession {
   /** Settles when every save started so far has settled; never rejects. */
   private saving: Promise<void> = Promise.resolve();
   private saveSeq = 0;
+  /** The store's write counter for this project, as this session last read or wrote it (see SaveCheck). */
+  private writes: number;
+  /** The saves to the store, one after the other: each names the counter the one before it left. Never rejects. */
+  private writing: Promise<void> = Promise.resolve();
+  /** A save waiting for its turn; a save asked for meanwhile is this one (it takes its snapshot when it starts). */
+  private nextSave: Promise<void> | null = null;
+  /** Counts the snapshots handed to the store: a failed save leaves the project dirty unless a later one holds its changes. */
+  private snapshots = 0;
   private saveState: SaveState = { status: 'saved' };
   private readonly saveListeners = new Set<(s: SaveState) => void>();
 
@@ -193,6 +201,7 @@ class Session implements ProjectSession {
     this.aux = new Map(stored.aux);
     this.prefetch = [...stored.prefetch];
     this.remote = stored.remote ? { ...stored.remote } : null;
+    this.writes = stored.writes ?? 0;
     // A record saved before M4d has no compile field: both false.
     this.choices = { stopOnFirstError: stored.compile?.stopOnFirstError === true, draft: stored.compile?.draft === true };
     // A record saved before M4i has no chat: an empty one.
@@ -544,15 +553,19 @@ class Session implements ProjectSession {
     this.registering = true;
     const next = mergeAccess(access, { ...access, editors: [{ publicKey, email, addedAt: this.ports.now() }], removed: [] });
     this.markDirty();
-    // eslint-disable-next-line openleaf/no-unhandled-chain -- temporary: the file's owner adds the handler
-    void this.sync.setAccess(next).finally(() => {
-      this.registering = false;
-    });
+    // setAccess never rejects; the catch only keeps a surprise from going unhandled.
+    void this.sync
+      .setAccess(next)
+      .catch(() => {})
+      .finally(() => {
+        this.registering = false;
+      });
   }
 
   /** A merge with the remote file changed the access list: new keys, maybe a new room. */
   private accessChanged(access: ProjectAccess | null): void {
-    if (!this.collab) return;
+    // A closing session still merges what another writer stored (save()), but its room is gone.
+    if (!this.collab || this.closed) return;
     if (!access) {
       void this.collab.leave();
       return;
@@ -568,8 +581,11 @@ class Session implements ProjectSession {
     const access = this.sync.getAccess();
     if (!collab) return;
     if (access && collab.isJoined() && collab.roomId() !== access.roomId) {
-      // eslint-disable-next-line openleaf/no-unhandled-chain -- temporary: the file's owner adds the handler
-      void collab.moveTo(access).then(() => collab.saved(revision, fp));
+      // A move that failed tells the room nothing; the room's own state shows it.
+      void collab.moveTo(access).then(
+        () => collab.saved(revision, fp),
+        () => {},
+      );
       return;
     }
     collab.saved(revision, fp);
@@ -703,8 +719,8 @@ class Session implements ProjectSession {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
-    // save() reaches the store before the first await below: see save().
-    if (this.dirty) await this.save();
+    // The urgent save reaches the store before the first await below: see saveUrgent().
+    if (this.dirty) await this.saveUrgent();
     await this.saving;
   }
 
@@ -976,35 +992,143 @@ class Session implements ProjectSession {
   }
 
   /**
-   * Hands the store a snapshot of the project before returning, even while an
-   * earlier save is still running: at page hide no later task may run, so the
-   * save must not wait for anything. The store applies overlapping saves in call
-   * order, and each snapshot holds every change so far, so only the latest save
-   * decides the save state.
+   * Saves the project, checked against the store's write counter: another writer of the record (another tab, the
+   * dashboard's rename or "Save to Google Drive") that saved since this session last read or wrote it is merged in
+   * first (mergeStored), so neither drops what the other saved. One save at a time, in call order; a save asked for
+   * while one waits is that one. Not for page hide (the store reads before it writes): flush() saves urgently.
    */
   private save(): Promise<void> {
     if (!this.dirty) return this.saving;
+    if (this.nextSave) return this.nextSave;
+    const run = this.writing.then(() => {
+      this.nextSave = null;
+      return this.saveChecked();
+    });
+    this.writing = run.catch(() => {});
+    this.nextSave = this.track(run);
+    return this.nextSave;
+  }
+
+  /**
+   * Hands the store a snapshot of the project before returning, even while an earlier save is still running: at
+   * page hide no later task may run, so this save must not wait for anything. The store writes it whatever the
+   * counter, and gives back the record it replaced when another writer had saved since; while the page lives, that
+   * record is merged in and the project saved again, checked.
+   */
+  private saveUrgent(): Promise<void> {
     this.dirty = false;
+    const taken = this.snapshots + 1;
+    let issued: ReturnType<typeof this.ports.store.save>;
+    try {
+      issued = this.ports.store.save(this.snapshot(), { writes: this.writes, urgent: true });
+    } catch (error) {
+      issued = Promise.reject(error);
+    }
+    const run = this.writing.then(
+      () => issued,
+      () => issued,
+    ).then(
+      async (result) => {
+        if (!result || result.status !== 'saved') return;
+        const own = this.writes;
+        this.writes = result.writes;
+        // Null: the record had been removed and this save put it back (see putBack()). The counter this session's
+        // own earlier save left (it was still running when this one was issued): nothing of another writer's.
+        if (!result.overwritten || result.overwritten.writes === own) return;
+        this.absorb(result.overwritten);
+        // Its blobs are still stored: the record as it is now brings them, and the counter to save against.
+        await this.mergeStored();
+        this.dirty = true;
+        await this.saveChecked();
+      },
+      (error: unknown) => {
+        if (taken === this.snapshots) this.dirty = true;
+        throw error;
+      },
+    );
+    this.writing = run.catch(() => {});
+    return this.track(run);
+  }
+
+  /** Saves until the store took the snapshot; merges what another writer stored in between. */
+  private async saveChecked(): Promise<void> {
+    for (let round = 1; this.dirty; round++) {
+      this.dirty = false;
+      const taken = this.snapshots + 1;
+      let result: Awaited<ReturnType<typeof this.ports.store.save>>;
+      try {
+        result = await this.ports.store.save(this.snapshot(), { writes: this.writes });
+      } catch (error) {
+        if (taken === this.snapshots) this.dirty = true;
+        throw error;
+      }
+      if (!result) return;
+      if (result.status === 'saved') {
+        this.writes = result.writes;
+        return;
+      }
+      // Nothing was written.
+      this.dirty = true;
+      if (result.status === 'gone' || !(await this.mergeStored())) {
+        await this.putBack();
+        return;
+      }
+      if (round >= MAX_SAVE_ROUNDS) throw new Error(`the project kept changing in another tab during ${MAX_SAVE_ROUNDS} saves; the next change saves it again`);
+    }
+  }
+
+  /** Loads the record another writer saved and merges it into this session; false when it is gone. */
+  private async mergeStored(): Promise<boolean> {
+    const stored = await this.ports.store.load(this.id);
+    if (!stored) return false;
+    this.absorb(stored);
+    this.writes = stored.writes ?? 0;
+    return true;
+  }
+
+  /**
+   * Another writer's record merged into this session: the document (the tab then shows the other's text), the
+   * blobs of both, the access list and the chat as a Drive pull merges them, and the Drive link (RemoteSync.learnLink).
+   * This device's compile choices, aux files and prefetch list stay this session's.
+   */
+  private absorb(stored: StoredProject): void {
+    this.sync.absorbStored(stored);
+    this.remote = newerLink(this.remote, stored.remote);
+  }
+
+  /**
+   * The record was removed (deleted from the dashboard, in another tab) while this session has changes. It is put
+   * back with them, as before the write counter existed: the only way to keep what was typed here after the delete.
+   * Deliberate and open (formal review cx4): the owner may rather have the editor stop saving and say so.
+   */
+  private async putBack(): Promise<void> {
+    this.dirty = false;
+    const taken = this.snapshots + 1;
+    try {
+      const result = await this.ports.store.save(this.snapshot());
+      if (result?.status === 'saved') this.writes = result.writes;
+    } catch (error) {
+      if (taken === this.snapshots) this.dirty = true;
+      throw error;
+    }
+  }
+
+  private snapshot(): StoredProject {
+    this.snapshots++;
+    return storedProject(this.ports, this.id, this.document, this.blobs, this.aux, this.prefetch, this.remote, this.sync.getAccess(), this.choices, this.chatPart.bytes());
+  }
+
+  /** The save state for a save: only the latest one decides it. */
+  private track(run: Promise<void>): Promise<void> {
     const seq = ++this.saveSeq;
     this.emitSave({ status: 'saving' });
-    let stored: Promise<void>;
-    try {
-      stored = this.ports.store.save(
-        storedProject(this.ports, this.id, this.document, this.blobs, this.aux, this.prefetch, this.remote, this.sync.getAccess(), this.choices, this.chatPart.bytes()),
-      );
-    } catch (error) {
-      stored = Promise.reject(error);
-    }
-    const done = stored.then(
+    const done = run.then(
       () => {
         if (seq === this.saveSeq) this.emitSave(this.dirty ? { status: 'unsaved' } : { status: 'saved' });
         this.sync.noteSaved();
       },
       (error: unknown) => {
-        if (seq === this.saveSeq) {
-          this.dirty = true;
-          this.emitSave(saveError(error));
-        }
+        if (seq === this.saveSeq) this.emitSave(saveError(error));
         // A full local store does not hold up the remote copy.
         this.sync.noteSaved();
         throw error;
@@ -1023,6 +1147,18 @@ class Session implements ProjectSession {
   private assertOpen(): void {
     if (this.closed) throw new Error('project session is closed');
   }
+}
+
+/**
+ * The Drive link to store after merging another writer's record: never an older one over a newer one. A session with
+ * none takes the stored one; for the same file, the one synced last. Two different files (two tabs that each made
+ * one) keep this session's: which one the project keeps is not decided here.
+ */
+function newerLink(mine: StoredProject['remote'], theirs: StoredProject['remote']): StoredProject['remote'] {
+  if (!theirs) return mine;
+  if (!mine) return { ...theirs };
+  if (mine.remoteId !== theirs.remoteId) return mine;
+  return theirs.syncedAt > mine.syncedAt ? { ...theirs } : mine;
 }
 
 /** A store rejection named QuotaExceededError (IndexedDB, Cache API, localStorage) means the browser's storage is full. */

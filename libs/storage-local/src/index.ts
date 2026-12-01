@@ -1,4 +1,4 @@
-import { ownerOf, type ProjectMeta, type ProjectStorePort, type RemoteOwner, type StoredProject } from '@core/application';
+import { ownerOf, type ProjectMeta, type ProjectStorePort, type RemoteOwner, type SaveCheck, type SaveResult, type StoredProject } from '@core/application';
 import { parseAccess } from '@core/domain';
 import { readMarksDbName, readMarksStore } from './read-marks';
 
@@ -38,8 +38,14 @@ import { readMarksDbName, readMarksStore } from './read-marks';
  * viewer's project lists canEdit false. Code from before M4g reads the new
  * records and ignores the extra fields (a save from it drops them again, and the
  * next `list()` repairs them).
- * Every save and remove is a single transaction over all three stores; a save is
- * followed by a second, blobs-only transaction that only repairs (see below).
+ * The listing record also holds `writes`, the record's write counter (see `save`).
+ * No version step: a record saved before it has none and reads as 0; code from
+ * before it reads the new records and ignores the field (a save from it drops
+ * it, so a writer of this version that holds a counter finds the record changed,
+ * merges and saves again).
+ * Every save and remove is a single transaction over all three stores; an
+ * unchecked or urgent save is followed by a second, blobs-only transaction that
+ * only repairs (see below).
  */
 export const DEFAULT_DB_NAME = 'latex-projects';
 const DB_VERSION = 2;
@@ -75,7 +81,20 @@ function readCompile(value: unknown): CompileChoices {
  * What `projects` holds: the meta, with `remoteId` absent in records written before version 2, and `owner`
  * and `canEdit` absent in records written before M4g.
  */
-type MetaRecord = Omit<ProjectMeta, 'remoteId' | 'owner' | 'canEdit'> & { remoteId?: unknown; owner?: unknown; canEdit?: unknown };
+type MetaRecord = Omit<ProjectMeta, 'remoteId' | 'owner' | 'canEdit'> & { remoteId?: unknown; owner?: unknown; canEdit?: unknown; writes?: unknown };
+
+/** A record's write counter; 0 for one saved before the counter existed. */
+function writesOf(record: MetaRecord | undefined): number {
+  return typeof record?.writes === 'number' ? record.writes : 0;
+}
+
+/**
+ * The counter of a write that cannot read the record first (unchecked, urgent): one more than the writer knew, plus
+ * a random fraction, so no other write gives the same counter and a writer holding the one it replaced finds it stale.
+ */
+function freshWrites(known: number): number {
+  return Math.floor(known) + 1 + 0.001 + Math.random() * 0.998;
+}
 
 /** The stored link, or null when there is none or it is not well formed. */
 function readRemote(value: unknown): RemoteLink {
@@ -224,6 +243,13 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
  * and deletes unreferenced ones. If the page goes before that second step, the
  * next save does it. IndexedDB runs readwrite transactions over the same stores
  * in creation order, so overlapping saves of one project take effect in call order.
+ *
+ * That holds for a save without a check and for an urgent one. A checked save
+ * (two writers of one record: two tabs, a tab and the dashboard) reads the
+ * listing record's counter and the blob keys in its transaction and writes only
+ * in that read's callback, so it is not for page hide: the session saves
+ * urgently there (see SaveCheck). The reconcile step after a save leaves the
+ * blobs alone once the counter moved: they then belong to the later writer.
  */
 export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectStorePort {
   let connection: Promise<IDBDatabase> | null = null;
@@ -273,19 +299,14 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
     return connection;
   }
 
-  /** The write of one save, all issued before this returns. Settles when the transaction does. */
-  function write(db: IDBDatabase, project: StoredProject): Promise<void> {
-    const { id } = project.meta;
-    const tx = db.transaction([PROJECTS, CONTENTS, BLOBS], 'readwrite');
-    let thrown: unknown = null;
-    const done = completion(tx, () => thrown);
-    const known = knownBlobs.get(id) ?? new Set<string>();
-    try {
-      const { name, updatedAt, sizeBytes } = project.meta;
-      // remoteId, owner and canEdit come from the link being saved, never from the caller's meta.
-      const link = project.remote ? { ...project.remote, owner: ownerOf(project.remote) } : null;
-      tx.objectStore(PROJECTS).put({ id, name, updatedAt, sizeBytes, ...linkFields(link) } satisfies ProjectMeta);
-      const contents: ContentsRecord = {
+  /** The listing and contents records of a save, as they are put. */
+  function records(project: StoredProject, writes: number): { meta: ProjectMeta & { writes: number }; contents: ContentsRecord } {
+    const { id, name, updatedAt, sizeBytes } = project.meta;
+    // remoteId, owner and canEdit come from the link being saved, never from the caller's meta.
+    const link = project.remote ? { ...project.remote, owner: ownerOf(project.remote) } : null;
+    return {
+      meta: { id, name, updatedAt, sizeBytes, ...linkFields(link), writes },
+      contents: {
         state: ownBytes(project.state),
         aux: [...project.aux].map(([path, bytes]) => [path, ownBytes(bytes)]),
         prefetch: [...project.prefetch],
@@ -306,11 +327,50 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         compile: readCompile((project as Partial<StoredProject>).compile),
         // The chat part, byte for byte; a caller from before M4i passes none, which stores null.
         chat: project.chat ? ownBytes(project.chat) : null,
-      };
+      },
+    };
+  }
+
+  /** The record a read in a save's transaction found, without its blobs (the save does not read them). */
+  function storedOf(meta: MetaRecord, c: ContentsRecord | undefined): StoredProject | null {
+    if (!c) return null;
+    const remote = readRemote(c.remote);
+    return {
+      meta: { id: meta.id, name: meta.name, updatedAt: meta.updatedAt, sizeBytes: meta.sizeBytes, ...linkFields(remote) },
+      state: c.state,
+      blobs: new Map(),
+      aux: new Map(c.aux),
+      prefetch: c.prefetch,
+      remote,
+      access: c.access === undefined || c.access === null ? null : parseAccess(c.access),
+      compile: readCompile(c.compile),
+      chat: c.chat instanceof Uint8Array ? c.chat : null,
+      writes: writesOf(meta),
+    };
+  }
+
+  /**
+   * The write of an unchecked or urgent save, all issued before this returns. Settles when the transaction does,
+   * with the counter it wrote. Urgent: the listing and contents records are read first, in the same transaction (the
+   * write waits for neither), to give back what it replaced; and no blob is deleted (the record it replaced may
+   * still need them: the reconcile step decides).
+   */
+  function write(db: IDBDatabase, project: StoredProject, check: SaveCheck | undefined): Promise<SaveResult> {
+    const { id } = project.meta;
+    const tx = db.transaction([PROJECTS, CONTENTS, BLOBS], 'readwrite');
+    let thrown: unknown = null;
+    const done = completion(tx, () => thrown);
+    const known = knownBlobs.get(id) ?? new Set<string>();
+    const writes = freshWrites(check?.writes ?? 0);
+    let before: { meta: IDBRequest; contents: IDBRequest } | null = null;
+    try {
+      if (check?.urgent) before = { meta: tx.objectStore(PROJECTS).get(id), contents: tx.objectStore(CONTENTS).get(id) };
+      const { meta, contents } = records(project, writes);
+      tx.objectStore(PROJECTS).put(meta);
       tx.objectStore(CONTENTS).put(contents, id);
       const blobs = tx.objectStore(BLOBS);
       for (const [hash, bytes] of project.blobs) if (!known.has(hash)) blobs.put(ownBytes(bytes), [id, hash]);
-      for (const hash of known) if (!project.blobs.has(hash)) blobs.delete([id, hash]);
+      if (!before) for (const hash of known) if (!project.blobs.has(hash)) blobs.delete([id, hash]);
       // Ask for the commit now, rather than when the page next returns to the event loop.
       tx.commit();
     } catch (error) {
@@ -323,24 +383,100 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
     }
     knownBlobs.set(id, new Set(project.blobs.keys()));
     latestBlobs.set(id, project.blobs);
-    return done.catch((error: unknown) => {
-      // What is stored is unknown now: the next save writes every blob, and its reconcile step cleans up.
-      knownBlobs.delete(id);
-      throw error;
-    });
+    const read = before;
+    return done.then(
+      (): SaveResult => {
+        const meta = read?.meta.result as MetaRecord | undefined;
+        if (!read || (meta && writesOf(meta) === check?.writes)) return { status: 'saved', writes };
+        return { status: 'saved', writes, overwritten: meta ? storedOf(meta, read.contents.result as ContentsRecord | undefined) : null };
+      },
+      (error: unknown) => {
+        // What is stored is unknown now: the next save writes every blob, and its reconcile step cleans up.
+        knownBlobs.delete(id);
+        throw error;
+      },
+    );
   }
 
-  /** Makes the stored blobs of `id` match its latest save. */
-  async function reconcile(db: IDBDatabase, id: string): Promise<void> {
-    const tx = db.transaction(BLOBS, 'readwrite');
+  /**
+   * A checked save: reads the listing record and the blob keys, and only when the counter is still `check.writes`
+   * puts the records with the next counter and exactly the blob changes, then commits; one transaction, so no other
+   * write comes between the comparison and the write. Not for page hide: the write waits for the read.
+   */
+  function writeChecked(db: IDBDatabase, project: StoredProject, check: SaveCheck): Promise<SaveResult> {
+    const { id } = project.meta;
+    const tx = db.transaction([PROJECTS, CONTENTS, BLOBS], 'readwrite');
+    let thrown: unknown = null;
+    let result: SaveResult = { status: 'gone' };
+    const done = completion(tx, () => thrown);
+    const fail = (error: unknown) => {
+      thrown = error;
+      try {
+        tx.abort();
+      } catch {
+        // Already finished or aborting; `done` reports the outcome.
+      }
+    };
+    try {
+      const meta = tx.objectStore(PROJECTS).get(id);
+      const blobs = tx.objectStore(BLOBS);
+      const keys = blobs.getAllKeys(projectBlobs(id));
+      keys.onsuccess = () => {
+        try {
+          const record = meta.result as MetaRecord | undefined;
+          if (!record) return;
+          const stored = writesOf(record);
+          if (stored !== check.writes) {
+            result = { status: 'changed', writes: stored };
+            return;
+          }
+          const writes = stored + 1;
+          const { meta: listing, contents } = records(project, writes);
+          tx.objectStore(PROJECTS).put(listing);
+          tx.objectStore(CONTENTS).put(contents, id);
+          const present = new Set(keys.result.map(hashOf));
+          for (const [hash, bytes] of project.blobs) if (!present.has(hash)) blobs.put(ownBytes(bytes), [id, hash]);
+          for (const hash of present) if (!project.blobs.has(hash)) blobs.delete([id, hash]);
+          tx.commit();
+          result = { status: 'saved', writes };
+        } catch (error) {
+          fail(error);
+        }
+      };
+    } catch (error) {
+      fail(error);
+    }
+    return done.then(
+      () => {
+        if (result.status === 'saved') {
+          knownBlobs.set(id, new Set(project.blobs.keys()));
+          latestBlobs.set(id, project.blobs);
+        }
+        return result;
+      },
+      (error: unknown) => {
+        knownBlobs.delete(id);
+        throw error;
+      },
+    );
+  }
+
+  /**
+   * Makes the stored blobs of `id` match its latest save, while the record is still the one that save wrote (its
+   * counter is `writes`): once another writer saved, the blobs are that writer's to keep.
+   */
+  async function reconcile(db: IDBDatabase, id: string, writes: number): Promise<void> {
+    const tx = db.transaction([PROJECTS, BLOBS], 'readwrite');
     let thrown: unknown = null;
     const done = completion(tx, () => thrown);
+    const meta = tx.objectStore(PROJECTS).get(id);
     const blobs = tx.objectStore(BLOBS);
     const keys = blobs.getAllKeys(projectBlobs(id));
     keys.onsuccess = () => {
       try {
         const latest = latestBlobs.get(id);
-        if (!latest) return;
+        const record = meta.result as MetaRecord | undefined;
+        if (!latest || !record || writesOf(record) !== writes) return;
         const stored = new Set(keys.result.map(hashOf));
         for (const [hash, bytes] of latest) if (!stored.has(hash)) blobs.put(ownBytes(bytes), [id, hash]);
         for (const hash of stored) if (!latest.has(hash)) blobs.delete([id, hash]);
@@ -394,13 +530,18 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
         access: c.access === undefined || c.access === null ? null : parseAccess(c.access),
         compile: readCompile(c.compile),
         chat: c.chat instanceof Uint8Array ? c.chat : null,
+        writes: writesOf(m),
       };
     },
 
-    save(project: StoredProject): Promise<void> {
+    save(project: StoredProject, check?: SaveCheck): Promise<SaveResult> {
+      if (check && !check.urgent) return ready ? writeChecked(ready, project, check) : open().then((db) => writeChecked(db, project, check));
       // Not async: with the database open, the write is issued before this returns.
-      const written = ready ? write(ready, project) : open().then((db) => write(db, project));
-      return written.then(async () => reconcile(ready ?? (await open()), project.meta.id));
+      const written = ready ? write(ready, project, check) : open().then((db) => write(db, project, check));
+      return written.then(async (result) => {
+        if (result.status === 'saved') await reconcile(ready ?? (await open()), project.meta.id, result.writes);
+        return result;
+      });
     },
 
     async remove(id: string): Promise<void> {

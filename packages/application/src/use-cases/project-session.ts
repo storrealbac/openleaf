@@ -173,6 +173,11 @@ class Session implements ProjectSession {
   private wrote: number | null = null;
   /** The saves to the store, one after the other: each names the counter the one before it left. Never rejects. */
   private writing: Promise<void> = Promise.resolve();
+  /**
+   * Another writer's Drive link that an urgent save of this session wrote over, until that save's follow-up merges
+   * it back. A claim that runs meanwhile finds the record without it and keeps it as the link stored first.
+   */
+  private erased: RemoteLink | null = null;
   /** A save waiting for its turn; a save asked for meanwhile is this one (it takes its snapshot when it starts). */
   private nextSave: Promise<void> | null = null;
   /** Counts the snapshots handed to the store: a failed save leaves the project dirty unless a later one holds its changes. */
@@ -1064,23 +1069,27 @@ class Session implements ProjectSession {
         this.remote = { ...theirs };
         return { ...theirs };
       }
+      // Another writer's link that an urgent save of this session wrote over (see `erased`): it was stored first, so it
+      // is written back and stays, and this session's new file goes to Drive's trash.
+      const erased = !theirs && this.erased && this.erased.remoteId !== link.remoteId && this.erased.remoteId !== known ? { ...this.erased } : null;
+      const target = erased ?? link;
       let result: Awaited<ReturnType<typeof this.ports.store.save>>;
       // The session takes the link before the write is issued: an urgent save (close, page hide) issued while it runs
       // lands after it and must carry the link too, or it writes the record back without it.
-      this.remote = { ...link };
+      this.remote = { ...target };
       if (this.closed) {
         // A new file starts unshared: the stored access list belongs to the file this link replaces.
-        result = await this.ports.store.save({ ...stored, remote: { ...link }, access: null }, { writes: stored.writes ?? 0 });
+        result = await this.ports.store.save({ ...stored, remote: { ...target }, access: erased ? stored.access : null }, { writes: stored.writes ?? 0 });
         // Nobody else wrote since this session did: the record is this session's last save with the link.
         if (result?.status === 'saved' && (stored.writes ?? 0) === this.writes) this.writes = this.wrote = result.writes;
       } else {
-        result = await this.saveWithLink(stored, link);
+        result = await this.saveWithLink(stored, target);
       }
       if (result?.status === 'changed') continue;
       if (result?.status === 'gone') return null;
       // M4g: as in storeLink, a device-only project's tags and flags move to its Drive key.
-      if (!wasLinked) await moveProjectKey(this.ports, this.id, link.remoteId);
-      return link;
+      if (!wasLinked) await moveProjectKey(this.ports, this.id, target.remoteId);
+      return target === link ? link : { ...target };
     }
     return null;
   }
@@ -1159,11 +1168,24 @@ class Session implements ProjectSession {
     } catch (error) {
       issued = Promise.reject(error);
     }
+    // Known as soon as the store answers, not when the follow-up's turn comes: a claim running meanwhile (chained
+    // before the follow-up) must not take the record without this link for a record that never had one.
+    let erased: RemoteLink | null = null;
+    issued.then(
+      (result) => {
+        const replaced = result?.status === 'saved' ? result.overwritten : null;
+        if (!replaced?.remote || replaced.writes === this.wrote || this.sync.forgets(replaced.remote)) return;
+        erased = this.erased = { ...replaced.remote };
+      },
+      () => {},
+    );
     const run = this.writing.then(
       () => issued,
       () => issued,
     ).then(
       async (result) => {
+        // The record it replaced is merged in below, its link with it.
+        if (erased && this.erased === erased) this.erased = null;
         if (!result || result.status !== 'saved') return;
         const own = this.wrote;
         this.writes = this.wrote = result.writes;

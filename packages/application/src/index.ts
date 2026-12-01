@@ -62,23 +62,24 @@ export { MAX_PROJECT_NAME_LENGTH, NotInTrashError, ProjectNameError, UnknownProj
 export interface Ports {
   compiler: CompilerPort; store: ProjectStorePort; documents: ProjectDocumentPort; archive: ArchivePort; crypto: CryptoPort; auth: AuthPort; remote: RemoteProjectStorePort; transport: CollabTransportPort; sharing: SharingPort; references: ReferenceSourcePort; newId(): string; now(): number;
   /**
-   * M4f. Optional until the composition passes them (plan Task 4): without `spellCheck` the spell check is 'unavailable' when
-   * switched on; without `personalWords` learned words last as long as the app; without `spellLanguage`, 'en-US'.
+   * Absent on the self-test page and in tests: without `spellCheck` the spell check is 'unavailable' when switched on;
+   * without `personalWords` learned words last as long as the app; without `spellLanguage`, 'en-US'.
    */
   spellCheck?: SpellCheckPort;
   personalWords?: PersonalWordsPort;
   /** The language while a project has none: the one the app was opened in. */
   spellLanguage?: SpellLanguage;
-  /** M4g. Optional until the composition passes it (plan Task 4): without it, tags, archived and trashed last as long as the app. */
+  /** Absent on the self-test page and in tests: tags, archived and trashed last as long as the app. */
   organization?: OrganizationPort;
   /**
-   * M4i. Optional until the composition passes it (plan Task 2): without it the chat runs on the in-memory
-   * ChatDocument of @core/application/fakes, whose bytes the Yjs chat will not read (an empty chat there).
+   * Absent on the self-test page and in tests: the chat runs on the in-memory ChatDocument of
+   * @core/application/fakes, whose bytes the Yjs chat will not read (an empty chat there).
    */
   chats?: ChatDocumentFactory;
   /**
-   * M4g Task 6. Optional until the composition passes them: without `personalRemote` the personal sync is always
-   * 'off' and turnOn does nothing; without `personalSyncStore` the choice and the base last as long as the app.
+   * Absent on the self-test page, in tests, and in production without Drive: without `personalRemote` the personal
+   * sync is always 'off' and turnOn does nothing; without `personalSyncStore` the choice and the base last as long as
+   * the app.
    */
   personalRemote?: PersonalRemotePort;
   personalSyncStore?: PersonalSyncStorePort;
@@ -144,9 +145,8 @@ export interface ProjectList {
 }
 export interface App {
   readonly auth: AuthPort;
-  /** M4g. */
   readonly projects: ProjectList;
-  /** M4g. A new device project from a template's zip, through the same import as importZip; the local id. */
+  /** A new device project from a template's zip, through the same import as importZip; the local id. */
   createFromTemplate(name: string, zip: Uint8Array): Promise<string>;
   /** The reference manager account (M4c): connecting and forgetting belong to the device, not to one project. */
   readonly references: ReferenceSourcePort;
@@ -158,7 +158,7 @@ export interface App {
   removeProject(id: string): Promise<void>;
   openProject(id: string): Promise<ProjectSession>;
   requestRemoteAccess(remoteId: string): Promise<'granted' | 'cancelled'>;
-  /** M4g Task 6: this person's tags, archive, trash, left projects and personal words, kept in their Google Drive too. */
+  /** This person's tags, archive, trash, left projects and personal words, kept in their Google Drive too. */
   readonly personalSync: PersonalSync;
 }
 export type SaveState =
@@ -212,7 +212,7 @@ export interface ProjectSession {
 }
 /**
  * One person's own data (the organization of the project list and the personal words) kept in the app's hidden folder
- * in their Google Drive and merged with this device's (M4g, Task 6). See use-cases/personal-sync.ts.
+ * in their Google Drive and merged with this device's. See use-cases/personal-sync.ts.
  *
  * - off: this device does not sync (its choice, remembered on the device).
  * - syncing: a sync runs (or is about to, right after sign-in).

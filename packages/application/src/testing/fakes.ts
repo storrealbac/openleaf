@@ -1,5 +1,5 @@
 // @core/application/fakes: the fakes alone, with no Vitest import, so the app
-// can plug them into a composition (the self-test page, stories) without
+// can plug them into a composition (the self-test page) without
 // bundling the contract suites. Tests import them from @core/application/testing.
 export { FakeCompiler, type FakeCompilerOptions } from '../features/compile/testing/fake-compiler';
 export { MemoryProjectStore } from '../shared/testing/memory-project-store';

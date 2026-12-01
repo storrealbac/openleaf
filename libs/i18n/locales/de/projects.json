@@ -91,7 +91,9 @@
       "cancelled": "Die Datei wurde nicht ausgewählt. Wählen Sie sie aus, um das Projekt zu öffnen."
     },
     "chooserUnavailable": {
-      "body": "Die Dateiauswahl von Google lässt sich in diesem Browser nicht laden; ein Blocker oder eine Datenschutzeinstellung verhindert es vielleicht. Öffnen Sie das Projekt stattdessen aus Google Drive:",
+      "body": "Die Dateiauswahl von Google funktioniert in diesem Browser mit seinen jetzigen Einstellungen nicht, deshalb lässt sich die Datei hier nicht auswählen. Meist ist ein Inhaltsblocker oder eine Datenschutzeinstellung die Ursache, zum Beispiel blockierte Drittanbieter-Cookies. Falls Google ein zweites Fenster geöffnet hat, schließen Sie es: Die Datei dort auszuwählen bewirkt nichts.",
+      "fix": "Schalten Sie den Blocker für diese Website aus oder erlauben Sie dort Drittanbieter-Cookies, und versuchen Sie es dann erneut.",
+      "orDrive": "Oder öffnen Sie das Projekt aus Google Drive:",
       "step1": "Suchen Sie die geteilte Datei in Google Drive unter „Für mich freigegeben“.",
       "step2": "Klicken Sie sie mit der rechten Maustaste an, wählen Sie „Öffnen mit“ und dann $t(common:appName).",
       "openDrive": "Google Drive öffnen"

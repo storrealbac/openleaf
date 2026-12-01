@@ -93,7 +93,9 @@
       "cancelled": "No se eligió el archivo. Elígelo para abrir el proyecto."
     },
     "chooserUnavailable": {
-      "body": "El selector de archivos de Google no se puede cargar en este navegador: puede impedirlo un bloqueador o un ajuste de privacidad. Abre el proyecto desde Google Drive:",
+      "body": "El selector de archivos de Google no funciona en este navegador tal como está configurado, así que el archivo no se puede elegir aquí. Suele causarlo un bloqueador de contenido o un ajuste de privacidad, por ejemplo las cookies de terceros bloqueadas. Si Google abrió una segunda ventana, ciérrala: elegir el archivo ahí no hace nada.",
+      "fix": "Desactiva el bloqueador para este sitio, o permite en él las cookies de terceros, y vuelve a intentarlo.",
+      "orDrive": "O abre el proyecto desde Google Drive:",
       "step1": "En Google Drive, busca el archivo compartido en «Compartido conmigo».",
       "step2": "Haz clic con el botón derecho, elige «Abrir con» y después $t(common:appName).",
       "openDrive": "Abrir Google Drive"

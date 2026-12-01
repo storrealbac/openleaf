@@ -47,7 +47,16 @@ Fulmars open with Drive.
     await expect(main).toHaveAttribute('data-status', 'chooser-unavailable', { timeout: SYNC_TIMEOUT });
     await expect(main).toContainText('“Open with”');
     await expect(main.getByRole('link', { name: 'Open Google Drive' })).toHaveAttribute('href', 'https://drive.google.com/drive/shared-with-me');
+    // The page says it as an alert, so a screen reader announces it too.
+    await expect(main.getByRole('alert')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('chooser-unavailable.png') });
+
+    // Once the browser allows the chooser, "Try again" opens it from here. Bob closes it this time.
+    await nextPicker(page, 'cancel');
+    await expect(main.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+    await main.getByRole('button', { name: 'Try again', exact: true }).click();
+    await expect(main).toHaveAttribute('data-status', 'needs-approval', { timeout: SYNC_TIMEOUT });
+    await expect(main).toContainText('The file was not chosen.');
 
     // In Drive: "Open with" grants the app this file for Bob, then opens the app's Open URL with a state.
     const granted = await request.post(`${SIM}/__sim/files/${encodeURIComponent(file.id)}/open-with`, { data: { email: BOB.email } });

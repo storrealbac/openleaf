@@ -91,7 +91,9 @@
       "cancelled": "The file was not chosen. Choose it to open the project."
     },
     "chooserUnavailable": {
-      "body": "Google’s file chooser cannot load in this browser: a blocker or a privacy setting may stop it. Open the project from Google Drive instead:",
+      "body": "Google’s file chooser does not work in this browser as it is set up now, so the file cannot be chosen here. A content blocker or a privacy setting usually causes this, for example blocked third-party cookies. If Google opened a second window, close it: choosing the file there does nothing.",
+      "fix": "Turn the blocker off for this site, or allow third-party cookies for it, then try again.",
+      "orDrive": "Or open the project from Google Drive:",
       "step1": "In Google Drive, find the shared file under “Shared with me”.",
       "step2": "Right-click it, choose “Open with”, then $t(common:appName).",
       "openDrive": "Open Google Drive"

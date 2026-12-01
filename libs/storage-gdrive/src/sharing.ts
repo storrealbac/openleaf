@@ -30,6 +30,11 @@ import { loadGooglePicker, type GooglePickerApi, type PickerInstance, type Picke
 
 /** An unanswered Picker counts as unavailable after this long (see requestAccess). */
 export const PICKER_TIMEOUT_MS = 60_000;
+/**
+ * A Picker that has not said 'loaded' after this long is blocked in this browser (see requestAccess).
+ * Measured on the published site on 2026-11-30: a working Picker said it 0.64 s after it opened.
+ */
+const PICKER_READY_TIMEOUT_MS = 8_000;
 /** Google's Picker script must load within this long. */
 export const PICKER_LOAD_TIMEOUT_MS = 15_000;
 
@@ -186,10 +191,12 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
       let picker: PickerInstance | null = null;
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | null = null;
+      let readyTimer: ReturnType<typeof setTimeout> | null = null;
       const finish = (outcome: 'granted' | 'cancelled' | Error) => {
         if (settled) return;
         settled = true;
         if (timer !== null) clearTimeout(timer);
+        if (readyTimer !== null) clearTimeout(readyTimer);
         try {
           picker?.setVisible(false);
           picker?.dispose();
@@ -200,6 +207,9 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
         else resolve(outcome);
       };
       const onAnswer = (data: PickerResponse) => {
+        // Any answer, 'loaded' first, shows that Google's frame runs and can reach the page.
+        if (readyTimer !== null) clearTimeout(readyTimer);
+        readyTimer = null;
         const action = isRecord(data) ? data.action : undefined;
         if (action === api.Action.PICKED) {
           const ids = Array.isArray(data.docs) ? data.docs.map((d) => (isRecord(d) ? d['id'] : undefined)) : [];
@@ -226,6 +236,10 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
           timer = null;
           finish(new SharingUnavailableError('requestAccess: Google Picker did not answer in time (it may be blocked here)'));
         }, pickerTimeoutMs);
+        readyTimer = setTimeout(() => {
+          readyTimer = null;
+          finish(new SharingUnavailableError('requestAccess: Google Picker did not start (this browser blocks it here)'));
+        }, PICKER_READY_TIMEOUT_MS);
         picker.setVisible(true);
       } catch {
         // The builder's own message may name the key: it is not passed on.
@@ -274,9 +288,13 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
     /**
      * Google Picker filtered to the one file: picking it grants the app drive.file access to it for this
      * account. The script loads here, never earlier. It is unavailable (SharingUnavailableError) when
-     * the script does not load within pickerLoadTimeoutMs, the builder throws, Picker answers ERROR, or
-     * it gives no answer within pickerTimeoutMs: in Brave with Shields on, Picker showed its own error
-     * inside its frame and told the page nothing (spikes/drive-share/RESULT.md).
+     * the script does not load within pickerLoadTimeoutMs, the builder throws, Picker answers ERROR, it
+     * does not say 'loaded' within PICKER_READY_TIMEOUT_MS, or it gives no answer within pickerTimeoutMs.
+     * The 'loaded' limit is for a browser that blocks Google's frame (a content blocker, blocked
+     * third-party cookies): the frame then shows Google's own sign-in page and tells this page nothing,
+     * and its "Sign in" button opens a second window whose Select does nothing (measured on 2026-11-30
+     * in Brave with Shields on; first seen in spikes/drive-share/RESULT.md). Closing it early is what
+     * lets the page say so.
      */
     async requestAccess(remoteId) {
       const token = opts.auth.token();

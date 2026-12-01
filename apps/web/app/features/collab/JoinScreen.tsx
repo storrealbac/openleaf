@@ -18,7 +18,7 @@ export type JoinStage =
   | { status: 'signed-out'; signingIn: boolean }
   | { status: 'opening' }
   | { status: 'needs-approval'; cancelled: boolean; busy: boolean }
-  | { status: 'chooser-unavailable' }
+  | { status: 'chooser-unavailable'; busy: boolean }
   | { status: 'not-found'; email: string | null }
   | { status: 'failed' }
   | { status: 'opened' };
@@ -141,6 +141,12 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
       });
   };
 
+  /** "Try again" after the chooser did not work: back to the approval step, with the chooser open again. */
+  const retryChooser = () => {
+    setPhase('needs-approval');
+    approve();
+  };
+
   let stage: JoinStage;
   if (!drive) stage = { status: 'unavailable' };
   else if (remoteId === null) stage = { status: 'invalid' };
@@ -149,9 +155,12 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
   else if (phase === 'idle' || phase === 'opening') stage = { status: 'opening' };
   else if (phase === 'needs-approval') stage = { status: 'needs-approval', cancelled, busy };
   else if (phase === 'not-found') stage = { status: 'not-found', email: 'account' in auth ? auth.account.email : null };
+  else if (phase === 'chooser-unavailable') stage = { status: 'chooser-unavailable', busy };
   else stage = { status: phase };
 
-  return <JoinView stage={stage} onSignIn={signIn} onPrepareSignIn={() => app.auth.prepare()} onApprove={approve} onRetry={open} />;
+  return (
+    <JoinView stage={stage} onSignIn={signIn} onPrepareSignIn={() => app.auth.prepare()} onApprove={approve} onRetryChooser={retryChooser} onRetry={open} />
+  );
 }
 
 export interface JoinViewProps {
@@ -159,10 +168,12 @@ export interface JoinViewProps {
   onSignIn(): void;
   onPrepareSignIn(): void;
   onApprove(): void;
+  /** Opens Google's chooser again after it did not work. Called from the click, as onApprove is. */
+  onRetryChooser(): void;
   onRetry(): void;
 }
 
-export function JoinView({ stage, onSignIn, onPrepareSignIn, onApprove, onRetry }: JoinViewProps) {
+export function JoinView({ stage, onSignIn, onPrepareSignIn, onApprove, onRetryChooser, onRetry }: JoinViewProps) {
   const t = useT('projects');
   const back = (
     <Link to="/projects" className={buttonVariants({ variant: 'outline' })}>
@@ -207,13 +218,19 @@ export function JoinView({ stage, onSignIn, onPrepareSignIn, onApprove, onRetry 
       break;
     case 'chooser-unavailable':
       body = (
-        <Panel icon={<CircleAlert aria-hidden />} text={t('join.chooserUnavailable.body')}>
+        <Panel icon={<CircleAlert aria-hidden />} text={t('join.chooserUnavailable.body')} alert>
+          <p className="text-sm">{t('join.chooserUnavailable.fix')}</p>
+          <Button onClick={onRetryChooser} disabled={stage.busy}>
+            {stage.busy ? <LoaderCircle className="animate-spin" aria-hidden /> : <FolderOpen aria-hidden />}
+            {t('common:actions.retry')}
+          </Button>
+          <p className="text-sm">{t('join.chooserUnavailable.orDrive')}</p>
           <ol className="flex list-decimal flex-col gap-1 ps-5 text-sm">
             <li>{t('join.chooserUnavailable.step1')}</li>
             <li>{t('join.chooserUnavailable.step2')}</li>
           </ol>
           <div className="flex flex-wrap gap-2">
-            <a href={DRIVE_SHARED_URL} target="_blank" rel="noreferrer noopener" className={buttonVariants()}>
+            <a href={DRIVE_SHARED_URL} target="_blank" rel="noreferrer noopener" className={buttonVariants({ variant: 'outline' })}>
               <ExternalLink aria-hidden />
               {t('join.chooserUnavailable.openDrive')}
             </a>

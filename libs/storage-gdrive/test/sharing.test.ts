@@ -302,6 +302,22 @@ describe('createDriveSharing: requestAccess through Google Picker', () => {
     expect(PICKER_TIMEOUT_MS).toBe(60_000);
   });
 
+  it('counts a Picker that never says it loaded as unavailable after 8 s, without waiting for the answer limit, and closes it', async () => {
+    vi.useFakeTimers();
+    const { sharing, picker, shared } = setup();
+    const id = shared('writer', false);
+    picker.next('blocked');
+    const result = sharing.requestAccess(id).then(
+      () => 'resolved',
+      (e: unknown) => e,
+    );
+    await vi.advanceTimersByTimeAsync(7_999);
+    expect(picker.pickers[0]?.visible).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toBeInstanceOf(SharingUnavailableError);
+    expect(picker.pickers[0]).toMatchObject({ visible: false, disposed: true });
+  });
+
   it('counts a Picker script that hangs as unavailable after the load limit', async () => {
     vi.useFakeTimers();
     const { sharing, shared } = setup({ loadPicker: () => new Promise(() => {}), pickerLoadTimeoutMs: 5_000 });

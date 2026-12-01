@@ -10,16 +10,20 @@
  * - 'cancel': the user closes it.
  * - 'unavailable': the script does not load (loadPicker rejects).
  * - 'error': it loads, then reports google.picker.Action.ERROR.
- * - 'silent': it loads and shows, then never answers (as in Brave with Shields on, where Picker showed
- *   its own error inside its frame and told the page nothing).
+ * - 'silent': it loads, says 'loaded', then never answers (the user leaves it open).
+ * - 'blocked': it shows, but never says 'loaded' and never answers. Measured on the published site on
+ *   2026-11-30, in Brave with Shields on (third-party cookies blocked): Google's frame showed its own
+ *   "Sign in to your Google Account" page and sent the page nothing in 60 s.
  * - 'throw': build() throws, as the real builder does when it cannot start.
  *
- * Like Google's, the stand-in first answers { action: 'loaded' } (an action the reference does not list),
- * so the adapter is tested against it. Everything settles on microtasks, so fake timers do not stall it.
+ * Like Google's, the stand-in first answers { action: 'loaded' } (google.picker.Action.LOADED exists in
+ * the library, though the reference does not list it; a working Picker sent it 0.64 s after opening in
+ * the same measurement), so the adapter is tested against it. Everything settles on microtasks, so
+ * fake timers do not stall it.
  */
 import type { GooglePickerApi, PickerBuilder, PickerDocsView, PickerInstance, PickerResponse } from '../src/picker';
 
-export type PickerOutcome = 'grant' | 'cancel' | 'unavailable' | 'error' | 'silent' | 'throw';
+export type PickerOutcome = 'grant' | 'cancel' | 'unavailable' | 'error' | 'silent' | 'blocked' | 'throw';
 
 /** How the stand-in approves a file: the simulator's approveWithToken, in process or over HTTP. */
 export type PickerApprove = (token: string, fileId: string) => 'granted' | 'no-access' | 'bad-token' | Promise<'granted' | 'no-access' | 'bad-token'>;
@@ -102,6 +106,7 @@ export function pickerStandIn(approve: PickerApprove) {
           rec.visible = on;
           if (!on || was) return;
           void Promise.resolve().then(async () => {
+            if (outcome === 'blocked') return;
             answer({ action: 'loaded' });
             if (outcome === 'silent') return;
             if (outcome === 'cancel') return answer({ action: ACTION.CANCEL });

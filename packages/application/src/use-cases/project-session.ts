@@ -1204,7 +1204,8 @@ class Session implements ProjectSession {
    */
   private absorb(stored: StoredProject): void {
     this.sync.absorbStored(stored);
-    this.remote = newerLink(this.remote, stored.remote);
+    // The file the user let go here ("Keep on this device") stays let go, whoever's record still names it.
+    this.remote = newerLink(this.remote, this.sync.forgets(stored.remote) ? null : stored.remote);
   }
 
   /**

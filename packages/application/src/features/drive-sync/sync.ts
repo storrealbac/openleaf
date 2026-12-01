@@ -172,6 +172,11 @@ export class RemoteSync {
   private link: RemoteLink | null;
   /** The remote file is gone (deleted, or access removed): nothing runs until linkToRemote(). */
   private gone = false;
+  /**
+   * The file the user let go with "Keep on this device" (unlinkFromRemote), until the next "Save to Google Drive": a
+   * record of another writer that still names it does not link this session to it again (learnLink, forgets).
+   */
+  private forgotten: string | null = null;
   private state: SyncState;
   private readonly listeners = new Set<(s: SyncState) => void>();
 
@@ -377,6 +382,7 @@ export class RemoteSync {
     if (this.closed) throw new Error('project session is closed');
     this.bump();
     this.unsubscribeAuth();
+    this.forgotten = this.link?.remoteId ?? this.forgotten;
     this.link = null;
     this.gone = false;
     this.mustUpload = false;
@@ -595,9 +601,14 @@ export class RemoteSync {
    * A service with a link keeps its own (the remote file says which revision is newer at the next run).
    */
   learnLink(link: RemoteLink | null): boolean {
-    if (!link || this.link || this.linking || this.closed) return false;
+    if (!link || this.link || this.linking || this.closed || this.forgets(link)) return false;
     this.takeLink(link);
     return true;
+  }
+
+  /** True when the link names the file the user let go with "Keep on this device" in this session. */
+  forgets(link: RemoteLink | null): boolean {
+    return link !== null && link.remoteId === this.forgotten;
   }
 
   /** Runs as linked to a file another writer linked the project to, from now on. */
@@ -659,6 +670,8 @@ export class RemoteSync {
 
   private async doLink(): Promise<void> {
     this.bump();
+    // A new "Save to Google Drive" is the user's choice again: no file stays forgotten.
+    this.forgotten = null;
     const gen = this.gen;
     const before = this.state;
     this.emit({ status: 'syncing' });

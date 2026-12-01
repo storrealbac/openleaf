@@ -62,14 +62,16 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
   };
 
   // A sign-out drops the answer the last account got (not found, failed, approval, a cancelled chooser): the
-  // next sign-in, maybe with the account the file was shared with, starts over.
+  // next sign-in, maybe with the account the file was shared with, starts over. 'needs-sign-in' (an open refused
+  // for want of a token) ends with any change of signedIn: an open refused after a sign-out also lands there,
+  // and the sign-in that follows must start over.
   const [wasSignedIn, setWasSignedIn] = useState(signedIn);
   if (wasSignedIn !== signedIn) {
     setWasSignedIn(signedIn);
     if (!signedIn) {
       setCancelled(false);
       if (phase !== 'idle' && phase !== 'opened') setPhase('idle');
-    }
+    } else if (phase === 'needs-sign-in') setPhase('idle');
   }
 
   // Opens once signed in (also right away when the account is already signed in). While

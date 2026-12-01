@@ -16,7 +16,11 @@ export type JoinStage =
   | { status: 'failed' }
   | { status: 'opened' };
 
-export type JoinPhase = 'idle' | 'opening' | 'needs-approval' | 'chooser-unavailable' | 'not-found' | 'failed' | 'opened';
+/**
+ * 'needs-sign-in': the open was refused for want of a token while the account still reads as signed in,
+ * which is the token's last minute (AuthPort.token() gives nothing then, and no state change says so).
+ */
+export type JoinPhase = 'idle' | 'opening' | 'needs-sign-in' | 'needs-approval' | 'chooser-unavailable' | 'not-found' | 'failed' | 'opened';
 
 /** Where the page goes after a step failed; `startOver`: the automatic open may run again. */
 export interface JoinFailure {
@@ -31,8 +35,9 @@ export function afterOpenFailure(error: unknown, o: { via: 'link' | 'open-with';
     return { phase: o.via === 'link' && !o.approved ? 'needs-approval' : 'not-found', startOver: false };
   }
   if (error instanceof RemoteAuthError && o.token() === null) {
-    // Signed out meanwhile: the sign-in button is shown, and signing in tries again.
-    return { phase: 'idle', startOver: true };
+    // Signed out meanwhile, or the token is in its last minute: the sign-in button is shown, and signing
+    // in tries again. 'idle' would show "opening" with no control until the token's time is up.
+    return { phase: 'needs-sign-in', startOver: true };
   }
   return { phase: 'failed', startOver: false };
 }
@@ -51,6 +56,7 @@ export function joinStage(o: { drive: boolean; remoteId: string | null; phase: J
   if (o.remoteId === null) return { status: 'invalid' };
   if (phase === 'opened') return { status: 'opened' };
   if (auth.status !== 'signed-in') return { status: 'signed-out', signingIn: auth.status === 'signing-in' };
+  if (phase === 'needs-sign-in') return { status: 'signed-out', signingIn: false };
   if (phase === 'idle' || phase === 'opening') return { status: 'opening' };
   if (phase === 'needs-approval') return { status: 'needs-approval', cancelled: o.cancelled, busy: o.busy };
   if (phase === 'not-found') return { status: 'not-found', email: auth.account.email };

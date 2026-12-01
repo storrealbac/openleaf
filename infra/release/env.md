@@ -72,7 +72,7 @@ No variables and no bindings: assets only. Route: the custom domain `openleaf.se
 ## The TeX files (R2 bucket `openleaf-texlive`)
 
 No Worker. The bucket's CORS policy allows the origin `https://openleaf.seba.zip`, methods `GET` and
-`HEAD` (`README.md`, part B, step 4). Custom domain `openleaf-tex.seba.zip`.
+`HEAD` (README part B, step 4). Custom domain `openleaf-tex.seba.zip`.
 
 ## The home server relay (later, `infra/selfhost`)
 

@@ -14,6 +14,8 @@ disk. The only log lines are "relay listening on port N", "relay stopped" and, w
 # node src/main.ts, port 8788; the development site's origins:
 cd apps/relay-node && ALLOWED_ORIGINS=http://localhost:5200,http://localhost:5201,http://localhost:5203 bun run start
 cd apps/relay-node && bun run test
+# the same relay in a container (infra/selfhost/compose.yaml), on 127.0.0.1:8788:
+cd infra/selfhost && ALLOWED_ORIGINS=https://<your-site> docker compose up -d --build
 ```
 
 | Variable | Default | Meaning |

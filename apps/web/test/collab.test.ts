@@ -213,6 +213,39 @@ describe('the question before the tab closes (unsaved-guard)', () => {
       await h.session.close();
     });
 
+    it('LossAfterFailureAsked (cx11): asks also while the next save is on its way, of a tab switched away from or of the next edit, until one is stored', async () => {
+      const h = await open({ local: true });
+      const free = storageFull(h);
+      h.edit();
+      await h.session.flush().catch(() => {});
+      let answer: (error: Error) => void = () => {};
+      h.store.save = () =>
+        new Promise((_resolve, reject) => {
+          answer = reject;
+        });
+      // The tab is switched away from: the page saves again, and the browser has not answered yet.
+      const hidden = h.session.flush().catch(() => {});
+      expect([h.states(), h.asks()]).toEqual([['saving', 'local-only'], true]);
+      answer(new Error('full'));
+      await hidden;
+      expect([h.states(), h.asks()]).toEqual([['error', 'local-only'], true]);
+      // The next edit, and its autosave.
+      h.edit();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect([h.states(), h.asks()]).toEqual([['saving', 'local-only'], true]);
+      answer(new Error('full'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect([h.states(), h.asks()]).toEqual([['error', 'local-only'], true]);
+      free();
+      await h.session.flush();
+      expect([h.states(), h.asks()]).toEqual([['saved', 'local-only'], false]);
+      // A save that was not refused before asks nothing.
+      h.edit();
+      void h.session.flush();
+      expect([h.states(), h.asks()]).toEqual([['saving', 'local-only'], false]);
+      await h.session.close();
+    });
+
     it('asks in an app without Drive, for a project whose Drive file is gone, and for one whose changes reached Drive', async () => {
       const off = await open({ local: true, driveOn: false });
       const gone = await open();

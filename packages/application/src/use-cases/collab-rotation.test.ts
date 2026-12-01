@@ -27,7 +27,7 @@ import {
 import { ANNOUNCE_MS, ANSWER_WAIT_MS, HOLD_AFTER_READ_MS, HOLD_BYTES, HOLD_MS, MOVED_CLOSE_MS, MOVED_RETRY_MS, SEND_WINDOW_MS, openFrame, parseInner, roomKeys, sealMessage, type Message } from '../features/collab/collab';
 import { createApp } from './create-app';
 import { decodeProjectFile } from '../shared/project-storage/project-file';
-import { REMOTE_CHECK_MS, TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../features/drive-sync/sync';
+import { NETWORK_RETRY_MS, REMOTE_CHECK_MS, TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../features/drive-sync/sync';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const deferred = () => {
@@ -49,6 +49,8 @@ class AccountRemote implements RemoteProjectStorePort {
   beforeUpdate: Promise<void> | null = null;
   /** Uploads that reached Drive answer only after this. */
   updateAnswer: Promise<void> | null = null;
+  /** The next upload reaches Drive and its answer is lost on the way back. */
+  loseAnswer = false;
   /** Uploads end with this error, and nothing reaches Drive. */
   updateError: Error | null = null;
   /** Downloads answer only after this. */
@@ -110,6 +112,10 @@ class AccountRemote implements RemoteProjectStorePort {
     const r = await this.drive.update(remoteId, bytes, expectedRevision);
     this.ops.push(r.saved ? 'update:ok' : 'update:stale');
     if (this.updateAnswer) await this.updateAnswer;
+    if (this.loseAnswer) {
+      this.loseAnswer = false;
+      throw new RemoteNetworkError('the answer was lost');
+    }
     return { saved: r.saved, meta: this.view(r.meta) };
   }
 
@@ -662,6 +668,53 @@ describe('closing while a leave is in progress (cx8)', () => {
     await tick(1_000);
     sealing.release();
     expect(await roomsAtClose).toEqual([]);
+    await closeAll(w);
+  });
+});
+
+describe('a rotation that Drive took and whose answer was lost', () => {
+  /** Owner a removes c; Drive takes the rotation, a is told that it failed and tries again by itself. */
+  async function answerLost() {
+    const w = await room(['b', 'c']);
+    const [a, b, c] = w.browsers as [Browser, Browser, Browser];
+    const carol = await a.session.invite('c@example.test', 'editor');
+    await a.session.invite('d@example.test', 'editor');
+    // Nobody else saves, so nothing but the owner's own tries moves the file.
+    for (const x of [b, c]) (x.ports.auth as FakeAuth).expire();
+    await tick(1_000);
+    const old = await accessOf(a);
+    refuseOnRemove(a, c);
+    a.remote.loseAnswer = true;
+    await expect(a.session.removePerson(carol.id)).rejects.toThrow();
+    expect(await driveEpoch(w, a)).toBe(2);
+    expect(a.transport.rooms()).toEqual([old.roomId]);
+    return { w, a, b, old };
+  }
+
+  it('the owner moves to the room that Drive names at its next try, and tells the others', async () => {
+    const { w, a, b } = await answerLost();
+    await tick((NETWORK_RETRY_MS[0] ?? 0) + 2_000);
+    expect(a.session.getSyncState().status).toBe('synced');
+    const next = (await driveFile(w, a)).access;
+    expect(a.transport.rooms()).toEqual([next?.roomId]);
+    expect(b.transport.rooms()).toEqual([next?.roomId]);
+    editor(a).setText('main.tex', doc('In the new room.'));
+    await tick(ANSWER_WAIT_MS + SEND_WINDOW_MS + 100);
+    expect(b.session.document.readText('main.tex')).toBe(doc('In the new room.'));
+    await closeAll(w);
+  });
+
+  it('also when someone else wrote the file in between: the others are told, not left to their own check', async () => {
+    const { w, a, b } = await answerLost();
+    // d opens the project from Drive, in the new room, and registers its key before the owner's next try.
+    const d = makeBrowser(w, 'd');
+    d.session = await d.app.openProject(await d.app.openRemoteProject(w.remoteId));
+    watch(d);
+    await tick(1_000);
+    expect((await driveFile(w, a)).access?.editors.map((e) => e.email)).toContain('d@example.test');
+    await tick((NETWORK_RETRY_MS[0] ?? 0) + 2_000);
+    const next = (await driveFile(w, a)).access;
+    for (const x of [a, b, d]) expect(x.transport.rooms()).toEqual([next?.roomId]);
     await closeAll(w);
   });
 });

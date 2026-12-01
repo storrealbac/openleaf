@@ -184,8 +184,6 @@ const SLICE_EXCEPTIONS = [
   { from: 'shared/ports/project-document', to: 'features/spelling/spell-check-port', typeOnly: true },
   // The in-memory project document checks a stored spelling language with the slice's guard.
   { from: 'shared/testing/memory-project-document', to: 'features/spelling/spell-check-port', typeOnly: false },
-  // temporary: chat.ts falls back to its in-memory stand-in; that stand-in is being removed.
-  { from: 'features/chat/chat', to: 'features/chat/testing/memory-chat-document', typeOnly: false },
 ];
 
 /** An import or export that brings in types only (`import type`, or every specifier `type`). */

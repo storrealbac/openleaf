@@ -13,6 +13,7 @@ import {
   MemoryProjectStore,
   MemoryRelayHub,
   MemoryRemoteStore,
+  inMemoryPorts,
 } from '@core/application/testing';
 import { createApp } from '@core/application';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +28,7 @@ async function tab() {
   const { compiler, monitor } = monitorCompiler(inner);
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler,
     store: new MemoryProjectStore(),
     documents: new MemoryProjectDocumentPort(),

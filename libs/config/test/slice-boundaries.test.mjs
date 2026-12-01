@@ -61,11 +61,11 @@ describe('slice boundaries in the application package', { timeout: 30_000 }, () 
     }
   });
 
-  it("fails when shipped code imports its own slice's testing/ folder, except chat.ts's known stand-in", async () => {
+  it("fails when shipped code imports its own slice's testing/ folder, and passes in its tests", async () => {
     const errors = await errorsAt('slice-imports-own-testing.ts', 'features/chat/api.ts');
     expect(errors).toHaveLength(1);
     expect(errors[0]?.message).toContain('testing/');
-    expect(await errorsAt('slice-imports-own-testing.ts', 'features/chat/chat.ts')).toEqual([]);
+    expect(await errorsAt('slice-imports-own-testing.ts', 'features/chat/chat.ts')).toHaveLength(1);
     expect(await errorsAt('slice-imports-own-testing.ts', 'features/chat/chat.test.ts')).toEqual([]);
   });
 

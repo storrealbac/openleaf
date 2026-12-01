@@ -15,6 +15,7 @@ import {
   MemoryProjectStore,
   MemoryRelayHub,
   MemoryRemoteStore,
+  inMemoryPorts,
   type MemoryProjectDocument,
 } from '../testing/index';
 import { createApp } from './create-app';
@@ -60,6 +61,7 @@ function device(): Device {
   const remote = new MemoryRemoteStore();
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler: new OneEngine(compiler),
     store,
     documents: new MemoryProjectDocumentPort(),

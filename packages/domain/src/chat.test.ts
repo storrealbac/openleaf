@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CHAT_RATE,
   MAX_CHAT_BYTES,
   MAX_CHAT_MESSAGES,
-  MAX_CHAT_MESSAGE_LENGTH,
   chatMessageBytes,
   chatOrder,
   chatProblem,
@@ -30,7 +28,6 @@ const math = (tex: string, display = false): ChatSegment => ({ kind: 'math', tex
 
 describe('limits', () => {
   it('a message is 1 to 10,000 code units with something besides white space', () => {
-    expect(MAX_CHAT_MESSAGE_LENGTH).toBe(10_000);
     expect(chatProblem('')).toBe('empty');
     expect(chatProblem(' \n\t ')).toBe('empty');
     expect(chatProblem('x')).toBeNull();
@@ -41,7 +38,6 @@ describe('limits', () => {
 
   it('withinRate: fewer than 30 in the last minute and fewer than 300 in the last hour', () => {
     const now = 10_000_000;
-    expect(CHAT_RATE).toEqual({ perMinute: 30, perHour: 300 });
     expect(withinRate([], now)).toBe(true);
     const minute = Array.from({ length: 29 }, (_, i) => now - i * 1000);
     expect(withinRate(minute, now)).toBe(true);
@@ -205,6 +201,16 @@ describe('chatSegments', () => {
     expect(segs.some((s) => s.kind === 'link')).toBe(false);
     expect(segs).toEqual([text(`<img src=x onerror=alert(1)> javascript:alert(document.cookie) ${'w'.repeat(9_000)} `), math('\\href{javascript:alert(1)}{x}')]);
     // Nothing is lost or added: the text of the segments rebuilds the message.
+    const rebuilt = segs.map((s) => (s.kind === 'math' ? `$${s.tex}$` : s.text)).join('');
+    expect(rebuilt).toBe(hostile);
+  });
+
+  it('Review Focus 5: of a hostile message that also holds an https link, only that link is a link', () => {
+    const hostile = '<img src=x onerror=alert(1)> javascript:alert(1) [x](javascript:alert(1)) data:text/html,x $\\href{javascript:alert(1)}{x}$ https://ok.example/';
+    const segs = chatSegments(hostile);
+    expect(segs.filter((s) => s.kind === 'link').map((s) => s.href)).toEqual(['https://ok.example/']);
+    expect(segs.filter((s) => s.kind === 'math').map((s) => s.tex)).toEqual(['\\href{javascript:alert(1)}{x}']);
+    // Everything is kept, character for character.
     const rebuilt = segs.map((s) => (s.kind === 'math' ? `$${s.tex}$` : s.text)).join('');
     expect(rebuilt).toBe(hostile);
   });

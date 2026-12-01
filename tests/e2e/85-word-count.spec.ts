@@ -1,5 +1,5 @@
 // e2e 85: the word count of a known document shows the expected figures (worked
-// out by hand, and checked against countWords in apps/web/test/compile-tools.test.ts
+// out by hand, and checked against countWords in packages/domain/src/word-count.test.ts
 // on the same text), lists the words of each file, says what is counted, and names
 // the \input file the project does not have.
 import { expect, test } from '@playwright/test';

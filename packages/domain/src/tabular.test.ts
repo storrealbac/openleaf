@@ -688,7 +688,7 @@ describe('time', () => {
     }
   });
 
-  it('an edit of a table of a thousand rows and a megabyte reads it twice, no more', () => {
+  it('an edit of a table of a thousand rows and a megabyte takes under 500 ms', () => {
     const row = `${'x'.repeat(990)} & y \\\\\n`;
     const s = `${begin}\n${row.repeat(MAX_TABULAR_ROWS)}\\end{tabular}`;
     const t = read(s);

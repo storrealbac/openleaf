@@ -2,7 +2,6 @@
 // the source and the PDF, and what they do between an edit and the next compile.
 // The screens are tested end to end (tests/e2e/80 to 85).
 import type { CompileState, DocEntry, PdfBox, ProjectLocate } from '@core/application';
-import { countWords } from '@core/domain';
 import { describe, expect, it } from 'vitest';
 import { LocateModel, mapLine } from '../app/features/compile-tools/locate';
 
@@ -202,52 +201,5 @@ describe('LocateModel', () => {
     model.toPdf('main.tex', 6);
     // No text was kept, so nothing is mapped.
     expect(f.calls.toPdf.at(-1)).toEqual(['main.tex', 6]);
-  });
-});
-
-// The figures tests/e2e/85-word-count.spec.ts expects for its document (the same text there).
-describe('the word count e2e 85 reads', () => {
-  it('counts the document as texcount would', () => {
-    const MAIN = String.raw`\documentclass{article}
-\title{Ignored title words}
-\begin{document}
-\section{Seabirds of the north}
-Gannets plunge into the cold sea. % a comment is not counted
-Their dives reach $v = 24$ metres per second.
-\begin{equation}
-  E = mc^2
-\end{equation}
-\begin{figure}
-  \centering
-  \caption{A gannet in flight}
-\end{figure}
-\input{chapters/puffins}
-\input{chapters/missing}
-\end{document}
-`;
-    const PUFFINS = String.raw`Puffins nest in burrows on the cliffs.\footnote{Mostly in spring.}
-`;
-    const count = countWords(
-      new Map([
-        ['main.tex', MAIN],
-        ['chapters/puffins.tex', PUFFINS],
-      ]),
-      'main.tex',
-    );
-    // Words: 6 + 6 in main.tex (the comment and the formula left out), 7 in puffins.tex. Headings: the
-    // section's 4 and the \title's 3 (texcount counts \title in the preamble as a heading).
-    // Captions and footnotes: 4 + 3.
-    expect({ ...count, perFile: [...count.perFile] }).toEqual({
-      words: 19,
-      headers: 7,
-      captions: 7,
-      inlineMath: 1,
-      displayMath: 1,
-      perFile: [
-        ['main.tex', 12],
-        ['chapters/puffins.tex', 7],
-      ],
-      missing: ['chapters/missing.tex'],
-    });
   });
 });

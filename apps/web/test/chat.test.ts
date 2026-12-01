@@ -130,18 +130,6 @@ describe('cutSegments', () => {
 });
 
 describe('Review Focus 5: what can become a link', () => {
-  it('only https: and mailto: are links; the hostile message is text', () => {
-    const hostile = '<img src=x onerror=alert(1)> javascript:alert(1) [x](javascript:alert(1)) data:text/html,x $\\href{javascript:alert(1)}{x}$ https://ok.example/';
-    const segments = chatSegments(hostile);
-    const links = segments.filter((s) => s.kind === 'link');
-    expect(links.map((s) => s.href)).toEqual(['https://ok.example/']);
-    const math = segments.filter((s) => s.kind === 'math');
-    expect(math.map((s) => s.tex)).toEqual(['\\href{javascript:alert(1)}{x}']);
-    // Everything is kept, character for character.
-    const back = segments.map((s) => (s.kind === 'math' ? `$${s.tex}$` : s.text)).join('');
-    expect(back).toBe(hostile);
-  });
-
   it('safeHref lets through https: and mailto: only', () => {
     expect(safeHref('https://example.org')).toBe('https://example.org');
     expect(safeHref('HTTPS://example.org')).toBe('HTTPS://example.org');

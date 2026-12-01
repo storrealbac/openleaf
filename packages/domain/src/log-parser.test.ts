@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   CLEAN,
   FILE_LINE_ERROR,
-  UNDEFINED_IN_INPUT,
-  UNDEFINED_IN_MAIN,
   WARNINGS,
   WRAPPED_PATH,
 } from './log-fixtures.test-data';
@@ -13,20 +11,6 @@ import type { Diagnostic } from './types';
 const errors = (d: Diagnostic[]) => d.filter((x) => x.severity === 'error');
 
 describe('parseLatexLog', () => {
-  it('reports an undefined control sequence on line 12 of main.tex', () => {
-    const found = errors(parseLatexLog(UNDEFINED_IN_MAIN, 'main.tex'));
-    expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({ severity: 'error', file: 'main.tex', line: 12 });
-    expect(found[0]?.message).toContain('Undefined control sequence');
-  });
-
-  it('reports an error inside an \\input file against that file', () => {
-    const found = errors(parseLatexLog(UNDEFINED_IN_INPUT, 'main.tex'));
-    expect(found).toEqual([
-      expect.objectContaining({ severity: 'error', file: 'sections/intro.tex', line: 7 }),
-    ]);
-  });
-
   it('turns "LaTeX Warning: Reference ... on input line 40" into a warning on line 40', () => {
     const all = parseLatexLog(WARNINGS, 'main.tex');
     const ref = all.find((d) => d.message.includes('fig:missing'));

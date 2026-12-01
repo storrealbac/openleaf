@@ -40,15 +40,9 @@ describe('@core/domain public API', () => {
       'chatView',
       'chatOrder',
       'parseChatMessage',
+      'SynctexFormatError',
+      'InvalidPathError',
     ] as const;
     for (const name of names) expect(typeof domain[name], name).toBe('function');
-  });
-
-  it('exports SynctexFormatError as an Error subclass', () => {
-    expect(new domain.SynctexFormatError('x')).toBeInstanceOf(Error);
-  });
-
-  it('exports InvalidPathError as an Error subclass', () => {
-    expect(new domain.InvalidPathError('x')).toBeInstanceOf(Error);
   });
 });

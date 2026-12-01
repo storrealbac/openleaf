@@ -166,6 +166,11 @@ class Session implements ProjectSession {
   private saveSeq = 0;
   /** The store's write counter for this project, as this session last read or wrote it (see SaveCheck). */
   private writes: number;
+  /**
+   * The counter of the last record this session itself wrote (null until it writes one). Unlike `writes`, a merge
+   * never sets it: the urgent save's follow-up tells this session's own record from another writer's by it.
+   */
+  private wrote: number | null = null;
   /** The saves to the store, one after the other: each names the counter the one before it left. Never rejects. */
   private writing: Promise<void> = Promise.resolve();
   /** A save waiting for its turn; a save asked for meanwhile is this one (it takes its snapshot when it starts). */
@@ -1039,7 +1044,7 @@ class Session implements ProjectSession {
       if (this.closed) {
         result = await this.ports.store.save({ ...stored, remote: { ...link } }, { writes: stored.writes ?? 0 });
         // Nobody else wrote since this session did: the record is this session's last save with the link.
-        if (result?.status === 'saved' && (stored.writes ?? 0) === this.writes) this.writes = result.writes;
+        if (result?.status === 'saved' && (stored.writes ?? 0) === this.writes) this.writes = this.wrote = result.writes;
       } else {
         result = await this.saveWithLink(stored, link);
       }
@@ -1072,7 +1077,7 @@ class Session implements ProjectSession {
       if (taken === this.snapshots) this.dirty = true;
       throw error;
     }
-    if (result?.status === 'saved') this.writes = result.writes;
+    if (result?.status === 'saved') this.writes = this.wrote = result.writes;
     else if (result) this.dirty = true;
     return result;
   }
@@ -1131,10 +1136,11 @@ class Session implements ProjectSession {
     ).then(
       async (result) => {
         if (!result || result.status !== 'saved') return;
-        const own = this.writes;
-        this.writes = result.writes;
-        // Null: the record had been removed and this save put it back (see putBack()). The counter this session's
-        // own earlier save left (it was still running when this one was issued): nothing of another writer's.
+        const own = this.wrote;
+        this.writes = this.wrote = result.writes;
+        // Null: the record had been removed and this save put it back (see putBack()). A record this session itself
+        // wrote last (its earlier save was still running when this one was issued): nothing of another writer's. Not
+        // `writes`: a merge that loaded another writer's record sets that one to the other writer's counter.
         if (!result.overwritten || result.overwritten.writes === own) return;
         this.absorb(result.overwritten);
         // Its blobs are still stored: the record as it is now brings them, and the counter to save against.
@@ -1165,7 +1171,7 @@ class Session implements ProjectSession {
       }
       if (!result) return;
       if (result.status === 'saved') {
-        this.writes = result.writes;
+        this.writes = this.wrote = result.writes;
         return;
       }
       // Nothing was written.
@@ -1207,7 +1213,7 @@ class Session implements ProjectSession {
     const taken = this.snapshots + 1;
     try {
       const result = await this.ports.store.save(this.snapshot());
-      if (result?.status === 'saved') this.writes = result.writes;
+      if (result?.status === 'saved') this.writes = this.wrote = result.writes;
     } catch (error) {
       if (taken === this.snapshots) this.dirty = true;
       throw error;

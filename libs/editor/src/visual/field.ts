@@ -21,7 +21,8 @@
  *   lists.ts), only by the marks above.
  * - Replacing decorations are atomic: the cursor steps over them.
  * - While the mouse button is down, nothing is shown or hidden (a drag would make the text jump
- *   under the pointer); on release the selection's rule applies.
+ *   under the pointer); on release the selection's rule applies. A release the page never hears is
+ *   taken as made at the next key, or at a mouse move with no button down.
  */
 import { syntaxTree } from '@codemirror/language';
 import { forEachDiagnostic, setDiagnosticsEffect } from '@codemirror/lint';
@@ -271,7 +272,10 @@ export function nearestVisible(replaced: DecorationSet, pos: number): { pos: num
   return { pos, side: atStart ? -1 : 1 };
 }
 
-/** The mouse button: decorations are frozen while it is down; released anywhere (also outside the editor). */
+/** Keys that move no cursor by themselves, and are held during a drag. */
+const MODIFIERS: ReadonlySet<string> = new Set(['Control', 'Shift', 'Alt', 'AltGraph', 'Meta']);
+
+/** The mouse button: decorations are frozen while it is down; released anywhere (also outside the editor), heard or not. */
 export const mouseFreeze: Extension = EditorView.domEventHandlers({
   mousedown(event, view) {
     if (event.button !== 0) return false;
@@ -279,13 +283,23 @@ export const mouseFreeze: Extension = EditorView.domEventHandlers({
     const release = () => {
       window.removeEventListener('mouseup', release, true);
       window.removeEventListener('dragend', release, true);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('mousemove', onMove, true);
       // After the selection the release makes has been handled.
       setTimeout(() => {
         if (view.dom.isConnected && view.state.field(visualField, false)?.mousedown) view.dispatch({ effects: mouseDownEffect.of(false) });
       });
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (!MODIFIERS.has(e.key)) release();
+    };
+    const onMove = (e: MouseEvent) => {
+      if (e.buttons === 0) release();
+    };
     window.addEventListener('mouseup', release, true);
     window.addEventListener('dragend', release, true);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('mousemove', onMove, true);
     return false;
   },
 });

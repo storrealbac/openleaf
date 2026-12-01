@@ -26,12 +26,35 @@ describe('what the switch shows', () => {
     expect(shownOf({ ...base, state: state('synced', { syncedAt: 5 }), asking: true })).toEqual({ kind: 'synced', at: 5 });
   });
 
+  it('the switch cannot be pressed while Google’s window opened from it is open, in whichever place and state it is shown, and says what it waits for', () => {
+    // The place that opened the window may be gone (the settings dialog closed, the editor left for the dashboard): the one shown now did not ask.
+    for (const s of ['off', 'declined', 'error', 'offline', 'syncing', 'synced'] as const) {
+      const shown = shownOf({ ...base, state: state(s, { asking: true }) });
+      expect(shown, s).toEqual({ kind: 'asking' });
+      expect(switchEnabled(shown), s).toBe(false);
+      expect(offersRetry(shown, true), s).toBe(false);
+      // The text the switch is described by.
+      expect(statusKey(shown), s).toBe('asking');
+    }
+  });
+
+  it('a declined switch cannot be turned on while the sign-in window is open: signing in comes first', () => {
+    const shown = shownOf({ ...base, state: state('declined'), signedIn: false, signingIn: true });
+    expect(shown).toEqual({ kind: 'needs-sign-in' });
+    expect(switchEnabled(shown)).toBe(false);
+    // On, it can still be turned off meanwhile.
+    expect(switchEnabled(shownOf({ ...base, state: state('offline'), signedIn: false, signingIn: true }))).toBe(true);
+    // Signed out, with no window open, as before.
+    expect(shownOf({ ...base, state: state('declined'), signedIn: false })).toEqual({ kind: 'declined' });
+  });
+
   it('passes the core’s states on, with when and why', () => {
     expect(shownOf({ ...base, state: state('synced', { syncedAt: 1_000 }) })).toEqual({ kind: 'synced', at: 1_000 });
     expect(shownOf({ ...base, state: state('offline'), signedIn: false })).toEqual({ kind: 'offline' });
     expect(shownOf({ ...base, state: state('declined') })).toEqual({ kind: 'declined' });
     expect(shownOf({ ...base, state: state('error', { reason: 'newer-app' }) })).toEqual({ kind: 'error', reason: 'newer-app' });
     expect(shownOf({ ...base, state: state('error', { reason: 'remote-full' }) })).toEqual({ kind: 'error', reason: 'remote-full' });
+    expect(shownOf({ ...base, state: state('error', { reason: 'other-account' }) })).toEqual({ kind: 'error', reason: 'other-account' });
     expect(shownOf({ ...base, state: state('error') })).toEqual({ kind: 'error', reason: 'other' });
   });
 
@@ -46,6 +69,8 @@ describe('what the switch shows', () => {
       [{ kind: 'offline' }, true, true],
       [{ kind: 'declined' }, false, true],
       [{ kind: 'error', reason: 'other' }, true, true],
+      // Nothing was turned on: another account answered in Google's window.
+      [{ kind: 'error', reason: 'other-account' }, false, true],
     ];
     for (const [shown, on, enabled] of cases) {
       expect(switchOn(shown), shown.kind).toBe(on);
@@ -68,6 +93,7 @@ describe('what the switch shows', () => {
     expect(statusKey({ kind: 'synced', at: null })).toBe('syncedNoTime');
     expect(statusKey({ kind: 'error', reason: 'newer-app' })).toBe('newerApp');
     expect(statusKey({ kind: 'error', reason: 'remote-full' })).toBe('remoteFull');
+    expect(statusKey({ kind: 'error', reason: 'other-account' })).toBe('otherAccount');
     expect(statusKey({ kind: 'error', reason: 'other' })).toBe('other');
     expect(statusKey({ kind: 'offline' })).toBe('offline');
   });

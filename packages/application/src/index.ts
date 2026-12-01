@@ -34,7 +34,7 @@ import type { ProjectRole } from './shared/roles';
 export * from './ports/index';
 export type { CompileChoices, CompileState } from './features/compile/api';
 export type { ProjectLocate } from './features/locate/api';
-export type { ProjectReferences } from './features/references/api';
+export type { LinkTarget, ProjectReferences } from './features/references/api';
 export type { ProjectReview } from './features/review/api';
 export type { ProjectHistory } from './features/history/api';
 export type { IndexedLabel, ProjectIndex } from './features/project-index/api';
@@ -57,7 +57,8 @@ export { readUnencodable, unencodableMessage } from './use-cases/project-session
 // from here unchanged.
 export { NewerFormatError, NotAProjectFileError, decodeProjectFile, encodeProjectFile } from './shared/project-storage/project-file';
 // The errors several slices throw (a viewer's change, someone else's message) live in shared/.
-export { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from './shared/errors';
+export { NotOwnMessageError, ProjectDeletedError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from './shared/errors';
+export { holdAccount, type AccountHold } from './shared/account-hold';
 export { BEFORE_RESTORE_LABEL } from './features/history/history';
 export { ReviewItemGoneError } from './features/review/review';
 // NotLinkedError and LinkTargetChangedError live beside the references for the same reason.
@@ -103,13 +104,20 @@ export interface App {
   /** The reference manager account (M4c): connecting and forgetting belong to the device, not to one project. */
   readonly references: ReferenceSourcePort;
   listRemoteProjects(): Promise<RemoteListing[]>;
-  openRemoteProject(remoteId: string): Promise<string>;   // downloads it, stores it linked, returns the local id
+  /**
+   * Downloads it, stores it linked, returns the local id. For the account signed in now: once that account signs out, or
+   * another one signs in, it stores nothing and rejects with RemoteAuthError.
+   */
+  openRemoteProject(remoteId: string): Promise<string>;
   listProjects(): Promise<ProjectMeta[]>;
   createProject(name: string): Promise<string>;                       // blank project with a main.tex
   importZip(name: string, zip: Uint8Array): Promise<{ id: string; skipped: readonly string[] }>;
   removeProject(id: string): Promise<void>;
   openProject(id: string): Promise<ProjectSession>;
-  requestRemoteAccess(remoteId: string): Promise<'granted' | 'cancelled'>;
+  /** Last Drive runs on their way (counted from the leave on), or waiting for Drive to answer a removal, and first uploads left on their way: of projects whose session closed, or that the list renamed, with changes not in Drive yet. None waits for its run, so a page that goes now ends it (the next open uploads). */
+  lastRunsInFlight(): number;
+  /** Opens the provider's chooser (SharingPort.requestAccess). When `signal` aborts it closes, and the answer is 'cancelled'. */
+  requestRemoteAccess(remoteId: string, signal?: AbortSignal): Promise<'granted' | 'cancelled'>;
   /** This person's tags, archive, trash, left projects and personal words, kept in their Google Drive too. */
   readonly personalSync: PersonalSync;
 }
@@ -138,15 +146,25 @@ export interface ProjectSession {
   onCompileState(listener: (s: CompileState) => void): () => void;
   getSaveState(): SaveState;
   onSaveState(listener: (s: SaveState) => void): () => void;
+  /** This device refused a save, and has stored none with all changes since. The save state does not tell: it is 'saving' while the next one is tried. */
+  hasRefusedSave(): boolean;
   addBinary(path: string, bytes: Uint8Array): Promise<void>;
   readBinary(path: string): Uint8Array;
   exportZip(): Promise<Uint8Array>;
   setAutoCompile(on: boolean): void;
   compileNow(): void;
+  /** Ends the compile that runs, if any: the PDF shown stays, and nothing compiles until the next change or compileNow(). */
+  stopCompile(): void;
   flush(): Promise<void>;
   close(): Promise<void>;
   getSyncState(): SyncState;
   onSyncState(listener: (s: SyncState) => void): () => void;
+  /**
+   * Something this device holds is not in the remote file: an edit (also one not saved here yet), what is left to upload
+   * of an earlier session, or an upload on its way, the first one too. False for a project on this device only, for one
+   * whose remote file is gone, and for a viewer. The sync state does not tell: a failed check has the state of a failed upload.
+   */
+  hasUnsynced(): boolean;
   linkToRemote(): Promise<void>;        // first upload: creates the remote file
   isLinked(): boolean;                  // true once the remote file exists; false on this device only and during the first upload
   unlinkFromRemote(): Promise<void>;    // keeps the local project, forgets the remote file

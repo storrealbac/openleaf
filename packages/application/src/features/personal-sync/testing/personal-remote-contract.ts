@@ -142,6 +142,7 @@ const S = {
   roundTrip: 'save then load (here and after a reload) gives the record back, the base as data',
   replace: 'a save replaces the whole record',
   unreadable: 'a record it cannot read loads as empty; a record partly wrong keeps what is right',
+  pending: 'the device write a sync has not finished is kept with the record until it is left out; one it cannot read is none, and the rest of the record stays',
   update: 'update changes the record as stored now (another tab\'s save included) in one step; a change that throws writes nothing',
 } as const;
 
@@ -186,6 +187,26 @@ export function personalSyncStoreContract(factory: () => PersonalSyncStoreHarnes
       expect(loaded.base?.words).toEqual(['ok']);
       expect(loaded.base?.organization).toEqual(EMPTY_ORGANIZATION);
       expect(loaded.syncedAt).toBe(5);
+    });
+
+    // What a page that goes during a sync leaves for the next one (personal-sync.ts). Without it the record is, to the
+    // byte, the one a release that does not know it wrote.
+    test(S.pending, async () => {
+      const h = await factory();
+      const record = { choice: 'on' as const, base: sample(), account: 'ada@example.test', syncedAt: 1 };
+      const pending = { device: sample('here'), merged: sample('there'), account: 'ada@example.test' };
+      await h.store.save(record);
+      expect(Object.keys(await h.store.load())).not.toContain('pending');
+      expect(await h.store.update((r) => ({ ...r, pending }))).toEqual({ ...record, pending });
+      expect(await h.make().load()).toEqual({ ...record, pending });
+      await h.make().update((r) => ({ ...r, choice: 'off' }));
+      expect(await h.store.load()).toEqual({ ...record, choice: 'off', pending });
+      await h.store.update(({ pending: _done, ...r }) => r);
+      expect(Object.keys(await h.make().load())).not.toContain('pending');
+      for (const junk of ['text', { device: sample(), merged: 'no', account: 'ada@example.test' }, { device: sample(), merged: sample(), account: '' }]) {
+        await h.plant({ ...record, pending: junk });
+        expect(await h.store.load(), JSON.stringify(junk)).toEqual(record);
+      }
     });
 
     // The rule the sync relies on with several tabs: a choice another tab stored is never overwritten by a change made

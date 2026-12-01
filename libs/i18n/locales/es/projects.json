@@ -74,6 +74,7 @@
     "linkingShort": "Guardando en Google Drive…",
     "linked": "{{name}} está guardado en Google Drive.",
     "linkFailed": "No se pudo guardar {{name}} en Google Drive.",
+    "linkDeleted": "{{name}} se eliminó mientras se guardaba, así que no está en Google Drive.",
     "inDrive": "En Google Drive",
     "localOnly": "Solo en este navegador",
     "notHere": "En Google Drive, todavía no en este navegador",
@@ -90,7 +91,8 @@
     "needsApproval": {
       "body": "Este proyecto se compartió contigo. $t(common:appName) solo puede abrir los archivos de Drive que elijas para él: elige este archivo una vez en la ventana de Google y se abrirá.",
       "action": "Elegir el archivo en Google Drive",
-      "cancelled": "No se eligió el archivo. Elígelo para abrir el proyecto."
+      "cancelled": "No se eligió el archivo. Elígelo para abrir el proyecto.",
+      "giveUp": "Cancelar la elección del archivo"
     },
     "chooserUnavailable": {
       "body": "El selector de archivos de Google no funciona en este navegador tal como está configurado, así que el archivo no se puede elegir aquí. Suele causarlo un bloqueador de contenido o un ajuste de privacidad, por ejemplo las cookies de terceros bloqueadas. Si Google abrió una segunda ventana, ciérrala: elegir el archivo ahí no hace nada.",
@@ -394,6 +396,7 @@
       "declined": "No se dio el permiso. Todo sigue funcionando en este dispositivo; solo la sincronización está desactivada.",
       "newerApp": "Tus datos en Google Drive los guardó una versión más nueva de la aplicación, así que no se tocaron. Recarga la página para obtener la versión más reciente.",
       "remoteFull": "Tu Google Drive está lleno, así que no se pudo guardar nada allí. Todo se conserva en este dispositivo.",
+      "otherAccount": "En la ventana de Google se eligió una cuenta distinta de la que tiene la sesión iniciada aquí, así que no se activó ni cambió nada. Inténtalo de nuevo y elige la cuenta con la que iniciaste sesión.",
       "other": "Esta vez la sincronización no funcionó. Todo se conserva en este dispositivo; se volverá a intentar."
     }
   }

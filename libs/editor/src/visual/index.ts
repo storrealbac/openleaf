@@ -9,6 +9,7 @@ import { visualPaste, type PasteTexts } from './paste';
 import { visualTexts, type VisualTexts } from './texts';
 import { visualTheme } from './theme';
 import { tableExtension } from './table/index';
+import { keptCells } from './table/kept-cells';
 import { preambleState, titleTheme } from './title';
 
 /*
@@ -35,11 +36,12 @@ export interface VisualSettings {
   paste?: PasteTexts | undefined;
 }
 
-/** The mode's compartment: nothing in source mode. */
+/** The mode's compartment. In source mode only what is left of a table cell that was being edited (kept-cells.ts). */
 export function visualExtension(settings: VisualSettings): Extension {
-  if (settings.mode !== 'visual') return [];
+  if (settings.mode !== 'visual') return [visualTexts.of(settings.texts), keptCells];
   return [
     visualTexts.of(settings.texts),
+    keptCells,
     mathLoaderFacet.of(settings.math ?? null),
     imagesFacet.of(settings.images ?? null),
     preambleState,

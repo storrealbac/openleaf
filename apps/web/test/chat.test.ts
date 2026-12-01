@@ -176,6 +176,7 @@ describe('title, badge, counter, refusals, keys', () => {
   it('says why something was refused', () => {
     expect(refusalOf(new ChatError('too-fast', 'x'))).toBe('too-fast');
     expect(refusalOf(new ChatError('unreadable', 'x'))).toBe('unreadable');
+    expect(refusalOf(new ChatError('no-author', 'x'))).toBe('no-author');
     expect(refusalOf(new ReadOnlyProjectError('x'))).toBe('read-only');
     expect(refusalOf(new NotOwnMessageError('x'))).toBe('not-own');
     expect(refusalOf(new Error('x'))).toBe('other');

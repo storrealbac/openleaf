@@ -9,6 +9,10 @@ export interface SharingPort {
   invite(remoteId: string, email: string, role: ShareRole): Promise<SharePerson>;   // the provider sends its own email
   setRole(remoteId: string, personId: string, role: ShareRole): Promise<SharePerson>;
   remove(remoteId: string, personId: string): Promise<void>;
-  /** Asks the user to approve this app for a file that was shared with them. Only inside a user gesture. */
-  requestAccess(remoteId: string): Promise<'granted' | 'cancelled'>;
+  /**
+   * Asks the user to approve this app for a file that was shared with them. Only inside a user gesture. For the account
+   * signed in now: once it no longer is, the chooser closes and this rejects with RemoteAuthError. When `signal` aborts
+   * (the person gives up from the page), the chooser closes and this answers 'cancelled', also while it loads.
+   */
+  requestAccess(remoteId: string, signal?: AbortSignal): Promise<'granted' | 'cancelled'>;
 }

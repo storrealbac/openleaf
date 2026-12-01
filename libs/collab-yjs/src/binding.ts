@@ -73,7 +73,8 @@ interface StackItemLike { meta: Map<unknown, unknown>; deletions: Y.Transaction[
  *   not there. An undo step never mixes tracked and untracked edits: a change
  *   made in the other mode than the previous one, and every turn of the
  *   switch, start a new step (Y.UndoManager otherwise joins edits less than
- *   500 ms apart).
+ *   500 ms apart). A change of the visual editor's table grid (the user event
+ *   `input.table`) is a step of its own.
  * - Presence: while the editor has focus, its selection is published as this
  *   copy's cursor (document.presence), with the file's current path and the
  *   positions as Yjs relative positions; it stays published on blur, is
@@ -99,6 +100,7 @@ export function editorBinding(document: ProjectDocument, path: string, opts: Edi
   // a local change made in the other mode than the last one, and any turn of the
   // project's switch, start a new step.
   let lastTracked: boolean | null = null;
+  const isGridChange = (update: ViewUpdate): boolean => update.transactions.some((tr) => tr.docChanged && tr.isUserEvent('input.table'));
   let wasTracking = doc.review.isTracking();
   const offSwitch = doc.review.onChange(() => {
     const tracking = doc.review.isTracking();
@@ -143,7 +145,8 @@ export function editorBinding(document: ProjectDocument, path: string, opts: Edi
         if (!update.docChanged || update.transactions[0]?.annotation(ySyncAnnotation) === conf) return;
         if (!doc.isLive(id, text)) return;
         const author = recorder(update);
-        if (lastTracked !== null && lastTracked !== (author !== null)) undoManager.stopCapturing();
+        const grid = isGridChange(update);
+        if (grid || (lastTracked !== null && lastTracked !== (author !== null))) undoManager.stopCapturing();
         lastTracked = author !== null;
         const at = author === null ? 0 : now();
         const start = update.startState.doc;
@@ -161,6 +164,7 @@ export function editorBinding(document: ProjectDocument, path: string, opts: Edi
             adj += insert.length - (toA - fromA);
           });
         }, conf);
+        if (grid) undoManager.stopCapturing();
       },
       destroy() {
         text.unobserve(observer);

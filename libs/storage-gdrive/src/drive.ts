@@ -1,5 +1,5 @@
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf, type AuthPort, type RemoteOwner, type RemoteProjectMeta, type RemoteProjectStorePort } from '@core/application';
-import { DEFAULT_RETRY_DELAYS_MS, RateLimitedError, backoff, driveRequest, isRecord, readJson, type FetchLike, type HttpContext } from './http';
+import { DEFAULT_RETRY_DELAYS_MS, RateLimitedError, backoff, driveRequest, isRecord, operation, readJson, type DriveRequest, type FetchLike, type HttpContext, type OperationContext } from './http';
 
 /*
  * RemoteProjectStorePort on the Drive v3 REST API over fetch. Every call below was checked against
@@ -36,6 +36,7 @@ export const SIMPLE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
  * files.list https://developers.google.com/workspace/drive/api/reference/rest/v3/files/list
  * files.get https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get
  * files.update https://developers.google.com/workspace/drive/api/reference/rest/v3/files/update
+ * files.generateIds https://developers.google.com/workspace/drive/api/reference/rest/v3/files/generateIds
  */
 const FILE_FIELDS = 'id,name,modifiedTime,headRevisionId,size,trashed,capabilities(canEdit),owners(displayName,me),ownedByMe';
 /** How often download re-reads when the file changes between its metadata and its content. */
@@ -43,6 +44,11 @@ const DOWNLOAD_ATTEMPTS = 3;
 /** Resumable PUT rounds (each a send, or a status query after a failure) before giving up. */
 const UPLOAD_ROUNDS = 6;
 const LIST_PAGES_MAX = 100;
+
+/** Drive answered 409 to a create with an id: a file with it exists. */
+class FileIdInUseError extends Error {}
+/** Drive answered 400 to a create with an id: the request was refused, and nothing was made. */
+class FileIdRefusedError extends Error {}
 
 export interface DriveStoreOptions {
   auth: AuthPort;
@@ -58,15 +64,30 @@ export interface DriveStoreOptions {
 
 export function createDriveStore(opts: DriveStoreOptions): RemoteProjectStorePort {
   const base = (opts.baseUrl ?? GOOGLE_API_ORIGIN).replace(/\/+$/, '');
-  const drive = `${base}/drive/v3`;
-  const upload = `${base}/upload/drive/v3`;
-  const uploadOrigin = new URL(upload).origin;
   const ctx: HttpContext = {
     auth: opts.auth,
     fetch: opts.fetch ?? ((input, init) => globalThis.fetch(input, init)),
     retryDelaysMs: opts.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS,
     random: opts.random ?? Math.random,
   };
+  /** Each call is one operation, tied to the account signed in when it starts. */
+  const asOperation = <T>(call: (store: Required<RemoteProjectStorePort>) => Promise<T>): Promise<T> => operation(ctx, (bound) => call(storeCalls(bound, base)));
+  return {
+    list: () => asOperation((store) => store.list()),
+    download: (remoteId) => asOperation((store) => store.download(remoteId)),
+    newFileId: () => asOperation((store) => store.newFileId()),
+    create: (name, bytes, id) => asOperation((store) => store.create(name, bytes, id)),
+    update: (remoteId, bytes, expectedRevision) => asOperation((store) => store.update(remoteId, bytes, expectedRevision)),
+    rename: (remoteId, name) => asOperation((store) => store.rename(remoteId, name)),
+    trash: (remoteId) => asOperation((store) => store.trash(remoteId)),
+  };
+}
+
+/** The store's calls, on the context of one operation. */
+function storeCalls(ctx: OperationContext, base: string): Required<RemoteProjectStorePort> {
+  const drive = `${base}/drive/v3`;
+  const upload = `${base}/upload/drive/v3`;
+  const uploadOrigin = new URL(upload).origin;
   const fileUrl = (id: string, params: Record<string, string>): string => `${drive}/files/${encodeURIComponent(id)}?${new URLSearchParams(params)}`;
 
   /** files.get, metadata. https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get */
@@ -83,7 +104,7 @@ export function createDriveStore(opts: DriveStoreOptions): RemoteProjectStorePor
    * Resumable session start: POST (create) or PATCH (update) with uploadType=resumable; the session
    * URI comes back in Location. https://developers.google.com/workspace/drive/api/guides/manage-uploads
    */
-  async function startSession(op: string, method: 'POST' | 'PATCH', url: string, size: number, metadata: Record<string, unknown> | null): Promise<string> {
+  async function startSession(op: string, method: 'POST' | 'PATCH', url: string, size: number, metadata: Record<string, unknown> | null, mapError?: DriveRequest['mapError']): Promise<string> {
     const headers: Record<string, string> = { 'X-Upload-Content-Type': PROJECT_MIME_TYPE, 'X-Upload-Content-Length': String(size) };
     if (metadata) headers['Content-Type'] = 'application/json; charset=UTF-8';
     const res = await driveRequest(ctx, {
@@ -94,6 +115,7 @@ export function createDriveStore(opts: DriveStoreOptions): RemoteProjectStorePor
       ...(metadata ? { body: JSON.stringify(metadata) } : {}),
       retryRateLimit: true,
       retryServerErrors: true,
+      ...(mapError ? { mapError } : {}),
     });
     const location = res.headers.get('Location');
     if (!location) throw new Error(`${op}: Google Drive started an upload without a session address`);
@@ -108,7 +130,7 @@ export function createDriveStore(opts: DriveStoreOptions): RemoteProjectStorePor
    * `Content-Range: bytes STAR/total` (STAR being *) to learn where to go on.
    * https://developers.google.com/workspace/drive/api/guides/manage-uploads
    */
-  async function sendToSession(op: string, location: string, bytes: Uint8Array<ArrayBuffer>): Promise<Record<string, unknown>> {
+  async function sendToSession(op: string, location: string, bytes: Uint8Array<ArrayBuffer>, mapError?: DriveRequest['mapError']): Promise<Record<string, unknown>> {
     const total = bytes.length;
     const pass = [308, 500, 502, 503, 504] as const;
     let offset = 0;
@@ -122,6 +144,7 @@ export function createDriveStore(opts: DriveStoreOptions): RemoteProjectStorePor
         retryRateLimit: true,
         retryServerErrors: false,
         pass,
+        ...(mapError ? { mapError } : {}),
       });
       if (res.ok) return readJson(op, res);
       if (res.status === 308) {
@@ -137,6 +160,7 @@ export function createDriveStore(opts: DriveStoreOptions): RemoteProjectStorePor
         retryRateLimit: true,
         retryServerErrors: false,
         pass,
+        ...(mapError ? { mapError } : {}),
       });
       if (status.ok) return readJson(op, status);
       if (status.status === 308) {
@@ -146,6 +170,41 @@ export function createDriveStore(opts: DriveStoreOptions): RemoteProjectStorePor
       throw new RemoteNetworkError(`${op}: Google Drive kept failing during the upload (${status.status})`);
     }
     throw new RemoteNetworkError(`${op}: the upload to Google Drive did not complete`);
+  }
+
+  /** files.create. `repeatable`: its metadata names an id, so a repeated request makes no second file (409 instead). */
+  async function makeFile(bytes: Uint8Array<ArrayBuffer>, metadata: Record<string, unknown>, repeatable: boolean): Promise<RemoteProjectMeta> {
+    const inUse: DriveRequest['mapError'] = (info) => {
+      if (repeatable && info.status === 409) return new FileIdInUseError('create: a file with this id exists');
+      if (repeatable && info.status === 400) return new FileIdRefusedError('create: Google Drive refused the request with an id');
+      return null;
+    };
+    const params = new URLSearchParams({ fields: FILE_FIELDS });
+    if (bytes.length > SIMPLE_UPLOAD_MAX_BYTES) {
+      params.set('uploadType', 'resumable');
+      const location = await startSession('create', 'POST', `${upload}/files?${params}`, bytes.length, metadata, inUse);
+      return metaFrom('create', await sendToSession('create', location, bytes, inUse));
+    }
+    params.set('uploadType', 'multipart');
+    const boundary = newBoundary();
+    const body = new Blob([
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
+      `--${boundary}\r\nContent-Type: ${PROJECT_MIME_TYPE}\r\n\r\n`,
+      bytes,
+      `\r\n--${boundary}--`,
+    ]);
+    const res = await driveRequest(ctx, {
+      op: 'create',
+      method: 'POST',
+      url: `${upload}/files?${params}`,
+      headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+      body,
+      retryRateLimit: true,
+      // Without an id, a repeated create after a server error could leave two files.
+      retryServerErrors: repeatable,
+      mapError: inUse,
+    });
+    return metaFrom('create', await readJson('create', res));
   }
 
   /** A full File answer, or one more files.get when an upload answer lacks fields. */
@@ -211,38 +270,39 @@ export function createDriveStore(opts: DriveStoreOptions): RemoteProjectStorePor
     },
 
     /**
+     * files.generateIds, one id (read 2026-12-01: "The IDs generated for the requesting user in the specified space";
+     * authorised by drive.file). https://developers.google.com/workspace/drive/api/reference/rest/v3/files/generateIds
+     */
+    async newFileId() {
+      const params = new URLSearchParams({ count: '1', space: 'drive', type: 'files', fields: 'ids' });
+      const res = await driveRequest(ctx, { op: 'create', method: 'GET', url: `${drive}/files/generateIds?${params}`, retryRateLimit: true, retryServerErrors: true });
+      const ids = (await readJson('create', res))['ids'];
+      const id: unknown = Array.isArray(ids) ? ids[0] : undefined;
+      if (typeof id !== 'string' || id === '') throw new Error('create: Google Drive gave no file id');
+      return id;
+    },
+
+    /**
      * files.create: multipart (JSON metadata part, then the media part) up to 5 MB, resumable above.
      * https://developers.google.com/workspace/drive/api/reference/rest/v3/files/create
      * https://developers.google.com/workspace/drive/api/guides/manage-uploads
+     * With an id (read 2026-12-01): "You can safely retry uploads with pre-generated IDs if there's an indeterminate
+     * server error or timeout. If the file action is successful, subsequent retries return a 409 Conflict HTTP status
+     * code response and duplicate files aren't created." The 409 is taken by its status alone (no page names its
+     * reason), and the file it speaks of is read with files.get. A 400 says that nothing was made: the file is created
+     * without the id, as before ids. Not run against real Drive yet.
      */
-    async create(name, bytes) {
+    async create(name, bytes, id) {
       const copy = bytes.slice();
-      const metadata = { name: fileName(name), mimeType: PROJECT_MIME_TYPE, appProperties: { ...PROJECT_APP_PROPERTIES } };
-      const params = new URLSearchParams({ fields: FILE_FIELDS });
-      if (copy.length > SIMPLE_UPLOAD_MAX_BYTES) {
-        params.set('uploadType', 'resumable');
-        const location = await startSession('create', 'POST', `${upload}/files?${params}`, copy.length, metadata);
-        return metaFrom('create', await sendToSession('create', location, copy));
+      const metadata = { ...(id === undefined ? {} : { id }), name: fileName(name), mimeType: PROJECT_MIME_TYPE, appProperties: { ...PROJECT_APP_PROPERTIES } };
+      if (id === undefined) return makeFile(copy, metadata, false);
+      try {
+        return await makeFile(copy, metadata, true);
+      } catch (error) {
+        if (error instanceof FileIdRefusedError) return makeFile(copy, { ...metadata, id: undefined }, false);
+        if (!(error instanceof FileIdInUseError)) throw error;
+        return { ...(await getMeta('create', id)), existed: true };
       }
-      params.set('uploadType', 'multipart');
-      const boundary = newBoundary();
-      const body = new Blob([
-        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
-        `--${boundary}\r\nContent-Type: ${PROJECT_MIME_TYPE}\r\n\r\n`,
-        copy,
-        `\r\n--${boundary}--`,
-      ]);
-      const res = await driveRequest(ctx, {
-        op: 'create',
-        method: 'POST',
-        url: `${upload}/files?${params}`,
-        headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
-        body,
-        retryRateLimit: true,
-        // A repeated create after a server error could leave two files.
-        retryServerErrors: false,
-      });
-      return metaFrom('create', await readJson('create', res));
     },
 
     /**

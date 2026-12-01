@@ -18,6 +18,7 @@ import {
 import { ArrowDown, CloudOff, HardDrive, MessagesSquare, Pencil, Send, Trash2, X } from 'lucide-react';
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useToday } from '../../state/clock';
 import { displayName, safeColor } from '../collab/names';
 import { ChatText, type MathLoader } from './ChatText';
 import { useCanPost, useChatMessages, useMarkRead, type ChatConnection } from './hooks';
@@ -42,8 +43,8 @@ import {
 
 export interface ChatPaneProps {
   chat: ProjectChat;
-  /** This account's author id (its email in lower case; '' signed out): its own messages can be edited. */
-  me: string;
+  /** The author id the session writes (ProjectChat.authorId; null: none can be given): its own messages can be edited. */
+  me: string | null;
   /** A viewer reads the messages and is offered nothing that writes. */
   readOnly: boolean;
   /** How the chat reaches the others (hooks.ts chatConnection). */
@@ -51,8 +52,6 @@ export interface ChatPaneProps {
   onClose(): void;
   /** The pane is on screen (false while the history covers it): messages are marked read only then. */
   active?: boolean;
-  /** The clock that says which day is today. */
-  now?: () => number;
   /** The text box (a viewer: the heading) takes the focus when the pane opens. */
   focusOnOpen?: boolean;
   /** Typesets formulas; without it they show as their source. */
@@ -73,7 +72,7 @@ function useNameOf(): (name: string) => string {
  * connection means for the messages written now. The list is a `log`; a new
  * message from someone else is said once, politely, through one status line.
  */
-export function ChatPane({ chat, me, readOnly, connection, onClose, active = true, now = Date.now, focusOnOpen = false, math }: ChatPaneProps) {
+export function ChatPane({ chat, me, readOnly, connection, onClose, active = true, focusOnOpen = false, math }: ChatPaneProps) {
   const t = useT('editor');
   const { i18n } = useTranslation();
   const language = i18n.language;
@@ -229,7 +228,7 @@ export function ChatPane({ chat, me, readOnly, connection, onClose, active = tru
   const confirmName = confirm ? nameOf(confirm.author.name) : '';
   const confirmOwn = confirm !== null && confirm.author.id === me;
   const empty = messages.length === 0;
-  const today = now();
+  const today = useToday();
 
   return (
     <section
@@ -383,7 +382,7 @@ interface MessageActions {
 interface GroupProps {
   group: ChatGroup;
   name: string;
-  me: string;
+  me: string | null;
   canWrite: boolean;
   editing: string | null;
   actions: MessageActions;
@@ -677,6 +676,8 @@ function RefusalText({ refusal }: { refusal: { reason: Refusal; length: number }
       return t('chat.refused.tooFast');
     case 'unreadable':
       return t('chat.refused.unreadable');
+    case 'no-author':
+      return t('chat.refused.noAuthor');
     case 'read-only':
       return t('chat.refused.readOnly');
     case 'not-own':

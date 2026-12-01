@@ -1,11 +1,16 @@
 import type { CompileState } from '@core/application';
 import { useT } from '@lib/i18n';
 import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from '@lib/ui';
-import { CircleAlert, CircleCheck, CircleDashed, CloudDownload, FileWarning, LoaderCircle, WifiOff } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleDashed, CircleStop, CloudDownload, FileWarning, LoaderCircle, WifiOff } from 'lucide-react';
 import type { CompileStats } from './hooks';
 
 function errorCount(state: CompileState): number {
   return state.status === 'done' ? state.diagnostics.filter((d) => d.severity === 'error').length : 0;
+}
+
+/** The text of a failed download: a missing part of the app may need the page reloaded, a TeX file never does. */
+export function networkErrorKey(state: Extract<CompileState, { status: 'done' }>): 'status.networkError' | 'status.appPartMissing' {
+  return state.appPartMissing ? 'status.appPartMissing' : 'status.networkError';
 }
 
 /** The short label and icon for a compile state (the PDF pane shows the long text). */
@@ -22,6 +27,8 @@ export function useStatusLabel(state: CompileState): { label: string; detail: st
       };
     case 'compiling':
       return { label: t('status.compiling', { pass: state.pass }), detail: null, tone: 'busy' };
+    case 'stopped':
+      return { label: t('status.stopped'), detail: null, tone: 'muted' };
     case 'done': {
       if (state.outcome === 'ok') return { label: t('status.upToDate'), detail: t('status.details', { duration: state.ms, count: state.passes }), tone: 'ok' };
       if (state.outcome === 'latex-error') {
@@ -33,7 +40,7 @@ export function useStatusLabel(state: CompileState): { label: string; detail: st
         };
       }
       if (state.outcome === 'no-main-file') return { label: t('editor:mainFile.none'), detail: t('status.noMainFile'), tone: 'error' };
-      return { label: t('pill.networkError'), detail: t('status.networkError'), tone: 'error' };
+      return { label: t('pill.networkError'), detail: t(networkErrorKey(state)), tone: 'error' };
     }
   }
 }
@@ -43,6 +50,7 @@ function StatusIcon({ state }: { state: CompileState }) {
   if (state.status === 'idle') return <CircleDashed className={cls} aria-hidden />;
   if (state.status === 'loading-engine') return <CloudDownload className={cn(cls, 'animate-pulse')} aria-hidden />;
   if (state.status === 'compiling') return <LoaderCircle className={cn(cls, 'animate-spin')} aria-hidden />;
+  if (state.status === 'stopped') return <CircleStop className={cls} aria-hidden />;
   if (state.outcome === 'ok') return <CircleCheck className={cls} aria-hidden />;
   if (state.outcome === 'network-error') return <WifiOff className={cls} aria-hidden />;
   if (state.outcome === 'no-main-file') return <FileWarning className={cls} aria-hidden />;
@@ -78,7 +86,8 @@ export function CompileStatus({ state, stats, compiles, onClick }: { state: Comp
       data-compiles={compiles}
       onClick={onClick}
       className={cn(
-        'max-w-56 min-w-0 gap-1.5 px-2 font-normal',
+        // The text gives way (cut with an ellipsis, down to the icon) before any control is pushed out of the window.
+        'max-w-56 min-w-8 shrink-[1000] gap-1.5 px-2 font-normal',
         tone === 'ok' && 'text-muted-foreground',
         tone === 'muted' && 'text-muted-foreground',
         tone === 'error' && 'bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive',
@@ -102,9 +111,9 @@ export function CompileStatus({ state, stats, compiles, onClick }: { state: Comp
       ) : (
         button
       )}
-      {/* Announced once per finished compile, not on every pass. */}
+      {/* Announced once per finished or stopped compile, not on every pass. */}
       <span className="sr-only" role="status" aria-live="polite">
-        {state.status === 'done' ? (
+        {state.status === 'done' || state.status === 'stopped' ? (
           <>
             <span>{label}</span> {detail ? <span>{detail}</span> : null}
           </>

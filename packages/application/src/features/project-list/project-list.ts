@@ -2,6 +2,7 @@ import {
   MAX_LISTED_NAME_LENGTH,
   cutName,
   projectKey,
+  withKeyCopied,
   withKeyMoved,
   withProjectForgotten,
   withProjectLeft,
@@ -18,7 +19,7 @@ import { ReadOnlyProjectError } from '../../shared/errors';
 import { MAX_SAVE_ROUNDS, exportEntries, importZip, storedProject } from '../../shared/project-storage/import-export';
 import { PROJECT_FILE_EXTENSION, decodeProjectFile } from '../../shared/project-storage/project-file';
 
-/** deleteOrLeave on a project that is not in the trash list: nothing is touched. */
+/** deleteOrLeave on a project that is not in the trash list: nothing is touched. Or one restored meanwhile: this device's copy stays. */
 export class NotInTrashError extends Error {}
 /** A project name that cannot be one (projectNameProblem). */
 export class ProjectNameError extends Error {}
@@ -58,6 +59,18 @@ export async function moveProjectKey(ports: Ports, localId: string, remoteId: st
     await ports.organization.update((o) => (mentions(o, from) ? withKeyMoved(o, from, `remote:${remoteId}`) : o));
   } catch {
     // Repaired by the next load().
+  }
+}
+
+/**
+ * A project let go of its Drive file, or got another one: its tags and its place in the archive are kept under its new
+ * key too. Never rejects (a failure leaves them under the old key only).
+ */
+export async function copyProjectKey(ports: Ports, from: string, to: string): Promise<void> {
+  try {
+    await ports.organization.update((o) => withKeyCopied(o, from, to));
+  } catch {
+    // The project is listed without them; the old key keeps them.
   }
 }
 
@@ -159,11 +172,15 @@ type RemoteStatus = 'ok' | 'signed-out' | 'offline' | 'error';
  *
  * load() is the device's list (no project is loaded) and, when signed in,
  * one Drive listing; it never fails for Drive's sake. The other members work
- * on the entry of the last load() for a key (so "Delete" and "Leave" are what
+ * on the entry of the newest load() for a key (so "Delete" and "Leave" are what
  * the person saw), else on what the device alone knows.
  */
 export class AppProjectList implements ProjectList {
   private last = new Map<string, ListedProject>();
+  /** The loads started so far: only the newest one's entries become `last`, as it is the only one shown. */
+  private loads = 0;
+  /** The loads on their way: for each, the keys deleted or left since it began (Drive may have made its answer before). */
+  private readonly running = new Set<Set<string>>();
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -173,17 +190,27 @@ export class AppProjectList implements ProjectList {
   ) {}
 
   async load(): Promise<{ projects: readonly ListedProject[]; organization: Organization; remote: RemoteStatus }> {
-    const organizations = this.ports.organization;
-    const [local, listing] = await Promise.all([this.localMetas(), this.remoteListing()]);
-    const projects = mergeProjects(local, listing.metas);
-    let organization = await organizations.load();
-    // A device key left behind by a project since saved to Drive (a move that did not finish): moved now.
-    const moves = local.filter((m) => m.remoteId !== null && mentions(organization, `local:${m.id}`));
-    if (moves.length > 0) {
-      organization = await organizations.update((o) => moves.reduce((acc, m) => withKeyMoved(acc, `local:${m.id}`, `remote:${m.remoteId ?? ''}`), o));
+    const load = ++this.loads;
+    const gone = new Set<string>();
+    this.running.add(gone);
+    try {
+      const organizations = this.ports.organization;
+      // A device that cannot be read is told at once. What the list shows of it is read again when Drive has answered
+      // (seconds later): by then a project may have got its file, which Drive then lists too, or be gone.
+      const [, listing] = await Promise.all([this.localMetas(), this.remoteListing()]);
+      const local = await this.localMetas();
+      let organization = await organizations.load();
+      // A device key left behind by a project since saved to Drive (a move that did not finish): moved now.
+      const moves = local.filter((m) => m.remoteId !== null && mentions(organization, `local:${m.id}`));
+      if (moves.length > 0) {
+        organization = await organizations.update((o) => moves.reduce((acc, m) => withKeyMoved(acc, `local:${m.id}`, `remote:${m.remoteId ?? ''}`), o));
+      }
+      const projects = mergeProjects(local, listing.metas).filter((p) => !gone.has(p.key));
+      if (load === this.loads) this.last = new Map(projects.map((p) => [p.key, p]));
+      return { projects, organization, remote: listing.status };
+    } finally {
+      this.running.delete(gone);
     }
-    this.last = new Map(projects.map((p) => [p.key, p]));
-    return { projects, organization, remote: listing.status };
   }
 
   onChange(listener: () => void): () => void {
@@ -215,7 +242,7 @@ export class AppProjectList implements ProjectList {
       try {
         if (doc.getSettings().name === clean) return;
         doc.setSettings({ name: clean });
-        const project = storedProject(this.ports, id, doc, stored.blobs, stored.aux, stored.prefetch, stored.remote, stored.access, stored.compile, stored.chat ?? null);
+        const project = storedProject(this.ports, id, doc, stored.blobs, stored.aux, stored.prefetch, stored.remote, stored.access, stored.compile, stored.chat ?? null, stored.linkChosenAt);
         const result = await this.ports.store.save(project, { writes: stored.writes ?? 0 });
         if (result?.status === 'gone') throw new UnknownProjectError(`project not found: ${key}`);
         if (result?.status === 'changed') {
@@ -248,26 +275,84 @@ export class AppProjectList implements ProjectList {
 
   async deleteOrLeave(key: string): Promise<'deleted' | 'left'> {
     const organizations = this.ports.organization;
-    if (!(await organizations.load()).trashed.includes(key)) throw new NotInTrashError(`only a project in the trash list can be deleted or left: ${key}`);
     const local = await this.localMetas();
-    const onDevice = local.filter((m) => projectKey({ localId: m.id, remoteId: m.remoteId }) === key).map((m) => m.id);
-    const entry = this.last.get(key) ?? mergeProjects(local, null).find((p) => p.key === key) ?? null;
-    const mine = entry === null || entry.owner === null || entry.owner.me;
-    if (mine && entry?.remoteId) {
-      try {
-        // To Drive's trash, never a delete. Any failure but "not there any more" removes nothing and is passed on.
-        await this.ports.remote.trash(entry.remoteId);
-      } catch (error) {
-        if (!(error instanceof RemoteNotFoundError)) throw error;
-      }
+    // The key as the project has it now: one shown before its project was saved to Drive (in another tab, or in this one
+    // after the list was read) still names it by its device id.
+    const saved = local.find((m) => m.remoteId !== null && `local:${m.id}` === key);
+    const at = saved ? projectKey({ localId: saved.id, remoteId: saved.remoteId }) : key;
+    const onDevice = local.filter((m) => projectKey({ localId: m.id, remoteId: m.remoteId }) === at).map((m) => m.id);
+    // A restore in another tab (or that the personal sync brings) wins until this device's copy is removed: asked now,
+    // and again before each step that this cannot take back.
+    const inTrash = () => this.assertInTrash([key, at], onDevice);
+    await inTrash();
+    const entry = this.last.get(at) ?? mergeProjects(local, null).find((p) => p.key === at);
+    // "Deleted" is never said of what was not there to delete.
+    if (!entry || (entry.remoteId === null && onDevice.length === 0)) throw new UnknownProjectError(`project not found: ${key}`);
+    const mine = entry.owner === null || entry.owner.me;
+    /** The Drive files that went to the trash. */
+    const files: string[] = [];
+    if (mine && entry.remoteId !== null) {
+      await this.trashFile(entry.remoteId);
+      files.push(entry.remoteId);
     }
-    for (const id of onDevice) await this.ports.store.remove(id);
-    // Forgotten only after the rest succeeded. A project left is remembered as left (it is still shared with this
-    // account in Drive, so the next listing would bring it back); one deleted is forgotten.
-    await organizations.update((o) => (mine ? withProjectForgotten(o, key) : withProjectLeft(o, key)));
-    this.last.delete(key);
+    /** A Drive file of this project that is this account's, and not in the trash yet. */
+    const another = (m: ProjectMeta | null): string | null => (mine && m !== null && m.remoteId !== null && !files.includes(m.remoteId) && (m.owner?.me ?? m.canEdit) ? m.remoteId : null);
+    // Put in Drive since it was listed above ("Save to Google Drive" in another tab, or still running in this one): the
+    // delete wins, and the new file goes to Drive's trash with it.
+    for (const m of mine ? await this.localMetas() : []) {
+      const file = onDevice.includes(m.id) ? another(m) : null;
+      if (file === null) continue;
+      await inTrash();
+      await this.trashFile(file);
+      files.push(file);
+    }
+    for (const id of onDevice) {
+      await inTrash();
+      // Put in Drive since that listing, in the moment before the removal: the record removed says so.
+      const file = another(readMeta(await this.ports.store.remove(id)));
+      if (file === null) continue;
+      try {
+        await this.trashFile(file);
+      } catch (error) {
+        // Not the error of a delete that removed nothing: the file is all that is left, and the trash list has it.
+        throw new Error(`the project was saved to Google Drive while it was deleted, and its file could not be moved to the trash: ${key}`, { cause: error });
+      }
+      files.push(file);
+    }
+    // Only after the rest succeeded. A project left is remembered as left (it is still shared with this account in
+    // Drive, so the next listing would bring it back); one of this device only is forgotten. One deleted in Drive keeps
+    // its place in the trash list and its tags, under its Drive key: no list shows it here any more, and the personal
+    // sync takes a key that left the trash for a restore, so it would become active on another computer that still has
+    // a copy in its trash.
+    const file = files.at(-1);
+    const inDrive = file === undefined ? null : `remote:${file}`;
+    if (!mine) await organizations.update((o) => withProjectLeft(key === at ? o : withProjectForgotten(o, key), at));
+    else if (inDrive === null) await organizations.update((o) => withProjectForgotten(o, key));
+    else if (key.startsWith('local:')) await organizations.update((o) => withKeyMoved(o, key, inDrive));
+    for (const name of [key, at, ...(inDrive === null ? [] : [inDrive])]) {
+      this.last.delete(name);
+      for (const gone of this.running) gone.add(name);
+    }
     this.emit();
     return mine ? 'deleted' : 'left';
+  }
+
+  /** Rejects unless the project is in the trash list under one of these keys, or under the Drive key its records (`ids`) have by now. */
+  private async assertInTrash(keys: readonly string[], ids: readonly string[]): Promise<void> {
+    const { trashed } = await this.ports.organization.load();
+    if (keys.some((key) => trashed.includes(key))) return;
+    // Read after the organization: a key moves to the Drive key only once the link it moves for is stored.
+    const moved = (await this.localMetas()).some((m) => ids.includes(m.id) && m.remoteId !== null && trashed.includes(`remote:${m.remoteId}`));
+    if (!moved) throw new NotInTrashError(`only a project in the trash list can be deleted or left: ${keys[0] ?? ''}`);
+  }
+
+  /** To Drive's trash, never a delete. Any failure but "not there any more" is passed on: the caller removes nothing then. */
+  private async trashFile(remoteId: string): Promise<void> {
+    try {
+      await this.ports.remote.trash(remoteId);
+    } catch (error) {
+      if (!(error instanceof RemoteNotFoundError)) throw error;
+    }
   }
 
   async exportZip(key: string): Promise<{ name: string; bytes: Uint8Array }> {

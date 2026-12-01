@@ -16,6 +16,9 @@ export type TableRefusal =
 /** Why a cell's new text is not saved. */
 export type CellRefusal = 'braces' | 'ampersand' | 'rowEnd' | 'shape' | 'stale';
 
+/** Why a cell's text is kept outside its cell: refused, or the cell changed, its table went, or the file became read-only. */
+export type KeptReason = CellRefusal | 'changed' | 'gone' | 'readOnly';
+
 /** What the table editor says, in the UI language (the `visualTable` block of the editor catalog). */
 export interface VisualTableTexts {
   /** The grid's name: "Table, 3 rows by 2 columns". */
@@ -47,6 +50,20 @@ export interface VisualTableTexts {
   cellsCleared: string;
   /** Said when a collaborator changed the cell this user was editing (the editor closes). */
   cellChangedByOther: string;
+  /** The panel under the document with the texts that are not saved in their cells. */
+  kept: {
+    /** Its name, and the name of the field that shows a text. */
+    label: string;
+    text: string;
+    reason(reason: KeptReason): string;
+    /** Announced when a text comes to the panel: the reason, and where the text is. */
+    said(reason: string): string;
+    copy: string;
+    copied: string;
+    /** Announced when the clipboard refused: the text is selected. */
+    copyFailed: string;
+    close: string;
+  };
 }
 
 const ACTIONS: Readonly<Record<TableAction, [string, string]>> = {
@@ -97,6 +114,10 @@ const CELL_REFUSALS: Readonly<Record<CellRefusal, string>> = {
   stale: 'Not saved: the table changed meanwhile. Try again.',
 };
 
+const CHANGED_BY_OTHER = 'Someone else changed this cell: your edit was closed.';
+const KEPT_GONE = 'Not saved: the table is gone or can no longer be read.';
+const KEPT_READ_ONLY = 'Not saved: this file can no longer be edited here.';
+
 /** English, for an editor given no table texts (tests of single modules). */
 export const ENGLISH_TABLE_TEXTS: VisualTableTexts = {
   table: (rows, columns) => `Table, ${rows} by ${columns}`,
@@ -119,7 +140,17 @@ export const ENGLISH_TABLE_TEXTS: VisualTableTexts = {
   merged: 'Cells merged',
   split: 'Cell split',
   cellsCleared: 'Cells cleared',
-  cellChangedByOther: 'Someone else changed this cell: your edit was closed.',
+  cellChangedByOther: CHANGED_BY_OTHER,
+  kept: {
+    label: 'Text not saved in the table',
+    text: 'Your text',
+    reason: (r) => (r === 'changed' ? CHANGED_BY_OTHER : r === 'gone' ? KEPT_GONE : r === 'readOnly' ? KEPT_READ_ONLY : CELL_REFUSALS[r]),
+    said: (reason) => `${reason} Your text is below the document.`,
+    copy: 'Copy',
+    copied: 'Copied',
+    copyFailed: 'Copy failed. The text is selected: copy it with the keyboard.',
+    close: 'Close',
+  },
 };
 
 export const TABLE_ACTIONS: readonly TableAction[] = Object.keys(ACTIONS) as TableAction[];
@@ -137,7 +168,7 @@ export const TABLE_REASON_KEYS: Readonly<Record<TableReason, string>> = {
 };
 
 /** A translate function as LatexEditor's: a key of the editor catalog and its variables. */
-export type TableTranslate = (key: string, vars?: Record<string, number>) => string;
+export type TableTranslate = (key: string, vars?: Record<string, number | string>) => string;
 
 /** The texts from the editor catalog's `visualTable` block. */
 export function tableTextsFrom(t: TableTranslate): VisualTableTexts {
@@ -164,6 +195,16 @@ export function tableTextsFrom(t: TableTranslate): VisualTableTexts {
     split: t(k('split')),
     cellsCleared: t(k('cellsCleared')),
     cellChangedByOther: t(k('cellChangedByOther')),
+    kept: {
+      label: t(k('kept.label')),
+      text: t(k('kept.text')),
+      reason: (r) => t(k(r === 'changed' ? 'cellChangedByOther' : r === 'gone' || r === 'readOnly' ? `kept.${r}` : `cellRefusals.${r}`)),
+      said: (reason) => t(k('kept.said'), { reason }),
+      copy: t(k('kept.copy')),
+      copied: t(k('kept.copied')),
+      copyFailed: t(k('kept.copyFailed')),
+      close: t(k('kept.close')),
+    },
   };
 }
 
@@ -190,5 +231,7 @@ export function tableTextsSample(texts: VisualTableTexts): string[] {
     texts.split,
     texts.cellsCleared,
     texts.cellChangedByOther,
+    ...[texts.kept.label, texts.kept.text, texts.kept.reason('gone'), texts.kept.reason('readOnly'), texts.kept.said('')],
+    ...[texts.kept.copy, texts.kept.copied, texts.kept.copyFailed, texts.kept.close],
   ];
 }

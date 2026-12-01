@@ -9,15 +9,18 @@ import { CLOSE, HEARTBEAT, LIMITS } from '@core/relay-core';
  *
  * One socket ("link") goes through these states:
  *
- *   connecting --open--> open --close / no answer--> waiting --delay--> connecting
+ *   connecting --open for settleMs, or a message--> open --close / no answer--> waiting --delay--> connecting
  *   connecting --close / no open within connectWithinMs--> waiting
  *   any --close 4001 or 4004--> refused --60 s--> (tries again, still shown refused)
  *   refused --open, then the relay answers the heartbeat sent at once--> open
  *
  * A relay refuses by accepting the upgrade and closing with 4001 or 4004 right away (a
  * browser cannot read the HTTP status of a refused upgrade), so the browser fires "open"
- * before the close. On first contact the link reports that "open"; on a retry after a
- * refusal it waits for the relay's first message, which a refusing relay never sends.
+ * before the close. The session takes a link that opens as the cue to resync, so the link
+ * does not report that "open": on first contact it waits settleMs, by when the close frame
+ * sent behind the upgrade has made the socket CLOSING (its close event can take a round
+ * trip more), or for the relay's first message. On a retry after a refusal only that first
+ * message counts, which a refusing relay never sends.
  *
  * Heartbeat: when nothing arrived on an open socket for heartbeatAfterMs, send the
  * relay's text "ping"; when nothing at all arrives within answerWithinMs after it,
@@ -40,6 +43,8 @@ export const RELAY_TIMING = {
   answerWithinMs: 5_000,
   /** Wait for a connection attempt to open. Adapter choice: TLS on a slow mobile link can take longer than 5 s. */
   connectWithinMs: 10_000,
+  /** A new socket that is still open after this long was not refused. Adapter choice: frames sent back to back arrive well within it, and nobody notices it. */
+  settleMs: 50,
   /** Delays before each further attempt (plan); the last repeats. */
   reconnectDelaysMs: [1_000, 2_000, 5_000, 15_000, 30_000] as const,
   /** Every delay gets up to this share on top, at random (plan). */
@@ -195,6 +200,8 @@ class Link {
   state: State = 'connecting';
   private socket: SocketLike | null = null;
   private timer: Timer | null = null;
+  /** Runs from "open" on first contact until the link counts as open, beside the connect timer. */
+  private settling: Timer | null = null;
   /** Failed attempts since the relay last proved it works; picks the next delay. */
   private failures = 0;
   /** Whether the current socket received anything since it opened. */
@@ -284,19 +291,25 @@ class Link {
       }
       return;
     }
-    this.accepted();
+    const socket = this.socket;
+    this.settling = setTimeout(() => {
+      this.settling = null;
+      // Not open any more: the relay closed it, and its close event follows or the connect timer ends it.
+      if (socket?.readyState === OPEN) this.accepted();
+    }, RELAY_TIMING.settleMs);
   }
 
   private accepted(): void {
     this.clearTimer();
+    this.clearSettling();
     this.lastHeard = Date.now();
     this.setState('open');
     this.armSilence(RELAY_TIMING.heartbeatAfterMs);
   }
 
   private received(data: unknown): void {
-    // The first word from a relay after a refusal is its proof that it took the socket.
-    if (this.state === 'refused') this.accepted();
+    // The first word from a relay is its proof that it took the socket.
+    if (this.state !== 'open') this.accepted();
     this.lastHeard = Date.now();
     if (!this.heard) {
       this.heard = true;
@@ -400,6 +413,7 @@ class Link {
     const socket = this.socket;
     this.socket = null;
     this.pingAt = null;
+    this.clearSettling();
     if (socket === null) return;
     socket.onopen = null;
     socket.onmessage = null;
@@ -415,6 +429,11 @@ class Link {
   private clearTimer(): void {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
+  }
+
+  private clearSettling(): void {
+    if (this.settling !== null) clearTimeout(this.settling);
+    this.settling = null;
   }
 
   private setState(state: State): void {

@@ -1,6 +1,7 @@
 import {
   ReferenceAuthError,
   ReferenceBusyError,
+  ReferenceKeyRemovedError,
   ReferenceNetworkError,
   ReferenceNotFoundError,
   type ReferenceAccount,
@@ -93,9 +94,9 @@ class ZoteroSource implements ReferenceSourcePort {
   private readonly maxWaitMs: number;
   private readonly channel: BroadcastChannel | null;
   private session: Session | null = null;
-  /** Controllers of connect() and restore() calls still running: forget() aborts them too. */
+  /** Controllers of connect() and restore() calls still running: a forget, here or in another tab, aborts them too. */
   private readonly pending = new Set<AbortController>();
-  /** Raised by every connect, restore and forget: a call that sees it changed does not install its result. */
+  /** Raised by every connect, restore and forget (another tab's too): a call that sees it changed does not install its result. */
   private generation = 0;
   private readonly listeners = new Set<(a: ReferenceAccount | null) => void>();
 
@@ -105,9 +106,10 @@ class ZoteroSource implements ReferenceSourcePort {
     const dbName = opts.databaseName ?? KEY_DB.name;
     this.store = createKeyStore(dbName);
     this.maxWaitMs = opts.maxWaitMs ?? DEFAULT_MAX_WAIT_MS;
-    // Another tab of this device forgot the key: forget it here too. The message carries no key.
+    // Another tab of this device forgot the key: forget it here too, with what is in flight. The message carries no key.
+    // The record is not deleted again: a frozen tab hears this late, and would delete a key remembered since.
     this.channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(`${dbName}:forget`);
-    if (this.channel) this.channel.onmessage = () => this.dropSession();
+    if (this.channel) this.channel.onmessage = () => this.dropKey();
   }
 
   account(): ReferenceAccount | null {
@@ -129,13 +131,15 @@ class ZoteroSource implements ReferenceSourcePort {
     this.pending.add(controller);
     try {
       const account = await this.checkKey('connect', key, controller);
-      if (generation !== this.generation) throw new ReferenceAuthError('connect: the key was removed while it was being checked');
-      if (opts.remember) await this.store.save(key);
+      if (generation !== this.generation) throw new ReferenceKeyRemovedError('connect: the key was removed while it was being checked');
+      let saved: string | null = null;
+      if (opts.remember) saved = await this.store.save(key);
       else await this.store.clear();
       if (generation !== this.generation) {
-        // forget() ran while the key was being written: make sure it is not left behind.
-        if (opts.remember) await this.store.clearIf(key);
-        throw new ReferenceAuthError('connect: the key was removed while it was being saved');
+        // A forget (here or in another tab) while the key was being written: make sure it is not left behind. Only this
+        // save's record: the same key may have been remembered again since, by a connect made after the forget.
+        if (saved !== null) await this.store.clearSaved(saved);
+        throw new ReferenceKeyRemovedError('connect: the key was removed while it was being saved');
       }
       this.install({ key, account, controller });
       return { ...account };
@@ -176,12 +180,17 @@ class ZoteroSource implements ReferenceSourcePort {
   }
 
   async forget(): Promise<void> {
-    this.generation++;
-    for (const c of this.pending) c.abort();
-    this.pending.clear();
-    this.dropSession();
-    await this.store.clear();
-    this.channel?.postMessage('forgotten');
+    this.dropKey();
+    try {
+      await this.store.clear();
+    } finally {
+      // Also when the device refuses: the person wanted the key gone, so no tab goes on with it.
+      this.channel?.postMessage('forgotten');
+    }
+  }
+
+  async remembered(): Promise<boolean> {
+    return (await this.store.load()) !== null;
   }
 
   async libraries(): Promise<ReferenceLibrary[]> {
@@ -349,7 +358,11 @@ class ZoteroSource implements ReferenceSourcePort {
     this.emit();
   }
 
-  private dropSession(): void {
+  /** What a forget does in every tab: the key in use goes, and no connect or restore still running brings one back. */
+  private dropKey(): void {
+    this.generation++;
+    for (const c of this.pending) c.abort();
+    this.pending.clear();
     if (!this.session) return;
     this.session.controller.abort();
     this.session = null;

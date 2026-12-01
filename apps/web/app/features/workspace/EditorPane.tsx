@@ -5,7 +5,7 @@ import { LatexEditor, showInPdfKey, type EditorApi, type EditorDiagnostic, type 
 import { useCodemirrorPhrases, useT } from '@lib/i18n';
 import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from '@lib/ui';
 import { ArrowRightToLine, FileQuestion, FileText, ImageIcon, Sigma, SlidersHorizontal, X } from 'lucide-react';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 type Extension = ReturnType<typeof editorBinding>;
 import { useWorkspaceStore } from '../../state/workspace';
@@ -28,7 +28,7 @@ import { SpellingNote } from '../spelling/SpellingNote';
 import { canBeVisual } from '../visual/commands';
 import { FormatStates, useFormatState } from '../visual/format-state';
 import { ProjectImages } from '../visual/images';
-import { insertDialogOf, useInsertDialog } from '../visual/insert-dialog';
+import { dialogOver, insertDialogOf, shownFileOf, useInsertDialog } from '../visual/insert-dialog';
 import type { Insertion } from '../visual/insert-latex';
 import { appMath, useMathLoader, type MathLoading } from '../visual/math';
 import { MathNote } from '../visual/MathNote';
@@ -251,10 +251,15 @@ export function EditorPane({
   };
   // Insert figure and insert table: opened by the toolbar or the command palette; they insert at the shown
   // editor's cursor, and the text takes the focus back when they close.
-  const insertOpen = useInsertDialog((s) => s.open);
+  const shownFile = shownFileOf(session.document, files, active, { readOnly, linked: activeLink !== undefined });
+  const shownId = shownFile?.id ?? null;
+  const shownEditable = shownFile?.editable === true;
+  const insertOpen = useInsertDialog((s) => dialogOver(s, shownFile));
   const showInsert = useInsertDialog((s) => s.show);
   const closeInsert = useInsertDialog((s) => s.close);
-  useEffect(() => () => closeInsert(), [closeInsert]);
+  const fileShown = useInsertDialog((s) => s.fileShown);
+  useLayoutEffect(() => fileShown(shownId === null ? null : { id: shownId, editable: shownEditable }), [fileShown, shownId, shownEditable]);
+  useEffect(() => () => fileShown(null), [fileShown]);
   const insertBlock = (insertion: Insertion) => {
     const api = active === null ? null : registry.api(active);
     api?.insert(insertion.text, { cursorOffset: insertion.cursorOffset });
@@ -446,10 +451,10 @@ export function EditorPane({
         <MathNote math={math} active={activeIsLatex && editorSettings.mode === 'visual'} />
         <SpellingNote spelling={session.spelling} active={active !== null && activeEntry?.kind === 'text' && checked(active)} onRetry={() => retrySpelling(session)} />
       </div>
-      {formattable && insertOpen === 'figure' ? (
-        <InsertFigureDialog session={session} files={files} imageUrl={(path) => images.urlFor(path)} onInsert={insertBlock} onClosed={insertClosed} />
+      {insertOpen === 'figure' ? (
+        <InsertFigureDialog session={session} files={files} imageUrl={(path) => images.urlFor(path)} blocked={!shownEditable} onInsert={insertBlock} onClosed={insertClosed} />
       ) : null}
-      {formattable && insertOpen === 'table' ? <InsertTableDialog session={session} files={files} onInsert={insertBlock} onClosed={insertClosed} /> : null}
+      {insertOpen === 'table' ? <InsertTableDialog session={session} files={files} blocked={!shownEditable} onInsert={insertBlock} onClosed={insertClosed} /> : null}
       {symbolsOpen ? <SymbolPalette onInsert={insertSymbol} onClose={closeSymbols} blocked={symbolsBlocked} /> : null}
     </section>
   );

@@ -2,6 +2,7 @@ import { toBase64url, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, CompileState, Ports, ProjectSession, SyncState } from '../index';
 import type { ProjectDocument } from '../shared/ports/project-document';
+import { RemoteNetworkError, RemoteNotFoundError } from '../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,
@@ -19,7 +20,7 @@ import {
 import { createApp } from './create-app';
 import { decodeProjectFile, encodeProjectFile } from '../shared/project-storage/project-file';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
-import { MAX_MERGE_ROUNDS, NETWORK_RETRY_MS, REMOTE_CHECK_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from '../features/drive-sync/sync';
+import { LAST_RUN_WAIT_MS, MAX_MERGE_ROUNDS, NETWORK_RETRY_MS, REMOTE_CHECK_MS, RemoteSync, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from '../features/drive-sync/sync';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -36,6 +37,30 @@ class RacingRemote extends MemoryRemoteStore {
     if (this.races > 0 && this.behind) {
       this.races--;
       this.writeBehind(remoteId, this.behind);
+    }
+    return super.update(remoteId, bytes, expectedRevision);
+  }
+}
+
+/** A remote store whose updates wait from `hold()` until `release()`. */
+class HeldUpdates extends MemoryRemoteStore {
+  held = 0;
+  private gate: Promise<void> | null = null;
+  release: () => void = () => {};
+
+  hold(): void {
+    this.gate = new Promise<void>((resolve) => {
+      this.release = () => {
+        this.gate = null;
+        resolve();
+      };
+    });
+  }
+
+  override async update(remoteId: string, bytes: Uint8Array, expectedRevision: string): ReturnType<MemoryRemoteStore['update']> {
+    if (this.gate) {
+      this.held++;
+      await this.gate;
     }
     return super.update(remoteId, bytes, expectedRevision);
   }
@@ -362,6 +387,25 @@ describe('when the remote fails', () => {
     expect(auth.windowsOpened).toBe(0);
   });
 
+  it('a save refused because its account signed out goes on with the sign-in that came while it ran, instead of asking for one', async () => {
+    const auth = new FakeAuth({ signedIn: true });
+    const remote = new MemoryRemoteStore({ auth });
+    const h = await linked({ auth, remote });
+    h.editor.setText('main.tex', doc('Saved by the next sign-in'));
+    remote.pause();
+    await tick(EDIT_TO_UPLOAD);
+    expect(h.session.getSyncState()).toEqual({ status: 'syncing' });
+    // Signed out and in again while the save waits for Drive: the adapter refuses the rest of the save (RemoteAuthError).
+    await auth.signOut();
+    auth.grant();
+    remote.failNext('auth');
+    remote.resume();
+    await tick(0);
+    expect(updates(remote).map((c) => c.outcome)).toEqual(['auth', 'ok']);
+    expect(h.session.getSyncState().status).toBe('synced');
+    expect((await remoteDoc(h)).readText('main.tex')).toBe(doc('Saved by the next sign-in'));
+  });
+
   it('RemoteNetworkError gives offline and retries at 5 s, 15 s, then every 60 s', async () => {
     const h = await linked();
     h.remote.failWith('network');
@@ -545,6 +589,45 @@ describe('close', () => {
     expect(h.store.saves).toBe(saves);
     expect((await h.store.load(h.session.id))?.remote).toEqual(stored?.remote);
     expect(h.remote.inFlight).toBe(0);
+  });
+});
+
+describe('hasUnsynced: an upload on its way counts', () => {
+  it('also one of a change this session did not make: what an earlier session left to upload', async () => {
+    const h = await linked({ remote: new HeldUpdates() });
+    const remote = h.remote as HeldUpdates;
+    remote.failWith('network');
+    h.editor.setText('main.tex', doc('Left to upload'));
+    await h.session.close();
+    await tick(0);
+    remote.failWith(null);
+    remote.hold();
+    const again = await h.app.openProject(h.session.id);
+    again.setAutoCompile(false);
+    expect(again.hasUnsynced()).toBe(true);
+    await tick(0);
+    expect(remote.held).toBe(1);
+    expect(again.hasUnsynced()).toBe(true);
+    remote.release();
+    await tick(0);
+    expect(again.getSyncState().status).toBe('synced');
+    expect(again.hasUnsynced()).toBe(false);
+    await again.close();
+  });
+
+  it('not one of a file the project was let go of meanwhile', async () => {
+    const h = await linked({ remote: new HeldUpdates() });
+    const remote = h.remote as HeldUpdates;
+    remote.hold();
+    h.editor.setText('main.tex', doc('Being uploaded'));
+    void h.session.syncNow();
+    await tick(0);
+    expect(remote.held).toBe(1);
+    expect(h.session.hasUnsynced()).toBe(true);
+    await h.session.unlinkFromRemote();
+    expect(h.session.hasUnsynced()).toBe(false);
+    remote.release();
+    await h.session.close();
   });
 });
 
@@ -905,6 +988,53 @@ describe('close with content not yet in Drive (fix to M2)', () => {
   });
 });
 
+describe('lastRunsInFlight: the uploads of projects that were left (unsaved-guard cx10)', () => {
+  it('counts the last run of a closed project until Drive answers, and no run that has nothing to do', async () => {
+    const h = await linked({ auth: new FakeAuth({ signedIn: true }) });
+    await h.session.syncNow();
+    const other = await h.app.openProject(await h.app.createProject('Other'));
+    other.setAutoCompile(false);
+    other.document.createText('a.tex', 'A');
+    await other.close();
+    expect(h.app.lastRunsInFlight()).toBe(0);
+    h.editor.setText('main.tex', doc('Typed just before leaving'));
+    h.remote.pause();
+    await h.session.close();
+    expect(h.app.lastRunsInFlight()).toBe(1);
+    await tick(0);
+    expect(h.remote.inFlight).toBe(1);
+    expect(h.app.lastRunsInFlight()).toBe(1);
+    h.remote.resume();
+    await tick(0);
+    expect((await remoteDoc(h)).readText('main.tex')).toBe(doc('Typed just before leaving'));
+    expect(h.app.lastRunsInFlight()).toBe(0);
+  });
+
+  it('a last run that fails is not counted any more: the next open uploads', async () => {
+    const h = await linked({ auth: new FakeAuth({ signedIn: true }) });
+    await h.session.syncNow();
+    h.editor.setText('main.tex', doc('Typed just before leaving'));
+    h.remote.failWith('network');
+    h.remote.calls.length = 0;
+    await h.session.close();
+    await tick(0);
+    expect(h.remote.calls.map((c) => c.outcome)).toEqual(['network']);
+    expect(h.app.lastRunsInFlight()).toBe(0);
+  });
+
+  it('counts the upload of a rename made in the list', async () => {
+    const h = await linked({ auth: new FakeAuth({ signedIn: true }) });
+    await h.session.close();
+    h.remote.pause();
+    const [meta] = await h.app.listProjects();
+    await h.app.projects.rename(`remote:${meta?.remoteId ?? ''}`, 'New name');
+    expect(h.app.lastRunsInFlight()).toBe(1);
+    h.remote.resume();
+    await tick(0);
+    expect(h.app.lastRunsInFlight()).toBe(0);
+  });
+});
+
 describe('the project list (fixes to M2)', () => {
   it('renaming a linked project from the list reaches Drive with a token, without opening it again', async () => {
     const auth = new FakeAuth({ signedIn: true });
@@ -935,5 +1065,593 @@ describe('the project list (fixes to M2)', () => {
     expect(listing.map((l) => l.localId)).toEqual([h.session.id]);
     expect(await h.app.openRemoteProject(h.remoteId)).toBe(h.session.id);
     expect(loads).toBe(0);
+  });
+});
+
+describe('an editor who stands by, after its changed access list reached Drive by another way', () => {
+  const key = (c: string): string => `${c.repeat(42)}A`;
+  const ACCESS: ProjectAccess = { roomId: 'r'.repeat(32), roomKey: key('k'), epoch: 1, editors: [{ publicKey: key('a'), email: 'a@example.test', addedAt: 1 }], removed: [] };
+  const ROTATED: ProjectAccess = { roomId: 's'.repeat(32), roomKey: key('m'), epoch: 2, editors: ACCESS.editors, removed: [{ publicKey: key('b'), at: 2 }] };
+
+  /** A service whose rotation could not be written, while the saver wrote the same list into the file. */
+  async function rotationWrittenByPeer() {
+    const remote = new MemoryRemoteStore();
+    const { ports } = makePorts(remote, new FakeAuth({ signedIn: true }));
+    const document = ports.documents.create({ name: 'Test', mainFile: 'main.tex', engine: 'pdflatex' });
+    document.createText('main.tex', doc('A'));
+    const file = (access: ProjectAccess) => encodeProjectFile(ports, { state: document.encode(), blobs: new Map(), access, chat: null }, 1);
+    const meta = await remote.create('Test.texproj', await file(ACCESS));
+    const link = { remoteId: meta.remoteId, revision: meta.revision, syncedAt: 1, syncedFingerprint: syncFingerprint(document, ACCESS), canEdit: true, owner: null };
+    const service = new RemoteSync(ports, { document, blobs: new Map(), addBlobs: () => {}, storeLink: async () => {} }, link, { access: ACCESS });
+    service.start();
+    await tick(0);
+    expect(service.getState().status).toBe('synced');
+    service.setStandby(true);
+    remote.failWith('network');
+    await service.setAccess(ROTATED);
+    expect(service.accessPending()).toBe(true);
+    remote.failWith(null);
+    const written = remote.writeBehind(meta.remoteId, await file(ROTATED));
+    return { remote, service, document, written };
+  }
+
+  /** Typed then: the saver's turn, at the next check of this service too. */
+  async function typedWaitsForTheSaver(x: Awaited<ReturnType<typeof rotationWrittenByPeer>>): Promise<void> {
+    expect(x.service.accessPending()).toBe(false);
+    const before = updates(x.remote).length;
+    x.document.createText('b.tex', 'B');
+    x.service.noteChange();
+    await x.service.syncNow();
+    expect(updates(x.remote)).toHaveLength(before);
+    expect(x.service.getState().status).toBe('pending');
+    x.service.close();
+    x.document.destroy();
+  }
+
+  it("the saver's `saved` says so: what it types then waits for the saver", async () => {
+    const x = await rotationWrittenByPeer();
+    expect(x.service.recordSaved(x.written.revision, x.service.fingerprint())).toBe(true);
+    await typedWaitsForTheSaver(x);
+  });
+
+  it('its own read of the file says so: what it types then waits for the saver', async () => {
+    const x = await rotationWrittenByPeer();
+    await x.service.syncNow();
+    expect(x.service.getState().status).toBe('synced');
+    await typedWaitsForTheSaver(x);
+  });
+});
+
+describe('a binary file the project names whose bytes are not here (drive-sync-runs cx1)', () => {
+  const image = new TextEncoder().encode('image bytes');
+
+  /** A peer's update names an image whose bytes never came here; `file` is what the peer's own upload writes, with the bytes or without. */
+  async function imageMissing() {
+    const h = await linked();
+    const hash = await h.ports.crypto.sha256Hex(image);
+    const peer = h.ports.documents.decode(h.session.document.encode()) as MemoryProjectDocument;
+    peer.setBinary('fig.png', hash, image.length);
+    h.editor.applyUpdate(peer.updateSince(h.session.document.stateVector()));
+    expect(h.session.document.listFiles().get('fig.png')).toMatchObject({ kind: 'binary' });
+    const file = (blobs: ReadonlyMap<string, Uint8Array>) => encodeProjectFile(h.ports, { state: peer.encode(), blobs, access: null, chat: null }, Date.now());
+    return { h, hash, peer, whole: () => file(new Map([[hash, image]])) };
+  }
+
+  const downloads = (remote: MemoryRemoteStore) => remote.calls.filter((c) => c.op === 'download').length;
+
+  for (const recorded of [false, true]) {
+    it(`GetsImage: the bytes that Drive holds are read${recorded ? ', also after the saver said `saved`' : ''}, and the own edit reaches Drive`, async () => {
+      const { h, peer, whole } = await imageMissing();
+      const meta = h.remote.writeBehind(h.remoteId, await whole());
+      if (recorded) {
+        const sync = (h.session as unknown as { sync: RemoteSync }).sync;
+        expect(sync.recordSaved(meta.revision, contentFingerprint(peer))).toBe(true);
+      }
+      h.editor.createText('mine.tex', 'mine\n');
+      await tick(EDIT_TO_UPLOAD + 100);
+      expect(h.session.readBinary('fig.png')).toEqual(image);
+      expect((await remoteDoc(h)).readText('mine.tex')).toBe('mine\n');
+      expect(h.session.getSyncState().status).toBe('synced');
+      expect(h.session.hasUnsynced()).toBe(false);
+      await h.session.close();
+    });
+  }
+
+  it('GetsImage: also when the project is opened again without the bytes', async () => {
+    const { h, whole } = await imageMissing();
+    h.editor.createText('mine.tex', 'mine\n');
+    h.remote.failWith('network');
+    await h.session.close();
+    await tick(100);
+    h.remote.writeBehind(h.remoteId, await whole());
+    h.remote.failWith(null);
+    h.session = await h.app.openProject(h.session.id);
+    h.session.setAutoCompile(false);
+    await tick(1_000);
+    expect(h.session.readBinary('fig.png')).toEqual(image);
+    expect((await remoteDoc(h)).readText('mine.tex')).toBe('mine\n');
+    await h.session.close();
+  });
+
+  it('while Drive has them no more than here: the state says so, one download for each revision of Drive, and the edit goes once they arrive', async () => {
+    const { h, whole } = await imageMissing();
+    h.editor.createText('mine.tex', 'mine\n');
+    await tick(EDIT_TO_UPLOAD + 100);
+    expect(h.session.getSyncState()).toMatchObject({ status: 'error', reason: 'other' });
+    expect(h.session.hasUnsynced()).toBe(true);
+    expect(updates(h.remote)).toEqual([]);
+    expect(downloads(h.remote)).toBe(1);
+    await tick(5 * REMOTE_CHECK_MS);
+    expect(downloads(h.remote)).toBe(1);
+    expect(h.session.getSyncState()).toMatchObject({ status: 'error', reason: 'other' });
+    // Drive moves, still without the bytes: read once more.
+    await otherDeviceWrites(h, (d) => d.createText('other.tex', 'other\n'));
+    await tick(3 * REMOTE_CHECK_MS);
+    expect(downloads(h.remote)).toBe(2);
+    expect(h.session.document.readText('other.tex')).toBe('other\n');
+    // The peer's upload brings them.
+    const content = await decodeProjectFile(h.ports, await whole());
+    h.remote.writeBehind(h.remoteId, await encodeProjectFile(h.ports, { state: h.session.document.encode(), blobs: content.blobs, access: null, chat: null }, Date.now()));
+    await tick(REMOTE_CHECK_MS + 1_000);
+    expect(h.session.readBinary('fig.png')).toEqual(image);
+    expect((await remoteDoc(h)).readText('mine.tex')).toBe('mine\n');
+    expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+});
+
+describe('an editor made a viewer in Drive, at any time (drive-sync-runs cx5)', () => {
+  it("GoneOnlyIfGone: its next upload is refused, and it becomes a viewer: not told that the file is gone", async () => {
+    const h = await linked();
+    h.editor.createText('one.tex', '1\n');
+    await tick(EDIT_TO_UPLOAD + 100);
+    expect(h.session.getSyncState().status).toBe('synced');
+    h.remote.setCanEdit(h.remoteId, false);
+    h.editor.createText('two.tex', '2\n');
+    await tick(EDIT_TO_UPLOAD + 100);
+    expect(h.states).not.toContainEqual(expect.objectContaining({ reason: 'remote-gone' }));
+    expect(h.session.getRole()).toBe('viewer');
+    expect(h.session.getSyncState().status).toBe('synced');
+    // What the others write is still read.
+    await otherDeviceWrites(h, (d) => d.createText('three.tex', '3\n'));
+    await tick(REMOTE_CHECK_MS + 100);
+    expect(h.session.document.readText('three.tex')).toBe('3\n');
+    // An editor again: what was typed goes.
+    h.remote.setCanEdit(h.remoteId, true);
+    await tick(REMOTE_CHECK_MS + UPLOAD_DEBOUNCE_MS + 100);
+    expect((await remoteDoc(h)).readText('two.tex')).toBe('2\n');
+    await h.session.close();
+  });
+
+  it('a file that is gone, or an access that was removed, is told as that', async () => {
+    const h = await linked();
+    h.remote.removeBehind(h.remoteId);
+    h.editor.createText('two.tex', '2\n');
+    await tick(EDIT_TO_UPLOAD + 100);
+    expect(h.session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    expect(h.session.getRole()).toBe('editor');
+    await h.session.close();
+  });
+
+  it('when Drive does not say (the list fails), nothing is decided, and the next try asks', async () => {
+    const h = await linked();
+    h.editor.createText('one.tex', '1\n');
+    await tick(EDIT_TO_UPLOAD + 100);
+    h.remote.setCanEdit(h.remoteId, false);
+    const list = h.remote.list.bind(h.remote);
+    h.remote.list = () => Promise.reject(new RemoteNetworkError('no network'));
+    h.editor.createText('two.tex', '2\n');
+    await tick(EDIT_TO_UPLOAD + 100);
+    expect(h.session.getSyncState().status).toBe('offline');
+    h.remote.list = list;
+    await tick((NETWORK_RETRY_MS[0] ?? 0) + 100);
+    expect(h.session.getRole()).toBe('viewer');
+    expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+});
+
+describe('another account signs in while a project is open (drive-sync-runs cx3, cx4)', () => {
+  const ADA = { email: 'ada@example.test', name: 'Ada Lovelace' };
+  const BOB = { email: 'b@example.test', name: 'B' };
+
+  /** One Drive as two accounts see it: each may edit the file, view it, or not reach it. */
+  class TwoAccounts extends MemoryRemoteStore {
+    readonly may: Record<string, 'edit' | 'view' | 'none'> = {};
+
+    constructor(private readonly who: FakeAuth) {
+      super({ auth: who });
+    }
+
+    private mine(): 'edit' | 'view' | 'none' {
+      const s = this.who.getState();
+      return 'account' in s && this.who.token() !== null ? (this.may[s.account.email] ?? 'none') : 'edit';
+    }
+
+    override async list() {
+      const metas = await super.list();
+      return this.mine() === 'none' ? [] : metas.map((m) => ({ ...m, canEdit: this.mine() === 'edit' }));
+    }
+
+    override async download(remoteId: string) {
+      const r = await super.download(remoteId);
+      if (this.mine() === 'none') throw new RemoteNotFoundError('download: 404');
+      return { ...r, meta: { ...r.meta, canEdit: this.mine() === 'edit' } };
+    }
+
+    override async update(remoteId: string, bytes: Uint8Array, expectedRevision: string) {
+      if (this.mine() === 'none') throw new RemoteNotFoundError('update: 404');
+      const now = this.file(remoteId)?.meta;
+      if (this.mine() === 'view' && now?.revision === expectedRevision) {
+        this.calls.push({ op: 'update', remoteId, outcome: 'read-only' });
+        throw new RemoteNotFoundError('update: 403 insufficientFilePermissions');
+      }
+      return super.update(remoteId, bytes, expectedRevision);
+    }
+  }
+
+  /** Ada typed, signed out, and B signed in on this page. */
+  async function adaThenBob(bob: 'view' | 'none') {
+    const auth = new FakeAuth({ signedIn: true, account: ADA });
+    const remote = new TwoAccounts(auth);
+    remote.may[ADA.email] = 'edit';
+    remote.may[BOB.email] = bob;
+    const h = await linked({ remote, auth });
+    await tick(1_000);
+    h.editor.createText('mine.tex', 'mine\n');
+    await auth.signOut();
+    await tick(EDIT_TO_UPLOAD + 100);
+    expect(h.session.getSyncState().status).toBe('needs-sign-in');
+    remote.calls.length = 0;
+    auth.grant(BOB);
+    await tick(100);
+    return { h, auth, remote };
+  }
+
+  for (const during of [false, true]) {
+    it(`RoleToldFirst (cx4): one who may only view is asked for first, and is a viewer here${during ? ', also after a sign-out during a run' : ''}`, async () => {
+      const auth = new FakeAuth({ signedIn: true, account: ADA });
+      const remote = new TwoAccounts(auth);
+      remote.may[ADA.email] = 'edit';
+      remote.may[BOB.email] = 'view';
+      const h = await linked({ remote, auth });
+      await tick(1_000);
+      h.editor.createText('mine.tex', 'mine\n');
+      if (during) {
+        await tick(AUTOSAVE_DEBOUNCE_MS);
+        remote.pause();
+        void h.session.syncNow();
+        await tick(10);
+      }
+      await auth.signOut();
+      if (!during) await tick(EDIT_TO_UPLOAD + 100);
+      remote.calls.length = 0;
+      auth.grant(BOB);
+      if (during) remote.resume();
+      await tick(1_000);
+      expect(h.session.getRole()).toBe('viewer');
+      expect(h.states).not.toContainEqual(expect.objectContaining({ reason: 'remote-gone' }));
+      if (!during) expect(remote.calls.map((c) => c.op)).not.toContain('update');
+      await h.session.close();
+    });
+  }
+
+  for (const bob of ['view', 'none'] as const) {
+    it(`ResumesAsA (${bob === 'view' ? 'cx4' : 'cx3'}): the first account goes on when it comes back, after one that ${bob === 'view' ? 'may only view' : 'cannot reach the file'}`, async () => {
+      const { h, auth } = await adaThenBob(bob);
+      if (bob === 'none') expect(h.session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+      await auth.signOut();
+      auth.grant(ADA);
+      await tick(UPLOAD_DEBOUNCE_MS + 1_000);
+      expect(h.session.getRole()).toBe('editor');
+      expect((await remoteDoc(h)).readText('mine.tex')).toBe('mine\n');
+      expect(h.session.getSyncState().status).toBe('synced');
+      await h.session.close();
+    });
+  }
+
+  it('the same account signing in again asks nothing anew, and a file that is gone stays told as gone', async () => {
+    const auth = new FakeAuth({ signedIn: true, account: ADA });
+    const remote = new TwoAccounts(auth);
+    remote.may[ADA.email] = 'edit';
+    const h = await linked({ remote, auth });
+    await tick(1_000);
+    remote.removeBehind(h.remoteId);
+    await h.session.syncNow();
+    expect(h.session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    remote.calls.length = 0;
+    await auth.signOut();
+    auth.grant({ email: ADA.email.toUpperCase(), name: ADA.name });
+    await tick(REMOTE_CHECK_MS);
+    expect(remote.calls).toEqual([]);
+    expect(h.session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    await h.session.close();
+  });
+});
+
+describe('what another tab stored and did not upload (drive-sync-runs cx2)', () => {
+  /** A second tab of the project: the person types there, it is stored, and the tab goes before its upload. */
+  async function typedInAnotherTab() {
+    const h = await linked({ auth: new FakeAuth({ signedIn: true }) });
+    await tick(1_000);
+    const tab = await h.app.openProject(h.session.id);
+    tab.setAutoCompile(false);
+    await tick(10);
+    (tab.document as MemoryProjectDocument).createText('tab2.tex', 'typed in tab 2\n');
+    await tick(AUTOSAVE_DEBOUNCE_MS + 10);
+    return { h, tab };
+  }
+
+  /** The tab goes without closing its session: no last run. */
+  const gone = (tab: ProjectSession) => (tab as unknown as { sync: RemoteSync }).sync.close();
+
+  it('SyncedIsInDrive, AsksBeforeClosing: merged as a pulled link is stored, it counts as not in Drive, and is uploaded', async () => {
+    const { h, tab } = await typedInAnotherTab();
+    gone(tab);
+    await otherDeviceWrites(h, (d) => d.createText('other.tex', 'o\n'));
+    let wrong = false;
+    h.session.onSyncState((s) => {
+      wrong ||= s.status === 'synced' && h.session.document.listFiles().has('tab2.tex') && !savedUpdates(h.remote).length;
+    });
+    await h.session.syncNow();
+    expect(h.session.document.readText('tab2.tex')).toBe('typed in tab 2\n');
+    expect(wrong).toBe(false);
+    expect(h.session.hasUnsynced() || (await remoteDoc(h)).listFiles().has('tab2.tex')).toBe(true);
+    await tick(UPLOAD_DEBOUNCE_MS + 100);
+    expect((await remoteDoc(h)).readText('tab2.tex')).toBe('typed in tab 2\n');
+    expect(h.session.getSyncState().status).toBe('synced');
+    expect(h.session.hasUnsynced()).toBe(false);
+    await h.session.close();
+  });
+
+  it('SyncedIsInDrive: merged by a save that has no change of this tab behind it', async () => {
+    const { h, tab } = await typedInAnotherTab();
+    gone(tab);
+    expect(h.session.getSyncState().status).toBe('synced');
+    h.session.setCompileChoices({ draft: true });
+    await tick(10);
+    expect(h.session.document.readText('tab2.tex')).toBe('typed in tab 2\n');
+    expect(h.session.hasUnsynced()).toBe(true);
+    expect(h.session.getSyncState().status).toBe('pending');
+    // After the save of the compile that the choice starts.
+    await tick(EDIT_TO_UPLOAD + 500);
+    expect((await remoteDoc(h)).readText('tab2.tex')).toBe('typed in tab 2\n');
+    expect(h.session.hasUnsynced()).toBe(false);
+    await h.session.close();
+  });
+
+  it('what the other tab had uploaded is not uploaded again', async () => {
+    const { h, tab } = await typedInAnotherTab();
+    await tick(UPLOAD_DEBOUNCE_MS + 100);
+    expect((await remoteDoc(h)).readText('tab2.tex')).toBe('typed in tab 2\n');
+    // Its last run writes the version it made as it closed.
+    await tab.close();
+    await tick(1_000);
+    const uploads = savedUpdates(h.remote).length;
+    h.session.setCompileChoices({ draft: true });
+    await tick(10);
+    expect(h.session.document.readText('tab2.tex')).toBe('typed in tab 2\n');
+    expect(h.session.hasUnsynced()).toBe(false);
+    await tick(REMOTE_CHECK_MS + UPLOAD_DEBOUNCE_MS);
+    expect(savedUpdates(h.remote)).toHaveLength(uploads);
+    expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+});
+
+describe('an upload still on its way when the project is left (drive-sync-runs cx7)', () => {
+  /** As Drive: the check and the write are two requests. The first update's write lands when the test says so, whatever was written meanwhile. */
+  class SplitUpdates extends MemoryRemoteStore {
+    armed = false;
+    land: () => void = () => {};
+
+    override async update(remoteId: string, bytes: Uint8Array, expectedRevision: string) {
+      if (!this.armed) return super.update(remoteId, bytes, expectedRevision);
+      this.armed = false;
+      const now = this.file(remoteId)?.meta;
+      if (!now || now.revision !== expectedRevision) return super.update(remoteId, bytes, expectedRevision);
+      await new Promise<void>((resolve) => {
+        this.land = resolve;
+      });
+      return { saved: true, meta: this.writeBehind(remoteId, bytes) };
+    }
+  }
+
+  async function leftWhileUploading() {
+    const remote = new SplitUpdates();
+    const h = await linked({ remote, auth: new FakeAuth({ signedIn: true }) });
+    await tick(1_000);
+    h.editor.createText('one.tex', '1\n');
+    remote.armed = true;
+    await tick(EDIT_TO_UPLOAD + 10);
+    expect(h.session.getSyncState().status).toBe('syncing');
+    h.editor.createText('two.tex', '2\n');
+    await h.session.close();
+    await tick(1_000);
+    return { h, remote };
+  }
+
+  it('LastEditReaches: the last run waits for it, so what was typed last is what Drive ends with', async () => {
+    const { h, remote } = await leftWhileUploading();
+    expect(h.app.lastRunsInFlight()).toBe(1);
+    remote.land();
+    await tick(1_000);
+    expect((await remoteDoc(h)).readText('two.tex')).toBe('2\n');
+    expect((await remoteDoc(h)).readText('one.tex')).toBe('1\n');
+    expect(h.app.lastRunsInFlight()).toBe(0);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('one that never ends does not keep the last run from going: it waits a minute', async () => {
+    const { h } = await leftWhileUploading();
+    await tick(LAST_RUN_WAIT_MS - 2_000);
+    expect((await remoteDoc(h)).listFiles().has('two.tex')).toBe(false);
+    await tick(2_000);
+    expect((await remoteDoc(h)).readText('two.tex')).toBe('2\n');
+    expect(h.app.lastRunsInFlight()).toBe(0);
+  });
+});
+
+describe('the saver of another session saves while this one encodes its upload (drive-sync-runs cx6)', () => {
+  it('WritesOnMerged: an older snapshot is never written over the newer file', async () => {
+    const h = await linked();
+    await tick(1_000);
+    h.editor.createText('mine.tex', 'mine\n');
+    const zip = h.ports.archive.zip.bind(h.ports.archive);
+    let release = (): void => {};
+    let held = false;
+    h.ports.archive.zip = async (...args: Parameters<typeof zip>) => {
+      if (!held) {
+        held = true;
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      return zip(...args);
+    };
+    await tick(EDIT_TO_UPLOAD + 10);
+    expect(held).toBe(true);
+    // The peer's edit arrives, the peer writes both, and says `saved`.
+    const peer = h.ports.documents.decode(h.session.document.encode()) as MemoryProjectDocument;
+    peer.createText('peer.tex', 'peer\n');
+    h.editor.applyUpdate(peer.updateSince(h.session.document.stateVector()));
+    const meta = h.remote.writeBehind(h.remoteId, await encodeProjectFile(h.ports, { state: peer.encode(), blobs: new Map(), access: null, chat: null }, Date.now()));
+    expect((h.session as unknown as { sync: RemoteSync }).sync.recordSaved(meta.revision, contentFingerprint(peer))).toBe(true);
+    release();
+    await tick(10);
+    const d = await remoteDoc(h);
+    expect([d.readText('mine.tex'), d.readText('peer.tex')]).toEqual(['mine\n', 'peer\n']);
+    expect(savedUpdates(h.remote).length).toBeLessThanOrEqual(1);
+    await tick(EDIT_TO_UPLOAD);
+    expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+});
+
+describe('nothing is written again, and nobody is asked, for what Drive has (drive-sync-runs cx9, cx10, cx11)', () => {
+  const syncOf = (h: Harness) => (h.session as unknown as { sync: RemoteSync }).sync;
+
+  /** The record names another file, chosen later by another tab, that holds just this content; the session meets it at its next save. */
+  async function otherTabSavedAsNew(h: Harness, document: ProjectDocument): Promise<string> {
+    const meta = h.remote.seed('Other.texproj', await encodeProjectFile(h.ports, { state: document.encode(), blobs: new Map(), access: null, chat: null }, Date.now()));
+    const stored = await h.store.load(h.session.id);
+    if (!stored) throw new Error('not stored');
+    const link = { remoteId: meta.remoteId, revision: meta.revision, syncedAt: Date.now(), syncedFingerprint: contentFingerprint(document), canEdit: true, owner: null };
+    await h.store.save({ ...stored, state: document.encode(), remote: link, linkChosenAt: Date.now() + 1_000 });
+    return meta.remoteId;
+  }
+
+  it('cx9: a run left behind for another file marks nothing of that file as not written', async () => {
+    const h = await linked();
+    await tick(1_000);
+    h.editor.createText('x.tex', 'x\n');
+    h.remote.failWith('network');
+    await h.session.close();
+    h.remote.failWith(null);
+    // Opened with something left to upload, whose encode takes a while.
+    const zip = h.ports.archive.zip.bind(h.ports.archive);
+    let release = (): void => {};
+    let held = false;
+    h.ports.archive.zip = async (...args: Parameters<typeof zip>) => {
+      if (!held) {
+        held = true;
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      return zip(...args);
+    };
+    h.session = await h.app.openProject(h.session.id);
+    h.session.setAutoCompile(false);
+    await tick(10);
+    expect(held).toBe(true);
+    const other = await otherTabSavedAsNew(h, h.session.document);
+    h.session.setCompileChoices({ draft: true });
+    await tick(10);
+    expect(syncOf(h).getLink()?.remoteId).toBe(other);
+    release();
+    await tick(10);
+    expect(h.session.hasUnsynced()).toBe(false);
+    await tick(REMOTE_CHECK_MS + UPLOAD_DEBOUNCE_MS);
+    expect(updates(h.remote).filter((c) => c.remoteId === other)).toEqual([]);
+    expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+
+  it('cx10: a followed file that holds just this content is not written', async () => {
+    const h = await linked();
+    await tick(1_000);
+    h.editor.createText('x.tex', 'x\n');
+    await tick(10);
+    const states: SyncState[] = [];
+    h.session.onSyncState((s) => states.push(s));
+    const other = await otherTabSavedAsNew(h, h.session.document);
+    await tick(AUTOSAVE_DEBOUNCE_MS + 10);
+    expect(syncOf(h).getLink()?.remoteId).toBe(other);
+    expect(h.session.hasUnsynced()).toBe(false);
+    await tick(REMOTE_CHECK_MS + UPLOAD_DEBOUNCE_MS);
+    expect(updates(h.remote)).toEqual([]);
+    expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+
+  it("cx11: a write whose answer was lost, with the saver's `saved` on top, leaves nothing to write and nothing to ask", async () => {
+    const h = await linked();
+    await tick(1_000);
+    h.editor.createText('x.tex', 'x\n');
+    h.remote.failWith('network');
+    await h.session.close();
+    h.remote.failWith(null);
+    // Opened with something left to upload: its write lands, its answer never comes.
+    const update = h.remote.update.bind(h.remote);
+    let lose = (): void => {};
+    let first = true;
+    h.remote.update = async (...args: Parameters<typeof update>) => {
+      const answer = await update(...args);
+      if (!first) return answer;
+      first = false;
+      await new Promise<void>((_, reject) => {
+        lose = () => reject(new RemoteNetworkError('the answer was lost'));
+      });
+      return answer;
+    };
+    h.session = await h.app.openProject(h.session.id);
+    h.session.setAutoCompile(false);
+    await tick(10);
+    expect(savedUpdates(h.remote)).toHaveLength(1);
+    const meta = h.remote.writeBehind(h.remoteId, await encodeProjectFile(h.ports, { state: h.session.document.encode(), blobs: new Map(), access: null, chat: null }, Date.now()));
+    expect(syncOf(h).recordSaved(meta.revision, contentFingerprint(h.session.document))).toBe(true);
+    lose();
+    await tick(10);
+    expect(h.session.hasUnsynced()).toBe(false);
+    await tick(2 * REMOTE_CHECK_MS);
+    expect(savedUpdates(h.remote)).toHaveLength(1);
+    expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+
+  it('a write that failed with something left to write is tried again, as before', async () => {
+    const h = await linked();
+    await tick(1_000);
+    h.editor.createText('x.tex', 'x\n');
+    h.remote.failWith('network');
+    await h.session.close();
+    h.remote.failWith(null);
+    h.session = await h.app.openProject(h.session.id);
+    h.session.setAutoCompile(false);
+    h.remote.update = ((update) => {
+      let first = true;
+      return (...args: Parameters<typeof update>) => {
+        if (!first) return update(...args);
+        first = false;
+        return Promise.reject(new RemoteNetworkError('no network'));
+      };
+    })(h.remote.update.bind(h.remote));
+    await tick(10);
+    expect(h.session.getSyncState().status).toBe('offline');
+    expect(h.session.hasUnsynced()).toBe(true);
+    await tick((NETWORK_RETRY_MS[0] ?? 0) + 100);
+    expect((await remoteDoc(h)).readText('x.tex')).toBe('x\n');
+    await h.session.close();
   });
 });

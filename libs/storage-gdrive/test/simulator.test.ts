@@ -530,6 +530,30 @@ describe('DriveSimulator: quota, rate limits, failures', () => {
     expect(res.headers['location']).toMatch(/^http:\/\/localhost:5206\/upload\/drive\/v3\/files\?uploadType=resumable&upload_id=/);
   });
 
+  it('files.generateIds gives unused ids of the Drive space; a create uses one once, then answers 409', async () => {
+    const make = (id: string) => call('POST', '/upload/drive/v3/files?uploadType=multipart&fields=id', multipart({ ...META, id }, utf8('zip')));
+    const answer = await body(await call('GET', '/drive/v3/files/generateIds?count=2'));
+    expect(answer).toMatchObject({ kind: 'drive#generatedIds', space: 'drive' });
+    const ids = answer['ids'] as string[];
+    expect(new Set(ids).size).toBe(2);
+    const id = ids[0] ?? '';
+    const made = await make(id);
+    expect(made.status).toBe(200);
+    expect(await body(made)).toEqual({ id });
+    expect((await make(id)).status).toBe(409);
+    // In a resumable upload too, when the session starts.
+    const session = await call('POST', '/upload/drive/v3/files?uploadType=resumable', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...META, id }) });
+    expect(session.status).toBe(409);
+    // An id Drive did not give, or gave to another account, is refused.
+    expect((await make('my-own-id')).status).toBe(400);
+    const other = sim.issueToken({ email: 'bob@example.test', name: 'Bob' });
+    const theirs = (await body(await call('GET', '/drive/v3/files/generateIds?count=1', { auth: `Bearer ${other}` })))['ids'] as string[];
+    expect((await make(theirs[0] ?? '')).status).toBe(400);
+    expect(sim.allFiles()).toHaveLength(1);
+    expect((await call('GET', '/drive/v3/files/generateIds?count=1001')).status).toBe(400);
+    expect((await call('GET', '/drive/v3/files/generateIds?space=photos')).status).toBe(400);
+  });
+
   it('reset() forgets files, tokens and failures', async () => {
     await create();
     sim.setStorageFull(true);

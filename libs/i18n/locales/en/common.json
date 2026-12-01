@@ -25,7 +25,8 @@
     "saveFailedDetail": "The browser refused to save the project ({{message}}). Your changes are kept on this page and saving is retried on the next change."
   },
   "language": {
-    "label": "Language"
+    "label": "Language",
+    "failed": "{{language}} could not be loaded. Check your connection and try again; if it still fails, reload the page."
   },
   "theme": {
     "label": "Theme",

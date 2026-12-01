@@ -3,7 +3,7 @@
 // on the same text), lists the words of each file, says what is counted, and names
 // the \input file the project does not have.
 import { expect, test } from '@playwright/test';
-import { importProject } from './compile-tools';
+import { importAndCompile } from './compile-tools';
 
 const FILES = {
   'main.tex': String.raw`\documentclass{article}
@@ -29,7 +29,7 @@ Their dives reach $v = 24$ metres per second.
 
 test('the word count shows the figures of a known document and names a missing \\input file', async ({ page }, testInfo) => {
   // chapters/missing.tex is not there, so the compile ends with an error; the count does not need it.
-  await importProject(page, 'Seabird count', FILES);
+  await importAndCompile(page, 'Seabird count', FILES);
 
   await page.getByRole('banner', { name: 'Project toolbar' }).getByRole('button', { name: 'More actions', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Word count', exact: true }).click();

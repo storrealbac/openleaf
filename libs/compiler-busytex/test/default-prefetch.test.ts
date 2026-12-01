@@ -10,6 +10,8 @@ import { ASSETS, clearTexCache, files, resetServerLog, serverLog } from './suppo
 
 const TIMEOUT = 180_000;
 const HELLO = '\\documentclass{article}\n\\begin{document}\nHello, world.\n\\end{document}\n';
+/** A file of the tree that HELLO does not read. */
+const NOT_READ = 'tex/latex/booktabs/booktabs.sty';
 
 let compiler: CompilerPort | null = null;
 afterEach(() => {
@@ -31,13 +33,13 @@ describe('default prefetch', () => {
       `${engine} hello world in a fresh profile makes at most 3 one-at-a-time tree fetches`,
       async () => {
         await clearTexCache();
-        compiler = createBusytexCompiler({ assetsBaseUrl: ASSETS });
+        compiler = createBusytexCompiler({ assetsBaseUrl: ASSETS, defaultPrefetch: { [engine]: [...DEFAULT_PREFETCH.engines[engine], NOT_READ] } });
         await compiler.warmUp();
         const r = await compiler.run({ tool: engine, mainFile: 'main.tex', files: files({ 'main.tex': HELLO }) });
         expect(r.exitCode, r.log).toBe(0);
         expect(r.treeFetches).toBeLessThanOrEqual(3);
         // The defaults count as read only when the run read them.
-        for (const f of r.fetchedTexFiles) expect(typeof f).toBe('string');
+        expect(r.fetchedTexFiles).not.toContain(NOT_READ);
         expect(r.fetchedTexFiles.length).toBeGreaterThan(0);
       },
       TIMEOUT,

@@ -13,6 +13,7 @@ import {
   projectKey,
   sameOrganization,
   visibleProjects,
+  withKeyCopied,
   withKeyMoved,
   withProjectForgotten,
   withProjectsArchived,
@@ -392,6 +393,34 @@ describe('forget and move', () => {
     const both = withKeyMoved(withProjectsArchived(withProjectsTrashed(o, ['local:x'], true), ['remote:X'], true), 'local:x', 'remote:X');
     expect(both.trashed).toEqual(['remote:X']);
     expect(both.archived).toEqual([]);
+  });
+});
+
+describe('withKeyCopied', () => {
+  it("joins the tags and copies the place in the archive; the first key keeps everything, and the trash does not follow", () => {
+    let o = withTag(EMPTY_ORGANIZATION, { name: 'A', color: RED }, 'a');
+    o = withTag(o, { name: 'B', color: RED }, 'b');
+    o = withProjectsTagged(o, ['remote:X'], 'a', true);
+    o = withProjectsTagged(o, ['remote:X', 'local:x'], 'b', true);
+    const archived = withKeyCopied(withProjectsArchived(o, ['remote:X'], true), 'remote:X', 'local:x');
+    expect(archived.tagged).toEqual({ 'remote:X': ['a', 'b'], 'local:x': ['b', 'a'] });
+    expect(archived.archived).toEqual(['remote:X', 'local:x']);
+    const trashed = withKeyCopied(withProjectsTrashed(o, ['remote:X'], true), 'remote:X', 'local:x');
+    expect([trashed.trashed, trashed.archived]).toEqual([['remote:X'], []]);
+    // A key that is in the trash stays there.
+    const there = withKeyCopied(withProjectsTrashed(withProjectsArchived(o, ['remote:X'], true), ['local:x'], true), 'remote:X', 'local:x');
+    expect([there.trashed, there.archived]).toEqual([['local:x'], ['remote:X']]);
+  });
+
+  it('changes nothing with nothing to copy, the same key, an odd key, or a list that would pass its limit', () => {
+    const o = withProjectsTagged(withTag(EMPTY_ORGANIZATION, { name: 'A', color: RED }, 'a'), ['remote:X'], 'a', true);
+    expect(withKeyCopied(o, 'remote:none', 'local:x')).toBe(o);
+    expect(withKeyCopied(o, 'remote:X', 'remote:X')).toBe(o);
+    expect(withKeyCopied(o, 'remote:X', '')).toBe(o);
+    const twice = withKeyCopied(o, 'remote:X', 'local:x');
+    expect(withKeyCopied(twice, 'remote:X', 'local:x')).toBe(twice);
+    const full: Organization = { ...o, tagged: Object.fromEntries(Array.from({ length: MAX_KEYS_PER_LIST }, (_, i) => [i === 0 ? 'remote:X' : `remote:${i}`, ['a']])) };
+    expect(withKeyCopied(full, 'remote:X', 'local:x')).toBe(full);
   });
 });
 

@@ -11,17 +11,23 @@
  * for collaborators, one save, one upload. Before writing they check again
  * that the session is open, the caller did not cancel, the role is still
  * editor, and (refresh) the file still has the link it had (found by file id,
- * so a rename during the fetch is followed); else nothing is written. A link
+ * so a rename during the fetch is followed); else nothing is written. Losing the
+ * right to edit, at any moment of the fetch, aborts it, and it writes nothing
+ * even when the right is back before it ends (roleChanged). A link
  * writes only onto what the caller decided on: a path that was free must still
- * be free, and a file that was there must still be that file (a collaborator
- * may create or rename a file onto the path during the fetch:
- * LinkTargetChangedError, and their file is kept). A refresh never puts back an
- * older library version: when someone else wrote the file during the fetch (a
+ * be free, and a file that was there must still be that file, with the source it
+ * had (or the one being fetched). A collaborator may create or rename a file onto
+ * the path during the fetch, take the file away, unlink it or link it elsewhere:
+ * LinkTargetChangedError, and what is there is kept. The same, before anything is
+ * fetched, when it happened since the caller asked the person (`confirmed`). Neither puts back an older
+ * library version. When someone else wrote the file during a refresh's fetch (a
  * refresh on another device, a link to the same source), its export is written
- * only if its version is newer than theirs. A cancelled or failed fetch changes
- * nothing, and the port's errors are passed on as they are. A refresh the
- * service answers "nothing changed", whose text is the file's text, or that a
- * newer write overtook, touches nothing, not even refreshedAt.
+ * only if its version is newer than theirs; a link whose file is at a newer
+ * version of the very source it fetched ends as done and writes nothing. A
+ * cancelled or failed fetch changes nothing, and the port's errors are passed on
+ * as they are. A refresh the service answers "nothing changed", whose text is the
+ * file's text, or that a newer write overtook, touches nothing, not even
+ * refreshedAt.
  *
  * The key. The session never sees it: it calls the device's port, which holds
  * this person's key (or none: ReferenceAuthError from the port). So a
@@ -34,7 +40,7 @@
  * merge. close() aborts a fetch in flight and drops every listener.
  */
 import { checkBibKeys, normalizePath, parseBibEntries, type BibEntry, type BibKeyReport } from '@core/domain';
-import type { ProjectReferences } from './api';
+import type { LinkTarget, ProjectReferences } from './api';
 import type { ProjectRole } from '../../shared/roles';
 import type { FileLink, ProjectDocument } from '../../shared/ports/project-document';
 import type { ReferenceSourcePort, ReferenceSourceRef } from './reference-source-port';
@@ -43,7 +49,11 @@ import { ReadOnlyProjectError } from '../../shared/errors';
 /** refresh() of a file that has no link, or lost it (unlinked, removed, linked elsewhere) while the export was on its way. */
 export class NotLinkedError extends Error {}
 
-/** link() whose path was taken during the export by a file that was not there when it started (created, or renamed onto it). */
+/**
+ * link() whose target is not what it was when the caller confirmed it, or else when link() was called: a file took the
+ * free path (created, or renamed onto it), or the file to replace was removed, renamed away, replaced, unlinked, or
+ * linked to another source than the one link() fetches.
+ */
 export class LinkTargetChangedError extends Error {}
 
 /** Zotero's library versions are whole numbers; a version that is not one is never newer. */
@@ -60,6 +70,8 @@ export interface ReferencesHost {
   /** Throws when the session is closed. */
   assertOpen(): void;
 }
+
+const sameSource = (a: ReferenceSourceRef, b: ReferenceSourceRef): boolean => a.libraryId === b.libraryId && a.collectionId === b.collectionId && a.format === b.format;
 
 type Progress = (done: number, total: number | null) => void;
 type Entry = BibEntry & { path: string };
@@ -82,6 +94,8 @@ export class SessionReferences implements ProjectReferences {
   private closed = false;
   /** Aborted by close(): every fetch in flight stops. */
   private readonly lifetime = new AbortController();
+  /** Aborted when this person stops being an editor, and made anew for the first fetch after they are one again. */
+  private editing = new AbortController();
   private readonly unsubscribe: () => void;
 
   constructor(private readonly host: ReferencesHost) {
@@ -131,19 +145,35 @@ export class SessionReferences implements ProjectReferences {
     return this.all;
   }
 
-  async link(path: string, source: ReferenceSourceRef, names: { library: string; collection: string | null }, opts: { signal?: AbortSignal; onProgress?: Progress } = {}): Promise<{ entries: number; keys: BibKeyReport }> {
+  async link(path: string, source: ReferenceSourceRef, names: { library: string; collection: string | null }, opts: { signal?: AbortSignal; onProgress?: Progress; confirmed?: LinkTarget | null } = {}): Promise<{ entries: number; keys: BibKeyReport }> {
     this.editorsOnly();
     const target = normalizePath(path);
     if (!isBib(target)) throw new Error(`a linked file must be a .bib file: ${target}`);
     this.notBinary(target);
-    // What the caller decided on: a free path (undefined) or the file there now.
-    const decided = this.host.document.fileIds().get(target);
-    const result = await this.host.source.export(source, this.fetchOptions(opts));
-    this.stillWanted(opts.signal);
+    const doc = this.host.document;
+    const there = (): LinkTarget | null => {
+      const id = doc.fileIds().get(target);
+      return id === undefined ? null : { id, link: doc.fileLinks().get(target) ?? null };
+    };
+    // What the caller decided on: a free path (null), or a file with the source it had. Without `confirmed`, what is there now.
+    const decided = opts.confirmed === undefined ? there() : opts.confirmed;
+    /** What is there, when it still is that (or is linked to the very source that is wanted). */
+    const unchanged = (): LinkTarget | null => {
+      const now = there();
+      const link = now?.link ?? null;
+      const sourceKept = link && decided?.link ? sameSource(link, decided.link) : link === (decided?.link ?? null);
+      if (now?.id !== decided?.id || !(sourceKept || (link && sameSource(link, source)))) throw new LinkTargetChangedError(`${target} is not what it was; what is there was kept`);
+      return now;
+    };
+    unchanged();
+    const fetching = this.fetchOptions(opts);
+    const result = await this.host.source.export(source, fetching);
+    this.stillWanted(opts.signal, fetching.signal);
     if (!result) throw new Error('the reference manager sent no export');
     this.notBinary(target);
-    const there = this.host.document.fileIds().get(target);
-    if (there !== undefined && there !== decided) throw new LinkTargetChangedError(`another file took ${target} while it was fetched; it was kept`);
+    const now = unchanged()?.link;
+    // A collaborator brought this source to a newer library version during the fetch: theirs stays, and there is nothing left to do.
+    if (now && sameSource(now, source) && isNewer(now.version, result.version)) return report(doc.readText(target));
     const link: FileLink = {
       provider: 'zotero',
       libraryId: source.libraryId,
@@ -155,7 +185,7 @@ export class SessionReferences implements ProjectReferences {
       refreshedAt: this.host.now(),
       refreshedBy: this.host.author(),
     };
-    this.host.document.setFileLink(target, link, result.text);
+    doc.setFileLink(target, link, result.text);
     return report(result.text);
   }
 
@@ -166,13 +196,14 @@ export class SessionReferences implements ProjectReferences {
     const fileId = doc.fileIds().get(path);
     if (!link || fileId === undefined) throw new NotLinkedError(`${path} is not linked to a reference manager`);
     const source: ReferenceSourceRef = { libraryId: link.libraryId, collectionId: link.collectionId, format: link.format };
-    const result = await this.host.source.export(source, { ...this.fetchOptions(opts), ifNewerThan: link.version });
-    this.stillWanted(opts.signal);
+    const fetching = this.fetchOptions(opts);
+    const result = await this.host.source.export(source, { ...fetching, ifNewerThan: link.version });
+    this.stillWanted(opts.signal, fetching.signal);
     if (!result) return { status: 'unchanged' };
     // The file, wherever it is now, with the link it had.
     const now = [...doc.fileIds()].find(([, id]) => id === fileId)?.[0];
     const current = now === undefined ? undefined : doc.fileLinks().get(now);
-    if (now === undefined || !current || current.libraryId !== link.libraryId || current.collectionId !== link.collectionId || current.format !== link.format) {
+    if (now === undefined || !current || !sameSource(current, link)) {
       throw new NotLinkedError(`${path} was unlinked, removed or linked elsewhere while it was refreshed`);
     }
     // Written by someone else during the fetch: only a newer library version replaces it.
@@ -187,6 +218,12 @@ export class SessionReferences implements ProjectReferences {
     if (this.host.document.fileLinks().has(path)) this.host.document.setFileLink(path, null);
   }
 
+  /** The session calls it when it may have learnt another role: a viewer's fetches stop for good, even if the right to edit comes back. */
+  roleChanged(): void {
+    if (this.closed || this.host.role() !== 'viewer') return;
+    this.editing.abort(new ReadOnlyProjectError('this person became a viewer during the fetch; it was cancelled'));
+  }
+
   close(): void {
     if (this.closed) return;
     this.closed = true;
@@ -196,7 +233,9 @@ export class SessionReferences implements ProjectReferences {
   }
 
   private fetchOptions(opts: { signal?: AbortSignal; onProgress?: Progress }): { signal: AbortSignal; onProgress: Progress } {
-    const signal = opts.signal ? AbortSignal.any([opts.signal, this.lifetime.signal]) : this.lifetime.signal;
+    // Only an editor gets here.
+    if (this.editing.signal.aborted) this.editing = new AbortController();
+    const signal = AbortSignal.any([...(opts.signal ? [opts.signal] : []), this.lifetime.signal, this.editing.signal]);
     return {
       signal,
       onProgress: (done, total) => {
@@ -205,10 +244,11 @@ export class SessionReferences implements ProjectReferences {
     };
   }
 
-  /** After a fetch: the caller did not cancel, the session is open, and this person may still edit. */
-  private stillWanted(signal: AbortSignal | undefined): void {
-    if (signal?.aborted) throw signal.reason;
+  /** After a fetch: the caller did not cancel, the session is open, and this person may edit and could all along (`fetching`, its signal). */
+  private stillWanted(caller: AbortSignal | undefined, fetching: AbortSignal): void {
+    if (caller?.aborted) throw caller.reason;
     this.editorsOnly();
+    if (fetching.aborted) throw fetching.reason;
   }
 
   private notBinary(path: string): void {

@@ -1,8 +1,9 @@
 // e2e 48: one context goes offline (no relay, no Drive), both edit the same
 // paragraph, it comes back: both show the same text, with both edits in the paragraph.
 import { expect, test, type Page } from '@playwright/test';
-import { ADA, BOB, adaOpensSharedProject, browse, closeAll, collabState, documentText, e2eOrigin, shareAndJoin, type Browsing } from './collab';
+import { ADA, BOB, adaOpensSharedProject, browse, closeAll, collabState, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { simReset } from './drive';
+import { documentText } from './helpers';
 import { startRelays, type Relays } from './relays';
 
 const PARAGRAPH = 'Herons wade in shallow water.';

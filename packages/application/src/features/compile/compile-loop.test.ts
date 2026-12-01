@@ -33,7 +33,7 @@ function input(compiler: FakeCompiler, over: Partial<CompileInput> = {}): Compil
     previousSynctex: null,
     options: { haltOnError: false, draft: false },
     onPass: () => {},
-    isCancelled: () => false,
+    signal: new AbortController().signal,
     ...over,
   };
 }
@@ -340,6 +340,13 @@ describe('runCompile', () => {
     });
   });
 
+  it('says when what could not be downloaded is a part of the app itself, and only then', async () => {
+    const gone = await runCompile(input(new FakeCompiler().enqueue(new CompilerNetworkError('the engine’s program', true))));
+    expect(gone?.state).toMatchObject({ outcome: 'network-error', appPartMissing: true });
+    const texFile = await runCompile(input(new FakeCompiler().failNetwork()));
+    expect(texFile?.state).not.toHaveProperty('appPartMissing');
+  });
+
   it('reports a network error distinctly and keeps the previous PDF', async () => {
     const compiler = new FakeCompiler().failNetwork();
     const out = await runCompile(input(compiler, { previousPdf: utf8('good') }));
@@ -362,18 +369,25 @@ describe('runCompile', () => {
     expect(compiler.runs[0]?.prefetch).toEqual(['tex/latex/x/x.sty']);
   });
 
-  it('stops after the current run and returns null when cancelled', async () => {
+  it('ends the run in flight and returns null when its signal is aborted', async () => {
+    const compiler = new FakeCompiler().enqueue(() => new Promise<ToolResult>(() => {}));
+    const stop = new AbortController();
+    const compiling = runCompile(input(compiler, { signal: stop.signal }));
+    expect(compiler.inFlight).toBe(1);
+    stop.abort();
+    expect(await compiling).toBeNull();
+    expect(compiler.runs).toHaveLength(1);
+    expect(compiler.inFlight).toBe(0);
+  });
+
+  it('runs nothing more and returns null when its signal is aborted as a run answers', async () => {
     const compiler = new FakeCompiler();
-    let cancelled = false;
-    const out = await runCompile(
-      input(compiler, {
-        onPass: () => {
-          cancelled = true;
-        },
-        isCancelled: () => cancelled,
-      }),
-    );
-    expect(out).toBeNull();
+    const stop = new AbortController();
+    compiler.enqueue((req) => {
+      stop.abort();
+      return compiler.simulate(req);
+    });
+    expect(await runCompile(input(compiler, { signal: stop.signal }))).toBeNull();
     expect(compiler.runs).toHaveLength(1);
   });
 

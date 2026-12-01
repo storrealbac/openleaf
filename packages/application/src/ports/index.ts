@@ -1,5 +1,5 @@
 export type { ArchiveEntry, ArchivePort } from '../shared/ports/archive';
-export { AuthCancelledError } from '../shared/ports/auth';
+export { AuthCancelledError, AuthOtherAccountError, AuthSupersededError } from '../shared/ports/auth';
 export type { Account, AuthPort, AuthState } from '../shared/ports/auth';
 export type { ChatDocument, ChatDocumentFactory } from '../features/chat/chat-document-port';
 export type { CollabTransportPort, RelayStatus, Room, RoomHandlers } from '../features/collab/collab-transport-port';
@@ -31,8 +31,9 @@ export type {
   VersionFile,
   VersionInfo,
 } from '../shared/ports/project-document';
+export { supersededAnswer, uncountedWrites } from '../shared/ports/project-store';
 export type { ProjectMeta, ProjectStorePort, SaveCheck, SaveResult, StoredProject } from '../shared/ports/project-store';
-export { ReferenceAuthError, ReferenceBusyError, ReferenceNetworkError, ReferenceNotFoundError } from '../features/references/reference-source-port';
+export { ReferenceAuthError, ReferenceBusyError, ReferenceKeyRemovedError, ReferenceNetworkError, ReferenceNotFoundError } from '../features/references/reference-source-port';
 export type {
   BibFormat,
   ReferenceAccount,

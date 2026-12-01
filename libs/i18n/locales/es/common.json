@@ -25,7 +25,8 @@
     "saveFailedDetail": "El navegador no permitió guardar el proyecto ({{message}}). Tus cambios siguen en esta página y se volverá a intentar con el siguiente cambio."
   },
   "language": {
-    "label": "Idioma"
+    "label": "Idioma",
+    "failed": "No se pudo cargar {{language}}. Revisa tu conexión y vuelve a intentarlo; si sigue fallando, recarga la página."
   },
   "theme": {
     "label": "Tema",

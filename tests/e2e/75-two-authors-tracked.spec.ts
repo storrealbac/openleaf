@@ -5,8 +5,9 @@
 import { expect, test } from '@playwright/test';
 import { ADA, BOB, adaOpensSharedProject, browse, closeAll, cursorAtEndOf, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { simReset } from './drive';
+import { documentText } from './helpers';
 import { startRelays, type Relays } from './relays';
-import { changes, openReview, sourceText, trackingIndicator, turnTrackingOn } from './review';
+import { changes, openReview, trackingIndicator, turnTrackingOn } from './review';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
@@ -67,8 +68,8 @@ test('two people type with tracking on; each suggestion has its author; one acce
     }
     // Accepting keeps the text: both edits are in both copies.
     for (const page of [ada.page, bob.page]) {
-      await expect.poll(() => sourceText(page), { timeout: LIVE }).toContain('Gannets fish offshore. Typed by Ada.');
-      await expect.poll(() => sourceText(page), { timeout: LIVE }).toContain('Puffins nest in burrows. Typed by Bob.');
+      await expect.poll(() => documentText(page), { timeout: LIVE }).toContain('Gannets fish offshore. Typed by Ada.');
+      await expect.poll(() => documentText(page), { timeout: LIVE }).toContain('Puffins nest in burrows. Typed by Bob.');
     }
   } finally {
     await closeAll(bob, ada);

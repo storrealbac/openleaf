@@ -78,6 +78,8 @@ const C = {
   noRemember: 'connect without remember keeps nothing on the device, and removes a key remembered before',
   restoreRevoked: 'restore of a remembered key the service now refuses resolves null and forgets it',
   forget: 'forget removes the key from memory and from the device, tells listeners, and nothing is sent after',
+  remembered: 'remembered says whether the device holds a key, also one a restore could not check, and sends nothing',
+  forgetUnchecked: 'forget without an account removes a remembered key that a restore could not check',
   libraries: "libraries lists the user's own library first, then the readable groups by name",
   librariesAccess: 'libraries leaves out what the key cannot read',
   collections: 'collections lists every collection of a library, with its parent',
@@ -215,6 +217,37 @@ export function referenceSourceContract(factory: () => ReferenceSourceHarness | 
       const before = h.requests();
       expect(await rejection(h.source.libraries())).toBeInstanceOf(ReferenceAuthError);
       expect(await rejection(h.source.export(h.refs.library()))).toBeInstanceOf(ReferenceAuthError);
+      expect(await h.make().restore()).toBeNull();
+      expect(h.requests()).toBe(before);
+    });
+
+    test(C.remembered, async () => {
+      const h = await factory();
+      expect(await h.source.remembered()).toBe(false);
+      await h.source.connect(h.keys.good, { remember: false });
+      expect(await h.source.remembered()).toBe(false);
+      await h.source.connect(h.keys.good, { remember: true });
+      expect(await h.source.remembered()).toBe(true);
+      const later = h.make();
+      h.script.down(true);
+      expect(await rejection(later.restore())).toBeInstanceOf(ReferenceNetworkError);
+      const before = h.requests();
+      expect(await later.remembered()).toBe(true);
+      await h.source.forget();
+      expect(await later.remembered()).toBe(false);
+      expect(h.requests()).toBe(before);
+    });
+
+    test(C.forgetUnchecked, async () => {
+      const h = await factory();
+      await h.source.connect(h.keys.good, { remember: true });
+      h.script.down(true);
+      const later = h.make();
+      expect(await rejection(later.restore())).toBeInstanceOf(ReferenceNetworkError);
+      expect(later.account()).toBeNull();
+      await later.forget();
+      h.script.down(false);
+      const before = h.requests();
       expect(await h.make().restore()).toBeNull();
       expect(h.requests()).toBe(before);
     });

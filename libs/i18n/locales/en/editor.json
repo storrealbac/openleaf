@@ -29,6 +29,7 @@
     "hint": "Compile automatically when you stop typing."
   },
   "recompile": "Recompile",
+  "stopCompile": "Stop compiling",
   "downloadPdf": "Download PDF",
   "exportZip": "Export zip",
   "exporting": "Preparing the zip…",
@@ -45,6 +46,7 @@
     },
     "commands": {
       "recompile": "Recompile",
+      "stopCompile": "Stop compiling",
       "autoCompileOn": "Turn on auto-compile",
       "autoCompileOff": "Turn off auto-compile",
       "downloadPdf": "Download PDF",
@@ -107,6 +109,7 @@
     "saveAsNew": "Save as a new file",
     "keepLocal": "Keep in this browser only",
     "saveAsNewFailed": "The project could not be saved to Google Drive. Try again in a moment.",
+    "deleted": "This project was deleted from this browser, so it was not saved to Google Drive. It comes back here if you go on editing it.",
     "saveToDrive": "Save to Google Drive",
     "saving": "Saving to Google Drive…",
     "saved": "Saved to Google Drive.",
@@ -504,6 +507,7 @@
       "hide": "Hide key",
       "remember": "Remember on this device",
       "rememberHint": "Keeps the key in this browser until you forget it, so you stay connected after a reload. Off: the key is forgotten when you close or reload the page.",
+      "held": "A Zotero key is kept on this device, and this page is not connected with it. Reload the page to try it again, or forget it.",
       "connect": "Connect",
       "connecting": "Checking the key…"
     },
@@ -606,6 +610,8 @@
       "keyEmpty": "Paste your Zotero API key first.",
       "keyShape": "That does not look like a Zotero API key, which is 24 letters and digits. Copy it again from zotero.org.",
       "wrongKey": "Zotero did not accept this key. It may be mistyped or revoked: copy it again, or create a new key.",
+      "keyForgotten": "The Zotero key was forgotten on this device while this key was being checked, so this key was not kept. To use it, connect again.",
+      "forgetFailed": "The browser did not remove the key, so it may still be kept on this device. Try “Forget key” again.",
       "noAccess": "Your Zotero key cannot read this library. Create a key that can read it, or ask the group's owner for access.",
       "noKey": "Connect your own Zotero key to refresh this file. Each person refreshes with their own key and their own access to the library.",
       "libraryGone": "This library no longer exists in Zotero. The file and its link are kept as they are.",
@@ -618,7 +624,7 @@
       "offline": "This browser is offline. Connect to the internet and try again.",
       "readOnly": "You can only view this project, so you cannot change its reference files.",
       "notLinked": "This file was unlinked or removed while it was being refreshed. Nothing was changed.",
-      "linkTargetChanged": "A file with this name appeared while the references were being fetched. That file was kept, and nothing was written.",
+      "linkTargetChanged": "The file with this name changed while the references were being fetched. Nothing was written.",
       "other": "Something went wrong while talking to Zotero. Try again."
     }
   },
@@ -1019,7 +1025,18 @@
     "merged": "Cells merged",
     "split": "Cell split",
     "cellsCleared": "Cells cleared",
-    "cellChangedByOther": "Someone else changed this cell: your edit was closed."
+    "cellChangedByOther": "Someone else changed this cell: your edit was closed.",
+    "kept": {
+      "label": "Text not saved in the table",
+      "text": "Your text",
+      "gone": "Not saved: the table is gone or can no longer be read.",
+      "readOnly": "Not saved: this file can no longer be edited here.",
+      "said": "{{reason}} Your text is below the document.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Copy failed. The text is selected: copy it with the keyboard.",
+      "close": "Close"
+    }
   },
   "chat": {
     "open": "Chat",
@@ -1078,6 +1095,7 @@
       "tooLong": "A message can have at most {{max, number}} characters; this one has {{count, number}}.",
       "tooFast": "You are sending messages too quickly. Wait a moment, then send again.",
       "unreadable": "This chat was written by a newer version of $t(common:appName); nothing can be written to it here.",
+      "noAuthor": "Not sent: sign in to Google first, so that the others can see who writes. Your text is kept here.",
       "readOnly": "Only the owner and the editors of this project can write in the chat.",
       "notOwn": "Only the author of a message can edit it.",
       "other": "That did not work. Try again."
@@ -1208,6 +1226,7 @@
     "errors": {
       "chooseImage": "Choose an image, or upload one.",
       "placement": "Choose at least one placement.",
+      "blocked": "This file cannot be edited now, so nothing is inserted. What you typed stays here.",
       "number": "Enter a whole number from {{min}} to {{max}}.",
       "uploadName": "{{name}} cannot be used in LaTeX as it is named. Rename it without { } # % & ~ ^ or quotation marks, then upload it again.",
       "uploadType": "{{name}} is not a PNG, JPEG or PDF image.",

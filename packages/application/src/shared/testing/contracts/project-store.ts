@@ -367,6 +367,39 @@ export function projectStoreContract(
       expect((await store.load('p1'))?.state).toEqual(utf8('back'));
     });
 
+    // Page hide: an urgent save goes before a checked one that still waits for its read. Which of the two the store did
+    // first is its own matter; neither is lost, and neither writer is left with a counter that is not the record's.
+    it('writes: an urgent save issued beside a checked one of the same writer stands, and the checked one counts as saved', async () => {
+      const store = await factory();
+      const writer = Symbol('session');
+      await store.save(project('p1', 1, { state: utf8('first') }));
+      const writes = (await store.load('p1'))?.writes ?? 0;
+      const checked = store.save(project('p1', 2, { state: utf8('checked') }), { writes, writer });
+      const urgent = await store.save(project('p1', 3, { state: utf8('urgent') }), { writes, urgent: true, writer });
+      const answer = await checked;
+      expect(answer).toMatchObject({ status: 'saved' });
+      const now = await store.load('p1');
+      expect(now?.state).toEqual(utf8('urgent'));
+      expect(now?.writes).toBe(urgent && urgent.status === 'saved' ? urgent.writes : null);
+      // What the urgent save replaced, when that was the checked one's, is told by its counter.
+      const replaced = urgent && urgent.status === 'saved' ? urgent.overwritten : null;
+      if (replaced) expect(replaced.writes).toBe(answer && answer.status === 'saved' ? answer.writes : null);
+      expect(await store.save(project('p1', 4, { state: utf8('next') }), { writes: now?.writes ?? 0, writer })).toMatchObject({ status: 'saved' });
+    });
+
+    it('writes: an urgent save issued beside a checked one of another writer drops nothing of it: given back, or told that the record changed', async () => {
+      const store = await factory();
+      await store.save(project('p1', 1, { state: utf8('first') }));
+      const writes = (await store.load('p1'))?.writes ?? 0;
+      const theirs = store.save(project('p1', 2, { state: utf8('theirs') }), { writes, writer: Symbol('other') });
+      const urgent = await store.save(project('p1', 3, { state: utf8('urgent') }), { writes, urgent: true, writer: Symbol('session') });
+      const answer = await theirs;
+      expect((await store.load('p1'))?.state).toEqual(utf8('urgent'));
+      const replaced = urgent && urgent.status === 'saved' ? urgent.overwritten : null;
+      if (answer && answer.status === 'saved') expect(replaced?.state).toEqual(utf8('theirs'));
+      else expect(answer).toEqual({ status: 'changed', writes: urgent && urgent.status === 'saved' ? urgent.writes : null });
+    });
+
     // The record an urgent save replaced comes back without its blobs; the writer merges it by loading the record
     // again, so those blobs must still load until that writer's next checked save, which drops what it does not carry.
     it("writes: the blobs of the record an urgent save replaced still load after it, until a later checked save drops them", async () => {
@@ -389,6 +422,39 @@ export function projectStoreContract(
       // The writer's next checked save, without that blob, drops it.
       expect(await store.save(project('p1', 4, { state: utf8('merged') }), { writes: after?.writes ?? 0 })).toMatchObject({ status: 'saved' });
       expect([...((await store.load('p1'))?.blobs.keys() ?? [])]).toEqual([shared]);
+    });
+
+    // The person's last choice of where the project is saved, so that an older session cannot undo it by a save.
+    it('link: when the person last chose where the project is saved is kept with the record, linked or not, and 0 when never', async () => {
+      const store = await factory();
+      await store.save(project('p1', 1, { remote: LINK, linkChosenAt: 1_700_000_000_500 }));
+      expect((await store.load('p1'))?.linkChosenAt).toBe(1_700_000_000_500);
+      await store.save(project('p1', 2, { remote: null, linkChosenAt: 1_700_000_000_900 }));
+      const kept = await store.load('p1');
+      expect(kept?.remote).toBeNull();
+      expect(kept?.linkChosenAt).toBe(1_700_000_000_900);
+      // Given back by an urgent save that replaced it, like the rest of the record.
+      const urgent = await store.save(project('p1', 3, { remote: LINK }), { writes: (kept?.writes ?? 0) + 1, urgent: true });
+      expect(urgent && urgent.status === 'saved' ? urgent.overwritten?.linkChosenAt : null).toBe(1_700_000_000_900);
+      // A record saved without one (before it existed, or by an older version): never chosen.
+      expect((await store.load('p1'))?.linkChosenAt ?? 0).toBe(0);
+    });
+
+    it('link: addLinked saves a project linked to a remote file only when no other record is linked to it, and says which holds it', async () => {
+      const store = await factory();
+      expect(await store.addLinked?.(project('p1', 1, { remote: LINK }))).toBe('p1');
+      expectSameProject(await store.load('p1'), project('p1', 1, { remote: LINK }));
+      // Another writer downloaded the same file meanwhile: nothing written, the first one's id.
+      expect(await store.addLinked?.(project('p2', 2, { remote: LINK, blobs: new Map([['cd'.repeat(32), utf8('theirs')]]) }))).toBe('p1');
+      expect(await store.load('p2')).toBeNull();
+      // Another file is another project; and once unlinked or removed, the file may be added again.
+      expect(await store.addLinked?.(project('p3', 3, { remote: { ...LINK, remoteId: 'drive-file-9' } as Remote }))).toBe('p3');
+      await store.save(project('p1', 4, { remote: null }));
+      expect(await store.addLinked?.(project('p4', 5, { remote: LINK }))).toBe('p4');
+      expect((await store.list()).map((m) => m.id)).toEqual(['p4', 'p1', 'p3']);
+      // Saved like any other: its counter is what load gives.
+      const added = await store.load('p4');
+      expect(await store.save(project('p4', 6, { remote: LINK }), { writes: added?.writes ?? 0 })).toMatchObject({ status: 'saved' });
     });
 
     it('starts empty', async () => {
@@ -457,6 +523,22 @@ export function projectStoreContract(
       expect(await store.load('a')).toBeNull();
       expect((await store.list()).map((m) => m.id)).toEqual(['b']);
       await expect(store.remove('never-existed')).resolves.toBeUndefined();
+    });
+
+    it('remove: tells the record it removed as the listing shows it, with the link the latest save stored, and nothing when there was none', async () => {
+      const store = await factory();
+      const owner = { name: 'Ada Lovelace', me: true };
+      await store.save(project('a', 1));
+      await store.save(project('b', 2, { remote: { ...(LINK as NonNullable<Remote>), owner } }));
+      expect(await store.remove('a')).toMatchObject({ id: 'a', name: 'Project a', remoteId: null });
+      // A save issued before the removal, and not answered yet, is in what it tells.
+      const writes = (await store.load('b'))?.writes ?? 0;
+      const saving = store.save(project('b', 3, { remote: { ...(LINK as NonNullable<Remote>), remoteId: 'drive-file-9', canEdit: false, owner: { name: 'Bob', me: false } } }), { writes });
+      const removed = await store.remove('b');
+      expect(await saving).toMatchObject({ status: 'saved' });
+      expect(removed).toMatchObject({ id: 'b', remoteId: 'drive-file-9', owner: { name: 'Bob', me: false }, canEdit: false });
+      expect(await store.load('b')).toBeNull();
+      expect(await store.remove('b')).toBeUndefined();
     });
 
     it('is not affected by later changes to the saved or loaded objects', async () => {

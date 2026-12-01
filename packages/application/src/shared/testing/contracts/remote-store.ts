@@ -116,6 +116,50 @@ export function remoteProjectStoreContract(
       expect((await h.store.download(mine.remoteId)).meta.canEdit).toBe(true);
     });
 
+    // An id taken before a create, so that one whose answer is lost is tried again with the same id.
+    it('id: a create with an id from newFileId makes the file with that id; every id is a new one', async () => {
+      const { store } = await factory();
+      const ids = [await store.newFileId?.(), await store.newFileId?.()];
+      expect(new Set(ids).size).toBe(2);
+      const meta = await store.create('P.texproj', utf8('p'), ids[0]);
+      expect(meta.remoteId).toBe(ids[0]);
+      expect(meta.existed ?? false).toBe(false);
+      expect((await store.download(meta.remoteId)).bytes).toEqual(utf8('p'));
+      expect((await store.list()).map((m) => m.remoteId)).toEqual([ids[0]]);
+    });
+
+    it('id: a create with the id of a file that exists writes nothing and gives that file', async () => {
+      const { store } = await factory();
+      const id = await store.newFileId?.();
+      const first = await store.create('P.texproj', utf8('first'), id);
+      const again = await store.create('Q.texproj', utf8('second'), id);
+      expect(again).toEqual({ ...first, existed: true });
+      expect((await store.download(first.remoteId)).bytes).toEqual(utf8('first'));
+      expect(await store.list()).toHaveLength(1);
+    });
+
+    it('id: a create with the id of a file in the trash rejects with RemoteNotFoundError and makes none', async () => {
+      const { store } = await factory();
+      const id = await store.newFileId?.();
+      await store.create('P.texproj', utf8('first'), id);
+      await store.trash(id ?? '');
+      await expect(store.create('P.texproj', utf8('second'), id)).rejects.toBeInstanceOf(RemoteNotFoundError);
+      expect(await store.list()).toEqual([]);
+    });
+
+    it('canEdit: a write to a file shared as a viewer rejects with RemoteNotFoundError, a stale one is refused as stale, nothing changes, and the file is read as before', async () => {
+      const h = await factory();
+      const first = await h.store.create('Shared.texproj', utf8('one'));
+      const meta = (await h.store.update(first.remoteId, utf8('two'), first.revision)).meta;
+      await h.makeReadOnly(meta.remoteId);
+      await expect(h.store.update(meta.remoteId, utf8('mine'), meta.revision)).rejects.toBeInstanceOf(RemoteNotFoundError);
+      await expect(h.store.rename(meta.remoteId, 'Mine.texproj')).rejects.toBeInstanceOf(RemoteNotFoundError);
+      expect(await h.store.update(meta.remoteId, utf8('mine'), first.revision)).toMatchObject({ saved: false, meta: { revision: meta.revision, canEdit: false } });
+      const got = await h.store.download(meta.remoteId);
+      expect(got.bytes).toEqual(utf8('two'));
+      expect((await h.store.list()).map((m) => [m.remoteId, m.name, m.canEdit])).toEqual([[meta.remoteId, 'Shared.texproj', false]]);
+    });
+
     it('starts empty', async () => {
       const { store } = await factory();
       expect(await store.list()).toEqual([]);
@@ -267,6 +311,7 @@ export function remoteProjectStoreContract(
         await expect(h.store.list()).rejects.toBeInstanceOf(errorClass);
         await expect(h.store.download(meta.remoteId)).rejects.toBeInstanceOf(errorClass);
         await expect(h.store.create('Q.texproj', utf8('q'))).rejects.toBeInstanceOf(errorClass);
+        if (h.store.newFileId) await expect(h.store.newFileId()).rejects.toBeInstanceOf(errorClass);
         await expect(h.store.update(meta.remoteId, utf8('after'), meta.revision)).rejects.toBeInstanceOf(errorClass);
         await expect(h.store.rename(meta.remoteId, 'R.texproj')).rejects.toBeInstanceOf(errorClass);
         await expect(h.store.trash(meta.remoteId)).rejects.toBeInstanceOf(errorClass);

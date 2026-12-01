@@ -1,7 +1,7 @@
 import type { CompileChoices, PdfBox, ProjectSession, WordCount } from '@core/application';
 import type { Diagnostic, EngineKind } from '@core/domain';
 import type { FormatCommand } from '@lib/editor';
-import { chooseLanguage, languageNames, supportedLanguages, useT } from '@lib/i18n';
+import { languageNames, supportedLanguages, useT } from '@lib/i18n';
 import {
   Button,
   DropdownMenu,
@@ -29,13 +29,14 @@ import {
   buttonVariants,
 } from '@lib/ui';
 import type { TextRange } from '@core/domain';
-import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MessageSquare, MoreHorizontal, Package, Play, Share2, SlidersHorizontal, SpellCheck, SunMoon, WholeWord } from 'lucide-react';
+import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MessageSquare, MoreHorizontal, Package, Play, Share2, SlidersHorizontal, SpellCheck, Square, SunMoon, WholeWord } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { usePanelRef } from 'react-resizable-panels';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
+import { useAskBeforeUnload } from '../../state/before-unload';
 import { useThemeStore, type ThemeChoice } from '../../state/theme';
 import { useWorkspaceStore } from '../../state/workspace';
 // The parts opened later load then (apps/web/CODE-SPLITTING.md): same names and props as the features' own.
@@ -54,7 +55,7 @@ import {
   sharePart,
 } from '../../lazy/workspace';
 import { ChatButton } from '../chat/ChatButton';
-import { chatConnection, useChatUnread, useOnline } from '../chat/hooks';
+import { chatConnection, useChatAuthorId, useChatUnread, useOnline, useRereadMark } from '../chat/hooks';
 import { titleWithUnread } from '../chat/model';
 import { CollabBanner, CollabStatus } from '../collab/CollabStatus';
 import { CompileLog } from '../compile-log/CompileLog';
@@ -70,6 +71,7 @@ import { FileTree, type TreeCommands } from '../file-tree/FileTree';
 import { useFileLinks } from '../references/model';
 import { useFollowDraft } from '../review/follow-draft';
 import { DraftStore, ReviewFeed, ReviewSelection, type ReviewSnapshot } from '../review/model';
+import { useChooseLanguage } from '../settings/language';
 import { useLatch, useSpellingSwitch } from '../spelling/hooks';
 import { isLatexPath } from '../spelling/language';
 import { ProjectSpellingSource } from '../spelling/source';
@@ -79,8 +81,9 @@ import { CompileStatus } from './CompileStatus';
 import { EditorPane, EditorRegistry } from './EditorPane';
 import { useCompileState, useCompileStats, useFiles, useFinishedCompiles, useSettings } from './hooks';
 import { PdfPane, pdfOf } from './PdfPane';
-import { SaveIndicator, useSaveState } from './SaveIndicator';
-import { hasChangesNotInDrive } from './unsaved';
+import { SaveIndicator } from './SaveIndicator';
+import { editorLinkFailure } from './link-failure';
+import { asksBeforeClose } from './unsaved';
 import { SyncBanner } from './SyncBanner';
 
 const ENGINES: readonly EngineKind[] = ['pdflatex', 'xelatex', 'lualatex'];
@@ -125,6 +128,7 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   // The tab title follows the project name, also when it is renamed here; unread chat messages come first ("(3) ").
   const appName = t('common:appName');
   const chatUnread = useChatUnread(session.chat);
+  useRereadMark(session.chat);
   useEffect(() => {
     document.title = titleWithUnread(`${settings.name} · ${appName}`, chatUnread);
   }, [settings.name, appName, chatUnread]);
@@ -137,9 +141,8 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
     [session],
   );
   // Read on every render; the account's state is subscribed to so a sign-in or sign-out draws again.
-  const auth = useAuthState(app.auth);
-  // The chat's author id of this account: its email in lower case ('' signed out), as the session writes it.
-  const chatMe = 'account' in auth ? auth.account.email.toLowerCase() : '';
+  useAuthState(app.auth);
+  const chatMe = useChatAuthorId(session.chat);
   const me = session.review.author();
   const registry = useMemo(
     () => new EditorRegistry(session, collab !== null, { selection, author: () => session.review.author(), now: Date.now }),
@@ -313,6 +316,15 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   );
 
   const recompile = useCallback(() => session.compileNow(), [session]);
+  const stopCompile = useCallback(() => session.stopCompile(), [session]);
+  const recompileButton = useRef<HTMLButtonElement>(null);
+  // Stop goes with the compile it ends; the focus it had then goes to Recompile.
+  const stopButton = useCallback(
+    (button: HTMLButtonElement) => () => {
+      if (document.activeElement === button) recompileButton.current?.focus();
+    },
+    [],
+  );
   const downloadPdf = useCallback(() => {
     if (pdf) saveBytes(pdf, `${fileBaseName(settings.name)}.pdf`, 'application/pdf');
   }, [pdf, settings.name]);
@@ -347,7 +359,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   // Drive: check for other devices' changes when the tab comes back.
   useSyncOnFocus(session, drive !== null);
   const sync = useSyncState(session);
-  const save = useSaveState(session);
   // A viewer (the Drive file was shared with this account to read) changes nothing.
   const role = useRole(session);
   const readOnly = role === 'viewer';
@@ -367,7 +378,7 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
     // Back to the control that opened it (found by its slot: the tooltip trigger owns the element's ref).
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-slot="history-open"]')?.focus());
   }, []);
-  useWarnBeforeUnload(drive !== null && !readOnly && hasChangesNotInDrive(save, sync));
+  useAskBeforeUnload(() => asksBeforeClose(session, drive !== null));
   const saveToDrive = useCallback(() => {
     // Straight from the click when a sign-in is needed: the window may open only inside the gesture.
     const signedIn = app.auth.token() !== null ? Promise.resolve(true) : signInFromClick(app.auth);
@@ -381,7 +392,7 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
         await session.linkToRemote();
         toast.success(t('drive.saved'), { id: pending });
       })
-      .catch(() => toast.error(t('drive.saveFailed'), { id: pending }));
+      .catch((error: unknown) => toast.error(t(editorLinkFailure(error, 'drive.saveFailed')), { id: pending }));
   }, [app, session, t]);
 
   // Review: the panel beside the editor, the counts in the tree, the switch's state above the editor.
@@ -481,6 +492,15 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
         <CollabStatus session={session} onOpenFile={(path) => openFile(path, true)} />
         <div className="ms-auto flex min-w-0 items-center gap-1">
           <CompileStatus state={state} stats={stats} compiles={compiles} onClick={() => setLogOpen(true, 'diagnostics')} />
+          {/* Beside the status, whose width changes with each compile anyway, so that the controls after it stay where
+              they are: a click meant for Recompile never lands on Stop. */}
+          {state.status === 'compiling' ? (
+            <Button ref={stopButton} variant="outline" size="sm" data-slot="compile-stop" title={t('stopCompile')} onClick={stopCompile}>
+              <Square aria-hidden />
+              {/* Icon only below 1,536 px, like History: the bar is full at 1,280 px. */}
+              <span className="sr-only 2xl:not-sr-only">{t('stopCompile')}</span>
+            </Button>
+          ) : null}
           <Select
             items={ENGINES.map((e) => ({ value: e, label: t(`common:engines.${e}`) }))}
             value={settings.engine}
@@ -523,7 +543,7 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
             <Switch size="sm" checked={autoCompile} onCheckedChange={(on: boolean) => setAutoCompile(on)} aria-label={t('autoCompile.label')} />
             <span className="hidden xl:inline">{t('autoCompile.label')}</span>
           </label>
-          <Button size="sm" onClick={recompile} title={t('recompile')} disabled={state.status === 'loading-engine'}>
+          <Button ref={recompileButton} size="sm" onClick={recompile} title={t('recompile')} disabled={state.status === 'loading-engine'}>
             <Play aria-hidden />
             {/* Icon only below 1,280 px, where the German labels would push the bar's end out of view. */}
             <span className="sr-only xl:not-sr-only">{t('recompile')}</span>
@@ -737,6 +757,7 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
         autoCompile={autoCompile}
         engine={settings.engine}
         hasPdf={pdf !== null}
+        compiling={state.status === 'compiling'}
         reviewOpen={reviewOpen !== null}
         chatOpen={chatOpen !== null}
         readOnly={readOnly}
@@ -746,6 +767,7 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
         formatting={formattable}
         actions={{
           recompile,
+          stopCompile,
           setAutoCompile,
           downloadPdf,
           exportZip: () => void exportZip(),
@@ -775,23 +797,6 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
       />
     </div>
   );
-}
-
-/**
- * Asks before the tab closes while `on`: a linked project has changes that are not
- * in Google Drive yet. Never for a project only on this device, never when all is saved.
- */
-function useWarnBeforeUnload(on: boolean): void {
-  useEffect(() => {
-    if (!on) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      // Older browsers ask only when returnValue is set.
-      event.returnValue = true;
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [on]);
 }
 
 /** Said in words, not by greying alone: this account can only view the project. */
@@ -892,6 +897,7 @@ function MoreMenu({
 }) {
   const t = useT('editor');
   const { i18n } = useTranslation();
+  const chooseLanguage = useChooseLanguage();
   const choice = useThemeStore((s) => s.choice);
   const setChoice = useThemeStore((s) => s.setChoice);
   return (
@@ -959,7 +965,7 @@ function MoreMenu({
               value={i18n.language}
               onValueChange={(v: unknown) => {
                 const lang = supportedLanguages.find((l) => l === v);
-                if (lang) void chooseLanguage(i18n, lang);
+                if (lang) chooseLanguage(lang);
               }}
             >
               {supportedLanguages.map((l) => (

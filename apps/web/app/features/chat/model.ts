@@ -169,7 +169,7 @@ export function safeHref(href: string): string | null {
 export class ArrivalWatcher {
   private seen: Set<string> | null = null;
 
-  next(messages: readonly ChatMessage[], me: string): ChatMessage | null {
+  next(messages: readonly ChatMessage[], me: string | null): ChatMessage | null {
     if (this.seen === null) {
       this.seen = new Set(messages.map((m) => m.id));
       return null;
@@ -205,7 +205,7 @@ export function counter(length: number): { show: boolean; over: number } {
   return { show: length >= COUNT_FROM, over: Math.max(0, length - MAX_CHAT_MESSAGE_LENGTH) };
 }
 
-export type Refusal = 'empty' | 'too-long' | 'too-fast' | 'unreadable' | 'read-only' | 'not-own' | 'other';
+export type Refusal = 'empty' | 'too-long' | 'too-fast' | 'unreadable' | 'no-author' | 'read-only' | 'not-own' | 'other';
 
 /** Why a post, an edit or a removal did not happen, as the key of its words. */
 export function refusalOf(error: unknown): Refusal {

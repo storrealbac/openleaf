@@ -13,6 +13,12 @@ export function useChatUnread(chat: ProjectChat): number {
   return useSyncExternalStore(subscribe, () => chat.unread(), () => 0);
 }
 
+/** The author id this session writes: its own messages are the ones with it. Read again at every render too, since the account changes without the chat. */
+export function useChatAuthorId(chat: ProjectChat): string | null {
+  const subscribe = useCallback((onChange: () => void) => chat.onChange(onChange), [chat]);
+  return useSyncExternalStore(subscribe, () => chat.authorId(), () => null);
+}
+
 /** Whether this session may write: an editor, and a chat this version can read. */
 export function useCanPost(chat: ProjectChat): boolean {
   const subscribe = useCallback((onChange: () => void) => chat.onChange(onChange), [chat]);
@@ -65,6 +71,14 @@ export function useMarkRead(chat: ProjectChat, active: boolean): void {
     // markRead itself notifies once; the next call finds the mark already there and does nothing.
     return chat.onChange(() => chat.markRead());
   }, [chat, active, visible]);
+}
+
+/** When the page is shown again: what another open tab of this browser read meanwhile is read here too. */
+export function useRereadMark(chat: ProjectChat): void {
+  const visible = usePageVisible();
+  useEffect(() => {
+    if (visible) chat.rereadMark();
+  }, [chat, visible]);
 }
 
 /** How the chat reaches the others, as the pane says it. */

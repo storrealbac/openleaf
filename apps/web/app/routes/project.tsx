@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useServices } from '../composition/services';
 import { Workspace } from '../features/workspace/Workspace';
+import { useRouteAhead } from '../lazy/route-ahead';
 
 type Opening = { id: string } & ({ status: 'open'; session: ProjectSession; runsSince: number } | { status: 'not-found' } | { status: 'failed' });
 
@@ -16,6 +17,8 @@ export default function ProjectRoute() {
   const t = useT('projects');
   const [result, setOpening] = useState<Opening | null>(null);
   const opening = result !== null && result.id === id ? result : ({ status: 'loading' } as const);
+  // Opened by its address, the project is in a page that never had the list: the way back must not need the network.
+  useRouteAhead('routes/projects', opening.status === 'open');
 
   useEffect(() => {
     let cancelled = false;

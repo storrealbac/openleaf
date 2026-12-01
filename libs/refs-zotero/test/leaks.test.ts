@@ -108,7 +108,7 @@ describe('the key never leaks', () => {
     await h.source.connect(h.keys.good, { remember: true });
     await h.source.libraries();
     await h.source.export(h.refs.library());
-    expect(await dumpDatabase(h.dbName)).toEqual([{ key: h.keys.good }]);
+    expect(await dumpDatabase(h.dbName)).toEqual([{ key: h.keys.good, id: expect.any(String) }]);
     const stored = async (): Promise<string> => {
       const all: unknown[] = [];
       for (const name of await databaseNames()) all.push(...(await dumpDatabase(name)));

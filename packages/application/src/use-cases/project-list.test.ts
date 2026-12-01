@@ -12,6 +12,7 @@ import {
   withTag,
   type ListFilter,
   type ListedProject,
+  type Organization,
   type ProjectAccess,
 } from '@core/domain';
 import type { App, Ports, ProjectSession } from '../index';
@@ -87,6 +88,56 @@ async function projectFile(name: string, files: Record<string, string>): Promise
     doc.destroy();
   }
 }
+
+/** A Drive whose listings wait, when the test says so: each entry of `holds` is what the next listing waits for before Drive answers it. */
+class HeldListings extends MemoryRemoteStore {
+  holds: (Promise<void> | null)[] = [];
+  override async list(): ReturnType<MemoryRemoteStore['list']> {
+    await (this.holds.shift() ?? null);
+    return super.list();
+  }
+}
+
+function deferred(): { promise: Promise<void>; release: () => void; reject: (error: Error) => void } {
+  let release: () => void = () => {};
+  let reject: (error: Error) => void = () => {};
+  const promise = new Promise<void>((resolve, refuse) => {
+    release = resolve;
+    reject = refuse;
+  });
+  return { promise, release, reject };
+}
+
+/** The device's `n`th listing from now on waits for `release()`; `listed` settles once it has been read. */
+function holdListing(d: Device, n: number): { release: () => void; listed: Promise<void> } {
+  const answer = deferred();
+  const read = deferred();
+  const list = d.store.list.bind(d.store);
+  let left = n;
+  d.store.list = async () => {
+    const metas = await list();
+    if (--left === 0) {
+      read.release();
+      await answer.promise;
+    }
+    return metas;
+  };
+  return { release: answer.release, listed: read.promise };
+}
+
+/** "Save to Google Drive" on a project, in a tab of its own. */
+async function saveToDrive(tab: App, id: string): Promise<void> {
+  const s = await tab.openProject(id);
+  s.setAutoCompile(false);
+  await s.linkToRemote();
+  await s.close();
+}
+
+/** The keys a list shows. */
+const keysOf = (projects: readonly ListedProject[], o: Organization, list: 'all' | 'trashed') =>
+  visibleProjects(projects, o, { filter: { list }, sort: { by: 'name', descending: false }, query: '' }).map((p) => p.key);
+
+const liveFiles = (remote: MemoryRemoteStore): string[] => remote.files().filter((f) => !f.trashed).map((f) => f.meta.remoteId);
 
 const byKey = (projects: readonly ListedProject[], key: string) => projects.find((p) => p.key === key);
 const listOf = (projects: readonly ListedProject[], o = EMPTY_ORGANIZATION, list: 'all' | 'owned' | 'shared' | 'archived' | 'trashed' = 'all') =>
@@ -305,6 +356,52 @@ describe('the key moves when a device project is saved to Drive', () => {
   });
 });
 
+describe('the key changes when a project lets go of its Drive file, or gets another one (project-list-actions cx9)', () => {
+  /** A project in Drive with a tag, archived or trashed, whose file is gone; its editor has found that out. */
+  async function fileGone(flag: (o: Organization, keys: readonly string[], on: boolean) => Organization) {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    await saveToDrive(d.app, id);
+    const gone = `remote:${liveFiles(remote)[0] ?? ''}`;
+    await d.app.projects.organize((o) => flag(withProjectsTagged(withTag(o, { name: 'Thesis', color: RED }, 't'), [gone], 't', true), [gone], true));
+    remote.removeBehind(gone.slice('remote:'.length));
+    const session = await d.app.openProject(id);
+    session.setAutoCompile(false);
+    await session.syncNow();
+    expect(session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    return { d, id, remote, gone, session };
+  }
+
+  const ways: [string, (session: ProjectSession) => Promise<void>, (id: string, remote: MemoryRemoteStore) => string][] = [
+    ['"Keep on this device"', (session) => session.unlinkFromRemote(), (id) => `local:${id}`],
+    ['"Save as a new file"', (session) => session.linkToRemote(), (_id, remote) => `remote:${liveFiles(remote)[0] ?? ''}`],
+  ];
+  it.each(ways)('TagsKept: %s keeps the tags and the place in the archive', async (_name, way, keyNow) => {
+    const { d, id, remote, gone, session } = await fileGone(withProjectsArchived);
+    await way(session);
+    await session.close();
+    const key = keyNow(id, remote);
+    const { projects, organization } = await d.app.projects.load();
+    expect(projects.map((p) => p.key)).toEqual([key]);
+    expect(organization.tagged[key]).toEqual(['t']);
+    expect(counts(projects, organization)).toMatchObject({ all: 0, archived: 1 });
+    // Another computer may still have it under the old key.
+    expect(organization.tagged[gone]).toEqual(['t']);
+    expect(organization.archived).toContain(gone);
+  });
+
+  it.each(ways)('TagsKept: %s takes a project out of the trash, with its tags', async (_name, way, keyNow) => {
+    const { d, id, remote, gone, session } = await fileGone(withProjectsTrashed);
+    await way(session);
+    await session.close();
+    const { projects, organization } = await d.app.projects.load();
+    expect(organization.trashed).toEqual([gone]);
+    expect(counts(projects, organization)).toMatchObject({ all: 1, trashed: 0, byTag: { t: 1 } });
+    expect(organization.tagged[keyNow(id, remote)]).toEqual(['t']);
+  });
+});
+
 describe('rename', () => {
   it('renames a device project; a linked one also in Drive; refuses a bad name and a viewer', async () => {
     const remote = new MemoryRemoteStore();
@@ -484,18 +581,23 @@ describe('deleteOrLeave', () => {
     expect((await d.organization.load()).archived).toEqual([p.key]);
   });
 
-  it("the owner's delete: one move to Drive's trash, the device's copy goes, the key is forgotten", async () => {
+  it("the owner's delete: one move to Drive's trash, the device's copy goes, the project is in no list and its key stays in the trash", async () => {
     const remote = new MemoryRemoteStore();
     const d = device(remote);
     const p = await linked(d, 'Mine');
     await d.app.projects.organize((o) => withProjectsTrashed(withProjectsTagged(withTag(o, { name: 'T', color: RED }, 't'), [p.key], 't', true), [p.key], true));
+    const before = await d.organization.load();
     await d.app.projects.load();
     remote.calls.length = 0;
     expect(await d.app.projects.deleteOrLeave(p.key)).toBe('deleted');
     expect(remote.calls.map((c) => [c.op, c.remoteId, c.outcome])).toEqual([['trash', p.remoteId, 'ok']]);
     expect(remote.file(p.remoteId)?.trashed).toBe(true);
     expect(await d.store.load(p.id)).toBeNull();
-    expect(await d.organization.load()).toEqual({ ...EMPTY_ORGANIZATION, tags: [{ id: 't', name: 'T', color: RED }] });
+    // Another computer of this person that has a copy keeps it in its trash (the personal sync shares this).
+    expect(await d.organization.load()).toEqual(before);
+    const after = await d.app.projects.load();
+    expect(after.projects).toEqual([]);
+    expect(counts(after.projects, after.organization)).toMatchObject({ all: 0, trashed: 0, byTag: { t: 0 } });
   });
 
   it('Drive unreachable: nothing at all is removed, and the error is passed on', async () => {
@@ -582,7 +684,8 @@ describe('deleteOrLeave', () => {
     expect(await d.app.projects.deleteOrLeave(`remote:${mine.remoteId}`)).toBe('deleted');
     expect(remote.calls.map((c) => c.op)).toEqual(['trash']);
     expect(remote.file(mine.remoteId)?.trashed).toBe(true);
-    expect((await d.organization.load()).trashed).toEqual([]);
+    expect((await d.organization.load()).trashed).toEqual([`remote:${mine.remoteId}`]);
+    expect((await d.app.projects.load()).projects).toEqual([]);
   });
 
   it("a file already gone from Drive: the owner's delete still takes the device's copy", async () => {
@@ -611,6 +714,308 @@ describe('deleteOrLeave', () => {
     await expect(d.app.projects.deleteOrLeave(key)).rejects.toBeInstanceOf(RemoteAuthError);
     expect(await d.store.load(id)).not.toBeNull();
     expect(remote.file(theirs.remoteId)?.trashed).toBe(false);
+  });
+});
+
+describe('a row acted on after the project or the list changed (project-list-actions)', () => {
+  it('DeletedIsGone (cx3): a project saved to Drive in another tab, deleted from its old row, is gone from this device and from Drive', async () => {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    const key = (await d.app.projects.load()).projects[0]?.key ?? '';
+    expect(key).toBe(`local:${id}`);
+    await saveToDrive(createApp(d.ports), id);
+    const [file] = liveFiles(remote);
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    expect(await d.app.projects.deleteOrLeave(key)).toBe('deleted');
+    expect(await d.store.load(id)).toBeNull();
+    expect(liveFiles(remote)).toEqual([]);
+    const after = await d.app.projects.load();
+    expect([keysOf(after.projects, after.organization, 'all'), keysOf(after.projects, after.organization, 'trashed')]).toEqual([[], []]);
+    // As any project deleted in Drive: its place in the trash list is kept for another computer, under its Drive key.
+    expect(after.organization.trashed).toEqual([`remote:${file ?? ''}`]);
+  });
+
+  it('DeletedIsGone (cx3): also when it was in the trash list already, and its place there moved to its Drive key', async () => {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    const key = (await d.app.projects.load()).projects[0]?.key ?? '';
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    await saveToDrive(createApp(d.ports), id);
+    const [file] = liveFiles(remote);
+    expect((await d.organization.load()).trashed).toEqual([`remote:${file ?? ''}`]);
+    expect(await d.app.projects.deleteOrLeave(key)).toBe('deleted');
+    expect(await d.store.load(id)).toBeNull();
+    expect(liveFiles(remote)).toEqual([]);
+    expect((await d.organization.load()).trashed).toEqual([`remote:${file ?? ''}`]);
+  });
+
+  for (const owner of [undefined, 'Bob']) {
+    it(`LastIsWhatIsShown (cx7), ${owner ? 'LeaveIsLeft (cx6)' : 'DeletedIsGone (cx4)'}: a load that fails after a newer one was shown does not take the row away from ${owner ? 'Leave' : 'Delete'}`, async () => {
+      const remote = new HeldListings();
+      const d = device(remote);
+      await d.app.createProject('On this device');
+      const file = remote.seed('X.texproj', await projectFile('X', { 'main.tex': tex('x') }), owner ? { owner } : {});
+      const key = `remote:${file.remoteId}`;
+      const first = deferred();
+      remote.holds = [first.promise];
+      const load1 = d.app.projects.load();
+      expect(byKey((await d.app.projects.load()).projects, key)).toBeDefined();
+      first.reject(new RemoteNetworkError('late'));
+      expect((await load1).remote).toBe('offline');
+      await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+      expect(await d.app.projects.deleteOrLeave(key)).toBe(owner ? 'left' : 'deleted');
+      expect(liveFiles(remote)).toEqual(owner ? [file.remoteId] : []);
+      expect((await d.organization.load()).left).toEqual(owner ? [key] : []);
+      const after = await d.app.projects.load();
+      expect(keysOf(after.projects, after.organization, 'trashed')).toEqual([]);
+    });
+  }
+
+  it('DeletedStaysDeleted (cx2): a link stored between the last listing of a delete and its removal takes its file to the trash too', async () => {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    const key = `local:${id}`;
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    const held = holdListing(d, 2);
+    const deleting = d.app.projects.deleteOrLeave(key);
+    await held.listed;
+    await saveToDrive(createApp(d.ports), id);
+    const [file] = liveFiles(remote);
+    held.release();
+    expect(await deleting).toBe('deleted');
+    expect(await d.store.load(id)).toBeNull();
+    expect(liveFiles(remote)).toEqual([]);
+    expect((await d.organization.load()).trashed).toEqual([`remote:${file ?? ''}`]);
+  });
+
+  it('(cx2) the same with Drive out of reach by then is an error, not "deleted": the file is in the trash list at the next load', async () => {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    const key = `local:${id}`;
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    const held = holdListing(d, 2);
+    const deleting = d.app.projects.deleteOrLeave(key);
+    await held.listed;
+    await saveToDrive(createApp(d.ports), id);
+    const [file] = liveFiles(remote);
+    remote.failNext('network');
+    held.release();
+    const error = await deleting.catch((e: unknown) => e);
+    // Not the error the screen answers with "Nothing was removed".
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(RemoteNetworkError);
+    const after = await d.app.projects.load();
+    expect(keysOf(after.projects, after.organization, 'trashed')).toEqual([`remote:${file ?? ''}`]);
+  });
+
+  it('a key that names no project any more is an UnknownProjectError, never "deleted", and touches nothing', async () => {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    await d.app.projects.load();
+    await createApp(d.ports).removeProject(id);
+    const keys = [`local:${id}`, 'remote:nowhere'];
+    await d.app.projects.organize((o) => withProjectsTrashed(o, keys, true));
+    const before = await d.organization.load();
+    remote.calls.length = 0;
+    for (const key of keys) await expect(d.app.projects.deleteOrLeave(key)).rejects.toBeInstanceOf(UnknownProjectError);
+    expect(remote.calls).toEqual([]);
+    expect(await d.organization.load()).toEqual(before);
+  });
+});
+
+describe('a project restored in another tab while it is being deleted or left (project-list-actions cx1)', () => {
+  const restore = (d: Device, key: string) => createApp(d.ports).projects.organize((o) => withProjectsTrashed(o, [key], false));
+
+  it('RestoreWins: restored while its file goes to the Drive trash, its copy on this device stays', async () => {
+    const answer = deferred();
+    const asked = deferred();
+    const remote = new (class extends MemoryRemoteStore {
+      override async trash(remoteId: string): Promise<void> {
+        await super.trash(remoteId);
+        asked.release();
+        await answer.promise;
+      }
+    })();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    await saveToDrive(d.app, id);
+    const key = (await d.app.projects.load()).projects[0]?.key ?? '';
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    const deleting = d.app.projects.deleteOrLeave(key);
+    await asked.promise;
+    await restore(d, key);
+    answer.release();
+    await expect(deleting).rejects.toBeInstanceOf(NotInTrashError);
+    expect(await d.store.load(id)).not.toBeNull();
+    expect((await d.organization.load()).trashed).toEqual([]);
+  });
+
+  it('RestoreWins: restored before its file goes to the Drive trash, nothing is sent to Drive and its copy stays', async () => {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    await saveToDrive(d.app, id);
+    const key = (await d.app.projects.load()).projects[0]?.key ?? '';
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    const held = holdListing(d, 1);
+    remote.calls.length = 0;
+    const deleting = d.app.projects.deleteOrLeave(key);
+    await held.listed;
+    await restore(d, key);
+    held.release();
+    await expect(deleting).rejects.toBeInstanceOf(NotInTrashError);
+    expect(remote.calls).toEqual([]);
+    expect(await d.store.load(id)).not.toBeNull();
+  });
+
+  it('RestoreWins: a project only on this device, restored up to its last listing, stays', async () => {
+    for (const listing of [1, 2]) {
+      const d = device(new MemoryRemoteStore());
+      const id = await d.app.createProject('X');
+      const key = `local:${id}`;
+      await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+      const held = holdListing(d, listing);
+      const deleting = d.app.projects.deleteOrLeave(key);
+      await held.listed;
+      await restore(d, key);
+      held.release();
+      await expect(deleting).rejects.toBeInstanceOf(NotInTrashError);
+      expect(await d.store.load(id)).not.toBeNull();
+    }
+  });
+
+  it('RestoreWins: saved to Drive and then restored under its Drive key, it stays, here and in Drive', async () => {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    const key = `local:${id}`;
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    const held = holdListing(d, 1);
+    const deleting = d.app.projects.deleteOrLeave(key);
+    await held.listed;
+    await saveToDrive(createApp(d.ports), id);
+    await restore(d, `remote:${liveFiles(remote)[0] ?? ''}`);
+    held.release();
+    await expect(deleting).rejects.toBeInstanceOf(NotInTrashError);
+    expect(await d.store.load(id)).not.toBeNull();
+    expect(liveFiles(remote)).toHaveLength(1);
+  });
+
+  it("RestoreWins: someone else's project, restored while it is being left, stays and is not left", async () => {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const theirs = remote.seed('Theirs.texproj', await projectFile('Theirs', { 'main.tex': tex('t') }), { owner: 'Bob' });
+    const id = await d.app.openRemoteProject(theirs.remoteId);
+    const key = `remote:${theirs.remoteId}`;
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    await d.app.projects.load();
+    const held = holdListing(d, 1);
+    const leaving = d.app.projects.deleteOrLeave(key);
+    await held.listed;
+    await restore(d, key);
+    held.release();
+    await expect(leaving).rejects.toBeInstanceOf(NotInTrashError);
+    expect(await d.store.load(id)).not.toBeNull();
+    expect((await d.organization.load()).left).toEqual([]);
+  });
+});
+
+describe('a load on its way while a project changes (project-list-actions)', () => {
+  it('ListedOnce (cx11): a project saved to Drive after the load read this device, and before Drive listed its files, is one row', async () => {
+    const remote = new HeldListings();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    const listing = deferred();
+    remote.holds = [listing.promise];
+    const load = d.app.projects.load();
+    await Promise.resolve();
+    await saveToDrive(createApp(d.ports), id);
+    listing.release();
+    const [file] = liveFiles(remote);
+    expect((await load).projects.map((p) => [p.key, p.localId])).toEqual([[`remote:${file ?? ''}`, id]]);
+  });
+
+  it('GoneNotShown (cx8): a project only on this device, deleted while a load waits for Drive, does not come back with its answer', async () => {
+    const remote = new HeldListings();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    const key = `local:${id}`;
+    await d.app.projects.load();
+    const listing = deferred();
+    remote.holds = [listing.promise];
+    const load = d.app.projects.load();
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    expect(await d.app.projects.deleteOrLeave(key)).toBe('deleted');
+    listing.release();
+    expect((await load).projects).toEqual([]);
+  });
+
+  it('GoneNotShown (cx8): nor one in Drive, when Drive made its answer before the delete', async () => {
+    // The answer is made at once and reaches the browser when the test says.
+    const answer = deferred();
+    let hold = false;
+    const remote = new (class extends MemoryRemoteStore {
+      override async list(): ReturnType<MemoryRemoteStore['list']> {
+        const made = await super.list();
+        if (hold) await answer.promise;
+        return made;
+      }
+    })();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    await saveToDrive(d.app, id);
+    const key = (await d.app.projects.load()).projects[0]?.key ?? '';
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    hold = true;
+    const load = d.app.projects.load();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await d.app.projects.deleteOrLeave(key)).toBe('deleted');
+    answer.release();
+    expect((await load).projects).toEqual([]);
+    // Nor do the actions know it: they act on what is shown.
+    await expect(d.app.projects.deleteOrLeave(key)).rejects.toBeInstanceOf(UnknownProjectError);
+  });
+
+  for (const fresh of [false, true]) {
+    it(`ListedOnce (cx11): a ${fresh ? '"Save as a new file"' : '"Save to Google Drive"'} that ends after its editor closed tells the list, with no tag or flag to move`, async () => {
+      const remote = new MemoryRemoteStore();
+      const d = device(remote);
+      const id = await d.app.createProject('X');
+      if (fresh) {
+        await saveToDrive(d.app, id);
+        remote.removeBehind(liveFiles(remote)[0] ?? '');
+      }
+      const s = await d.app.openProject(id);
+      s.setAutoCompile(false);
+      if (fresh) await s.syncNow();
+      const before = (await d.store.load(id))?.remote?.remoteId;
+      remote.pause();
+      const linking = s.linkToRemote();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(remote.inFlight).toBe(1);
+      await s.close();
+      // What the list finds on the device each time it is told.
+      const told: (string | null | undefined)[] = [];
+      d.app.projects.onChange(() => void d.store.load(id).then((stored) => told.push(stored?.remote?.remoteId)));
+      remote.resume();
+      await linking;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(liveFiles(remote)).not.toContain(before);
+      expect(told).toContain(liveFiles(remote)[0]);
+    });
+  }
+
+  it('a store that cannot be read fails the load at once, without waiting for Drive', async () => {
+    const remote = new HeldListings();
+    const d = device(remote);
+    d.store.list = () => Promise.reject(new Error('the database is gone'));
+    remote.holds = [deferred().promise];
+    await expect(d.app.projects.load()).rejects.toThrow('the database is gone');
   });
 });
 

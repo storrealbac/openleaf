@@ -220,7 +220,7 @@ export async function hook(page: Page, name: 'grant' | 'expire' | 'revoke' | 'ca
 }
 
 /** What the page's next Google Picker (the stand-in) does. */
-export async function nextPicker(page: Page, outcome: 'grant' | 'cancel' | 'unavailable'): Promise<void> {
+export async function nextPicker(page: Page, outcome: 'grant' | 'cancel' | 'unavailable' | 'silent'): Promise<void> {
   await page.evaluate((o) => {
     const hooks = window.__driveTest;
     if (!hooks) throw new Error('the app is not using the Drive simulator');
@@ -231,13 +231,6 @@ export async function nextPicker(page: Page, outcome: 'grant' | 'cancel' | 'unav
 /** Sign-in windows the page's FakeAuth has opened. */
 export async function windowsOpened(page: Page): Promise<number> {
   return page.evaluate(() => window.__driveTest?.windowsOpened() ?? -1);
-}
-
-/** The full text of a file in the visible editor (CodeMirror keeps short documents fully rendered). */
-export async function editorText(page: Page): Promise<string> {
-  return page.locator('[data-editor-path]:not([hidden]) .cm-content').evaluate((el) =>
-    [...el.querySelectorAll('.cm-line')].map((line) => line.textContent ?? '').join('\n'),
-  );
 }
 
 /**

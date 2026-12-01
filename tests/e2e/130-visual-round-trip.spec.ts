@@ -5,7 +5,7 @@
 // drawn from the project's own file (a blob: URL).
 import { expect, test } from '@playwright/test';
 import { exportFiles, pageErrors } from './actions';
-import { importProject, noisePng } from './compile-tools';
+import { importAndCompile, noisePng } from './compile-tools';
 import { expectOutcome } from './helpers';
 import { chooseMode, drawn, typesetFormulas } from './visual';
 
@@ -77,7 +77,7 @@ Centred text.
 
 test('visual and back changes no character, and the project has no new edit', async ({ page }, testInfo) => {
   const errors = pageErrors(page);
-  await importProject(page, 'Round trip', { 'main.tex': MAIN, 'img/dot.png': noisePng(16) });
+  await importAndCompile(page, 'Round trip', { 'main.tex': MAIN, 'img/dot.png': noisePng(16) });
   await expectOutcome(page, 'ok');
   const saveState = page.locator('[data-slot="save-state"]');
   await expect(saveState).toHaveAttribute('data-status', 'saved');

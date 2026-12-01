@@ -64,6 +64,10 @@ calls, and the chunk names.
 | Editor, no PDF | The workspace without the parts below. |
 | Editor with a PDF | The above, then `pdf-viewer.client` (PDF.js) and PDF.js's worker. |
 
+Once a project is open, the editor also fetches the code of the projects page (`lazy/route-ahead.ts`), so
+that its way back works offline. React Router's own prefetch is not used for it: it reloads the window when
+its download fails.
+
 ### Every lazy boundary
 
 All in `app/lazy/` (the machinery in `feature.tsx`). Each wrapper has the name and props of the
@@ -85,6 +89,8 @@ still export their components, so the wrappers import them by name.
 | Formatting toolbar (`FormatToolbar`) | `FormatToolbar` (in `EditorPane.tsx`) | an editable LaTeX file is shown (it is shown in both modes) | — | a box of the toolbar's height, border and background: nothing below moves | in that box, Try again |
 | "Insert figure" and "Insert table" dialogs (`InsertFigureDialog`, `InsertTableDialog`), one chunk each | `InsertFigureDialog`, `InsertTableDialog` (in `EditorPane.tsx`) | the dialog is opened from the toolbar, its menu or the command palette | — | the overlay note | in the overlay, with "Try again" and "Close" |
 | Template gallery (`TemplateGallery`) | `lazy/projects.tsx` `TemplateGallery`, in `ProjectsScreen.tsx` | "New from template" | — | `overlay` | Try again, Close |
+| Project dialogs (`MoreProjectDialogs`: rename, copy, remove, what an import reports; "New project" stays in the page) | `lazy/projects.tsx`, in `ProjectsScreen.tsx` | a project's menu, the selection bar, an import | Right after the page is drawn, so they are there offline too | `overlay` | Try again, Close |
+| Tag dialogs (`TagDialogs`: new, rename or recolour, delete) | `lazy/projects.tsx` `TagDialog`, `DeleteTagDialog`, in `ProjectsScreen.tsx` | "New tag", a tag's menu | Right after the page is drawn, so they are there offline too | `overlay` | Try again, Close |
 
 Wait states: `overlay` puts a small "Loading…" note in the middle of the window after 400 ms
 (nothing for a short wait), over the page, without a backdrop and without taking the focus; it is

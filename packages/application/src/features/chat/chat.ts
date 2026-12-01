@@ -16,14 +16,23 @@
  * it is received: the room refuses a chat update whose message versions name
  * an author other than its signer (collab.ts).
  *
- * The author of a message is the account: id its email in lower case (the
- * access list names an editor's key by email, which is how a receiver checks
- * the signer), name its name, else its email, else SIGNED_OUT_AUTHOR. Signed
- * out (a project that was never shared), the id is ''.
+ * The author id of a message is the email, in lower case, that the access list
+ * gives this device's key: what every receiver compares a message with, so it
+ * holds whatever the account is (a sign-in window is open, a sign-out in
+ * another tab, another account on this device). A key the list does not have
+ * (not shared, or not listed yet): the account's email. Signed out in a project
+ * that is not shared, the id is ''. In a shared one no id can be given then:
+ * post and edit are refused (ChatError 'no-author'), because the room would
+ * refuse the message and, for good, the session's later ones. The name is the
+ * account's name, else its email, else the listed email, else SIGNED_OUT_AUTHOR.
  *
  * What this device has read is its own: a mark (the last message read, by id
  * and time) kept through the project store's readMark and setReadMark, never
- * in the chat, never sent. unread() is 0 until the mark is loaded.
+ * in the chat, never sent; it only moves forward, here as in the store.
+ * unread() is 0 until the mark is loaded. A message that comes in dated before
+ * the mark (written offline, or by a clock behind another's) was not displayed
+ * either: it counts until markRead(). That part is this session's alone, so
+ * such a message may count here although another tab displayed it.
  *
  * The chat is not content: a chat-only change marks no file as changed,
  * compiles nothing and makes no version; the session saves it (locally, and by
@@ -32,6 +41,7 @@
 import {
   CHAT_FUTURE_MS,
   MAX_NAME_LENGTH,
+  chatOrder,
   chatProblem,
   cutText,
   fingerprint,
@@ -44,10 +54,10 @@ import type { ProjectRole } from '../../shared/roles';
 import type { ChatDocument, ChatDocumentFactory } from './chat-document-port';
 import { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from '../../shared/errors';
 
-/** A message that cannot be written: an empty or too long text, too many too fast, or a chat this version cannot read. Nothing changed. */
+/** A message that cannot be written: an empty or too long text, too many too fast, a chat this version cannot read, or no author id to write it under. Nothing changed. */
 export class ChatError extends Error {
   constructor(
-    readonly reason: 'empty' | 'too-long' | 'too-fast' | 'unreadable',
+    readonly reason: 'empty' | 'too-long' | 'too-fast' | 'unreadable' | 'no-author',
     message: string,
   ) {
     super(message);
@@ -160,6 +170,10 @@ export interface ChatHost {
   role(): ProjectRole;
   /** The signed-in account, or null. */
   account(): { email: string; name: string | null } | null;
+  /** The project has an access list: messages go to the room, signed with this device's key. */
+  shared(): boolean;
+  /** The email the access list gives this device's key, or null when it gives none. */
+  listedEmail(): string | null;
   now(): number;
   newId(): string;
   readMark(): Promise<ReadMark | null>;
@@ -174,26 +188,26 @@ export class SessionChat implements ProjectChat {
   private closed = false;
   private mark: ReadMark | null = null;
   private markLoaded = false;
+  /** The ids of the messages this session has held. */
+  private readonly known: Set<string>;
+  /** Messages that came in before the stored mark was read: which of them are late is known with it. */
+  private early: { id: string; at: number }[] = [];
+  /** The ids that came in dated before the mark, and were not displayed since. */
+  private readonly late = new Set<string>();
   /** messages() as last given, the document's list it came from, and when a hidden future message is due. */
   private shown: readonly ChatMessage[] = [];
   private source: readonly ChatMessage[] | null = null;
   private revealAt = Infinity;
 
   constructor(private readonly host: ChatHost) {
-    this.off = host.part.doc.onChange(() => this.notify());
+    this.known = new Set(host.part.doc.messages().map((m) => m.id));
+    this.off = host.part.doc.onChange(() => {
+      this.noteArrivals();
+      this.notify();
+    });
     host.readMark().then(
-      (mark) => {
-        if (this.closed) return;
-        // A mark set here before the stored one arrived is newer.
-        if (!this.markLoaded) this.mark = mark;
-        this.markLoaded = true;
-        this.notify();
-      },
-      () => {
-        if (this.closed) return;
-        this.markLoaded = true;
-        this.notify();
-      },
+      (mark) => this.loaded(mark),
+      () => this.loaded(null),
     );
   }
 
@@ -228,11 +242,15 @@ export class SessionChat implements ProjectChat {
     return !this.closed && this.host.role() === 'editor' && !this.host.part.foreign();
   }
 
+  authorId(): string | null {
+    return this.me()?.id ?? null;
+  }
+
   post(text: string): void {
     this.writable('post');
     const problem = chatProblem(text);
     if (problem) throw new ChatError(problem, problem === 'empty' ? 'a message needs some text' : 'a message is at most 10,000 characters');
-    const me = this.me();
+    const me = this.author();
     const now = this.host.now();
     const mine = this.host.part.doc.messages().filter((m) => m.author.id === me.id).map((m) => m.at);
     if (!withinRate(mine, now)) throw new ChatError('too-fast', 'too many messages in a short time; wait a moment');
@@ -248,11 +266,12 @@ export class SessionChat implements ProjectChat {
     const message = this.host.part.doc.messages().find((m) => m.id === id);
     // Removed meanwhile (by its author on another device, or by another editor): nothing to edit.
     if (!message) return;
-    if (message.author.id !== this.me().id) throw new NotOwnMessageError('only the author of a message can edit it');
+    if (message.author.id !== this.author().id) throw new NotOwnMessageError('only the author of a message can edit it');
     const problem = chatProblem(text);
     if (problem) throw new ChatError(problem, problem === 'empty' ? 'a message needs some text' : 'a message is at most 10,000 characters');
     if (text === message.text) return;
-    this.host.part.doc.edit(id, text, Math.max(this.host.now(), message.at));
+    // Later than the edit it replaces: every copy shows the latest by its time, whatever the clocks of the two said.
+    this.host.part.doc.edit(id, text, Math.max(this.host.now(), message.at, (message.editedAt ?? -1) + 1));
   }
 
   remove(id: string): void {
@@ -263,19 +282,28 @@ export class SessionChat implements ProjectChat {
 
   unread(): number {
     if (!this.markLoaded) return 0;
-    return unread(this.messages(), this.mark, this.me().id);
+    const me = this.authorId() ?? '';
+    const messages = this.messages();
+    const late = this.late.size === 0 ? 0 : messages.filter((m) => m.author.id !== me && this.late.has(m.id)).length;
+    return unread(messages, this.mark, me) + late;
   }
 
   markRead(): void {
     if (this.closed) return;
     const last = this.messages().at(-1);
-    if (!last || (this.mark && this.mark.id === last.id && this.mark.at === last.at)) return;
-    const mark = { id: last.id, at: last.at };
-    this.mark = mark;
-    this.markLoaded = true;
-    this.host.setReadMark(mark).catch(() => {
-      // A mark that could not be stored lasts as long as the session.
-    });
+    if (!last) return;
+    const moves = this.mark === null || chatOrder(last, this.mark) > 0;
+    if (!moves && this.late.size === 0) return;
+    this.late.clear();
+    this.early = [];
+    if (moves) {
+      const mark = { id: last.id, at: last.at };
+      this.mark = mark;
+      this.markLoaded = true;
+      this.host.setReadMark(mark).catch(() => {
+        // A mark that could not be stored lasts as long as the session.
+      });
+    }
     this.notify();
   }
 
@@ -285,12 +313,59 @@ export class SessionChat implements ProjectChat {
     this.off();
   }
 
-  /** The author this session writes. */
-  me(): { id: string; name: string } {
+  /** The author this session writes; null when the project is shared and nothing says whose messages these are. */
+  private me(): { id: string; name: string } | null {
     const account = this.host.account();
-    if (!account) return { id: '', name: SIGNED_OUT_AUTHOR };
-    const name = account.name !== null && account.name !== '' ? account.name : account.email;
-    return { id: account.email.toLowerCase(), name: cutText(name, MAX_NAME_LENGTH) };
+    const email = this.host.listedEmail() ?? account?.email ?? null;
+    if (email === null) return this.host.shared() ? null : { id: '', name: SIGNED_OUT_AUTHOR };
+    const name = account ? (account.name !== null && account.name !== '' ? account.name : account.email) : email;
+    return { id: email.toLowerCase(), name: cutText(name, MAX_NAME_LENGTH) };
+  }
+
+  /** me(), or the refusal. */
+  private author(): { id: string; name: string } {
+    const me = this.me();
+    if (!me) throw new ChatError('no-author', 'sign in to write: the project is shared, and this device is in its list under no account');
+    return me;
+  }
+
+  rereadMark(): void {
+    if (this.closed) return;
+    this.host.readMark().then(
+      (mark) => {
+        // Nothing later there, or the first read is still out: that one says it.
+        if (!this.markLoaded || !mark || (this.mark && chatOrder(mark, this.mark) <= 0)) return;
+        this.loaded(mark);
+      },
+      () => {
+        // A store that cannot say changes nothing.
+      },
+    );
+  }
+
+  /** The stored mark was read (null: none, or it cannot be). One set here meanwhile stays when it is later. */
+  private loaded(mark: ReadMark | null): void {
+    if (this.closed) return;
+    if (mark && (!this.mark || chatOrder(mark, this.mark) > 0)) this.mark = mark;
+    this.markLoaded = true;
+    const early = this.early;
+    this.early = [];
+    for (const m of early) this.noteLate(m);
+    this.notify();
+  }
+
+  private noteArrivals(): void {
+    for (const m of this.host.part.doc.messages()) {
+      if (this.known.has(m.id)) continue;
+      this.known.add(m.id);
+      if (this.markLoaded) this.noteLate(m);
+      else this.early.push({ id: m.id, at: m.at });
+    }
+  }
+
+  /** The mark's own message was displayed by whoever set the mark (another tab, when this copy lacked it): not late. */
+  private noteLate(m: { id: string; at: number }): void {
+    if (this.mark && chatOrder(m, this.mark) < 0) this.late.add(m.id);
   }
 
   private writable(what: string): void {

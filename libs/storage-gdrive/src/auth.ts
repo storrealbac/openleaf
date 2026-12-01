@@ -1,4 +1,4 @@
-import { AuthCancelledError, RemoteAuthError, type Account, type AuthPort, type AuthState } from '@core/application';
+import { AuthCancelledError, AuthOtherAccountError, AuthSupersededError, RemoteAuthError, type Account, type AuthPort, type AuthState } from '@core/application';
 import { isRecord, type FetchLike } from './http';
 
 /*
@@ -14,11 +14,12 @@ import { isRecord, type FetchLike } from './http';
  *
  * Measured on 2026-11-29 (spikes/drive-share/RESULT.md): expires_in was 3599; there is no refresh
  * token, and only a person's own click opens the window. So nothing here ever opens a window by
- * itself: when the token expires the state becomes `expired` and waits for signIn() from a click.
+ * itself: from 60 s before the token's end, when token() stops giving it out, the state is `expired`
+ * and waits for signIn() from a click.
  *
  * The token lives in this closure, and never in a log or an error message. With `storage` (the page
  * passes localStorage) the session is also kept there, so that a page reload does not end it: the
- * token until its time is up, then only the account, so that the next sign-in skips the account
+ * token until the state is `expired`, then only the account, so that the next sign-in skips the account
  * chooser. signOut() empties it. Without `storage` nothing is kept and a reload starts signed out.
  */
 
@@ -30,7 +31,11 @@ export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
  */
 export const DRIVE_INSTALL_SCOPE = 'https://www.googleapis.com/auth/drive.install';
 const GSI_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
-/** token() returns null this long before expiry: the port promises at least 60 more seconds. */
+/**
+ * A session ends this long before its token does: token() promises at least 60 more seconds, and the
+ * state is `expired` from the moment it gives none, so that what shows the account and what needs the
+ * token agree.
+ */
 const TOKEN_MARGIN_MS = 60_000;
 /** The storage key of the session kept past a reload. Neutral: no product name in storage identifiers. */
 export const GOOGLE_SESSION_KEY = 'google-session';
@@ -89,9 +94,12 @@ export interface GoogleAuth extends AuthPort {
   /**
    * Opens Google's window once more, for the signed-in account, asking for drive.file plus `scope`
    * (e.g. DRIVE_INSTALL_SCOPE). Only inside a user gesture. On success the new token, which carries
-   * both, replaces the old one. Rejects with RemoteAuthError when nobody is signed in, and with
-   * AuthCancelledError when the window is closed or `scope` is not granted; the session is then
-   * left as it was.
+   * both, replaces the old one. Rejects with RemoteAuthError when nobody is signed in, with
+   * AuthCancelledError when the window is closed or `scope` is not granted, and with
+   * AuthOtherAccountError when the window is answered by another account (login_hint is only a hint);
+   * the session is then left as it was. A sign-out, here or on another page of this browser, a later sign-in
+   * or a later window ends it (AuthSupersededError, whatever else it would have rejected with), and it
+   * stores nothing.
    */
   grantScope(scope: string): Promise<void>;
   /**
@@ -114,6 +122,10 @@ interface Session {
   expiresAt: number;
   /** The scopes this token carries. */
   scopes: ReadonlySet<string>;
+  /** It is in the storage, as far as this page knows: read from there or written there without a refusal. */
+  stored: boolean;
+  /** Its token came from grantScope: from a permission asked for the account already signed in, not from a sign-in. */
+  fromGrant: boolean;
 }
 
 /** What is kept under GOOGLE_SESSION_KEY: the account, and the token with its end and scopes while it is live. */
@@ -159,7 +171,7 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
   let client: { requestAccessToken(overrides?: GoogleTokenRequestOverrides): void } | null = null;
   /** Settles the window that is open now. Replaced when a new window opens. */
   let settleWindow: ((outcome: WindowOutcome) => void) | null = null;
-  /** Bumped by signOut() and by each signIn(), so an older window's answer is dropped. */
+  /** Bumped by a sign-out here, by one on another page while no sign-in window is open, and by each signIn(), so an older window's answer is dropped. */
   let generation = 0;
   /** Extra scopes asked for with every sign-in (askAtSignIn). */
   const kept = new Set<string>();
@@ -179,14 +191,29 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
     }
   }
 
-  /** Stores the session, or with null removes it. A storage that refuses (full, blocked) leaves the session in memory only. */
-  function writeStored(stored: StoredSession | null): void {
-    if (!storage) return;
+  /**
+   * Stores the session, or with null removes it; whether it was. A storage that refuses (full, blocked) leaves the
+   * session in memory only.
+   */
+  function writeStored(stored: StoredSession | null): boolean {
+    if (!storage) return false;
     try {
       if (!stored) storage.removeItem(GOOGLE_SESSION_KEY);
       else storage.setItem(GOOGLE_SESSION_KEY, JSON.stringify({ v: 1, account: stored.account, ...stored.live }));
+      return true;
     } catch {
       // Not stored: this page keeps working, and a reload starts signed out.
+      return false;
+    }
+  }
+
+  /** Whether another page removed a session this page had in the storage. A storage that cannot be read says nothing. */
+  function removedFromStorage(was: Session): boolean {
+    if (!storage || !was.stored) return false;
+    try {
+      return storage.getItem(GOOGLE_SESSION_KEY) === null;
+    } catch {
+      return false;
     }
   }
 
@@ -209,9 +236,9 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
     for (const listener of [...listeners]) listener(copy(next));
   }
 
-  /** Ends a session whose time is up: the token is dropped, the account kept for `expired`. */
+  /** Ends a session whose time is up (TOKEN_MARGIN_MS before its token's end): the token is dropped, the account kept for `expired`. */
   function checkExpiry(): void {
-    if (session && Date.now() >= session.expiresAt) {
+    if (session && Date.now() >= session.expiresAt - TOKEN_MARGIN_MS) {
       forgetStoredToken(session.token, session.account);
       expiredAccount = session.account;
       session = null;
@@ -244,8 +271,8 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
       error_callback: (error) => settleWindow?.({ kind: 'window-error', type: error.type }),
     });
     return new Promise<WindowOutcome>((resolve) => {
-      // A window left open by an earlier signIn() is superseded: its promise rejects as cancelled.
-      settleWindow?.({ kind: 'window-error', type: 'popup_closed' });
+      // A window left open by an earlier signIn() or grantScope() is superseded.
+      settleWindow?.({ kind: 'superseded' });
       settleWindow = (outcome) => {
         settleWindow = null;
         resolve(outcome);
@@ -285,6 +312,7 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
   async function askForToken(op: string, google: GoogleIdentity, overrides: GoogleTokenRequestOverrides, required: readonly string[]): Promise<{ token: string; expiresIn: number; receivedAt: number; scopes: ReadonlySet<string> }> {
     const outcome = await openWindow(google, overrides);
     const receivedAt = Date.now();
+    if (outcome.kind === 'superseded') throw new AuthSupersededError(`${op}: replaced by a later window or a sign-out`);
     if (outcome.kind === 'window-error') {
       if (outcome.type === 'popup_closed') throw new AuthCancelledError(`${op}: the sign-in window was closed`);
       if (outcome.type === 'popup_failed_to_open') throw new Error(`${op}: the sign-in window could not open (was it blocked?)`);
@@ -316,14 +344,35 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
 
   async function run(gen: number, hint: Account | null): Promise<void> {
     const google = await loadOnce();
-    if (gen !== generation) throw new AuthCancelledError('signIn: replaced by a later sign-in or a sign-out');
+    if (gen !== generation) throw new AuthSupersededError('signIn: replaced by a later sign-in or a sign-out');
     // An account already known: skip the account chooser, and let Google skip consent it already has.
     // Kept extra scopes (askAtSignIn) are asked for in the same window, but only drive.file is required.
     const extra = kept.size > 0 ? { scope: [DRIVE_FILE_SCOPE, ...kept].join(' '), include_granted_scopes: false } : {};
     const { token, expiresIn, receivedAt, scopes } = await askForToken('signIn', google, hint ? { ...extra, prompt: '', login_hint: hint.email } : { ...extra, prompt: 'select_account' }, [DRIVE_FILE_SCOPE]);
     const account = await fetchAccount(token);
-    if (gen !== generation) throw new AuthCancelledError('signIn: replaced by a later sign-in or a sign-out');
-    startSession(token, account, receivedAt + expiresIn * 1000, scopes);
+    if (gen !== generation) throw new AuthSupersededError('signIn: replaced by a later sign-in or a sign-out');
+    startSession({ token, account, expiresAt: receivedAt + expiresIn * 1000, scopes, fromGrant: false });
+  }
+
+  /** grantScope for the session `current` of generation `gen`; a failure once the generation has moved says nothing more. */
+  async function grant(scope: string, current: Session, gen: number): Promise<void> {
+    const google = await loadOnce();
+    if (gen !== generation) throw new AuthSupersededError('grantScope: replaced by a sign-in or a sign-out');
+    // include_granted_scopes false, as at sign-in: the token carries exactly drive.file, the kept extra scopes
+    // (askAtSignIn, so that adding one scope does not drop another) and this one. Required: drive.file and this one.
+    const scopes = [...new Set([DRIVE_FILE_SCOPE, ...kept, scope])];
+    const answer = await askForToken('grantScope', google, { scope: scopes.join(' '), include_granted_scopes: false, prompt: '', login_hint: current.account.email }, [DRIVE_FILE_SCOPE, scope]);
+    const account = await fetchAccount(answer.token);
+    if (gen !== generation) throw new AuthSupersededError('grantScope: replaced by a sign-in or a sign-out');
+    // A permission asked for one account never becomes a sign-in as another one.
+    if (!sameAddress(account, current.account)) throw new AuthOtherAccountError('grantScope: another Google account answered than the one signed in');
+    // The `storage` event of another page's sign-out may still be on its way here.
+    if (removedFromStorage(current)) {
+      signedOutElsewhere();
+      throw new AuthSupersededError('grantScope: signed out on another page of this browser');
+    }
+    startSession({ token: answer.token, account, expiresAt: answer.receivedAt + answer.expiresIn * 1000, scopes: answer.scopes, fromGrant: true });
+    publish();
   }
 
   /** Holds a session in memory and sets the timer of its end. */
@@ -334,19 +383,36 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
     expiryTimer = setTimeout(() => {
       expiryTimer = null;
       checkExpiry();
-    }, Math.max(0, next.expiresAt - Date.now()));
+    }, Math.max(0, next.expiresAt - TOKEN_MARGIN_MS - Date.now()));
   }
 
-  function startSession(token: string, account: Account, expiresAt: number, scopes: ReadonlySet<string>): void {
-    hold({ token, account, expiresAt, scopes });
-    writeStored({ account, live: { token, expiresAt, scopes: [...scopes] } });
+  function startSession(next: Omit<Session, 'stored'>): void {
+    const { token, account, expiresAt, scopes } = next;
+    hold({ ...next, stored: writeStored({ account, live: { token, expiresAt, scopes: [...scopes] } }) });
+  }
+
+  /**
+   * Another page of this browser signed out: this page is signed out too. A grantScope in flight here is cancelled: it
+   * asks for the account that has just signed out. A sign-in window open here is left to finish.
+   */
+  function signedOutElsewhere(): void {
+    if (!signingIn) {
+      generation++;
+      settleWindow?.({ kind: 'superseded' });
+    }
+    // Written here by a grantScope before this page could see the sign-out: the sign-out came first, and wins.
+    if (session?.fromGrant && readStored()?.live?.token === session.token) writeStored(null);
+    clearExpiryTimer();
+    session = null;
+    expiredAccount = null;
+    publish();
   }
 
   // What the page before this one left (a reload, or the last visit): a live token is a session again,
-  // with no window and no request; one whose time is up leaves only its account, as `expired`.
+  // with no window and no request; one in its last TOKEN_MARGIN_MS or past its end leaves only its account, as `expired`.
   const left = readStored();
-  if (left?.live && Date.now() < left.live.expiresAt) {
-    hold({ token: left.live.token, account: left.account, expiresAt: left.live.expiresAt, scopes: new Set(left.live.scopes) });
+  if (left?.live && Date.now() < left.live.expiresAt - TOKEN_MARGIN_MS) {
+    hold({ token: left.live.token, account: left.account, expiresAt: left.live.expiresAt, scopes: new Set(left.live.scopes), stored: true, fromGrant: false });
   } else if (left) {
     expiredAccount = left.account;
     if (left.live) writeStored({ account: left.account, live: null });
@@ -354,17 +420,13 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
   last = current();
 
   // Another page of this browser removed the stored session (it signed out, or the storage was cleared, which
-  // the event reports with a null key): this page is signed out too. A session another page stored is not
-  // taken over: this page keeps its own until a reload. A sign-in window open here is left to finish.
+  // the event reports with a null key): signedOutElsewhere. A session another page stored is not taken over:
+  // this page keeps its own until a reload.
   if (storage && typeof globalThis.addEventListener === 'function') {
     globalThis.addEventListener('storage', (event) => {
       if (event.storageArea !== storage) return;
       const removed = event.key === null || (event.key === GOOGLE_SESSION_KEY && event.newValue === null);
-      if (!removed) return;
-      clearExpiryTimer();
-      session = null;
-      expiredAccount = null;
-      publish();
+      if (removed) signedOutElsewhere();
     });
   }
 
@@ -413,16 +475,10 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
       const current = session;
       if (!current || signingIn) throw new RemoteAuthError('grantScope: not signed in to Google');
       const gen = generation;
-      const google = await loadOnce();
-      if (gen !== generation) throw new AuthCancelledError('grantScope: replaced by a sign-in or a sign-out');
-      // include_granted_scopes false, as at sign-in: the token carries exactly drive.file, the kept extra scopes
-      // (askAtSignIn, so that adding one scope does not drop another) and this one. Required: drive.file and this one.
-      const scopes = [...new Set([DRIVE_FILE_SCOPE, ...kept, scope])];
-      const answer = await askForToken('grantScope', google, { scope: scopes.join(' '), include_granted_scopes: false, prompt: '', login_hint: current.account.email }, [DRIVE_FILE_SCOPE, scope]);
-      const account = await fetchAccount(answer.token);
-      if (gen !== generation) throw new AuthCancelledError('grantScope: replaced by a sign-in or a sign-out');
-      startSession(answer.token, account, answer.receivedAt + answer.expiresIn * 1000, answer.scopes);
-      publish();
+      await grant(scope, current, gen).catch((error: unknown) => {
+        // Whatever it failed with: what it was asked for has ended.
+        throw gen === generation ? error : new AuthSupersededError('grantScope: replaced by a sign-in or a sign-out');
+      });
     },
 
     hasScope(scope) {
@@ -438,7 +494,7 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
 
     async signOut() {
       generation++;
-      settleWindow?.({ kind: 'window-error', type: 'popup_closed' });
+      settleWindow?.({ kind: 'superseded' });
       signingIn = false;
       clearExpiryTimer();
       // Only forgotten: revoking would also take back the app's access to the files it was granted.
@@ -450,19 +506,23 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
 
     token() {
       checkExpiry();
-      if (signingIn || !session) return null;
-      return Date.now() < session.expiresAt - TOKEN_MARGIN_MS ? session.token : null;
+      return signingIn || !session ? null : session.token;
     },
   };
 }
 
-type WindowOutcome = { kind: 'response'; response: GoogleTokenResponse } | { kind: 'window-error'; type: string };
+type WindowOutcome = { kind: 'response'; response: GoogleTokenResponse } | { kind: 'window-error'; type: string } | { kind: 'superseded' };
 
 function sameState(a: AuthState, b: AuthState): boolean {
   if (a.status !== b.status) return false;
   if (a.status === 'signed-in' && b.status === 'signed-in') return a.expiresAt === b.expiresAt && sameAccount(a.account, b.account);
   if (a.status === 'expired' && b.status === 'expired') return sameAccount(a.account, b.account);
   return true;
+}
+
+/** The same Google account: its address, whatever its case. */
+function sameAddress(a: Account, b: Account): boolean {
+  return a.email.toLowerCase() === b.email.toLowerCase();
 }
 
 function sameAccount(a: Account, b: Account): boolean {

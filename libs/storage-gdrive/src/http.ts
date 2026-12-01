@@ -1,7 +1,7 @@
-import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, type AuthPort } from '@core/application';
+import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, holdAccount, type AccountHold, type AuthPort } from '@core/application';
 
 /*
- * One authorised request to Drive, with Drive's errors mapped to the port's.
+ * One authorised request to Drive, with Drive's errors mapped to the port's, and the port operation it is part of.
  *
  * Error reasons follow https://developers.google.com/workspace/drive/api/guides/handle-errors
  * (read 2026-11-29): 401 authError; 403 storageQuotaExceeded; 403 userRateLimitExceeded and
@@ -13,6 +13,10 @@ import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaEr
  * The token goes only into the Authorization header of requests to the Drive origin. It is never put
  * in an error message: messages are built from the status, Drive's reason and Drive's message, and the
  * token is scrubbed from the last in case a server ever echoes it.
+ *
+ * The token is read for every request and every retry, so an operation goes on with a new token of the same account.
+ * It is tied to the account it began with (operation): a sign-out, or another account's sign-in, ends it before its
+ * next request, whose token would be another account's.
  */
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -26,6 +30,21 @@ export interface HttpContext {
   random: () => number;
   /** Further text never to appear in an error message (the Picker's API key), scrubbed like the token. */
   secrets?: readonly string[];
+}
+
+/** The context of one port operation: every request of it carries a token of the account the operation began with. */
+export interface OperationContext extends HttpContext {
+  readonly account: AccountHold;
+}
+
+/** Runs one port operation, from its first request to its last, for the account signed in now. */
+export async function operation<T>(ctx: HttpContext, run: (ctx: OperationContext) => Promise<T>): Promise<T> {
+  const account = holdAccount(ctx.auth);
+  try {
+    return await run({ ...ctx, account });
+  } finally {
+    account.stop();
+  }
 }
 
 export interface DriveRequest {
@@ -63,8 +82,9 @@ const QUOTA_REASONS = new Set(['storageQuotaExceeded', 'quotaExceeded']);
 const NO_ACCESS_REASONS = new Set(['insufficientFilePermissions', 'appNotAuthorizedToFile', 'cannotModifyViewersCanCopyContent']);
 
 /** Sends one request, retrying rate limits (and 5xx when allowed) with backoff. Resolves only on 2xx or a `pass` status. */
-export async function driveRequest(ctx: HttpContext, req: DriveRequest): Promise<Response> {
+export async function driveRequest(ctx: OperationContext, req: DriveRequest): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
+    if (ctx.account.ended) throw new RemoteAuthError(`${req.op}: the Google account this began with is no longer signed in`);
     const token = ctx.auth.token();
     if (token === null) throw new RemoteAuthError(`${req.op}: not signed in to Google Drive, or the sign-in has expired`);
     let res: Response;

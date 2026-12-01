@@ -44,11 +44,30 @@ export interface StoredProject {
    */
   chat?: Uint8Array | null;
   /**
+   * When the person last chose where this project is saved ("Save to Google Drive", "Save as a new file", "Keep on
+   * this device"), by this device's clock (ms). Where two writers' links differ, the one chosen last stays, whichever
+   * was saved last: a writer merges what it finds stored, or wrote over. An urgent save (page hide) writes before it
+   * can know: an older session's puts its own link over the choice until it merges, and for good when its page goes
+   * before that and no session that knows the choice saves later. Absent (read as 0): not chosen since the field
+   * exists; a version from before it drops it when it saves.
+   */
+  linkChosenAt?: number;
+  /**
    * The record's write counter, as `load` read it: every save changes it. A
-   * record saved before the counter existed loads with 0; ignored by `save`
+   * record saved without one (before the counter existed, or by a tab of such
+   * a version) loads with uncountedWrites(meta.updatedAt); ignored by `save`
    * (the store sets it). Optional so that an adapter without one still fits.
    */
   writes?: number;
+}
+
+/**
+ * What stands for the write counter of a record that has none: made from the
+ * time of its save, so that it names that save and no later one of the same
+ * version, and negative, so that no counter is ever equal to it.
+ */
+export function uncountedWrites(updatedAt: unknown): number {
+  return typeof updatedAt === 'number' && updatedAt > 0 ? -updatedAt : 0;
 }
 
 /**
@@ -64,8 +83,23 @@ export interface SaveCheck {
    * later task may run): the write is issued before `save` returns, whatever
    * the counter. The result then gives back the record it replaced, so a
    * writer that is still running merges it in and saves again.
+   *
+   * It goes before every checked save that still waits to compare: the page
+   * may go before that one's comparison is answered, and it would take an
+   * urgent save behind it with it. The checked save then compares after it.
+   * One of the same `writer` is in the urgent save already (its content is
+   * the later one) and is not written again: it answers `saved` with the
+   * counter the urgent save wrote when its own comparison would have matched
+   * the record the urgent save replaced, else `changed` (or `gone`). One of
+   * another writer finds the record changed, merges it and saves again; one
+   * of another project is simply written after it.
    */
   urgent?: boolean;
+  /**
+   * Who saves: one value per session, given with every save of it. A writer
+   * whose urgent save does not hold what its checked saves hold gives none.
+   */
+  writer?: symbol;
 }
 
 export type SaveResult =
@@ -83,6 +117,15 @@ export type SaveResult =
   /** Nothing written: the record was removed. */
   | { status: 'gone' };
 
+/**
+ * What a checked save that named `writes` answers when an urgent save of its writer went before it (see SaveCheck):
+ * `replaced` is the counter of the record the urgent save replaced (null: there was none), `written` the one it wrote.
+ */
+export function supersededAnswer(writes: number, replaced: number | null, written: number): SaveResult {
+  if (replaced === null) return { status: 'gone' };
+  return { status: replaced === writes ? 'saved' : 'changed', writes: written };
+}
+
 export interface ProjectStorePort {
   list(): Promise<ProjectMeta[]>;                 // newest first
   load(id: string): Promise<StoredProject | null>;
@@ -95,7 +138,18 @@ export interface ProjectStorePort {
    * always writes.
    */
   save(project: StoredProject, check?: SaveCheck): Promise<SaveResult | void>;
-  remove(id: string): Promise<void>;
+  /**
+   * Saves a new project linked to a remote file, unless another record is linked to that file already: compared and
+   * written in one step, so two tabs that download one file at once end with one record. Resolves with the id of the
+   * record that holds the link: the project's own when it was saved, else the other's (the newest), and then nothing
+   * was written. Optional: without it a caller lists and saves in two steps.
+   */
+  addLinked?(project: StoredProject): Promise<string>;
+  /**
+   * Resolves with what the listing would have shown of the record it removed (its link above all: one stored since the
+   * caller listed the device), and with nothing when there was none. An adapter from before that resolves with nothing.
+   */
+  remove(id: string): Promise<ProjectMeta | void>;
   /**
    * M4i: how far this device has read a project's chat (the last message read,
    * by id and time); null when never. Kept on this device only: never in the

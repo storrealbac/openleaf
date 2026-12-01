@@ -10,7 +10,8 @@
  * - 'cancel': the user closes it.
  * - 'unavailable': the script does not load (loadPicker rejects).
  * - 'error': it loads, then reports google.picker.Action.ERROR.
- * - 'silent': it loads, says 'loaded', then never answers (the user leaves it open).
+ * - 'silent': it loads, says 'loaded', then nothing until the test closes it (`cancelOpen`): the user leaves it open.
+ * - 'never-loaded': it shows and tells the page something Google does not document, but never 'loaded', and never answers.
  * - 'blocked': it shows, but never says 'loaded' and never answers. Measured on the published site on
  *   2026-11-30, in Brave with Shields on (third-party cookies blocked): Google's frame showed its own
  *   "Sign in to your Google Account" page and sent the page nothing in 60 s.
@@ -23,7 +24,7 @@
  */
 import type { GooglePickerApi, PickerBuilder, PickerDocsView, PickerInstance, PickerResponse } from '../src/picker';
 
-export type PickerOutcome = 'grant' | 'cancel' | 'unavailable' | 'error' | 'silent' | 'blocked' | 'throw';
+export type PickerOutcome = 'grant' | 'cancel' | 'unavailable' | 'error' | 'silent' | 'never-loaded' | 'blocked' | 'throw';
 
 /** How the stand-in approves a file: the simulator's approveWithToken, in process or over HTTP. */
 export type PickerApprove = (token: string, fileId: string) => 'granted' | 'no-access' | 'bad-token' | Promise<'granted' | 'no-access' | 'bad-token'>;
@@ -46,6 +47,8 @@ export function pickerStandIn(approve: PickerApprove) {
   const pickers: PickerRecord[] = [];
   let loads = 0;
   let current: PickerOutcome = 'grant';
+  /** Answers the last picker that was left open ('silent'). */
+  let answerOpen: ((data: PickerResponse) => void) | null = null;
 
   class DocsView implements PickerDocsView {
     readonly viewId: string | null;
@@ -107,8 +110,12 @@ export function pickerStandIn(approve: PickerApprove) {
           if (!on || was) return;
           void Promise.resolve().then(async () => {
             if (outcome === 'blocked') return;
+            if (outcome === 'never-loaded') return answer({ action: 'viewUpdated' });
             answer({ action: 'loaded' });
-            if (outcome === 'silent') return;
+            if (outcome === 'silent') {
+              answerOpen = answer;
+              return;
+            }
             if (outcome === 'cancel') return answer({ action: ACTION.CANCEL });
             if (outcome === 'error') return answer({ action: ACTION.ERROR });
             const id = rec.fileIds ?? '';
@@ -138,6 +145,10 @@ export function pickerStandIn(approve: PickerApprove) {
     /** What the next picker does. */
     next(outcome: PickerOutcome): void {
       outcomes.push(outcome);
+    },
+    /** The user closes the picker left open ('silent'). */
+    cancelOpen(): void {
+      answerOpen?.({ action: ACTION.CANCEL });
     },
     loads: (): number => loads,
     pickers,

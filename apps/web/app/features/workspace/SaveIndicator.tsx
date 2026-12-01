@@ -6,7 +6,7 @@ import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
 import { useServices } from '../../composition/services';
 import { useSyncState } from '../drive/hooks';
 
-export function useSaveState(session: ProjectSession): SaveState {
+function useSaveState(session: ProjectSession): SaveState {
   const subscribe = useCallback((onChange: () => void) => session.onSaveState(onChange), [session]);
   return useSyncExternalStore(subscribe, () => session.getSaveState());
 }

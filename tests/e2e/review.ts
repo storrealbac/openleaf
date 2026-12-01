@@ -8,6 +8,7 @@
 // line under it (`.cm-review-insert`) and a deletion as a struck-through widget
 // (`.cm-review-deletion`) that is not part of the text.
 import { expect, type Locator, type Page } from '@playwright/test';
+import { lineWith } from './editor-aids';
 import { COMPILE_TIMEOUT, downloadPdf, pdfText } from './helpers';
 
 /** The top bar's Review toggle. */
@@ -47,9 +48,6 @@ export async function turnTrackingOn(page: Page): Promise<void> {
   await expect(toggle).toBeChecked();
   await expect(trackingIndicator(page)).toContainText('Track changes is on');
 }
-
-/** The visible editor's line that holds `text`. */
-const lineWith = (page: Page, text: string): Locator => page.locator('[data-editor-path]:not([hidden]) .cm-line', { hasText: text });
 
 /** The text of a line as the user reads it: without deletion widgets and other people's caret labels. */
 async function lineText(line: Locator): Promise<string> {
@@ -101,23 +99,6 @@ export async function replyTo(item: Locator, author: string, text: string): Prom
   await box.fill(text);
   await item.getByRole('button', { name: 'Send reply', exact: true }).click();
   await expect(item.locator('[data-slot="review-message"]', { hasText: text })).toBeVisible();
-}
-
-/**
- * The visible editor's text as the file holds it: line by line, without the
- * deletion widgets (whose struck-through text is not in the file) and without
- * other people's caret labels.
- */
-export async function sourceText(page: Page): Promise<string> {
-  return page.locator('[data-editor-path]:not([hidden]) .cm-content').evaluate((el) =>
-    [...el.querySelectorAll('.cm-line')]
-      .map((line) => {
-        const copy = line.cloneNode(true) as HTMLElement;
-        for (const extra of copy.querySelectorAll('.cm-review-deletion, .cm-remoteCaret')) extra.remove();
-        return copy.textContent ?? '';
-      })
-      .join('\n'),
-  );
 }
 
 /** Polls the downloaded PDF's text until it no longer contains `text`. */

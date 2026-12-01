@@ -3,8 +3,9 @@
 // what is here is only what the screen decides: which actions a list offers, what
 // "delete" means for a selection, why a tag name is refused, the default direction of
 // a sort, and the list drawn from the device alone while Drive answers.
-import type { ProjectMeta } from '@core/application';
+import { ProjectDeletedError, type App, type ProjectMeta } from '@core/application';
 import {
+  EMPTY_ORGANIZATION,
   MAX_LISTED_NAME_LENGTH,
   MAX_TAGS,
   MAX_TAGS_PER_PROJECT,
@@ -12,6 +13,7 @@ import {
   TAG_COLORS,
   cutName,
   projectKey,
+  withKeyMoved,
   type ListFilter,
   type ListSort,
   type ListedProject,
@@ -122,6 +124,11 @@ export function removalVerb(kinds: RemovalKinds): 'delete' | 'leave' | 'mixed' {
   return deletes === 0 ? 'leave' : 'mixed';
 }
 
+/** What the list says when "Save to Google Drive" on a project failed: the message's key. */
+export function linkFailureKey(error: unknown): 'drive.linkDeleted' | 'drive.linkFailed' {
+  return error instanceof ProjectDeletedError ? 'drive.linkDeleted' : 'drive.linkFailed';
+}
+
 // --- tags ---
 
 export type TagNameProblem = 'empty' | 'tooLong' | 'invalid' | 'taken';
@@ -156,6 +163,19 @@ export function tagsOf(organization: Organization, key: string): Tag[] {
   if (ids.length === 0) return [];
   const on = new Set(ids);
   return organization.tags.filter((t) => on.has(t.id));
+}
+
+/**
+ * How many projects carry a tag, in every list (deleting the tag takes it off all of them). A project deleted from
+ * Drive keeps its tags and its key in the trash for another computer that has a copy; with no project listed under
+ * that key here, it is not one any more.
+ */
+export function countTagged(projects: readonly ListedProject[], organization: Organization, tagId: string): number {
+  const listed = new Set(projects.map((p) => p.key));
+  const trashed = new Set(organization.trashed);
+  let n = 0;
+  for (const [key, ids] of Object.entries(organization.tagged)) if (ids.includes(tagId) && (listed.has(key) || !trashed.has(key))) n++;
+  return n;
 }
 
 /** Whether every, some or none of these projects carry the tag. */
@@ -218,6 +238,64 @@ export function deviceView(metas: readonly ProjectMeta[]): ListedProject[] {
     });
   }
   return out;
+}
+
+/**
+ * What the list reads again without asking Drive: the organization, and the device's projects (null when the rows must
+ * keep their keys: the projects cannot be read, or what is kept under an old key cannot be moved).
+ */
+export async function readAgain(app: App): Promise<{ organization: Organization; metas: readonly ProjectMeta[] | null }> {
+  // ProjectList has no read of the organization alone, and load() lists Drive: an edit that
+  // changes nothing reads it (the port neither writes nor announces an unchanged organization).
+  let organization = EMPTY_ORGANIZATION;
+  await app.projects.organize((o) => {
+    organization = o;
+    return o;
+  });
+  // The device's projects after it: a key moves only once the link it moves for is stored.
+  const metas = await app.listProjects().catch(() => null);
+  // A tag or a flag put on a row that still had the key from before its project was saved to Drive: it moves to the key
+  // the row gets now (as load() moves it), or the project would show without it.
+  const moved = (o: Organization): Organization =>
+    (metas ?? []).reduce((acc, m) => (m.remoteId === null ? acc : withKeyMoved(acc, projectKey({ localId: m.id, remoteId: null }), projectKey({ localId: m.id, remoteId: m.remoteId }))), o);
+  if (moved(organization) === organization) return { organization, metas };
+  let stored = organization;
+  try {
+    await app.projects.organize((o) => {
+      stored = moved(o);
+      return stored;
+    });
+  } catch {
+    return { organization, metas: null };
+  }
+  return { organization: stored, metas };
+}
+
+/**
+ * The rows shown, with the keys the device's projects have now: a project saved to Drive (or let go of its file) since
+ * the list was read, here or in another tab, changed its key, and its tags and flags are kept under the new one. One
+ * row per key: a Drive file that was listed on its own and is now known as a project of this device stays as Drive said
+ * it, and opens from here. A row of this device whose project is gone from it goes too, when it was only here, or is in
+ * the trash list of `organization` (read before `metas`): it was deleted, from an older row of it or in another tab, and
+ * a project deleted in Drive keeps its place there. Nothing to change: the very rows given.
+ */
+export function rekeyed(rows: readonly ListedProject[], metas: readonly ProjectMeta[], organization: Organization): readonly ListedProject[] {
+  const stored = new Map(metas.map((m) => [m.id, m]));
+  const kept: ListedProject[] = [];
+  const moved: ListedProject[] = [];
+  for (const row of rows) {
+    const meta = row.localId === null ? undefined : stored.get(row.localId);
+    if (meta && meta.remoteId !== row.remoteId) moved.push(...deviceView([meta]));
+    else if (meta || row.localId === null || (row.remoteId !== null && !organization.trashed.includes(row.key))) kept.push(row);
+  }
+  if (kept.length === rows.length) return rows;
+  const out = new Map(kept.map((p) => [p.key, p]));
+  for (const p of moved) {
+    const listed = out.get(p.key);
+    if (!listed) out.set(p.key, p);
+    else if (listed.localId === null) out.set(p.key, { ...listed, localId: p.localId });
+  }
+  return [...out.values()];
 }
 
 /** A safe file name for a download, from the project's name (other people's text). */

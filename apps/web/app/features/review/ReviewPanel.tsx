@@ -21,6 +21,7 @@ import { Check, ChevronRight, CircleSlash, MessageSquare, Pencil, Reply, RotateC
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { useToday } from '../../state/clock';
 import { displayName, safeColor } from '../collab/names';
 import {
   CHANGE_PREVIEW,
@@ -52,8 +53,6 @@ export interface ReviewPanelProps {
   /** The name this device writes under: its own messages can be edited and deleted. */
   me: string;
   onClose(): void;
-  /** The clock that says which day is today. */
-  now?: () => number;
   /** The heading takes the focus when the panel opens (opened from its control; not when a mark in the editor opened it). */
   focusOnOpen?: boolean;
 }
@@ -80,25 +79,23 @@ interface Labels {
   time(at: number): { iso: string; text: string };
 }
 
-function useLabels(now: () => number): Labels {
+function useLabels(): Labels {
   const t = useT('editor');
   const { i18n } = useTranslation();
   const language = i18n.language;
   const anonymous = t('review.anonymous');
   const yesterday = t('review.yesterday', { time: '\u0001' });
   // A new object only when the language or the clock's day may have changed.
-  const day = Math.floor(now() / 3_600_000);
+  const today = useToday();
   return useMemo(
     () => ({
       author: (raw: string) => (raw === SIGNED_OUT_AUTHOR ? anonymous : displayName(raw, anonymous)),
       time: (at: number) => {
-        const w = when(at, now(), language);
+        const w = when(at, today, language);
         return { iso: new Date(at).toISOString(), text: w.kind === 'yesterday' ? yesterday.replace('\u0001', w.text) : w.text };
       },
     }),
-    // `day` stands for now(): the labels change when the day does.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [anonymous, yesterday, language, day],
+    [anonymous, yesterday, language, today],
   );
 }
 
@@ -122,12 +119,12 @@ function onItemsKey(e: KeyboardEvent<HTMLElement>): void {
  * every action on them. Selecting an item marks it in the editor and scrolls the
  * editor to it; an item reached in the editor is selected and scrolled to here.
  */
-export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onClose, now = Date.now, focusOnOpen = false }: ReviewPanelProps) {
+export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onClose, focusOnOpen = false }: ReviewPanelProps) {
   const t = useT('editor');
   const snapshot = useSyncExternalStore(feed.subscribe, feed.getSnapshot);
   const selected = useSyncExternalStore(selection.subscribe, selection.get);
   const draft = useSyncExternalStore(drafts.subscribe, drafts.get);
-  const labels = useLabels(now);
+  const labels = useLabels();
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   // Items drawn, per file: back to one page when another file is shown.
   const [paging, setPaging] = useState<{ path: string | null; limit: number }>({ path: null, limit: PAGE_SIZE });

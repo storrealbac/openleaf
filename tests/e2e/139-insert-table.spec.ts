@@ -4,9 +4,9 @@
 // two cells filled by typing in the source; the PDF has their text.
 import { expect, test } from '@playwright/test';
 import { editorOf, fileRow } from './actions';
-import { cursorAtEndOf, documentText } from './collab';
-import { expectCompiledAfter, finishedCompiles, importProject } from './compile-tools';
-import { editor, expectOutcome, expectPdfText } from './helpers';
+import { cursorAtEndOf } from './collab';
+import { expectCompiledAfter, finishedCompiles, importAndCompile } from './compile-tools';
+import { documentText, editor, expectOutcome, expectPdfText } from './helpers';
 import { insertButton, insertDialog, openInsertFromPalette, openInsertFromToolbar } from './visual-insert';
 
 const MAIN = String.raw`\documentclass{article}
@@ -16,7 +16,7 @@ Results:
 `;
 
 test('insert a 3 by 2 table with a header, fill two cells in the source, and the PDF has them', async ({ page }, testInfo) => {
-  await importProject(page, 'Insert table', { 'main.tex': MAIN });
+  await importAndCompile(page, 'Insert table', { 'main.tex': MAIN });
   await expectOutcome(page, 'ok');
   await fileRow(page, 'main.tex').click();
   await expect(editorOf(page, 'main.tex')).toBeVisible();

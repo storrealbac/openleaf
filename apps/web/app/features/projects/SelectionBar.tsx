@@ -3,7 +3,7 @@ import { useT } from '@lib/i18n';
 import { Button, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@lib/ui';
 import { Archive, ArchiveRestore, ChevronDown, Download, LogOut, Plus, RotateCcw, Tags, Trash2, X } from 'lucide-react';
 import { atTagLimit, tagCoverage, wouldPassProjectLimit, type ListActions, type RemovalKinds, removalVerb } from './model';
-import { TagSwatch } from './TagDialogs';
+import { TagSwatch } from './TagSwatch';
 
 /**
  * The actions on the selected projects (as Overleaf's project tools): download,

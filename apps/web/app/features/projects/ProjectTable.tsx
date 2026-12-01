@@ -23,7 +23,7 @@ import {
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ariaSort, isMine, tagsOf, whereSaved, type ListName } from './model';
-import { TagSwatch } from './TagDialogs';
+import { TagSwatch } from './TagSwatch';
 
 export interface RowHandlers {
   openRemote(p: ListedProject): void;

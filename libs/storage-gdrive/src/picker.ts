@@ -50,7 +50,8 @@ export interface GooglePickerApi {
   PickerBuilder: new () => PickerBuilder;
   DocsView: new (viewId?: string) => PickerDocsView;
   ViewId: { DOCS: string };
-  Action: { PICKED: string; CANCEL: string; ERROR?: string };
+  /** LOADED is in the library, though the reference does not list it. */
+  Action: { PICKED: string; CANCEL: string; ERROR?: string; LOADED?: string };
 }
 
 const GAPI_SCRIPT_URL = 'https://apis.google.com/js/api.js';

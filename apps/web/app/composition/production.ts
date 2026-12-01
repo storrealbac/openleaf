@@ -153,7 +153,8 @@ export function remotePorts(config: BuildConfig, hooks: PageHooks | null, choice
   return withoutDrive();
 }
 
-export function productionServices(): Services {
+/** The page's services, made once. `language`: the one the app is in. */
+export function productionServices(language: string): Services {
   if (services) return services;
   const { compiler: monitored, monitor } = monitorCompiler(sharedCompiler());
   const store = createIndexedDbStore(PROJECTS_DB_NAME);
@@ -173,8 +174,7 @@ export function productionServices(): Services {
     references,
     newId: () => crypto.randomUUID(),
     now: () => Date.now(),
-    // The app's language: the i18n setup has put it on <html lang> before the app renders.
-    ...spellingPorts(document.documentElement.lang),
+    ...spellingPorts(language),
     organization: createIndexedDbOrganization(),
     chats: createYjsChats(),
     // Tags, archive, trash, left projects and personal words in the user's Drive, when they turn it on; null without

@@ -80,7 +80,7 @@ async function compile(engine: (typeof ENGINES)[number], main: string, haltOnErr
     previousSynctex: null,
     options: { haltOnError, draft: false },
     onPass: () => {},
-    isCancelled: () => false,
+    signal: new AbortController().signal,
   });
   if (!out) throw new Error('cancelled');
   return { state: out.state, results, last: results.at(-1) as ToolResult };

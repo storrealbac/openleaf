@@ -82,15 +82,20 @@ type DialogState =
 
 const IMAGE = /\.(png|jpe?g|gif|svg|webp|bmp|pdf|eps)$/i;
 
-/** Uploads files into a folder: text files as text (UTF-8, or windows-1252 as on import), others as binaries. */
+/**
+ * Uploads files into a folder: text files as text (UTF-8, or windows-1252 as on import), others as binaries. An upload
+ * onto a file linked to Zotero unlinks it, so that a later refresh does not replace the uploaded text.
+ */
 export async function addFiles(session: ProjectSession, folder: string, list: readonly File[]): Promise<number> {
   let added = 0;
   for (const file of list) {
     const path = normalizePath(joinPath(folder, file.name));
     const bytes = new Uint8Array(await file.arrayBuffer());
     const text = isTextPath(path) ? decodeTextFile(bytes) : null;
-    if (text !== null) session.document.createText(path, text.text, text.encoding);
-    else await session.addBinary(path, bytes);
+    if (text !== null) {
+      if (session.references.links().has(path)) session.references.unlink(path);
+      session.document.createText(path, text.text, text.encoding);
+    } else await session.addBinary(path, bytes);
     added++;
   }
   return added;

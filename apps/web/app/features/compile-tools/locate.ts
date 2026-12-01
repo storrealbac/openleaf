@@ -54,6 +54,8 @@ type Session = Pick<ProjectSession, 'document' | 'getCompileState' | 'onCompileS
 export class LocateModel {
   /** The text files as the running compile read them. */
   private reading: Map<string, string> | null = null;
+  /** The PDF that was shown when the running compile started: one it ends on that is another is its own. */
+  private before: Uint8Array | null = null;
   /** The text files as the compile whose PDF is shown read them; null before the first compile seen here. */
   private shown: Map<string, string> | null = null;
 
@@ -64,9 +66,14 @@ export class LocateModel {
   }
 
   private follow(s: CompileState): void {
-    if (s.status === 'compiling' && s.pass === 1) this.reading = this.texts();
-    else if (s.status === 'done') {
-      if (s.pdfFresh && this.reading) this.shown = this.reading;
+    if (s.status === 'loading-engine' || (s.status === 'compiling' && s.pass === 1)) {
+      // The compile read its text at its first state: what is typed while the engine loads is the next one's.
+      if (this.reading) return;
+      this.reading = this.texts();
+      this.before = s.pdf;
+    } else if (s.status === 'done' || s.status === 'stopped') {
+      // Not pdfFresh: a compile whose later pass fails, or that is stopped, ends on an earlier pass's PDF, made from the same text.
+      if (this.reading && s.pdf !== this.before) this.shown = this.reading;
       this.reading = null;
     }
   }

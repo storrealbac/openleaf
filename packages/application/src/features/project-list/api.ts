@@ -28,7 +28,7 @@ import type { OrganizationPort } from './organization-port';
  */
 export interface ProjectList {
   load(): Promise<{ projects: readonly ListedProject[]; organization: Organization; remote: 'ok' | 'signed-out' | 'offline' | 'error' }>;   // the device's projects merged with Drive's listing
-  /** The organization changed (here or in another tab), or a project was added, renamed or removed through this app. Call load() again. */
+  /** The organization changed (here or in another tab), or a project was added, renamed, removed or saved to Drive through this app. Call load() again. */
   onChange(listener: () => void): () => void;
   organize(change: (current: Organization) => Organization): Promise<void>;
   /** Editors only (else ReadOnlyProjectError). Renames on this device at once (a project in Drive only is fetched first); Drive's copy follows in the background. */
@@ -38,7 +38,12 @@ export interface ProjectList {
   /**
    * Only for a project in the trash list (else NotInTrashError, nothing touched). Owner or device-only: deleted (its
    * Drive file, if any, to Drive's trash first; if that fails nothing is removed and the error is passed on). Else: left
-   * (this device's copy goes, no request to Drive). The organization forgets the key last.
+   * (this device's copy goes, no request to Drive). A project restored meanwhile, in another tab, rejects the same way
+   * and keeps its copy on this device; a file that is in Drive's trash by then stays there. A key from before the project was saved to Drive ('local:<id>')
+   * names it still; one that names nothing any more is an UnknownProjectError, never 'deleted'. Last, the organization
+   * forgets a device-only key, and remembers a left one as left; the key of a project deleted in Drive stays in the
+   * trash list (no list shows it here any more), so that another computer with a copy, which shares the organization
+   * through the personal sync, keeps it in its trash.
    */
   deleteOrLeave(key: string): Promise<'deleted' | 'left'>;
   /** The project as an export (as ProjectSession.exportZip) and its name (the screen makes the file name); a project in Drive only is downloaded, not stored. */

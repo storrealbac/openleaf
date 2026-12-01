@@ -1,6 +1,6 @@
 import { AuthCancelledError, type Account, type AuthPort, type AuthState } from '../ports/auth';
 
-/** How long before expiry token() stops handing out the token (the port promises 60 more seconds). */
+/** How long before the token's end token() stops handing it out and the state becomes `expired` (the port promises 60 more seconds). */
 export const TOKEN_MARGIN_MS = 60_000;
 
 export const DEFAULT_ACCOUNT: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
@@ -37,9 +37,9 @@ export type SignInOutcome =
  *   `signing-in` before it returns, and settles on a microtask with the next
  *   scripted outcome (default: grant). Set outcomes with `nextSignIn()`,
  *   `cancelNextSignIn()`, `failNextSignIn()` or `holdNextSignIn()`.
- * - The token expires at `expiresAt`: a timer (setTimeout, so fake timers drive
- *   it) moves the state to `expired`, and `token()` returns null from 60 s
- *   before. Nothing ever opens a window by itself.
+ * - The token's end is `expiresAt`: 60 s before it, a timer (setTimeout, so fake
+ *   timers drive it) moves the state to `expired`, and `token()` returns null from
+ *   then on. Nothing ever opens a window by itself.
  * - `grant()` signs in with no window (a test hook standing in for a user who
  *   signed in), `expire()` ends the token now, `revoke()` signs out as if the
  *   user removed the app's access.
@@ -132,8 +132,7 @@ export class FakeAuth implements AuthPort {
 
   token(): string | null {
     this.checkExpiry();
-    if (this.state.status !== 'signed-in' || this.currentToken === null) return null;
-    return this.now() < this.state.expiresAt - TOKEN_MARGIN_MS ? this.currentToken : null;
+    return this.state.status === 'signed-in' ? this.currentToken : null;
   }
 
   // --- scripting ---
@@ -201,12 +200,12 @@ export class FakeAuth implements AuthPort {
     this.expiryTimer = setTimeout(() => {
       this.expiryTimer = null;
       this.checkExpiry();
-    }, Math.max(0, lifetimeMs));
+    }, Math.max(0, lifetimeMs - TOKEN_MARGIN_MS));
   }
 
-  /** Moves a signed-in state past its expiresAt to `expired`. */
+  /** Moves a signed-in state in its token's last TOKEN_MARGIN_MS, or past its end, to `expired`. */
   private checkExpiry(): void {
-    if (this.state.status === 'signed-in' && this.now() >= this.state.expiresAt) this.expire();
+    if (this.state.status === 'signed-in' && this.now() >= this.state.expiresAt - TOKEN_MARGIN_MS) this.expire();
   }
 
   private clearToken(): void {

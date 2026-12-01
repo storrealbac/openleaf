@@ -30,19 +30,31 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
+import { useNow } from '../../state/clock';
 import { PersonalSyncSetting } from '../personal-sync/PersonalSyncSetting';
 import { prepareSignIn, signInFromClick } from '../drive/hooks';
 import { AppHeader } from '../settings/AppHeader';
 import { httpTemplateCatalog } from '../templates/catalog';
-// The gallery loads when first opened (apps/web/CODE-SPLITTING.md).
-import { TemplateGallery } from '../../lazy/projects';
+// The gallery loads when first opened, the dialogs right after the page is drawn (apps/web/CODE-SPLITTING.md).
+import {
+  CopyProjectDialog,
+  DeleteTagDialog,
+  ImportReportDialog,
+  projectDialogsPart,
+  RemoveDialog,
+  RenameProjectDialog,
+  TagDialog,
+  tagDialogsPart,
+  TemplateGallery,
+} from '../../lazy/projects';
 import { DriveNotice } from './DriveNotice';
-import { ALL, DEFAULT_SORT, PAGE_SIZE, downloadName, freshColor, listActions, listOf, nextSort, removalKinds, sameFilter } from './model';
-import { CopyProjectDialog, ImportReportDialog, NewProjectDialog, RemoveDialog, RenameProjectDialog, type ImportReport } from './ProjectDialogs';
+import { ALL, DEFAULT_SORT, PAGE_SIZE, countTagged, downloadName, freshColor, linkFailureKey, listActions, listOf, nextSort, removalKinds, sameFilter } from './model';
+import type { ImportReport } from './MoreProjectDialogs';
+import { NewProjectDialog } from './ProjectDialogs';
 import { ProjectTable, type RowHandlers } from './ProjectTable';
 import { SelectionBar } from './SelectionBar';
 import { SideList } from './SideList';
-import { DeleteTagDialog, TagDialog, type TagDialogState } from './TagDialogs';
+import type { TagDialogState } from './TagDialogs';
 import { useProjectList } from './useProjectList';
 
 function isZip(file: File): boolean {
@@ -69,22 +81,18 @@ function newTagId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `tag-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
-export interface ProjectsScreenProps {
-  /** "Now" for the "edited 5 minutes ago" texts. */
-  now?: () => number;
-}
-
 /**
  * `/projects`: the dashboard. One list of the projects in this browser and in
  * the account's Google Drive (App.projects), with Overleaf's five lists, tags,
  * search, the three sorts, actions on a selection, and 20 rows at a time. The
  * rules of the lists are @core/domain's; this screen only arranges them.
  */
-export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
+export function ProjectsScreen() {
   const t = useT('projects');
   const { i18n } = useTranslation();
   const { app, drive: driveServices } = useServices();
   const navigate = useNavigate();
+  const now = useNow();
   const catalog = useMemo(() => httpTemplateCatalog(), []);
   const list = useProjectList(app, driveServices !== null);
   const { projects, organization } = list;
@@ -103,6 +111,11 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
   const [copying, setCopying] = useState<ListedProject | null>(null);
   const [removing, setRemoving] = useState<readonly ListedProject[] | null>(null);
   const [tagDialog, setTagDialog] = useState<TagDialogState | null>(null);
+  // Not part of what the page needs before it is usable; there before any of them is opened, also offline.
+  useEffect(() => {
+    projectDialogsPart.preload();
+    tagDialogsPart.preload();
+  }, []);
   const [deletingTag, setDeletingTag] = useState<Tag | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [importing, setImporting] = useState<string | null>(null);
@@ -163,7 +176,7 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
   const organize = async (change: (o: Organization) => Organization, done: string | null): Promise<boolean> => {
     try {
       await app.projects.organize(change);
-      list.refreshOrganization();
+      list.refresh();
       if (done) toast.success(done);
       return true;
     } catch {
@@ -228,7 +241,7 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
     setBusy(false);
     setRemoving(null);
     list.forget(gone);
-    list.refreshOrganization();
+    list.refresh();
     if (deleted > 0) toast.success(t('done.deleted', { count: deleted }));
     if (left > 0) toast.success(t('done.left', { count: left }));
     afterRowsLeft();
@@ -306,8 +319,8 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
           await session.close();
         }
         toast.success(t('drive.linked', { name: p.name }), { id: pending });
-      } catch {
-        toast.error(t('drive.linkFailed', { name: p.name }), { id: pending });
+      } catch (error) {
+        toast.error(t(linkFailureKey(error), { name: p.name }), { id: pending });
       } finally {
         setLinking(null);
         list.reload();
@@ -552,7 +565,7 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
                       }
                       sort={sort}
                       onSort={(by) => setSort((s) => nextSort(s, by))}
-                      now={now()}
+                      now={now}
                       language={language}
                       driveOn={driveOn}
                       opening={opening}
@@ -642,7 +655,7 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
       />
       <DeleteTagDialog
         tag={deletingTag}
-        count={deletingTag ? countTagged(organization, deletingTag.id) : 0}
+        count={deletingTag ? countTagged(projects ?? [], organization, deletingTag.id) : 0}
         onClose={() => setDeletingTag(null)}
         finalFocus={finalFocus}
         onConfirm={(g) => {
@@ -654,13 +667,6 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
       <ImportReportDialog report={report} onClose={() => setReport(null)} onOpen={(id) => void navigate(`/p/${id}`)} />
     </div>
   );
-}
-
-/** How many projects carry a tag, in every list (deleting the tag takes it off all of them). */
-function countTagged(organization: Organization, tagId: string): number {
-  let n = 0;
-  for (const ids of Object.values(organization.tagged)) if (ids.includes(tagId)) n++;
-  return n;
 }
 
 function SearchBox({ value, onChange }: { value: string; onChange(value: string): void }) {

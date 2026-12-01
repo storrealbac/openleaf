@@ -2,8 +2,22 @@
 // catalog parsing (app/features/templates/catalog.ts). The lists, search and sort
 // are @core/domain's and tested there; the screens are tested end to end
 // (tests/e2e/120 to 128).
-import type { ProjectMeta } from '@core/application';
-import { EMPTY_ORGANIZATION, MAX_TAGS, MAX_TAGS_PER_PROJECT, TAG_COLORS, counts, visibleProjects, withProjectsTagged, withTag, type ListedProject, type Organization } from '@core/domain';
+import { ProjectDeletedError, createApp, type Ports, type ProjectMeta } from '@core/application';
+import {
+  FakeArchive,
+  FakeAuth,
+  FakeCompiler,
+  FakeCrypto,
+  FakeReferenceSource,
+  FakeSharing,
+  MemoryOrganizationDevice,
+  MemoryProjectDocumentPort,
+  MemoryProjectStore,
+  MemoryRelayHub,
+  MemoryRemoteStore,
+  inMemoryPorts,
+} from '@core/application/testing';
+import { EMPTY_ORGANIZATION, MAX_TAGS, MAX_TAGS_PER_PROJECT, TAG_COLORS, counts, visibleProjects, withProjectsArchived, withProjectsTagged, withProjectsTrashed, withTag, type ListedProject, type Organization } from '@core/domain';
 import { describe, expect, it } from 'vitest';
 import {
   COLOR_NAMES,
@@ -11,11 +25,15 @@ import {
   ariaSort,
   atTagLimit,
   colorName,
+  countTagged,
   deviceView,
   downloadName,
   freshColor,
+  linkFailureKey,
   listActions,
   nextSort,
+  readAgain,
+  rekeyed,
   removalKinds,
   removalVerb,
   sameFilter,
@@ -25,6 +43,7 @@ import {
   whereSaved,
   wouldPassProjectLimit,
 } from '../app/features/projects/model';
+import { editorLinkFailure } from '../app/features/workspace/link-failure';
 import { CATEGORIES, parseCatalog } from '../app/features/templates/catalog';
 import { TEMPLATE_CATEGORIES, readTemplates } from '../scripts/templates';
 
@@ -118,6 +137,15 @@ describe('tags', () => {
     expect(tagCoverage(tagged, ['k3'], 't2')).toBe('none');
   });
 
+  it('counts the projects that carry a tag in every list, the one deleted from Drive not among them', () => {
+    const tagged = withProjectsTagged(org, [local.key, mineInDrive.key, theirs.key, 'remote:deleted'], 't2', true);
+    const trashed = withProjectsTrashed(tagged, [mineInDrive.key, 'remote:deleted'], true);
+    // Signed out, a project in Drive only is not listed; it still carries the tag.
+    expect(countTagged([local, mineInDrive], trashed, 't2')).toBe(3);
+    expect(countTagged([local, mineInDrive, theirs], trashed, 't2')).toBe(3);
+    expect(countTagged([], trashed, 't1')).toBe(0);
+  });
+
   it('knows the limits before the domain silently refuses', () => {
     let full: Organization = EMPTY_ORGANIZATION;
     for (let i = 0; i < MAX_TAGS; i++) full = withTag(full, { name: `t${i}`, color: TAG_COLORS[0] ?? '' }, `id${i}`);
@@ -144,6 +172,165 @@ describe('the list before Drive answers', () => {
       { key: 'remote:rb', localId: 'b', remoteId: 'rb', name: 'Mine', updatedAt: 6, owner: { name: 'Ada', me: true }, canEdit: true },
       { key: 'remote:rc', localId: 'c', remoteId: 'rc', name: 'Old link', updatedAt: 7, owner: { name: '', me: false }, canEdit: false },
     ]);
+  });
+});
+
+describe('rekeyed: the rows shown, after the device was read again', () => {
+  const meta = (id: string, remoteId: string | null): ProjectMeta => ({ id, name: id, updatedAt: 9, sizeBytes: 1, remoteId, owner: remoteId === null ? null : { name: 'Ada', me: true }, canEdit: true });
+
+  it('a project saved to Drive since gets its Drive key and file', () => {
+    expect(rekeyed([local, theirs], [meta('a', 'fa')], EMPTY_ORGANIZATION)).toEqual([theirs, { key: 'remote:fa', localId: 'a', remoteId: 'fa', name: 'a', updatedAt: 9, owner: { name: 'Ada', me: true }, canEdit: true }]);
+  });
+
+  it('is one row when Drive listed its file as another one: what Drive said of it, opened from this device', () => {
+    const asListed = project({ key: 'remote:fa', remoteId: 'fa', name: 'A in Drive', updatedAt: 20, owner: { name: 'Ada', me: true } });
+    for (const rows of [[local, asListed], [asListed, local]]) expect(rekeyed(rows, [meta('a', 'fa')], EMPTY_ORGANIZATION)).toEqual([{ ...asListed, localId: 'a' }]);
+  });
+
+  it('a project let go of its Drive file, or saved to a new one, gets that key', () => {
+    expect(rekeyed([mineInDrive], [meta('b', null)], EMPTY_ORGANIZATION).map((p) => [p.key, p.remoteId, p.owner])).toEqual([['local:b', null, null]]);
+    expect(rekeyed([mineInDrive], [meta('b', 'b2')], EMPTY_ORGANIZATION).map((p) => [p.key, p.localId])).toEqual([['remote:b2', 'b']]);
+  });
+
+  it('a row only on this device whose project is gone from it leaves the list', () => {
+    expect(rekeyed([local, mineInDrive], [], EMPTY_ORGANIZATION)).toEqual([mineInDrive]);
+  });
+
+  it('a row of a Drive file that is in the trash list, whose project is gone from this device, leaves the list: it was deleted', () => {
+    expect(rekeyed([mineInDrive, theirs], [], withProjectsTrashed(EMPTY_ORGANIZATION, [mineInDrive.key], true))).toEqual([theirs]);
+    // Not on this device before either: nothing says it was deleted.
+    expect(rekeyed([theirs], [], withProjectsTrashed(EMPTY_ORGANIZATION, [theirs.key], true))).toEqual([theirs]);
+  });
+
+  it('nothing to change: the very rows given', () => {
+    const rows = [local, mineInDrive, theirs];
+    expect(rekeyed(rows, [meta('a', null), meta('b', 'b'), meta('new', null)], EMPTY_ORGANIZATION)).toBe(rows);
+  });
+});
+
+describe('two dashboards and "Save to Google Drive" (project-list-actions)', () => {
+  /** A project only on this device, listed by a dashboard here; `saveElsewhere` is "Save to Google Drive" on it in another tab. */
+  async function dashboard() {
+    const store = new MemoryProjectStore();
+    const remote = new MemoryRemoteStore();
+    const organization = new MemoryOrganizationDevice();
+    const tab = () => {
+      const ports: Ports = {
+        ...inMemoryPorts(),
+        compiler: new FakeCompiler({ delayMs: 1 }),
+        store,
+        documents: new MemoryProjectDocumentPort(),
+        archive: new FakeArchive(),
+        crypto: new FakeCrypto(),
+        auth: new FakeAuth({ signedIn: true }),
+        remote,
+        transport: new MemoryRelayHub({ relays: 0 }).transport(),
+        sharing: new FakeSharing(),
+        references: new FakeReferenceSource(),
+        organization: organization.tab(),
+        newId: () => 'a',
+        now: () => Date.now(),
+      };
+      return createApp(ports);
+    };
+    const here = tab();
+    const id = await here.createProject('A');
+    let rows = (await here.projects.load()).projects;
+    let shown = EMPTY_ORGANIZATION;
+    const saveElsewhere = async () => {
+      const other = await tab().openProject(id);
+      await other.linkToRemote();
+      await other.close();
+      remote.calls.length = 0;
+      return `remote:${remote.files()[0]?.meta.remoteId ?? ''}`;
+    };
+    /** The screen's refresh: what it reads again, and the rows it shows then. */
+    const refresh = async () => {
+      const again = await readAgain(here);
+      rows = again.metas ? rekeyed(rows, again.metas, again.organization) : rows;
+      shown = again.organization;
+    };
+    /** The screen's forget: the rows it knows by these keys go. */
+    const forget = (keys: readonly string[]) => {
+      rows = rows.filter((p) => !keys.includes(p.key));
+    };
+    const lists = () => (['all', 'archived', 'trashed'] as const).map((list) => visibleProjects(rows, shown, { filter: { list }, sort: DEFAULT_SORT, query: '' }).map((p) => p.key));
+    return { here, remote, organization, key: `local:${id}`, saveElsewhere, refresh, forget, lists };
+  }
+
+  it('TrashedShownTrashed (cx10): a project trashed here and saved to Drive in another tab stays in the trash list, with no request to Drive', async () => {
+    const d = await dashboard();
+    await d.here.projects.organize((o) => withProjectsTrashed(o, [d.key], true));
+    const told = new Promise<void>((resolve) => d.here.projects.onChange(resolve));
+    const inDrive = await d.saveElsewhere();
+    await told;
+    await d.refresh();
+    expect(d.lists()).toEqual([[], [], [inDrive]]);
+    expect(d.remote.calls).toEqual([]);
+  });
+
+  it('TrashedShownTrashed (cx13): saved to Drive in another tab, which told nothing, then trashed here from its old row, it goes to the trash list and stays', async () => {
+    const d = await dashboard();
+    const inDrive = await d.saveElsewhere();
+    await d.here.projects.organize((o) => withProjectsTrashed(o, [d.key], true));
+    await d.refresh();
+    expect(d.lists()).toEqual([[], [], [inDrive]]);
+    // For every tab and the next visit: its place in the trash is under its Drive key.
+    expect(d.organization.read().trashed).toEqual([inDrive]);
+    const writes = d.organization.writes;
+    await d.refresh();
+    expect(d.lists()).toEqual([[], [], [inDrive]]);
+    expect(d.organization.writes).toBe(writes);
+    expect(d.remote.calls).toEqual([]);
+  });
+
+  it('TagsKept (cx13): the same for the archive and a tag', async () => {
+    const d = await dashboard();
+    const inDrive = await d.saveElsewhere();
+    await d.here.projects.organize((o) => withProjectsArchived(withProjectsTagged(withTag(o, { name: 'T', color: TAG_COLORS[0] ?? '' }, 't'), [d.key], 't', true), [d.key], true));
+    await d.refresh();
+    expect(d.lists()).toEqual([[], [inDrive], []]);
+    expect(d.organization.read().tagged).toEqual({ [inDrive]: ['t'] });
+  });
+
+  it('(cx13) a move that cannot be stored leaves the row and its place as they are', async () => {
+    const d = await dashboard();
+    await d.saveElsewhere();
+    await d.here.projects.organize((o) => withProjectsTrashed(o, [d.key], true));
+    const organize = d.here.projects.organize.bind(d.here.projects);
+    let edits = 0;
+    d.here.projects.organize = (change) => (++edits > 1 ? Promise.reject(new Error('full')) : organize(change));
+    await d.refresh();
+    expect(d.lists()).toEqual([[], [], [d.key]]);
+  });
+
+  it('GoneNotShown (cx14): deleted from its old row while the row got its Drive key, a project does not stay in the trash list', async () => {
+    const d = await dashboard();
+    await d.here.projects.organize((o) => withProjectsTrashed(o, [d.key], true));
+    const inDrive = await d.saveElsewhere();
+    // The confirmation is open on the old row; the list is read again behind it.
+    await d.refresh();
+    expect(d.lists()).toEqual([[], [], [inDrive]]);
+    expect(await d.here.projects.deleteOrLeave(d.key)).toBe('deleted');
+    d.forget([d.key]);
+    await d.refresh();
+    expect(d.lists()).toEqual([[], [], []]);
+  });
+});
+
+describe('editorLinkFailure: what a failed "Save to Google Drive" or "Save as a new file" says in the editor', () => {
+  it('says the project was deleted meanwhile, and otherwise that it could not be saved', () => {
+    expect(editorLinkFailure(new ProjectDeletedError('gone'), 'drive.saveFailed')).toBe('drive.deleted');
+    expect(editorLinkFailure(new Error('offline'), 'drive.saveFailed')).toBe('drive.saveFailed');
+    expect(editorLinkFailure(null, 'drive.saveAsNewFailed')).toBe('drive.saveAsNewFailed');
+  });
+});
+
+describe('linkFailureKey: what a failed "Save to Google Drive" says', () => {
+  it('says the project was deleted meanwhile, and otherwise that it could not be saved', () => {
+    expect(linkFailureKey(new ProjectDeletedError('gone'))).toBe('drive.linkDeleted');
+    expect(linkFailureKey(new Error('offline'))).toBe('drive.linkFailed');
+    expect(linkFailureKey(null)).toBe('drive.linkFailed');
   });
 });
 

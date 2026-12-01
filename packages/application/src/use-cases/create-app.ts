@@ -1,4 +1,5 @@
 import type { App, Ports } from '../index';
+import type { FinalSync } from '../features/drive-sync/api';
 import { isSpellLanguage } from '../features/spelling/spell-check-port';
 import { importZip, storedProject } from '../shared/project-storage/import-export';
 import { openSession } from './project-session';
@@ -75,7 +76,17 @@ export function createApp(ports: Ports): App {
   const missing = missingPorts(ports);
   if (missing.length > 0) throw new MissingPortError(missing);
   const openRemoteProject = remoteProjectOpener(ports);
-  const projects = new AppProjectList(ports, openRemoteProject, (last) => runFinalSync(ports, last));
+  let lastRuns = 0;
+  const counted = async (run: Promise<unknown>): Promise<void> => {
+    lastRuns++;
+    try {
+      await run;
+    } finally {
+      lastRuns--;
+    }
+  };
+  const finalSync = (last: FinalSync): Promise<void> => counted(runFinalSync(ports, last));
+  const projects = new AppProjectList(ports, openRemoteProject, finalSync);
   /** Runs an action that adds or removes a project, then tells the project list's listeners. */
   const changing = async <T>(run: Promise<T>): Promise<T> => {
     const result = await run;
@@ -97,16 +108,18 @@ export function createApp(ports: Ports): App {
 
     importZip: (name, zip) => changing(importZip(ports, name, zip)),
 
-    removeProject: (id) => changing(ports.store.remove(id)),
+    removeProject: (id) => changing(ports.store.remove(id).then(() => undefined)),
 
-    openProject: (id) => openSession(ports, id),
+    openProject: (id) => openSession(ports, id, { linkStored: () => projects.emit(), finalSync, waits: (run) => void counted(run).catch(() => {}) }),
+
+    lastRunsInFlight: () => lastRuns,
 
     listRemoteProjects: () => listRemoteProjects(ports),
 
     // Opened on purpose (share link, "Open with", the picker): a project this person had left is listed again.
     openRemoteProject: (remoteId) => changing(openRemoteProject(remoteId).then(async (id) => (await rejoinProject(ports, remoteId), id))),
 
-    requestRemoteAccess: (remoteId) => ports.sharing.requestAccess(remoteId),
+    requestRemoteAccess: (remoteId, signal) => ports.sharing.requestAccess(remoteId, signal),
 
     personalSync: new AppPersonalSync(ports),
   };

@@ -34,11 +34,11 @@ test('reach the toolbar, apply a heading level and bold, and return to the text,
   await page.keyboard.press('Enter');
   const section = page.getByRole('option', { name: 'Section', exact: true });
   await expect(section).toBeVisible();
-  // The list opens with the current style highlighted; only then does one Down reach "Section"
-  // (a key pressed before that highlights the first item instead).
-  await expect(page.getByRole('option', { name: 'Normal text', exact: true })).toHaveAttribute('data-highlighted', '');
+  // The list opens with the focus on the current style; only then does one Down reach "Section"
+  // (a key pressed before that goes to the first item instead).
+  await expect(page.getByRole('option', { name: 'Normal text', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(section).toHaveAttribute('data-highlighted', '');
+  await expect(section).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(section).toBeHidden();
   await expect(editor(page)).toBeFocused();

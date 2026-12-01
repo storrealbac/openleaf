@@ -4,7 +4,7 @@ import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMe
 import { Archive, FolderOpen, MoreHorizontal, Palette, Pencil, Plus, Tag as TagIcon, Tags, Trash2, User, Users } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import { LISTS, sameFilter, type ListName } from './model';
-import { TagSwatch } from './TagDialogs';
+import { TagSwatch } from './TagSwatch';
 
 export interface ListCounts {
   all: number;

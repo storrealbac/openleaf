@@ -1,6 +1,7 @@
 import {
   ReferenceAuthError,
   ReferenceBusyError,
+  ReferenceKeyRemovedError,
   ReferenceNetworkError,
   ReferenceNotFoundError,
   type BibFormat,
@@ -239,6 +240,8 @@ export class FakeReferenceService {
 /** What one browser keeps: a remembered key, or none. */
 export class FakeReferenceDevice {
   remembered: string | null = null;
+  /** While on, the device does not let a remembered key go: forget() rejects. */
+  refuses = false;
 }
 
 export interface FakeReferenceSourceOptions {
@@ -263,6 +266,10 @@ export class FakeReferenceSource implements ReferenceSourcePort {
     this.maxWaitMs = options.maxWaitMs ?? 60_000;
   }
 
+  remembered(): Promise<boolean> {
+    return Promise.resolve(this.device.remembered !== null);
+  }
+
   account(): ReferenceAccount | null {
     return this.session ? { ...this.session.account } : null;
   }
@@ -281,7 +288,7 @@ export class FakeReferenceSource implements ReferenceSourcePort {
     const controller = new AbortController();
     await this.call({ op: 'keys', key }, controller.signal);
     const account = this.service.account(key);
-    if (generation !== this.generation) throw new ReferenceAuthError('connect: the key was removed while it was being checked');
+    if (generation !== this.generation) throw new ReferenceKeyRemovedError('connect: the key was removed while it was being checked');
     this.device.remembered = opts.remember ? key : null;
     this.install({ key, account, controller });
     return { ...account };
@@ -311,11 +318,13 @@ export class FakeReferenceSource implements ReferenceSourcePort {
 
   async forget(): Promise<void> {
     this.generation++;
+    if (this.session) {
+      this.session.controller.abort(new ReferenceKeyRemovedError('the key was removed'));
+      this.session = null;
+      this.emit();
+    }
+    if (this.device.refuses) throw new Error('the device did not remove the key');
     this.device.remembered = null;
-    if (!this.session) return;
-    this.session.controller.abort(new ReferenceAuthError('the key was removed'));
-    this.session = null;
-    this.emit();
   }
 
   async libraries(): Promise<ReferenceLibrary[]> {
@@ -371,7 +380,7 @@ export class FakeReferenceSource implements ReferenceSourcePort {
   }
 
   private install(next: { key: string; account: ReferenceAccount; controller: AbortController }): void {
-    this.session?.controller.abort(new ReferenceAuthError('another key replaced this one'));
+    this.session?.controller.abort(new ReferenceKeyRemovedError('another key replaced this one'));
     this.session = next;
     this.emit();
   }

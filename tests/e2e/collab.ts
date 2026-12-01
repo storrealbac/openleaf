@@ -161,22 +161,6 @@ export async function cursorAtEndOf(page: Page, text: string): Promise<void> {
   await page.keyboard.press('End');
 }
 
-/**
- * The text of the visible editor, line by line, without the other people's caret
- * labels that @lib/editor draws inside the lines (so two copies compare equal).
- */
-export async function documentText(page: Page): Promise<string> {
-  return page.locator('[data-editor-path]:not([hidden]) .cm-content').evaluate((el) =>
-    [...el.querySelectorAll('.cm-line')]
-      .map((line) => {
-        const copy = line.cloneNode(true) as HTMLElement;
-        for (const caret of copy.querySelectorAll('.cm-remoteCaret')) caret.remove();
-        return copy.textContent ?? '';
-      })
-      .join('\n'),
-  );
-}
-
 /** Counts the content uploads (files.update with content: PATCH /upload/drive/v3/files/<id>) that this page sends to the simulator. */
 export function countContentUploads(page: Page): { count(): number; reset(): void } {
   let n = 0;

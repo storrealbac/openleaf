@@ -7,7 +7,7 @@
 import { expect, test } from '@playwright/test';
 import { ADA, BOB, adaOpensSharedProject, browse, closeAll, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { SYNC_TIMEOUT, expectSync, simReset } from './drive';
-import { editor } from './helpers';
+import { documentText, editor } from './helpers';
 import { startRelays, type Relays } from './relays';
 import {
   linkCollection,
@@ -15,7 +15,6 @@ import {
   submitKey,
   treeFile,
   useZotero,
-  visibleText,
   zoteroClearRequests,
   zoteroFixture,
   zoteroRequests,
@@ -51,7 +50,7 @@ test('a second account sees the file as linked and cannot refresh it without a k
     await useZotero(ada.context);
     const file = await adaOpensSharedProject(ada, request, 'Shared references', MAIN);
     await linkCollection(ada.page, { key: F.keys.good, collection: 'Thesis', entries: 4 });
-    const adaText = await visibleText(ada.page);
+    const adaText = await documentText(ada.page);
     await expectSync(ada.page, 'synced');
 
     bob = await browse(browser, testInfo, BOB, relays);
@@ -66,7 +65,7 @@ test('a second account sees the file as linked and cannot refresh it without a k
     await expect(bar).toContainText('From the Zotero collection “Thesis” in “Ada Lovelace”');
     await expect(bar).toContainText(`by ${ADA.name}`);
     await expect(editor(page)).toHaveAttribute('aria-readonly', 'true');
-    await expect.poll(() => visibleText(page)).toBe(adaText);
+    await expect.poll(() => documentText(page)).toBe(adaText);
 
     // No key of his own: told to connect one, and nothing goes to Zotero.
     await zoteroClearRequests(request);
@@ -89,8 +88,8 @@ test('a second account sees the file as linked and cannot refresh it without a k
     await bar.getByRole('button', { name: 'Refresh', exact: true }).click();
     await expect(bar.getByRole('alert')).toHaveAttribute('data-kind', 'noAccess');
     await expect(bar.getByRole('alert')).toContainText('cannot read this library');
-    expect(await visibleText(page)).toBe(adaText);
-    expect(await visibleText(ada.page)).toBe(adaText);
+    expect(await documentText(page)).toBe(adaText);
+    expect(await documentText(ada.page)).toBe(adaText);
     // Ada's key never left her page: Bob's requests carried his own.
     const sent = await zoteroRequests(request);
     expect(sent.length).toBeGreaterThan(0);

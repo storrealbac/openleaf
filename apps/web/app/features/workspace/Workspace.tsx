@@ -111,10 +111,12 @@ export function fileBaseName(name: string): string {
 
 export interface WorkspaceProps {
   session: ProjectSession;
+  /** The compiler monitor's calls() before the session was opened: earlier runs are not counted in its stats. */
+  runsSince?: number;
 }
 
 /** `/p/:id`: file tree, editor and log, PDF; or the history in place of the editor and PDF. */
-export function Workspace({ session }: WorkspaceProps) {
+export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   const t = useT('editor');
   const { monitor, app, drive, collab } = useServices();
   const navigate = useNavigate();
@@ -127,7 +129,7 @@ export function Workspace({ session }: WorkspaceProps) {
     document.title = titleWithUnread(`${settings.name} · ${appName}`, chatUnread);
   }, [settings.name, appName, chatUnread]);
   const state = useCompileState(session);
-  const stats = useCompileStats(session, monitor);
+  const stats = useCompileStats(session, monitor, runsSince);
   const compiles = useFinishedCompiles(session);
   // Comments and track changes, per session: the selection shared by the panel and the editors, the comment being written, the snapshots.
   const { selection, drafts, feed } = useMemo(

@@ -12,15 +12,19 @@ export interface CompileStats {
 /**
  * Sums `treeFetches` over the runs of each compile. A compile starts when the
  * state becomes `compiling` pass 1; its stats are final when it is `done`.
+ * The monitor is the page's: the runs asked for before the session was opened
+ * (`since`, the monitor's calls() then) are another session's, such as those of
+ * the same project's session still closing after the route left and came back.
  */
 export class CompileStatsCounter {
   private current: CompileStats = { treeFetches: 0, runs: 0 };
 
   constructor(private readonly publish: (stats: CompileStats) => void) {}
 
-  /** Counts the session's compiles from the monitor's runs; returns the unsubscribe. */
-  watch(session: ProjectSession, monitor: CompilerMonitor): () => void {
+  /** Counts the session's compiles from the monitor's runs called after `since`; returns the unsubscribe. */
+  watch(session: ProjectSession, monitor: CompilerMonitor, since = 0): () => void {
     const offRun = monitor.onRun((run) => {
+      if (run.call <= since) return;
       this.current = { treeFetches: this.current.treeFetches + run.treeFetches, runs: this.current.runs + 1 };
     });
     const offState = session.onCompileState((s) => {

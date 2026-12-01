@@ -63,11 +63,11 @@ export function useSettings(document: ProjectDocument): ProjectSettings {
 
 export type { CompileStats } from './model';
 
-/** The stats of the session's latest compile (CompileStatsCounter). */
-export function useCompileStats(session: ProjectSession, monitor: CompilerMonitor): CompileStats | null {
+/** The stats of the session's latest compile (CompileStatsCounter); `since`: the monitor's calls() when it was opened. */
+export function useCompileStats(session: ProjectSession, monitor: CompilerMonitor, since = 0): CompileStats | null {
   const [stats, setStats] = useState<CompileStats | null>(null);
   const [counter] = useState(() => new CompileStatsCounter(setStats));
-  useEffect(() => counter.watch(session, monitor), [counter, session, monitor]);
+  useEffect(() => counter.watch(session, monitor, since), [counter, session, monitor, since]);
   return stats;
 }
 

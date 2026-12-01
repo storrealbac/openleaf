@@ -701,6 +701,12 @@ export class RemoteSync {
       const meta = await this.ports.remote.create(projectFileName(name), bytes);
       // The file now exists in Drive: a close does not drop its link, which is stored all the same.
       this.linkLive(gen);
+      // The new file starts unshared, and so does the link stored for it: the access list goes before the claim,
+      // whose save writes the session's list with the link.
+      if (hadAccess) {
+        this.access = null;
+        this.host.accessChanged?.(null);
+      }
       // This account created the file: it owns it, whatever the answer says or leaves out.
       const link: RemoteLink = { remoteId: meta.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: meta.canEdit, owner: ownerOf(meta) ?? selfOwner(this.ports) };
       const kept = this.host.claimLink ? await this.host.claimLink({ ...link }, known) : await this.host.storeLink({ ...link }).then(() => link);
@@ -721,10 +727,6 @@ export class RemoteSync {
       this.mustUpload = false;
       this.retries = 0;
       this.remoteName = meta.name;
-      if (hadAccess) {
-        this.access = null;
-        this.host.accessChanged?.(null);
-      }
       this.learnRole(meta.canEdit);
       this.subscribeAuth();
       this.finish(this.unsynced() ? { status: 'pending' } : { status: 'synced', at: this.ports.now() });

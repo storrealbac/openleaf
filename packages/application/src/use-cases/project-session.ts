@@ -1014,7 +1014,8 @@ class Session implements ProjectSession {
    * `known` (the gone one this link replaces): then the stored link stays, becomes this session's, and is returned.
    * Compared and written in one step (the write counter), after this session's own saves. An open session stores the
    * whole project with the link, as storeLink does; a closed one (closed while Drive created the file) puts the link
-   * into the record as stored, since its flush saves its content. When the store fails, as before: the session keeps
+   * into the record as stored, since its flush saves its content. Either way without an access list: a new file
+   * starts unshared. When the store fails, as before: the session keeps
    * the link and its next save stores it. Never rejects.
    */
   private async claimLink(link: RemoteLink, known: string | null): Promise<RemoteLink> {
@@ -1046,7 +1047,8 @@ class Session implements ProjectSession {
       // lands after it and must carry the link too, or it writes the record back without it.
       this.remote = { ...link };
       if (this.closed) {
-        result = await this.ports.store.save({ ...stored, remote: { ...link } }, { writes: stored.writes ?? 0 });
+        // A new file starts unshared: the stored access list belongs to the file this link replaces.
+        result = await this.ports.store.save({ ...stored, remote: { ...link }, access: null }, { writes: stored.writes ?? 0 });
         // Nobody else wrote since this session did: the record is this session's last save with the link.
         if (result?.status === 'saved' && (stored.writes ?? 0) === this.writes) this.writes = this.wrote = result.writes;
       } else {
@@ -1067,7 +1069,8 @@ class Session implements ProjectSession {
    */
   private async saveWithLink(stored: StoredProject, link: RemoteLink): Promise<Awaited<ReturnType<typeof this.ports.store.save>>> {
     if ((stored.writes ?? 0) !== this.writes) {
-      this.absorb(stored);
+      // Not its access list: that belongs to the file this new one replaces, and a new file starts unshared.
+      this.absorb({ ...stored, access: null });
       this.writes = stored.writes ?? 0;
     }
     // After the merge, which may have taken the stored link: the session holds this one from now on (see claimStored).

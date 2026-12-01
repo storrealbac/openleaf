@@ -12,6 +12,7 @@ import {
   withTag,
   type ListFilter,
   type ListedProject,
+  type Organization,
   type ProjectAccess,
 } from '@core/domain';
 import type { App, Ports, ProjectSession } from '../index';
@@ -87,6 +88,39 @@ async function projectFile(name: string, files: Record<string, string>): Promise
     doc.destroy();
   }
 }
+
+/** A Drive whose listings wait, when the test says so: each entry of `holds` is what the next listing waits for before Drive answers it. */
+class HeldListings extends MemoryRemoteStore {
+  holds: (Promise<void> | null)[] = [];
+  override async list(): ReturnType<MemoryRemoteStore['list']> {
+    await (this.holds.shift() ?? null);
+    return super.list();
+  }
+}
+
+function deferred(): { promise: Promise<void>; release: () => void; reject: (error: Error) => void } {
+  let release: () => void = () => {};
+  let reject: (error: Error) => void = () => {};
+  const promise = new Promise<void>((resolve, refuse) => {
+    release = resolve;
+    reject = refuse;
+  });
+  return { promise, release, reject };
+}
+
+/** "Save to Google Drive" on a project, in a tab of its own. */
+async function saveToDrive(tab: App, id: string): Promise<void> {
+  const s = await tab.openProject(id);
+  s.setAutoCompile(false);
+  await s.linkToRemote();
+  await s.close();
+}
+
+/** The keys a list shows. */
+const keysOf = (projects: readonly ListedProject[], o: Organization, list: 'all' | 'trashed') =>
+  visibleProjects(projects, o, { filter: { list }, sort: { by: 'name', descending: false }, query: '' }).map((p) => p.key);
+
+const liveFiles = (remote: MemoryRemoteStore): string[] => remote.files().filter((f) => !f.trashed).map((f) => f.meta.remoteId);
 
 const byKey = (projects: readonly ListedProject[], key: string) => projects.find((p) => p.key === key);
 const listOf = (projects: readonly ListedProject[], o = EMPTY_ORGANIZATION, list: 'all' | 'owned' | 'shared' | 'archived' | 'trashed' = 'all') =>
@@ -617,6 +651,78 @@ describe('deleteOrLeave', () => {
     await expect(d.app.projects.deleteOrLeave(key)).rejects.toBeInstanceOf(RemoteAuthError);
     expect(await d.store.load(id)).not.toBeNull();
     expect(remote.file(theirs.remoteId)?.trashed).toBe(false);
+  });
+});
+
+describe('a row acted on after the project or the list changed (project-list-actions)', () => {
+  it('DeletedIsGone (cx3): a project saved to Drive in another tab, deleted from its old row, is gone from this device and from Drive', async () => {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    const key = (await d.app.projects.load()).projects[0]?.key ?? '';
+    expect(key).toBe(`local:${id}`);
+    await saveToDrive(createApp(d.ports), id);
+    const [file] = liveFiles(remote);
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    expect(await d.app.projects.deleteOrLeave(key)).toBe('deleted');
+    expect(await d.store.load(id)).toBeNull();
+    expect(liveFiles(remote)).toEqual([]);
+    const after = await d.app.projects.load();
+    expect([keysOf(after.projects, after.organization, 'all'), keysOf(after.projects, after.organization, 'trashed')]).toEqual([[], []]);
+    // As any project deleted in Drive: its place in the trash list is kept for another computer, under its Drive key.
+    expect(after.organization.trashed).toEqual([`remote:${file ?? ''}`]);
+  });
+
+  it('DeletedIsGone (cx3): also when it was in the trash list already, and its place there moved to its Drive key', async () => {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    const key = (await d.app.projects.load()).projects[0]?.key ?? '';
+    await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    await saveToDrive(createApp(d.ports), id);
+    const [file] = liveFiles(remote);
+    expect((await d.organization.load()).trashed).toEqual([`remote:${file ?? ''}`]);
+    expect(await d.app.projects.deleteOrLeave(key)).toBe('deleted');
+    expect(await d.store.load(id)).toBeNull();
+    expect(liveFiles(remote)).toEqual([]);
+    expect((await d.organization.load()).trashed).toEqual([`remote:${file ?? ''}`]);
+  });
+
+  for (const owner of [undefined, 'Bob']) {
+    it(`LastIsWhatIsShown (cx7), ${owner ? 'LeaveIsLeft (cx6)' : 'DeletedIsGone (cx4)'}: a load that fails after a newer one was shown does not take the row away from ${owner ? 'Leave' : 'Delete'}`, async () => {
+      const remote = new HeldListings();
+      const d = device(remote);
+      await d.app.createProject('On this device');
+      const file = remote.seed('X.texproj', await projectFile('X', { 'main.tex': tex('x') }), owner ? { owner } : {});
+      const key = `remote:${file.remoteId}`;
+      const first = deferred();
+      remote.holds = [first.promise];
+      const load1 = d.app.projects.load();
+      expect(byKey((await d.app.projects.load()).projects, key)).toBeDefined();
+      first.reject(new RemoteNetworkError('late'));
+      expect((await load1).remote).toBe('offline');
+      await d.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+      expect(await d.app.projects.deleteOrLeave(key)).toBe(owner ? 'left' : 'deleted');
+      expect(liveFiles(remote)).toEqual(owner ? [file.remoteId] : []);
+      expect((await d.organization.load()).left).toEqual(owner ? [key] : []);
+      const after = await d.app.projects.load();
+      expect(keysOf(after.projects, after.organization, 'trashed')).toEqual([]);
+    });
+  }
+
+  it('a key that names no project any more is an UnknownProjectError, never "deleted", and touches nothing', async () => {
+    const remote = new MemoryRemoteStore();
+    const d = device(remote);
+    const id = await d.app.createProject('X');
+    await d.app.projects.load();
+    await createApp(d.ports).removeProject(id);
+    const keys = [`local:${id}`, 'remote:nowhere'];
+    await d.app.projects.organize((o) => withProjectsTrashed(o, keys, true));
+    const before = await d.organization.load();
+    remote.calls.length = 0;
+    for (const key of keys) await expect(d.app.projects.deleteOrLeave(key)).rejects.toBeInstanceOf(UnknownProjectError);
+    expect(remote.calls).toEqual([]);
+    expect(await d.organization.load()).toEqual(before);
   });
 });
 

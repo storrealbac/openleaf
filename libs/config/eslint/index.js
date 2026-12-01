@@ -1,6 +1,7 @@
 // Shared ESLint flat config. The repository root's eslint.config.js calls
 // openleafConfig({ rootDir }). Rules:
-//   - openleaf/boundaries: the hexagon's import rules (see ./boundaries.js)
+//   - openleaf/boundaries: the hexagon's import rules, and the slice rules inside
+//     packages/application/src (see ./boundaries.js)
 //   - openleaf/no-unhandled-chain: a discarded .then/.finally chain handles its rejection
 //     (see ./no-unhandled-chain.js)
 //   - @typescript-eslint/no-restricted-imports in apps/web/app: the browser-only and bundle-heavy

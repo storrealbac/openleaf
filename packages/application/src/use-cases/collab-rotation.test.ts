@@ -7,7 +7,7 @@ import type { ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, CollabState, Ports, ProjectSession } from '../index';
 import type { Account } from '../shared/ports/auth';
-import { RemoteAuthError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../shared/ports/remote-store';
+import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,
@@ -24,10 +24,10 @@ import {
   type MemoryCollabTransport,
   type MemoryProjectDocument,
 } from '../testing/index';
-import { ANNOUNCE_MS, ANSWER_WAIT_MS, SEND_WINDOW_MS, roomKeys, sealMessage, type Message } from '../features/collab/collab';
+import { ANNOUNCE_MS, ANSWER_WAIT_MS, HOLD_AFTER_READ_MS, HOLD_BYTES, HOLD_MS, SEND_WINDOW_MS, roomKeys, sealMessage, type Message } from '../features/collab/collab';
 import { createApp } from './create-app';
 import { decodeProjectFile } from '../shared/project-storage/project-file';
-import { REMOTE_CHECK_MS, contentFingerprint } from '../features/drive-sync/sync';
+import { REMOTE_CHECK_MS, TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../features/drive-sync/sync';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const deferred = () => {
@@ -51,6 +51,10 @@ class AccountRemote implements RemoteProjectStorePort {
   updateAnswer: Promise<void> | null = null;
   /** Uploads end with this error, and nothing reaches Drive. */
   updateError: Error | null = null;
+  /** Downloads answer only after this. */
+  beforeDownload: Promise<void> | null = null;
+  /** Downloads end with this error. */
+  downloadError: Error | null = null;
   readonly ops: string[] = [];
 
   constructor(private readonly drive: MemoryRemoteStore) {}
@@ -78,6 +82,11 @@ class AccountRemote implements RemoteProjectStorePort {
 
   async download(remoteId: string) {
     this.check('download', false);
+    if (this.beforeDownload) await this.beforeDownload;
+    if (this.downloadError) {
+      this.ops.push('download:failed');
+      throw this.downloadError;
+    }
     const r = await this.drive.download(remoteId);
     this.ops.push('download:ok');
     return { meta: this.view(r.meta), bytes: r.bytes };
@@ -397,5 +406,123 @@ describe('the rotating editor and the removed key (cx1, cx2, cx3)', () => {
     expect(await driveText(w, a)).toBe(doc('Typed by c during the first try.'));
     for (const x of w.browsers) await x.session.close();
     await tick(0);
+  });
+});
+
+describe('a remaining editor between `moved` and its read of Drive (cx11)', () => {
+  /** The text of a file in a browser's document, or null without the file. */
+  const textOf = (b: Browser, path: string): string | null => (b.session.document.listFiles().has(path) ? b.session.document.readText(path) : null);
+
+  /**
+   * Owner a removes c; `moved` reached b and d, whose reads of Drive are set up by `reads`. Then d, who stays, writes
+   * d.tex in the old room, and c forges main.tex there.
+   */
+  async function afterMoved(reads: (b: Browser, d: Browser) => void) {
+    const w = await room(['b', 'c', 'd']);
+    const [a, b, c, d] = w.browsers as [Browser, Browser, Browser, Browser];
+    const carol = await a.session.invite('c@example.test', 'editor');
+    const old = await accessOf(a);
+    refuseOnRemove(a, c);
+    reads(b, d);
+    await a.session.removePerson(carol.id);
+    await tick(100);
+    const next = await accessOf(a);
+    expect(a.transport.rooms()).toEqual([next.roomId]);
+    expect(b.transport.rooms()).toEqual([old.roomId]);
+    expect(d.transport.rooms()).toEqual([old.roomId]);
+    d.session.document.createText('d.tex', 'from d\n');
+    await tick(SEND_WINDOW_MS + 100);
+    // d is cut off: what it sent into the old room is all that b can have of it.
+    w.hub.disconnect(d.transport);
+    await inject(w, c, old, forgedUpdate(c, b, doc('FORGED BY C')));
+    await tick(100);
+    expect(b.transport.rooms()).toEqual([old.roomId]);
+    return { w, a, b, c, d, old, next };
+  }
+
+  async function closeAll(w: World): Promise<void> {
+    for (const x of w.browsers) await x.session.close();
+    await tick(0);
+  }
+
+  it('what the removed person signs meanwhile is neither applied nor saved; what an editor who stays wrote is', async () => {
+    const gate = deferred();
+    const { w, a, b, next } = await afterMoved((x, y) => {
+      x.remote.beforeDownload = gate.promise;
+      y.remote.beforeDownload = new Promise(() => {});
+    });
+    expect(textOf(b, 'main.tex')).toBe(doc('Start.'));
+    gate.release();
+    await tick(1_000);
+    expect(b.transport.rooms()).toEqual([next.roomId]);
+    expect(textOf(b, 'main.tex')).toBe(doc('Start.'));
+    expect(textOf(b, 'd.tex')).toBe('from d\n');
+    // Everyone left, and the file in Drive, end with d's text and without c's.
+    await tick(UPLOAD_DEBOUNCE_MS + TAKEOVER_MS + ANNOUNCE_MS);
+    expect(textOf(a, 'd.tex')).toBe('from d\n');
+    expect(textOf(a, 'main.tex')).toBe(doc('Start.'));
+    expect(await driveText(w, a)).toBe(doc('Start.'));
+    const file = b.ports.documents.decode((await driveFile(w, b)).state);
+    expect(file.readText('d.tex')).toBe('from d\n');
+    file.destroy();
+    await closeAll(w);
+  });
+
+  it('a read of Drive that fails ends the wait shortly after: the updates are applied as before', async () => {
+    const { w, b, old } = await afterMoved((x, y) => {
+      x.remote.downloadError = new RemoteNetworkError('no network');
+      y.remote.beforeDownload = new Promise(() => {});
+    });
+    expect([textOf(b, 'main.tex'), textOf(b, 'd.tex')]).toEqual([doc('Start.'), null]);
+    expect(b.remote.ops).toContain('download:failed');
+    await tick(HOLD_AFTER_READ_MS);
+    expect(b.transport.rooms()).toEqual([old.roomId]);
+    expect([textOf(b, 'main.tex'), textOf(b, 'd.tex')]).toEqual([doc('FORGED BY C'), 'from d\n']);
+    await closeAll(w);
+  });
+
+  it('a read of Drive that never answers ends the wait too, and `moved` sent again does not start it again at once', async () => {
+    const { w, b, c, old } = await afterMoved((x, y) => {
+      x.remote.beforeDownload = new Promise(() => {});
+      y.remote.beforeDownload = new Promise(() => {});
+    });
+    expect([textOf(b, 'main.tex'), textOf(b, 'd.tex')]).toEqual([doc('Start.'), null]);
+    await tick(HOLD_MS);
+    expect([textOf(b, 'main.tex'), textOf(b, 'd.tex')]).toEqual([doc('FORGED BY C'), 'from d\n']);
+    // A `moved` every half minute would otherwise stop the room for good.
+    await inject(w, c, old, { type: 'moved', epoch: 9 });
+    await inject(w, c, old, forgedUpdate(c, b, doc('SECOND')));
+    await tick(100);
+    expect(textOf(b, 'main.tex')).toBe(doc('SECOND'));
+    await closeAll(w);
+  });
+
+  it('a wait that grows too large ends there: the updates are applied as before', async () => {
+    const { w, b, c, old } = await afterMoved((x, y) => {
+      x.remote.beforeDownload = new Promise(() => {});
+      y.remote.beforeDownload = new Promise(() => {});
+    });
+    expect([textOf(b, 'main.tex'), textOf(b, 'd.tex')]).toEqual([doc('Start.'), null]);
+    const large: Message = { type: 'update', seq: 100, replyTo: null, updates: [new Uint8Array(HOLD_BYTES)] };
+    await inject(w, c, old, large);
+    await tick(100);
+    expect([textOf(b, 'main.tex'), textOf(b, 'd.tex')]).toEqual([doc('FORGED BY C'), 'from d\n']);
+    await closeAll(w);
+  });
+
+  it('a session closed while it waits keeps what an editor who stays wrote', async () => {
+    const { w, b, d } = await afterMoved((x, y) => {
+      x.remote.beforeDownload = new Promise(() => {});
+      y.remote.beforeDownload = new Promise(() => {});
+    });
+    expect([textOf(b, 'main.tex'), textOf(b, 'd.tex')]).toEqual([doc('Start.'), null]);
+    await b.session.close();
+    const stored = await b.store.load(b.session.id);
+    if (!stored) throw new Error('b has no record');
+    const kept = b.ports.documents.decode(stored.state);
+    expect(kept.readText('d.tex')).toBe('from d\n');
+    kept.destroy();
+    await d.session.close();
+    await closeAll(w);
   });
 });

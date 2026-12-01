@@ -1252,6 +1252,33 @@ describe('a session and the stored project name two Drive files: the last one th
   });
 });
 
+describe('two tabs that open one Drive file at once (drive-link cx12)', () => {
+  it('OneLocalRecordPerRemote: both end in the one project stored first', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    await session.linkToRemote();
+    const file = liveFiles(b)[0] ?? '';
+    await session.close();
+    await b.store.remove(id);
+    b.remote.pause();
+    const opening1 = b.tab().openRemoteProject(file);
+    const opening2 = b.tab().openRemoteProject(file);
+    await vi.waitFor(() => {
+      expect(b.remote.inFlight).toBe(2);
+    });
+    b.remote.resume();
+    const ids = [await opening1, await opening2];
+    expect(ids[0]).toBe(ids[1]);
+    const stored = await b.store.list();
+    expect(stored.map((m) => [m.id, m.remoteId])).toEqual([[ids[0], file]]);
+    // It opens, with the file's content.
+    const opened = await b.tab().openProject(ids[0] ?? '');
+    expect(opened.document.getSettings().name).toBe('X');
+    await opened.close();
+  });
+});
+
 describe('a run of an older link generation', () => {
   it("drive-link cx13: the last run after close does not link again a file the user chose to forget", async () => {
     const b = browser();

@@ -356,6 +356,24 @@ describe('createIndexedDbStore', () => {
     });
   });
 
+  it('two tabs that add the same Drive file at once: one record, whose id both get, and its blobs alone', async () => {
+    const dbName = freshDbName();
+    const tab1 = createIndexedDbStore(dbName);
+    const tab2 = createIndexedDbStore(dbName);
+    const image = encoder.encode('image');
+    const added = await Promise.all([
+      tab1.addLinked?.(project('p1', 1, { remote: LINK, blobs: new Map([[HASH_A, image]]) })),
+      tab2.addLinked?.(project('p2', 1, { remote: LINK, blobs: new Map([[HASH_A, image]]) })),
+    ]);
+    expect(added[0]).toBe(added[1]);
+    const stored = await createIndexedDbStore(dbName).list();
+    expect(stored.map((m) => m.id)).toEqual([added[0]]);
+    expect(await countRecords(dbName, 'blobs')).toBe(1);
+    // The tab that lost saves the winner's record whole, blobs included.
+    const loaded = await (added[0] === 'p1' ? tab2 : tab1).load(added[0] ?? '');
+    expect(loaded?.blobs.get(HASH_A)).toEqual(image);
+  });
+
   it('removes a project together with its blobs, leaving other projects’ blobs alone', async () => {
     const dbName = freshDbName();
     const store = createIndexedDbStore(dbName);

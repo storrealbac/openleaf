@@ -85,7 +85,12 @@ export const ANNOUNCE_MS = 10_000;
 export const PRESENT_MS = 25_000;
 export const ANSWER_WAIT_MS = 3_000;
 export const GAP_MS = 2_000;
-export const PARTIAL_MS = 30_000;
+/**
+ * A partial chunked message is dropped after this long with no new chunk. A
+ * background tab's timers fire about once a minute, so a slow sender's chunks
+ * can come a minute apart: a shorter wait would restart its copy forever.
+ */
+export const PARTIAL_MS = 120_000;
 export const NONCE_MS = 60_000;
 /** Rule 3: at most one targeted request per editor this often. */
 export const TARGETED_EVERY_MS = 2_000;
@@ -98,6 +103,9 @@ export const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
 export const MAX_BLOB_BYTES = 50 * 1024 * 1024;
 export const MAX_PARTIALS_PER_SENDER = 4;
 export const MAX_BLOB_REQUEST = 16;
+/** Rule 12: a binary still missing after `everyone` is asked for again after this long, doubling each time up to BLOB_RETRY_MAX_MS. */
+export const BLOB_RETRY_MS = 30_000;
+export const BLOB_RETRY_MAX_MS = 300_000;
 /**
  * After every peer went silent (no `leaving`), an editor keeps announcing for
  * this long. A background tab's timers are throttled to about one per minute,
@@ -653,7 +661,8 @@ interface Partial {
   parts: (Uint8Array | undefined)[];
   got: number;
   bytes: number;
-  startedAt: number;
+  /** When its last chunk arrived. */
+  lastAt: number;
   signer: string | null;
 }
 
@@ -720,6 +729,9 @@ export class CollabSession {
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
   private waitTimer: ReturnType<typeof setTimeout> | null = null;
   private blobWaitTimer: ReturnType<typeof setTimeout> | null = null;
+  private blobRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Rounds asked by blobRetryTimer since a binary went missing; sets its back-off. */
+  private blobRetries = 0;
   private readonly jitterTimers = new Set<ReturnType<typeof setTimeout>>();
   /** A join request is out and no answer came yet. */
   private awaiting = false;
@@ -970,12 +982,13 @@ export class CollabSession {
     this.awaiting = false;
     this.everyoneSent = false;
     this.requestedBlobs.clear();
+    this.blobRetries = 0;
     this.clearTimers();
   }
 
   private clearTimers(): void {
-    for (const t of [this.windowTimer, this.announceTimer, this.expiryTimer, this.waitTimer, this.blobWaitTimer]) if (t !== null) clearTimeout(t);
-    this.windowTimer = this.announceTimer = this.expiryTimer = this.waitTimer = this.blobWaitTimer = null;
+    for (const t of [this.windowTimer, this.announceTimer, this.expiryTimer, this.waitTimer, this.blobWaitTimer, this.blobRetryTimer]) if (t !== null) clearTimeout(t);
+    this.windowTimer = this.announceTimer = this.expiryTimer = this.waitTimer = this.blobWaitTimer = this.blobRetryTimer = null;
     for (const t of this.jitterTimers) clearTimeout(t);
     this.jitterTimers.clear();
     for (const e of this.editors.values()) {
@@ -1188,7 +1201,43 @@ export class CollabSession {
       const still = [...this.requestedBlobs].filter((h) => !this.host.hasBlob(h));
       this.requestedBlobs.clear();
       for (let i = 0; i < still.length; i += MAX_BLOB_REQUEST) this.send({ type: 'blob-request', everyone: true, hashes: still.slice(i, i + MAX_BLOB_REQUEST) });
+      if (still.length > 0) this.armBlobRetry();
     }, ANSWER_WAIT_MS);
+  }
+
+  /**
+   * Rule 12 in a quiet room: the copies asked for may all be lost, and no
+   * update may come to set off checkBlobs again. So while a binary is still
+   * missing, a new round is asked later, backing off, and not while a copy is
+   * still coming in (it would only add another copy of the same bytes).
+   */
+  private armBlobRetry(): void {
+    if (this.blobRetryTimer !== null || !this.joined) return;
+    const wait = Math.min(BLOB_RETRY_MAX_MS, BLOB_RETRY_MS * 2 ** this.blobRetries);
+    this.blobRetryTimer = setTimeout(() => {
+      this.blobRetryTimer = null;
+      if (!this.joined || this.closed) return;
+      const missing = [...this.host.document.listFiles().values()].some((e) => e.kind === 'binary' && !this.host.hasBlob(e.hash));
+      if (!missing) {
+        this.blobRetries = 0;
+        return;
+      }
+      if (this.blobArriving()) {
+        this.armBlobRetry();
+        return;
+      }
+      this.blobRetries++;
+      this.checkBlobs();
+      // No round started (no peer known, a join still unanswered): wait again. A round started re-arms from its `everyone`.
+      if (this.blobWaitTimer === null) this.armBlobRetry();
+    }, wait);
+  }
+
+  /** Some binary's chunks are still coming in (a partial that got a chunk less than PARTIAL_MS ago). */
+  private blobArriving(): boolean {
+    const now = this.host.now();
+    for (const mine of this.partials.values()) for (const p of mine.values()) if (p.type === 'blob' && now - p.lastAt < PARTIAL_MS) return true;
+    return false;
   }
 
   // --- receiving ---
@@ -1281,7 +1330,7 @@ export class CollabSession {
       mine = new Map();
       this.partials.set(inner.sender, mine);
     }
-    for (const [id, p] of mine) if (now - p.startedAt >= PARTIAL_MS) mine.delete(id);
+    for (const [id, p] of mine) if (now - p.lastAt >= PARTIAL_MS) mine.delete(id);
     let p = mine.get(inner.messageId);
     if (!p) {
       while (mine.size >= MAX_PARTIALS_PER_SENDER) {
@@ -1289,12 +1338,13 @@ export class CollabSession {
         if (oldest === undefined) break;
         mine.delete(oldest);
       }
-      p = { type: inner.type, count: inner.count, parts: new Array<Uint8Array | undefined>(inner.count), got: 0, bytes: 0, startedAt: now, signer };
+      p = { type: inner.type, count: inner.count, parts: new Array<Uint8Array | undefined>(inner.count), got: 0, bytes: 0, lastAt: now, signer };
       mine.set(inner.messageId, p);
     }
     if (p.type !== inner.type || p.count !== inner.count || p.signer !== signer) return null;
     if (p.parts[inner.index]) return null;
     p.parts[inner.index] = inner.chunk;
+    p.lastAt = now;
     p.got++;
     p.bytes += inner.chunk.length;
     if (p.bytes > MAX_MESSAGE_BYTES) {

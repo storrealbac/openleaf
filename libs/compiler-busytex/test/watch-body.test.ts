@@ -19,8 +19,8 @@ function body(chunks: readonly Uint8Array<ArrayBuffer>[], failure?: Error): Read
 }
 
 function watched(source: ReadableStream<Uint8Array<ArrayBuffer>>) {
-  const told: (number | 'end')[] = [];
-  return { told, stream: watchBody(source, (n) => told.push(n), () => told.push('end')) };
+  const told: unknown[] = [];
+  return { told, stream: watchBody(source, (n) => told.push(n), (error?: unknown) => told.push(error ?? 'end')) };
 }
 
 describe('watchBody', () => {
@@ -50,13 +50,13 @@ describe('watchBody', () => {
     expect(w.told).toEqual([zipped.byteLength, 'end']);
   });
 
-  it('a download that breaks off fails its reader with the same error, and is over', async () => {
+  it('a download that breaks off is over with its error, told before its reader fails with the same one', async () => {
     const failure = new Error('connection reset');
     const w = watched(body([chunk(1)], failure));
     const reader = w.stream.getReader();
     expect((await reader.read()).value).toEqual(chunk(1));
-    await expect(reader.read()).rejects.toBe(failure);
-    expect(w.told).toEqual([1, 'end']);
+    await reader.read().catch((error: unknown) => w.told.push(['its reader', error]));
+    expect(w.told).toEqual([1, failure, ['its reader', failure]]);
   });
 
   it('a reader that gives up cancels the download, which is then over', async () => {
@@ -72,6 +72,7 @@ describe('watchBody', () => {
     await reader.read();
     await reader.cancel('enough');
     expect(cancelled).toBe('enough');
-    expect(w.told.filter((t) => t === 'end')).toEqual(['end']);
+    // Over, and not failed: the reader wanted no more of it.
+    expect(w.told.filter((t) => typeof t !== 'number')).toEqual(['end']);
   });
 });

@@ -25,6 +25,11 @@ export async function stall(prefix: string): Promise<void> {
   await fetch(`${ASSETS}__control/stall?prefix=${encodeURIComponent(prefix)}`, { method: 'POST' });
 }
 
+/** Requests under `prefix` get the first half and then their connection dropped, until `unblock()`. */
+export async function cut(prefix: string): Promise<void> {
+  await fetch(`${ASSETS}__control/cut?prefix=${encodeURIComponent(prefix)}`, { method: 'POST' });
+}
+
 /** Requests under `prefix` get their connection dropped until `unblock()`. */
 export async function block(prefix: string): Promise<void> {
   await fetch(`${ASSETS}__control/block?prefix=${encodeURIComponent(prefix)}`, { method: 'POST' });

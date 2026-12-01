@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CompilerNetworkError, type CompilerPort } from '@core/application';
 import { createBusytexCompiler, type TexAssetManifest } from '../src/index';
-import { ASSETS, block, clearTexCache, files, resetServerLog, serverLog, stall, unblock } from './support';
+import { ASSETS, block, clearTexCache, cut, files, resetServerLog, serverLog, stall, unblock } from './support';
 
 const TIMEOUT = 180_000;
 const TIKZ =
@@ -173,6 +173,24 @@ describe('network failure', () => {
       compiler?.dispose();
       compiler = null;
       await block('/engine/');
+      const c = fresh();
+      await expect(c.warmUp()).rejects.toBeInstanceOf(CompilerNetworkError);
+      await unblock();
+      await c.warmUp();
+      const ok = await c.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': REF }) });
+      expect(ok.exitCode, ok.log).toBe(0);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('an engine download that breaks off half way', () => {
+  it.each(['/core/core.data', '/engine/busytex.wasm', '/engine/busytex.js'])(
+    '%s: rejects warmUp with CompilerNetworkError, and a retry loads the engine',
+    async (path) => {
+      compiler?.dispose();
+      compiler = null;
+      await cut(path);
       const c = fresh();
       await expect(c.warmUp()).rejects.toBeInstanceOf(CompilerNetworkError);
       await unblock();

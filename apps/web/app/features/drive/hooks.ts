@@ -67,8 +67,8 @@ export function signInFromClick(auth: AuthPort): Promise<boolean> {
 }
 
 /**
- * Checks Drive when the tab comes back into view or regains focus, for a
- * project linked to Drive. Never opens a sign-in window (the core never does),
+ * Checks Drive when the tab comes back into view, regains focus or the browser
+ * is back online (without waiting for the next retry), for a project linked to Drive. Never opens a sign-in window (the core never does),
  * and does nothing for a project that is only on this device.
  */
 export function useSyncOnFocus(session: ProjectSession, enabled: boolean): void {
@@ -81,9 +81,11 @@ export function useSyncOnFocus(session: ProjectSession, enabled: boolean): void 
       void session.syncNow();
     };
     window.addEventListener('focus', check);
+    window.addEventListener('online', check);
     document.addEventListener('visibilitychange', check);
     return () => {
       window.removeEventListener('focus', check);
+      window.removeEventListener('online', check);
       document.removeEventListener('visibilitychange', check);
     };
   }, [session, enabled]);

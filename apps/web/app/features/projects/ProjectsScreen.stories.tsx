@@ -31,7 +31,7 @@ interface World {
 }
 
 /** A browser's projects, a Drive, and this person's arrangement of them. */
-async function world({ drive = 'signed-in', local = [], remote = [], organize }: World): Promise<{ services: Services }> {
+async function world({ drive = 'signed-in', local = [], remote = [], organize }: World): Promise<{ services: Services; google: ReturnType<typeof storyDrive> | undefined }> {
   let clock = STORY_NOW;
   const google = drive === 'none' ? undefined : storyDrive({ signedIn: drive !== 'signed-out', clock: () => clock });
   const services = fakeServices({ runs: [] }, () => clock, google);
@@ -58,7 +58,7 @@ async function world({ drive = 'signed-in', local = [], remote = [], organize }:
   if (google && drive === 'loading') google.remote.pause();
   if (google && drive === 'offline') google.remote.failWith('network');
   if (google && drive === 'error') google.remote.failWith('quota');
-  return { services };
+  return { services, google };
 }
 
 const LOCAL: World['local'] = [
@@ -178,6 +178,17 @@ export const Offline: Story = {
   play: async (context) => {
     await waitFor(() => expect(list(context.canvasElement)).toHaveAttribute('data-status', 'offline'));
     await expect(await within(context.canvasElement).findByRole('alert')).toBeVisible();
+  },
+};
+
+/** Back online after Drive could not be reached: the list is read again without a click on Retry. */
+export const BackOnline: Story = {
+  loaders: [() => world({ ...FULL, drive: 'offline' })],
+  play: async (context) => {
+    await waitFor(() => expect(list(context.canvasElement)).toHaveAttribute('data-status', 'offline'));
+    (context.loaded as Awaited<ReturnType<typeof world>>).google?.remote.failWith(null);
+    window.dispatchEvent(new Event('online'));
+    await shows('ready', 7)(context);
   },
 };
 

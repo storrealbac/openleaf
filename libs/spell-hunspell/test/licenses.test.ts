@@ -57,13 +57,11 @@ describe('licences', () => {
     expect(llvm).toMatch(/The LLVM Project is under the Apache License v2\.0 with LLVM Exceptions/);
   });
 
-  it('lists the parts compiled into the engine, and which notice texts are still missing', () => {
+  it('lists the parts compiled into the engine, and that no notice text is missing', () => {
     const builtIn = SPELL_LICENSES.filter((l) => l.kind === 'built-in').map((l) => l.package);
     expect(builtIn).toEqual(['Emscripten', 'musl libc', 'libc++ and libc++abi']);
-    // A null notice does not fail the run: it is listed, and must be added before the site is published.
-    expect(MISSING_NOTICES).toEqual(SPELL_LICENSES.filter((l) => l.notices === null).map((l) => l.package));
-    if (MISSING_NOTICES.length > 0) console.warn(`Notice texts still missing (add before publishing): ${MISSING_NOTICES.join(', ')}`);
-    for (const l of SPELL_LICENSES) if (l.notices === null) expect(l.note, l.package).toMatch(/must be added before the site is published/);
+    // The site is published: every part needs its notice text now.
+    expect(MISSING_NOTICES).toEqual([]);
   });
 
   it('German and Spanish come with the GPL-3.0 text; no dictionary is GPL-2.0-only or non-commercial', () => {

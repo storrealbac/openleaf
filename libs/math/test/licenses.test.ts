@@ -43,7 +43,5 @@ describe('licences', () => {
 
   it('no notice is missing', () => {
     expect(MISSING_MATH_NOTICES).toEqual([]);
-    if (MISSING_MATH_NOTICES.length > 0) console.warn(`Notice texts still missing (add before publishing): ${MISSING_MATH_NOTICES.join(', ')}`);
-    for (const l of MATH_LICENSES) if (l.notices === null) expect(l.note, l.package).toMatch(/must be added before the site is published/);
   });
 });

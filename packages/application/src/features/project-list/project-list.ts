@@ -289,30 +289,43 @@ export class AppProjectList implements ProjectList {
     // "Deleted" is never said of what was not there to delete.
     if (!entry || (entry.remoteId === null && onDevice.length === 0)) throw new UnknownProjectError(`project not found: ${key}`);
     const mine = entry.owner === null || entry.owner.me;
-    /** The Drive key of the file that went to the trash, if one did. */
-    let file: string | null = null;
+    /** The Drive files that went to the trash. */
+    const files: string[] = [];
     if (mine && entry.remoteId !== null) {
       await this.trashFile(entry.remoteId);
-      file = `remote:${entry.remoteId}`;
+      files.push(entry.remoteId);
     }
+    /** A Drive file of this project that is this account's, and not in the trash yet. */
+    const another = (m: ProjectMeta | null): string | null => (mine && m !== null && m.remoteId !== null && !files.includes(m.remoteId) && (m.owner?.me ?? m.canEdit) ? m.remoteId : null);
     // Put in Drive since it was listed above ("Save to Google Drive" in another tab, or still running in this one): the
     // delete wins, and the new file goes to Drive's trash with it.
     for (const m of mine ? await this.localMetas() : []) {
-      if (!onDevice.includes(m.id) || m.remoteId === null || m.remoteId === entry.remoteId || !(m.owner?.me ?? m.canEdit)) continue;
+      const file = onDevice.includes(m.id) ? another(m) : null;
+      if (file === null) continue;
       await inTrash();
-      await this.trashFile(m.remoteId);
-      file = `remote:${m.remoteId}`;
+      await this.trashFile(file);
+      files.push(file);
     }
     for (const id of onDevice) {
       await inTrash();
-      await this.ports.store.remove(id);
+      // Put in Drive since that listing, in the moment before the removal: the record removed says so.
+      const file = another(readMeta(await this.ports.store.remove(id)));
+      if (file === null) continue;
+      try {
+        await this.trashFile(file);
+      } catch (error) {
+        // Not the error of a delete that removed nothing: the file is all that is left, and the trash list has it.
+        throw new Error(`the project was saved to Google Drive while it was deleted, and its file could not be moved to the trash: ${key}`, { cause: error });
+      }
+      files.push(file);
     }
     // Only after the rest succeeded. A project left is remembered as left (it is still shared with this account in
     // Drive, so the next listing would bring it back); one of this device only is forgotten. One deleted in Drive keeps
     // its place in the trash list and its tags, under its Drive key: no list shows it here any more, and the personal
     // sync takes a key that left the trash for a restore, so it would become active on another computer that still has
     // a copy in its trash.
-    const inDrive = file;
+    const file = files.at(-1);
+    const inDrive = file === undefined ? null : `remote:${file}`;
     if (!mine) await organizations.update((o) => withProjectLeft(key === at ? o : withProjectForgotten(o, key), at));
     else if (inDrive === null) await organizations.update((o) => withProjectForgotten(o, key));
     else if (key.startsWith('local:')) await organizations.update((o) => withKeyMoved(o, key, inDrive));

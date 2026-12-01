@@ -138,9 +138,11 @@ export class MemoryProjectStore implements ProjectStorePort {
   /** The last counter written to any record: counters only grow, so none is written twice. */
   private counter = 0;
 
-  async remove(id: string): Promise<void> {
+  async remove(id: string): Promise<ProjectMeta | void> {
+    const removed = this.projects.get(id);
     this.projects.delete(id);
     this.marks.delete(id);
+    if (removed) return clone(removed).meta;
   }
 
   private readonly marks = new Map<string, { id: string; at: number }>();

@@ -143,7 +143,11 @@ export interface ProjectStorePort {
    * was written. Optional: without it a caller lists and saves in two steps.
    */
   addLinked?(project: StoredProject): Promise<string>;
-  remove(id: string): Promise<void>;
+  /**
+   * Resolves with what the listing would have shown of the record it removed (its link above all: one stored since the
+   * caller listed the device), and with nothing when there was none. An adapter from before that resolves with nothing.
+   */
+  remove(id: string): Promise<ProjectMeta | void>;
   /**
    * M4i: how far this device has read a project's chat (the last message read,
    * by id and time); null when never. Kept on this device only: never in the

@@ -135,6 +135,12 @@ function listedMeta(record: MetaRecord): ProjectMeta | null {
   return { id, name, updatedAt, sizeBytes, remoteId, owner: ownerOf(record), canEdit: record.canEdit };
 }
 
+/** What the listing record of a project linked before M4g says by itself: owner unknown. */
+function unrepairedMeta(record: MetaRecord): ProjectMeta {
+  const { id, name, updatedAt, sizeBytes } = record;
+  return { id, name, updatedAt, sizeBytes, remoteId: typeof record.remoteId === 'string' ? record.remoteId : null, owner: null, canEdit: true };
+}
+
 /**
  * The browser refused a write for lack of storage space. Its `name` is
  * `QuotaExceededError`, like the DOMException it wraps (`cause`), so callers can
@@ -641,10 +647,8 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       return records
         .map((r, i) => {
           const meta = metas[i] ?? repaired.get(r.id);
-          if (meta) return meta;
-          // The repair failed or the record went meanwhile: what the listing record says, owner unknown.
-          const { id, name, updatedAt, sizeBytes } = r;
-          return { id, name, updatedAt, sizeBytes, remoteId: typeof r.remoteId === 'string' ? r.remoteId : null, owner: null, canEdit: true };
+          // The repair failed or the record went meanwhile.
+          return meta ?? unrepairedMeta(r);
         })
         .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     },
@@ -718,10 +722,12 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       return holder;
     },
 
-    async remove(id: string): Promise<void> {
+    async remove(id: string): Promise<ProjectMeta | void> {
       const db = await open();
       const tx = db.transaction([PROJECTS, CONTENTS, BLOBS], 'readwrite');
       const done = completion(tx, () => null);
+      // Read in the same transaction, before the deletes, which do not wait for it.
+      const listing = tx.objectStore(PROJECTS).get(id);
       tx.objectStore(PROJECTS).delete(id);
       tx.objectStore(CONTENTS).delete(id);
       tx.objectStore(BLOBS).delete(projectBlobs(id));
@@ -729,6 +735,8 @@ export function createIndexedDbStore(dbName: string = DEFAULT_DB_NAME): ProjectS
       knownBlobs.set(id, new Set());
       latestBlobs.delete(id);
       await done;
+      const record = listing.result as MetaRecord | undefined;
+      if (record) return listedMeta(record) ?? unrepairedMeta(record);
     },
 
     // M4i: this device's read marks, in a database of their own (see read-marks.ts).

@@ -97,7 +97,7 @@ export function createApp(ports: Ports): App {
 
     importZip: (name, zip) => changing(importZip(ports, name, zip)),
 
-    removeProject: (id) => changing(ports.store.remove(id)),
+    removeProject: (id) => changing(ports.store.remove(id).then(() => undefined)),
 
     openProject: (id) => openSession(ports, id, { linkStored: () => projects.emit() }),
 

@@ -770,6 +770,9 @@ interface Joined {
   /** The copies of binaries being sent, and the copy each of their frames belongs to. */
   readonly copies: Set<Copy>;
   readonly copyOf: WeakMap<Uint8Array, Copy>;
+  /** The relays (by position) that took the last untargeted request and have been open since; its frames, until they left. */
+  readonly asked: Set<number>;
+  readonly requests: WeakSet<Uint8Array>;
   statuses: readonly RelayStatus[];
   openedOnce: boolean;
   left: boolean;
@@ -1138,6 +1141,7 @@ export class CollabSession {
         copy.started = true;
         if (--copy.left === 0) copy.sentAt = this.host.now();
       }
+      if (joined.requests.has(frame)) for (const [i, relay] of joined.statuses.entries()) if (relay.state === 'open') joined.asked.add(i);
       joined.room.send(frame);
     });
     const room = this.host.transport.join(access.roomId, {
@@ -1150,7 +1154,7 @@ export class CollabSession {
         if (joined) this.status(joined, relays);
       },
     });
-    joined = { keys, room, pacer, copies: new Set(), copyOf: new WeakMap(), statuses: room.status(), openedOnce: false, left: false, onOpen: null, farewell: null };
+    joined = { keys, room, pacer, copies: new Set(), copyOf: new WeakMap(), asked: new Set(), requests: new WeakSet(), statuses: room.status(), openedOnce: false, left: false, onOpen: null, farewell: null };
     this.joined = joined;
     if (joined.statuses.some((s) => s.state === 'open')) {
       joined.openedOnce = true;
@@ -1305,6 +1309,7 @@ export class CollabSession {
     if (j.left || this.closed) return;
     const before = j.statuses;
     j.statuses = relays.map((r) => ({ ...r }));
+    for (const [i, relay] of relays.entries()) if (relay.state !== 'open') j.asked.delete(i);
     const opened = relays.some((r, i) => r.state === 'open' && before[i]?.state !== 'open');
     if (opened) {
       j.openedOnce = true;
@@ -1313,7 +1318,8 @@ export class CollabSession {
       j.onOpen?.();
       this.cueMoved(j);
       if (j === this.joined) this.breakCopies(null);
-      // Rule 1: a relay opening is the cue to resync, unless a request is out already.
+      // Rule 1: a relay opening is the cue to resync, unless a request is out already (then the end of its wait sees
+      // whether this relay was asked).
       if (j === this.joined && !this.awaiting) this.requestJoin();
     }
     if (!sameStatuses(before, relays)) this.host.changed();
@@ -1338,6 +1344,7 @@ export class CollabSession {
           copy.left = frames.length;
           for (const f of frames) to.copyOf.set(f, copy);
         }
+        if (message.type === 'sync-request' && message.target === null) for (const f of frames) to.requests.add(f);
         for (const f of frames) to.pacer.push(f, presence, bulk);
       })
       .catch(() => {
@@ -1417,10 +1424,15 @@ export class CollabSession {
     }, ANNOUNCE_MS);
   }
 
-  /** Rule 1: the join request, then `everyone` when a peer is known and no answer came. */
+  /**
+   * Rule 1: the join request, then `everyone` when a peer is known and no answer came. When nobody is known at the end
+   * of the wait and a relay is open that did not take the request (it opened after, or closed and opened again), the
+   * people there were not asked: the same request goes out again.
+   */
   private requestJoin(): void {
     this.awaiting = true;
     this.everyoneSent = false;
+    this.joined?.asked.clear();
     this.sendRequest(false, null);
     this.armWait();
   }
@@ -1429,7 +1441,12 @@ export class CollabSession {
     if (this.waitTimer !== null) clearTimeout(this.waitTimer);
     this.waitTimer = setTimeout(() => {
       this.waitTimer = null;
-      if (!this.awaiting || !this.joined) return;
+      const j = this.joined;
+      if (!this.awaiting || !j) return;
+      if (!this.knowsPeer() && j.statuses.some((relay, i) => relay.state === 'open' && !j.asked.has(i))) {
+        this.requestJoin();
+        return;
+      }
       if (this.knowsPeer() && !this.everyoneSent) {
         this.everyoneSent = true;
         this.sendRequest(true, null);

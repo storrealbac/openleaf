@@ -16,6 +16,7 @@
 import type { FailureKind, FromWorker, RunReply, RunRequest, ToWorker, WorkerConfig } from './protocol';
 import { patchBusytexSource, wasmMemoryPatchStream } from './engine-patch';
 import { BIBER_PERL_ARGS, BIBER_PERL_DIR, BIBER_PERL_MODULE, BIBER_UTF8_MODULE } from './biber-utf8';
+import { watchBody } from './watch-body';
 import { REMOTE_DIR, TreeClient, TreeFetchError, extensionAlias, type TexEngine } from './tree-client';
 
 interface EmFS {
@@ -126,8 +127,9 @@ function urlOf(input: RequestInfo | URL): string {
 }
 
 /**
- * fetch() for the engine scripts: counts bytes of the big files for warmUp's progress, tells the page of every other
- * byte while the engine loads (it gives up a load that brings none for a while), flags failures.
+ * fetch() for the engine scripts: counts bytes of the big files for warmUp's progress, flags failures. While the
+ * engine loads it also tells the page of every other byte and of the unfinished downloads: the page gives up a load
+ * whose downloads bring nothing for a while.
  */
 function installFetch(config: WorkerConfig): void {
   const totals = config.progressTotals;
@@ -144,32 +146,46 @@ function installFetch(config: WorkerConfig): void {
   stopProgress = () => {
     reporting = false;
   };
+  let open = 0;
+  const started = (): void => {
+    open++;
+    if (reporting) post({ type: 'downloads', open });
+  };
+  const over = (): void => {
+    open--;
+    if (reporting) post({ type: 'downloads', open });
+  };
   scope.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = urlOf(input);
     let res: Response;
+    started();
     try {
       res = await realFetch(input, init);
     } catch (e) {
+      over();
       const error = new AssetError(url, e instanceof Error ? e.message : String(e));
       onAssetFailure?.(error);
       throw error;
     }
     if (!res.ok) {
+      over();
       onAssetFailure?.(new AssetError(url, `HTTP ${res.status}`));
       return res;
     }
     const counted = loaded.has(url);
-    if (!res.body || (!counted && !reporting)) return res;
-    let body = res.body.pipeThrough(
-      new TransformStream<Uint8Array, Uint8Array>({
-        transform(chunk, controller) {
-          if (counted) {
-            loaded.set(url, (loaded.get(url) ?? 0) + chunk.byteLength);
-            report();
-          } else if (reporting) post({ type: 'bytes' });
-          controller.enqueue(chunk);
-        },
-      }),
+    if (!res.body || (!counted && !reporting)) {
+      over();
+      return res;
+    }
+    let body: ReadableStream<Uint8Array> = watchBody(
+      res.body,
+      (count) => {
+        if (counted) {
+          loaded.set(url, (loaded.get(url) ?? 0) + count);
+          report();
+        } else if (reporting) post({ type: 'bytes' });
+      },
+      over,
     );
     const headers = new Headers(res.headers);
     if (url === config.busytexWasm) {

@@ -38,7 +38,10 @@ export interface TexAssetManifest {
 
 type Progress = { loadedBytes: number; totalBytes: number | null };
 
-/** An engine load that brings no byte for this long has failed: a stalled connection does not always end by itself. */
+/**
+ * An engine load with an unfinished download that brings no byte for this long has failed: a stalled connection does
+ * not always end by itself. Once everything is downloaded, starting the engine may take any time.
+ */
 export const LOAD_STALL_MS = 60_000;
 
 async function loadManifest(manifestUrl: string, signal: AbortSignal): Promise<TexAssetManifest> {
@@ -92,7 +95,7 @@ interface Engine {
   progress: Set<(p: Progress) => void>;
   pending: Map<number, { resolve: (r: RunReply) => void; reject: (e: unknown) => void }>;
   failReady: (e: unknown) => void;
-  /** Bytes of the load arrived: its stall time starts again. Nothing once the load has ended. */
+  /** Bytes of the load arrived: its stall time starts again, if a download is unfinished and the load has not ended. */
   alive: () => void;
   /** The load ended, well or not: its stall time is over, and what the page still downloads for it is given up. */
   endLoad: () => void;
@@ -143,9 +146,9 @@ function abortable<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T
  * warm-up starts a fresh one, which downloads as after a page reload (the
  * browser's caches hold the engine and the TeX files).
  *
- * Loading: a load that brings no byte for LOAD_STALL_MS fails with
- * CompilerNetworkError, like one whose download fails; the next run or warm-up
- * loads again from the start.
+ * Loading: a load with an unfinished download that brings no byte for
+ * LOAD_STALL_MS fails with CompilerNetworkError, like one whose download fails;
+ * the next run or warm-up loads again from the start.
  */
 export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPort {
   const base = opts.assetsBaseUrl.endsWith('/') ? opts.assetsBaseUrl : `${opts.assetsBaseUrl}/`;
@@ -176,9 +179,11 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
     });
     const load = new AbortController();
     let stall: ReturnType<typeof setTimeout> | undefined;
+    // Unfinished downloads: the manifest or the worker's own script, until the worker tells of its first one.
+    let open = 1;
     const alive = (): void => {
-      if (load.signal.aborted) return;
       clearTimeout(stall);
+      if (load.signal.aborted || open === 0) return;
       stall = setTimeout(() => {
         drop(e, new CompilerNetworkError(`the engine's download stalled: nothing arrived for ${LOAD_STALL_MS / 1000} s`));
       }, LOAD_STALL_MS);
@@ -191,6 +196,10 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
     worker.onmessage = (event: MessageEvent<FromWorker>) => {
       const msg = event.data;
       switch (msg.type) {
+        case 'downloads':
+          open = msg.open;
+          alive();
+          break;
         case 'bytes':
           alive();
           break;

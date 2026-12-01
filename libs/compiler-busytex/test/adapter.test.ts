@@ -21,7 +21,7 @@ let workers: FakeWorker[] = [];
 /** An engine worker that answers only what the test says, and nothing once it is terminated. */
 class FakeWorker {
   onmessage: ((event: { data: FromWorker }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
+  onerror: ((event: { message?: string }) => void) | null = null;
   readonly posted: ToWorker[] = [];
   terminated = false;
   constructor() {
@@ -70,6 +70,12 @@ function watch(p: Promise<unknown>): Watched {
   );
   return w;
 }
+
+/** A fetch that answers nothing until it is given up. */
+const hanging = (signals: AbortSignal[]) => (_url: string, init?: RequestInit) => {
+  if (init?.signal) signals.push(init.signal);
+  return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
+};
 
 const compiler = () => createBusytexCompiler({ assetsBaseUrl: 'http://assets.test/', defaultPrefetch: false });
 const run = (mainFile: string) => ({ tool: 'pdflatex' as const, mainFile, files: files({ [mainFile]: 'x' }) });
@@ -191,6 +197,44 @@ describe('abort of a run', () => {
   });
 });
 
+describe("a worker whose own script does not arrive (engine assets, cx3)", () => {
+  it('fails the load as a network error for every caller that waits, also when the manifest never comes; a retry loads', async () => {
+    vi.stubGlobal('fetch', hanging([]));
+    const c = compiler();
+    const warm = watch(c.warmUp());
+    const run1 = watch(c.run(run('main.tex')));
+    await settle();
+    // What both browsers fire for a script that did not load: an event with no message.
+    worker(0).onerror?.({});
+    await settle();
+    for (const w of [warm, run1]) {
+      expect(w.state).toBe('rejected');
+      expect(w.value).toBeInstanceOf(CompilerNetworkError);
+      expect(String(w.value)).not.toContain('undefined');
+    }
+    expect(worker(0).terminated).toBe(true);
+
+    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => MANIFEST }));
+    const retry = watch(c.warmUp());
+    await settle();
+    worker(1).send({ type: 'ready' });
+    await settle();
+    expect(retry.state).toBe('resolved');
+  });
+
+  it('a worker that has spoken did load: its error is the engine\'s own', async () => {
+    const c = compiler();
+    const warm = watch(c.warmUp());
+    await settle();
+    worker(0).send({ type: 'downloads', open: 1 });
+    worker(0).onerror?.({ message: 'out of memory' });
+    await settle();
+    expect(warm.state).toBe('rejected');
+    expect(warm.value).not.toBeInstanceOf(CompilerNetworkError);
+    expect(String(warm.value)).toContain('engine worker failed: out of memory');
+  });
+});
+
 describe('an engine load whose downloads stall (compile loop, VERDICT-cx7)', () => {
   const MINUTE = 60_000;
   const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -284,10 +328,7 @@ describe('an engine load whose downloads stall (compile loop, VERDICT-cx7)', () 
 
   it('a manifest that never comes fails the same way, its request is given up, and a retry works', async () => {
     const signals: AbortSignal[] = [];
-    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
-      if (init?.signal) signals.push(init.signal);
-      return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
-    });
+    vi.stubGlobal('fetch', hanging(signals));
     const c = compiler();
     const warm = watch(c.warmUp());
     await wait(MINUTE);

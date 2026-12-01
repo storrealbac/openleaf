@@ -166,6 +166,8 @@ export class AppProjectList implements ProjectList {
   private last = new Map<string, ListedProject>();
   /** The loads started so far: only the newest one's entries become `last`, as it is the only one shown. */
   private loads = 0;
+  /** The loads on their way: for each, the keys deleted or left since it began (Drive may have made its answer before). */
+  private readonly running = new Set<Set<string>>();
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -176,17 +178,26 @@ export class AppProjectList implements ProjectList {
 
   async load(): Promise<{ projects: readonly ListedProject[]; organization: Organization; remote: RemoteStatus }> {
     const load = ++this.loads;
-    const organizations = this.ports.organization;
-    const [local, listing] = await Promise.all([this.localMetas(), this.remoteListing()]);
-    const projects = mergeProjects(local, listing.metas);
-    let organization = await organizations.load();
-    // A device key left behind by a project since saved to Drive (a move that did not finish): moved now.
-    const moves = local.filter((m) => m.remoteId !== null && mentions(organization, `local:${m.id}`));
-    if (moves.length > 0) {
-      organization = await organizations.update((o) => moves.reduce((acc, m) => withKeyMoved(acc, `local:${m.id}`, `remote:${m.remoteId ?? ''}`), o));
+    const gone = new Set<string>();
+    this.running.add(gone);
+    try {
+      const organizations = this.ports.organization;
+      // A device that cannot be read is told at once. What the list shows of it is read again when Drive has answered
+      // (seconds later): by then a project may have got its file, which Drive then lists too, or be gone.
+      const [, listing] = await Promise.all([this.localMetas(), this.remoteListing()]);
+      const local = await this.localMetas();
+      let organization = await organizations.load();
+      // A device key left behind by a project since saved to Drive (a move that did not finish): moved now.
+      const moves = local.filter((m) => m.remoteId !== null && mentions(organization, `local:${m.id}`));
+      if (moves.length > 0) {
+        organization = await organizations.update((o) => moves.reduce((acc, m) => withKeyMoved(acc, `local:${m.id}`, `remote:${m.remoteId ?? ''}`), o));
+      }
+      const projects = mergeProjects(local, listing.metas).filter((p) => !gone.has(p.key));
+      if (load === this.loads) this.last = new Map(projects.map((p) => [p.key, p]));
+      return { projects, organization, remote: listing.status };
+    } finally {
+      this.running.delete(gone);
     }
-    if (load === this.loads) this.last = new Map(projects.map((p) => [p.key, p]));
-    return { projects, organization, remote: listing.status };
   }
 
   onChange(listener: () => void): () => void {
@@ -286,8 +297,10 @@ export class AppProjectList implements ProjectList {
     if (!mine) await organizations.update((o) => withProjectLeft(key === at ? o : withProjectForgotten(o, key), at));
     else if (inDrive === null) await organizations.update((o) => withProjectForgotten(o, key));
     else if (key.startsWith('local:')) await organizations.update((o) => withKeyMoved(o, key, inDrive));
-    this.last.delete(key);
-    this.last.delete(at);
+    for (const name of [key, at, ...(inDrive === null ? [] : [inDrive])]) {
+      this.last.delete(name);
+      for (const gone of this.running) gone.add(name);
+    }
     this.emit();
     return mine ? 'deleted' : 'left';
   }

@@ -1069,6 +1069,34 @@ describe('a run of an older link generation', () => {
     expect(await storedLink(b, id)).toBeNull();
   });
 
+  it('the last run after close of a shared project does not give its access list to the new file the project was saved as meanwhile', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const first = await b.tab().openProject(id);
+    await first.linkToRemote();
+    const file1 = liveFiles(b)[0] ?? '';
+    await first.enableSharing();
+    await autosave();
+    first.document.createText('a.tex', 'A');
+    b.remote.holdNext('update');
+    await first.close();
+    await b.remote.applied;
+    b.remote.removeBehind(file1);
+    const second = await b.tab().openProject(id);
+    await vi.waitFor(() => {
+      expect(second.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    });
+    await second.linkToRemote();
+    const file2 = await storedLink(b, id);
+    expect(file2).not.toBe(file1);
+    b.remote.release();
+    await autosave();
+    const stored = await b.store.load(id);
+    expect(stored?.remote?.remoteId).toBe(file2);
+    expect(stored?.access ?? null).toBeNull();
+    await second.close();
+  });
+
   it('StoredLinkIsLatest (drive-link after-B2): "Keep on this device" after another writer saved the project does not link the gone file again', async () => {
     const b = browser();
     const id = await b.tab().createProject('X');

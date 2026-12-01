@@ -24,7 +24,18 @@ export class RemoteQuotaError extends Error {}     // the user's storage is full
 export interface RemoteProjectStorePort {
   list(): Promise<RemoteProjectMeta[]>;            // newest first
   download(remoteId: string): Promise<{ meta: RemoteProjectMeta; bytes: Uint8Array }>;
-  create(name: string, bytes: Uint8Array): Promise<RemoteProjectMeta>;
+  /**
+   * A new id for a file this account is about to create, so that a create whose answer is lost can be repeated: see
+   * `create`. Good for one file of this account. Optional: an adapter without it lets the remote choose the id.
+   */
+  newFileId?(): Promise<string>;
+  /**
+   * Makes a file. `id` (from newFileId): the file gets that id, and when one with it exists already (an earlier create
+   * whose answer was lost) nothing is written and that file is given back with `existed` true. Its content is then not
+   * `bytes` but what the earlier create wrote, or what was saved into it since. RemoteNotFoundError when that file is
+   * not there any more (in the trash, for one): its id makes no file again.
+   */
+  create(name: string, bytes: Uint8Array, id?: string): Promise<RemoteProjectMeta & { existed?: boolean }>;
   /** Writes only if the remote revision still equals expectedRevision. Otherwise changes nothing and returns the current meta. */
   update(remoteId: string, bytes: Uint8Array, expectedRevision: string): Promise<{ saved: boolean; meta: RemoteProjectMeta }>;
   rename(remoteId: string, name: string): Promise<RemoteProjectMeta>;

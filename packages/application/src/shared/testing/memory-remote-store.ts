@@ -26,10 +26,11 @@ export interface RemoteCall {
   /** update. */
   expectedRevision?: string;
   /**
-   * 'stale': an update refused because the revision moved. 'read-only': a write to a file this account may only read
+   * 'stale': an update refused because the revision moved. 'existed': a create whose id another file has (nothing
+   * written). 'read-only': a write to a file this account may only read
    * (rejected with RemoteAuthError). 'not-owner': a trash of a file another account owns (rejected with RemoteAuthError).
    */
-  outcome: 'ok' | 'stale' | 'read-only' | 'not-owner' | RemoteFailure;
+  outcome: 'ok' | 'stale' | 'existed' | 'read-only' | 'not-owner' | RemoteFailure;
 }
 
 export interface MemoryRemoteFile {
@@ -69,6 +70,8 @@ const errorFor: Record<RemoteFailure, (op: RemoteOp) => Error> = {
  * Copies bytes on the way in and out.
  *
  * Scripting for tests:
+ * - `newFileId` is not recorded in `calls`, not held by `pause()` and takes no `failNext`; only `failWith` and a
+ *   missing token fail it.
  * - `failWith(kind)` makes every later call fail with that error until
  *   `failWith(null)`; `failNext(kind, times)` fails only the next calls. A failed
  *   call changes nothing.
@@ -128,9 +131,20 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
     });
   }
 
-  create(name: string, bytes: Uint8Array): Promise<RemoteProjectMeta> {
+  async newFileId(): Promise<string> {
+    const failure = this.failure ?? (this.auth && this.auth.token() === null ? 'auth' : null);
+    if (failure === 'auth' || failure === 'network') throw errorFor[failure]('create');
+    return `remote-${++this.counter}`;
+  }
+
+  create(name: string, bytes: Uint8Array, id?: string): Promise<RemoteProjectMeta & { existed?: boolean }> {
     const copy = bytes.slice();
-    return this.call({ op: 'create', remoteId: null, name, bytes: copy }, () => copyMeta(this.put(name, copy).meta));
+    return this.call({ op: 'create', remoteId: null, name, bytes: copy }, (record) => {
+      if (id === undefined || !this.stored.has(id)) return copyMeta(this.put(name, copy, id).meta);
+      const f = this.live(id, 'create');
+      record.outcome = 'existed';
+      return { ...copyMeta(f.meta), existed: true };
+    });
   }
 
   update(remoteId: string, bytes: Uint8Array, expectedRevision: string): Promise<{ saved: boolean; meta: RemoteProjectMeta }> {
@@ -305,8 +319,8 @@ export class MemoryRemoteStore implements RemoteProjectStorePort {
     return f;
   }
 
-  private put(name: string, bytes: Uint8Array): MemoryRemoteFile & { seq: number } {
-    const remoteId = `remote-${++this.counter}`;
+  private put(name: string, bytes: Uint8Array, id?: string): MemoryRemoteFile & { seq: number } {
+    const remoteId = id ?? `remote-${++this.counter}`;
     const file = {
       meta: { remoteId, name, modifiedAt: this.now(), revision: `rev-${++this.counter}`, sizeBytes: bytes.length, canEdit: true, owner: { name: this.accountName, me: true } } as RemoteProjectMeta,
       bytes,

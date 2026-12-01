@@ -124,6 +124,11 @@ export interface RemoteSyncOptions {
 /** Thrown inside a run that a close, link or unlink made obsolete; the run then ends quietly. */
 const STALE = Symbol('stale sync run');
 
+/** The sign-in, the connection or the quota: the same request may pass later, and a create may have been done. */
+function isPassing(error: unknown): boolean {
+  return error instanceof RemoteAuthError || error instanceof RemoteNetworkError || error instanceof RemoteQuotaError;
+}
+
 /**
  * The owner a link keeps (M4g): what the remote's answer says, else what the
  * link knew before (an answer that does not say never forgets it), else null.
@@ -211,6 +216,11 @@ export class RemoteSync {
   private retryTimer: Timer | null = null;
   private retries = 0;
   private authOff: (() => void) | null = null;
+  /**
+   * The id of the file a link of this session is creating, and the account it is for, until its create is answered:
+   * the next try uses it again, and takes the file an earlier one made when its answer was lost.
+   */
+  private fileId: { id: string; account: string | null } | null = null;
   private closed = false;
   /** The generation close() ended: a link of that generation whose file Drive already made is still stored. */
   private closedGen = -1;
@@ -695,12 +705,15 @@ export class RemoteSync {
       this.live(gen);
       if (stored && stored.remoteId !== known) {
         this.replaceAccess(null);
+        // The file of an earlier try whose answer was lost, if it was made, is not the project's: to the trash.
+        if (this.fileId) void this.ports.remote.trash(this.fileId.id).catch(() => {});
+        this.fileId = null;
         this.takeLink(stored);
         return;
       }
       const bytes = await encodeProjectFile(this.ports, { state, blobs, access: null, chat }, this.ports.now());
       this.live(gen);
-      const meta = await this.ports.remote.create(projectFileName(name), bytes);
+      const meta = await this.createFile(gen, projectFileName(name), bytes);
       // The file now exists in Drive: a close does not drop its link, which is stored all the same.
       this.linkLive(gen);
       // The new file starts unshared, and so does the link stored for it: the access list goes before the claim,
@@ -708,7 +721,10 @@ export class RemoteSync {
       dropped = this.access;
       this.replaceAccess(null);
       // This account created the file: it owns it, whatever the answer says or leaves out.
-      const link: RemoteLink = { remoteId: meta.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: fp, canEdit: meta.canEdit, owner: ownerOf(meta) ?? selfOwner(this.ports) };
+      // A file an earlier try made (its answer was lost) holds what was there then, or what another device saved since:
+      // linked at no revision, so the next run reads it and merges before it writes.
+      const existed = meta.existed === true;
+      const link: RemoteLink = { remoteId: meta.remoteId, revision: existed ? '' : meta.revision, syncedAt: this.ports.now(), syncedFingerprint: existed ? '' : fp, canEdit: meta.canEdit, owner: ownerOf(meta) ?? selfOwner(this.ports) };
       const kept = this.host.claimLink
         ? await this.host.claimLink({ ...link }, known).catch(async (error: unknown) => {
             // A link the device could not store: the file goes to Drive's trash, the link ends in an error, and the
@@ -738,7 +754,7 @@ export class RemoteSync {
       this.link = link;
       this.gone = false;
       this.uploadedSeq = seq;
-      this.mustUpload = false;
+      this.mustUpload = existed;
       this.retries = 0;
       this.remoteName = meta.name;
       this.learnRole(meta.canEdit);
@@ -752,6 +768,37 @@ export class RemoteSync {
         if (dropped && !this.access) this.replaceAccess(dropped);
         this.emit(before);
       }
+      throw error;
+    }
+  }
+
+  /**
+   * Creates the remote file, with an id taken before it and kept while no answer says whether the file was made (an
+   * adapter without ids, or one whose provider gives none, creates it without). An id whose file is in the trash makes
+   * no other file: a new one is taken, once.
+   */
+  private async createFile(gen: number, name: string, bytes: Uint8Array, again = false): Promise<RemoteProjectMeta & { existed?: boolean }> {
+    const state = this.ports.auth.getState();
+    const account = 'account' in state ? state.account.email : null;
+    if (this.fileId?.account !== account) this.fileId = null;
+    if (!this.fileId && this.ports.remote.newFileId) {
+      try {
+        this.fileId = { id: await this.ports.remote.newFileId(), account };
+      } catch (error) {
+        if (!isPassing(error)) throw error;
+      }
+      this.live(gen);
+    }
+    const fileId = this.fileId;
+    try {
+      const meta = await (fileId ? this.ports.remote.create(name, bytes, fileId.id) : this.ports.remote.create(name, bytes));
+      this.fileId = null;
+      return meta;
+    } catch (error) {
+      if (isPassing(error)) throw error;
+      // Refused for good, or the id's file is gone: the id is of no more use.
+      this.fileId = null;
+      if (fileId && !again && error instanceof RemoteNotFoundError) return this.createFile(gen, name, bytes, true);
       throw error;
     }
   }

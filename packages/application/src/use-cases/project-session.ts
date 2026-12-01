@@ -221,6 +221,8 @@ class Session implements ProjectSession {
   /** This session's name in the store's checks (SaveCheck.writer): its urgent saves hold what its checked ones hold. */
   private readonly writer = Symbol('project session');
   private saveState: SaveState = { status: 'saved' };
+  /** A save was refused, and none with all changes was stored since. */
+  private refusedSave = false;
   private readonly saveListeners = new Set<(s: SaveState) => void>();
 
   private closed = false;
@@ -440,6 +442,10 @@ class Session implements ProjectSession {
 
   getSaveState(): SaveState {
     return this.saveState;
+  }
+
+  hasRefusedSave(): boolean {
+    return this.refusedSave;
   }
 
   onSaveState(listener: (s: SaveState) => void): () => void {
@@ -1423,7 +1429,7 @@ class Session implements ProjectSession {
   private markDirty(): void {
     this.dirty = true;
     if (this.closed) return;
-    // An error stays visible until a save succeeds; 'saving' turns into 'unsaved' when it ends.
+    // An error stays visible until the next save starts; 'saving' turns into 'unsaved' when it ends.
     if (this.saveState.status === 'saved') this.emitSave({ status: 'unsaved' });
     if (this.saveTimer !== null) clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
@@ -1598,10 +1604,12 @@ class Session implements ProjectSession {
     this.emitSave({ status: 'saving' });
     const done = run.then(
       () => {
+        if (!this.dirty) this.refusedSave = false;
         if (seq === this.saveSeq) this.emitSave(this.dirty ? { status: 'unsaved' } : { status: 'saved' });
         this.sync.noteSaved();
       },
       (error: unknown) => {
+        this.refusedSave = true;
         if (seq === this.saveSeq) this.emitSave(saveError(error));
         // A full local store does not hold up the remote copy.
         this.sync.noteSaved();

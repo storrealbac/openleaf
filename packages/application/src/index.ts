@@ -146,6 +146,8 @@ export interface ProjectSession {
   onCompileState(listener: (s: CompileState) => void): () => void;
   getSaveState(): SaveState;
   onSaveState(listener: (s: SaveState) => void): () => void;
+  /** This device refused a save, and has stored none with all changes since. The save state does not tell: it is 'saving' while the next one is tried. */
+  hasRefusedSave(): boolean;
   addBinary(path: string, bytes: Uint8Array): Promise<void>;
   readBinary(path: string): Uint8Array;
   exportZip(): Promise<Uint8Array>;

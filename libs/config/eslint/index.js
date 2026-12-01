@@ -6,6 +6,9 @@
 //   - @typescript-eslint/no-restricted-imports in apps/web/app: the browser-only and bundle-heavy
 //     entries (PDF.js, MathJax, Hunspell, the engine, every catalog) only where they belong
 //     (see ./web-entries.js)
+//   - openleaf/config-read-once: import.meta.env and process.env are read only in each program's one
+//     reader (apps/web/app/config.ts, apps/relay-node/src/main.ts) and passed down
+//     (see ./config-read-once.js, scopes in ./configuration.js)
 //   - no-restricted-properties in tests: indexedDB.deleteDatabase only in a test/databases.ts helper
 //   - i18next/no-literal-string: no literal text in JSX; text goes through @lib/i18n
 //   - no default exports, no `any`, no @ts-ignore
@@ -15,6 +18,8 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import { boundariesRule } from './boundaries.js';
+import { configReadOnceRule } from './config-read-once.js';
+import { configurationBlocks } from './configuration.js';
 import { noUnhandledChainRule } from './no-unhandled-chain.js';
 import { webEntryBlocks } from './web-entries.js';
 
@@ -62,7 +67,13 @@ export function openleafConfig({ rootDir }) {
       },
       linterOptions: { reportUnusedDisableDirectives: 'error' },
       plugins: {
-        openleaf: { rules: { boundaries: boundariesRule, 'no-unhandled-chain': noUnhandledChainRule } },
+        openleaf: {
+          rules: {
+            boundaries: boundariesRule,
+            'no-unhandled-chain': noUnhandledChainRule,
+            'config-read-once': configReadOnceRule,
+          },
+        },
       },
       rules: {
         'openleaf/boundaries': ['error', { rootDir }],
@@ -92,6 +103,7 @@ export function openleafConfig({ rootDir }) {
       rules: { 'openleaf/no-unhandled-chain': 'error' },
     },
     ...webEntryBlocks(TEST_FILES),
+    ...configurationBlocks(TEST_FILES),
     {
       files: DEFAULT_EXPORT_ALLOWED,
       rules: { 'no-restricted-syntax': 'off' },

@@ -66,6 +66,25 @@ describe('import boundaries', { timeout: 30_000 }, () => {
     expect(errors).toHaveLength(1);
   });
 
+  it('passes when a slice of a package imports vitest in its testing/ folder', async () => {
+    const errors = await boundaryErrors(
+      'slice-imports-vitest.ts',
+      'packages/application/src/features/compile/testing/compiler-contract.ts',
+    );
+    expect(errors).toEqual([]);
+  });
+
+  it('fails when a slice of a package imports vitest outside its testing/ folder', async () => {
+    for (const path of [
+      'packages/application/src/features/compile/compile-loop.ts',
+      'packages/application/src/features/testing-tools/fixture.ts',
+    ]) {
+      const errors = await boundaryErrors('slice-imports-vitest.ts', path);
+      expect(errors, path).toHaveLength(1);
+      expect(errors[0]?.message).toContain('vitest');
+    }
+  });
+
   it('passes when libs/transport-relay imports @core/relay-core', async () => {
     const errors = await boundaryErrors('adapter-imports-relay-core.ts', 'libs/transport-relay/src/fixture.ts');
     expect(errors).toEqual([]);

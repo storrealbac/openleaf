@@ -3,7 +3,7 @@
 //   packages/domain       imports only itself
 //   packages/application  imports itself and @core/domain
 //   packages/relay-core   imports only itself
-//   packages/*            import no vendor package (only `vitest`, inside tests and src/testing/;
+//   packages/*            import no vendor package (only `vitest`, inside tests and any testing/ under src/;
 //                         relay-core's tests under test/ may also use `ws` and `node:` modules to
 //                         run the contract suite against an in-process relay)
 //   libs/<x>              import packages/*, itself, and the shared @lib/ui, @lib/i18n, @lib/config;
@@ -66,8 +66,15 @@ function targetOf(source, fileDir, rootDir) {
   return { area: 'vendor', name: source };
 }
 
+// A package's slice keeps its fakes and contract suites in its own `testing/` folder
+// (packages/application/src/features/compile/testing/), so that folder is test code at any depth.
 function isTestFile(rel) {
-  return /\.(test|spec)\.[cm]?[jt]sx?$/.test(rel) || rel.includes('/src/testing/') || rel.includes('/test/');
+  return (
+    /\.(test|spec)\.[cm]?[jt]sx?$/.test(rel) ||
+    rel.includes('/src/testing/') ||
+    /^packages\/[^/]+\/src\/(?:[^/]+\/)*testing\//.test(rel) ||
+    rel.includes('/test/')
+  );
 }
 
 /** @type {import('eslint').Rule.RuleModule} */

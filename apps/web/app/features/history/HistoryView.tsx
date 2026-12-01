@@ -32,6 +32,7 @@ import { ArrowLeft, CircleAlert, CircleCheck, Columns2, FileImage, Pencil, Rotat
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { useToday } from '../../state/clock';
 import {
   HistoryBrowser,
   MAX_VERSION_NAME_LENGTH,
@@ -56,8 +57,6 @@ export interface HistoryViewProps {
   /** A viewer browses and compares; nothing that names or restores is shown. */
   readOnly: boolean;
   onClose(): void;
-  /** The clock that says which day is today. */
-  now?: () => number;
 }
 
 const ITEM = 'data-history-item';
@@ -107,7 +106,7 @@ function useRovingTabStop(container: RefObject<HTMLElement | null>, deps: readon
  * day (newest first, the project as it is now at the top), what changed in the
  * selected one, a file's diff, and (for editors) naming and restoring.
  */
-export function HistoryView({ history, document, readOnly, onClose, now = Date.now }: HistoryViewProps) {
+export function HistoryView({ history, document, readOnly, onClose }: HistoryViewProps) {
   const t = useT('editor');
   const { i18n } = useTranslation();
   const language = i18n.language;
@@ -131,7 +130,8 @@ export function HistoryView({ history, document, readOnly, onClose, now = Date.n
 
   // Paged: 500 versions render as 50 buttons until more are asked for.
   const visible = useMemo(() => versions.slice(0, pages * PAGE_SIZE), [versions, pages]);
-  const groups = useMemo(() => groupByDay(visible, now(), language), [visible, now, language]);
+  const today = useToday();
+  const groups = useMemo(() => groupByDay(visible, today, language), [visible, today, language]);
   useRovingTabStop(listRef, [visible, state.selected]);
   useRovingTabStop(filesRef, [state.changes, state.file?.key]);
 

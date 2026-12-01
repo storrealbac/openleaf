@@ -8,9 +8,6 @@
     },
     "test": {
       "cache": false
-    },
-    "build": {
-      "outputs": ["build/**", "dist/**"]
     }
   }
 }

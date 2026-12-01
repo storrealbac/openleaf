@@ -832,8 +832,9 @@ class Session implements ProjectSession {
     try {
       // No wait for the compile in flight, cancelled above: what it ends with is dropped, and nothing of it
       // may keep the flush and the last Drive run from happening.
-      // The room gets what waits in the send window and `leaving`; only crypto is awaited, never a relay.
-      await this.collab?.close().catch(() => {});
+      // The room gets what waits in the send window and `leaving`; only crypto is awaited, never a relay. The exception:
+      // a rotation whose answer this session will not see is told to the room, with a second for a relay to open.
+      await this.collab?.close(this.sync.getAccess()).catch(() => {});
       await this.flush();
     } finally {
       let last: FinalSync | null;

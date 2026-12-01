@@ -126,6 +126,8 @@ export const HOLD_MS = 30_000;
 export const HOLD_AFTER_READ_MS = 2_000;
 export const HOLD_BYTES = 4 * 1024 * 1024;
 export const HOLD_EVERY_MS = 60_000;
+/** A session closed before its rotation's answer says `moved` as it leaves; with no relay open it waits this long for one. */
+export const MOVED_CLOSE_MS = 1_000;
 /** What a held update counts for besides its bytes. */
 const HOLD_OVERHEAD = 256;
 
@@ -698,7 +700,11 @@ interface Joined {
   statuses: readonly RelayStatus[];
   openedOnce: boolean;
   left: boolean;
+  /** Called once when a relay of this room opens (opened()). */
+  onOpen: (() => void) | null;
 }
+
+const isOpen = (j: Joined): boolean => j.statuses.some((s) => s.state === 'open');
 
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -963,10 +969,15 @@ export class CollabSession {
     this.send({ type: 'blob', hash, bytes });
   }
 
-  /** Sends what waits in the send window and `leaving`, leaves the room, and stops every timer and listener. */
-  async close(): Promise<void> {
+  /**
+   * Sends what waits in the send window and `leaving`, leaves the room, and stops every timer and listener. `stored`:
+   * the project's access list. When it names a higher epoch than the room's, this device rotated and will not see the
+   * answer of that write: the room is told with `moved`, so that the others read Drive now.
+   */
+  async close(stored: ProjectAccess | null = null): Promise<void> {
     if (this.closed) return;
-    await this.leaveRoom({ leaving: true, flush: true });
+    const moved = this.joined && stored && stored.epoch > this.joined.keys.epoch ? stored.epoch : null;
+    await this.leaveRoom({ leaving: true, flush: true, moved });
     this.closed = true;
     for (const off of this.offs.splice(0)) off();
     this.clearTimers();
@@ -992,7 +1003,7 @@ export class CollabSession {
         if (joined) this.status(joined, relays);
       },
     });
-    joined = { keys, room, pacer, statuses: room.status(), openedOnce: false, left: false };
+    joined = { keys, room, pacer, statuses: room.status(), openedOnce: false, left: false, onOpen: null };
     this.joined = joined;
     if (joined.statuses.some((s) => s.state === 'open')) {
       joined.openedOnce = true;
@@ -1006,22 +1017,45 @@ export class CollabSession {
    * `leaving`, hands every frame produced so far to the room, then closes it.
    * A room left for a new one gets no window flush: what was typed goes to the
    * new room (through its sync), not to people who may have been removed.
+   * `moved`: the epoch of a rotation the room was not told of; that frame waits
+   * a little for a relay when none is open.
    */
-  private async leaveRoom(say: { leaving: boolean; flush: boolean }, which: Joined | null = this.joined): Promise<void> {
+  private async leaveRoom(say: { leaving: boolean; flush: boolean; moved?: number | null }, which: Joined | null = this.joined): Promise<void> {
     if (!which || which.left) return;
+    const moved = this.host.role() === 'editor' && this.deviceKey ? (say.moved ?? null) : null;
     if (which === this.joined) {
       this.releaseHeld(true);
       if (say.flush) this.flushWindow();
+      if (moved !== null) this.send({ type: 'moved', epoch: moved }, which);
       if (say.leaving && this.host.role() === 'editor' && this.knowsPeer()) this.announce(true);
       this.joined = null;
       this.resetRoomState();
     }
-    const out = this.outChain;
-    await out;
+    await this.outChain;
     which.pacer.flushAll();
+    if (moved !== null && !isOpen(which) && (await this.opened(which, MOVED_CLOSE_MS))) {
+      this.send({ type: 'moved', epoch: moved }, which);
+      await this.outChain;
+      which.pacer.flushAll();
+    }
     which.left = true;
     which.room.leave();
     if (!this.closed) this.host.changed();
+  }
+
+  /** True once a relay of the room opens, false after `ms` without one. */
+  private opened(j: Joined, ms: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        j.onOpen = null;
+        resolve(false);
+      }, ms);
+      j.onOpen = () => {
+        clearTimeout(timer);
+        j.onOpen = null;
+        resolve(true);
+      };
+    });
   }
 
   private resetRoomState(): void {
@@ -1065,6 +1099,7 @@ export class CollabSession {
     const opened = relays.some((r, i) => r.state === 'open' && before[i]?.state !== 'open');
     if (opened) {
       j.openedOnce = true;
+      j.onOpen?.();
       // Rule 1: a relay opening is the cue to resync, unless a request is out already.
       if (j === this.joined && !this.awaiting) this.requestJoin();
     }

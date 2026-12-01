@@ -181,3 +181,50 @@ describe('a compile that never ends', () => {
     expect(d.compiler.inFlight).toBe(0);
   });
 });
+
+describe('the engine and the project left (EngineOneCompile, cx1)', () => {
+  it("is free for the next project's compile at once, also from a run that would still end", async () => {
+    const d = device();
+    const a = await openLinked(d, 'Left');
+    a.editor.setText('main.tex', doc('Left'));
+    a.session.compileNow();
+    // Inside A's first pass (each run takes 100 ms); a second one was to follow.
+    await tick(50);
+    expect(d.compiler.inFlight).toBe(1);
+    closeLater(a.session);
+
+    const b = await openLinked(d, 'Next');
+    b.editor.setText('main.tex', doc('Next'));
+    b.session.compileNow();
+    await tick(10);
+    // A's run is off the engine and B's is on it: two runs, one in flight, long before A's would have ended.
+    expect(d.compiler.runs).toHaveLength(2);
+    expect(d.compiler.inFlight).toBe(1);
+    expect(new TextDecoder().decode(d.compiler.runs[1]?.files.get('main.tex'))).toBe(doc('Next'));
+    await tick(60_000);
+    // Nothing of A's compile came back: every later run is B's.
+    expect(d.compiler.runs.slice(1).every((r) => new TextDecoder().decode(r.files.get('main.tex')) === doc('Next'))).toBe(true);
+    expect(b.session.getCompileState()).toMatchObject({ status: 'done', outcome: 'ok' });
+  });
+
+  it('a project left while the engine loads runs nothing on it; the load serves the next project', async () => {
+    const d = device();
+    let loaded: () => void = () => {};
+    const loading = new Promise<void>((resolve) => (loaded = resolve));
+    vi.spyOn(d.compiler, 'warmUp').mockImplementation(() => loading);
+    const a = await openLinked(d, 'Left');
+    a.editor.setText('main.tex', doc('Left'));
+    a.session.compileNow();
+    await tick(10);
+    closeLater(a.session);
+    const b = await openLinked(d, 'Next');
+    b.editor.setText('main.tex', doc('Next'));
+    b.session.compileNow();
+    await tick(10);
+    expect(d.compiler.runs).toHaveLength(0);
+    loaded();
+    await tick(60_000);
+    expect(d.compiler.runs.every((r) => new TextDecoder().decode(r.files.get('main.tex')) === doc('Next'))).toBe(true);
+    expect(b.session.getCompileState()).toMatchObject({ status: 'done', outcome: 'ok' });
+  });
+});

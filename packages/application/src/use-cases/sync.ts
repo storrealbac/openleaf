@@ -3,7 +3,7 @@ import type { Ports, RemoteListing, SyncState } from '../index';
 import type { ProjectDocument } from '../shared/ports/project-document';
 import type { StoredProject } from '../shared/ports/project-store';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../shared/ports/remote-store';
-import { referencedBlobs, storedProject } from './import-export';
+import { MAX_SAVE_ROUNDS, referencedBlobs, storedProject } from './import-export';
 import { decodeProjectFile, encodeProjectFile, projectFileName } from './project-file';
 import { ChatPart, chatFactoryOf, chatFingerprint, mergeChatBytes } from './chat';
 
@@ -518,24 +518,8 @@ export class RemoteSync {
       theirs.destroy();
     }
     this.learnRole(meta.canEdit);
-    // Blobs first, so a compile started by the merge finds the new binaries.
-    this.host.addBlobs(content.blobs);
-    this.merging = true;
-    try {
-      this.host.document.merge(content.state);
-      // M4i: the two chats merged (a part this version cannot read is kept as it is).
-      this.host.chat?.mergeSaved(content.chat);
-    } finally {
-      this.merging = false;
-    }
-    this.host.merged?.();
+    this.mergeIn(content);
     this.remoteName = meta.name;
-    const before = this.access;
-    const merged = before && content.access ? mergeAccess(before, content.access) : (before ?? content.access);
-    if (!sameAccess(before, merged)) {
-      this.access = merged;
-      this.host.accessChanged?.(merged);
-    }
     if (this.fingerprint() === remoteFp) {
       // The remote now holds everything this side has.
       this.uploadedSeq = this.changeSeq;
@@ -545,6 +529,57 @@ export class RemoteSync {
     }
     // The fingerprint is always that of the content at `revision`.
     await this.setLink(gen, { remoteId: link.remoteId, revision: meta.revision, syncedAt: this.ports.now(), syncedFingerprint: remoteFp, canEdit: meta.canEdit, owner: linkOwner(meta, link) });
+  }
+
+  /**
+   * Merges another copy of the project into the session: a downloaded Drive file, or the record another writer
+   * stored on this device. Blobs, document, chat and access list; none of it counts as the user's change.
+   */
+  private mergeIn(content: { state: Uint8Array; blobs: ReadonlyMap<string, Uint8Array>; access: ProjectAccess | null; chat?: Uint8Array | null }): void {
+    // Blobs first, so a compile started by the merge finds the new binaries.
+    this.host.addBlobs(content.blobs);
+    this.merging = true;
+    try {
+      this.host.document.merge(content.state);
+      // M4i: the two chats merged (a part this version cannot read is kept as it is).
+      this.host.chat?.mergeSaved(content.chat ?? null);
+    } finally {
+      this.merging = false;
+    }
+    this.host.merged?.();
+    const before = this.access;
+    const merged = before && content.access ? mergeAccess(before, content.access) : (before ?? content.access);
+    if (!sameAccess(before, merged)) {
+      this.access = merged;
+      this.host.accessChanged?.(merged);
+    }
+  }
+
+  /**
+   * Another writer of this device's record (another tab, the dashboard) saved it since this session last did: its
+   * record is merged in as a pulled Drive file is, and its Drive link is learnt (learnLink). Used by the session
+   * before it saves again, so neither writer drops what the other saved.
+   */
+  absorbStored(stored: StoredProject): void {
+    this.mergeIn(stored);
+    this.learnLink(stored.remote);
+  }
+
+  /**
+   * Another writer stored a Drive link for this project (the dashboard's "Save to Google Drive", another tab). A
+   * service with no link, and none being made, takes it and runs as a linked one from now on. True when taken.
+   * A service with a link keeps its own (the remote file says which revision is newer at the next run).
+   */
+  learnLink(link: RemoteLink | null): boolean {
+    if (!link || this.link || this.linking || this.closed) return false;
+    this.link = { ...link, owner: ownerOf(link) };
+    this.gone = false;
+    this.canEdit = link.canEdit;
+    this.mustUpload = this.fingerprint() !== link.syncedFingerprint;
+    this.emit(this.mustUpload ? { status: 'pending' } : { status: 'synced', at: link.syncedAt });
+    this.subscribeAuth();
+    if (this.timers) void this.request();
+    return true;
   }
 
   private async remoteMeta(gen: number): Promise<RemoteProjectMeta | null> {
@@ -823,19 +858,23 @@ async function storeMerged(
   chat: ChatPart,
 ): Promise<void> {
   try {
-    const stored = await ports.store.load(id);
-    if (!stored) return;
-    const merged = ports.documents.decode(stored.state);
-    try {
-      merged.merge(doc.encode());
-      const allBlobs = new Map([...stored.blobs, ...blobs]);
-      const storedAccess = stored.access && access ? mergeAccess(stored.access, access) : (stored.access ?? access);
-      // The compile choices are this device's: kept as stored.
-      // The chat as stored, with what this run holds merged in.
-      const storedChat = mergeChatBytes(chatFactoryOf(ports), stored.chat, chat.bytes());
-      await ports.store.save(storedProject(ports, id, merged, allBlobs, stored.aux, stored.prefetch, link, storedAccess, stored.compile, storedChat));
-    } finally {
-      merged.destroy();
+    // Saved against the write counter it loaded: when a tab saved in between, merged again into what is stored now.
+    for (let round = 1; round <= MAX_SAVE_ROUNDS; round++) {
+      const stored = await ports.store.load(id);
+      if (!stored) return;
+      const merged = ports.documents.decode(stored.state);
+      try {
+        merged.merge(doc.encode());
+        const allBlobs = new Map([...stored.blobs, ...blobs]);
+        const storedAccess = stored.access && access ? mergeAccess(stored.access, access) : (stored.access ?? access);
+        // The compile choices are this device's: kept as stored.
+        // The chat as stored, with what this run holds merged in.
+        const storedChat = mergeChatBytes(chatFactoryOf(ports), stored.chat, chat.bytes());
+        const result = await ports.store.save(storedProject(ports, id, merged, allBlobs, stored.aux, stored.prefetch, link, storedAccess, stored.compile, storedChat), { writes: stored.writes ?? 0 });
+        if (result?.status !== 'changed') return;
+      } finally {
+        merged.destroy();
+      }
     }
   } catch {
     // A failed local store: the link stays as it was, and the next sync repairs it.

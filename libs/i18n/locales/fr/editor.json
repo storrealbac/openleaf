@@ -646,7 +646,7 @@
       "offline": "Ce navigateur est hors ligne. Connectez-vous à Internet et réessayez.",
       "readOnly": "Vous pouvez seulement consulter ce projet : vous ne pouvez pas modifier ses fichiers de références.",
       "notLinked": "Ce fichier a été délié ou supprimé pendant son actualisation. Rien n’a été modifié.",
-      "linkTargetChanged": "Un fichier portant ce nom est apparu pendant la récupération des références. Ce fichier a été conservé et rien n’a été écrit.",
+      "linkTargetChanged": "Le fichier portant ce nom a changé pendant la récupération des références. Rien n’a été écrit.",
       "other": "Un problème est survenu en communiquant avec Zotero. Réessayez."
     }
   },

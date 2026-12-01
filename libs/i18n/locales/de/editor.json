@@ -620,7 +620,7 @@
       "offline": "Dieser Browser ist offline. Stellen Sie eine Internetverbindung her und versuchen Sie es noch einmal.",
       "readOnly": "Sie können dieses Projekt nur ansehen und deshalb seine Literaturdateien nicht ändern.",
       "notLinked": "Die Verknüpfung dieser Datei wurde während der Aktualisierung gelöst, oder die Datei wurde entfernt. Es wurde nichts geändert.",
-      "linkTargetChanged": "Während die Literatur abgerufen wurde, ist eine Datei mit diesem Namen entstanden. Diese Datei wurde behalten, und es wurde nichts geschrieben.",
+      "linkTargetChanged": "Die Datei mit diesem Namen hat sich geändert, während die Literatur abgerufen wurde. Es wurde nichts geschrieben.",
       "other": "Bei der Verbindung mit Zotero ist etwas schiefgegangen. Versuchen Sie es noch einmal."
     }
   },

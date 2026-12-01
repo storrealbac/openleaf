@@ -646,7 +646,7 @@
       "offline": "Este navegador no tiene conexión. Conéctate a internet e inténtalo de nuevo.",
       "readOnly": "Solo puedes ver este proyecto, así que no puedes cambiar sus archivos de referencias.",
       "notLinked": "Este archivo se desvinculó o se eliminó mientras se actualizaba. No se cambió nada.",
-      "linkTargetChanged": "Apareció un archivo con este nombre mientras se traían las referencias. Se conservó ese archivo y no se escribió nada.",
+      "linkTargetChanged": "El archivo con este nombre cambió mientras se traían las referencias. No se escribió nada.",
       "other": "Algo salió mal al comunicarse con Zotero. Inténtalo de nuevo."
     }
   },

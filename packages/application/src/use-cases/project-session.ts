@@ -1135,7 +1135,8 @@ class Session implements ProjectSession {
 
   /**
    * The claim against the store: the link the record keeps. Null when the record changed every round; rejects when it
-   * is gone (ProjectDeletedError) or the store fails. `start` gets the link the session held when the claim began, before it takes the new one.
+   * is gone (ProjectDeletedError) or the store fails. `start` gets the link the session held when the claim began,
+   * before it takes the new one.
    */
   private async claimStored(link: RemoteLink, known: string | null, start: { remote: RemoteLink | null }): Promise<{ kept: RemoteLink | null } | null> {
     start.remote = this.remote;

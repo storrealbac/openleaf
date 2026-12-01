@@ -281,6 +281,34 @@ describe('createIndexedDbStore', () => {
     expect((await store.load('p'))?.state).toEqual(encoder.encode('at page hide'));
   });
 
+  it('after a refused checked save, an urgent save puts the blobs it uses itself, though the page goes before the repair step', async () => {
+    const dbName = freshDbName();
+    const tab1 = createIndexedDbStore(dbName);
+    const tab2 = createIndexedDbStore(dbName);
+    const image = encoder.encode('image');
+    await tab1.save(project('p', 1, { blobs: new Map([[HASH_A, image]]) }));
+    const seen1 = (await tab1.load('p'))?.writes ?? 0;
+    const seen2 = (await tab2.load('p'))?.writes ?? 0;
+    // Tab 2 removes the image and saves; tab 1, which still has it, is refused.
+    expect(await tab2.save(project('p', 2, { state: encoder.encode('tab 2') }), { writes: seen2 })).toMatchObject({ status: 'saved' });
+    expect(await tab1.save(project('p', 3, { blobs: new Map([[HASH_A, image]]) }), { writes: seen1 })).toMatchObject({ status: 'changed' });
+    // Tab 1 saves urgently at page hide, with the image; the page is gone before any later transaction is created.
+    const transaction = IDBDatabase.prototype.transaction;
+    let saved: ReturnType<typeof tab1.save>;
+    try {
+      saved = tab1.save(project('p', 4, { state: encoder.encode('at page hide'), blobs: new Map([[HASH_A, image]]) }), { writes: seen1, urgent: true });
+      IDBDatabase.prototype.transaction = () => {
+        throw new Error('the page is gone');
+      };
+      await saved.catch(() => null);
+    } finally {
+      IDBDatabase.prototype.transaction = transaction;
+    }
+    const stored = await createIndexedDbStore(dbName).load('p');
+    expect(stored?.state).toEqual(encoder.encode('at page hide'));
+    expect(stored?.blobs.get(HASH_A)).toEqual(image);
+  });
+
   it('a record saved before the write counter loads with 0, and a checked save with 0 writes it', async () => {
     const dbName = freshDbName();
     await createIndexedDbStore(dbName).save(project('p', 1));

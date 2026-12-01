@@ -1120,3 +1120,81 @@ describe('an editor who stands by, after its changed access list reached Drive b
     await typedWaitsForTheSaver(x);
   });
 });
+
+describe('a binary file the project names whose bytes are not here (drive-sync-runs cx1)', () => {
+  const image = new TextEncoder().encode('image bytes');
+
+  /** A peer's update names an image whose bytes never came here; `file` is what the peer's own upload writes, with the bytes or without. */
+  async function imageMissing() {
+    const h = await linked();
+    const hash = await h.ports.crypto.sha256Hex(image);
+    const peer = h.ports.documents.decode(h.session.document.encode()) as MemoryProjectDocument;
+    peer.setBinary('fig.png', hash, image.length);
+    h.editor.applyUpdate(peer.updateSince(h.session.document.stateVector()));
+    expect(h.session.document.listFiles().get('fig.png')).toMatchObject({ kind: 'binary' });
+    const file = (blobs: ReadonlyMap<string, Uint8Array>) => encodeProjectFile(h.ports, { state: peer.encode(), blobs, access: null, chat: null }, Date.now());
+    return { h, hash, peer, whole: () => file(new Map([[hash, image]])) };
+  }
+
+  const downloads = (remote: MemoryRemoteStore) => remote.calls.filter((c) => c.op === 'download').length;
+
+  for (const recorded of [false, true]) {
+    it(`GetsImage: the bytes that Drive holds are read${recorded ? ', also after the saver said `saved`' : ''}, and the own edit reaches Drive`, async () => {
+      const { h, peer, whole } = await imageMissing();
+      const meta = h.remote.writeBehind(h.remoteId, await whole());
+      if (recorded) {
+        const sync = (h.session as unknown as { sync: RemoteSync }).sync;
+        expect(sync.recordSaved(meta.revision, contentFingerprint(peer))).toBe(true);
+      }
+      h.editor.createText('mine.tex', 'mine\n');
+      await tick(EDIT_TO_UPLOAD + 100);
+      expect(h.session.readBinary('fig.png')).toEqual(image);
+      expect((await remoteDoc(h)).readText('mine.tex')).toBe('mine\n');
+      expect(h.session.getSyncState().status).toBe('synced');
+      expect(h.session.hasUnsynced()).toBe(false);
+      await h.session.close();
+    });
+  }
+
+  it('GetsImage: also when the project is opened again without the bytes', async () => {
+    const { h, whole } = await imageMissing();
+    h.editor.createText('mine.tex', 'mine\n');
+    h.remote.failWith('network');
+    await h.session.close();
+    await tick(100);
+    h.remote.writeBehind(h.remoteId, await whole());
+    h.remote.failWith(null);
+    h.session = await h.app.openProject(h.session.id);
+    h.session.setAutoCompile(false);
+    await tick(1_000);
+    expect(h.session.readBinary('fig.png')).toEqual(image);
+    expect((await remoteDoc(h)).readText('mine.tex')).toBe('mine\n');
+    await h.session.close();
+  });
+
+  it('while Drive has them no more than here: the state says so, one download for each revision of Drive, and the edit goes once they arrive', async () => {
+    const { h, whole } = await imageMissing();
+    h.editor.createText('mine.tex', 'mine\n');
+    await tick(EDIT_TO_UPLOAD + 100);
+    expect(h.session.getSyncState()).toMatchObject({ status: 'error', reason: 'other' });
+    expect(h.session.hasUnsynced()).toBe(true);
+    expect(updates(h.remote)).toEqual([]);
+    expect(downloads(h.remote)).toBe(1);
+    await tick(5 * REMOTE_CHECK_MS);
+    expect(downloads(h.remote)).toBe(1);
+    expect(h.session.getSyncState()).toMatchObject({ status: 'error', reason: 'other' });
+    // Drive moves, still without the bytes: read once more.
+    await otherDeviceWrites(h, (d) => d.createText('other.tex', 'other\n'));
+    await tick(3 * REMOTE_CHECK_MS);
+    expect(downloads(h.remote)).toBe(2);
+    expect(h.session.document.readText('other.tex')).toBe('other\n');
+    // The peer's upload brings them.
+    const content = await decodeProjectFile(h.ports, await whole());
+    h.remote.writeBehind(h.remoteId, await encodeProjectFile(h.ports, { state: h.session.document.encode(), blobs: content.blobs, access: null, chat: null }, Date.now()));
+    await tick(REMOTE_CHECK_MS + 1_000);
+    expect(h.session.readBinary('fig.png')).toEqual(image);
+    expect((await remoteDoc(h)).readText('mine.tex')).toBe('mine\n');
+    expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+});

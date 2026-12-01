@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotOwnMessageError, ReadOnlyProjectError, ReferenceAuthError, type App, type CollabState, type Ports, type ProjectSession } from '../index';
 import type { ChatDocument } from '../features/chat/chat-document-port';
 import type { Account } from '../shared/ports/auth';
-import { RemoteAuthError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../shared/ports/remote-store';
+import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,
@@ -774,6 +774,111 @@ describe('joining while relays open at different moments (J1, J2, J3)', () => {
     const asked = w.hub.sent(a.transport);
     expect((await opened(keys, asked)).map((m) => m.type)).toEqual(['sync-request', 'sync-request']);
     expect(new Set(asked.map((f) => f.relay))).toEqual(new Set([0, 1]));
+    await closeAll(w);
+  });
+});
+
+describe('opening a shared project with something to upload that cannot be written (J9, J10)', () => {
+  /** The tab goes: what it stores at page hide is stored, nothing is said in the room, and nothing of it runs any more. */
+  async function tabGoes(w: World, b: Browser): Promise<void> {
+    await b.session.flush();
+    w.hub.disconnect(b.transport);
+    const gone = b.session as unknown as { sync: { close(): void }; collab: { closed: boolean }; closed: boolean; saveTimer: ReturnType<typeof setTimeout> | null; versionTimer: ReturnType<typeof setTimeout> | null };
+    gone.sync.close();
+    gone.collab.closed = true;
+    gone.closed = true;
+    for (const timer of [gone.saveTimer, gone.versionTimer]) if (timer !== null) clearTimeout(timer);
+  }
+
+  async function reopen(b: Browser): Promise<void> {
+    b.session = await b.app.openProject(b.session.id);
+    watch(b);
+  }
+
+  const reads = (b: Browser, path: string): string | null => (b.session.document.listFiles().has(path) ? b.session.document.readText(path) : null);
+  const refused = () => Promise.reject(new RemoteQuotaError('update: Google Drive answered 403 storageQuotaExceeded'));
+
+  it('Joins (J10): a page reloaded before an image of the room had arrived joins again, gets the image, and its edits reach the others and Drive', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    const image = utf8('image bytes');
+    await a.session.addBinary('img.png', image);
+    await tick(10);
+    expect(b.session.document.listFiles().has('img.png')).toBe(true);
+    await tabGoes(w, b);
+    // The bytes were still on their way: b's record names the image and does not hold it.
+    const stored = await b.store.load(b.session.id);
+    if (stored) await b.store.save({ ...stored, blobs: new Map() });
+    w.hub.reconnect(b.transport);
+    await reopen(b);
+    await tick(ANSWER_WAIT_MS + 5_000);
+    expect(live(b)?.peers).toHaveLength(1);
+    expect(b.session.readBinary('img.png')).toEqual(image);
+    b.session.document.createText('b2.tex', 'b2');
+    a.session.document.createText('a2.tex', 'a2');
+    await tick(SEND_WINDOW_MS + 100);
+    expect([reads(b, 'a2.tex'), reads(a, 'b2.tex')]).toEqual(['a2', 'b2']);
+    await tick(TAKEOVER_MS + UPLOAD_DEBOUNCE_MS);
+    const content = await decodeProjectFile(a.ports, w.drive.file(w.remoteId)?.bytes ?? new Uint8Array());
+    const saved = a.ports.documents.decode(content.state);
+    expect(saved.readText('b2.tex')).toBe('b2');
+    saved.destroy();
+    await closeAll(w);
+  });
+
+  it('Joins (J9): with the Drive full, people see each other and what they type', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    for (const x of [a, b]) x.remote.update = refused;
+    b.session.document.createText('b.tex', 'b');
+    await tick(AUTOSAVE_DEBOUNCE_MS + 100);
+    await b.session.close();
+    await tick(1_000);
+    await reopen(b);
+    await tick(ANSWER_WAIT_MS + 1_000);
+    expect(b.session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-full' });
+    expect(live(b)?.peers).toHaveLength(1);
+    a.session.document.createText('a2.tex', 'a2');
+    b.session.document.createText('b2.tex', 'b2');
+    await tick(SEND_WINDOW_MS + 100);
+    expect([reads(b, 'a2.tex'), reads(a, 'b2.tex')]).toEqual(['a2', 'b2']);
+    await closeAll(w);
+  });
+
+  it('Joins (J9): also when Drive has moved meanwhile: it is read, though nothing can be written', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    b.session.document.createText('b.tex', 'b');
+    b.remote.update = refused;
+    await tick(AUTOSAVE_DEBOUNCE_MS + 100);
+    await b.session.close();
+    a.session.document.createText('moved.tex', 'moved');
+    await tick(TAKEOVER_MS + UPLOAD_DEBOUNCE_MS);
+    for (const x of [a, b]) x.remote.update = refused;
+    await reopen(b);
+    await tick(ANSWER_WAIT_MS + 1_000);
+    expect(b.remote.downloads()).toBeGreaterThan(0);
+    expect(reads(b, 'moved.tex')).toBe('moved');
+    expect(live(b)?.peers).toHaveLength(1);
+    await closeAll(w);
+  });
+
+  it('a project opened with Drive out of reach does not join until Drive answers', async () => {
+    const w = await room(['a', 'b']);
+    const b = by(w, 'b');
+    b.session.document.createText('b.tex', 'b');
+    await b.session.close();
+    await tick(1_000);
+    const list = b.remote.list.bind(b.remote);
+    b.remote.list = () => Promise.reject(new RemoteNetworkError('no network'));
+    const before = b.transport.joins.length;
+    await reopen(b);
+    await tick(10_000);
+    expect(b.transport.joins).toHaveLength(before);
+    b.remote.list = list;
+    await b.session.syncNow();
+    await tick(ANSWER_WAIT_MS);
+    expect(live(b)?.peers).toHaveLength(1);
     await closeAll(w);
   });
 });

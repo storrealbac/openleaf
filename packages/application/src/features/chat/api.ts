@@ -27,6 +27,8 @@ export interface ProjectChat {
   post(text: string): void;                                         // ReadOnlyProjectError for a viewer; ChatError for an empty or too long text, too many too fast, or no author id
   edit(id: string, text: string): void;                             // the author only (NotOwnMessageError); a removed id: nothing
   remove(id: string): void;                                         // an editor, any message; a removed id: nothing
+  /** Reads this device's stored mark again: another open page may have set a later one. onChange tells when it did. */
+  rereadMark(): void;
   unread(): number;  markRead(): void;                              // this device's: others' messages after the mark, and those that came in here dated before it, until markRead()
 }
 

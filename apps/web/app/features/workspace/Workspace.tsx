@@ -54,7 +54,7 @@ import {
   sharePart,
 } from '../../lazy/workspace';
 import { ChatButton } from '../chat/ChatButton';
-import { chatConnection, useChatAuthorId, useChatUnread, useOnline } from '../chat/hooks';
+import { chatConnection, useChatAuthorId, useChatUnread, useOnline, useRereadMark } from '../chat/hooks';
 import { titleWithUnread } from '../chat/model';
 import { CollabBanner, CollabStatus } from '../collab/CollabStatus';
 import { CompileLog } from '../compile-log/CompileLog';
@@ -125,6 +125,7 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   // The tab title follows the project name, also when it is renamed here; unread chat messages come first ("(3) ").
   const appName = t('common:appName');
   const chatUnread = useChatUnread(session.chat);
+  useRereadMark(session.chat);
   useEffect(() => {
     document.title = titleWithUnread(`${settings.name} · ${appName}`, chatUnread);
   }, [settings.name, appName, chatUnread]);

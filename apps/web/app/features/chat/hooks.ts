@@ -73,6 +73,14 @@ export function useMarkRead(chat: ProjectChat, active: boolean): void {
   }, [chat, active, visible]);
 }
 
+/** When the page is shown again: what another open tab of this browser read meanwhile is read here too. */
+export function useRereadMark(chat: ProjectChat): void {
+  const visible = usePageVisible();
+  useEffect(() => {
+    if (visible) chat.rereadMark();
+  }, [chat, visible]);
+}
+
 /** How the chat reaches the others, as the pane says it. */
 export type ChatConnection = 'alone' | 'live' | 'waiting';
 

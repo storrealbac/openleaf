@@ -329,6 +329,20 @@ export class SessionChat implements ProjectChat {
     return me;
   }
 
+  rereadMark(): void {
+    if (this.closed) return;
+    this.host.readMark().then(
+      (mark) => {
+        // Nothing later there, or the first read is still out: that one says it.
+        if (!this.markLoaded || !mark || (this.mark && chatOrder(mark, this.mark) <= 0)) return;
+        this.loaded(mark);
+      },
+      () => {
+        // A store that cannot say changes nothing.
+      },
+    );
+  }
+
   /** The stored mark was read (null: none, or it cannot be). One set here meanwhile stays when it is later. */
   private loaded(mark: ReadMark | null): void {
     if (this.closed) return;

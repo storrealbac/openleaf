@@ -24,9 +24,10 @@ export interface ProjectReferences {
    * Editors only (else ReadOnlyProjectError, and nothing is fetched). Fetches the source and writes it to `path`, a
    * `.bib` path: a new file, or replacing the text of the text file there after the caller confirmed (a binary file
    * there is refused before fetching). A file that takes `path` during the fetch (created there, or renamed onto it)
-   * is kept and nothing is written: LinkTargetChangedError. A file that someone else brought to a newer version of this
-   * very source during the fetch is left as it is, and the call ends as done. `entries`: what the BibTeX reader finds in
-   * the file's text.
+   * is kept and nothing is written: LinkTargetChangedError. The same when the file to replace was, during the fetch,
+   * removed, renamed away, unlinked, or linked to a source that is neither the one it had nor this one. A file that
+   * someone else brought to a newer version of this very source during the fetch is left as it is, and the call ends as
+   * done. `entries`: what the BibTeX reader finds in the file's text.
    */
   link(path: string, source: ReferenceSourceRef, names: { library: string; collection: string | null }, opts?: { signal?: AbortSignal; onProgress?(done: number, total: number | null): void }): Promise<{ entries: number; keys: BibKeyReport }>;
   /**

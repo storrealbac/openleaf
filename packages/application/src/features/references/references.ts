@@ -13,9 +13,10 @@
  * editor, and (refresh) the file still has the link it had (found by file id,
  * so a rename during the fetch is followed); else nothing is written. A link
  * writes only onto what the caller decided on: a path that was free must still
- * be free, and a file that was there must still be that file (a collaborator
- * may create or rename a file onto the path during the fetch:
- * LinkTargetChangedError, and their file is kept). Neither puts back an older
+ * be free, and a file that was there must still be that file, with the source it
+ * had (or the one being fetched). A collaborator may create or rename a file onto
+ * the path during the fetch, take the file away, unlink it or link it elsewhere:
+ * LinkTargetChangedError, and what is there is kept. Neither puts back an older
  * library version. When someone else wrote the file during a refresh's fetch (a
  * refresh on another device, a link to the same source), its export is written
  * only if its version is newer than theirs; a link whose file is at a newer
@@ -45,7 +46,11 @@ import { ReadOnlyProjectError } from '../../shared/errors';
 /** refresh() of a file that has no link, or lost it (unlinked, removed, linked elsewhere) while the export was on its way. */
 export class NotLinkedError extends Error {}
 
-/** link() whose path was taken during the export by a file that was not there when it started (created, or renamed onto it). */
+/**
+ * link() whose target is not what it was when the export started: a file took the free path (created, or renamed onto
+ * it), or the file to replace was removed, renamed away, replaced, unlinked, or linked to another source than the one
+ * link() was fetching.
+ */
 export class LinkTargetChangedError extends Error {}
 
 /** Zotero's library versions are whole numbers; a version that is not one is never newer. */
@@ -140,17 +145,20 @@ export class SessionReferences implements ProjectReferences {
     const target = normalizePath(path);
     if (!isBib(target)) throw new Error(`a linked file must be a .bib file: ${target}`);
     this.notBinary(target);
-    // What the caller decided on: a free path (undefined) or the file there now.
-    const decided = this.host.document.fileIds().get(target);
+    // What the caller decided on: a free path (undefined), or the file there now with the source it has.
+    const doc = this.host.document;
+    const decided = doc.fileIds().get(target);
+    const decidedLink = doc.fileLinks().get(target);
     const result = await this.host.source.export(source, this.fetchOptions(opts));
     this.stillWanted(opts.signal);
     if (!result) throw new Error('the reference manager sent no export');
     this.notBinary(target);
-    const there = this.host.document.fileIds().get(target);
-    if (there !== undefined && there !== decided) throw new LinkTargetChangedError(`another file took ${target} while it was fetched; it was kept`);
-    const now = this.host.document.fileLinks().get(target);
+    const now = doc.fileLinks().get(target);
+    const fetched = now !== undefined && sameSource(now, source);
+    const sourceKept = now && decidedLink ? sameSource(now, decidedLink) : now === decidedLink;
+    if (doc.fileIds().get(target) !== decided || !(fetched || sourceKept)) throw new LinkTargetChangedError(`${target} changed while it was fetched; what is there was kept`);
     // A collaborator brought this source to a newer library version during the fetch: theirs stays, and there is nothing left to do.
-    if (now && sameSource(now, source) && isNewer(now.version, result.version)) return report(this.host.document.readText(target));
+    if (fetched && isNewer(now.version, result.version)) return report(doc.readText(target));
     const link: FileLink = {
       provider: 'zotero',
       libraryId: source.libraryId,
@@ -162,7 +170,7 @@ export class SessionReferences implements ProjectReferences {
       refreshedAt: this.host.now(),
       refreshedBy: this.host.author(),
     };
-    this.host.document.setFileLink(target, link, result.text);
+    doc.setFileLink(target, link, result.text);
     return report(result.text);
   }
 

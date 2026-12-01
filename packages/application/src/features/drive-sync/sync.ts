@@ -214,6 +214,10 @@ export class RemoteSync {
   private lastAccessRead = -Infinity;
   /** A remote answer in this session said what the role is. */
   private roleChecked = false;
+  /** A remote answer in this session told what the file holds: it is what the link names, or it was merged, or written. */
+  private read = false;
+  /** The revision downloaded last: the bytes of a binary it does not hold are not in the file. */
+  private pulled: string | null = null;
   private readonly timers: boolean;
 
   private running: Promise<void> | null = null;
@@ -285,6 +289,14 @@ export class RemoteSync {
 
   getLink(): RemoteLink | null {
     return this.link ? { ...this.link } : null;
+  }
+
+  /**
+   * This service read the remote file in this session, whatever became of its runs since (decision 5: a session joins
+   * its room from then on). False again when it goes on with another file.
+   */
+  hasRead(): boolean {
+    return this.read;
   }
 
   /** The remote file does not hold everything here yet: linked with something to upload, or an upload (the first one too) on its way. */
@@ -432,6 +444,8 @@ export class RemoteSync {
     this.retries = 0;
     this.remoteName = null;
     this.roleChecked = false;
+    this.read = false;
+    this.pulled = null;
     this.canEdit = null;
   }
 
@@ -471,6 +485,14 @@ export class RemoteSync {
     return this.unsynced() && (!this.standby || force);
   }
 
+  /** A current binary file whose bytes are not here (they are on their way in the room, or only in the remote file): it cannot be written. */
+  private lacks(): string | null {
+    for (const [path, entry] of this.host.document.listFiles()) {
+      if (entry.kind === 'binary' && !this.host.blobs.has(entry.hash)) return `missing content for ${path} (${entry.hash})`;
+    }
+    return null;
+  }
+
   private request(): Promise<void> {
     if (!this.canSync()) return Promise.resolve();
     const running = this.running;
@@ -506,16 +528,21 @@ export class RemoteSync {
       let checked: RemoteProjectMeta | null | undefined;
       // The stored role may be stale (the owner changed it while this device was away): checked once per session first.
       if (!this.roleChecked && this.uploads(force)) checked = await this.remoteMeta(gen);
+      if (checked && checked.revision === this.current().revision) this.read = true;
       let merges = 0;
       for (;;) {
-        if (this.uploads(force)) {
+        // Bytes that are not here may be in the remote file: it is read before it is written, once for each revision.
+        const lacks = this.uploads(force) ? this.lacks() : null;
+        if (this.uploads(force) && lacks === null) {
           checked = undefined;
           if (await this.upload(gen)) break;
         } else {
           const meta = checked !== undefined ? checked : await this.remoteMeta(gen);
           checked = undefined;
-          if (meta && meta.revision === this.current().revision) {
+          if (meta && meta.revision === this.current().revision && (lacks === null || meta.revision === this.pulled)) {
             this.remoteName = meta.name;
+            this.read = true;
+            if (lacks !== null) throw new Error(lacks);
             break;
           }
           // Moved, or not listed: the download tells which (a gone file rejects with RemoteNotFoundError).
@@ -523,6 +550,8 @@ export class RemoteSync {
         merges++;
         await this.pull(gen);
         if (!this.uploads(force)) break;
+        const still = this.lacks();
+        if (still !== null) throw new Error(still);
         if (merges >= MAX_MERGE_ROUNDS) {
           this.finish({
             status: 'error',
@@ -538,6 +567,9 @@ export class RemoteSync {
       this.finish(this.unsynced() ? { status: 'pending' } : { status: 'synced', at: this.ports.now() });
     } catch (error) {
       if (error === STALE || gen !== this.gen || this.closed) return;
+      // A full remote refuses the write before it says whether the file moved: it is read all the same, once.
+      if (error instanceof RemoteQuotaError && !this.read) await this.pull(gen).catch(() => {});
+      if (gen !== this.gen || this.closed) return;
       this.finish(stateFor(error));
     }
   }
@@ -568,6 +600,7 @@ export class RemoteSync {
         return false;
       }
       this.uploadedSeq = seq;
+      this.read = true;
       this.inDrive = access;
       if (this.access === access) this.accessDue = false;
       // The access list changed while uploading: still to be written.
@@ -598,6 +631,8 @@ export class RemoteSync {
       theirs.destroy();
     }
     this.learnRole(meta.canEdit);
+    this.read = true;
+    this.pulled = meta.revision;
     this.mergeIn(content);
     this.inDrive = content.access;
     if (sameAccess(this.access, content.access)) this.accessDue = false;
@@ -662,6 +697,8 @@ export class RemoteSync {
     this.retries = 0;
     this.remoteName = null;
     this.roleChecked = false;
+    this.read = false;
+    this.pulled = null;
     this.canEdit = link.canEdit;
     this.mustUpload = this.fingerprint() !== link.syncedFingerprint;
     this.emit(this.mustUpload ? { status: 'pending' } : { status: 'synced', at: link.syncedAt });
@@ -782,6 +819,8 @@ export class RemoteSync {
       if (this.closed) return;
       this.link = link;
       this.gone = false;
+      this.read = !existed;
+      this.pulled = null;
       this.uploadedSeq = seq;
       this.mustUpload = existed;
       this.retries = 0;

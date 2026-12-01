@@ -153,8 +153,8 @@ class Session implements ProjectSession {
   /** Null when no relay is configured. */
   private readonly collab: CollabSession | null = null;
   private deviceKey: Uint8Array | null = null;
-  /** A run of the sync read the remote file in this session (decision 5: joining starts from Drive). */
-  private readRemote = false;
+  /** The run that read the remote file in this session (RemoteSync.hasRead) has been seen to end: the room was joined then, if there was one. */
+  private readSeen = false;
   private registering = false;
   /** This browser lacks the algorithms: collaboration stays off. */
   private cryptoMissing = false;
@@ -658,7 +658,8 @@ class Session implements ProjectSession {
   private maybeJoin(): void {
     const collab = this.collab;
     const access = this.sync.getAccess();
-    if (!collab || this.closed || collab.isLost() || !access || !this.readRemote || !this.deviceKey) return;
+    // Decision 5: joining starts from Drive, whether what is here could be written there or not.
+    if (!collab || this.closed || collab.isLost() || !access || !this.sync.hasRead() || !this.deviceKey) return;
     if (this.sync.getCanEdit() === null) return;
     if (this.getRole() === 'editor') this.register(access, this.deviceKey);
     if (!collab.isJoined()) {
@@ -711,7 +712,7 @@ class Session implements ProjectSession {
     if (rotating) this.notePending();
     else this.collab.setAccess(access);
     // After a rotation by someone else this device's key may need listing again (it is, unless removed).
-    if (this.readRemote && this.deviceKey && this.getRole() === 'editor') this.register(access, this.deviceKey);
+    if (this.sync.hasRead() && this.deviceKey && this.getRole() === 'editor') this.register(access, this.deviceKey);
     // Sharing turned on in another tab or on another device, after this session's first read of Drive.
     if (!this.collab.isJoined()) this.maybeJoin();
   }
@@ -759,8 +760,9 @@ class Session implements ProjectSession {
   private syncStateChanged(s: SyncState): void {
     if (this.closed) return;
     this.notePending();
-    if ((s.status === 'synced' || s.status === 'pending') && !this.readRemote && this.sync.getCanEdit() !== null) {
-      this.readRemote = true;
+    if (!this.sync.hasRead()) this.readSeen = false;
+    else if (!this.readSeen && s.status !== 'syncing' && this.sync.getCanEdit() !== null) {
+      this.readSeen = true;
       this.maybeJoin();
     }
     if (s.status === 'error' && s.reason === 'remote-gone' && this.sync.getAccess() && this.collab) {
@@ -1549,8 +1551,6 @@ class Session implements ProjectSession {
     const moved = kept.remote?.remoteId !== this.remote?.remoteId;
     this.remote = kept.remote;
     this.linkChosenAt = kept.at;
-    // Decision 5: this session has not read the file it goes on with.
-    if (moved) this.readRemote = false;
     this.sync.absorbStored(stored, kept.remote, moved);
   }
 

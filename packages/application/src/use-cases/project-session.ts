@@ -1032,6 +1032,7 @@ class Session implements ProjectSession {
 
   /** The claim against the store; null when it could not write (failed, removed, or changed every round). */
   private async claimStored(link: RemoteLink, known: string | null): Promise<RemoteLink | null> {
+    const wasLinked = this.remote !== null;
     for (let round = 1; round <= MAX_SAVE_ROUNDS; round++) {
       const stored = await this.ports.store.load(this.id);
       if (!stored) return null;
@@ -1041,6 +1042,9 @@ class Session implements ProjectSession {
         return { ...theirs };
       }
       let result: Awaited<ReturnType<typeof this.ports.store.save>>;
+      // The session takes the link before the write is issued: an urgent save (close, page hide) issued while it runs
+      // lands after it and must carry the link too, or it writes the record back without it.
+      this.remote = { ...link };
       if (this.closed) {
         result = await this.ports.store.save({ ...stored, remote: { ...link } }, { writes: stored.writes ?? 0 });
         // Nobody else wrote since this session did: the record is this session's last save with the link.
@@ -1050,8 +1054,6 @@ class Session implements ProjectSession {
       }
       if (result?.status === 'changed') continue;
       if (result?.status === 'gone') return null;
-      const wasLinked = this.remote !== null;
-      this.remote = { ...link };
       // M4g: as in storeLink, a device-only project's tags and flags move to its Drive key.
       if (!wasLinked) await moveProjectKey(this.ports, this.id, link.remoteId);
       return link;
@@ -1068,11 +1070,13 @@ class Session implements ProjectSession {
       this.absorb(stored);
       this.writes = stored.writes ?? 0;
     }
+    // After the merge, which may have taken the stored link: the session holds this one from now on (see claimStored).
+    this.remote = { ...link };
     this.dirty = false;
     const taken = this.snapshots + 1;
     let result: Awaited<ReturnType<typeof this.ports.store.save>>;
     try {
-      result = await this.ports.store.save({ ...this.snapshot(), remote: { ...link } }, { writes: this.writes });
+      result = await this.ports.store.save(this.snapshot(), { writes: this.writes });
     } catch (error) {
       if (taken === this.snapshots) this.dirty = true;
       throw error;

@@ -178,6 +178,15 @@ class Session implements ProjectSession {
    * it back. A claim that runs meanwhile finds the record without it and keeps it as the link stored first.
    */
   private erased: RemoteLink | null = null;
+  /**
+   * Settles when the store has answered every urgent save issued so far, so `erased` says what they wrote over. A
+   * claim waits for it after its read: the store answers an urgent save after a read created later (its blobs take a
+   * second transaction). Never rejects, and waits for no save's turn (`writing`), so a claim waiting for it cannot
+   * wait for itself.
+   */
+  private urgentAnswers: Promise<void> = Promise.resolve();
+  /** The counter of the last record an urgent save of this session wrote, known before its follow-up sets `wrote`. */
+  private urgentWrote: number | null = null;
   /** A save waiting for its turn; a save asked for meanwhile is this one (it takes its snapshot when it starts). */
   private nextSave: Promise<void> | null = null;
   /** Counts the snapshots handed to the store: a failed save leaves the project dirty unless a later one holds its changes. */
@@ -1063,6 +1072,7 @@ class Session implements ProjectSession {
     const wasLinked = this.remote !== null;
     for (let round = 1; round <= MAX_SAVE_ROUNDS; round++) {
       const stored = await this.ports.store.load(this.id);
+      await this.urgentAnswers;
       if (!stored) return null;
       const theirs = stored.remote;
       if (theirs && theirs.remoteId !== link.remoteId && theirs.remoteId !== known) {
@@ -1070,8 +1080,9 @@ class Session implements ProjectSession {
         return { ...theirs };
       }
       // Another writer's link that an urgent save of this session wrote over (see `erased`): it was stored first, so it
-      // is written back and stays, and this session's new file goes to Drive's trash.
-      const erased = !theirs && this.erased && this.erased.remoteId !== link.remoteId && this.erased.remoteId !== known ? { ...this.erased } : null;
+      // is written back and stays, and this session's new file goes to Drive's trash. Whatever that save stored in its
+      // place: no link, the file this one replaces, or this new file (a claim's write refused after it took it).
+      const erased = this.erased && this.erased.remoteId !== link.remoteId && this.erased.remoteId !== known ? { ...this.erased } : null;
       const target = erased ?? link;
       let result: Awaited<ReturnType<typeof this.ports.store.save>>;
       // The session takes the link before the write is issued: an urgent save (close, page hide) issued while it runs
@@ -1171,14 +1182,18 @@ class Session implements ProjectSession {
     // Known as soon as the store answers, not when the follow-up's turn comes: a claim running meanwhile (chained
     // before the follow-up) must not take the record without this link for a record that never had one.
     let erased: RemoteLink | null = null;
-    issued.then(
+    const answered = issued.then(
       (result) => {
-        const replaced = result?.status === 'saved' ? result.overwritten : null;
-        if (!replaced?.remote || replaced.writes === this.wrote || this.sync.forgets(replaced.remote)) return;
+        if (result?.status !== 'saved') return;
+        const replaced = result.overwritten;
+        const own = replaced?.writes === this.wrote || replaced?.writes === this.urgentWrote;
+        this.urgentWrote = result.writes;
+        if (!replaced?.remote || own || this.sync.forgets(replaced.remote)) return;
         erased = this.erased = { ...replaced.remote };
       },
       () => {},
     );
+    this.urgentAnswers = Promise.all([this.urgentAnswers, answered]).then(() => {});
     const run = this.writing.then(
       () => issued,
       () => issued,

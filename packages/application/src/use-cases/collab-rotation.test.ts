@@ -254,6 +254,18 @@ function refuseOnRemove(owner: Browser, removed: Browser): void {
   })(owner.sharing.remove.bind(owner.sharing));
 }
 
+/** Two editors, the saver and the one who stands by, and c, whom one of the two removes. */
+async function twoAndCarol() {
+  const w = await room(['b', 'c']);
+  const [a, b, c] = w.browsers as [Browser, Browser, Browser];
+  // c cannot save: one of a and b is the saver.
+  (c.ports.auth as FakeAuth).expire();
+  await tick(1_000);
+  const s = a.session.getCollabState();
+  const [saver, standby] = s.status === 'live' && s.saver === 'me' ? [a, b] : [b, a];
+  return { w, c, saver, standby };
+}
+
 /** Owner a (sharing on) and the editors named, settled: everyone listed and in room 1. */
 async function room(names: readonly string[] = ['b', 'c']): Promise<World> {
   const w: World = { hub: new MemoryRelayHub(), drive: new MemoryRemoteStore(), references: new FakeReferenceService(), remoteId: '', browsers: [] };
@@ -850,18 +862,6 @@ describe('leaving a project in a room, and the tab closes while the goodbye is o
 });
 
 describe("leaving the project while Drive is taking someone's rights away", () => {
-  /** Two editors, the saver and the one who stands by, and c, whom one of the two removes. */
-  async function twoAndCarol() {
-    const w = await room(['b', 'c']);
-    const [a, b, c] = w.browsers as [Browser, Browser, Browser];
-    // c cannot save: one of a and b is the saver.
-    (c.ports.auth as FakeAuth).expire();
-    await tick(1_000);
-    const s = a.session.getCollabState();
-    const [saver, standby] = s.status === 'live' && s.saver === 'me' ? [a, b] : [b, a];
-    return { w, c, saver, standby };
-  }
-
   /** From now on Drive takes a removal, or a role, and its answer comes after release(). */
   function heldAnswers(by: Browser, c: Browser): { release: () => void } {
     const gate = deferred();
@@ -993,5 +993,73 @@ describe("leaving the project while Drive is taking someone's rights away", () =
     upload.release();
     await removal;
     await closeAll(w);
+  });
+});
+
+describe('an editor who is not the saver leaves before its rotation is in Drive (cx15)', () => {
+  /** What c, removed, writes in the old room after that: the other editor does not apply it, and Drive does not hold it. */
+  async function expectHarmless(w: World, c: Browser, other: Browser, old: ProjectAccess): Promise<void> {
+    const next = (await driveFile(w, other)).access;
+    expect(next?.epoch).toBe(2);
+    await tick(REMOTE_CHECK_MS + 1_000);
+    expect(other.transport.rooms()).toEqual([next?.roomId]);
+    await inject(w, c, old, forgedUpdate(c, other, doc('FORGED BY C')));
+    await tick(UPLOAD_DEBOUNCE_MS + 5_000);
+    expect(other.session.document.readText('main.tex')).toBe(doc('Start.'));
+    expect(await driveText(w, other)).toBe(doc('Start.'));
+    await closeAll(w);
+  }
+
+  it('while its file is being made: the last run writes it', async () => {
+    const { w, c, saver, standby } = await twoAndCarol();
+    const carol = await standby.session.invite('c@example.test', 'editor');
+    const old = await accessOf(standby);
+    refuseOnRemove(standby, c);
+    const encoding = deferred();
+    const zip = standby.ports.archive.zip.bind(standby.ports.archive);
+    standby.ports.archive.zip = async (...args: Parameters<typeof zip>) => {
+      await encoding.promise;
+      return zip(...args);
+    };
+    standby.session.removePerson(carol.id).catch(() => {});
+    await tick(10);
+    const closing = standby.session.close();
+    await tick(10);
+    encoding.release();
+    await closing;
+    await tick(5_000);
+    expect(standby.remote.ops.at(-1)).toBe('update:ok');
+    await expectHarmless(w, c, saver, old);
+  });
+
+  it('after the write failed and before the next try: the last run writes it', async () => {
+    const { w, c, saver, standby } = await twoAndCarol();
+    const carol = await standby.session.invite('c@example.test', 'editor');
+    const old = await accessOf(standby);
+    refuseOnRemove(standby, c);
+    standby.remote.updateError = new RemoteNetworkError('no network');
+    await expect(standby.session.removePerson(carol.id)).rejects.toThrow();
+    standby.remote.updateError = null;
+    await standby.session.close();
+    await tick(5_000);
+    await expectHarmless(w, c, saver, old);
+  });
+
+  it('with Drive out of reach for the last run too: the next time the project is opened there', async () => {
+    const { w, c, saver, standby } = await twoAndCarol();
+    const carol = await standby.session.invite('c@example.test', 'editor');
+    const old = await accessOf(standby);
+    refuseOnRemove(standby, c);
+    standby.remote.updateError = new RemoteNetworkError('no network');
+    await expect(standby.session.removePerson(carol.id)).rejects.toThrow();
+    const failed = standby.remote.ops.length;
+    await standby.session.close();
+    await tick(5_000);
+    expect(standby.remote.ops.slice(failed)).toContain('update:failed');
+    standby.remote.updateError = null;
+    standby.session = await standby.app.openProject(standby.session.id);
+    watch(standby);
+    await tick(5_000);
+    await expectHarmless(w, c, saver, old);
   });
 });

@@ -24,7 +24,7 @@ import {
   type MemoryCollabTransport,
   type MemoryProjectDocument,
 } from '../testing/index';
-import { ANNOUNCE_MS, ANSWER_WAIT_MS, HOLD_AFTER_READ_MS, HOLD_BYTES, HOLD_MS, SEND_WINDOW_MS, roomKeys, sealMessage, type Message } from '../features/collab/collab';
+import { ANNOUNCE_MS, ANSWER_WAIT_MS, HOLD_AFTER_READ_MS, HOLD_BYTES, HOLD_MS, MOVED_CLOSE_MS, SEND_WINDOW_MS, roomKeys, sealMessage, type Message } from '../features/collab/collab';
 import { createApp } from './create-app';
 import { decodeProjectFile } from '../shared/project-storage/project-file';
 import { REMOTE_CHECK_MS, TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../features/drive-sync/sync';
@@ -224,6 +224,11 @@ async function inject(w: World, from: Browser, access: ProjectAccess, message: M
   for (const f of frames) w.hub.inject(access.roomId, f);
 }
 
+async function closeAll(w: World): Promise<void> {
+  for (const x of w.browsers) await x.session.close();
+  await tick(0);
+}
+
 /** Once the owner removes someone, that person's account is refused by Drive (as Drive does). */
 function refuseOnRemove(owner: Browser, removed: Browser): void {
   owner.sharing.remove = ((remove) => async (remoteId: string, personId: string) => {
@@ -311,8 +316,7 @@ describe('rotation after a removal while another editor registers its key (cx6)'
     // All of it within d's first periodic Drive check.
     expect(Date.now() - opened).toBeLessThan(REMOTE_CHECK_MS);
 
-    for (const x of w.browsers) await x.session.close();
-    await tick(0);
+    await closeAll(w);
   });
 });
 
@@ -355,8 +359,7 @@ describe('the rotating editor and the removed key (cx1, cx2, cx3)', () => {
     await tick(1_000);
     await a.session.syncNow();
     expect(await driveText(w, a)).toBe(doc('After the removal.'));
-    for (const x of w.browsers) await x.session.close();
-    await tick(0);
+    await closeAll(w);
   });
 
   it('a rotation that Drive refuses leaves the key trusted again, with what it signed meanwhile; the next try withdraws the trust again', async () => {
@@ -404,8 +407,7 @@ describe('the rotating editor and the removed key (cx1, cx2, cx3)', () => {
     expect(a.transport.rooms()).toEqual([(await accessOf(a)).roomId]);
     expect(a.session.document.readText('main.tex')).toBe(doc('Typed by c during the first try.'));
     expect(await driveText(w, a)).toBe(doc('Typed by c during the first try.'));
-    for (const x of w.browsers) await x.session.close();
-    await tick(0);
+    await closeAll(w);
   });
 });
 
@@ -438,11 +440,6 @@ describe('a remaining editor between `moved` and its read of Drive (cx11)', () =
     await tick(100);
     expect(b.transport.rooms()).toEqual([old.roomId]);
     return { w, a, b, c, d, old, next };
-  }
-
-  async function closeAll(w: World): Promise<void> {
-    for (const x of w.browsers) await x.session.close();
-    await tick(0);
   }
 
   it('what the removed person signs meanwhile is neither applied nor saved; what an editor who stays wrote is', async () => {
@@ -524,5 +521,62 @@ describe('a remaining editor between `moved` and its read of Drive (cx11)', () =
     kept.destroy();
     await d.session.close();
     await closeAll(w);
+  });
+});
+
+describe('the owner closes the project before the answer of its rotation (cx5)', () => {
+  /** Owner a removes c; the rotation is in Drive and its answer held when `close` runs. */
+  async function closedDuringRotation(before: (w: World, a: Browser) => void, during: (w: World, a: Browser) => Promise<unknown>) {
+    const w = await room(['b', 'c']);
+    const [a, b, c] = w.browsers as [Browser, Browser, Browser];
+    const carol = await a.session.invite('c@example.test', 'editor');
+    const old = await accessOf(a);
+    refuseOnRemove(a, c);
+    const answer = deferred();
+    a.remote.updateAnswer = answer.promise;
+    a.session.removePerson(carol.id).catch(() => {});
+    await tick(100);
+    expect(await driveEpoch(w, a)).toBe(2);
+    expect(b.transport.rooms()).toEqual([old.roomId]);
+    before(w, a);
+    const closing = a.session.close();
+    await during(w, a);
+    await closing;
+    expect(a.transport.rooms()).toEqual([]);
+    answer.release();
+    return { w, b, old, next: (await driveFile(w, b)).access };
+  }
+
+  it('the editors who stay are told in the old room, and leave it long before their 60 s check', async () => {
+    const { w, b, old, next } = await closedDuringRotation(
+      () => {},
+      () => tick(0),
+    );
+    await tick(5_000);
+    expect(next?.roomId).not.toBe(old.roomId);
+    expect(b.transport.rooms()).toEqual([next?.roomId]);
+    await closeAll(w);
+  });
+
+  it("with the owner's connection gone for a moment, they are told when it is back; close() waits that long and no longer", async () => {
+    const back = await closedDuringRotation(
+      (w, a) => w.hub.disconnect(a.transport),
+      async (w, a) => {
+        await tick(MOVED_CLOSE_MS / 2);
+        expect(a.transport.rooms()).toHaveLength(1);
+        w.hub.reconnect(a.transport);
+        await tick(10);
+        expect(a.transport.rooms()).toEqual([]);
+      },
+    );
+    await tick(5_000);
+    expect(back.b.transport.rooms()).toEqual([back.next?.roomId]);
+    await closeAll(back.w);
+
+    const gone = await closedDuringRotation(
+      (w, a) => w.hub.disconnect(a.transport),
+      () => tick(MOVED_CLOSE_MS + 10),
+    );
+    await closeAll(gone.w);
   });
 });

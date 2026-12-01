@@ -1,0 +1,207 @@
+// ProjectSession.references when two fetches, or a fetch and a collaborator's change, cross: the export is
+// held open by the test and answered late, in the order the formal review found (references-refresh cx1, cx4,
+// cx5). A change made on the session's document while an export is held stands for a collaborator's update
+// arriving over the relay: the relay applies exactly that change to this document.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Ports, ProjectSession } from '../index';
+import type { ReferenceExport, ReferenceSourceRef } from '../features/references/reference-source-port';
+import {
+  FAKE_REFERENCE_COLLECTIONS,
+  FAKE_REFERENCE_KEYS,
+  FAKE_REFERENCE_LIBRARIES,
+  FakeArchive,
+  FakeAuth,
+  FakeCompiler,
+  FakeCrypto,
+  FakeReferenceService,
+  FakeReferenceSource,
+  FakeSharing,
+  MemoryProjectDocumentPort,
+  MemoryProjectStore,
+  MemoryRelayHub,
+  MemoryRemoteStore,
+} from '../testing/index';
+import { createApp } from './create-app';
+import { inMemoryPorts } from '../testing/in-memory-ports';
+
+type ExportOptions = Parameters<FakeReferenceSource['export']>[1];
+interface Held {
+  source: ReferenceSourceRef;
+  opts: ExportOptions;
+  /** What the service answers now: the export as the library is at this moment. */
+  answer(): Promise<ReferenceExport | null>;
+  resolve(value: ReferenceExport | null): void;
+}
+
+async function setup() {
+  const service = new FakeReferenceService();
+  const source = new FakeReferenceSource({ service });
+  let n = 0;
+  const ports: Ports = {
+    ...inMemoryPorts(),
+    compiler: new FakeCompiler({ delayMs: 10 }),
+    store: new MemoryProjectStore(),
+    documents: new MemoryProjectDocumentPort(),
+    archive: new FakeArchive(),
+    crypto: new FakeCrypto(),
+    auth: new FakeAuth({ signedIn: true, account: { email: 'ada@example.test', name: 'Ada Lovelace' } }),
+    remote: new MemoryRemoteStore(),
+    transport: new MemoryRelayHub({ relays: 0 }).transport(),
+    sharing: new FakeSharing(),
+    references: source,
+    newId: () => `p${++n}`,
+    now: () => Date.now(),
+  };
+  const app = createApp(ports);
+  await source.connect(FAKE_REFERENCE_KEYS.good, { remember: false });
+  const s = await app.openProject(await app.createProject('Paper'));
+  s.setAutoCompile(false);
+  const real = source.export.bind(source);
+  const held: Held[] = [];
+  /** From now on every export waits until the test answers it. */
+  const hold = (): void => {
+    source.export = (src, opts) =>
+      new Promise((resolve) => {
+        held.push({ source: src, opts, answer: () => real(src, opts), resolve });
+      });
+  };
+  return { service, s, held, hold };
+}
+
+const thesis = { libraryId: FAKE_REFERENCE_LIBRARIES.user, collectionId: FAKE_REFERENCE_COLLECTIONS.thesis, format: 'bibtex' as const };
+const reading = { libraryId: FAKE_REFERENCE_LIBRARIES.user, collectionId: FAKE_REFERENCE_COLLECTIONS.reading, format: 'bibtex' as const };
+const NAMES = { library: 'Ada Lovelace', collection: 'Thesis' };
+
+function updates(s: ProjectSession): Uint8Array[] {
+  const out: Uint8Array[] = [];
+  s.document.onLocalUpdate((u) => out.push(u));
+  return out;
+}
+
+/** The call's outcome, resolved or rejected, without throwing. */
+const outcome = <T,>(p: Promise<T>): Promise<{ value: T } | { error: unknown }> => p.then((value) => ({ value }), (error: unknown) => ({ error }));
+
+function heldAt(held: Held[], i: number): Held {
+  const h = held[i];
+  if (!h) throw new Error(`no export number ${i} was started`);
+  return h;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('references: two refreshes of one file cross (cx1)', () => {
+  it('the refresh that ends last with an older library version does not put that version back', async () => {
+    const { service, s, held, hold } = await setup();
+    await s.references.link('refs.bib', thesis, NAMES);
+    hold();
+    service.changeLibrary();
+    // Ada's refresh: the service answers at the library's version 2; its body is still on its way.
+    const ada = outcome(s.references.refresh('refs.bib'));
+    await vi.advanceTimersByTimeAsync(0);
+    const older = await heldAt(held, 0).answer();
+    // Someone adds an item in Zotero; Bob's refresh (a second bar, another device) gets version 3 and writes it.
+    service.changeLibrary();
+    const bob = s.references.refresh('refs.bib');
+    await vi.advanceTimersByTimeAsync(0);
+    const newer = await heldAt(held, 1).answer();
+    expect(older?.version).toBe('2');
+    expect(newer?.version).toBe('3');
+    heldAt(held, 1).resolve(newer);
+    expect((await bob).status).toBe('updated');
+    const sent = updates(s);
+    // Ada's body arrives last.
+    heldAt(held, 0).resolve(older);
+    const result = await ada;
+    expect(s.document.readText('refs.bib')).toBe(newer?.text);
+    expect(s.references.links().get('refs.bib')?.version).toBe('3');
+    expect(result).toEqual({ value: { status: 'unchanged' } });
+    expect(sent).toEqual([]);
+    await s.close();
+  });
+
+  it('in the other order the newer export is written, whichever refresh started first', async () => {
+    const { service, s, held, hold } = await setup();
+    await s.references.link('refs.bib', thesis, NAMES);
+    hold();
+    service.changeLibrary();
+    const first = s.references.refresh('refs.bib');
+    await vi.advanceTimersByTimeAsync(0);
+    const older = await heldAt(held, 0).answer();
+    service.changeLibrary();
+    const second = s.references.refresh('refs.bib');
+    await vi.advanceTimersByTimeAsync(0);
+    const newer = await heldAt(held, 1).answer();
+    // The earlier refresh answers with the newer version, and its write lands first: the later one, older, is not written.
+    heldAt(held, 0).resolve(newer);
+    expect((await first).status).toBe('updated');
+    heldAt(held, 1).resolve(older);
+    expect(await second).toEqual({ status: 'unchanged' });
+    expect(s.document.readText('refs.bib')).toBe(newer?.text);
+    expect(s.references.links().get('refs.bib')?.version).toBe('3');
+    // And the older first, the newer last: both written, the file ends at the newer.
+    service.changeLibrary();
+    const third = s.references.refresh('refs.bib');
+    await vi.advanceTimersByTimeAsync(0);
+    const v4 = await heldAt(held, 2).answer();
+    service.changeLibrary();
+    const fourth = s.references.refresh('refs.bib');
+    await vi.advanceTimersByTimeAsync(0);
+    const v5 = await heldAt(held, 3).answer();
+    heldAt(held, 2).resolve(v4);
+    expect((await third).status).toBe('updated');
+    heldAt(held, 3).resolve(v5);
+    expect((await fourth).status).toBe('updated');
+    expect(s.document.readText('refs.bib')).toBe(v5?.text);
+    expect(s.references.links().get('refs.bib')?.version).toBe('5');
+    await s.close();
+  });
+});
+
+describe('references: a link onto a free path that a collaborator takes during the fetch (cx4, cx5)', () => {
+  it('a file a collaborator creates at that path meanwhile is kept, with no link; the link writes nothing', async () => {
+    const { s, held, hold } = await setup();
+    hold();
+    // Ada: New file from Zotero, the default name, free when she clicked Create.
+    expect(s.document.listFiles().has('references.bib')).toBe(false);
+    const ada = outcome(s.references.link('references.bib', thesis, NAMES));
+    await vi.advanceTimersByTimeAsync(0);
+    const answer = await heldAt(held, 0).answer();
+    // Bob uploads his own references.bib while Ada's export is on its way.
+    const bobs = '@book{bob, title={Bob typed this}}\n';
+    s.document.createText('references.bib', bobs);
+    const sent = updates(s);
+    heldAt(held, 0).resolve(answer);
+    const result = await ada;
+    expect(s.document.readText('references.bib')).toBe(bobs);
+    expect(s.references.links().has('references.bib')).toBe(false);
+    expect(sent).toEqual([]);
+    expect('error' in result).toBe(true);
+    await s.close();
+  });
+
+  it("a collaborator's linked file renamed onto that path meanwhile keeps its text and its link", async () => {
+    const { s, held, hold } = await setup();
+    // Bob's file, linked to another collection.
+    await s.references.link('pa.bib', reading, { library: 'Ada Lovelace', collection: 'Reading list' });
+    const bobsText = s.document.readText('pa.bib');
+    const bobsLink = s.references.links().get('pa.bib');
+    hold();
+    const ada = outcome(s.references.link('pb.bib', thesis, NAMES));
+    await vi.advanceTimersByTimeAsync(0);
+    const answer = await heldAt(held, 0).answer();
+    s.document.rename('pa.bib', 'pb.bib');
+    const sent = updates(s);
+    heldAt(held, 0).resolve(answer);
+    const result = await ada;
+    expect(s.document.readText('pb.bib')).toBe(bobsText);
+    expect(s.references.links().get('pb.bib')).toEqual(bobsLink);
+    expect(sent).toEqual([]);
+    expect('error' in result).toBe(true);
+    await s.close();
+  });
+});

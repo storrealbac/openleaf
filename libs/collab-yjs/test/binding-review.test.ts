@@ -344,6 +344,25 @@ describe('editorBinding with track changes', () => {
     }
   });
 
+  it('what such an undo took back does not come back as a suggestion when the text is removed with track changes off', async () => {
+    const doc = fresh('one two three');
+    const view = open(doc);
+    backspace(view, 6, 8);
+    const other = port.decode(doc.encode());
+    backspace(view, 4, 6);
+    other.review.accept(other.review.changes().map((c) => c.id));
+    exchange(doc, other);
+    exchange(doc, other);
+    await undo(view);
+    doc.review.setTracking(false);
+    view.dispatch({ changes: { from: 4, to: 8 }, userEvent: 'delete.selection' });
+    exchange(doc, other);
+    for (const d of [doc, other]) {
+      expect(d.readText('main.tex')).toBe('one three');
+      expect(shown(d)).toEqual([]);
+    }
+  });
+
   it('undo of an untracked deletion brings a thread back on the other copies too', async () => {
     const doc = fresh('One two three.', false);
     const t = doc.review.startThread('main.tex', { from: 4, to: 7 }, 'Ada', 1, 'two?');

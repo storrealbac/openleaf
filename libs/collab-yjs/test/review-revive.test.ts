@@ -176,6 +176,81 @@ describe('comments and suggestions after that', () => {
   });
 });
 
+describe("someone else's pending deletion of characters that a rejection brings back", () => {
+  const deletions = (doc: YjsProjectDocument) => doc.review.changes().map((c) => [c.kind, c.author, c.kind === 'delete' ? c.text : '']);
+  /** Ada and Bob both delete "two " before they meet. */
+  function both(): { ada: YjsProjectDocument; bob: YjsProjectDocument } {
+    const ada = fresh('one two three');
+    const bob = copyOf(ada);
+    tracked(ada, 'Ada', 4, 4, '');
+    tracked(bob, 'Bob', 4, 4, '');
+    return { ada, bob };
+  }
+  const rejectAdas = (doc: YjsProjectDocument): void => doc.review.reject(doc.review.changes().filter((c) => c.author === 'Ada').map((c) => c.id));
+
+  for (const order of ['before', 'after'] as const) {
+    it(`stays listed, on every copy, until it is accepted or rejected, which changes nothing (Bob's arrives ${order} the rejection)`, () => {
+      for (const verb of ['accept', 'reject'] as const) {
+        const { ada, bob } = both();
+        if (order === 'before') settle(ada, bob);
+        rejectAdas(ada);
+        settle(ada, bob);
+        for (const d of [ada, bob, copyOf(ada)]) {
+          expect(d.readText('main.tex')).toBe('one two three');
+          expect(deletions(d)).toEqual([['delete', 'Bob', 'two ']]);
+        }
+        const c = bob.review.changes()[0]?.id ?? '';
+        bob.review[verb](c);
+        settle(ada, bob);
+        for (const d of [ada, bob, copyOf(ada)]) expect([d.readText('main.tex'), deletions(d)], verb).toEqual(['one two three', []]);
+      }
+    });
+  }
+
+  it('never comes back by itself: decided once, it is gone also when the characters are removed with track changes off', () => {
+    const { ada, bob } = both();
+    settle(ada, bob);
+    rejectAdas(ada);
+    settle(ada, bob);
+    expect(deletions(ada)).toHaveLength(1);
+    rejectAll(ada);
+    ytext(ada, 'main.tex').delete(4, 4);
+    settle(ada, bob);
+    for (const d of [ada, bob, copyOf(bob)]) expect([d.readText('main.tex'), deletions(d)]).toEqual(['one three', []]);
+  });
+
+  it('loses nothing of what its author is adding to it at that moment', () => {
+    for (const [a, b] of IDS) {
+      const ada = fresh('one two three');
+      const bob = copyOf(ada);
+      tracked(ada, 'Ada', 4, 4, '');
+      tracked(bob, 'Bob', 6, 4, '');
+      settle(ada, bob);
+      const cy = copyOf(ada);
+      bob.ydoc.clientID = a;
+      cy.ydoc.clientID = b;
+      rejectAdas(cy);
+      tracked(bob, 'Bob', bob.readText('main.tex').indexOf('ree'), 1, '');
+      settle(ada, bob, cy);
+      for (const d of [ada, bob, cy]) expect([d.readText('main.tex'), deletions(d)], `${a}`).toEqual(['one two ee', [['delete', 'Bob', 'o thr']]]);
+    }
+  });
+
+  it('keeps the characters it shares with the rejected one, as it was made', () => {
+    const ada = fresh('one two three');
+    const bob = copyOf(ada);
+    tracked(ada, 'Ada', 4, 4, '');
+    tracked(bob, 'Bob', 6, 4, '');
+    settle(ada, bob);
+    rejectAdas(bob);
+    settle(ada, bob);
+    for (const d of [ada, bob, copyOf(ada)]) expect([d.readText('main.tex'), deletions(d)]).toEqual(['one two ree', [['delete', 'Bob', 'o th']]]);
+    rejectAll(ada);
+    settle(ada, bob);
+    for (const d of [ada, bob]) expect([d.readText('main.tex'), deletions(d)]).toEqual(['one two three', []]);
+  });
+});
+
 // --- random ---
 
 const SEED = 20261202;

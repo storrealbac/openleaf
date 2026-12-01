@@ -39,6 +39,8 @@ export const COMPILE_DEBOUNCE_MS = 500;
 export const AUTOSAVE_DEBOUNCE_MS = 1000;
 /** An automatic version at most this often, and only when something changed. */
 export const AUTO_VERSION_MS = 600_000;
+/** How long a closed session goes on waiting, from the leave on, for Drive to answer a removal. */
+export const CLOSE_ANSWER_MS = 5_000;
 
 type Timer = ReturnType<typeof setTimeout>;
 
@@ -223,6 +225,8 @@ class Session implements ProjectSession {
   private readonly saveListeners = new Set<(s: SaveState) => void>();
 
   private closed = false;
+  /** close() is over: the document is gone, and what comes later goes into the record as stored. */
+  private ended = false;
   /** Removals (and roles taken down) that Drive has not answered yet; none rejects. */
   private readonly takingRights = new Set<Promise<void>>();
   private closing: Promise<void> | null = null;
@@ -559,15 +563,18 @@ class Session implements ProjectSession {
 
   /**
    * The provider first: until it agrees, nothing changes here. In the same step as its answer the room rotates and the
-   * new list is on its way to the device and to the file. A session closed meanwhile waits for the answer, and the new
-   * list goes with its last run; what that run cannot write is in the stored record, and the next open writes it.
+   * new list is on its way to the device and to the file. A session closed meanwhile waits for the answer for a while
+   * (CLOSE_ANSWER_MS), and the new list goes in a last run of its own; what is later than that, or what that run cannot
+   * write, is in the stored record, and the next open writes it.
    */
   private async takeRights<T>(asked: Promise<T>, email: (answer: T) => string | null): Promise<T> {
     let written: Promise<void> = Promise.resolve();
-    const answered = asked.then((answer) => {
+    const answered = asked.then(async (answer) => {
       written = this.rotate(email(answer));
+      written.catch(() => {});
       // Stored now, not after the autosave's pause: the page may go.
-      this.save().catch(() => {});
+      if (this.ended) await this.storeAccess();
+      else this.save().catch(() => {});
       return answer;
     });
     const settled = answered.then(
@@ -582,6 +589,22 @@ class Session implements ProjectSession {
     } finally {
       this.takingRights.delete(settled);
     }
+  }
+
+  /** The access list into the record as stored, for a session that is over. Never rejects. */
+  private storeAccess(): Promise<void> {
+    const run = this.writing.then(async () => {
+      for (let round = 1; round <= MAX_SAVE_ROUNDS; round++) {
+        const access = this.sync.getAccess();
+        const stored = await this.ports.store.load(this.id);
+        // Deleted, or saved elsewhere since: the list belongs to the file it was made for.
+        if (!access || !stored || stored.remote?.remoteId !== this.sync.getLink()?.remoteId) return;
+        const result = await this.ports.store.save({ ...stored, access: stored.access ? mergeAccess(stored.access, access) : access }, { writes: stored.writes ?? 0 });
+        if (result?.status !== 'changed') return;
+      }
+    });
+    this.writing = run.catch(() => {});
+    return this.writing;
   }
 
   private remoteId(): string {
@@ -887,9 +910,9 @@ class Session implements ProjectSession {
     const versions = this.makesVersions();
     const saverOrAlone = this.sync.accessPending() || !this.collab || !this.collab.isJoined() || !this.collab.knowsPeer() || this.collab.saver() === 'me';
     this.closed = true;
-    // Drive has not answered a removal yet: the last run below waits for it, and the tab asks before it goes.
-    const answers = Promise.all(this.takingRights);
-    if (this.takingRights.size > 0) this.app.waits(answers);
+    // Drive has not answered a removal yet: a last run of its own waits for it, for a while, and the tab asks before it goes.
+    const answers = this.takingRights.size > 0 ? settledWithin(Promise.all(this.takingRights), CLOSE_ANSWER_MS) : null;
+    if (answers) this.app.waits(answers);
     this.history.close();
     this.review.close();
     this.references.close();
@@ -929,28 +952,44 @@ class Session implements ProjectSession {
       // The room gets what waits in the send window and `leaving`; only crypto is awaited, never a relay. The exception:
       // a rotation whose answer this session will not see is told to the room, with a second for a relay to open.
       await this.collab?.close(this.sync.getAccess()).catch(() => {});
-      // What was merged while leaving, or a list without someone Drive just removed; and a first flush that failed is
-      // tried again, and its error is close()'s.
+      // What was merged while leaving; and a first flush that failed is tried again, and its error is close()'s.
       await stored;
-      await answers;
       await this.flush();
     } finally {
-      let last: FinalSync | null;
-      try {
-        // Drive's answer to a removal may have come since.
-        last = this.lastRun(saverOrAlone || this.sync.accessPending());
-      } catch {
-        last = null;
+      // Content not yet in Drive goes there in one last run that close() does not wait for, and that waits for no answer.
+      const last = this.lastRun(saverOrAlone || this.sync.accessPending());
+      const run = last ? this.app.finalSync(last) : Promise.resolve();
+      let list: FinalSync | null = null;
+      if (answers) {
+        await answers;
+        // The list without whoever Drive just removed, when that answer is here by now.
+        await this.flush().catch(() => {});
+        list = this.sync.accessPending() ? this.lastRun(true) : null;
       }
+      this.ended = true;
       this.document.destroy();
       this.chatPart.destroy();
-      // Content not yet in Drive goes there in one last run that close() does not wait for.
-      if (last) void this.app.finalSync(last);
+      if (list) this.app.waits(this.listRun(list, run));
     }
   }
 
-  /** What the last run after close needs, or null when it has nothing to do or may not run. */
+  /** The last run of an access list that came after the one of the content (`before`): after it, from the link it left. */
+  private async listRun(list: FinalSync, before: Promise<void>): Promise<void> {
+    await before;
+    const stored = (await this.ports.store.load(this.id).catch(() => null))?.remote;
+    await this.app.finalSync(stored?.remoteId === list.link.remoteId ? { ...list, link: stored } : list);
+  }
+
+  /** What the last run after close needs, or null when it has nothing to do, may not run or cannot be made. */
   private lastRun(saverOrAlone: boolean): FinalSync | null {
+    try {
+      return this.finalContent(saverOrAlone);
+    } catch {
+      return null;
+    }
+  }
+
+  private finalContent(saverOrAlone: boolean): FinalSync | null {
     // The link as stored: the flush may have merged in a newer revision another session synced, which the run starts from.
     const link = this.remote;
     const access = this.sync.getAccess();
@@ -1546,6 +1585,18 @@ class Session implements ProjectSession {
   private assertOpen(): void {
     if (this.closed) throw new Error('project session is closed');
   }
+}
+
+/** Resolves when `run` settles, or after `ms`. */
+function settledWithin(run: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    const settled = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    run.then(settled, settled);
+  });
 }
 
 /** Where a project is saved (its Drive file, or null: this device only) and when the person chose it (0: not known). */

@@ -536,9 +536,8 @@ Open `https://openleaf.seba.zip` in Chrome and in Firefox with the developer too
 After the first day nobody runs part B by hand. A push to `main` (a merged pull request is one)
 publishes itself:
 
-1. `.github/workflows/selftest.yml` runs the static, core and components layers on twelve machines
-   at the same time (one for static, one for core, one for each browser project of the stories).
-   A push that only changes `docs/` starts nothing.
+1. `.github/workflows/selftest.yml` runs the static and core layers, each on its own machine, at
+   the same time. A push that only changes `docs/` starts nothing.
 2. When that run passes, `.github/workflows/deploy.yml` runs `node infra/release/deploy.mjs` on the
    same commit. One publication runs at a time.
 3. The script builds the site with the production variables, writes `_headers` with the enforced

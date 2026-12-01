@@ -46,7 +46,9 @@ export interface StoredProject {
   /**
    * When the person last chose where this project is saved ("Save to Google Drive", "Save as a new file", "Keep on
    * this device"), by this device's clock (ms). Where two writers' links differ, the one chosen last stays, whichever
-   * was saved last: an older session's save cannot undo the choice. Absent (read as 0): not chosen since the field
+   * was saved last: a writer merges what it finds stored, or wrote over. An urgent save (page hide) writes before it
+   * can know: an older session's puts its own link over the choice until it merges, and for good when its page goes
+   * before that and no session that knows the choice saves later. Absent (read as 0): not chosen since the field
    * exists; a version from before it drops it when it saves.
    */
   linkChosenAt?: number;

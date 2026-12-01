@@ -208,8 +208,6 @@ class Session implements ProjectSession {
    * wait for itself.
    */
   private urgentAnswers: Promise<void> = Promise.resolve();
-  /** The counter of the last record an urgent save of this session wrote, known before its follow-up sets `wrote`. */
-  private urgentWrote: number | null = null;
   /** A save waiting for its turn; a save asked for meanwhile is this one (it takes its snapshot when it starts). */
   private nextSave: Promise<void> | null = null;
   /** Counts the snapshots handed to the store: a failed save leaves the project dirty unless a later one holds its changes. */
@@ -280,7 +278,11 @@ class Session implements ProjectSession {
         storedLink: () => this.storedLink(),
         claimLink: async (link, known) => {
           const kept = await this.claimLink(link, known);
-          this.app.linkStored();
+          try {
+            this.app.linkStored();
+          } catch {
+            // A listener's own error: the link is stored all the same, and must not be taken for one that was not.
+          }
           return kept;
         },
         merged: () => this.history.check(),
@@ -1284,7 +1286,15 @@ class Session implements ProjectSession {
       () => {},
       () => {},
     );
-    if (!this.closed) this.track(run.then(() => {})).catch(() => {});
+    // A project deleted meanwhile is no failed save of what is here: the caller says what happened.
+    const stored = run.then(
+      () => {},
+      (error: unknown) => {
+        if (!(error instanceof ProjectDeletedError)) throw error;
+      },
+    );
+    if (this.closed) stored.catch(() => {});
+    else this.track(stored).catch(() => {});
     let failure: unknown = null;
     const claim = await run.catch((error: unknown) => {
       failure = error;
@@ -1294,13 +1304,13 @@ class Session implements ProjectSession {
     // Given up first, then read: an urgent save issued from now on carries the link the session had before, and one
     // issued earlier has landed by the time this read runs (the store answers in the order saves were issued).
     if (this.remote?.remoteId === link.remoteId) this.remote = start.remote ? { ...start.remote } : null;
-    const stored = await this.ports.store.load(this.id).catch(() => null);
-    if (stored?.remote?.remoteId !== link.remoteId) throw failure ?? new Error('the Drive link could not be stored on this device');
+    const record = await this.ports.store.load(this.id).catch(() => null);
+    if (record?.remote?.remoteId !== link.remoteId) throw failure ?? new Error('the Drive link could not be stored on this device');
     // An urgent save stored it: the record names this file, which must then stay in Drive.
-    this.remote = { ...stored.remote };
+    this.remote = { ...record.remote };
     if (!this.closed) {
       // That save held it as not chosen yet, and one issued since may have stored the link the session had before.
-      this.linkChosenAt = laterChoice(this.ports.now(), this.linkChosenAt, stored.linkChosenAt ?? 0);
+      this.linkChosenAt = laterChoice(this.ports.now(), this.linkChosenAt, record.linkChosenAt ?? 0);
       this.dirty = true;
       this.save().catch(() => {});
     }
@@ -1447,9 +1457,8 @@ class Session implements ProjectSession {
       (result) => {
         if (result?.status !== 'saved') return;
         const replaced = result.overwritten;
-        const own = replaced?.writes === this.wrote || replaced?.writes === this.urgentWrote;
-        this.urgentWrote = result.writes;
-        if (!replaced || own || (replaced.linkChosenAt ?? 0) <= this.linkChosenAt) return;
+        // A record of this session itself never holds a later choice than the session.
+        if (!replaced || (replaced.linkChosenAt ?? 0) <= this.linkChosenAt) return;
         erased = this.erased = choiceOf(replaced);
       },
       () => {},

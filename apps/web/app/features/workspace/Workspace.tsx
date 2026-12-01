@@ -82,6 +82,7 @@ import { EditorPane, EditorRegistry } from './EditorPane';
 import { useCompileState, useCompileStats, useFiles, useFinishedCompiles, useSettings } from './hooks';
 import { PdfPane, pdfOf } from './PdfPane';
 import { SaveIndicator } from './SaveIndicator';
+import { editorLinkFailure } from './link-failure';
 import { asksBeforeClose } from './unsaved';
 import { SyncBanner } from './SyncBanner';
 
@@ -391,7 +392,7 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
         await session.linkToRemote();
         toast.success(t('drive.saved'), { id: pending });
       })
-      .catch(() => toast.error(t('drive.saveFailed'), { id: pending }));
+      .catch((error: unknown) => toast.error(t(editorLinkFailure(error, 'drive.saveFailed')), { id: pending }));
   }, [app, session, t]);
 
   // Review: the panel beside the editor, the counts in the tree, the switch's state above the editor.

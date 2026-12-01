@@ -109,6 +109,7 @@
     "saveAsNew": "Enregistrer comme nouveau fichier",
     "keepLocal": "Garder uniquement dans ce navigateur",
     "saveAsNewFailed": "Le projet n’a pas pu être enregistré dans Google Drive. Réessayez dans un instant.",
+    "deleted": "Ce projet a été supprimé de ce navigateur et n’a donc pas été enregistré dans Google Drive. Il reviendra ici si vous continuez à le modifier.",
     "saveToDrive": "Enregistrer dans Google Drive",
     "saving": "Enregistrement dans Google Drive…",
     "saved": "Enregistré dans Google Drive.",

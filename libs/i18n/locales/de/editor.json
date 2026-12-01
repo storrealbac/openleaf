@@ -109,6 +109,7 @@
     "saveAsNew": "Als neue Datei speichern",
     "keepLocal": "Nur in diesem Browser behalten",
     "saveAsNewFailed": "Das Projekt konnte nicht in Google Drive gespeichert werden. Versuchen Sie es gleich noch einmal.",
+    "deleted": "Dieses Projekt wurde aus diesem Browser gelöscht und deshalb nicht in Google Drive gespeichert. Es kommt hierher zurück, wenn Sie es weiter bearbeiten.",
     "saveToDrive": "In Google Drive speichern",
     "saving": "Wird in Google Drive gespeichert…",
     "saved": "In Google Drive gespeichert.",

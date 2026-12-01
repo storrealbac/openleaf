@@ -6,12 +6,21 @@ binary frames between the browsers in a room and stores nothing. The room rules 
 
 | Request | Answer |
 |---|---|
+| any request, while `ALLOWED_ORIGINS` is missing, empty or has a wrong entry | `500 relay misconfigured: ALLOWED_ORIGINS ...` |
 | `GET /health` | `200 ok` |
 | `GET /r/<roomId>` with a WebSocket upgrade, allowed `Origin` | joins the room |
 | room id not 22 to 64 characters of `A-Z a-z 0-9 - _` | `400` |
 | `Origin` not in `ALLOWED_ORIGINS` (or missing) | `403` |
 | no upgrade | `426` |
 | any other path | `404` |
+
+`ALLOWED_ORIGINS` (the `vars` of `wrangler.jsonc`) is required and has no default in the code.
+Each comma-separated entry is a bare origin as a browser sends it (`https://openleaf.seba.zip`:
+lower case, no path, no trailing slash) or `*`. Without a valid value the Worker reaches no
+room, answers every request with the 500 above, `/health` included, so a deploy's health check
+fails, and logs that line once with `console.error`. The development file lists the three
+`http://localhost` origins for `wrangler dev` and the tests; the release file
+(`infra/release/proposed/relay.wrangler.jsonc`) lists the site only.
 
 Inside a room: binary frames only, at most 262,144 bytes and 50 per second per socket, 32
 sockets per room and 8 per address. A refused join or a broken rule closes the socket with
@@ -20,7 +29,8 @@ the heartbeat). The text `ping` is answered `pong` by the runtime's automatic re
 
 ## How it stays cheap and stores nothing
 
-- No storage call, no `console` call, Workers Logs and traces off (`observability` in
+- No storage call, no `console` call (except the one line above about a wrong
+  `ALLOWED_ORIGINS`, which holds no room id or address), Workers Logs and traces off (`observability` in
   `wrangler.jsonc`). The class is SQLite-backed only because the Free plan offers no other
   kind; the database stays empty.
 - Each socket's id, address and recent message times are in its attachment; the peer list

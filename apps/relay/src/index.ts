@@ -8,6 +8,13 @@
 //  - the peer list is rebuilt from ctx.getWebSockets() on every event;
 //  - the heartbeat is answered by the runtime's automatic response, which does not wake
 //    the object.
+//
+// Configuration: ALLOWED_ORIGINS (the `vars` of wrangler.jsonc; the release uses
+// infra/release/proposed/relay.wrangler.jsonc) is required. Each comma-separated entry is a
+// bare origin (https://openleaf.seba.zip) or "*". When it is missing, empty or has a wrong
+// entry, the Worker answers every request, /health included, with 500 and a line naming the
+// variable, logs that line once with console.error, and reaches no room: no origin list is
+// put in its place, so a deploy without it fails its health check instead of refusing the site.
 // Docs read on 2026-11-29:
 //  https://developers.cloudflare.com/durable-objects/best-practices/websockets/
 //  https://developers.cloudflare.com/durable-objects/api/state/
@@ -17,11 +24,44 @@ import { HEARTBEAT, isAllowedOrigin, onBinary, onJoin, onText, parseRoomPath, ty
 
 /** Set by the Worker for the object; a client cannot reach the object directly. */
 const ADDRESS_HEADER = 'X-Relay-Address';
-const DEFAULT_ORIGINS = 'http://localhost:5200,http://localhost:5201,http://localhost:5203';
 
-function allowedOrigins(env: Env): string[] {
-  const raw: string = env.ALLOWED_ORIGINS || DEFAULT_ORIGINS;
-  return raw.split(',').map((origin) => origin.trim()).filter((origin) => origin !== '');
+function originOf(value: string): string | null {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
+}
+
+/** The origin list, or the sentence that says what is wrong with ALLOWED_ORIGINS. */
+function parseAllowedOrigins(raw: unknown): { origins: string[] } | { problem: string } {
+  if (raw === undefined || raw === null) return { problem: 'ALLOWED_ORIGINS is not set' };
+  if (typeof raw !== 'string') return { problem: 'ALLOWED_ORIGINS is not a string' };
+  if (raw === '') return { problem: 'ALLOWED_ORIGINS is empty' };
+  const origins: string[] = [];
+  for (const [index, entry] of raw.split(',').entries()) {
+    const origin = entry.trim();
+    if (origin === '') return { problem: `ALLOWED_ORIGINS entry ${index + 1} is blank` };
+    // The browser's Origin header is compared as is, so a trailing slash, a path or capitals would refuse the site.
+    if (origin !== '*' && originOf(origin) !== origin) {
+      return { problem: `ALLOWED_ORIGINS entry ${index + 1} "${origin}" is not a bare origin (scheme://host[:port], lower case, no path or trailing slash) or "*"` };
+    }
+    origins.push(origin);
+  }
+  return { origins };
+}
+
+/** The last value read and its result: a deployed Worker's vars do not change, so it is read, and reported, once. */
+let checked: { raw: unknown; result: ReturnType<typeof parseAllowedOrigins> } | null = null;
+
+function allowedOrigins(env: Env): ReturnType<typeof parseAllowedOrigins> {
+  // Typed from wrangler.jsonc as always present; a deploy with another file may lack it.
+  const raw: unknown = env.ALLOWED_ORIGINS;
+  if (checked === null || checked.raw !== raw) {
+    checked = { raw, result: parseAllowedOrigins(raw) };
+    if ('problem' in checked.result) console.error(`relay misconfigured: ${checked.result.problem}`);
+  }
+  return checked.result;
 }
 
 function text(status: number, body = ''): Response {
@@ -30,12 +70,14 @@ function text(status: number, body = ''): Response {
 
 export default {
   async fetch(request, env): Promise<Response> {
+    const allowed = allowedOrigins(env);
+    if ('problem' in allowed) return text(500, `relay misconfigured: ${allowed.problem}`);
     const path = new URL(request.url).pathname;
     if (path === '/health') return text(200, 'ok');
     if (!path.startsWith('/r/')) return text(404);
     const room = parseRoomPath(path);
     if (!room) return text(400);
-    if (!isAllowedOrigin(request.headers.get('Origin'), allowedOrigins(env))) return text(403);
+    if (!isAllowedOrigin(request.headers.get('Origin'), allowed.origins)) return text(403);
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return text(426);
     // Cloudflare sets CF-Connecting-IP to the client's address at the edge.
     // https://developers.cloudflare.com/fundamentals/reference/http-headers/

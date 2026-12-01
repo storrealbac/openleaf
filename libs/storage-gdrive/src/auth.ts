@@ -1,4 +1,4 @@
-import { AuthCancelledError, AuthOtherAccountError, RemoteAuthError, type Account, type AuthPort, type AuthState } from '@core/application';
+import { AuthCancelledError, AuthOtherAccountError, AuthSupersededError, RemoteAuthError, type Account, type AuthPort, type AuthState } from '@core/application';
 import { isRecord, type FetchLike } from './http';
 
 /*
@@ -97,8 +97,9 @@ export interface GoogleAuth extends AuthPort {
    * both, replaces the old one. Rejects with RemoteAuthError when nobody is signed in, with
    * AuthCancelledError when the window is closed or `scope` is not granted, and with
    * AuthOtherAccountError when the window is answered by another account (login_hint is only a hint);
-   * the session is then left as it was. A sign-out, here or on another page of this browser, cancels it
-   * (AuthCancelledError), and it stores nothing.
+   * the session is then left as it was. A sign-out, here or on another page of this browser, a later sign-in
+   * or a later window ends it (AuthSupersededError, whatever else it would have rejected with), and it
+   * stores nothing.
    */
   grantScope(scope: string): Promise<void>;
   /**
@@ -270,8 +271,8 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
       error_callback: (error) => settleWindow?.({ kind: 'window-error', type: error.type }),
     });
     return new Promise<WindowOutcome>((resolve) => {
-      // A window left open by an earlier signIn() is superseded: its promise rejects as cancelled.
-      settleWindow?.({ kind: 'window-error', type: 'popup_closed' });
+      // A window left open by an earlier signIn() or grantScope() is superseded.
+      settleWindow?.({ kind: 'superseded' });
       settleWindow = (outcome) => {
         settleWindow = null;
         resolve(outcome);
@@ -311,6 +312,7 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
   async function askForToken(op: string, google: GoogleIdentity, overrides: GoogleTokenRequestOverrides, required: readonly string[]): Promise<{ token: string; expiresIn: number; receivedAt: number; scopes: ReadonlySet<string> }> {
     const outcome = await openWindow(google, overrides);
     const receivedAt = Date.now();
+    if (outcome.kind === 'superseded') throw new AuthSupersededError(`${op}: replaced by a later window or a sign-out`);
     if (outcome.kind === 'window-error') {
       if (outcome.type === 'popup_closed') throw new AuthCancelledError(`${op}: the sign-in window was closed`);
       if (outcome.type === 'popup_failed_to_open') throw new Error(`${op}: the sign-in window could not open (was it blocked?)`);
@@ -342,14 +344,35 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
 
   async function run(gen: number, hint: Account | null): Promise<void> {
     const google = await loadOnce();
-    if (gen !== generation) throw new AuthCancelledError('signIn: replaced by a later sign-in or a sign-out');
+    if (gen !== generation) throw new AuthSupersededError('signIn: replaced by a later sign-in or a sign-out');
     // An account already known: skip the account chooser, and let Google skip consent it already has.
     // Kept extra scopes (askAtSignIn) are asked for in the same window, but only drive.file is required.
     const extra = kept.size > 0 ? { scope: [DRIVE_FILE_SCOPE, ...kept].join(' '), include_granted_scopes: false } : {};
     const { token, expiresIn, receivedAt, scopes } = await askForToken('signIn', google, hint ? { ...extra, prompt: '', login_hint: hint.email } : { ...extra, prompt: 'select_account' }, [DRIVE_FILE_SCOPE]);
     const account = await fetchAccount(token);
-    if (gen !== generation) throw new AuthCancelledError('signIn: replaced by a later sign-in or a sign-out');
+    if (gen !== generation) throw new AuthSupersededError('signIn: replaced by a later sign-in or a sign-out');
     startSession({ token, account, expiresAt: receivedAt + expiresIn * 1000, scopes, fromGrant: false });
+  }
+
+  /** grantScope for the session `current` of generation `gen`; a failure once the generation has moved says nothing more. */
+  async function grant(scope: string, current: Session, gen: number): Promise<void> {
+    const google = await loadOnce();
+    if (gen !== generation) throw new AuthSupersededError('grantScope: replaced by a sign-in or a sign-out');
+    // include_granted_scopes false, as at sign-in: the token carries exactly drive.file, the kept extra scopes
+    // (askAtSignIn, so that adding one scope does not drop another) and this one. Required: drive.file and this one.
+    const scopes = [...new Set([DRIVE_FILE_SCOPE, ...kept, scope])];
+    const answer = await askForToken('grantScope', google, { scope: scopes.join(' '), include_granted_scopes: false, prompt: '', login_hint: current.account.email }, [DRIVE_FILE_SCOPE, scope]);
+    const account = await fetchAccount(answer.token);
+    if (gen !== generation) throw new AuthSupersededError('grantScope: replaced by a sign-in or a sign-out');
+    // A permission asked for one account never becomes a sign-in as another one.
+    if (!sameAddress(account, current.account)) throw new AuthOtherAccountError('grantScope: another Google account answered than the one signed in');
+    // The `storage` event of another page's sign-out may still be on its way here.
+    if (removedFromStorage(current)) {
+      signedOutElsewhere();
+      throw new AuthSupersededError('grantScope: signed out on another page of this browser');
+    }
+    startSession({ token: answer.token, account, expiresAt: answer.receivedAt + answer.expiresIn * 1000, scopes: answer.scopes, fromGrant: true });
+    publish();
   }
 
   /** Holds a session in memory and sets the timer of its end. */
@@ -375,7 +398,7 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
   function signedOutElsewhere(): void {
     if (!signingIn) {
       generation++;
-      settleWindow?.({ kind: 'window-error', type: 'popup_closed' });
+      settleWindow?.({ kind: 'superseded' });
     }
     // Written here by a grantScope before this page could see the sign-out: the sign-out came first, and wins.
     if (session?.fromGrant && readStored()?.live?.token === session.token) writeStored(null);
@@ -452,23 +475,10 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
       const current = session;
       if (!current || signingIn) throw new RemoteAuthError('grantScope: not signed in to Google');
       const gen = generation;
-      const google = await loadOnce();
-      if (gen !== generation) throw new AuthCancelledError('grantScope: replaced by a sign-in or a sign-out');
-      // include_granted_scopes false, as at sign-in: the token carries exactly drive.file, the kept extra scopes
-      // (askAtSignIn, so that adding one scope does not drop another) and this one. Required: drive.file and this one.
-      const scopes = [...new Set([DRIVE_FILE_SCOPE, ...kept, scope])];
-      const answer = await askForToken('grantScope', google, { scope: scopes.join(' '), include_granted_scopes: false, prompt: '', login_hint: current.account.email }, [DRIVE_FILE_SCOPE, scope]);
-      const account = await fetchAccount(answer.token);
-      if (gen !== generation) throw new AuthCancelledError('grantScope: replaced by a sign-in or a sign-out');
-      // A permission asked for one account never becomes a sign-in as another one.
-      if (!sameAddress(account, current.account)) throw new AuthOtherAccountError('grantScope: another Google account answered than the one signed in');
-      // The `storage` event of another page's sign-out may still be on its way here.
-      if (removedFromStorage(current)) {
-        signedOutElsewhere();
-        throw new AuthCancelledError('grantScope: signed out on another page of this browser');
-      }
-      startSession({ token: answer.token, account, expiresAt: answer.receivedAt + answer.expiresIn * 1000, scopes: answer.scopes, fromGrant: true });
-      publish();
+      await grant(scope, current, gen).catch((error: unknown) => {
+        // Whatever it failed with: what it was asked for has ended.
+        throw gen === generation ? error : new AuthSupersededError('grantScope: replaced by a sign-in or a sign-out');
+      });
     },
 
     hasScope(scope) {
@@ -484,7 +494,7 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
 
     async signOut() {
       generation++;
-      settleWindow?.({ kind: 'window-error', type: 'popup_closed' });
+      settleWindow?.({ kind: 'superseded' });
       signingIn = false;
       clearExpiryTimer();
       // Only forgotten: revoking would also take back the app's access to the files it was granted.
@@ -501,7 +511,7 @@ export function createGoogleAuth(opts: GoogleAuthOptions): GoogleAuth {
   };
 }
 
-type WindowOutcome = { kind: 'response'; response: GoogleTokenResponse } | { kind: 'window-error'; type: string };
+type WindowOutcome = { kind: 'response'; response: GoogleTokenResponse } | { kind: 'window-error'; type: string } | { kind: 'superseded' };
 
 function sameState(a: AuthState, b: AuthState): boolean {
   if (a.status !== b.status) return false;

@@ -9,6 +9,13 @@ export type AuthState =
   | { status: 'signed-in'; account: Account; expiresAt: number }
   | { status: 'expired'; account: Account };
 export class AuthCancelledError extends Error {}
+/**
+ * The request ended with nobody answering in the provider's window: a sign-out (here or on another page of this
+ * browser), a later sign-in or a later window came first. Not the user's refusal, which is a plain AuthCancelledError.
+ */
+export class AuthSupersededError extends AuthCancelledError {
+  override readonly name = 'AuthSupersededError';
+}
 /** The provider's window, opened for the signed-in account, was answered by another account. The session is as it was. */
 export class AuthOtherAccountError extends Error {
   override readonly name = 'AuthOtherAccountError';

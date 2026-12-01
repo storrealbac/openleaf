@@ -1,4 +1,4 @@
-import { AuthCancelledError, PersonalAccessError, PersonalDataNewerError, RemoteNetworkError, type PersonalRemotePort } from '@core/application';
+import { AuthCancelledError, AuthSupersededError, PersonalAccessError, PersonalDataNewerError, RemoteNetworkError, type PersonalRemotePort } from '@core/application';
 import { EMPTY_PERSONAL_DATA, PERSONAL_DATA_FORMAT, parsePersonalData, personalDataDocument, personalDataFormat, type PersonalData } from '@core/domain';
 import type { GoogleAuth } from './auth';
 import { SIMPLE_UPLOAD_MAX_BYTES } from './drive';
@@ -26,7 +26,8 @@ import { DEFAULT_RETRY_DELAYS_MS, driveRequest, isRecord, operation, readJson, t
  *   adapter asks through GoogleAuth.grantScope (drive.file + the kept scopes + drive.appdata,
  *   include_granted_scopes false, like the sign-in) and reads the answer's `scope`, the field hasGrantedAllScopes
  *   reads. Closing the window (popup_closed) or unticking the scope rejects grantScope with AuthCancelledError:
- *   request() answers 'declined'.
+ *   request() answers 'declined'. A sign-out, another sign-in or a later window rejects it with AuthSupersededError:
+ *   'ended', since nobody answered.
  *
  * The revision check: Drive has no conditional write, so write() reads the file's `headRevisionId` and compares it with
  * the one the caller read, right before the upload, as the project file does (drive.ts update). headRevisionId, not
@@ -204,12 +205,15 @@ export function createDrivePersonalRemote(opts: DrivePersonalRemoteOptions): Per
       try {
         await auth.grantScope(DRIVE_APPDATA_SCOPE);
       } catch (error) {
+        // Ended by something else than an answer, a kind of AuthCancelledError, so first.
+        if (error instanceof AuthSupersededError) return 'ended';
         // The window closed, access_denied, or the scope unticked: declined. Other failures (not signed in,
         // the window could not open, another account answered in it) are passed on.
         if (error instanceof AuthCancelledError) return 'declined';
         throw error;
       }
-      return auth.hasScope(DRIVE_APPDATA_SCOPE) ? 'granted' : 'declined';
+      // grantScope gave it: a session without it by now is another one, or none.
+      return auth.hasScope(DRIVE_APPDATA_SCOPE) ? 'granted' : 'ended';
     },
 
     read: () => operation(http, read),

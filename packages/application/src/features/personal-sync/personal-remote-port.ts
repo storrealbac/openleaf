@@ -18,8 +18,12 @@ export class PersonalDataNewerError extends Error {}
 
 export interface PersonalRemotePort {                                // one small JSON document in the app's own hidden folder in the user's Drive
   granted(): boolean;                                                // the extra permission was given in this session
-  /** Asks Google for it. Only ever called from a user's action. Rejects with AuthOtherAccountError when another account answers in Google's window. */
-  request(): Promise<'granted' | 'declined'>;
+  /**
+   * Asks Google for it. Only ever called from a user's action. 'declined': the user closed Google's window or refused in
+   * it. 'ended': nobody answered, a sign-out (here or in another tab), another sign-in or a later window came first.
+   * Rejects with AuthOtherAccountError when another account answers in Google's window.
+   */
+  request(): Promise<'granted' | 'declined' | 'ended'>;
   read(): Promise<{ data: PersonalData; revision: string } | null>;  // null: nothing saved yet
   write(data: PersonalData, expectedRevision: string | null): Promise<{ saved: boolean; revision: string }>;   // saved false: someone wrote first; read again
   /**

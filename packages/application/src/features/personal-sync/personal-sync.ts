@@ -212,7 +212,7 @@ export class AppPersonalSync implements PersonalSync {
     if (!this.loaded) await this.ready;
     this.requestFailed = null;
     if (this.ports.auth.getState().status === 'signed-in' && !remote.granted()) {
-      let answer: 'granted' | 'declined';
+      let answer: 'granted' | 'declined' | 'ended';
       try {
         const asked = remote.request();
         this.windows++;
@@ -226,6 +226,11 @@ export class AppPersonalSync implements PersonalSync {
       }
       if (answer === 'declined') {
         await this.decline();
+        return;
+      }
+      // Nobody answered: nothing is decided, and the state is again what the choice and the session say.
+      if (answer === 'ended') {
+        this.publish();
         return;
       }
     }

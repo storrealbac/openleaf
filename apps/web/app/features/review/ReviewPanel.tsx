@@ -33,6 +33,7 @@ import {
   when,
   type ChangeView,
   type Confirm,
+  type Confirmed,
   type DraftStore,
   type ItemView,
   type ReviewFeed,
@@ -347,6 +348,11 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
             <AlertDialogHeader>
               <AlertDialogTitle className="break-words">{confirmTexts(confirm).title}</AlertDialogTitle>
               <AlertDialogDescription className="break-words">{confirmTexts(confirm).body}</AlertDialogDescription>
+              {confirm.changed ? (
+                <p role="status" className="text-sm font-medium" data-slot="review-confirm-changed">
+                  {t(confirm.kind === 'thread' ? 'review.thread.changed' : 'review.all.changed')}
+                </p>
+              ) : null}
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t('common:actions.cancel')}</AlertDialogCancel>
@@ -356,11 +362,17 @@ export function ReviewPanel({ review, feed, selection, drafts, readOnly, me, onC
                 onClick={() => {
                   const c = confirm;
                   setConfirm(null);
-                  let count = 0;
+                  let done = null as Confirmed | null;
                   const ok = act(() => {
-                    count = confirmed(review, c).count;
+                    done = confirmed(review, c);
                   });
-                  if (ok && c.kind !== 'thread') toast.success(c.kind === 'accept-all' ? t('review.all.accepted', { count }) : t('review.all.rejected', { count }));
+                  if (!ok || done === null) return;
+                  // Something arrived while the dialog was open: it is shown again with it, and nothing changed.
+                  if (done.kind === 'changed') setConfirm(done.confirm);
+                  else if (c.kind !== 'thread') {
+                    const { count } = done;
+                    toast.success(c.kind === 'accept-all' ? t('review.all.accepted', { count }) : t('review.all.rejected', { count }));
+                  }
                 }}
               >
                 {confirmTexts(confirm).action}

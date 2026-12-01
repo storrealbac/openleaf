@@ -383,7 +383,8 @@
       "accepted_other": "{{count, number}} sugerencias aceptadas",
       "rejected_one": "Sugerencia rechazada",
       "rejected_many": "{{count, number}} de sugerencias rechazadas",
-      "rejected_other": "{{count, number}} sugerencias rechazadas"
+      "rejected_other": "{{count, number}} sugerencias rechazadas",
+      "changed": "Llegaron sugerencias nuevas mientras esto estaba abierto y no se cambió nada. Revisa el número y vuelve a confirmar."
     },
     "detached": {
       "heading": "Sobre texto borrado",
@@ -412,7 +413,8 @@
       "deleteTitle": "¿Eliminar este hilo de comentarios?",
       "deleteBody_one": "El comentario de {{author}} se eliminará para todos. No se puede deshacer.",
       "deleteBody_many": "El comentario de {{author}} y sus respuestas, {{count, number}} de mensajes en total, se eliminarán para todos. No se puede deshacer.",
-      "deleteBody_other": "El comentario de {{author}} y sus respuestas, {{count, number}} mensajes en total, se eliminarán para todos. No se puede deshacer."
+      "deleteBody_other": "El comentario de {{author}} y sus respuestas, {{count, number}} mensajes en total, se eliminarán para todos. No se puede deshacer.",
+      "changed": "Llegó una respuesta nueva mientras esto estaba abierto y no se eliminó nada. Revisa el número y vuelve a confirmar."
     },
     "message": {
       "edit": "Editar",

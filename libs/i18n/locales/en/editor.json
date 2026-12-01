@@ -370,7 +370,8 @@
       "accepted_one": "Suggestion accepted",
       "accepted_other": "{{count, number}} suggestions accepted",
       "rejected_one": "Suggestion rejected",
-      "rejected_other": "{{count, number}} suggestions rejected"
+      "rejected_other": "{{count, number}} suggestions rejected",
+      "changed": "New suggestions arrived while this was open, and nothing was changed. Check the count, then confirm again."
     },
     "detached": {
       "heading": "On deleted text",
@@ -398,7 +399,8 @@
       "deleteLabel": "Delete the comment thread by {{author}}",
       "deleteTitle": "Delete this comment thread?",
       "deleteBody_one": "The comment by {{author}} will be deleted for everyone. This cannot be undone.",
-      "deleteBody_other": "The comment by {{author}} and its replies, {{count, number}} messages in all, will be deleted for everyone. This cannot be undone."
+      "deleteBody_other": "The comment by {{author}} and its replies, {{count, number}} messages in all, will be deleted for everyone. This cannot be undone.",
+      "changed": "A new reply arrived while this was open, and nothing was deleted. Check the count, then confirm again."
     },
     "message": {
       "edit": "Edit",

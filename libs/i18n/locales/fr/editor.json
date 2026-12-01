@@ -383,7 +383,8 @@
       "accepted_other": "{{count, number}} suggestions acceptées",
       "rejected_one": "Suggestion refusée",
       "rejected_many": "{{count, number}} de suggestions refusées",
-      "rejected_other": "{{count, number}} suggestions refusées"
+      "rejected_other": "{{count, number}} suggestions refusées",
+      "changed": "De nouvelles suggestions sont arrivées pendant que cette fenêtre était ouverte, et rien n’a été modifié. Vérifiez le nombre, puis confirmez à nouveau."
     },
     "detached": {
       "heading": "Sur du texte supprimé",
@@ -412,7 +413,8 @@
       "deleteTitle": "Supprimer ce fil de commentaires ?",
       "deleteBody_one": "Le commentaire de {{author}} sera supprimé pour tout le monde. Cette action est irréversible.",
       "deleteBody_many": "Le commentaire de {{author}} et ses réponses, {{count, number}} de messages en tout, seront supprimés pour tout le monde. Cette action est irréversible.",
-      "deleteBody_other": "Le commentaire de {{author}} et ses réponses, {{count, number}} messages en tout, seront supprimés pour tout le monde. Cette action est irréversible."
+      "deleteBody_other": "Le commentaire de {{author}} et ses réponses, {{count, number}} messages en tout, seront supprimés pour tout le monde. Cette action est irréversible.",
+      "changed": "Une nouvelle réponse est arrivée pendant que cette fenêtre était ouverte, et rien n’a été supprimé. Vérifiez le nombre, puis confirmez à nouveau."
     },
     "message": {
       "edit": "Modifier",

@@ -248,6 +248,41 @@ describe('the panel’s confirmations', () => {
     expect(session.review.threads('main.tex').flatMap((t) => t.messages.map((m) => m.text))).toContain('Arctic terns, I think.');
     off();
   });
+
+  it('changes nothing then and shows the dialog again with what is there now; confirmed again, it acts on that', async () => {
+    const session = await openSession();
+    const { feed, flush } = manualFeed(session);
+    feed.setPath('main.tex');
+    const off = feed.subscribe(() => {});
+    suggest(session, at('fish').from, 'big ');
+    const thread = session.review.startThread('main.tex', at('Terns'), 'Which terns?');
+    flush();
+    const all = confirmAll('accept-all', 'main.tex', feed.getSnapshot());
+    const del = confirmThread(feed.getSnapshot().open.find((v) => v.id === thread.id) as ThreadView);
+    suggest(session, 0, 'The ');
+    session.document.review.reply(thread.id, GRACE, NOW, 'Arctic terns, I think.');
+
+    const again = confirmed(session.review, all);
+    expect(again).toMatchObject({ kind: 'changed', confirm: { kind: 'accept-all', count: 2, changed: true } });
+    expect(session.review.changes('main.tex')).toHaveLength(2);
+    if (again.kind === 'changed') expect(confirmed(session.review, again.confirm)).toEqual({ kind: 'done', count: 2 });
+    expect(session.review.changes('main.tex')).toEqual([]);
+
+    const shown = confirmed(session.review, del);
+    expect(shown.kind === 'changed' && shown.confirm.kind === 'thread' ? shown.confirm.thread.messages.length : null).toBe(2);
+    expect(session.review.threads('main.tex')).toHaveLength(1);
+    if (shown.kind === 'changed') confirmed(session.review, shown.confirm);
+    expect(session.review.threads('main.tex')).toEqual([]);
+
+    // A listed suggestion a collaborator accepted meanwhile is no reason to stop.
+    suggest(session, 0, 'A ');
+    suggest(session, session.document.readText('main.tex').length - 1, ' Z');
+    flush();
+    const listed = confirmAll('reject-all', 'main.tex', feed.getSnapshot());
+    session.review.accept(session.review.changes('main.tex')[0]?.id ?? '');
+    expect(confirmed(session.review, listed)).toEqual({ kind: 'done', count: 1 });
+    off();
+  });
 });
 
 describe('ReviewSelection', () => {

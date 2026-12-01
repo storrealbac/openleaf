@@ -1,4 +1,4 @@
-import i18next, { type i18n, type InitOptions } from 'i18next';
+import i18next, { type i18n, type InitOptions, type ResourceStore } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { formatBytes, formatDuration } from './format';
 import { detectLanguage, isLanguage, supportedLanguages, type Language } from './languages';
@@ -19,9 +19,12 @@ export interface LanguageDocument {
 /** The storage key of the chosen language. */
 export const LANGUAGE_STORAGE_KEY = 'ui-language';
 
-const storages = new WeakMap<i18n, LanguageStorage>();
-/** The instances whose catalogs are fetched on demand. */
-const onDemand = new WeakSet<i18n>();
+// Kept by the instance's `store`, not by the instance: the `i18n` a component gets from useTranslation is a Proxy of the
+// instance, a new one for each component and language, and the store behind it is the same object. An instance has its
+// store from `init` on.
+const storages = new WeakMap<ResourceStore, LanguageStorage>();
+/** The instances whose catalogs are fetched on demand, by their store. */
+const onDemand = new WeakSet<ResourceStore>();
 /** The person's choices of language on this page so far, counted: a choice still loading gives way to a later one. */
 let choices = 0;
 
@@ -102,7 +105,7 @@ export function createI18n(
     resources: resources as Record<string, Record<string, Record<string, unknown>>>,
     initAsync: false,
   });
-  if (options.storage) storages.set(instance, options.storage);
+  if (options.storage) storages.set(instance.store, options.storage);
   wire(instance, options.document === undefined ? defaultDocument() : options.document);
   return instance;
 }
@@ -133,7 +136,7 @@ export function directionOf(language: Language): 'ltr' | 'rtl' {
 
 /** The choice in the instance's storage, which another page may have changed since the instance was made. */
 export function rememberedLanguage(instance: i18n): Language | null {
-  const stored = readStored(storages.get(instance) ?? null);
+  const stored = readStored(storages.get(instance.store) ?? null);
   return isLanguage(stored) ? stored : null;
 }
 
@@ -154,8 +157,6 @@ export async function loadI18n(options: LoadI18nOptions = {}): Promise<i18n> {
   const language = options.language ?? preferredLanguage(options);
   const instance = i18next.createInstance();
   instance.use(lazyCatalogs).use(initReactI18next);
-  onDemand.add(instance);
-  if (storage) storages.set(instance, storage);
   await instance.init({
     ...baseOptions(),
     lng: language,
@@ -164,6 +165,8 @@ export async function loadI18n(options: LoadI18nOptions = {}): Promise<i18n> {
     // language has every key, so only the active language's catalogs are fetched.
     fallbackLng: false,
   });
+  onDemand.add(instance.store);
+  if (storage) storages.set(instance.store, storage);
   // i18next resolves all the same, never asks again and would draw the keys.
   const missing = namespacesOf(instance).filter((ns) => !instance.hasResourceBundle(language, ns));
   if (missing.length > 0) throw new Error(`could not load the catalogs ${missing.map((ns) => `${language}/${ns}`).join(', ')}`);
@@ -180,7 +183,7 @@ export function rememberLanguage(instance: i18n, language: Language): void {
   if (!isLanguage(language)) throw new Error(`unsupported language ${String(language)}`);
   choices++;
   try {
-    storages.get(instance)?.setItem(LANGUAGE_STORAGE_KEY, language);
+    storages.get(instance.store)?.setItem(LANGUAGE_STORAGE_KEY, language);
   } catch {
     // Storage blocked: the choice lasts for this page only.
   }
@@ -195,7 +198,7 @@ export function rememberLanguage(instance: i18n, language: Language): void {
 export async function chooseLanguage(instance: i18n, language: Language): Promise<void> {
   if (!isLanguage(language)) throw new Error(`unsupported language ${String(language)}`);
   const choice = ++choices;
-  if (onDemand.has(instance)) {
+  if (onDemand.has(instance.store)) {
     // i18next switches whether or not the catalogs come, and never asks again for one that did not.
     const needed = namespacesOf(instance).filter((ns) => !instance.hasResourceBundle(language, ns));
     const catalogs = await Promise.all(needed.map(async (ns) => ({ ns, texts: await loadCatalog(language, ns) })));

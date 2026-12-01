@@ -3,7 +3,7 @@
 // held, refused or failed, relays go down, sessions close half-way. Several
 // simulated browsers, each with its own ports, sharing one Drive stand-in and
 // one MemoryRelayHub.
-import type { ProjectAccess } from '@core/domain';
+import { withProjectsTrashed, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, CollabState, Ports, ProjectSession } from '../index';
 import type { Account } from '../shared/ports/auth';
@@ -1068,6 +1068,31 @@ describe("leaving the project while Drive is taking someone's rights away", () =
       expect(saver.app.lastRunsInFlight()).toBe(0);
       await closeAll(w);
     });
+  });
+
+  it.each([
+    ['while the project is being closed', 0],
+    ['after it was closed', CLOSE_ANSWER_MS + 100],
+  ] as const)('DeletedStaysDeleted: a project deleted forever before Drive answers a removal, %s, stays deleted, and its file is written no more', async (_, wait) => {
+    const { w, c, saver } = await twoAndCarol();
+    const carol = await saver.session.invite('c@example.test', 'editor');
+    const gate = heldAnswers(saver, c);
+    const removal = saver.session.removePerson(carol.id).then(() => 'done');
+    await tick(10);
+    const closing = saver.session.close();
+    await tick(10 + wait);
+    const key = `remote:${w.remoteId}`;
+    await saver.app.projects.organize((o) => withProjectsTrashed(o, [key], true));
+    expect(await saver.app.projects.deleteOrLeave(key)).toBe('deleted');
+    const writes = saver.remote.ops.length;
+    gate.release();
+    expect(await removal).toBe('done');
+    await closing;
+    await tick(5_000);
+    expect(await saver.store.load(saver.session.id)).toBeNull();
+    expect(await saver.app.listProjects()).toEqual([]);
+    expect(saver.remote.ops.slice(writes)).toEqual([]);
+    await closeAll(w);
   });
 
   it('a removal that Drive refuses changes nothing, and the project still closes', async () => {

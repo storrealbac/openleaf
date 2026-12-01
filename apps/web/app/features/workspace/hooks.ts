@@ -1,6 +1,7 @@
 import type { CompileState, DocEntry, ProjectDocument, ProjectSession, ProjectSettings } from '@core/application';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { CompilerMonitor } from '../../composition/instrumented';
+import { CompileStatsCounter, type CompileStats } from './model';
 
 export function useCompileState(session: ProjectSession): CompileState {
   const subscribe = useCallback((onChange: () => void) => session.onCompileState(onChange), [session]);
@@ -60,32 +61,13 @@ export function useSettings(document: ProjectDocument): ProjectSettings {
   return settings;
 }
 
-/** TeX Live downloads of the latest compile, as the compiler monitor saw them. */
-export interface CompileStats {
-  treeFetches: number;
-  runs: number;
-}
+export type { CompileStats } from './model';
 
-/**
- * Sums `treeFetches` over the runs of each compile. A compile starts when the
- * state becomes `compiling` pass 1; its stats are final when it is `done`.
- */
+/** The stats of the session's latest compile (CompileStatsCounter). */
 export function useCompileStats(session: ProjectSession, monitor: CompilerMonitor): CompileStats | null {
   const [stats, setStats] = useState<CompileStats | null>(null);
-  const current = useRef<CompileStats>({ treeFetches: 0, runs: 0 });
-  useEffect(() => {
-    const offRun = monitor.onRun((run) => {
-      current.current = { treeFetches: current.current.treeFetches + run.treeFetches, runs: current.current.runs + 1 };
-    });
-    const offState = session.onCompileState((s) => {
-      if (s.status === 'compiling' && s.pass === 1) current.current = { treeFetches: 0, runs: 0 };
-      if (s.status === 'done' && s.outcome !== 'no-main-file') setStats(current.current);
-    });
-    return () => {
-      offRun();
-      offState();
-    };
-  }, [session, monitor]);
+  const [counter] = useState(() => new CompileStatsCounter(setStats));
+  useEffect(() => counter.watch(session, monitor), [counter, session, monitor]);
   return stats;
 }
 

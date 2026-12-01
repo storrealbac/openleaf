@@ -13,6 +13,7 @@ import {
   TAG_COLORS,
   cutName,
   projectKey,
+  withKeyMoved,
   type ListFilter,
   type ListSort,
   type ListedProject,
@@ -239,7 +240,10 @@ export function deviceView(metas: readonly ProjectMeta[]): ListedProject[] {
   return out;
 }
 
-/** What the list reads again without asking Drive: the organization, and the device's projects (null when they cannot be read). */
+/**
+ * What the list reads again without asking Drive: the organization, and the device's projects (null when the rows must
+ * keep their keys: the projects cannot be read, or what is kept under an old key cannot be moved).
+ */
 export async function readAgain(app: App): Promise<{ organization: Organization; metas: readonly ProjectMeta[] | null }> {
   // ProjectList has no read of the organization alone, and load() lists Drive: an edit that
   // changes nothing reads it (the port neither writes nor announces an unchanged organization).
@@ -250,7 +254,21 @@ export async function readAgain(app: App): Promise<{ organization: Organization;
   });
   // The device's projects after it: a key moves only once the link it moves for is stored.
   const metas = await app.listProjects().catch(() => null);
-  return { organization, metas };
+  // A tag or a flag put on a row that still had the key from before its project was saved to Drive: it moves to the key
+  // the row gets now (as load() moves it), or the project would show without it.
+  const moved = (o: Organization): Organization =>
+    (metas ?? []).reduce((acc, m) => (m.remoteId === null ? acc : withKeyMoved(acc, projectKey({ localId: m.id, remoteId: null }), projectKey({ localId: m.id, remoteId: m.remoteId }))), o);
+  if (moved(organization) === organization) return { organization, metas };
+  let stored = organization;
+  try {
+    await app.projects.organize((o) => {
+      stored = moved(o);
+      return stored;
+    });
+  } catch {
+    return { organization, metas: null };
+  }
+  return { organization: stored, metas };
 }
 
 /**

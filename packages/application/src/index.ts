@@ -18,9 +18,10 @@ import type { ProjectSpelling } from './features/spelling/api';
 import type { ProjectChat } from './features/chat/api';
 import type { ProjectList } from './features/project-list/api';
 import type { PersonalSync } from './features/personal-sync/api';
+import type { RemoteListing, SyncState } from './features/drive-sync/api';
 import type { ReferenceSourcePort } from './features/references/reference-source-port';
 import type { ProjectMeta, ProjectStorePort } from './shared/ports/project-store';
-import type { RemoteProjectMeta, RemoteProjectStorePort } from './shared/ports/remote-store';
+import type { RemoteProjectStorePort } from './shared/ports/remote-store';
 import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
 import type { PersonalWordsPort } from './features/spelling/personal-words-port';
 import type { OrganizationPort } from './features/project-list/organization-port';
@@ -40,6 +41,7 @@ export type { ProjectSpelling, SpellingState, SpellingStatus } from './features/
 export type { ProjectChat } from './features/chat/api';
 export type { ProjectList } from './features/project-list/api';
 export type { PersonalSync, PersonalSyncState, PersonalSyncStatus } from './features/personal-sync/api';
+export type { RemoteListing, SyncState } from './features/drive-sync/api';
 export type { ProjectRole } from './shared/roles';
 export type { ProjectFileContent } from './shared/project-storage/types';
 // The domain's types that the session's interfaces use, for the UI.
@@ -91,15 +93,6 @@ export interface Ports {
   /** This device's choice of the personal sync and the base of its last merge. */
   personalSyncStore: PersonalSyncStorePort;
 }
-export type SyncState =
-  | { status: 'local-only' }
-  | { status: 'synced'; at: number }
-  | { status: 'pending' }          // local changes not uploaded yet
-  | { status: 'syncing' }
-  | { status: 'needs-sign-in' }
-  | { status: 'offline' }
-  | { status: 'error'; reason: 'remote-full' | 'remote-gone' | 'other'; message: string };
-export interface RemoteListing { remote: RemoteProjectMeta; localId: string | null }   // localId when the project is already on this device
 export interface CollabPeer { id: string; name: string; color: string; role: ProjectRole; path: string | null }
 export type CollabState =
   | { status: 'off' }                                              // sharing is not turned on, or no relay is configured

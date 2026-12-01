@@ -20,7 +20,7 @@ import {
 import { createApp } from './create-app';
 import { BEFORE_RESTORE_LABEL } from '../features/history/history';
 import { AUTO_VERSION_MS, AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
-import { UPLOAD_DEBOUNCE_MS } from './sync';
+import { UPLOAD_DEBOUNCE_MS } from '../features/drive-sync/sync';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);

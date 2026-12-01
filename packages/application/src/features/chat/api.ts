@@ -1,7 +1,12 @@
-// What the chat slice shows the rest of the application: the session's chat.
-// @core/application re-exports it from src/index.ts.
+// What the chat slice shows the rest of the application: the session's chat, and the chat part of a project that
+// the Drive sync writes with every upload and merges at every download. @core/application re-exports ProjectChat from
+// src/index.ts.
 import type { ChatMessage } from '@core/domain';
 import type { ChatDocumentFactory } from './chat-document-port';
+
+// The Drive sync carries the chat inside the project file: these are the chat's own functions, public to other slices
+// through this file.
+export { ChatPart, chatFingerprint, mergeChatBytes } from './chat';
 
 /**
  * The project's chat (M4i). Everyone in the project reads it; editors write.

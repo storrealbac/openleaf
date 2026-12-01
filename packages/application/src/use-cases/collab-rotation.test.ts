@@ -27,7 +27,7 @@ import {
 import { ANNOUNCE_MS, ANSWER_WAIT_MS, SEND_WINDOW_MS, roomKeys, sealMessage, type Message } from './collab';
 import { createApp } from './create-app';
 import { decodeProjectFile } from '../shared/project-storage/project-file';
-import { REMOTE_CHECK_MS, contentFingerprint } from './sync';
+import { REMOTE_CHECK_MS, contentFingerprint } from '../features/drive-sync/sync';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const doc = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;

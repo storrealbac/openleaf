@@ -1,11 +1,11 @@
 import { fingerprint, mergeAccess, type ProjectAccess } from '@core/domain';
-import type { Ports, RemoteListing, SyncState } from '../index';
-import type { ProjectDocument } from '../shared/ports/project-document';
-import type { StoredProject } from '../shared/ports/project-store';
-import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../shared/ports/remote-store';
-import { MAX_SAVE_ROUNDS, referencedBlobs, storedProject } from '../shared/project-storage/import-export';
-import { decodeProjectFile, encodeProjectFile, projectFileName } from '../shared/project-storage/project-file';
-import { ChatPart, chatFingerprint, mergeChatBytes } from '../features/chat/chat';
+import type { DriveSyncPorts as Ports, FinalSync, RemoteLink, RemoteListing, SyncState } from './api';
+import type { ProjectDocument } from '../../shared/ports/project-document';
+import type { StoredProject } from '../../shared/ports/project-store';
+import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../../shared/ports/remote-store';
+import { MAX_SAVE_ROUNDS, referencedBlobs, storedProject } from '../../shared/project-storage/import-export';
+import { decodeProjectFile, encodeProjectFile, projectFileName } from '../../shared/project-storage/project-file';
+import { ChatPart, chatFingerprint, mergeChatBytes } from '../chat/api';
 
 /** The plan's timing constants. */
 export const UPLOAD_DEBOUNCE_MS = 5_000;
@@ -18,7 +18,6 @@ export const TAKEOVER_MS = 30_000;
 /** The access list is re-read from Drive at most this often (M3b). */
 export const ACCESS_REREAD_MS = 10_000;
 
-export type RemoteLink = NonNullable<StoredProject['remote']>;
 type Timer = ReturnType<typeof setTimeout>;
 
 const encoder = new TextEncoder();
@@ -856,18 +855,6 @@ export class RemoteSync {
 }
 
 // --- the one last run after close ---
-
-/** What a closing session hands over for its last run. */
-export interface FinalSync {
-  id: string;
-  state: Uint8Array;
-  blobs: ReadonlyMap<string, Uint8Array>;
-  link: RemoteLink;
-  access: ProjectAccess | null;
-  canEdit: boolean | null;
-  /** M4i: the chat part as the session last held it (absent: none). */
-  chat?: Uint8Array | null;
-}
 
 /**
  * One last sync run for a session that closed with content not yet in the

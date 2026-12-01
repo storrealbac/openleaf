@@ -20,7 +20,7 @@ import {
 } from '../testing/index';
 import { blankMainTex, createApp } from './create-app';
 import { encodeProjectFile } from '../shared/project-storage/project-file';
-import { contentFingerprint } from './sync';
+import { contentFingerprint } from '../features/drive-sync/sync';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
 function setup() {

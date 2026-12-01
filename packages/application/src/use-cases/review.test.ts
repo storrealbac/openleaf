@@ -21,7 +21,7 @@ import {
 import { createApp } from './create-app';
 import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
 import { SIGNED_OUT_AUTHOR } from '../shared/errors';
-import { UPLOAD_DEBOUNCE_MS, contentFingerprint } from './sync';
+import { UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../features/drive-sync/sync';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);

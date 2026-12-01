@@ -4,7 +4,7 @@ import { importZip, storedProject } from '../shared/project-storage/import-expor
 import { openSession } from './project-session';
 import { AppProjectList, rejoinProject } from '../features/project-list/project-list';
 import { AppPersonalSync } from '../features/personal-sync/personal-sync';
-import { listRemoteProjects, remoteProjectOpener, runFinalSync } from './sync';
+import { listRemoteProjects, remoteProjectOpener, runFinalSync } from '../features/drive-sync/sync';
 
 /** Characters LaTeX treats specially, and how to write them as text. */
 const LATEX_ESCAPES: Record<string, string> = {

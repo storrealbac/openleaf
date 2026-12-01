@@ -1,10 +1,10 @@
 // What the project list slice shows the rest of the application: the dashboard's list, the members of Ports it uses,
 // and the Drive sync's last run that createApp passes it. @core/application re-exports ProjectList from src/index.ts.
-import type { ListedProject, Organization, ProjectAccess } from '@core/domain';
+import type { ListedProject, Organization } from '@core/domain';
 import type { AuthPort } from '../../shared/ports/auth';
-import type { StoredProject } from '../../shared/ports/project-store';
 import type { RemoteProjectStorePort } from '../../shared/ports/remote-store';
 import type { ProjectStoragePorts } from '../../shared/project-storage/types';
+import type { FinalSync } from '../drive-sync/api';
 import type { OrganizationPort } from './organization-port';
 
 /**
@@ -54,15 +54,6 @@ export interface ProjectListPorts extends ProjectStoragePorts {
 
 /**
  * The Drive sync's one last run for a project changed outside an editor (a rename): runFinalSync of the Drive sync,
- * bound to the app's ports by createApp, so the list does not depend on the sync's module. `last` has the shape of
- * the sync's FinalSync. Never rejects.
+ * bound to the app's ports by createApp, so the list does not depend on the sync's module. Never rejects.
  */
-export type FinalDriveSync = (last: {
-  id: string;
-  state: Uint8Array;
-  blobs: ReadonlyMap<string, Uint8Array>;
-  link: NonNullable<StoredProject['remote']>;
-  access: ProjectAccess | null;
-  canEdit: boolean | null;
-  chat?: Uint8Array | null;
-}) => Promise<void>;
+export type FinalDriveSync = (last: FinalSync) => Promise<void>;

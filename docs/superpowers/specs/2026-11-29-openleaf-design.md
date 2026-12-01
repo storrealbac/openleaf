@@ -165,7 +165,7 @@ Ports live in `packages/application/src`: the ones two or more flows share in `s
 - `CollabTransportPort`: sync and presence over an encrypted, signed channel. Adapter: relay WebSocket.
 - `AuthPort`, `SharingPort`, `CryptoPort`, `ArchivePort`: Google sign-in, Drive sharing, WebCrypto, zip.
 
-A composition passes every port to `createApp` (`Ports` in `packages/application/src/index.ts`). One that leaves a port out, or a store without read marks, or a spell language that is not one, gets `MissingPortError` naming each, before anything is built or called; the core never puts an in-memory stand-in in its place. A page without Google Drive says so with `personalRemote: null` (the personal sync stays off). The self-test page and the tests pass `inMemoryPorts()` from `@core/application/fakes`.
+A composition passes every port to `createApp` (`Ports` in `packages/application/src/index.ts`). One that leaves a port out, or a store without read marks, or a personal sync store without `update`, or a spell language that is not one, gets `MissingPortError` naming each, before anything is built or called; the core never puts an in-memory stand-in in its place. A page without Google Drive says so with `personalRemote: null` (the personal sync stays off). The self-test page and the tests pass `inMemoryPorts()` from `@core/application/fakes`.
 
 ### Compile pipeline
 

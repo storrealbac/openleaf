@@ -27,8 +27,8 @@ export function blankMainTex(name: string): string {
 }
 
 /**
- * A composition left out a port (or set it to undefined), its store has no read marks, or its spellLanguage is no
- * SpellLanguage. `missing` names each one, in the order of Ports; nothing was built and no port was called.
+ * A composition left out a port (or set it to undefined), its store has no read marks, its personal sync store has
+ * no update, or its spellLanguage is no SpellLanguage. `missing` names each one, in the order of Ports; nothing was built and no port was called.
  */
 export class MissingPortError extends Error {
   override readonly name = 'MissingPortError';
@@ -61,6 +61,10 @@ function missingPorts(ports: Ports): string[] {
       const store = value as Partial<Record<'readMark' | 'setReadMark', unknown>>;
       if (typeof store.readMark !== 'function') missing.push('store.readMark');
       if (typeof store.setReadMark !== 'function') missing.push('store.setReadMark');
+    }
+    // Without update, every save of the sync's choice fails inside a promise nobody awaits: on or off is never stored.
+    if (name === 'personalSyncStore' && typeof (value as Partial<Record<'update', unknown>>).update !== 'function') {
+      missing.push('personalSyncStore.update');
     }
     if (name === 'spellLanguage' && !isSpellLanguage(value)) missing.push(name);
   }

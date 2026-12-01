@@ -36,7 +36,7 @@ openleaf/
 │  │                           log parser, main-file and engine detection, rerun rules
 │  ├─ application/
 │  │  ├─ features/<slice>/     one use case with the port, fake, contract suite and tests only it
-│  │  │                        uses (compile/, locate/, references/, review/, history/, project-index/, spelling/; the others still live in use-cases/ and ports/)
+│  │  │                        uses (compile/, locate/, references/, review/, history/, project-index/, spelling/, chat/; the others still live in use-cases/ and ports/)
 │  │  ├─ shared/               what two or more slices use: ProjectStorePort, ProjectDocumentPort,
 │  │  │                        RemoteProjectStorePort, AuthPort, CryptoPort, ArchivePort with their
 │  │  │                        fakes and contract suites; the shared errors and ProjectRole

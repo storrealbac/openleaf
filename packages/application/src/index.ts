@@ -1,8 +1,8 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { ChatMessage, ListedProject, Organization, ProjectAccess, WordCount } from '@core/domain';
+import type { ListedProject, Organization, ProjectAccess, WordCount } from '@core/domain';
 import type { ArchivePort } from './shared/ports/archive';
-import type { ChatDocumentFactory } from './ports/chat-document';
+import type { ChatDocumentFactory } from './features/chat/chat-document-port';
 import type { AuthPort } from './shared/ports/auth';
 import type { CollabTransportPort } from './ports/collab-transport';
 import type { CompileChoices, CompileState } from './features/compile/api';
@@ -15,6 +15,7 @@ import type { ProjectReview } from './features/review/api';
 import type { ProjectHistory } from './features/history/api';
 import type { ProjectIndex } from './features/project-index/api';
 import type { ProjectSpelling } from './features/spelling/api';
+import type { ProjectChat } from './features/chat/api';
 import type { ReferenceSourcePort } from './features/references/reference-source-port';
 import type { ProjectMeta, ProjectStorePort } from './shared/ports/project-store';
 import type { RemoteProjectMeta, RemoteProjectStorePort } from './shared/ports/remote-store';
@@ -34,6 +35,7 @@ export type { ProjectReview } from './features/review/api';
 export type { ProjectHistory } from './features/history/api';
 export type { IndexedLabel, ProjectIndex } from './features/project-index/api';
 export type { ProjectSpelling, SpellingState, SpellingStatus } from './features/spelling/api';
+export type { ProjectChat } from './features/chat/api';
 export type { ProjectRole } from './shared/roles';
 // The domain's types that the session's interfaces use, for the UI.
 export type { BibEntry, BibKeyReport, ChatMessage, ChatSegment, FileScan, LabelEntry, ListFilter, ListSort, ListedProject, Organization, PdfBox, Tag, WordCount } from '@core/domain';
@@ -53,7 +55,7 @@ export { ReviewItemGoneError } from './features/review/review';
 export { NotLinkedError } from './features/references/references';
 export { BUILT_IN_WORDS } from './features/spelling/spelling';
 // ChatError lives beside the chat for the same reason.
-export { ChatError } from './use-cases/chat';
+export { ChatError } from './features/chat/chat';
 // The project list's errors (M4g) live beside it for the same reason.
 export { MAX_PROJECT_NAME_LENGTH, NotInTrashError, ProjectNameError, UnknownProjectError, projectNameProblem } from './use-cases/project-list';
 
@@ -164,21 +166,6 @@ export type SaveState =
   | { status: 'unsaved' }
   | { status: 'saving' }
   | { status: 'error'; reason: 'storage-full' | 'other'; message: string };
-/**
- * The project's chat (M4i). Everyone in the project reads it; editors write.
- * A message is plain text: show it through chatSegments (@core/domain), never
- * as HTML. Works the same with sharing off (kept on the device and in the
- * file) and offline (kept, and sent when the room is back).
- */
-export interface ProjectChat {
-  messages(): readonly ChatMessage[];                               // oldest first, the same order on every client; the same array while nothing changed
-  onChange(listener: () => void): () => void;                       // messages, or this device's read mark, changed
-  canPost(): boolean;                                               // an editor (and a chat this version can read)
-  post(text: string): void;                                         // ReadOnlyProjectError for a viewer; ChatError for an empty or too long text, or too many too fast
-  edit(id: string, text: string): void;                             // the author only (NotOwnMessageError); a removed id: nothing
-  remove(id: string): void;                                         // an editor, any message; a removed id: nothing
-  unread(): number;  markRead(): void;                              // this device's
-}
 export interface ProjectSession {
   readonly id: string;
   readonly document: ProjectDocument;

@@ -1,7 +1,7 @@
 export type { ArchiveEntry, ArchivePort } from '../shared/ports/archive';
 export { AuthCancelledError } from '../shared/ports/auth';
 export type { Account, AuthPort, AuthState } from '../shared/ports/auth';
-export type { ChatDocument, ChatDocumentFactory } from './chat-document';
+export type { ChatDocument, ChatDocumentFactory } from '../features/chat/chat-document-port';
 export type { CollabTransportPort, RelayStatus, Room, RoomHandlers } from './collab-transport';
 export { CompilerNetworkError } from '../features/compile/compiler-port';
 export type { CompilerPort, ToolResult, ToolRun } from '../features/compile/compiler-port';

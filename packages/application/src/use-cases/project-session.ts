@@ -25,7 +25,7 @@ import { SessionReferences } from '../features/references/references';
 import { SessionLocate } from '../features/locate/locate';
 import { SessionIndex } from '../features/project-index/project-index';
 import { SessionSpelling, spellingPorts } from '../features/spelling/spelling';
-import { ChatPart, SessionChat, chatFactoryOf, readMarkOf, setReadMarkOf } from './chat';
+import { ChatPart, SessionChat, chatFactoryOf, readMarkOf, setReadMarkOf } from '../features/chat/chat';
 import { runCompile } from '../features/compile/compile-loop';
 import { exportEntries, referencedBlobs, storedProject } from './import-export';
 import { RemoteSync, runFinalSync, type FinalSync, type RemoteLink } from './sync';

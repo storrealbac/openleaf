@@ -4,8 +4,8 @@
 // holds, converges in any order, and compacts what it writes.
 import { describe, expect, it } from 'vitest';
 import { MAX_CHAT_MESSAGES, type ChatMessage } from '@core/domain';
-import type { ChatDocument, ChatDocumentFactory } from '../../ports/chat-document';
-import { registrar, utf8, type ContractOptions } from '../../shared/testing/contracts/helpers';
+import type { ChatDocument, ChatDocumentFactory } from '../chat-document-port';
+import { registrar, utf8, type ContractOptions } from '../../../shared/testing/contracts/helpers';
 
 const T0 = 1_800_000_000_000;
 const ADA = { id: 'ada@example.test', name: 'Ada' };

@@ -1,5 +1,5 @@
 import { MAX_CHAT_MESSAGES, chatView, parseChatMessage, type ChatMessage } from '@core/domain';
-import type { ChatDocument, ChatDocumentFactory } from '../ports/chat-document';
+import type { ChatDocument, ChatDocumentFactory } from '../chat-document-port';
 
 /*
  * ChatDocument in memory, shaped like the Yjs one it stands for.

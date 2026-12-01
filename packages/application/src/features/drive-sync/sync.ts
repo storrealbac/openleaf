@@ -408,6 +408,11 @@ export class RemoteSync {
     return this.linking;
   }
 
+  /** The "Save to Google Drive" on its way (after close() too), or null. */
+  linkInFlight(): Promise<void> | null {
+    return this.linking;
+  }
+
   /** Forgets the remote file; the project stays on this device. */
   async unlinkFromRemote(): Promise<void> {
     if (this.closed) throw new Error('project session is closed');

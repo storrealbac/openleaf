@@ -111,7 +111,7 @@ export interface SessionApp {
   linkStored(): void;
   /** The one last Drive run after a session closed with changes not in Drive yet (runFinalSync). Never rejects. */
   finalSync(last: FinalSync): Promise<void>;
-  /** A closed session waits for this before its last run: it counts as one that is on its way. */
+  /** Until this settles, something of a closed session is on its way to Drive: it counts as a last run does. */
   waits(run: Promise<unknown>): void;
 }
 
@@ -900,7 +900,15 @@ class Session implements ProjectSession {
   }
 
   close(): Promise<void> {
-    if (!this.closing) this.closing = this.doClose();
+    if (!this.closing) {
+      // What is not in Drive yet counts for the question before the tab goes from now on, not from the last run on; a
+      // first upload on its way, whose link is still stored after the close, until then.
+      const unsynced = this.hasUnsynced();
+      const linking = this.sync.linkInFlight();
+      this.closing = this.doClose();
+      if (unsynced) this.app.waits(this.closing);
+      if (linking) this.app.waits(linking);
+    }
     return this.closing;
   }
 
@@ -914,7 +922,6 @@ class Session implements ProjectSession {
     this.closed = true;
     // Drive has not answered a removal yet: a last run of its own waits for it, for a while, and the tab asks before it goes.
     const answers = this.takingRights.size > 0 ? settledWithin(Promise.all(this.takingRights), CLOSE_ANSWER_MS) : null;
-    if (answers) this.app.waits(answers);
     this.history.close();
     this.review.close();
     this.references.close();

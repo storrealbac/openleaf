@@ -68,11 +68,6 @@ export function mathRequests(page: Page): { urls(): readonly string[] } {
   return { urls: () => [...seen] };
 }
 
-/** This browser's stored editor settings (localStorage "editor-settings"), as the page reads them. */
-export async function storedSettings(page: Page): Promise<Record<string, unknown>> {
-  return page.evaluate(() => JSON.parse(localStorage.getItem('editor-settings') ?? '{}') as Record<string, unknown>);
-}
-
 /**
  * Leaves the editor for the toolbar with the keyboard: Escape (CodeMirror then lets the next Tab
  * move the focus instead of indenting), then Shift+Tab, which lands on the toolbar's tab stop

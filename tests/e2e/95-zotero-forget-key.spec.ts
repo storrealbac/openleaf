@@ -48,7 +48,6 @@ test('"Forget key" removes the key from the device: after a reload nothing is co
   await expect(dialog.getByLabel('Zotero API key', { exact: true })).toHaveValue('');
   expect(await storedText(page)).not.toContain(F.keys.good);
   const after = await zoteroRequests(request);
-  expect(after.filter((r) => r.key !== null)).toEqual([]);
   expect(after).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath('forgotten.png') });
 });

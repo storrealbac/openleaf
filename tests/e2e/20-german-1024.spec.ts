@@ -1,5 +1,5 @@
-// e2e 20: German, the longest UI language, on a 1024 px wide window: the project
-// list and the workspace fit, with nothing pushed out of view or cut off.
+// e2e 20: German, the longest UI language, on a 1024 px wide window: the workspace
+// fits, with nothing pushed out of view or cut off. The project list: e2e 128.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectOutcome } from './helpers';
 
@@ -33,7 +33,7 @@ async function noPageScroll(page: Page): Promise<void> {
   expect(scroll).toBeLessThanOrEqual(client);
 }
 
-test('the project list and the workspace fit 1024 px in German', async ({ page }, testInfo) => {
+test('the workspace fits 1024 px in German', async ({ page }, testInfo) => {
   await page.goto('/projects');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Projekte');
   await page.getByRole('button', { name: 'Neues Projekt' }).first().click();
@@ -46,11 +46,4 @@ test('the project list and the workspace fit 1024 px in German', async ({ page }
   await page.screenshot({ path: testInfo.outputPath('workspace-de-1024.png') });
   expect(await overflowing(page.getByRole('banner', { name: 'Projekt-Werkzeugleiste' }))).toEqual([]);
   expect(await overflowing(page.locator('[data-slot="compile-log"]'))).toEqual([]);
-
-  await page.goto('/projects');
-  await expect(page.getByRole('link', { name: /Eine ziemlich lange/ })).toBeVisible();
-  await noPageScroll(page);
-  await page.screenshot({ path: testInfo.outputPath('projects-de-1024.png') });
-  expect(await overflowing(page.locator('header').first())).toEqual([]);
-  expect(await overflowing(page.getByRole('main'))).toEqual([]);
 });

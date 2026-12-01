@@ -633,6 +633,105 @@ describe("a claim whose write fails while the session closes (drive-link VERDICT
   }
 });
 
+describe('a link the device cannot store, with the session open (drive-link cx8, cx11)', () => {
+  /** Every save fails from now on, as in a browser whose storage is full; mockRestore() ends it. */
+  const storageFull = (b: Browser) => vi.spyOn(b.store, 'save').mockRejectedValue(Object.assign(new Error('no space left'), { name: 'QuotaExceededError' }));
+
+  it('LinkStoredWhenResolved (cx11): "Save to Google Drive" ends in an error, its file goes to the trash and the session does not keep the link', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    session.document.createText('a.tex', 'A');
+    const full = storageFull(b);
+    expect(await outcome(session.linkToRemote())).toBe('rejected');
+    expect(session.isLinked()).toBe(false);
+    expect(session.getSyncState()).toEqual({ status: 'local-only' });
+    expect(session.getSaveState()).toMatchObject({ status: 'error', reason: 'storage-full' });
+    expect(liveFiles(b)).toEqual([]);
+    full.mockRestore();
+    // The next save stores what was typed, and no link.
+    session.document.createText('b.tex', 'B');
+    await autosave();
+    const stored = await b.store.load(id);
+    expect(stored?.remote).toBeNull();
+    const doc = b.ports.documents.decode(stored?.state ?? new Uint8Array());
+    expect([doc.readText('a.tex'), doc.readText('b.tex')]).toEqual(['A', 'B']);
+    doc.destroy();
+    // With space again, the same button works.
+    await session.linkToRemote();
+    expect(liveFiles(b)).toEqual([await storedLink(b, id)]);
+    await session.close();
+    expect(liveFiles(b)).toEqual([await storedLink(b, id)]);
+  });
+
+  it('NoDuplicateFile (cx8): saving again after coming back leaves one live file, the linked one', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const first = await b.tab().openProject(id);
+    const full = storageFull(b);
+    expect(await outcome(first.linkToRemote())).toBe('rejected');
+    await first.close().catch(() => {});
+    full.mockRestore();
+    const second = await b.tab().openProject(id);
+    expect(second.isLinked()).toBe(false);
+    await second.linkToRemote();
+    await second.close();
+    await autosave();
+    expect(liveFiles(b)).toHaveLength(1);
+    expect(await unknownFiles(b, id)).toEqual([]);
+  });
+
+  it('"Save as a new file" that cannot be stored leaves the project linked to its gone file, as before, with its access list', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    await session.linkToRemote();
+    const file0 = liveFiles(b)[0] ?? '';
+    await session.enableSharing();
+    await autosave();
+    b.remote.removeBehind(file0);
+    await session.syncNow();
+    await vi.waitFor(() => {
+      expect(session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    });
+    const full = storageFull(b);
+    expect(await outcome(session.linkToRemote())).toBe('rejected');
+    full.mockRestore();
+    expect(session.getSyncState()).toMatchObject({ status: 'error', reason: 'remote-gone' });
+    expect(session.isShared()).toBe(true);
+    expect(liveFiles(b)).toEqual([]);
+    session.document.createText('a.tex', 'A');
+    await autosave();
+    expect(await storedLink(b, id)).toBe(file0);
+    expect((await b.store.load(id))?.access).not.toBeNull();
+    await session.linkToRemote();
+    expect(liveFiles(b)).toEqual([await storedLink(b, id)]);
+    await session.close();
+  });
+
+  it('a link that a hidden page stored while the claim failed is kept: the file it names stays in Drive', async () => {
+    const b = browser();
+    const id = await b.tab().createProject('X');
+    const session = await b.tab().openProject(id);
+    b.remote.holdNext('create');
+    const linking = outcome(session.linkToRemote());
+    await b.remote.applied;
+    b.store.failNextCheckedSave('error');
+    b.remote.release();
+    await b.store.held;
+    session.document.createText('a.tex', 'A');
+    const flushing = session.flush();
+    b.store.release();
+    expect(await linking).toBe('resolved');
+    await flushing;
+    expect(session.isLinked()).toBe(true);
+    expect(liveFiles(b)).toEqual([await storedLink(b, id)]);
+    await session.close();
+    await autosave();
+    expect(liveFiles(b)).toEqual([await storedLink(b, id)]);
+  });
+});
+
 describe('two writers that link one project', () => {
   it('two-writers cx9: after the dashboard linked the project and an open tab autosaved, the next "Save to Google Drive" creates no file', async () => {
     const b = browser();

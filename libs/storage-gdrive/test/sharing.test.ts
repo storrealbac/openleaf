@@ -330,11 +330,31 @@ describe('createDriveSharing: requestAccess through Google Picker', () => {
     await expect(sharing.requestAccess(id)).resolves.toBe('granted');
   });
 
-  it('counts a Picker that never answers as unavailable after the time limit, and closes it', async () => {
+  it('leaves a Picker that said it loaded open for as long as the person takes, and takes their answer then', async () => {
     vi.useFakeTimers();
     const { sharing, picker, shared } = setup();
     const id = shared('writer', false);
     picker.next('silent');
+    let result: unknown = 'pending';
+    sharing.requestAccess(id).then(
+      (outcome) => (result = outcome),
+      (e: unknown) => (result = e),
+    );
+    await vi.advanceTimersByTimeAsync(10 * PICKER_TIMEOUT_MS);
+    expect(result).toBe('pending');
+    expect(picker.pickers[0]).toMatchObject({ visible: true, disposed: false });
+    picker.cancelOpen();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(result).toBe('cancelled');
+    expect(picker.pickers[0]).toMatchObject({ visible: false, disposed: true });
+  });
+
+  it('counts a Picker that answers something, but never that it loaded, as unavailable after the time limit, and closes it', async () => {
+    vi.useFakeTimers();
+    const { sharing, picker, shared } = setup();
+    const id = shared('writer', false);
+    // It reaches the page, so it is not blocked, but it never says it loaded.
+    picker.next('never-loaded');
     const result = sharing.requestAccess(id).then(
       () => 'resolved',
       (e: unknown) => e,

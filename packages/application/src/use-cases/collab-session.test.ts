@@ -619,6 +619,94 @@ describe('sync rules 1 to 5 (step 4)', () => {
   });
 });
 
+describe('joining while relays open at different moments (J1, J2, J3)', () => {
+  async function reopen(b: Browser): Promise<void> {
+    b.session = await b.app.openProject(b.session.id);
+    watch(b);
+  }
+
+  /** Two editors closed long ago: nobody lingers, nothing is out. */
+  async function bothAway(hub: MemoryRelayHubOptions = {}) {
+    const w = await room(['a', 'b'], { hub });
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    await a.session.close();
+    await b.session.close();
+    await tick(LINGER_MS);
+    w.hub.clearLog();
+    return { w, a, b };
+  }
+
+  /** The two know each other: one saver, and what one types is at the other at once. */
+  async function expectTogether(w: World, a: Browser, b: Browser): Promise<void> {
+    await tick(2 * ANSWER_WAIT_MS + 1_000);
+    expect([live(a)?.saver, live(b)?.saver].sort()).toEqual(['me', 'peer']);
+    a.session.document.createText('together.tex', 'typed in a\n');
+    await tick(SEND_WINDOW_MS + 100);
+    expect(b.session.document.listFiles().has('together.tex')).toBe(true);
+    await closeAll(w);
+  }
+
+  it('a newcomer finds someone who reaches only the relay that opened second for it (J2)', async () => {
+    const w = await room(['a', 'b']);
+    const [a, b] = [by(w, 'a'), by(w, 'b')];
+    await b.session.close();
+    await tick(LINGER_MS + PRESENT_MS);
+    // a reaches relay 1 only: relay 0 refuses it.
+    w.hub.closeRelay(0, 4001);
+    await tick(100);
+    expect(live(a)?.relaysOpen).toBe(1);
+    w.hub.holdRelay(1);
+    await reopen(b);
+    await tick(200);
+    expect(live(b)?.relaysOpen).toBe(1);
+    w.hub.relayUp(1);
+    await expectTogether(w, a, b);
+  });
+
+  it('two who open at the same moment, each on another relay first, find each other (J1)', async () => {
+    const { w, a, b } = await bothAway();
+    w.hub.holdRelay(1);
+    await reopen(a);
+    await tick(50);
+    // Relay 1 answers b and not yet a (the hub's relayUp would let both in), relay 0 is slow for b.
+    const relay1 = (w.hub as unknown as { relays: { mode: string }[] }).relays[1];
+    if (!relay1) throw new Error('no relay 1');
+    relay1.mode = 'up';
+    w.hub.holdRelay(0);
+    await reopen(b);
+    await tick(50);
+    expect([live(a)?.relaysOpen, live(b)?.relaysOpen]).toEqual([1, 1]);
+    w.hub.relayUp(0);
+    w.hub.relayUp(1);
+    await expectTogether(w, a, b);
+  });
+
+  it('someone whose connection was lost and is back within the wait finds who asked meanwhile (J3)', async () => {
+    const { w, a, b } = await bothAway({ relays: 1 });
+    await reopen(a);
+    await tick(50);
+    w.hub.disconnect(a.transport);
+    await reopen(b);
+    await tick(50);
+    w.hub.reconnect(a.transport);
+    await expectTogether(w, a, b);
+  });
+
+  it('someone alone asks each relay that opened once, and then nothing more', async () => {
+    const { w, a } = await bothAway();
+    const keys = roomKeys(await accessOf(a));
+    w.hub.holdRelay(1);
+    await reopen(a);
+    await tick(1_000);
+    w.hub.relayUp(1);
+    await tick(10 * 60_000);
+    const asked = w.hub.sent(a.transport);
+    expect((await opened(keys, asked)).map((m) => m.type)).toEqual(['sync-request', 'sync-request']);
+    expect(new Set(asked.map((f) => f.relay))).toEqual(new Set([0, 1]));
+    await closeAll(w);
+  });
+});
+
 describe('saving, rules 7 to 9 (step 5)', () => {
   it('in a room of three one editor uploads; the others become synced from `saved`, with no download', async () => {
     const w = await room(['a', 'b', 'c']);

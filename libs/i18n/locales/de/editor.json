@@ -1024,7 +1024,18 @@
     "merged": "Zellen verbunden",
     "split": "Zelle geteilt",
     "cellsCleared": "Zellen geleert",
-    "cellChangedByOther": "Jemand anderes hat diese Zelle geändert: Ihre Bearbeitung wurde geschlossen."
+    "cellChangedByOther": "Jemand anderes hat diese Zelle geändert: Ihre Bearbeitung wurde geschlossen.",
+    "kept": {
+      "label": "Nicht in der Tabelle gespeicherter Text",
+      "text": "Ihr Text",
+      "gone": "Nicht gespeichert: die Tabelle ist nicht mehr da oder nicht mehr lesbar.",
+      "readOnly": "Nicht gespeichert: diese Datei kann hier nicht mehr bearbeitet werden.",
+      "said": "{{reason}} Ihr Text steht unter dem Dokument.",
+      "copy": "Kopieren",
+      "copied": "Kopiert",
+      "copyFailed": "Kopieren fehlgeschlagen. Der Text ist markiert: kopieren Sie ihn mit der Tastatur.",
+      "close": "Schließen"
+    }
   },
   "chat": {
     "open": "Chat",

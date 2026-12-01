@@ -26,8 +26,9 @@ Tab, Shift-Tab, Backspace and Delete in `keymap.ts`, the list helpers in `lists.
 Part 2 the title text conversion in `title.ts`, the image loading and URL check in
 `figures.ts`, in `paste.ts` the walk from the parsed HTML to the converter's tree, the
 formula check and the keyboard handling of the control, and in `table/` the walker, the cell
-text reader, the toolbar's plans, the keys into the grid and the theme (`walker.ts`,
-`model.ts`, `actions.ts`, `index.ts`, `texts.ts`).
+text reader, the toolbar's plans, the keys into the grid, the theme and what keeps the text of an
+open cell (`walker.ts`, `model.ts`, `actions.ts`, `index.ts`, `texts.ts`, `cell-place.ts`,
+`open-cell.ts`, `kept-cells.ts`).
 
 ## Outside this folder
 

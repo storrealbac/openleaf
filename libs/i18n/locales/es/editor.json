@@ -1054,7 +1054,18 @@
     "merged": "Celdas combinadas",
     "split": "Celda dividida",
     "cellsCleared": "Celdas vaciadas",
-    "cellChangedByOther": "Otra persona cambió esta celda: se cerró tu edición."
+    "cellChangedByOther": "Otra persona cambió esta celda: se cerró tu edición.",
+    "kept": {
+      "label": "Texto no guardado en la tabla",
+      "text": "Tu texto",
+      "gone": "No se guardó: la tabla ya no está o no se puede leer.",
+      "readOnly": "No se guardó: este archivo ya no se puede editar aquí.",
+      "said": "{{reason}} Tu texto está debajo del documento.",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar. El texto está seleccionado: cópialo con el teclado.",
+      "close": "Cerrar"
+    }
   },
   "chat": {
     "open": "Chat",

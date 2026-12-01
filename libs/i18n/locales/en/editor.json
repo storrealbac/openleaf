@@ -1024,7 +1024,18 @@
     "merged": "Cells merged",
     "split": "Cell split",
     "cellsCleared": "Cells cleared",
-    "cellChangedByOther": "Someone else changed this cell: your edit was closed."
+    "cellChangedByOther": "Someone else changed this cell: your edit was closed.",
+    "kept": {
+      "label": "Text not saved in the table",
+      "text": "Your text",
+      "gone": "Not saved: the table is gone or can no longer be read.",
+      "readOnly": "Not saved: this file can no longer be edited here.",
+      "said": "{{reason}} Your text is below the document.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Copy failed. The text is selected: copy it with the keyboard.",
+      "close": "Close"
+    }
   },
   "chat": {
     "open": "Chat",

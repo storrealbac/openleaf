@@ -29,16 +29,22 @@
  *   Nothing is changed in a read-only editor: the grid is drawn and can be moved through.
  * - Offsets go stale: the table is read again from the current text at the moment of every
  *   change, and refused when it is not the table drawn (the grid is drawn again instead).
- * - A redraw (a collaborator's edit, an undo) keeps the focused cell by row and column, and
- *   closes an open cell editor only when its cell changed, saying so.
+ * - A redraw (a collaborator's edit, an undo) keeps the focused cell by row and column. An open
+ *   cell editor stays with its own cell, wherever rows and columns put in by others take it, and
+ *   closes only when that cell changed, saying so.
+ * - What is typed in a cell editor is kept outside the grid (open-cell.ts), which may be drawn
+ *   again, scrolled away, taken for another table or removed at any moment: it is then saved in
+ *   its cell or, when it cannot be, shown in the panel under the document (kept-cells.ts).
  * - Cell texts are other people's text: set with textContent, never as markup.
  */
 import { isolateHistory } from '@codemirror/commands';
 import { EditorView, WidgetType, runScopeHandlers } from '@codemirror/view';
 import { parseTabular, type SourceChange, type Tabular, type TabularCell, type TabularEdit } from '@core/domain';
 import { cellRefusal, editsInOrder, planAction, rectOf, type Place, type Rect } from './actions';
+import { textAt } from './cell-place';
 import { cellAt, cellView, multicolumnAlign, multicolumnBars, rowWidth, type TableModel } from './model';
-import { TABLE_ACTIONS, type CellRefusal, type TableAction, type VisualTableTexts } from './texts';
+import { beingDrawn, closeCell, keepCell, openCell, openCellOf, placeNow, typeInCell, type OpenCell } from './open-cell';
+import { TABLE_ACTIONS, type CellRefusal, type KeptReason, type TableAction, type VisualTableTexts } from './texts';
 
 /** What a table widget draws, relative to the hidden range it stands for. */
 export interface TableDrawing {
@@ -47,6 +53,8 @@ export interface TableDrawing {
   beginOffset: number;
   /** From the start of the table's first line to the end of its last line. */
   length: number;
+  /** Where the `\begin` was in the text when the widget was made. No part of what is drawn: a change above only moves it. */
+  begin: number;
 }
 
 /** For tests: how many grids were drawn (a whole table built), and how long the last one took. */
@@ -57,6 +65,7 @@ export const TABLE_USER_EVENT = 'input.table';
 
 const grids = new WeakMap<HTMLElement, Grid>();
 const gridsOfView = new WeakMap<EditorView, Set<Grid>>();
+/** Open cells, numbered over all the page's editors. */
 let ids = 0;
 
 /** The grids drawn now in `view` (near its viewport). */
@@ -84,10 +93,10 @@ export class TableWidget extends WidgetType {
     return new Grid(view, this).dom;
   }
 
-  /** A changed table keeps its DOM: the grid is drawn again in place, keeping its focus and an open editor. */
+  /** A changed table keeps its DOM: the grid is drawn again in place, keeping its focus and an open editor. Never for another table's widget. */
   override updateDOM(dom: HTMLElement, view: EditorView): boolean {
     const grid = grids.get(dom);
-    if (!grid || grid.view !== view) return false;
+    if (!grid || grid.view !== view || !grid.canDraw(this)) return false;
     grid.update(this);
     return true;
   }
@@ -105,7 +114,15 @@ export class TableWidget extends WidgetType {
   }
 }
 
+/** The selection in a cell editor. */
+export interface Caret {
+  from: number;
+  to: number;
+}
+
 interface Editing {
+  /** The open cell (open-cell.ts). */
+  id: number;
   row: number;
   column: number;
   /** The cell's text when the editor opened. */
@@ -360,21 +377,17 @@ export class Grid {
   // -------------------------------------------------------------------------------------------
   // The model changed (a new widget for the same DOM)
 
+  /** A widget of the table that this grid's open cell is in, or of any table when none is open. */
+  canDraw(next: TableWidget): boolean {
+    const place = this.editing ? openCellOf(this.view.state, this.editing.id)?.place : null;
+    return !place || place.begin === next.drawing.begin;
+  }
+
   update(next: TableWidget): void {
     const prev = this.widget;
     this.widget = next;
-    const t = next.drawing.model.table;
     if (prev.readOnly !== next.readOnly || prev.texts !== next.texts) this.buildBand();
-    const e = this.editing;
-    if (e) {
-      const now = this.textAt(t, e.row, e.column);
-      if (next.readOnly || now !== e.original) {
-        // That very cell changed (or the editor became read-only): the editor closes, saying so;
-        // the focus stays on the cell.
-        this.closeEditor(document.activeElement === e.area);
-        if (!next.readOnly) this.say(this.texts.cellChangedByOther);
-      }
-    }
+    if (this.editing) this.followEditing(this.editing);
     if (this.pendingFocus) {
       this.anchor = this.clamp(this.pendingFocus);
       this.head = this.anchor;
@@ -384,6 +397,24 @@ export class Grid {
       this.head = this.head ? this.clamp(this.head) : null;
     }
     this.render();
+  }
+
+  /** The editor goes where its cell is now. When the cell is lost (changed, or read-only) it closes, and the focus stays on the cell. */
+  private followEditing(e: Editing): void {
+    const cell = openCellOf(this.view.state, e.id);
+    const place = placeNow(cell);
+    if (!place) {
+      this.letGo(cell?.why ?? null);
+      return;
+    }
+    if (place.row === e.row && place.column === e.column) return;
+    if (this.head?.row === e.row && this.head.column === e.column) {
+      this.anchor = { row: place.row, column: place.column };
+      this.head = this.anchor;
+    }
+    e.row = place.row;
+    e.column = place.column;
+    e.area.setAttribute('aria-label', this.texts.cellEditor(e.row + 1, e.column + 1));
   }
 
   destroy(): void {
@@ -414,13 +445,6 @@ export class Grid {
     const row = Math.max(0, Math.min(t.rows.length - 1, p.row));
     const column = Math.max(0, Math.min(t.columns.length - 1, p.column));
     return { row, column: this.placeAt(row, column)?.start ?? 0 };
-  }
-
-  /** The text of the cell at a place; '' for a missing cell of a short row; null when the place is gone. */
-  private textAt(t: Tabular, row: number, column: number): string | null {
-    if (row >= t.rows.length || column >= t.columns.length) return null;
-    const found = cellAt(t, row, column);
-    return found ? found.cell.text : '';
   }
 
   private rect(): Rect | null {
@@ -491,6 +515,12 @@ export class Grid {
     }
   }
 
+  /** Where the table's `\begin` is, in the current text; null when it is not in the document. */
+  begin(): number | null {
+    const r = this.range();
+    return r ? r.from + this.widget.drawing.beginOffset : null;
+  }
+
   // -------------------------------------------------------------------------------------------
   // Reading the table again, and changing it
 
@@ -507,14 +537,14 @@ export class Grid {
     return { base, source, table: t };
   }
 
-  /** One transaction: the user's edit, one undo step, announced. */
-  private dispatch(base: number, changes: readonly SourceChange[], announce: string): boolean {
+  /** One transaction: the user's edit, one undo step, announced; it closes the open cell it saves. */
+  private dispatch(base: number, changes: readonly SourceChange[], announce: string, saved?: number): boolean {
     if (this.readOnly || this.destroyed) return false;
     this.view.dispatch({
       changes: changes.map((c) => ({ from: base + c.from, to: base + c.to, insert: c.insert })),
       userEvent: TABLE_USER_EVENT,
       annotations: isolateHistory.of('full'),
-      effects: announce ? EditorView.announce.of(announce) : [],
+      effects: [...(announce ? [EditorView.announce.of(announce)] : []), ...(saved === undefined ? [] : [closeCell.of(saved)])],
     });
     return true;
   }
@@ -601,23 +631,75 @@ export class Grid {
   // -------------------------------------------------------------------------------------------
   // The cell editor
 
+  /** The open cell whose editor this grid shows; null when there is none. */
+  get showing(): number | null {
+    return this.editing?.id ?? null;
+  }
+
+  /** The selection in the open editor, while it has the focus. */
+  caret(): Caret | null {
+    const area = this.editing?.area;
+    return area && document.activeElement === area ? { from: area.selectionStart, to: area.selectionEnd } : null;
+  }
+
+  /** The focus goes back to the open editor, when nothing else took it since the editor drew itself. */
+  refocus(caret: Caret | null): void {
+    const area = this.editing?.area;
+    const active = document.activeElement;
+    if (!area || !caret || (active && active !== document.body)) return;
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(caret.from, caret.to);
+  }
+
+  /** Shows the editor of a cell of this table, as the grid it was opened in left it. */
+  adopt(cell: OpenCell, place: Place, caret: Caret | null): boolean {
+    if (this.editing || this.readOnly || textAt(this.table, place.row, place.column) !== cell.original) return false;
+    if (!this.showEditor(cell.id, { row: place.row, column: place.column }, cell.original, cell.text)) return false;
+    if (cell.why) this.showMessage(this.texts.kept.reason(cell.why));
+    this.refocus(caret);
+    return true;
+  }
+
+  /** The editor closes: what it held is not this grid's any more. */
+  letGo(why: KeptReason | null): void {
+    if (!this.editing) return;
+    this.closeEditor(document.activeElement === this.editing.area);
+    if (why && this.note) this.note.textContent = this.texts.kept.reason(why);
+  }
+
   /** Opens the cell's editor holding its source (or `initial`, a character typed on the cell). */
   openEditor(p: Place, initial?: string): void {
     if (this.readOnly) return;
     const place = this.placeAt(p.row, p.column);
-    const td = this.cellEl(p.row, p.column);
-    if (!place || !td) return;
+    const fresh = this.fresh();
+    if (!place || !fresh) return;
     if (this.editing) this.closeEditor(false);
-    const original = this.textAt(this.table, p.row, place.start) ?? '';
+    const at = { row: p.row, column: place.start };
+    const original = textAt(this.table, at.row, at.column) ?? '';
+    const text = initial ?? original;
+    const id = ++ids;
+    const area = this.showEditor(id, at, original, text);
+    if (!area) return;
+    this.quiet = true;
+    area.focus();
+    area.setSelectionRange(area.value.length, area.value.length);
+    this.quiet = false;
+    this.view.dispatch({ effects: openCell.of({ id, begin: fresh.base, source: fresh.source, ...at, original, text }) });
+  }
+
+  /** Puts the editor in its cell, without the focus. */
+  private showEditor(id: number, at: Place, original: string, text: string): HTMLTextAreaElement | null {
+    const td = this.cellEl(at.row, at.column);
+    if (!td) return null;
     const area = document.createElement('textarea');
     area.className = 'cm-ol-tableInput';
-    area.value = initial ?? original;
+    area.value = text;
     area.rows = Math.min(8, area.value.split('\n').length);
     area.spellcheck = false;
-    area.setAttribute('aria-label', this.texts.cellEditor(p.row + 1, place.start + 1));
+    area.setAttribute('aria-label', this.texts.cellEditor(at.row + 1, at.column + 1));
     const message = document.createElement('div');
     message.className = 'cm-ol-tableMessage';
-    message.id = `cm-ol-tableMessage-${++ids}`;
+    message.id = `cm-ol-tableMessage-${id}`;
     message.hidden = true;
     area.setAttribute('aria-describedby', message.id);
     area.addEventListener('input', () => {
@@ -626,22 +708,24 @@ export class Grid {
         message.hidden = true;
         area.removeAttribute('aria-invalid');
       }
+      this.view.dispatch({ effects: typeInCell.of({ id, text: area.value }) });
     });
     area.addEventListener('blur', () => {
-      // Leaving the editor commits; a refused text stays in the editor with its reason.
-      if (this.quiet || this.editing?.area !== area) return;
+      // Leaving the editor commits; a refused text stays in the editor with its reason. While the
+      // editor draws itself nobody left: the browser blurs what is taken out of the page, and
+      // kept-cells.ts looks after the text.
+      if (this.quiet || this.destroyed || beingDrawn.has(this.view) || this.editing?.area !== area) return;
       this.commitEditor({ focus: false });
     });
-    this.anchor = { row: p.row, column: place.start };
-    this.head = this.anchor;
-    this.editing = { row: p.row, column: place.start, original, area, message };
+    this.anchor = at;
+    this.head = at;
+    this.editing = { id, row: at.row, column: at.column, original, area, message };
     this.quiet = true;
     td.replaceChildren(area, message);
+    this.quiet = false;
     td.classList.add('cm-ol-tableEditing');
     this.paint();
-    area.focus();
-    area.setSelectionRange(area.value.length, area.value.length);
-    this.quiet = false;
+    return area;
   }
 
   /** Closes the editor; its cell shows its text again (the model's: a commit redraws it). */
@@ -653,7 +737,7 @@ export class Grid {
     const td = this.cellEl(e.row, e.column);
     if (td) {
       td.classList.remove('cm-ol-tableEditing');
-      const text = this.textAt(this.table, e.row, e.column);
+      const text = textAt(this.table, e.row, e.column);
       td.replaceChildren();
       if (text !== null) fill(td, text);
     }
@@ -668,11 +752,11 @@ export class Grid {
     const focus = opts.focus ?? true;
     const text = e.area.value.trim();
     if (text === e.original.trim() && !opts.insertRowAtEnd) {
-      this.closeEditor(focus);
+      this.dropEditor(focus);
       return true;
     }
     const fresh = this.fresh();
-    if (!fresh) return this.refuse(e, 'stale');
+    if (!fresh || placeNow(openCellOf(this.view.state, e.id))?.begin !== fresh.base) return this.refuse(e, 'stale');
     const edits: TabularEdit[] = text === e.original.trim() ? [] : [{ kind: 'set-cell', row: e.row, column: e.column, text }];
     const set = edits.length > 0 ? editsInOrder(fresh.source, edits) : [];
     if (set === null) return this.refuse(e, cellRefusal(text));
@@ -686,24 +770,38 @@ export class Grid {
       this.pendingFocus = { row: fresh.table.rows.length, column: 0 };
     }
     this.closeEditor(focus);
-    if (changes.length > 0) this.dispatch(fresh.base, changes, announce);
+    this.dispatch(fresh.base, changes, announce, e.id);
     this.pendingFocus = null;
     return true;
   }
 
+  /** The editor closes and nothing is kept of it: cancelled, or nothing was typed. */
+  private dropEditor(focus: boolean): void {
+    const id = this.showing;
+    this.closeEditor(focus);
+    if (id !== null) this.view.dispatch({ effects: closeCell.of(id) });
+  }
+
   private refuse(e: Editing, why: CellRefusal): false {
     const text = this.texts.cellRefusal(why);
-    e.message.textContent = text;
-    e.message.hidden = false;
-    e.area.setAttribute('aria-invalid', 'true');
+    this.showMessage(text);
+    this.view.dispatch({ effects: keepCell.of({ id: e.id, why, kept: false }) });
     this.say(text);
     return false;
+  }
+
+  private showMessage(text: string): void {
+    if (!this.editing) return;
+    const { area, message } = this.editing;
+    message.textContent = text;
+    message.hidden = false;
+    area.setAttribute('aria-invalid', 'true');
   }
 
   private editorKey(event: KeyboardEvent, e: Editing): void {
     if (event.key === 'Escape') {
       event.preventDefault();
-      this.closeEditor(true);
+      this.dropEditor(true);
     } else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       if (!this.commitEditor()) e.area.focus();

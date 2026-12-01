@@ -1054,7 +1054,18 @@
     "merged": "Cellules fusionnées",
     "split": "Cellule scindée",
     "cellsCleared": "Cellules vidées",
-    "cellChangedByOther": "Quelqu’un d’autre a modifié cette cellule : votre modification a été fermée."
+    "cellChangedByOther": "Quelqu’un d’autre a modifié cette cellule : votre modification a été fermée.",
+    "kept": {
+      "label": "Texte non enregistré dans le tableau",
+      "text": "Votre texte",
+      "gone": "Non enregistré : le tableau n’existe plus ou ne peut plus être lu.",
+      "readOnly": "Non enregistré : ce fichier ne peut plus être modifié ici.",
+      "said": "{{reason}} Votre texte est sous le document.",
+      "copy": "Copier",
+      "copied": "Copié",
+      "copyFailed": "La copie a échoué. Le texte est sélectionné : copiez-le avec le clavier.",
+      "close": "Fermer"
+    }
   },
   "chat": {
     "open": "Discussion",

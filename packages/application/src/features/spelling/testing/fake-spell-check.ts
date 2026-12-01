@@ -103,6 +103,19 @@ class FakeChecker implements SpellChecker {
   }
 }
 
+/**
+ * A page with no spell check engine (the self-test page, tests that do not check spelling): every open rejects at
+ * once with SpellUnavailableError, with no progress, so switching the spell check on gives 'unavailable'. `opens`
+ * counts the opens asked.
+ */
+export class UnavailableSpellCheck implements SpellCheckPort {
+  opens = 0;
+  open(): Promise<SpellChecker> {
+    this.opens++;
+    return Promise.reject(new SpellUnavailableError('no spell check engine is configured'));
+  }
+}
+
 export class FakeSpellCheck implements SpellCheckPort {
   delayMs: number;
   unavailable = false;

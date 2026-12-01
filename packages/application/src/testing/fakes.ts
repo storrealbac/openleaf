@@ -53,7 +53,7 @@ export {
   type SharingFailure,
   type SharingOp,
 } from './fake-sharing';
-export { FakeSpellCheck, type FakeSpellCheckOptions } from '../features/spelling/testing/fake-spell-check';
+export { FakeSpellCheck, UnavailableSpellCheck, type FakeSpellCheckOptions } from '../features/spelling/testing/fake-spell-check';
 export { MemoryPersonalWords, MemoryPersonalWordsDevice } from '../features/spelling/testing/memory-personal-words';
 export { MemoryOrganization, MemoryOrganizationDevice } from './memory-organization';
 export { onePagePdf } from '../features/compile/testing/pdf';
@@ -73,3 +73,4 @@ export {
 } from '../features/references/testing/fake-reference-source';
 export { FakePersonalCloud, FakePersonalRemote, type FakePersonalRemoteOptions, type PersonalRemoteOp } from './fake-personal-remote';
 export { MemoryPersonalSyncStore } from './memory-personal-sync-store';
+export { inMemoryPorts, type InMemoryPorts } from './in-memory-ports';

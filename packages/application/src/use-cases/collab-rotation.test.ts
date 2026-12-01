@@ -587,6 +587,35 @@ describe('the owner closes the project before the answer of its rotation (cx5)',
     await closeAll(w);
   });
 
+  it('the connection that is back between two frames of the goodbye still carries `moved` (cx14)', async () => {
+    const sealing = [deferred(), deferred()] as const;
+    let sealed = 0;
+    const { w, b, next } = await closedDuringRotation(
+      (world, a) => {
+        world.hub.disconnect(a.transport);
+        const encrypt = a.crypto.encrypt.bind(a.crypto);
+        a.crypto.encrypt = async (...args: Parameters<FakeCrypto['encrypt']>) => {
+          await sealing[sealed++]?.promise;
+          return encrypt(...args);
+        };
+      },
+      async (world, a) => {
+        await tick(0);
+        // `moved` is sealed and goes nowhere; then the connection is back; then `leaving` is sealed.
+        sealing[0].release();
+        await tick(0);
+        expect(sealed).toBe(2);
+        world.hub.reconnect(a.transport);
+        await tick(0);
+        sealing[1].release();
+        await tick(0);
+      },
+    );
+    await tick(5_000);
+    expect(b.transport.rooms()).toEqual([next?.roomId]);
+    await closeAll(w);
+  });
+
   it("with the owner's connection gone for a moment, they are told when it is back; close() waits that long and no longer", async () => {
     const back = await closedDuringRotation(
       (w, a) => w.hub.disconnect(a.transport),
@@ -650,6 +679,20 @@ describe('a rotation made with no relay reachable (cx7)', () => {
     // It waits in the old room no longer than the others' own check takes.
     await tick(MOVED_RETRY_MS);
     expect(a.transport.rooms()).toEqual([next.roomId]);
+    await closeAll(w);
+  });
+
+  it('an owner that leaves the project right when the relays are back still tells the others first (cx13)', async () => {
+    const { w, a, b, next } = await rotatedOffline();
+    await tick(10_000);
+    w.hub.relayUp(0);
+    w.hub.relayUp(1);
+    // Less than the send window: `moved` still waits for whoever joins.
+    await tick(SEND_WINDOW_MS / 2);
+    await a.session.close();
+    expect(a.transport.rooms()).toEqual([]);
+    await tick(5_000);
+    expect(b.transport.rooms()).toEqual([next.roomId]);
     await closeAll(w);
   });
 

@@ -202,6 +202,13 @@ class Session implements ProjectSession {
   private nextSave: Promise<void> | null = null;
   /** Counts the snapshots handed to the store: a failed save leaves the project dirty unless a later one holds its changes. */
   private snapshots = 0;
+  /**
+   * The snapshot of a checked save that the store has not answered yet (null: none). Its transaction waits for a read,
+   * and would be lost with the page: a flush meanwhile saves urgently, though nothing was changed since.
+   */
+  private unanswered: number | null = null;
+  /** This session's name in the store's checks (SaveCheck.writer): its urgent saves hold what its checked ones hold. */
+  private readonly writer = Symbol('project session');
   private saveState: SaveState = { status: 'saved' };
   private readonly saveListeners = new Set<(s: SaveState) => void>();
 
@@ -772,7 +779,7 @@ class Session implements ProjectSession {
       this.saveTimer = null;
     }
     // The urgent save reaches the store before the first await below: see saveUrgent().
-    if (this.dirty) await this.saveUrgent();
+    if (this.dirty || this.unanswered === this.snapshots) await this.saveUrgent();
     await this.saving;
   }
 
@@ -1173,7 +1180,7 @@ class Session implements ProjectSession {
       if (this.closed) {
         // A new file starts unshared: the stored access list belongs to the file this link replaces.
         const access = stays && target.remote ? stored.access : null;
-        result = await this.ports.store.save({ ...stored, remote: target.remote && { ...target.remote }, access, linkChosenAt: target.at }, { writes: stored.writes ?? 0 });
+        result = await this.ports.store.save({ ...stored, remote: target.remote && { ...target.remote }, access, linkChosenAt: target.at }, { writes: stored.writes ?? 0, writer: this.writer });
         // Nobody else wrote since this session did: the record is this session's last save with the link.
         if (result?.status === 'saved' && (stored.writes ?? 0) === this.writes) this.writes = this.wrote = result.writes;
       } else {
@@ -1208,10 +1215,14 @@ class Session implements ProjectSession {
     const taken = this.snapshots + 1;
     let result: Awaited<ReturnType<typeof this.ports.store.save>>;
     try {
-      result = await this.ports.store.save(this.snapshot(link.at), { writes: this.writes });
+      const issued = this.ports.store.save(this.snapshot(link.at), { writes: this.writes, writer: this.writer });
+      if (wasDirty) this.unanswered = taken;
+      result = await issued;
     } catch (error) {
       if (taken === this.snapshots && wasDirty) this.dirty = true;
       throw error;
+    } finally {
+      this.unanswered = null;
     }
     if (result?.status === 'saved') this.writes = this.wrote = result.writes;
     else if (result && wasDirty) this.dirty = true;
@@ -1254,8 +1265,9 @@ class Session implements ProjectSession {
   /**
    * Hands the store a snapshot of the project before returning, even while an earlier save is still running: at
    * page hide no later task may run, so this save must not wait for anything. The store writes it whatever the
-   * counter, and gives back the record it replaced when another writer had saved since; while the page lives, that
-   * record is merged in and the project saved again, checked.
+   * counter, before this session's checked save that still waits for its read (which then counts as saved by it), and
+   * gives back the record it replaced when another writer had saved since; while the page lives, that record is merged
+   * in and the project saved again, checked.
    */
   private saveUrgent(): Promise<void> {
     this.dirty = false;
@@ -1263,7 +1275,7 @@ class Session implements ProjectSession {
     const chosenAt = this.linkChosenAt;
     let issued: ReturnType<typeof this.ports.store.save>;
     try {
-      issued = this.ports.store.save(this.snapshot(), { writes: this.writes, urgent: true });
+      issued = this.ports.store.save(this.snapshot(), { writes: this.writes, urgent: true, writer: this.writer });
     } catch (error) {
       issued = Promise.reject(error);
     }
@@ -1295,10 +1307,9 @@ class Session implements ProjectSession {
         // Null: the record had been removed and this save put it back (see putBack()). A record this session itself
         // wrote last (its earlier save was still running when this one was issued): nothing of another writer's. Not
         // `writes`: a merge that loaded another writer's record sets that one to the other writer's counter.
-        if (!result.overwritten) return;
-        if (result.overwritten.writes === own) {
+        if (!result.overwritten || result.overwritten.writes === own) {
           // A claim stored its link after this save took its snapshot, which holds that link as not chosen yet.
-          if ((result.overwritten.linkChosenAt ?? 0) <= chosenAt) return;
+          if (this.linkChosenAt <= chosenAt) return;
           this.dirty = true;
           await this.saveChecked();
           return;
@@ -1325,10 +1336,14 @@ class Session implements ProjectSession {
       const taken = this.snapshots + 1;
       let result: Awaited<ReturnType<typeof this.ports.store.save>>;
       try {
-        result = await this.ports.store.save(this.snapshot(), { writes: this.writes });
+        const issued = this.ports.store.save(this.snapshot(), { writes: this.writes, writer: this.writer });
+        this.unanswered = taken;
+        result = await issued;
       } catch (error) {
         if (taken === this.snapshots) this.dirty = true;
         throw error;
+      } finally {
+        this.unanswered = null;
       }
       if (!result) return;
       if (result.status === 'saved') {

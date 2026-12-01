@@ -81,8 +81,23 @@ export interface SaveCheck {
    * later task may run): the write is issued before `save` returns, whatever
    * the counter. The result then gives back the record it replaced, so a
    * writer that is still running merges it in and saves again.
+   *
+   * It goes before every checked save that still waits to compare: the page
+   * may go before that one's comparison is answered, and it would take an
+   * urgent save behind it with it. The checked save then compares after it.
+   * One of the same `writer` is in the urgent save already (its content is
+   * the later one) and is not written again: it answers `saved` with the
+   * counter the urgent save wrote when its own comparison would have matched
+   * the record the urgent save replaced, else `changed` (or `gone`). One of
+   * another writer finds the record changed, merges it and saves again; one
+   * of another project is simply written after it.
    */
   urgent?: boolean;
+  /**
+   * Who saves: one value per session, given with every save of it. A writer
+   * whose urgent save does not hold what its checked saves hold gives none.
+   */
+  writer?: symbol;
 }
 
 export type SaveResult =
@@ -99,6 +114,15 @@ export type SaveResult =
   | { status: 'changed'; writes: number }
   /** Nothing written: the record was removed. */
   | { status: 'gone' };
+
+/**
+ * What a checked save that named `writes` answers when an urgent save of its writer went before it (see SaveCheck):
+ * `replaced` is the counter of the record the urgent save replaced (null: there was none), `written` the one it wrote.
+ */
+export function supersededAnswer(writes: number, replaced: number | null, written: number): SaveResult {
+  if (replaced === null) return { status: 'gone' };
+  return { status: replaced === writes ? 'saved' : 'changed', writes: written };
+}
 
 export interface ProjectStorePort {
   list(): Promise<ProjectMeta[]>;                 // newest first

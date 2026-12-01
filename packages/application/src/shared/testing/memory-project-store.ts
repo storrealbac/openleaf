@@ -1,5 +1,5 @@
 import type { ProjectAccess } from '@core/domain';
-import { uncountedWrites, type ProjectMeta, type ProjectStorePort, type SaveCheck, type SaveResult, type StoredProject } from '../ports/project-store';
+import { supersededAnswer, uncountedWrites, type ProjectMeta, type ProjectStorePort, type SaveCheck, type SaveResult, type StoredProject } from '../ports/project-store';
 import { ownerOf } from '../ports/remote-store';
 
 const copyMap = (m: ReadonlyMap<string, Uint8Array>) => new Map([...m].map(([k, v]) => [k, v.slice()]));
@@ -98,6 +98,7 @@ export class MemoryProjectStore implements ProjectStorePort {
     // Never a counter the record had before (a removed record keeps counting), so a stale writer cannot match it.
     this.counter = Math.max(this.counter, stored?.writes ?? 0) + 1;
     copy.writes = this.counter;
+    if (check?.urgent) this.supersede(project.meta.id, check, stored ? writesOf(stored) : null, copy.writes);
     if (!check?.urgent || (stored && writesOf(stored) === check.writes)) {
       this.projects.set(project.meta.id, copy);
       return { status: 'saved', writes: copy.writes };
@@ -107,6 +108,13 @@ export class MemoryProjectStore implements ProjectStorePort {
     if (stored) copy.blobs = new Map([...copyMap(stored.blobs), ...copy.blobs]);
     this.projects.set(project.meta.id, copy);
     return { status: 'saved', writes: copy.writes, overwritten: stored ? { ...clone(stored), blobs: new Map() } : null };
+  }
+
+  /** The checked saves of the same writer that wait for their read are in the urgent save: answered, not written (see SaveCheck). */
+  private supersede(id: string, urgent: SaveCheck, replaced: number | null, writes: number): void {
+    const same = this.waiting.filter((w) => w.project.meta.id === id && urgent.writer !== undefined && w.check.writer === urgent.writer);
+    this.waiting = this.waiting.filter((w) => !same.includes(w));
+    for (const { check, answer } of same) answer(supersededAnswer(check.writes, replaced, writes));
   }
 
   async addLinked(project: StoredProject): Promise<string> {

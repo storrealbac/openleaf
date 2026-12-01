@@ -272,6 +272,20 @@ describe('createApp checks the composition before it builds anything', () => {
     expect(calls).toEqual([]);
   });
 
+  it('a personal sync store without update is refused the same way, before the sync saves a choice it cannot store', () => {
+    const { ports, calls } = everyPort();
+    const store = new MemoryPersonalSyncStore();
+    const withoutUpdate = {
+      load: () => store.load(),
+      save: (record: Parameters<MemoryPersonalSyncStore['save']>[0]) => store.save(record),
+    };
+    const error = thrownBy(() => createApp({ ...ports, personalSyncStore: withoutUpdate as unknown as Ports['personalSyncStore'] }));
+    expect(error?.name).toBe('MissingPortError');
+    expect(error?.missing).toEqual(['personalSyncStore.update']);
+    expect(error?.message).toContain('personalSyncStore.update');
+    expect(calls).toEqual([]);
+  });
+
   it('a spell language that is no SpellLanguage is refused the same way', () => {
     const { ports, calls } = everyPort();
     const error = thrownBy(() => createApp({ ...ports, spellLanguage: 'klingon' } as unknown as Ports));

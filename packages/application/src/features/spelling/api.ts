@@ -23,9 +23,9 @@ export interface ProjectSpelling {
   learned(): readonly string[];                                            // sorted by code unit; the same array while unchanged
 }
 
-/** The spell check's members of the composition's Ports (src/index.ts), which spellingPorts reads. */
+/** The spell check's members of the composition's Ports (src/index.ts): required, as there. */
 export interface SpellingPorts {
-  spellCheck?: SpellCheckPort;
-  personalWords?: PersonalWordsPort;
-  spellLanguage?: SpellLanguage;
+  spellCheck: SpellCheckPort;
+  personalWords: PersonalWordsPort;
+  spellLanguage: SpellLanguage;
 }

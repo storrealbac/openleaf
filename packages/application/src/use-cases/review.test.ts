@@ -22,6 +22,7 @@ import { createApp } from './create-app';
 import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
 import { SIGNED_OUT_AUTHOR } from '../shared/errors';
 import { UPLOAD_DEBOUNCE_MS, contentFingerprint } from './sync';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const tex = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
@@ -43,6 +44,7 @@ function device(remote: MemoryRemoteStore, account: Account | null = { email: 'a
   const auth = account ? new FakeAuth({ signedIn: true, account }) : new FakeAuth();
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler,
     store,
     documents: new MemoryProjectDocumentPort(),

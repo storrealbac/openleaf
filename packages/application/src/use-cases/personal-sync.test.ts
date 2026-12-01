@@ -23,6 +23,7 @@ import {
 } from '../testing/index';
 import { createApp } from './create-app';
 import { PERSONAL_SYNC_DEBOUNCE_MS, PERSONAL_SYNC_PULL_MS, PERSONAL_SYNC_RETRY_MS } from './personal-sync';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const RED = TAG_COLORS[1] ?? '';
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
@@ -49,6 +50,7 @@ function device(cloud: FakePersonalCloud, opts: { signedIn?: boolean; account?: 
   const words = opts.words ?? new MemoryPersonalWordsDevice();
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler: new FakeCompiler(),
     store: new MemoryProjectStore(),
     documents: new MemoryProjectDocumentPort(),

@@ -20,6 +20,7 @@ import { createApp } from './create-app';
 import { decodeProjectFile, encodeProjectFile } from './project-file';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
 import { MAX_MERGE_ROUNDS, NETWORK_RETRY_MS, REMOTE_CHECK_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from './sync';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const doc = (title: string) => `\\documentclass{article}\n\\begin{document}\n\\section{${title}}\n\\end{document}\n`;
@@ -58,6 +59,7 @@ function makePorts(remote: MemoryRemoteStore, auth: FakeAuth): { ports: Ports; s
   const compiler = new FakeCompiler({ delayMs: 100 });
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler,
     store,
     documents: new MemoryProjectDocumentPort(),

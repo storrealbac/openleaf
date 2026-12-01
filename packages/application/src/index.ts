@@ -39,7 +39,7 @@ export type { ProjectChat } from './features/chat/api';
 export type { ProjectRole } from './shared/roles';
 // The domain's types that the session's interfaces use, for the UI.
 export type { BibEntry, BibKeyReport, ChatMessage, ChatSegment, FileScan, LabelEntry, ListFilter, ListSort, ListedProject, Organization, PdfBox, Tag, WordCount } from '@core/domain';
-export { createApp } from './use-cases/create-app';
+export { MissingPortError, createApp } from './use-cases/create-app';
 // How the session maps the engine's SyncTeX input names to project paths (for tests on real engine output).
 export { projectPaths } from './features/locate/locate';
 export { readUnencodable, unencodableMessage } from './use-cases/project-session';
@@ -59,30 +59,32 @@ export { ChatError } from './features/chat/chat';
 // The project list's errors (M4g) live beside it for the same reason.
 export { MAX_PROJECT_NAME_LENGTH, NotInTrashError, ProjectNameError, UnknownProjectError, projectNameProblem } from './use-cases/project-list';
 
+/**
+ * What a composition hands to createApp. Every member is required, and the store must have readMark and setReadMark:
+ * the core puts no stand-in in the place of a port that is left out. createApp checks this before it builds or calls
+ * anything (a composition in JavaScript, or one cast past the type checker) and throws MissingPortError naming every
+ * port that is missing or, for spellLanguage, not a SpellLanguage. Tests and the self-test page pass the in-memory
+ * ports of @core/application/fakes explicitly.
+ */
 export interface Ports {
   compiler: CompilerPort; store: ProjectStorePort; documents: ProjectDocumentPort; archive: ArchivePort; crypto: CryptoPort; auth: AuthPort; remote: RemoteProjectStorePort; transport: CollabTransportPort; sharing: SharingPort; references: ReferenceSourcePort; newId(): string; now(): number;
+  /** The spell check engine and this person's own words. */
+  spellCheck: SpellCheckPort;
+  personalWords: PersonalWordsPort;
+  /** The language while a project has none: the one the app was opened in. Must be a SpellLanguage. */
+  spellLanguage: SpellLanguage;
+  /** Tags, archived, trashed and left projects of the project list. */
+  organization: OrganizationPort;
+  /** How the chat is kept: the chat's bytes are only readable by the same factory, so a page and its tests must agree. */
+  chats: ChatDocumentFactory;
   /**
-   * Absent on the self-test page and in tests: without `spellCheck` the spell check is 'unavailable' when switched on;
-   * without `personalWords` learned words last as long as the app; without `spellLanguage`, 'en-US'.
+   * This person's own data in their Google Drive. null states a page without Google Drive: the personal sync is
+   * then always 'off' and turnOn does nothing. The key is required all the same, so leaving it out is an error, not
+   * a page without Drive.
    */
-  spellCheck?: SpellCheckPort;
-  personalWords?: PersonalWordsPort;
-  /** The language while a project has none: the one the app was opened in. */
-  spellLanguage?: SpellLanguage;
-  /** Absent on the self-test page and in tests: tags, archived and trashed last as long as the app. */
-  organization?: OrganizationPort;
-  /**
-   * Absent on the self-test page and in tests: the chat runs on the in-memory ChatDocument of
-   * @core/application/fakes, whose bytes the Yjs chat will not read (an empty chat there).
-   */
-  chats?: ChatDocumentFactory;
-  /**
-   * Absent on the self-test page, in tests, and in production without Drive: without `personalRemote` the personal
-   * sync is always 'off' and turnOn does nothing; without `personalSyncStore` the choice and the base last as long as
-   * the app.
-   */
-  personalRemote?: PersonalRemotePort;
-  personalSyncStore?: PersonalSyncStorePort;
+  personalRemote: PersonalRemotePort | null;
+  /** This device's choice of the personal sync and the base of its last merge. */
+  personalSyncStore: PersonalSyncStorePort;
 }
 export type SyncState =
   | { status: 'local-only' }

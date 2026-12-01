@@ -24,6 +24,7 @@ import { createApp } from './create-app';
 import { CHAT_PATH, decodeProjectFile, encodeProjectFile } from './project-file';
 import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
 import { UPLOAD_DEBOUNCE_MS } from './sync';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const tex = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
@@ -42,6 +43,7 @@ function device(remote: MemoryRemoteStore, account: Account | null = ADA, prefix
   const compiler = new FakeCompiler({ delayMs: 10 });
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler,
     store,
     documents: new MemoryProjectDocumentPort(),

@@ -97,9 +97,8 @@ export interface ProjectStorePort {
   /**
    * M4i: how far this device has read a project's chat (the last message read,
    * by id and time); null when never. Kept on this device only: never in the
-   * project, never sent. Optional until the adapters have it: without them a
-   * mark lasts as long as the app.
+   * project, never sent.
    */
-  readMark?(id: string): Promise<{ id: string; at: number } | null>;
-  setReadMark?(id: string, mark: { id: string; at: number }): Promise<void>;
+  readMark(id: string): Promise<{ id: string; at: number } | null>;
+  setReadMark(id: string, mark: { id: string; at: number }): Promise<void>;
 }

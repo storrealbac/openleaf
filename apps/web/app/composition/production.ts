@@ -177,8 +177,9 @@ export function productionServices(): Services {
     ...spellingPorts(document.documentElement.lang),
     organization: createIndexedDbOrganization(),
     chats: createYjsChats(),
-    // Tags, archive, trash, left projects and personal words in the user's Drive, when they turn it on.
-    ...(personalRemote ? { personalRemote } : {}),
+    // Tags, archive, trash, left projects and personal words in the user's Drive, when they turn it on; null without
+    // Drive, which createApp takes as "the personal sync stays off".
+    personalRemote,
     personalSyncStore: createIndexedDbPersonalSyncStore(),
   });
   restoreOnce(references);

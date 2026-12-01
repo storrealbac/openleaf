@@ -25,7 +25,7 @@ import { SessionReferences } from '../features/references/references';
 import { SessionLocate } from '../features/locate/locate';
 import { SessionIndex } from '../features/project-index/project-index';
 import { SessionSpelling, spellingPorts } from '../features/spelling/spelling';
-import { ChatPart, SessionChat, chatFactoryOf, readMarkOf, setReadMarkOf } from '../features/chat/chat';
+import { ChatPart, SessionChat } from '../features/chat/chat';
 import { runCompile } from '../features/compile/compile-loop';
 import { MAX_SAVE_ROUNDS, exportEntries, referencedBlobs, storedProject } from './import-export';
 import { RemoteSync, runFinalSync, type FinalSync, type RemoteLink } from './sync';
@@ -205,7 +205,7 @@ class Session implements ProjectSession {
     // A record saved before M4d has no compile field: both false.
     this.choices = { stopOnFirstError: stored.compile?.stopOnFirstError === true, draft: stored.compile?.draft === true };
     // A record saved before M4i has no chat: an empty one.
-    this.chatPart = new ChatPart(chatFactoryOf(ports), stored.chat);
+    this.chatPart = new ChatPart(ports.chats, stored.chat);
     this.locate = new SessionLocate({
       archive: ports.archive,
       hasText: (path) => document.listFiles().get(path)?.kind === 'text',
@@ -308,8 +308,8 @@ class Session implements ProjectSession {
       },
       now: () => ports.now(),
       newId: () => ports.newId(),
-      readMark: () => readMarkOf(ports.store, id),
-      setReadMark: (mark) => setReadMarkOf(ports.store, id, mark),
+      readMark: () => ports.store.readMark(id),
+      setReadMark: (mark) => ports.store.setReadMark(id, mark),
       assertOpen: () => this.assertOpen(),
     });
     // The chat (M4i) is saved and uploaded like any change, here, from a collaborator or from Drive; it is not content:

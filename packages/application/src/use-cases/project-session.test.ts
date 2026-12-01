@@ -15,6 +15,7 @@ import {
 } from '../testing/index';
 import { createApp } from './create-app';
 import { AUTO_VERSION_MS, AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS, readUnencodable, unencodableMessage } from './project-session';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const text = (b: Uint8Array | null | undefined) => (b ? new TextDecoder().decode(b) : '');
 const doc = (title: string, body = '') =>
@@ -38,6 +39,7 @@ async function open(options: { delayMs?: number; main?: string } = {}): Promise<
   const store = new MemoryProjectStore();
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler,
     store,
     documents: new MemoryProjectDocumentPort(),

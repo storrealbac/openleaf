@@ -36,6 +36,7 @@ import {
 } from '../testing/index';
 import { createApp } from './create-app';
 import { encodeProjectFile } from './project-file';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 const RED = TAG_COLORS[1] ?? '';
@@ -57,6 +58,7 @@ function device(remote: MemoryRemoteStore, options: { account?: Account | null; 
   const organization = (options.organization ?? new MemoryOrganizationDevice()).tab();
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler: new FakeCompiler(),
     store,
     documents: new MemoryProjectDocumentPort(),
@@ -259,10 +261,9 @@ describe('organize', () => {
     expect((await other.projects.load()).organization.trashed).toEqual(['local:x']);
   });
 
-  it('works with no organization port, for the app’s lifetime', async () => {
+  it('works with the in-memory organization of the self-test page, for the app’s lifetime', async () => {
     const d = device(new MemoryRemoteStore());
-    const { organization: _unused, ...rest } = d.ports;
-    const app = createApp(rest);
+    const app = createApp({ ...d.ports, organization: inMemoryPorts().organization });
     await app.projects.organize((o) => withTag(o, { name: 'A', color: RED }, 'a'));
     expect((await app.projects.load()).organization.tags.map((t) => t.name)).toEqual(['A']);
   });

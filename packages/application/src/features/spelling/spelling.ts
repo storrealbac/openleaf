@@ -39,9 +39,9 @@
 import { MAX_SPELL_WORD_LENGTH } from '@core/domain';
 import type { ProjectSpelling, SpellingPorts, SpellingState } from './api';
 import type { ProjectRole } from '../../shared/roles';
-import { MAX_PERSONAL_WORDS, personalWordProblem, PersonalWordError, type PersonalWordsPort } from './personal-words-port';
+import { personalWordProblem, PersonalWordError, type PersonalWordsPort } from './personal-words-port';
 import type { ProjectDocument } from '../../shared/ports/project-document';
-import { SpellUnavailableError, isSpellLanguage, type SpellCheckPort, type SpellChecker, type SpellLanguage } from './spell-check-port';
+import { isSpellLanguage, type SpellCheckPort, type SpellChecker, type SpellLanguage } from './spell-check-port';
 import { ReadOnlyProjectError } from '../../shared/errors';
 
 /** Engine answers kept, over every language; the cache is emptied when it is full. */
@@ -87,49 +87,9 @@ function inList(set: ReadonlySet<string>, word: string): boolean {
 const NONE: readonly string[] = Object.freeze([]);
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Without a SpellCheckPort (a composition that has none yet): every open fails, so switching on gives 'unavailable'. */
-const NO_ENGINE: SpellCheckPort = { open: () => Promise.reject(new SpellUnavailableError('no spell check engine is configured')) };
-
-/** Without a PersonalWordsPort: the words last as long as the app (one list per Ports object). */
-class AppPersonalWords implements PersonalWordsPort {
-  private readonly list = new Set<string>();
-  private readonly listeners = new Set<() => void>();
-  words(): Promise<readonly string[]> {
-    return Promise.resolve(Object.freeze([...this.list].sort(byCodeUnit)));
-  }
-  add(word: string): Promise<void> {
-    const problem = personalWordProblem(word);
-    if (problem) return Promise.reject(new PersonalWordError(problem));
-    if (this.list.has(word)) return Promise.resolve();
-    if (this.list.size >= MAX_PERSONAL_WORDS) return Promise.reject(new PersonalWordError(`at most ${MAX_PERSONAL_WORDS} personal words`));
-    this.list.add(word);
-    this.changed();
-    return Promise.resolve();
-  }
-  remove(word: string): Promise<void> {
-    if (this.list.delete(word)) this.changed();
-    return Promise.resolve();
-  }
-  onChange(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  }
-  private changed(): void {
-    for (const l of [...this.listeners]) queueMicrotask(l);
-  }
-}
-const appWords = new WeakMap<object, PersonalWordsPort>();
-
-/** The spell check's ports of a composition, with the stand-ins above for those it does not pass. */
+/** The spell check's ports of a composition, as a SpellingHost takes them. createApp has checked that all three are there. */
 export function spellingPorts(ports: SpellingPorts): { spellCheck: SpellCheckPort; personalWords: PersonalWordsPort; defaultLanguage: SpellLanguage } {
-  let personalWords = ports.personalWords;
-  if (!personalWords) {
-    personalWords = appWords.get(ports) ?? new AppPersonalWords();
-    appWords.set(ports, personalWords);
-  }
-  return { spellCheck: ports.spellCheck ?? NO_ENGINE, personalWords, defaultLanguage: isSpellLanguage(ports.spellLanguage) ? ports.spellLanguage : 'en-US' };
+  return { spellCheck: ports.spellCheck, personalWords: ports.personalWords, defaultLanguage: ports.spellLanguage };
 }
 
 export class SessionSpelling implements ProjectSpelling {

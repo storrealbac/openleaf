@@ -39,11 +39,9 @@ import {
   withinRate,
   type ChatMessage,
 } from '@core/domain';
-import type { ChatPorts, ProjectChat } from './api';
+import type { ProjectChat } from './api';
 import type { ProjectRole } from '../../shared/roles';
 import type { ChatDocument, ChatDocumentFactory } from './chat-document-port';
-import type { ProjectStorePort } from '../../shared/ports/project-store';
-import { MemoryChatDocumentFactory } from './testing/memory-chat-document';
 import { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from '../../shared/errors';
 
 /** A message that cannot be written: an empty or too long text, too many too fast, or a chat this version cannot read. Nothing changed. */
@@ -152,35 +150,6 @@ export function mergeChatBytes(factory: ChatDocumentFactory, a: Uint8Array | nul
   } finally {
     part.destroy();
   }
-}
-
-const MEMORY_CHATS = new MemoryChatDocumentFactory();
-
-/** The app's chat documents: `ports.chats`, else the in-memory ones (a composition written before M4i). */
-export function chatFactoryOf(ports: ChatPorts): ChatDocumentFactory {
-  return ports.chats ?? MEMORY_CHATS;
-}
-
-// --- read marks while the store keeps none ---
-
-const appMarks = new WeakMap<ProjectStorePort, Map<string, ReadMark>>();
-
-/** The store's read mark, or one kept as long as the app (a store written before M4i). */
-export function readMarkOf(store: ProjectStorePort, id: string): Promise<ReadMark | null> {
-  if (store.readMark) return store.readMark(id);
-  const mark = appMarks.get(store)?.get(id);
-  return Promise.resolve(mark ? { ...mark } : null);
-}
-
-export function setReadMarkOf(store: ProjectStorePort, id: string, mark: ReadMark): Promise<void> {
-  if (store.setReadMark) return store.setReadMark(id, mark);
-  let marks = appMarks.get(store);
-  if (!marks) {
-    marks = new Map();
-    appMarks.set(store, marks);
-  }
-  marks.set(id, { ...mark });
-  return Promise.resolve();
 }
 
 // --- the session's chat ---

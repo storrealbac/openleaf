@@ -48,6 +48,7 @@ import { decodeProjectFile } from './project-file';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
 import { INDEX_DEBOUNCE_MS, type SessionIndex } from '../features/project-index/project-index';
 import { TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from './sync';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -183,6 +184,7 @@ function makeBrowser(w: World, name: string): Browser {
   const refs = new FakeReferenceSource({ service: w.references });
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler,
     store,
     documents: new MemoryProjectDocumentPort(),

@@ -21,6 +21,7 @@ import {
 } from '../testing/index';
 import { createApp } from './create-app';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 
@@ -75,6 +76,7 @@ function browser(): Browser {
   const organization = new MemoryOrganizationDevice();
   let n = 0;
   const ports = (): Ports => ({
+    ...inMemoryPorts(),
     compiler: new FakeCompiler(),
     store,
     documents: new MemoryProjectDocumentPort(),

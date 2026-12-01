@@ -21,6 +21,7 @@ import {
 import { blankMainTex, createApp } from './create-app';
 import { encodeProjectFile } from './project-file';
 import { contentFingerprint } from './sync';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 function setup() {
   let n = 0;
@@ -28,6 +29,7 @@ function setup() {
   const compiler = new FakeCompiler();
   const remote = new MemoryRemoteStore();
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler,
     store: new MemoryProjectStore(),
     documents: new MemoryProjectDocumentPort(),

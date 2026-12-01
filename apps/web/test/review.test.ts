@@ -15,6 +15,7 @@ import {
   MemoryProjectStore,
   MemoryRelayHub,
   MemoryRemoteStore,
+  inMemoryPorts,
 } from '@core/application/testing';
 import type { ReviewMark, ReviewMarksSource } from '@lib/editor';
 import { describe, expect, it } from 'vitest';
@@ -44,6 +45,7 @@ async function openSession(): Promise<ProjectSession> {
   const auth = new FakeAuth({ signedIn: true, account: { email: 'ada@example.test', name: ADA } });
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler: new FakeCompiler({ delayMs: 1 }),
     store: new MemoryProjectStore(),
     documents: new MemoryProjectDocumentPort(),

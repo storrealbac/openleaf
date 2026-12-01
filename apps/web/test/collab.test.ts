@@ -10,6 +10,7 @@ import {
   MemoryProjectStore,
   MemoryRelayHub,
   MemoryRemoteStore,
+  inMemoryPorts,
 } from '@core/application/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseRelayUrls } from '../app/config';
@@ -135,6 +136,7 @@ describe('the join screen', () => {
     const auth = new FakeAuth({ signedIn: true, lifetimeMs: 30_000 });
     let n = 0;
     const ports: Ports = {
+      ...inMemoryPorts(),
       compiler: new FakeCompiler({ delayMs: 1 }),
       store: new MemoryProjectStore(),
       documents: new MemoryProjectDocumentPort(),

@@ -5,7 +5,7 @@ import type { StoredProject } from '../shared/ports/project-store';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../shared/ports/remote-store';
 import { MAX_SAVE_ROUNDS, referencedBlobs, storedProject } from './import-export';
 import { decodeProjectFile, encodeProjectFile, projectFileName } from './project-file';
-import { ChatPart, chatFactoryOf, chatFingerprint, mergeChatBytes } from '../features/chat/chat';
+import { ChatPart, chatFingerprint, mergeChatBytes } from '../features/chat/chat';
 
 /** The plan's timing constants. */
 export const UPLOAD_DEBOUNCE_MS = 5_000;
@@ -513,7 +513,7 @@ export class RemoteSync {
     const theirs = this.ports.documents.decode(content.state);
     let remoteFp: string;
     try {
-      remoteFp = syncFingerprint(theirs, content.access, chatFingerprint(chatFactoryOf(this.ports), content.chat));
+      remoteFp = syncFingerprint(theirs, content.access, chatFingerprint(this.ports.chats, content.chat));
     } finally {
       theirs.destroy();
     }
@@ -818,7 +818,7 @@ export async function runFinalSync(ports: Ports, last: FinalSync): Promise<void>
   const doc = ports.documents.decode(last.state);
   const blobs = new Map(last.blobs);
   let access = last.access;
-  const chat = new ChatPart(chatFactoryOf(ports), last.chat);
+  const chat = new ChatPart(ports.chats, last.chat);
   const sync = new RemoteSync(
     ports,
     {
@@ -869,7 +869,7 @@ async function storeMerged(
         const storedAccess = stored.access && access ? mergeAccess(stored.access, access) : (stored.access ?? access);
         // The compile choices are this device's: kept as stored.
         // The chat as stored, with what this run holds merged in.
-        const storedChat = mergeChatBytes(chatFactoryOf(ports), stored.chat, chat.bytes());
+        const storedChat = mergeChatBytes(ports.chats, stored.chat, chat.bytes());
         const result = await ports.store.save(storedProject(ports, id, merged, allBlobs, stored.aux, stored.prefetch, link, storedAccess, stored.compile, storedChat), { writes: stored.writes ?? 0 });
         if (result?.status !== 'changed') return;
       } finally {
@@ -930,7 +930,7 @@ async function openRemote(ports: Ports, remoteId: string): Promise<string> {
       remoteId: meta.remoteId,
       revision: meta.revision,
       syncedAt: ports.now(),
-      syncedFingerprint: syncFingerprint(doc, content.access, chatFingerprint(chatFactoryOf(ports), content.chat)),
+      syncedFingerprint: syncFingerprint(doc, content.access, chatFingerprint(ports.chats, content.chat)),
       // Known before any session exists: a viewer's session is a viewer's from its first moment.
       canEdit: meta.canEdit,
       owner: ownerOf(meta),

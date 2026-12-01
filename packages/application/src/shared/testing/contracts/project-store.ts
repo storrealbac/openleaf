@@ -486,12 +486,7 @@ export const PROJECT_STORE_CHAT_CASES: readonly string[] = [CHAT_KEEPS, CHAT_ABS
 export function projectStoreChatContract(factory: () => ProjectStorePort | Promise<ProjectStorePort>, options?: ContractOptions): void {
   describe('ProjectStorePort contract: chat (M4i)', () => {
     const test = registrar(it, options, PROJECT_STORE_CHAT_CASES);
-    const marks = (store: ProjectStorePort) => {
-      const read = store.readMark?.bind(store);
-      const set = store.setReadMark?.bind(store);
-      if (!read || !set) throw new Error('this store keeps no read marks');
-      return { read, set };
-    };
+    const marks = (store: ProjectStorePort) => ({ read: store.readMark.bind(store), set: store.setReadMark.bind(store) });
 
     test(CHAT_KEEPS, async () => {
       const store = await factory();

@@ -1,10 +1,7 @@
 import {
-  EMPTY_ORGANIZATION,
   MAX_LISTED_NAME_LENGTH,
   cutName,
-  parseOrganization,
   projectKey,
-  sameOrganization,
   withKeyMoved,
   withProjectForgotten,
   withProjectLeft,
@@ -13,7 +10,6 @@ import {
   type Organization,
 } from '@core/domain';
 import type { Ports, ProjectList } from '../index';
-import type { OrganizationPort } from '../ports/organization';
 import type { ProjectDocument } from '../shared/ports/project-document';
 import type { ProjectMeta } from '../shared/ports/project-store';
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, ownerOf, type RemoteOwner, type RemoteProjectMeta } from '../shared/ports/remote-store';
@@ -47,51 +43,6 @@ function cleanName(name: string): string {
   return name.trim();
 }
 
-// --- the organization port, or one for the app's lifetime ---
-
-/** The organization while the composition passes none: kept as long as the app (as the personal words are). */
-class AppOrganization implements OrganizationPort {
-  private value: Organization = EMPTY_ORGANIZATION;
-  private readonly listeners = new Set<() => void>();
-
-  load(): Promise<Organization> {
-    return Promise.resolve(this.value);
-  }
-
-  update(change: (current: Organization) => Organization): Promise<Organization> {
-    try {
-      const next = parseOrganization(change(this.value));
-      if (!sameOrganization(this.value, next)) {
-        this.value = next;
-        for (const l of [...this.listeners]) queueMicrotask(l);
-      }
-      return Promise.resolve(this.value);
-    } catch (error) {
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
-    }
-  }
-
-  onChange(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  }
-}
-
-const appOrganizations = new WeakMap<Ports, OrganizationPort>();
-
-/** The app's organization port: `ports.organization`, else one kept for this app's lifetime. */
-export function organizationOf(ports: Ports): OrganizationPort {
-  if (ports.organization) return ports.organization;
-  let o = appOrganizations.get(ports);
-  if (!o) {
-    o = new AppOrganization();
-    appOrganizations.set(ports, o);
-  }
-  return o;
-}
-
 function mentions(o: Organization, key: string): boolean {
   return Object.hasOwn(o.tagged, key) || o.archived.includes(key) || o.trashed.includes(key);
 }
@@ -105,7 +56,7 @@ function mentions(o: Organization, key: string): boolean {
 export async function moveProjectKey(ports: Ports, localId: string, remoteId: string): Promise<void> {
   const from = `local:${localId}`;
   try {
-    await organizationOf(ports).update((o) => (mentions(o, from) ? withKeyMoved(o, from, `remote:${remoteId}`) : o));
+    await ports.organization.update((o) => (mentions(o, from) ? withKeyMoved(o, from, `remote:${remoteId}`) : o));
   } catch {
     // Repaired by the next load().
   }
@@ -118,7 +69,7 @@ export async function moveProjectKey(ports: Ports, localId: string, remoteId: st
 export async function rejoinProject(ports: Ports, remoteId: string): Promise<void> {
   const key = `remote:${remoteId}`;
   try {
-    await organizationOf(ports).update((o) => withProjectRejoined(o, key));
+    await ports.organization.update((o) => withProjectRejoined(o, key));
   } catch {
     // Opening it again repairs it.
   }
@@ -222,7 +173,7 @@ export class AppProjectList implements ProjectList {
   ) {}
 
   async load(): Promise<{ projects: readonly ListedProject[]; organization: Organization; remote: RemoteStatus }> {
-    const organizations = organizationOf(this.ports);
+    const organizations = this.ports.organization;
     const [local, listing] = await Promise.all([this.localMetas(), this.remoteListing()]);
     const projects = mergeProjects(local, listing.metas);
     let organization = await organizations.load();
@@ -237,7 +188,7 @@ export class AppProjectList implements ProjectList {
 
   onChange(listener: () => void): () => void {
     this.listeners.add(listener);
-    const off = organizationOf(this.ports).onChange(listener);
+    const off = this.ports.organization.onChange(listener);
     return () => {
       this.listeners.delete(listener);
       off();
@@ -246,7 +197,7 @@ export class AppProjectList implements ProjectList {
 
   async organize(change: (current: Organization) => Organization): Promise<void> {
     // The port fires onChange (in every tab) when something changed.
-    await organizationOf(this.ports).update(change);
+    await this.ports.organization.update(change);
   }
 
   async rename(key: string, name: string): Promise<void> {
@@ -296,7 +247,7 @@ export class AppProjectList implements ProjectList {
   }
 
   async deleteOrLeave(key: string): Promise<'deleted' | 'left'> {
-    const organizations = organizationOf(this.ports);
+    const organizations = this.ports.organization;
     if (!(await organizations.load()).trashed.includes(key)) throw new NotInTrashError(`only a project in the trash list can be deleted or left: ${key}`);
     const local = await this.localMetas();
     const onDevice = local.filter((m) => projectKey({ localId: m.id, remoteId: m.remoteId }) === key).map((m) => m.id);

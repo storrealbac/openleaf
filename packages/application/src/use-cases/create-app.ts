@@ -1,4 +1,5 @@
 import type { App, Ports } from '../index';
+import { isSpellLanguage } from '../features/spelling/spell-check-port';
 import { importZip, storedProject } from './import-export';
 import { openSession } from './project-session';
 import { AppProjectList, rejoinProject } from './project-list';
@@ -25,7 +26,50 @@ export function blankMainTex(name: string): string {
   return ['\\documentclass{article}', `\\title{${title}}`, '\\begin{document}', '\\maketitle', '', '\\end{document}', ''].join('\n');
 }
 
+/**
+ * A composition left out a port (or set it to undefined), its store has no read marks, or its spellLanguage is no
+ * SpellLanguage. `missing` names each one, in the order of Ports; nothing was built and no port was called.
+ */
+export class MissingPortError extends Error {
+  override readonly name = 'MissingPortError';
+  constructor(readonly missing: readonly string[]) {
+    const why = missing.includes('spellLanguage') ? ' (spellLanguage must be one of SPELL_LANGUAGES)' : '';
+    super(`createApp: the composition does not pass ${missing.length === 1 ? 'this port' : 'these ports'}: ${missing.join(', ')}${why}`);
+  }
+}
+
+/** The members of Ports that must be there, in their order. personalRemote is required as a key and may be null. */
+const REQUIRED_PORTS = [
+  'compiler', 'store', 'documents', 'archive', 'crypto', 'auth', 'remote', 'transport', 'sharing', 'references', 'newId', 'now',
+  'spellCheck', 'personalWords', 'spellLanguage', 'organization', 'chats', 'personalRemote', 'personalSyncStore',
+] as const satisfies readonly (keyof Ports)[];
+
+/**
+ * The ports that are missing or unusable, read without calling any of them. A composition in JavaScript, or one cast
+ * past the type checker, would otherwise fail later and somewhere else, after the app had started to work.
+ */
+function missingPorts(ports: Ports): string[] {
+  const given = ports as Partial<Record<keyof Ports, unknown>>;
+  const missing: string[] = [];
+  for (const name of REQUIRED_PORTS) {
+    const value = given[name];
+    if (value === undefined || (value === null && name !== 'personalRemote')) {
+      missing.push(name);
+      continue;
+    }
+    if (name === 'store') {
+      const store = value as Partial<Record<'readMark' | 'setReadMark', unknown>>;
+      if (typeof store.readMark !== 'function') missing.push('store.readMark');
+      if (typeof store.setReadMark !== 'function') missing.push('store.setReadMark');
+    }
+    if (name === 'spellLanguage' && !isSpellLanguage(value)) missing.push(name);
+  }
+  return missing;
+}
+
 export function createApp(ports: Ports): App {
+  const missing = missingPorts(ports);
+  if (missing.length > 0) throw new MissingPortError(missing);
   const openRemoteProject = remoteProjectOpener(ports);
   const projects = new AppProjectList(ports, openRemoteProject);
   /** Runs an action that adds or removes a project, then tells the project list's listeners. */

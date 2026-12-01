@@ -26,6 +26,7 @@ import {
   decodeProjectFile,
   encodeProjectFile,
 } from './project-file';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const text = (b: Uint8Array | undefined) => (b ? new TextDecoder().decode(b) : '');
@@ -286,6 +287,7 @@ describe('refusals', () => {
     const store = new MemoryProjectStore();
     let n = 0;
     const ports: Ports = {
+      ...inMemoryPorts(),
       compiler: new FakeCompiler(),
       store,
       documents: new MemoryProjectDocumentPort(),

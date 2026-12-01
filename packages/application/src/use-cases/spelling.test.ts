@@ -23,6 +23,7 @@ import {
 import { createApp } from './create-app';
 import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
 import { SPELL_CACHE_SIZE, SessionSpelling } from '../features/spelling/spelling';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
@@ -465,6 +466,7 @@ describe('ProjectSession.spelling', () => {
     const store = new MemoryProjectStore();
     let n = 0;
     const ports: Ports = {
+      ...inMemoryPorts(),
       compiler,
       store,
       documents: new MemoryProjectDocumentPort(),
@@ -529,7 +531,7 @@ describe('ProjectSession.spelling', () => {
     await s.close();
   });
 
-  it('without the spell check ports: unavailable when switched on, words learned last for the app, English by default', async () => {
+  it('with the in-memory spell check ports of the self-test page: unavailable when switched on, words learned last for the app, English by default', async () => {
     const { app: a } = app();
     const s = await a.openProject(await a.createProject('Paper'));
     s.setAutoCompile(false);

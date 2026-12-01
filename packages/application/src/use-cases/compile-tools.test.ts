@@ -20,6 +20,7 @@ import {
 } from '../testing/index';
 import { createApp } from './create-app';
 import { LOCATE_SLICE_LINES, projectPaths } from '../features/locate/locate';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const SP_PER_BP = 65781.76;
@@ -81,6 +82,7 @@ async function open(options: { store?: ProjectStorePort; delayMs?: number } = {}
   const archive = new FakeArchive();
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler,
     store: options.store ?? store,
     documents: new MemoryProjectDocumentPort(),
@@ -483,6 +485,8 @@ describe('compile choices', () => {
       list: () => inner.list(),
       save: (p) => inner.save(p),
       remove: (id) => inner.remove(id),
+      readMark: (id) => inner.readMark(id),
+      setReadMark: (id, mark) => inner.setReadMark(id, mark),
       load: async (id) => {
         const p = await inner.load(id);
         if (!p) return null;

@@ -12,8 +12,6 @@ import { EMPTY_PERSONAL_SYNC_RECORD, type PersonalSyncChoice, type PersonalSyncR
 import { PersonalWordError, type PersonalWordsPort } from '../features/spelling/personal-words-port';
 import type { OrganizationPort } from '../ports/organization';
 import { RemoteAuthError, RemoteNetworkError, RemoteQuotaError } from '../shared/ports/remote-store';
-import { organizationOf } from './project-list';
-import { spellingPorts } from '../features/spelling/spelling';
 
 /*
  * The sync of one person's own data with their Google Drive (M4g, Task 6): the
@@ -77,26 +75,6 @@ export const PERSONAL_SYNC_RETRY_MS = 30_000;
 /** Reads and writes in one sync while Drive's revision keeps moving. */
 export const PERSONAL_SYNC_ATTEMPTS = 5;
 
-/** The device's record while the composition passes no store: kept as long as the app. */
-class AppPersonalSyncStore implements PersonalSyncStorePort {
-  private record: PersonalSyncRecord = EMPTY_PERSONAL_SYNC_RECORD;
-  load(): Promise<PersonalSyncRecord> {
-    return Promise.resolve(this.record);
-  }
-  save(record: PersonalSyncRecord): Promise<void> {
-    this.record = record;
-    return Promise.resolve();
-  }
-  update(change: (current: PersonalSyncRecord) => PersonalSyncRecord): Promise<PersonalSyncRecord> {
-    try {
-      this.record = change(this.record);
-    } catch (error) {
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
-    }
-    return Promise.resolve(this.record);
-  }
-}
-
 const OFF: PersonalSyncState = Object.freeze({ status: 'off', syncedAt: null });
 
 type Outcome = { status: 'synced' | 'offline' } | { status: 'error'; reason: 'newer-app' | 'remote-full' | 'other' };
@@ -130,10 +108,11 @@ export class AppPersonalSync implements PersonalSync {
   private saving: Promise<void> = Promise.resolve();
 
   constructor(private readonly ports: Ports) {
-    this.remote = ports.personalRemote ?? null;
-    this.store = ports.personalSyncStore ?? new AppPersonalSyncStore();
-    this.organization = organizationOf(ports);
-    this.words = spellingPorts(ports).personalWords;
+    // null: a page without Google Drive (Ports.personalRemote); the sync stays off.
+    this.remote = ports.personalRemote;
+    this.store = ports.personalSyncStore;
+    this.organization = ports.organization;
+    this.words = ports.personalWords;
     if (!this.remote) {
       this.ready = Promise.resolve();
       return;

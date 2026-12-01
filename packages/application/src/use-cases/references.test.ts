@@ -26,6 +26,7 @@ import {
 import { createApp } from './create-app';
 import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
 import { UPLOAD_DEBOUNCE_MS, contentFingerprint } from './sync';
+import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const settle = () => tick(COMPILE_DEBOUNCE_MS + UPLOAD_DEBOUNCE_MS + AUTOSAVE_DEBOUNCE_MS + 1_000);
@@ -45,6 +46,7 @@ function device(remote: MemoryRemoteStore, service: FakeReferenceService, accoun
   const source = new FakeReferenceSource({ service });
   let n = 0;
   const ports: Ports = {
+    ...inMemoryPorts(),
     compiler,
     store,
     documents: new MemoryProjectDocumentPort(),

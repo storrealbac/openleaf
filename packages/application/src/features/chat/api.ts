@@ -19,7 +19,7 @@ export interface ProjectChat {
   unread(): number;  markRead(): void;                              // this device's
 }
 
-/** The chat's member of the composition's Ports (src/index.ts), which chatFactoryOf reads. */
+/** The chat's member of the composition's Ports (src/index.ts): required, as there. */
 export interface ChatPorts {
-  chats?: ChatDocumentFactory;
+  chats: ChatDocumentFactory;
 }

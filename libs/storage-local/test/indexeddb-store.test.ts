@@ -238,6 +238,7 @@ describe('createIndexedDbStore', () => {
     const store = createIndexedDbStore(dbName);
     await store.save(project('p', 1));
     await new Promise<void>((resolve, reject) => {
+      // eslint-disable-next-line no-restricted-properties -- the test itself: another tab deletes the database, and 'blocked' must fail at once
       const request = indexedDB.deleteDatabase(dbName);
       request.onsuccess = () => resolve();
       request.onerror = () => reject(request.error ?? new Error('delete failed'));

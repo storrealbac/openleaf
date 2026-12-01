@@ -6,6 +6,7 @@
 //   - @typescript-eslint/no-restricted-imports in apps/web/app: the browser-only and bundle-heavy
 //     entries (PDF.js, MathJax, Hunspell, the engine, every catalog) only where they belong
 //     (see ./web-entries.js)
+//   - no-restricted-properties in tests: indexedDB.deleteDatabase only in a test/databases.ts helper
 //   - i18next/no-literal-string: no literal text in JSX; text goes through @lib/i18n
 //   - no default exports, no `any`, no @ts-ignore
 import js from '@eslint/js';
@@ -107,6 +108,22 @@ export function openleafConfig({ rootDir }) {
       // Tests may use literal text; shipped UI may not.
       files: TEST_FILES,
       rules: { 'i18next/no-literal-string': 'off' },
+    },
+    {
+      // One cleanup flake was fixed three times (a5ca396, df06134); copies without the fix remained.
+      files: TEST_FILES,
+      ignores: ['**/test/databases.ts'],
+      rules: {
+        'no-restricted-properties': [
+          'error',
+          {
+            object: 'indexedDB',
+            property: 'deleteDatabase',
+            message:
+              "Let the package's test/databases.ts delete test databases (name them with its freshDbName): it waits while a closing connection blocks the delete and fails only after 5 s, where a copy fails on 'blocked' or hangs.",
+          },
+        ],
+      },
     },
   );
 }

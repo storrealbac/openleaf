@@ -759,6 +759,83 @@ describe("a claim whose write fails while the session closes (drive-link VERDICT
   }
 });
 
+describe('the question before closing the tab, for a project that was left (App.lastRunsInFlight)', () => {
+  it('a first upload on its way counts until its link is stored', async () => {
+    const b = browser();
+    const app = b.tab();
+    const id = await app.createProject('X');
+    const session = await app.openProject(id);
+    b.remote.holdNext('create');
+    const linking = outcome(session.linkToRemote());
+    await b.remote.applied;
+    expect(session.hasUnsynced()).toBe(true);
+    await session.close();
+    expect(app.lastRunsInFlight()).toBe(1);
+    b.remote.release();
+    expect(await linking).toBe('resolved');
+    expect(await storedLink(b, id)).toBe(liveFiles(b)[0]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.lastRunsInFlight()).toBe(0);
+  });
+
+  it('a first upload that fails after the project was left counts no more', async () => {
+    const b = browser();
+    const app = b.tab();
+    const id = await app.createProject('X');
+    const session = await app.openProject(id);
+    b.remote.pause();
+    b.remote.failNext('network');
+    const linking = outcome(session.linkToRemote());
+    await vi.waitFor(() => {
+      expect(b.remote.inFlight).toBe(1);
+    });
+    await session.close();
+    expect(app.lastRunsInFlight()).toBe(1);
+    b.remote.resume();
+    expect(await linking).toBe('rejected');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.lastRunsInFlight()).toBe(0);
+  });
+
+  it('what is not in Drive yet counts from the leave on, also while the last save is still being stored', async () => {
+    const b = browser();
+    const app = b.tab();
+    const id = await app.createProject('X');
+    const session = await app.openProject(id);
+    session.setAutoCompile(false);
+    await session.linkToRemote();
+    session.document.createText('a.tex', 'A');
+    b.store.holdNextUrgentSave();
+    const closing = session.close();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.lastRunsInFlight()).toBe(1);
+    b.remote.pause();
+    b.store.releaseUrgent();
+    await closing;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.lastRunsInFlight()).toBe(1);
+    b.remote.resume();
+    await autosave();
+    expect(app.lastRunsInFlight()).toBe(0);
+  });
+
+  it('a project with everything in Drive, or only on this device, never counts', async () => {
+    const b = browser();
+    const app = b.tab();
+    const id = await app.createProject('X');
+    const local = await app.openProject(id);
+    local.document.createText('a.tex', 'A');
+    const closing = local.close();
+    expect(app.lastRunsInFlight()).toBe(0);
+    await closing;
+    const session = await app.openProject(id);
+    await session.linkToRemote();
+    const again = session.close();
+    expect(app.lastRunsInFlight()).toBe(0);
+    await again;
+  });
+});
+
 describe('a "Save to Google Drive" that fails after another tab saved the project there', () => {
   for (const merged of [true, false]) {
     it(`the tab takes that file${merged ? ', met already by its autosave' : ''}: its edits are uploaded, and closing asks until they are`, async () => {

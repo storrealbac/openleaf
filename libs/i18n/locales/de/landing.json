@@ -1,131 +1,28 @@
 {
   "meta": {
-    "title": "$t(common:appName): ein LaTeX-Editor, der in Ihrem Browser läuft",
-    "description": "LaTeX schreiben und auf dem eigenen Computer kompilieren, im Browser. Ohne Konto loslegen. In Google Drive speichern und live mit anderen bearbeiten."
+    "title": "$t(common:appName): ein LaTeX-Editor, der im Browser läuft",
+    "description": "Schreibe LaTeX und kompiliere es auf deinem eigenen Computer, im Browser: ohne Konto, ohne Warteschlange, ohne Zeitlimit. Bearbeite live mit anderen und behalte deine Projekte in deinem eigenen Google Drive."
   },
   "hero": {
-    "eyebrow": "Freie Software · kein Konto nötig",
-    "title": "LaTeX schreiben, direkt im Browser",
-    "subtitle": "$t(common:appName) kompiliert Ihre Dokumente auf Ihrem eigenen Computer, ohne Zeitlimit beim Kompilieren. Zum Loslegen brauchen Sie kein Konto. Mit Google melden Sie sich nur an, um in Ihrem Drive zu speichern und mit anderen zu arbeiten.",
+    "title": "LaTeX, das im Browser kompiliert",
+    "subtitle": "Kein Konto, keine Warteschlange, kein Zeitlimit. Dein Dokument wird auf deinem eigenen Computer kompiliert, so lange es braucht.",
     "start": "Editor öffnen",
-    "privacy": "Wie mit Ihren Daten umgegangen wird",
-    "points": {
-      "noAccount": "Kein Konto zum Start",
-      "local": "Kompiliert auf deinem Gerät",
-      "noLimit": "Kein Zeitlimit beim Kompilieren"
-    }
+    "privacy": "Wie deine Daten behandelt werden",
+    "note": "Freie Software, quelloffen. Importiert Overleaf-Zips."
   },
-  "features": {
-    "title": "Was es kann",
-    "groups": {
-      "write": "Schreiben",
-      "compile": "Kompilieren",
-      "together": "Mit anderen arbeiten",
-      "organize": "Organisieren"
-    },
-    "visual": {
-      "title": "Code oder visuell",
-      "body": "Bearbeiten Sie den LaTeX-Quelltext oder wechseln Sie in einen visuellen Modus mit dargestellten Überschriften, Auszeichnungen, Listen und Formeln. Tabellen lassen sich als Raster bearbeiten."
-    },
-    "paste": {
-      "title": "Mit Formatierung einfügen",
-      "body": "Im visuellen Modus kommt Text, den Sie aus einer Textverarbeitung oder einer Webseite einfügen, als LaTeX an. Sie können ihn stattdessen als reinen Text einfügen."
-    },
-    "completion": {
-      "title": "Vervollständigung",
-      "body": "Nach \\ref, \\cite, \\includegraphics oder \\input schlägt der Editor die Labels, Literatureinträge und Dateien des Projekts vor."
-    },
-    "symbols": {
-      "title": "Symbolpalette",
-      "body": "Suchen Sie ein Symbol über seinen Namen oder seinen Befehl und fügen Sie es ein. Die Palette nennt das Paket, das es braucht."
-    },
-    "spelling": {
-      "title": "Rechtschreibprüfung",
-      "body": "Prüft Englisch, Spanisch, Deutsch und Französisch auf Ihrem Gerät. Die Wörter Ihrer Dokumente werden nirgendwohin geschickt."
-    },
-    "keys": {
-      "title": "Vim- und Emacs-Tasten",
-      "body": "Wählen Sie in den Editor-Einstellungen die Tastenbelegung von Vim oder Emacs, die Schriftgröße und den Zeilenumbruch."
-    },
-    "local": {
-      "title": "Kompiliert auf Ihrem Computer",
-      "body": "Die LaTeX-Engine läuft im Browser. Es gibt keine Warteschlange und kein Zeitlimit, und kein Dokument wird zum Kompilieren an einen Server geschickt."
-    },
-    "engines": {
-      "title": "pdfLaTeX, XeLaTeX und LuaLaTeX",
-      "body": "Wählen Sie die Engine für jedes Projekt. BibTeX, Biber und MakeIndex laufen, wenn Ihr Dokument sie braucht."
-    },
-    "errors": {
-      "title": "Fehler in der richtigen Zeile",
-      "body": "LaTeX-Fehler und -Warnungen werden im Quelltext markiert. Ein Klick darauf springt zur betreffenden Zeile."
-    },
-    "autoCompile": {
-      "title": "Das PDF aktualisiert sich beim Tippen",
-      "body": "Automatisches Kompilieren erstellt das PDF neu, sobald Sie mit dem Tippen aufhören. Der Entwurfsmodus lässt Bilder weg, und das Kompilieren kann beim ersten Fehler anhalten."
-    },
-    "syncTex": {
-      "title": "Vom Quelltext ins PDF und zurück",
-      "body": "Ein Doppelklick ins PDF öffnet den Quelltext an dieser Zeile. „Im PDF zeigen“ findet eine Zeile des Quelltexts im PDF."
-    },
-    "wordCount": {
-      "title": "Wortzahl",
-      "body": "Zählt die Wörter des Textes, der Überschriften und der Bildunterschriften, die Formeln und die Wörter jeder Datei."
-    },
-    "drive": {
-      "title": "Ihr eigenes Google Drive",
-      "body": "Speichern Sie ein Projekt in Ihrem Google Drive, um es auch dort zu haben und auf anderen Geräten zu öffnen. Die App sieht nur die Drive-Dateien, die sie erstellt hat oder die Sie mit ihr geöffnet haben."
-    },
-    "share": {
-      "title": "Per E-Mail teilen",
-      "body": "Fügen Sie Personen über ihre E-Mail-Adresse hinzu, über Google Drive. Bearbeiter können das Projekt ändern, Betrachter können es nur lesen."
+  "why": {
+    "title": "Warum $t(common:appName)",
+    "timeout": {
+      "title": "Kein Zeitlimit beim Kompilieren",
+      "body": "Die LaTeX-Engine läuft auf deinem Computer, also wird auch eine lange Abschlussarbeit fertig, statt an ein Limit zu stoßen."
     },
     "live": {
-      "title": "Live bearbeiten",
-      "body": "Tippen Sie gleichzeitig mit den anderen und sehen Sie ihre Namen und Cursor. Live-Änderungen sind verschlüsselt, daher kann der Relay-Server, über den sie laufen, sie nicht lesen."
+      "title": "Gemeinsam schreiben, live",
+      "body": "Per E-Mail teilen und gleichzeitig bearbeiten, mit Kommentaren, Änderungsverfolgung und Chat."
     },
-    "review": {
-      "title": "Kommentare und Änderungen nachverfolgen",
-      "body": "Kommentieren Sie eine Auswahl und antworten Sie. Ist „Änderungen nachverfolgen“ an, wird jede Bearbeitung ein Vorschlag, den ein Bearbeiter annimmt oder ablehnt."
-    },
-    "chat": {
-      "title": "Chat",
-      "body": "Schreiben Sie mit den Personen im Projekt. Der Chat wird im Projekt gespeichert."
-    },
-    "history": {
-      "title": "Verlauf",
-      "body": "Blättern Sie durch frühere Versionen und vergleichen Sie sie. Benennen Sie eine Version, und stellen Sie eine ganze Version oder eine einzelne Datei wieder her."
-    },
-    "projects": {
-      "title": "Ihre Projekte",
-      "body": "Durchsuchen Sie Ihre Projekte nach Namen, versehen Sie sie mit Tags, erstellen Sie eine Kopie, archivieren Sie sie oder verschieben Sie sie in den Papierkorb. Tags gehören nur Ihnen."
-    },
-    "templates": {
-      "title": "Vorlagen",
-      "body": "Beginnen Sie mit einer Vorlage: Artikel, Abschlussarbeiten, Konferenzbeiträge, Präsentationen, Briefe, Lebensläufe, Poster und mehr."
-    },
-    "zip": {
-      "title": "ZIP-Import und -Export",
-      "body": "Importieren Sie ein Projekt als ZIP-Datei, zum Beispiel eine aus Overleaf exportierte, und exportieren Sie Ihr Projekt jederzeit als ZIP-Datei."
-    },
-    "zotero": {
-      "title": "Literatur aus Zotero",
-      "body": "Holen Sie eine Zotero-Bibliothek oder -Sammlung als verknüpfte .bib-Datei ins Projekt, und aktualisieren Sie sie, wenn sie sich ändert."
+    "yours": {
+      "title": "Deine Dateien bleiben deine",
+      "body": "Projekte bleiben in deinem Browser und, wenn du willst, in deinem eigenen Google Drive."
     }
-  },
-  "notes": {
-    "title": "Gut zu wissen",
-    "firstVisit": "Beim ersten Kompilieren werden die LaTeX-Engine und die TeX-Live-Dateien heruntergeladen, die Ihr Dokument braucht. Spätere Kompiliervorgänge holen sie aus dem Browser-Cache.",
-    "storage": "Projekte werden in diesem Browser gespeichert und, wenn Sie sie dort speichern, auch in Ihrem Google Drive. Wenn Sie die Website-Daten löschen, sind die Projekte weg, die nur in diesem Browser liegen. Exportieren Sie daher eine ZIP-Datei oder speichern Sie in Drive, um eine Kopie zu behalten.",
-    "account": "Die Anmeldung mit Google ist freiwillig. Sie wird nur für Google Drive, zum Teilen und für die Live-Bearbeitung gebraucht.",
-    "desktop": "Für Desktop-Browser gemacht. Auf Smartphones lassen sich keine Dokumente kompilieren."
-  },
-  "cta": {
-    "title": "In Sekunden losschreiben",
-    "body": "Öffne den Editor, wähle eine Vorlage oder importiere ein Zip, und dein PDF entsteht direkt hier im Browser."
-  },
-  "free": {
-    "title": "Freie Software",
-    "body": "$t(common:appName) ist freie Software unter der Lizenz AGPL-3.0.",
-    "licenses": "Die Lizenzen von $t(common:appName) und des mitgelieferten Codes lesen"
   }
 }

@@ -266,11 +266,12 @@ class Session implements ProjectSession {
         claimLink: (link, known) => this.claimLink(link, known),
         merged: () => this.history.check(),
         accessChanged: (access, ownRoom) => this.accessChanged(access, ownRoom),
+        inDrive: (access) => void this.moveIfRotated(access)?.catch(() => {}),
         roleKnown: () => {
           this.references.roleChanged();
           this.collabChanged();
         },
-        uploaded: (revision, fp) => this.uploaded(revision, fp),
+        uploaded: (revision, fp, access) => this.uploaded(revision, fp, access),
       },
       this.remote,
       { access: stored.access },
@@ -560,7 +561,10 @@ class Session implements ProjectSession {
   /** An access list changed here: stored, uploaded now; rejects when the upload did not succeed. */
   private async changeAccess(access: ProjectAccess): Promise<void> {
     this.markDirty();
-    await this.sync.setAccess(access);
+    const written = this.sync.setAccess(access);
+    // A rotation counts from now on, not from the upload's answer: the keys it removes are not trusted any more.
+    this.notePending();
+    await written;
     this.collabChanged();
     const failure = syncFailure(this.sync.getState());
     if (failure) throw failure;
@@ -614,33 +618,59 @@ class Session implements ProjectSession {
       void this.collab.leave();
       return;
     }
-    // This device's rotation, not written yet (its upload was refused, or a periodic check pulled first): the room
-    // stays until the upload's answer, where moveTo sends `moved` into it. Moving now would say nothing there, and
-    // the editors in it would stay with the removed person until their own Drive check.
+    // This device's rotation: the room stays until an answer shows that Drive holds it (moveIfRotated), where moveTo
+    // sends `moved` into it. Moving now would say nothing there, and the editors in it would stay with the removed
+    // person until their own Drive check.
     const rotating = ownRoom && this.collab.isJoined() && this.collab.roomId() !== access.roomId;
-    if (!rotating) this.collab.setAccess(access);
+    if (rotating) this.notePending();
+    else this.collab.setAccess(access);
     // After a rotation by someone else this device's key may need listing again (it is, unless removed).
     if (this.readRemote && this.deviceKey && this.getRole() === 'editor') this.register(access, this.deviceKey);
   }
 
-  /** An upload went through: tell the room, and move rooms when the uploaded list names a new one. */
-  private uploaded(revision: string, fp: string): void {
+  /**
+   * Drive holds this access list. When it names a later room than the one joined, this device made that room (someone
+   * else's is joined at the merge), and this is the answer that says it is in Drive, whether the upload's own or a
+   * download after that one was lost: the session moves. Null when there is nothing to move to.
+   */
+  private moveIfRotated(inDrive: ProjectAccess): Promise<void> | null {
     const collab = this.collab;
+    const epoch = collab?.epoch() ?? null;
+    if (!collab || this.closed || epoch === null || collab.roomId() === inDrive.roomId) return null;
     const access = this.sync.getAccess();
+    const sameRoom = access !== null && access.roomId === inDrive.roomId;
+    // On equal epochs (two rotations at once) only the room both lists name is the one that stays.
+    if (inDrive.epoch < epoch || (inDrive.epoch === epoch && !sameRoom)) return null;
+    const move = collab.moveTo(sameRoom ? access : inDrive);
+    // Another rotation may already be on its way after this one.
+    this.notePending();
+    return move;
+  }
+
+  /** An upload went through: tell the room, and move rooms when the list it wrote names a new one (a list changed here meanwhile is not in Drive yet). */
+  private uploaded(revision: string, fp: string, access: ProjectAccess | null): void {
+    const collab = this.collab;
     if (!collab) return;
-    if (access && collab.isJoined() && collab.roomId() !== access.roomId) {
-      // A move that failed tells the room nothing; the room's own state shows it.
-      void collab.moveTo(access).then(
-        () => collab.saved(revision, fp),
-        () => {},
-      );
+    const move = access ? this.moveIfRotated(access) : null;
+    if (!move) {
+      collab.saved(revision, fp);
       return;
     }
-    collab.saved(revision, fp);
+    // A move that failed tells the room nothing; the room's own state shows it.
+    void move.then(
+      () => collab.saved(revision, fp),
+      () => {},
+    );
+  }
+
+  /** The room hears which access list is on its way to Drive, or that its write failed: the sync tries again later. */
+  private notePending(): void {
+    this.collab?.setPending(syncFailure(this.sync.getState()) ? null : this.sync.getAccess());
   }
 
   private syncStateChanged(s: SyncState): void {
     if (this.closed) return;
+    this.notePending();
     if ((s.status === 'synced' || s.status === 'pending') && !this.readRemote && this.sync.getCanEdit() !== null) {
       this.readRemote = true;
       this.maybeJoin();
@@ -789,6 +819,8 @@ class Session implements ProjectSession {
   }
 
   private async doClose(): Promise<void> {
+    // What the room holds back is applied before this session stops saving.
+    this.collab?.applyHeld();
     // Who saves, as the room saw it just before leaving (rule 9 and the last run below).
     const versions = this.makesVersions();
     const saverOrAlone = !this.collab || !this.collab.isJoined() || !this.collab.knowsPeer() || this.collab.saver() === 'me';
@@ -827,8 +859,9 @@ class Session implements ProjectSession {
     try {
       // No wait for the compile in flight, cancelled above: what it ends with is dropped, and nothing of it
       // may keep the flush and the last Drive run from happening.
-      // The room gets what waits in the send window and `leaving`; only crypto is awaited, never a relay.
-      await this.collab?.close().catch(() => {});
+      // The room gets what waits in the send window and `leaving`; only crypto is awaited, never a relay. The exception:
+      // a rotation whose answer this session will not see is told to the room, with a second for a relay to open.
+      await this.collab?.close(this.sync.getAccess()).catch(() => {});
       await this.flush();
     } finally {
       let last: FinalSync | null;

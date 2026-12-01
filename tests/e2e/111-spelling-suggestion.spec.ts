@@ -3,8 +3,8 @@
 // track changes on, a chosen suggestion is a tracked edit by this user (signed out:
 // "Anonymous"), not an untracked one, and the PDF has the new word.
 import { expect, test } from '@playwright/test';
-import { createProject, expectOutcome, expectPdfText, replaceText } from './helpers';
-import { changes, sourceText, turnTrackingOn } from './review';
+import { createProject, documentText, expectOutcome, expectPdfText, replaceText } from './helpers';
+import { changes, turnTrackingOn } from './review';
 import { expectMarked, misspelling, openSpellingMenu } from './spelling';
 
 const MAIN = String.raw`\documentclass{article}
@@ -28,7 +28,7 @@ test('a suggestion fixes the word, and is a tracked change while tracking is on'
   await page.screenshot({ path: testInfo.outputPath('menu.png') });
   await menu.getByRole('menuitem', { name: 'the', exact: true }).click();
   await expect(menu).toBeHidden();
-  await expect.poll(() => sourceText(page)).toContain('We wrote the first draft.');
+  await expect.poll(() => documentText(page)).toContain('We wrote the first draft.');
   await expect(misspelling(page, 'teh')).toHaveCount(0);
   await expectPdfText(page, 'We wrote the first draft.');
 
@@ -38,7 +38,7 @@ test('a suggestion fixes the word, and is a tracked change while tracking is on'
   await expect(changes(panel)).toHaveCount(0);
   const again = await openSpellingMenu(page, 'recieve');
   await again.getByRole('menuitem', { name: 'receive', exact: true }).click();
-  await expect.poll(() => sourceText(page)).toContain('They receive the data on Monday.');
+  await expect.poll(() => documentText(page)).toContain('They receive the data on Monday.');
   const insertion = changes(panel, 'insert');
   await expect(insertion).toHaveCount(1);
   await expect(insertion).toContainText('receive');

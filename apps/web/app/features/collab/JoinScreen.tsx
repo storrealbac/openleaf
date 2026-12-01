@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
 import { signInFromClick, useAuthState } from '../drive/hooks';
 import { AppHeader } from '../settings/AppHeader';
-import { afterApproveFailure, afterOpenFailure, joinStage, type JoinPhase, type JoinStage } from './join';
+import { askForAccess, joinStage, openLink, phaseAfterAuth, signedInAs, type JoinFailure, type JoinPhase, type JoinStage } from './join';
 
 /** Where Drive's "Shared with me" is, for the "Open with" steps. */
 const DRIVE_SHARED_URL = 'https://drive.google.com/drive/shared-with-me';
@@ -22,13 +22,15 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
   const t = useT('projects');
   const navigate = useNavigate();
   const auth = useAuthState(app.auth);
-  const signedIn = auth.status === 'signed-in';
+  const account = signedInAs(auth);
   const [phase, setPhase] = useState<JoinPhase>('idle');
   const [cancelled, setCancelled] = useState(false);
   const [busy, setBusy] = useState(false);
   const approved = useRef(false);
   /** The automatic open after signing in has been started (once per sign-in). */
   const started = useRef(false);
+  /** The account `approved` and `started` are about. */
+  const startedAs = useRef<string | null>(null);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -37,23 +39,29 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
     };
   }, []);
 
+  const moveTo = useCallback((next: JoinFailure) => {
+    if (next.startOver) started.current = false;
+    setPhase(next.phase);
+  }, []);
+
   /** Downloads (or finds) the project and goes to it. The phase it sets comes from the answer only. */
   const run = useCallback(() => {
     if (remoteId === null) return;
-    app.openRemoteProject(remoteId).then(
-      (localId) => {
+    openLink({
+      auth: app.auth,
+      via,
+      approved: () => approved.current,
+      open: () => app.openRemoteProject(remoteId),
+      opened: (localId) => {
         if (!live.current) return;
         setPhase('opened');
         void navigate(`/p/${localId}`, { replace: true });
       },
-      (error: unknown) => {
-        if (!live.current) return;
-        const next = afterOpenFailure(error, { via, approved: approved.current, token: () => app.auth.token() });
-        if (next.startOver) started.current = false;
-        setPhase(next.phase);
+      failed: (next) => {
+        if (live.current) moveTo(next);
       },
-    );
-  }, [app, navigate, remoteId, via]);
+    });
+  }, [app, moveTo, navigate, remoteId, via]);
 
   /** From a button: shows "opening" while it runs. */
   const open = () => {
@@ -61,31 +69,26 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
     run();
   };
 
-  // A sign-out drops the answer the last account got (not found, failed, approval, a cancelled chooser): the
-  // next sign-in, maybe with the account the file was shared with, starts over. 'needs-sign-in' (an open refused
-  // for want of a token) ends with any change of signedIn: an open refused after a sign-out also lands there,
-  // and the sign-in that follows must start over.
-  const [wasSignedIn, setWasSignedIn] = useState(signedIn);
-  if (wasSignedIn !== signedIn) {
-    setWasSignedIn(signedIn);
-    if (!signedIn) {
-      setCancelled(false);
-      if (phase !== 'idle' && phase !== 'opened') setPhase('idle');
-    } else if (phase === 'needs-sign-in') setPhase('idle');
+  // The page is the newest account's: what an earlier one was shown goes while the change renders.
+  const [shownTo, setShownTo] = useState(account);
+  if (shownTo !== account) {
+    setShownTo(account);
+    setCancelled(false);
+    setPhase(phaseAfterAuth(phase));
   }
 
   // Opens once signed in (also right away when the account is already signed in). While
   // the phase is idle and signed in, the page shows "opening"; the answer moves it on.
   useEffect(() => {
-    if (!signedIn) {
+    if (account === null || startedAs.current !== account) {
+      startedAs.current = account;
       started.current = false;
       approved.current = false;
-      return;
     }
-    if (phase !== 'idle' || remoteId === null || !drive || started.current) return;
+    if (account === null || phase !== 'idle' || remoteId === null || !drive || started.current) return;
     started.current = true;
     run();
-  }, [signedIn, phase, remoteId, drive, run]);
+  }, [account, phase, remoteId, drive, run]);
 
   const signIn = () => {
     // Straight from the click: the sign-in window may open only inside the gesture.
@@ -95,30 +98,22 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
   const approve = () => {
     if (remoteId === null) return;
     // Inside the click: Google's chooser may open only from a user gesture.
-    const asked = app.requestRemoteAccess(remoteId);
+    askForAccess({
+      auth: app.auth,
+      ask: () => app.requestRemoteAccess(remoteId),
+      answered: (answer) => {
+        if (!live.current) return;
+        setBusy(false);
+        if (answer.kind === 'granted') {
+          approved.current = true;
+          open();
+        } else if (answer.kind === 'cancelled') setCancelled(true);
+        else if (answer.kind === 'failed') moveTo(answer.next);
+        // 'dropped': the page already starts over for the account that is signed in now.
+      },
+    });
     setBusy(true);
     setCancelled(false);
-    asked
-      .then(
-        (outcome) => {
-          if (!live.current) return;
-          if (outcome === 'granted') {
-            approved.current = true;
-            open();
-          } else {
-            setCancelled(true);
-          }
-        },
-        (error: unknown) => {
-          if (!live.current) return;
-          const next = afterApproveFailure(error);
-          if (next.startOver) started.current = false;
-          setPhase(next.phase);
-        },
-      )
-      .finally(() => {
-        if (live.current) setBusy(false);
-      });
   };
 
   /** "Try again" after the chooser did not work: back to the approval step, with the chooser open again. */

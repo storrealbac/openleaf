@@ -254,18 +254,19 @@ export class AppProjectList implements ProjectList {
     const entry = this.last.get(key) ?? mergeProjects(local, null).find((p) => p.key === key) ?? null;
     const mine = entry === null || entry.owner === null || entry.owner.me;
     if (mine && entry?.remoteId) await this.trashFile(entry.remoteId);
-    const keys = [key];
     // Put in Drive since it was listed above ("Save to Google Drive" in another tab, or still running in this one): the
     // delete wins, and the new file goes to Drive's trash with it.
     for (const m of mine ? await this.localMetas() : []) {
       if (!onDevice.includes(m.id) || m.remoteId === null || m.remoteId === entry?.remoteId || !(m.owner?.me ?? m.canEdit)) continue;
       await this.trashFile(m.remoteId);
-      keys.push(projectKey({ localId: m.id, remoteId: m.remoteId }));
     }
     for (const id of onDevice) await this.ports.store.remove(id);
-    // Forgotten only after the rest succeeded. A project left is remembered as left (it is still shared with this
-    // account in Drive, so the next listing would bring it back); one deleted is forgotten.
-    await organizations.update((o) => (mine ? keys.reduce(withProjectForgotten, o) : withProjectLeft(o, key)));
+    // Only after the rest succeeded. A project left is remembered as left (it is still shared with this account in
+    // Drive, so the next listing would bring it back); one of this device only is forgotten. One deleted in Drive keeps
+    // its place in the trash list and its tags: no list shows it here any more, and the personal sync takes a key that
+    // left the trash for a restore, so it would become active on another computer that still has a copy in its trash.
+    if (!mine) await organizations.update((o) => withProjectLeft(o, key));
+    else if (!key.startsWith('remote:')) await organizations.update((o) => withProjectForgotten(o, key));
     this.last.delete(key);
     this.emit();
     return mine ? 'deleted' : 'left';

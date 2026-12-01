@@ -374,6 +374,33 @@ describe('locate', () => {
     expect(h.session.locate.toPdf('main.tex', 30)).not.toBeNull();
     expect(h.session.locate.toPdf('main.tex', 3)).toBeNull();
   });
+
+  it('a compile stopped after it showed a pass: a jump uses that pass\'s data, as its PDF is shown', async () => {
+    const h = await withChapter();
+    // As above: run 3 moved line 3 to line 30 and is shown; run 4 never ends.
+    let n = 0;
+    h.compiler.setHandler((req: ToolRun): ToolResult | Promise<ToolResult> => {
+      const r = h.compiler.simulate(req);
+      if (!ENGINES.has(req.tool)) return r;
+      n++;
+      if (n === 4) return new Promise<ToolResult>(() => {});
+      const outputs = new Map(r.outputs);
+      outputs.set('main.pdf', pdfOfPages(500));
+      outputs.set('main.synctex.gz', gzipStored(utf8(n <= 2 ? synctexOf() : synctexOf().replace('g1,3:', 'g1,30:'))));
+      if (n === 3) outputs.set('main.aux', utf8('\\relax\n\\gdef \\@abspage@last{2}\n'));
+      return { ...r, outputs };
+    });
+    await compileAndWait(h);
+    h.session.compileNow();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(h.session.getCompileState()).toMatchObject({ status: 'compiling', pass: 2 });
+
+    h.session.stopCompile();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(h.session.getCompileState()).toMatchObject({ status: 'stopped', pdfFresh: true });
+    expect(h.session.locate.toPdf('main.tex', 30)).not.toBeNull();
+    expect(h.session.locate.toPdf('main.tex', 3)).toBeNull();
+  });
 });
 
 describe('word count', () => {

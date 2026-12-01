@@ -3,8 +3,8 @@
 // was on; it is no longer drawn in the editor.
 import { expect, test } from '@playwright/test';
 import { cursorAtEndOf } from './collab';
-import { createProject, expectOutcome, replaceText } from './helpers';
-import { commentOn, openItems, reviewPanel, sourceText } from './review';
+import { createProject, documentText, expectOutcome, replaceText } from './helpers';
+import { commentOn, openItems, reviewPanel } from './review';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
@@ -27,7 +27,7 @@ test('deleting the commented text leaves the thread, detached, with its quote', 
   await cursorAtEndOf(page, 'Herons wade in shallow water.');
   await page.keyboard.press('Shift+Home');
   await page.keyboard.press('Backspace');
-  await expect.poll(() => sourceText(page)).not.toContain('Herons');
+  await expect.poll(() => documentText(page)).not.toContain('Herons');
 
   const panel = reviewPanel(page);
   await expect(openItems(panel)).toHaveCount(0);

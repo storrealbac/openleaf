@@ -30,6 +30,23 @@ export function editor(page: Page): Locator {
   return page.locator('[data-editor-path]:not([hidden]) .cm-content');
 }
 
+/**
+ * The visible editor's text as the file holds it, line by line: without the caret labels of
+ * other people and the struck-through deletions of track changes, which the editor draws inside
+ * the lines. CodeMirror keeps short documents fully rendered.
+ */
+export async function documentText(page: Page): Promise<string> {
+  return editor(page).evaluate((el) =>
+    [...el.querySelectorAll('.cm-line')]
+      .map((line) => {
+        const copy = line.cloneNode(true) as HTMLElement;
+        for (const extra of copy.querySelectorAll('.cm-remoteCaret, .cm-review-deletion')) extra.remove();
+        return copy.textContent ?? '';
+      })
+      .join('\n'),
+  );
+}
+
 /** Places the cursor at the start of the line holding `\end{document}` in the visible editor. */
 export async function cursorBeforeEndDocument(page: Page): Promise<void> {
   const line = page.locator('[data-editor-path]:not([hidden]) .cm-line', { hasText: '\\end{document}' });

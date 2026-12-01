@@ -6,6 +6,7 @@
     "loadingEngineUnknownTotal": "Downloading the LaTeX engine: {{loaded, bytes}}",
     "loadingEngineHint": "This download happens once. Later visits load the engine from the browser’s cache.",
     "compiling": "Compiling (pass {{pass}})…",
+    "stopped": "Compile stopped",
     "upToDate": "Up to date",
     "details_one": "Compiled in {{duration, duration}}, {{count, number}} pass",
     "details_other": "Compiled in {{duration, duration}}, {{count, number}} passes",

@@ -8,9 +8,10 @@ import {
 } from '@core/domain';
 import type { PersonalSync, PersonalSyncPorts as Ports, PersonalSyncState } from './api';
 import { PersonalAccessError, PersonalDataNewerError, type PersonalRemotePort } from './personal-remote-port';
-import { EMPTY_PERSONAL_SYNC_RECORD, type PersonalSyncChoice, type PersonalSyncRecord, type PersonalSyncStorePort } from './personal-sync-store-port';
+import { EMPTY_PERSONAL_SYNC_RECORD, type PersonalSyncChoice, type PersonalSyncPending, type PersonalSyncRecord, type PersonalSyncStorePort } from './personal-sync-store-port';
 import { PersonalWordError, type PersonalWordsPort } from '../spelling/personal-words-port';
 import type { OrganizationPort } from '../project-list/organization-port';
+import { AuthOtherAccountError } from '../../shared/ports/auth';
 import { RemoteAuthError, RemoteNetworkError, RemoteQuotaError } from '../../shared/ports/remote-store';
 
 /*
@@ -33,7 +34,9 @@ import { RemoteAuthError, RemoteNetworkError, RemoteQuotaError } from '../../sha
  * started: once another account (or none) is signed in, it writes nothing more
  * to Drive, and a sign-in of the other account syncs again with no base. Only
  * a missing permission while that same account is signed in, and while the
- * stored choice is still 'on', is 'declined': a sync turned off stays off.
+ * stored choice is still 'on', is 'declined': a sync turned off stays off. And
+ * not when the answer is to a request of an older sign-in and the present one
+ * has the permission: that sync runs again.
  * Before its own write to Drive has succeeded, such a check stops the sync.
  * After it, the sync still writes the device and saves the base for its
  * account (Drive already holds the merge; a base left behind would make an item
@@ -49,23 +52,32 @@ import { RemoteAuthError, RemoteNetworkError, RemoteQuotaError } from '../../sha
  *  4. If the shareable part (no `local:` key) differs from Drive's: write() it
  *     with Drive's revision. Saved false (someone wrote first): from 2 again, at
  *     most PERSONAL_SYNC_ATTEMPTS times.
- *  5. The merged result onto the device: the organization through update(),
+ *  5. When the merge differs from the device: what is about to be written there
+ *     (the device as read in 3, the merge, the account) into the record, as
+ *     `pending`.
+ *  6. The merged result onto the device: the organization through update(),
  *     merged again with whatever the person changed since step 3 (nothing of
  *     theirs is overwritten); the words by difference (remove, then add).
- *  6. The base := what Drive now holds, saved with the account and the time,
+ *  7. The base := what Drive now holds, saved with the account and the time,
  *     in one store update that keeps the stored choice (another tab may have
- *     turned the sync off meanwhile).
+ *     turned the sync off meanwhile) and takes `pending` out.
  *
  * Drive first, then the device, then the base. A crash (or a failure) after 4
  * leaves Drive with the merge and the device and the base as they were: the
  * next sync merges (old base, device, merged) and gets the merge again, since
- * every change of the device is already in it. After 5, before 6: device and
- * Drive agree, the base is old; merging two equal sides gives that value, but
- * only while they stay equal: if another computer removes an item the device
- * just took from Drive before this device syncs again, the old base makes the
- * device's copy look added here, and the item comes back (a page closed in the
- * milliseconds between 5 and 6; not handled). A failure before 4 changes
+ * every change of the device is already in it. Not handled: an item this device
+ * had just added to Drive, removed there by another computer before that next
+ * sync, looks added here again and comes back. A failure before 4 changes
  * nothing anywhere.
+ *
+ * A page that goes between 5 and 7 may have written all of the device, part of
+ * it or nothing, and no base alone is right for all three: with the old one,
+ * what was written looks added (or removed) here by the person; with the new
+ * one, what was not looks removed (or added). So the next page to load the
+ * record, and any tab at its next sync, first ends that device write from
+ * `pending`, as in 6 (what is there already does not change, and what the
+ * person changed since stays), and saves its merge as the base. That needs
+ * neither Drive nor a session; while another account is signed in it waits.
  *
  * Echo: writing to the device fires its onChange; the debounced sync that
  * follows first compares the device with what the last sync left there and
@@ -87,6 +99,20 @@ type Outcome = { status: 'synced' | 'offline' } | { status: 'error'; reason: 'ne
 
 type Again = 'none' | 'echo' | 'full';
 
+/** Whether a sync of `account` may write its base (or what goes before it) over the stored record: see saveBase. */
+function takesBase(stored: PersonalSyncRecord, account: string, lateOver: PersonalSyncRecord | null): boolean {
+  return lateOver === null || stored.account === account || (stored.account === lateOver.account && stored.syncedAt === lateOver.syncedAt);
+}
+
+function samePending(a: PersonalSyncPending, b: PersonalSyncPending): boolean {
+  return a.account === b.account && samePersonalData(a.device, b.device) && samePersonalData(a.merged, b.merged);
+}
+
+/** The data without the words this device refused. */
+function without(data: PersonalData, refused: ReadonlySet<string>): PersonalData {
+  return refused.size === 0 ? data : { organization: data.organization, words: data.words.filter((w) => !refused.has(w)) };
+}
+
 export class AppPersonalSync implements PersonalSync {
   private readonly remote: PersonalRemotePort | null;
   private readonly store: PersonalSyncStorePort;
@@ -106,8 +132,13 @@ export class AppPersonalSync implements PersonalSync {
   private current: PersonalSyncState = OFF;
   private readonly listeners = new Set<() => void>();
   private outcome: Outcome | null = null;
-  /** turnOn could not ask (the window did not open): shown as 'error' until the next turnOn or turnOff. */
-  private requestFailed = false;
+  /**
+   * turnOn got no answer it could use: the window did not open ('other'), or another account answered in it
+   * ('other-account'). Shown as 'error' until the next turnOn or turnOff.
+   */
+  private requestFailed: 'other-account' | 'other' | null = null;
+  /** Google's windows turnOn opened and that are still open (a later one takes the place of an earlier one). */
+  private windows = 0;
   private syncing = false;
   private running: Promise<void> | null = null;
   /** A request that came during a run: none, one that may be the echo of the run's own device write, or a full one. */
@@ -129,12 +160,19 @@ export class AppPersonalSync implements PersonalSync {
       return;
     }
     this.ready = this.store.load().then(
-      (record) => {
+      async (record) => {
         this.record = record;
         this.seen = record.choice;
         this.loaded = true;
         this.remote?.askAtSignIn?.(record.choice === 'on');
         this.publish();
+        // Now, before the person can change anything here: a change of theirs to what the last page wrote could not be
+        // told from that page not having written it. Whatever the choice and the session: it ends a sync that had begun.
+        if (record.pending) {
+          await this.finishPending().catch(() => {
+            // This device could not be written: the next sync tries again.
+          });
+        }
         if (record.choice === 'on') this.request('now');
       },
       () => {
@@ -172,18 +210,27 @@ export class AppPersonalSync implements PersonalSync {
     if (!remote) return;
     // Nothing awaited before the request when the record is loaded (it is, long before a click): the window opens inside the click.
     if (!this.loaded) await this.ready;
-    this.requestFailed = false;
+    this.requestFailed = null;
     if (this.ports.auth.getState().status === 'signed-in' && !remote.granted()) {
-      let answer: 'granted' | 'declined';
+      let answer: 'granted' | 'declined' | 'ended';
       try {
-        answer = await remote.request();
-      } catch {
-        this.requestFailed = true;
+        const asked = remote.request();
+        this.windows++;
+        this.publish();
+        // Not published when it closes with an answer: what the answer decides is, below, without the old state in between.
+        answer = await asked.finally(() => this.windows--);
+      } catch (error) {
+        this.requestFailed = error instanceof AuthOtherAccountError ? 'other-account' : 'other';
         this.publish();
         return;
       }
       if (answer === 'declined') {
         await this.decline();
+        return;
+      }
+      // Nobody answered: nothing is decided, and the state is again what the choice and the session say.
+      if (answer === 'ended') {
+        this.publish();
         return;
       }
     }
@@ -195,7 +242,7 @@ export class AppPersonalSync implements PersonalSync {
 
   turnOff(): void {
     if (!this.remote) return;
-    this.requestFailed = false;
+    this.requestFailed = null;
     this.clearDebounce();
     this.clearPull();
     void this.setChoice('off');
@@ -208,8 +255,15 @@ export class AppPersonalSync implements PersonalSync {
   }
 
   private compute(): PersonalSyncState {
+    const state = this.computeSync();
+    return this.windows > 0 ? { ...state, asking: true } : state;
+  }
+
+  private computeSync(): PersonalSyncState {
     if (!this.remote) return OFF;
     const syncedAt = this.record.syncedAt;
+    // After a decline too: "the permission was not given" would not say that another account answered.
+    if (this.record.choice !== 'on' && this.requestFailed === 'other-account') return { status: 'error', syncedAt, reason: 'other-account' };
     if (this.record.choice === 'off') return this.requestFailed ? { status: 'error', syncedAt, reason: 'other' } : { status: 'off', syncedAt };
     if (this.record.choice === 'declined') return { status: 'declined', syncedAt };
     if (this.syncing) return { status: 'syncing', syncedAt };
@@ -223,7 +277,7 @@ export class AppPersonalSync implements PersonalSync {
   private publish(): void {
     const next = this.compute();
     const c = this.current;
-    if (c.status === next.status && c.syncedAt === next.syncedAt && c.reason === next.reason) return;
+    if (c.status === next.status && c.syncedAt === next.syncedAt && c.reason === next.reason && c.asking === next.asking) return;
     this.current = next;
     this.emit();
   }
@@ -279,6 +333,8 @@ export class AppPersonalSync implements PersonalSync {
     try {
       stored = await this.store.load();
     } catch {
+      // What this tab last read as pending may have ended since: not to be written again.
+      this.record = { ...this.record, pending: undefined };
       return this.record.choice === 'on';
     }
     this.adopt(stored);
@@ -295,19 +351,47 @@ export class AppPersonalSync implements PersonalSync {
     return s.status === 'signed-in' && s.account.email !== account;
   }
 
+  /** Whether another token is in use now than `sentWith`. */
+  private tokenReplaced(sentWith: string | null): boolean {
+    const token = this.ports.auth.token();
+    return token !== null && token !== sentWith;
+  }
+
   /**
    * The base after a sync whose merge is in Drive and on the device: saved even when the sync was turned off or the
    * account signed out meanwhile (it is what that account's document holds, and the device matches it), but never with
    * a choice: the stored one is kept, so another tab's 'off' stays. `lateOver`: the record this sync read before its
    * Drive write, given when it goes on after a check failed; then the base is written only over a record of the same
-   * account or over that one unchanged, so a base another tab's sync stored for another account meanwhile stays.
+   * account or over that one unchanged, so a base another tab's sync stored for another account meanwhile stays. With
+   * the base, nothing is pending on this device any more.
    */
   private saveBase(base: PersonalData, account: string, syncedAt: number, lateOver: PersonalSyncRecord | null = null): Promise<void> {
     return this.updateRecord(
-      (stored) =>
-        lateOver === null || stored.account === account || (stored.account === lateOver.account && stored.syncedAt === lateOver.syncedAt)
-          ? { ...stored, base, account, syncedAt }
-          : stored,
+      (stored) => (takesBase(stored, account, lateOver) ? { choice: stored.choice, base, account, syncedAt } : stored),
+      (stored) => this.adopt(stored),
+    );
+  }
+
+  /** What this sync is about to write to this device, stored only where saveBase will store its base (the same `lateOver`). */
+  private savePending(pending: PersonalSyncPending, lateOver: PersonalSyncRecord | null): Promise<void> {
+    return this.updateRecord(
+      (stored) => (takesBase(stored, pending.account, lateOver) ? { ...stored, pending } : stored),
+      (stored) => this.adopt(stored),
+    );
+  }
+
+  /**
+   * Ends the device write a page that has gone left unfinished (the record's `pending`), then saves its base, unless
+   * the record moved on meanwhile (its sync was still running, in another tab, and ended). Not while another account is
+   * signed in: the device never takes a merge on that account's behalf.
+   */
+  private async finishPending(): Promise<void> {
+    const pending = this.record.pending;
+    if (!pending || this.signedInAsAnother(pending.account)) return;
+    const base = without(pending.merged, await this.writeDevice(pending.device, pending.merged));
+    const syncedAt = this.ports.now();
+    await this.updateRecord(
+      (stored) => (stored.pending && samePending(stored.pending, pending) ? { choice: stored.choice, base, account: pending.account, syncedAt } : stored),
       (stored) => this.adopt(stored),
     );
   }
@@ -439,7 +523,10 @@ export class AppPersonalSync implements PersonalSync {
     const account = auth.account.email;
     // Checked after every await and before every write: off elsewhere, or another account (or none) signed in, ends the sync.
     const goOn = async (): Promise<boolean> => (await this.stillOn()) && this.signedInAs(account);
+    /** The token of the last call to Drive, as it was sent (in memory only, to tell whether a later sign-in replaced it). */
+    let sentWith: string | null = null;
     try {
+      await this.finishPending();
       if (checkEcho && this.lastDevice && samePersonalData(await this.loadDevice(), this.lastDevice)) return;
       this.syncing = true;
       this.publish();
@@ -447,6 +534,7 @@ export class AppPersonalSync implements PersonalSync {
         // The base as stored now, read before Drive and the device: another tab's sync may have moved it since.
         if (!(await goOn())) return this.stopped(account);
         const kept = this.record.account === account ? this.record.base : null;
+        sentWith = this.ports.auth.token();
         const doc = await remote.read();
         // Read with the token of now: another account's document is not this sync's.
         if (!this.signedInAs(account)) return this.stopped(account);
@@ -462,6 +550,7 @@ export class AppPersonalSync implements PersonalSync {
         if (!samePersonalData(shared, drive) || (!doc && !samePersonalData(shared, EMPTY_PERSONAL_DATA))) {
           if (!(await goOn())) return this.stopped(account);
           const before = this.record;
+          sentWith = this.ports.auth.token();
           const result = await remote.write(shared, doc?.revision ?? null);
           if (!result.saved) continue;
           readAtWrite = before;
@@ -477,13 +566,16 @@ export class AppPersonalSync implements PersonalSync {
           // Nothing more goes to Drive, and the stored choice is kept.
           lateOver = readAtWrite;
         }
+        if (!samePersonalData(merged, device)) {
+          await this.savePending({ device: shareablePersonalData(device), merged: shared, account }, lateOver);
+          // Another account signed in while that was stored: as the check above.
+          if (this.signedInAsAnother(account)) return this.stopped(account);
+        }
         const refused = await this.writeDevice(device, merged);
-        const at = this.ports.now();
         // A word the device could not take (its list full) is left out of the base: the next sync sees it as Drive's, not as removed here.
-        const base2 = refused.size === 0 ? shared : { organization: shared.organization, words: shared.words.filter((w) => !refused.has(w)) };
-        await this.saveBase(base2, account, at, lateOver);
+        await this.saveBase(without(shared, refused), account, this.ports.now(), lateOver);
         // What this sync put on the device (not a fresh read: a change the person made meanwhile must still sync).
-        this.lastDevice = { organization: merged.organization, words: refused.size === 0 ? merged.words : merged.words.filter((w) => !refused.has(w)) };
+        this.lastDevice = without(merged, refused);
         if (lateOver) return this.stopped(account);
         this.outcome = { status: 'synced' };
         return;
@@ -495,6 +587,12 @@ export class AppPersonalSync implements PersonalSync {
       // once the sync was turned off (here or in another tab): turning it off stops asking for the permission, so a
       // sign-in after it gives a session without it, and the off stays.
       if (error instanceof PersonalAccessError && !this.signedInAs(account)) return this.stopped(account);
+      // Nor is the answer to a request of an older sign-in, when the present one has the permission (the person gave it
+      // meanwhile): the sync runs again. An answer to the present token is one, whatever the session says it carries.
+      if (error instanceof PersonalAccessError && remote.granted() && this.tokenReplaced(sentWith)) {
+        this.again = 'full';
+        return;
+      }
       if (error instanceof PersonalAccessError) {
         this.syncing = false;
         await this.declineIfStillOn();

@@ -118,7 +118,7 @@ export class FakePersonalRemote implements PersonalRemotePort {
     return this.permission;
   }
 
-  request(): Promise<'granted' | 'declined'> {
+  request(): Promise<'granted' | 'declined' | 'ended'> {
     if (this.requestFailure) {
       const error = this.requestFailure;
       this.requestFailure = null;

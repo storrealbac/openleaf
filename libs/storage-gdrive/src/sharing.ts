@@ -4,13 +4,14 @@ import {
   SharingUnavailableError,
   RemoteAuthError,
   type AuthPort,
+  type AuthState,
   type SharePerson,
   type ShareRole,
   type SharingPort,
 } from '@core/application';
 import { DRIVE_INSTALL_SCOPE, type GoogleAuth } from './auth';
 import { GOOGLE_API_ORIGIN } from './drive';
-import { DEFAULT_RETRY_DELAYS_MS, driveRequest, isRecord, readJson, type DriveErrorInfo, type FetchLike, type HttpContext } from './http';
+import { DEFAULT_RETRY_DELAYS_MS, driveRequest, isRecord, operation, readJson, type DriveErrorInfo, type FetchLike, type HttpContext, type OperationContext } from './http';
 import { loadGooglePicker, type GooglePickerApi, type PickerInstance, type PickerResponse } from './picker';
 
 /*
@@ -28,7 +29,7 @@ import { loadGooglePicker, type GooglePickerApi, type PickerInstance, type Picke
  * the access token goes only into the Authorization header and setOAuthToken.
  */
 
-/** An unanswered Picker counts as unavailable after this long (see requestAccess). */
+/** An unanswered Picker that never said 'loaded' counts as unavailable after this long (see requestAccess). */
 export const PICKER_TIMEOUT_MS = 60_000;
 /**
  * A Picker that has not said 'loaded' after this long is blocked in this browser (see requestAccess).
@@ -70,8 +71,9 @@ export interface DriveSharing extends SharingPort {
    * Adds the app to the user's Google Drive "Open with" menu: one more Google consent, for the
    * drive.install scope ("Allow apps to appear as an option in the "Open with" or the "New" menu",
    * https://developers.google.com/workspace/drive/api/guides/api-specific-auth). Call it only from a
-   * button press. Rejects with AuthCancelledError when the user declines, RemoteAuthError when signed
-   * out, SharingUnavailableError when the auth given cannot ask for another scope.
+   * button press. Rejects with AuthCancelledError when the user declines, AuthOtherAccountError when
+   * another account answers, RemoteAuthError when signed out, SharingUnavailableError when the auth
+   * given cannot ask for another scope.
    */
   installOpenWith(): Promise<void>;
 }
@@ -82,7 +84,7 @@ class ListDenied extends Error {}
 export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
   const base = (opts.baseUrl ?? GOOGLE_API_ORIGIN).replace(/\/+$/, '');
   const drive = `${base}/drive/v3`;
-  const ctx: HttpContext = {
+  const http: HttpContext = {
     auth: opts.auth,
     fetch: opts.fetch ?? ((input, init) => globalThis.fetch(input, init)),
     retryDelaysMs: opts.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS,
@@ -112,7 +114,7 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
    * Readers and commenters may not "access detailed file permissions"
    * (https://developers.google.com/workspace/drive/api/guides/ref-roles): a 403 here becomes ListDenied.
    */
-  async function listPermissions(fileId: string): Promise<Record<string, unknown>[]> {
+  async function listPermissions(ctx: OperationContext, fileId: string): Promise<Record<string, unknown>[]> {
     const out: Record<string, unknown>[] = [];
     let pageToken: string | null = null;
     for (let page = 0; page < PERMISSION_PAGES_MAX; page++) {
@@ -141,7 +143,7 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
    * capabilities.canEdit. https://developers.google.com/workspace/drive/api/reference/rest/v3/files
    * https://developers.google.com/workspace/drive/api/reference/rest/v3/User
    */
-  async function ownerAndMe(fileId: string): Promise<SharePerson[]> {
+  async function ownerAndMe(ctx: OperationContext, fileId: string): Promise<SharePerson[]> {
     const fileRes = await driveRequest(ctx, {
       op: 'people',
       method: 'GET',
@@ -170,7 +172,7 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
     return people;
   }
 
-  async function changePermission(op: 'invite' | 'setRole', method: 'POST' | 'PATCH', url: string, body: Record<string, string>): Promise<SharePerson> {
+  async function changePermission(ctx: OperationContext, op: 'invite' | 'setRole', method: 'POST' | 'PATCH', url: string, body: Record<string, string>): Promise<SharePerson> {
     const res = await driveRequest(ctx, {
       op,
       method,
@@ -185,8 +187,11 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
     return fromPermission(op, await readJson(op, res));
   }
 
-  /** Opens the Picker on one file and settles on the first answer, or after the time limit. */
-  function pick(api: GooglePickerApi, token: string, fileId: string): Promise<'granted' | 'cancelled'> {
+  /**
+   * Opens the Picker on one file and settles on the first answer, after a time limit while it has not said 'loaded', or
+   * when `ended` aborts (the account that asked is no longer signed in). It is closed then, whatever settled it.
+   */
+  function pick(api: GooglePickerApi, token: string, fileId: string, ended: AbortSignal): Promise<'granted' | 'cancelled'> {
     return new Promise((resolve, reject) => {
       let picker: PickerInstance | null = null;
       let settled = false;
@@ -211,7 +216,11 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
         if (readyTimer !== null) clearTimeout(readyTimer);
         readyTimer = null;
         const action = isRecord(data) ? data.action : undefined;
-        if (action === api.Action.PICKED) {
+        if (action === (api.Action.LOADED ?? 'loaded')) {
+          // It works here: from now on only the person decides when it closes.
+          if (timer !== null) clearTimeout(timer);
+          timer = null;
+        } else if (action === api.Action.PICKED) {
           const ids = Array.isArray(data.docs) ? data.docs.map((d) => (isRecord(d) ? d['id'] : undefined)) : [];
           finish(ids.includes(fileId) ? 'granted' : 'cancelled');
         } else if (action === api.Action.CANCEL) {
@@ -219,7 +228,7 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
         } else if (action === (api.Action.ERROR ?? 'error')) {
           finish(new SharingUnavailableError('requestAccess: Google Picker reported an error'));
         }
-        // 'loaded' and anything else: Picker is still open.
+        // Anything else: Picker is still open.
       };
       try {
         // https://developers.google.com/workspace/drive/picker/reference/picker.docsview.setfileids
@@ -245,17 +254,20 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
         // The builder's own message may name the key: it is not passed on.
         finish(new SharingUnavailableError('requestAccess: Google Picker could not start here'));
       }
+      ended.addEventListener('abort', () => finish(chooserSignedOut()));
     });
   }
 
   return {
-    async people(remoteId) {
-      try {
-        return (await listPermissions(remoteId)).map((p) => fromPermission('people', p));
-      } catch (error) {
-        if (error instanceof ListDenied) return ownerAndMe(remoteId);
-        throw error;
-      }
+    people(remoteId) {
+      return operation(http, async (ctx) => {
+        try {
+          return (await listPermissions(ctx, remoteId)).map((p) => fromPermission('people', p));
+        } catch (error) {
+          if (error instanceof ListDenied) return ownerAndMe(ctx, remoteId);
+          throw error;
+        }
+      });
     },
 
     /**
@@ -264,56 +276,67 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
      */
     invite(remoteId, email, role) {
       const url = permissionsUrl(remoteId, null, { sendNotificationEmail: 'true', fields: PERMISSION_FIELDS });
-      return changePermission('invite', 'POST', url, { type: 'user', role: toDriveRole(role), emailAddress: email });
+      return operation(http, (ctx) => changePermission(ctx, 'invite', 'POST', url, { type: 'user', role: toDriveRole(role), emailAddress: email }));
     },
 
     /** permissions.update, patch semantics. https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/update */
     setRole(remoteId, personId, role) {
       const url = permissionsUrl(remoteId, personId, { fields: PERMISSION_FIELDS });
-      return changePermission('setRole', 'PATCH', url, { role: toDriveRole(role) });
+      return operation(http, (ctx) => changePermission(ctx, 'setRole', 'PATCH', url, { role: toDriveRole(role) }));
     },
 
     /** permissions.delete; the answer is empty. https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/delete */
     async remove(remoteId, personId) {
-      await driveRequest(ctx, {
-        op: 'remove',
-        method: 'DELETE',
-        url: permissionsUrl(remoteId, personId, {}),
-        retryRateLimit: true,
-        retryServerErrors: true,
-        mapError: denyOn403('remove'),
-      });
+      await operation(http, (ctx) =>
+        driveRequest(ctx, {
+          op: 'remove',
+          method: 'DELETE',
+          url: permissionsUrl(remoteId, personId, {}),
+          retryRateLimit: true,
+          retryServerErrors: true,
+          mapError: denyOn403('remove'),
+        }),
+      );
     },
 
     /**
      * Google Picker filtered to the one file: picking it grants the app drive.file access to it for this
      * account. The script loads here, never earlier. It is unavailable (SharingUnavailableError) when
      * the script does not load within pickerLoadTimeoutMs, the builder throws, Picker answers ERROR, it
-     * does not say 'loaded' within PICKER_READY_TIMEOUT_MS, or it gives no answer within pickerTimeoutMs.
+     * does not say 'loaded' within PICKER_READY_TIMEOUT_MS, or it neither says 'loaded' nor answers within
+     * pickerTimeoutMs. Once it has said 'loaded' it stays open for as long as the person takes.
      * The 'loaded' limit is for a browser that blocks Google's frame (a content blocker, blocked
      * third-party cookies): the frame then shows Google's own sign-in page and tells this page nothing,
      * and its "Sign in" button opens a second window whose Select does nothing (measured on 2026-11-30
      * in Brave with Shields on; first seen in spikes/drive-share/RESULT.md). Closing it early is what
-     * lets the page say so. It rejects with RemoteAuthError, and builds no Picker, when the account that
-     * asked is no longer the one signed in once the script has loaded.
+     * lets the page say so. It rejects with RemoteAuthError at the moment the account that asked is no
+     * longer the one signed in (a sign-out here or in another tab, an expired sign-in, another account):
+     * no Picker is built any more, and one on screen is closed, because what is picked in it would be
+     * granted to the account whose token it was built with.
      */
     async requestAccess(remoteId) {
-      const signedOut = () => new RemoteAuthError('requestAccess: not signed in to Google Drive, or the sign-in has expired');
-      const asker = accountOf(opts.auth);
-      if (opts.auth.token() === null || asker === null) throw signedOut();
-      let api: GooglePickerApi;
+      const asker = accountOf(opts.auth.getState());
+      if (opts.auth.token() === null || asker === null) throw chooserSignedOut();
+      const ended = new AbortController();
+      const off = opts.auth.onState((s) => {
+        if (accountOf(s) !== asker) ended.abort();
+      });
       try {
-        api = await withTimeout(loadPicker(), pickerLoadTimeoutMs);
-      } catch {
-        // The loader's message is not passed on: it might name the key or the token.
-        throw new SharingUnavailableError('requestAccess: Google Picker could not load here');
+        let api: GooglePickerApi;
+        try {
+          api = await orAborted(withTimeout(loadPicker(), pickerLoadTimeoutMs), ended.signal);
+        } catch {
+          if (ended.signal.aborted) throw chooserSignedOut();
+          // The loader's message is not passed on: it might name the key or the token.
+          throw new SharingUnavailableError('requestAccess: Google Picker could not load here');
+        }
+        // The first load of the page takes seconds, and the token may have been renewed meanwhile: read now.
+        const token = opts.auth.token();
+        if (token === null || ended.signal.aborted) throw chooserSignedOut();
+        return await pick(api, token, remoteId, ended.signal);
+      } finally {
+        off();
       }
-      // The first load of the page takes seconds, and the header's "Sign out" stays usable meanwhile.
-      // The token is read now, for the account that asked: a Picker built with an earlier account's token
-      // would grant the file to that account while another one is signed in.
-      const token = opts.auth.token();
-      if (token === null || accountOf(opts.auth) !== asker) throw signedOut();
-      return pick(api, token, remoteId);
     },
 
     async installOpenWith() {
@@ -325,9 +348,18 @@ export function createDriveSharing(opts: DriveSharingOptions): DriveSharing {
   };
 }
 
+/** requestAccess with nobody signed in, or no longer the account that asked. */
+function chooserSignedOut(): RemoteAuthError {
+  return new RemoteAuthError('requestAccess: not signed in to Google Drive, or the sign-in has expired');
+}
+
+/** `p`, or a rejection as soon as `signal` aborts. */
+function orAborted<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
+  return Promise.race([p, new Promise<never>((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))]);
+}
+
 /** The signed-in account's address, lower case, or null. */
-function accountOf(auth: AuthPort): string | null {
-  const state = auth.getState();
+function accountOf(state: AuthState): string | null {
   return state.status === 'signed-in' ? state.account.email.toLowerCase() : null;
 }
 

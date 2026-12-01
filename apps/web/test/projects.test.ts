@@ -3,7 +3,7 @@
 // are @core/domain's and tested there; the screens are tested end to end
 // (tests/e2e/120 to 128).
 import { ProjectDeletedError, type ProjectMeta } from '@core/application';
-import { EMPTY_ORGANIZATION, MAX_TAGS, MAX_TAGS_PER_PROJECT, TAG_COLORS, counts, visibleProjects, withProjectsTagged, withTag, type ListedProject, type Organization } from '@core/domain';
+import { EMPTY_ORGANIZATION, MAX_TAGS, MAX_TAGS_PER_PROJECT, TAG_COLORS, counts, visibleProjects, withProjectsTagged, withProjectsTrashed, withTag, type ListedProject, type Organization } from '@core/domain';
 import { describe, expect, it } from 'vitest';
 import {
   COLOR_NAMES,
@@ -11,6 +11,7 @@ import {
   ariaSort,
   atTagLimit,
   colorName,
+  countTagged,
   deviceView,
   downloadName,
   freshColor,
@@ -117,6 +118,15 @@ describe('tags', () => {
     expect(tagCoverage(tagged, ['k1', 'k2'], 't2')).toBe('all');
     expect(tagCoverage(tagged, ['k1', 'k3'], 't2')).toBe('some');
     expect(tagCoverage(tagged, ['k3'], 't2')).toBe('none');
+  });
+
+  it('counts the projects that carry a tag in every list, the one deleted from Drive not among them', () => {
+    const tagged = withProjectsTagged(org, [local.key, mineInDrive.key, theirs.key, 'remote:deleted'], 't2', true);
+    const trashed = withProjectsTrashed(tagged, [mineInDrive.key, 'remote:deleted'], true);
+    // Signed out, a project in Drive only is not listed; it still carries the tag.
+    expect(countTagged([local, mineInDrive], trashed, 't2')).toBe(3);
+    expect(countTagged([local, mineInDrive, theirs], trashed, 't2')).toBe(3);
+    expect(countTagged([], trashed, 't1')).toBe(0);
   });
 
   it('knows the limits before the domain silently refuses', () => {

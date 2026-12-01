@@ -38,10 +38,16 @@ export interface TexAssetManifest {
 
 type Progress = { loadedBytes: number; totalBytes: number | null };
 
-async function loadManifest(manifestUrl: string): Promise<TexAssetManifest> {
+/**
+ * An engine load with an unfinished download that brings no byte for this long has failed: a stalled connection does
+ * not always end by itself. Once everything is downloaded, starting the engine may take any time.
+ */
+export const LOAD_STALL_MS = 60_000;
+
+async function loadManifest(manifestUrl: string, signal: AbortSignal): Promise<TexAssetManifest> {
   let res: Response;
   try {
-    res = await fetch(manifestUrl, { cache: 'no-cache' });
+    res = await fetch(manifestUrl, { cache: 'no-cache', signal });
   } catch (e) {
     throw new CompilerNetworkError(`could not download ${manifestUrl}: ${String(e)}`);
   }
@@ -87,8 +93,35 @@ interface Engine {
   worker: Worker;
   ready: Promise<void>;
   progress: Set<(p: Progress) => void>;
-  pending: Map<number, { resolve: (r: RunReply) => void; reject: (e: Error) => void }>;
-  failReady: (e: Error) => void;
+  pending: Map<number, { resolve: (r: RunReply) => void; reject: (e: unknown) => void }>;
+  failReady: (e: unknown) => void;
+  /** Bytes of the load arrived: its stall time starts again, if a download is unfinished and the load has not ended. */
+  alive: () => void;
+  /** The load ended, well or not: its stall time is over, and what the page still downloads for it is given up. */
+  endLoad: () => void;
+  /** Aborted by endLoad. */
+  loading: AbortSignal;
+}
+
+/** Waits for `p`, or rejects with the signal's reason as soon as it is aborted. */
+function abortable<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return p;
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason);
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+    const over = (): void => signal.removeEventListener('abort', onAbort);
+    p.then(
+      (value) => {
+        over();
+        resolve(value);
+      },
+      (error: unknown) => {
+        over();
+        reject(error);
+      },
+    );
+  });
 }
 
 /**
@@ -108,6 +141,14 @@ interface Engine {
  * the first error. `draft` sets graphics' draft flag once the package loads,
  * so \includegraphics draws a frame of the image's size and the image is not
  * read into the PDF (see worker.ts).
+ *
+ * Abort: a run on the engine is ended by terminating its worker. The next run or
+ * warm-up starts a fresh one, which downloads as after a page reload (the
+ * browser's caches hold the engine and the TeX files).
+ *
+ * Loading: a load with an unfinished download that brings no byte for
+ * LOAD_STALL_MS fails with CompilerNetworkError, like one whose download fails;
+ * the next run or warm-up loads again from the start.
  */
 export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPort {
   const base = opts.assetsBaseUrl.endsWith('/') ? opts.assetsBaseUrl : `${opts.assetsBaseUrl}/`;
@@ -117,8 +158,9 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
   let nextId = 1;
   let chain: Promise<unknown> = Promise.resolve();
 
-  const drop = (e: Engine, reason: Error): void => {
+  const drop = (e: Engine, reason: unknown): void => {
     e.worker.terminate();
+    e.endLoad();
     e.failReady(reason);
     for (const p of e.pending.values()) p.reject(reason);
     e.pending.clear();
@@ -130,19 +172,43 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
     const progress = new Set<(p: Progress) => void>();
     const pending: Engine['pending'] = new Map();
     let resolveReady: () => void = () => {};
-    let rejectReady: (e: Error) => void = () => {};
+    let rejectReady: (e: unknown) => void = () => {};
     const ready = new Promise<void>((resolve, reject) => {
       resolveReady = resolve;
       rejectReady = reject;
     });
-    const e: Engine = { worker, ready, progress, pending, failReady: (error) => rejectReady(error) };
+    const load = new AbortController();
+    let stall: ReturnType<typeof setTimeout> | undefined;
+    // Unfinished downloads: the manifest or the worker's own script, until the worker tells of its first one.
+    let open = 1;
+    const alive = (): void => {
+      clearTimeout(stall);
+      if (load.signal.aborted || open === 0) return;
+      stall = setTimeout(() => {
+        drop(e, new CompilerNetworkError(`the engine's download stalled: nothing arrived for ${LOAD_STALL_MS / 1000} s`));
+      }, LOAD_STALL_MS);
+    };
+    const endLoad = (): void => {
+      clearTimeout(stall);
+      load.abort();
+    };
+    const e: Engine = { worker, ready, progress, pending, failReady: (error) => rejectReady(error), alive, endLoad, loading: load.signal };
     worker.onmessage = (event: MessageEvent<FromWorker>) => {
       const msg = event.data;
       switch (msg.type) {
+        case 'downloads':
+          open = msg.open;
+          alive();
+          break;
+        case 'bytes':
+          alive();
+          break;
         case 'progress':
+          alive();
           for (const fn of progress) fn({ loadedBytes: msg.loadedBytes, totalBytes: msg.totalBytes });
           break;
         case 'ready':
+          endLoad();
           resolveReady();
           break;
         case 'init-failed': {
@@ -167,6 +233,7 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
       drop(e, new Error(`engine worker failed: ${event.message}`));
     };
     ready.catch(() => {});
+    alive();
     return e;
   };
 
@@ -177,13 +244,14 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
       engine = e;
       if (onProgress) e.progress.add(onProgress);
       try {
-        const manifest = await loadManifest(manifestUrl);
+        const manifest = await loadManifest(manifestUrl, e.loading);
+        e.alive();
         const defaults = opts.defaultPrefetch === false ? {} : (opts.defaultPrefetch ?? DEFAULT_PREFETCH.engines);
         const msg: ToWorker = { type: 'init', config: workerConfig(manifest, manifestUrl, defaults) };
         e.worker.postMessage(msg);
       } catch (error) {
-        drop(e, error as Error);
-        throw error;
+        // When the load had failed already (stalled, or the compiler disposed), e.ready keeps that reason.
+        drop(e, error);
       }
       try {
         await e.ready;
@@ -202,12 +270,28 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
     return e;
   };
 
-  const runOnce = async (req: ToolRun): Promise<ToolResult> => {
+  const runOnce = async (req: ToolRun, signal: AbortSignal | undefined): Promise<ToolResult> => {
+    signal?.throwIfAborted();
     const e = await ensure();
+    // Aborted while the engine loaded: the load goes on (others may wait for it) and the run never starts.
+    signal?.throwIfAborted();
     const t0 = performance.now();
     const id = nextId++;
     const reply = await new Promise<RunReply>((resolve, reject) => {
-      e.pending.set(id, { resolve, reject });
+      // While TeX runs the worker is inside one synchronous call and hears nothing: ending the run ends the worker.
+      const onAbort = (): void => drop(e, signal?.reason);
+      signal?.addEventListener('abort', onAbort, { once: true });
+      const over = (): void => signal?.removeEventListener('abort', onAbort);
+      e.pending.set(id, {
+        resolve: (r) => {
+          over();
+          resolve(r);
+        },
+        reject: (error) => {
+          over();
+          reject(error);
+        },
+      });
       const msg: ToWorker = {
         type: 'run',
         id,
@@ -235,11 +319,12 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
     async warmUp(onProgress) {
       await ensure(onProgress);
     },
-    run(req) {
-      // One run at a time: the engine has one file system and one heap.
-      const result = chain.then(() => runOnce(req));
+    run(req, opts) {
+      // One run at a time: the engine has one file system and one heap. An aborted run settles at once for its
+      // caller and gives up its turn; the runs behind it keep theirs.
+      const result = chain.then(() => runOnce(req, opts?.signal));
       chain = result.catch(() => {});
-      return result;
+      return abortable(result, opts?.signal);
     },
     dispose() {
       disposed = true;

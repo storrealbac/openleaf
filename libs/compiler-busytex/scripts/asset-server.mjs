@@ -6,7 +6,8 @@
 //   GET  /__control/log          -> JSON array of { method, path, status } since the last reset
 //   POST /__control/reset        -> clears the log
 //   POST /__control/block?prefix=/texmf/  -> requests under the prefix get their socket destroyed
-//   POST /__control/unblock
+//   POST /__control/stall?prefix=/engine/ -> requests under the prefix get the headers and the first bytes, then nothing
+//   POST /__control/unblock      -> ends both
 //
 // The folder is TEX_ASSETS_DIR when set, else infra/texlive/vendor/site.
 //
@@ -46,6 +47,8 @@ export function startAssetServer(options = {}) {
   let log = [];
   /** @type {string | null} */
   let blocked = null;
+  /** @type {string | null} */
+  let stalled = null;
 
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', `http://${host}`);
@@ -66,8 +69,12 @@ export function startAssetServer(options = {}) {
       } else if (path === '/__control/block') {
         blocked = url.searchParams.get('prefix') ?? '/';
         res.writeHead(204).end();
+      } else if (path === '/__control/stall') {
+        stalled = url.searchParams.get('prefix') ?? '/';
+        res.writeHead(204).end();
       } else if (path === '/__control/unblock') {
         blocked = null;
+        stalled = null;
         res.writeHead(204).end();
       } else res.writeHead(404).end();
       return;
@@ -104,6 +111,7 @@ export function startAssetServer(options = {}) {
       'Cache-Control': cache,
     });
     if (req.method === 'HEAD') res.end();
+    else if (stalled !== null && path.startsWith(stalled)) createReadStream(file, { end: 1023 }).pipe(res, { end: false });
     else createReadStream(file).pipe(res);
   });
 

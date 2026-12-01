@@ -1,5 +1,6 @@
 # The Openleaf relay on a home server. Written, not yet run. From this folder:
-#   ALLOWED_ORIGINS=https://<your-site> docker compose up -d --build     # relay only, on 127.0.0.1:8788
+#   ALLOWED_ORIGINS=https://<your-site> docker compose up -d --build     # relay only, on 127.0.0.1:8788,
+#                                                                         # for your own reverse proxy
 #   ALLOWED_ORIGINS=https://<your-site> TUNNEL_TOKEN=... docker compose --profile tunnel up -d --build
 #                                                                         # plus a Cloudflare Tunnel
 # ALLOWED_ORIGINS has no default: compose refuses to start without it, and the relay itself
@@ -17,7 +18,9 @@ services:
       - "127.0.0.1:8788:8788"
     environment:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?set ALLOWED_ORIGINS to the origin of the site that uses this relay, such as https://openleaf.seba.zip}
-      # Behind cloudflared use cf-connecting-ip; behind Caddy or nginx, x-forwarded-for.
+      # Behind cloudflared use cf-connecting-ip; behind Caddy or nginx, x-forwarded-for. The relay
+      # refuses a connection that comes without this header, so one made straight to port 8788 is
+      # refused too: to try a relay without a proxy, run it without compose (apps/relay-node/README.md).
       TRUST_PROXY_HEADER: ${TRUST_PROXY_HEADER:-cf-connecting-ip}
     # Stores nothing: no volume, read-only filesystem.
     read_only: true

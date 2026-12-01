@@ -3,9 +3,9 @@
 // the real text. Rejecting it removes it from the editor and, after the compile
 // that follows, from the PDF.
 import { expect, test } from '@playwright/test';
-import { createProject, expectOutcome, expectPdfText, replaceText } from './helpers';
+import { createProject, documentText, expectOutcome, expectPdfText, replaceText } from './helpers';
 import { cursorAtEndOf } from './collab';
-import { changes, expectPdfLacks, sourceText, trackingIndicator, turnTrackingOn } from './review';
+import { changes, expectPdfLacks, trackingIndicator, turnTrackingOn } from './review';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
@@ -38,8 +38,8 @@ test('a tracked insertion is in the PDF, and rejecting it takes it out of the te
 
   await insertion.getByRole('button', { name: 'Reject insertion by Anonymous', exact: true }).click();
   await expect(changes(panel)).toHaveCount(0);
-  await expect.poll(() => sourceText(page)).not.toContain('plunge');
-  expect(await sourceText(page)).toContain('Gannets fish offshore.');
+  await expect.poll(() => documentText(page)).not.toContain('plunge');
+  expect(await documentText(page)).toContain('Gannets fish offshore.');
   await expect(page.locator('.cm-review-insert')).toHaveCount(0);
   await expectPdfLacks(page, 'plunge');
 });

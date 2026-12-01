@@ -1,10 +1,13 @@
 import type { EngineKind, Tool } from '@core/domain';
+import { abortable } from '../abortable';
 import { CompilerNetworkError, type CompilerPort, type ToolResult, type ToolRun } from '../compiler-port';
 import { onePagePdf } from './pdf';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const ENGINES: readonly Tool[] = ['pdflatex', 'xelatex', 'lualatex'];
+/** A macro defined as itself, and used. */
+const LOOPS = /\\def\\([A-Za-z]+)\{\\\1\}\s*\\\1(?![A-Za-z])/;
 
 type Response = ToolResult | Error | ((req: ToolRun) => ToolResult | Promise<ToolResult>);
 
@@ -31,6 +34,8 @@ export interface FakeCompilerOptions {
  *   engine writes (the not-found error, "! Emergency stop.", then `l.<n>`, then
  *   "==> Fatal error occurred") and no output;
  * - a missing main file is an error;
+ * - an engine run whose main file defines a macro as itself and uses it (`\def\a{\a}\a`) never ends, as TeX
+ *   never does on it: only its signal ends it;
  * - bibtex needs `<base>.aux` with \bibdata and the .bib file, and writes `<base>.bbl`;
  * - biber needs `<base>.bcf` and writes `<base>.bbl`; makeindex needs `<base>.idx`
  *   and writes `<base>.ind`;
@@ -86,25 +91,33 @@ export class FakeCompiler implements CompilerPort {
     for (const p of this.progress) onProgress?.(p);
   }
 
-  async run(req: ToolRun): Promise<ToolResult> {
+  async run(req: ToolRun, opts: { signal?: AbortSignal } = {}): Promise<ToolResult> {
     this.assertAlive();
     this.runs.push(req);
     this.inFlight++;
     try {
-      if (this.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
-      if (this.networkFailures > 0) {
-        this.networkFailures--;
-        throw new CompilerNetworkError('FakeCompiler: simulated network failure');
-      }
-      const next = this.queue.shift();
-      if (next instanceof Error) throw next;
-      if (typeof next === 'function') return await next(req);
-      if (next) return next;
-      if (this.handler) return await this.handler(req);
-      return this.simulate(req);
+      opts.signal?.throwIfAborted();
+      return await abortable(this.answer(req, opts.signal), opts.signal);
     } finally {
       this.inFlight--;
     }
+  }
+
+  private async answer(req: ToolRun, signal: AbortSignal | undefined): Promise<ToolResult> {
+    if (this.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
+    // An aborted run takes no scripted answer: those are for the runs that end.
+    signal?.throwIfAborted();
+    if (this.networkFailures > 0) {
+      this.networkFailures--;
+      throw new CompilerNetworkError('FakeCompiler: simulated network failure');
+    }
+    const next = this.queue.shift();
+    if (next instanceof Error) throw next;
+    if (typeof next === 'function') return next(req);
+    if (next) return next;
+    if (this.handler) return this.handler(req);
+    if (ENGINES.includes(req.tool) && LOOPS.test(stripComments(readText(req.files, req.mainFile) ?? ''))) return new Promise(() => {});
+    return this.simulate(req);
   }
 
   dispose(): void {

@@ -38,7 +38,9 @@ export interface ProjectList {
   /**
    * Only for a project in the trash list (else NotInTrashError, nothing touched). Owner or device-only: deleted (its
    * Drive file, if any, to Drive's trash first; if that fails nothing is removed and the error is passed on). Else: left
-   * (this device's copy goes, no request to Drive). The organization forgets the key last.
+   * (this device's copy goes, no request to Drive). Last, the organization forgets a device-only key, and remembers a
+   * left one as left; the key of a project deleted in Drive stays in the trash list (no list shows it here any more), so
+   * that another computer with a copy, which shares the organization through the personal sync, keeps it in its trash.
    */
   deleteOrLeave(key: string): Promise<'deleted' | 'left'>;
   /** The project as an export (as ProjectSession.exportZip) and its name (the screen makes the file name); a project in Drive only is downloaded, not stored. */

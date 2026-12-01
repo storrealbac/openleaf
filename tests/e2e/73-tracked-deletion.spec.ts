@@ -2,8 +2,8 @@
 // shown struck through where it was, and as a suggestion in the panel. Rejecting
 // the deletion puts the text back, in the editor and in the PDF.
 import { expect, test } from '@playwright/test';
-import { createProject, expectOutcome, expectPdfText, replaceText } from './helpers';
-import { changes, expectPdfLacks, selectPhrase, sourceText, turnTrackingOn } from './review';
+import { createProject, documentText, expectOutcome, expectPdfText, replaceText } from './helpers';
+import { changes, expectPdfLacks, selectPhrase, turnTrackingOn } from './review';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
@@ -25,7 +25,7 @@ test('a tracked deletion is struck through, gone from the PDF, and back after re
   await page.keyboard.press('Backspace');
 
   // Out of the file, shown struck through where it was.
-  await expect.poll(() => sourceText(page)).toContain('Puffins nest in burrows.');
+  await expect.poll(() => documentText(page)).toContain('Puffins nest in burrows.');
   const widget = page.locator('[data-editor-path]:not([hidden]) .cm-review-deletion');
   await expect(widget).toHaveCount(1);
   await expect(widget).toContainText('on the high cliffs');
@@ -40,6 +40,6 @@ test('a tracked deletion is struck through, gone from the PDF, and back after re
   await deletion.getByRole('button', { name: 'Reject deletion by Anonymous', exact: true }).click();
   await expect(changes(panel)).toHaveCount(0);
   await expect(widget).toHaveCount(0);
-  await expect.poll(() => sourceText(page)).toContain('Puffins nest in burrows on the high cliffs.');
+  await expect.poll(() => documentText(page)).toContain('Puffins nest in burrows on the high cliffs.');
   await expectPdfText(page, 'high cliffs');
 });

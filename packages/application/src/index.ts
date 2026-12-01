@@ -58,6 +58,7 @@ export { readUnencodable, unencodableMessage } from './use-cases/project-session
 export { NewerFormatError, NotAProjectFileError, decodeProjectFile, encodeProjectFile } from './shared/project-storage/project-file';
 // The errors several slices throw (a viewer's change, someone else's message) live in shared/.
 export { NotOwnMessageError, ProjectDeletedError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from './shared/errors';
+export { holdAccount, type AccountHold } from './shared/account-hold';
 export { BEFORE_RESTORE_LABEL } from './features/history/history';
 export { ReviewItemGoneError } from './features/review/review';
 // NotLinkedError and LinkTargetChangedError live beside the references for the same reason.
@@ -103,7 +104,11 @@ export interface App {
   /** The reference manager account (M4c): connecting and forgetting belong to the device, not to one project. */
   readonly references: ReferenceSourcePort;
   listRemoteProjects(): Promise<RemoteListing[]>;
-  openRemoteProject(remoteId: string): Promise<string>;   // downloads it, stores it linked, returns the local id
+  /**
+   * Downloads it, stores it linked, returns the local id. For the account signed in now: once that account signs out, or
+   * another one signs in, it stores nothing and rejects with RemoteAuthError.
+   */
+  openRemoteProject(remoteId: string): Promise<string>;
   listProjects(): Promise<ProjectMeta[]>;
   createProject(name: string): Promise<string>;                       // blank project with a main.tex
   importZip(name: string, zip: Uint8Array): Promise<{ id: string; skipped: readonly string[] }>;
@@ -143,6 +148,8 @@ export interface ProjectSession {
   exportZip(): Promise<Uint8Array>;
   setAutoCompile(on: boolean): void;
   compileNow(): void;
+  /** Ends the compile that runs, if any: the PDF shown stays, and nothing compiles until the next change or compileNow(). */
+  stopCompile(): void;
   flush(): Promise<void>;
   close(): Promise<void>;
   getSyncState(): SyncState;

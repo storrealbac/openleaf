@@ -30,6 +30,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useServices } from '../../composition/services';
+import { useNow } from '../../state/clock';
 import { PersonalSyncSetting } from '../personal-sync/PersonalSyncSetting';
 import { prepareSignIn, signInFromClick } from '../drive/hooks';
 import { AppHeader } from '../settings/AppHeader';
@@ -37,7 +38,7 @@ import { httpTemplateCatalog } from '../templates/catalog';
 // The gallery loads when first opened (apps/web/CODE-SPLITTING.md).
 import { TemplateGallery } from '../../lazy/projects';
 import { DriveNotice } from './DriveNotice';
-import { ALL, DEFAULT_SORT, PAGE_SIZE, downloadName, freshColor, linkFailureKey, listActions, listOf, nextSort, removalKinds, sameFilter } from './model';
+import { ALL, DEFAULT_SORT, PAGE_SIZE, countTagged, downloadName, freshColor, linkFailureKey, listActions, listOf, nextSort, removalKinds, sameFilter } from './model';
 import { CopyProjectDialog, ImportReportDialog, NewProjectDialog, RemoveDialog, RenameProjectDialog, type ImportReport } from './ProjectDialogs';
 import { ProjectTable, type RowHandlers } from './ProjectTable';
 import { SelectionBar } from './SelectionBar';
@@ -69,22 +70,18 @@ function newTagId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `tag-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
-export interface ProjectsScreenProps {
-  /** "Now" for the "edited 5 minutes ago" texts. */
-  now?: () => number;
-}
-
 /**
  * `/projects`: the dashboard. One list of the projects in this browser and in
  * the account's Google Drive (App.projects), with Overleaf's five lists, tags,
  * search, the three sorts, actions on a selection, and 20 rows at a time. The
  * rules of the lists are @core/domain's; this screen only arranges them.
  */
-export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
+export function ProjectsScreen() {
   const t = useT('projects');
   const { i18n } = useTranslation();
   const { app, drive: driveServices } = useServices();
   const navigate = useNavigate();
+  const now = useNow();
   const catalog = useMemo(() => httpTemplateCatalog(), []);
   const list = useProjectList(app, driveServices !== null);
   const { projects, organization } = list;
@@ -552,7 +549,7 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
                       }
                       sort={sort}
                       onSort={(by) => setSort((s) => nextSort(s, by))}
-                      now={now()}
+                      now={now}
                       language={language}
                       driveOn={driveOn}
                       opening={opening}
@@ -642,7 +639,7 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
       />
       <DeleteTagDialog
         tag={deletingTag}
-        count={deletingTag ? countTagged(organization, deletingTag.id) : 0}
+        count={deletingTag ? countTagged(projects ?? [], organization, deletingTag.id) : 0}
         onClose={() => setDeletingTag(null)}
         finalFocus={finalFocus}
         onConfirm={(g) => {
@@ -654,13 +651,6 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
       <ImportReportDialog report={report} onClose={() => setReport(null)} onOpen={(id) => void navigate(`/p/${id}`)} />
     </div>
   );
-}
-
-/** How many projects carry a tag, in every list (deleting the tag takes it off all of them). */
-function countTagged(organization: Organization, tagId: string): number {
-  let n = 0;
-  for (const ids of Object.values(organization.tagged)) if (ids.includes(tagId)) n++;
-  return n;
 }
 
 function SearchBox({ value, onChange }: { value: string; onChange(value: string): void }) {

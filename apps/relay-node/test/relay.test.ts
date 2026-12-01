@@ -1,3 +1,4 @@
+import { request } from 'node:http';
 import { CLOSE, LIMITS } from '@core/relay-core';
 import { relayContract } from '@core/relay-core/testing';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -66,6 +67,30 @@ async function join(port: number, roomId: string, options: Parameters<typeof con
   await new Promise((resolve) => setTimeout(resolve, 20));
   if (client.closed !== null) throw new Error(`closed with ${client.closed}`);
   return client;
+}
+
+/** Asks for a WebSocket and returns the HTTP answer when it is refused (a WebSocket client hides its body). */
+function upgrade(port: number, room: string, headers: Record<string, string> = {}): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const asked = request({
+      host: '127.0.0.1',
+      port,
+      path: `/r/${room}`,
+      headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', Origin: ORIGIN, ...headers },
+    });
+    asked.on('error', reject);
+    asked.on('upgrade', (answer, socket) => {
+      socket.destroy();
+      resolve({ status: answer.statusCode ?? 0, body: '' });
+    });
+    asked.on('response', (answer) => {
+      let body = '';
+      answer.setEncoding('utf8');
+      answer.on('data', (chunk: string) => (body += chunk));
+      answer.on('end', () => resolve({ status: answer.statusCode ?? 0, body }));
+    });
+    asked.end();
+  });
 }
 
 function roomId(n: number): string {
@@ -161,6 +186,56 @@ describe('Node relay', { timeout: 30_000 }, () => {
     const refused = connect(port, room, { headers: { 'X-Forwarded-For': '10.1.1.200' } });
     await until(() => refused.closed !== null, 'the refusal');
     expect(refused.closed).toBe(CLOSE.tooManyFromAddress);
+  });
+
+  describe('told to trust a header', () => {
+    it('refuses an upgrade that comes without that header with HTTP 400 naming it, and takes the next one that has it', async () => {
+      const { relay, port } = await startRelay({ trustProxyHeader: 'CF-Connecting-IP' });
+      running.push(relay);
+      const room = roomId(6);
+      const unnamed = await upgrade(port, room);
+      expect(unnamed.status).toBe(400);
+      expect(unnamed.body).toContain('cf-connecting-ip');
+      // Another proxy's header is not this one, and an empty value or list entry names no client.
+      expect((await upgrade(port, room, { 'X-Forwarded-For': '10.1.1.1' })).status).toBe(400);
+      expect((await upgrade(port, room, { 'CF-Connecting-IP': '' })).status).toBe(400);
+      expect((await upgrade(port, room, { 'CF-Connecting-IP': '10.1.1.1, ' })).status).toBe(400);
+      expect(relay.held()).toEqual({ rooms: 0, sockets: 0 });
+      await join(port, room, { headers: { 'CF-Connecting-IP': '10.1.1.1' } });
+      expect(relay.held()).toEqual({ rooms: 1, sockets: 1 });
+    });
+
+    it('answers /health without that header', async () => {
+      const { relay, port } = await startRelay({ trustProxyHeader: 'cf-connecting-ip' });
+      running.push(relay);
+      const health = await fetch(`http://127.0.0.1:${port}/health`);
+      expect(health.status).toBe(200);
+      expect(await health.text()).toBe('ok');
+    });
+
+    it('reports the missing header once a minute at most, without the room or the address', async () => {
+      const lines: string[] = [];
+      const { relay, port } = await startRelay({ trustProxyHeader: 'cf-connecting-ip', report: (line) => lines.push(line) });
+      running.push(relay);
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(5_000);
+      try {
+        const room = roomId(7);
+        for (let i = 0; i < 3; i++) await upgrade(port, room);
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain('cf-connecting-ip');
+        expect(lines[0]).not.toContain(room);
+        expect(lines[0]).not.toContain('127.0.0.1');
+        clock.mockReturnValue(64_999);
+        await upgrade(port, room);
+        expect(lines).toHaveLength(1);
+        clock.mockReturnValue(65_000);
+        await upgrade(port, room);
+        await upgrade(port, room);
+        expect(lines).toHaveLength(2);
+      } finally {
+        clock.mockRestore();
+      }
+    });
   });
 
   it('carries 200 sockets across 50 rooms without losing a frame', async () => {

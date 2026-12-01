@@ -29,7 +29,7 @@ import {
   buttonVariants,
 } from '@lib/ui';
 import type { TextRange } from '@core/domain';
-import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MessageSquare, MoreHorizontal, Package, Play, Share2, SlidersHorizontal, SpellCheck, SunMoon, WholeWord } from 'lucide-react';
+import { ArrowLeft, CloudUpload, Command, Download, Eye, HistoryIcon, Languages, MessageSquare, MoreHorizontal, Package, Play, Share2, SlidersHorizontal, SpellCheck, Square, SunMoon, WholeWord } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { usePanelRef } from 'react-resizable-panels';
 import { useTranslation } from 'react-i18next';
@@ -313,6 +313,15 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
   );
 
   const recompile = useCallback(() => session.compileNow(), [session]);
+  const stopCompile = useCallback(() => session.stopCompile(), [session]);
+  const recompileButton = useRef<HTMLButtonElement>(null);
+  // Stop goes with the compile it ends; the focus it had then goes to Recompile.
+  const stopButton = useCallback(
+    (button: HTMLButtonElement) => () => {
+      if (document.activeElement === button) recompileButton.current?.focus();
+    },
+    [],
+  );
   const downloadPdf = useCallback(() => {
     if (pdf) saveBytes(pdf, `${fileBaseName(settings.name)}.pdf`, 'application/pdf');
   }, [pdf, settings.name]);
@@ -481,6 +490,15 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
         <CollabStatus session={session} onOpenFile={(path) => openFile(path, true)} />
         <div className="ms-auto flex min-w-0 items-center gap-1">
           <CompileStatus state={state} stats={stats} compiles={compiles} onClick={() => setLogOpen(true, 'diagnostics')} />
+          {/* Beside the status, whose width changes with each compile anyway, so that the controls after it stay where
+              they are: a click meant for Recompile never lands on Stop. */}
+          {state.status === 'compiling' ? (
+            <Button ref={stopButton} variant="outline" size="sm" data-slot="compile-stop" title={t('stopCompile')} onClick={stopCompile}>
+              <Square aria-hidden />
+              {/* Icon only below 1,536 px, like History: the bar is full at 1,280 px. */}
+              <span className="sr-only 2xl:not-sr-only">{t('stopCompile')}</span>
+            </Button>
+          ) : null}
           <Select
             items={ENGINES.map((e) => ({ value: e, label: t(`common:engines.${e}`) }))}
             value={settings.engine}
@@ -523,7 +541,7 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
             <Switch size="sm" checked={autoCompile} onCheckedChange={(on: boolean) => setAutoCompile(on)} aria-label={t('autoCompile.label')} />
             <span className="hidden xl:inline">{t('autoCompile.label')}</span>
           </label>
-          <Button size="sm" onClick={recompile} title={t('recompile')} disabled={state.status === 'loading-engine'}>
+          <Button ref={recompileButton} size="sm" onClick={recompile} title={t('recompile')} disabled={state.status === 'loading-engine'}>
             <Play aria-hidden />
             {/* Icon only below 1,280 px, where the German labels would push the bar's end out of view. */}
             <span className="sr-only xl:not-sr-only">{t('recompile')}</span>
@@ -737,6 +755,7 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
         autoCompile={autoCompile}
         engine={settings.engine}
         hasPdf={pdf !== null}
+        compiling={state.status === 'compiling'}
         reviewOpen={reviewOpen !== null}
         chatOpen={chatOpen !== null}
         readOnly={readOnly}
@@ -746,6 +765,7 @@ export function Workspace({ session, runsSince = 0 }: WorkspaceProps) {
         formatting={formattable}
         actions={{
           recompile,
+          stopCompile,
           setAutoCompile,
           downloadPdf,
           exportZip: () => void exportZip(),

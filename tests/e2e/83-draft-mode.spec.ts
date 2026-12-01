@@ -3,7 +3,7 @@
 // normal mode puts the image back. The times of a normal and a draft compile are
 // reported, not compared: the machine is shared, so a ratio would be noise.
 import { expect, test, type Page } from '@playwright/test';
-import { choicesNote, expectCompiledAfter, finishedCompiles, importProject, noisePng, pdfImageCount, setChoice } from './compile-tools';
+import { choicesNote, expectCompiledAfter, finishedCompiles, importAndCompile, noisePng, pdfImageCount, setChoice } from './compile-tools';
 import { downloadPdf, expectOutcome, pdfPages, pdfText, status } from './helpers';
 
 const SIDE = 1600;
@@ -22,7 +22,7 @@ const msOf = async (page: Page) => Number(await status(page).getAttribute('data-
 
 test('draft mode leaves a large image out and keeps its box; normal mode puts it back', async ({ page }, testInfo) => {
   const image = noisePng(SIDE);
-  await importProject(page, 'Draft report', { 'main.tex': MAIN, 'figures/big.png': image });
+  await importAndCompile(page, 'Draft report', { 'main.tex': MAIN, 'figures/big.png': image });
   await expectOutcome(page, 'ok');
   const normalMs = await msOf(page);
   const normal = await downloadPdf(page);

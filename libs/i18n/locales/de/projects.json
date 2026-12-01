@@ -373,6 +373,7 @@
       "declined": "Die Berechtigung wurde nicht erteilt. Auf diesem Gerät funktioniert weiterhin alles; nur die Synchronisierung ist aus.",
       "newerApp": "Ihre Daten in Google Drive stammen von einer neueren Version der App und wurden nicht angetastet. Laden Sie die Seite neu, um die neueste Version zu erhalten.",
       "remoteFull": "Ihr Google Drive ist voll, daher konnte dort nichts gespeichert werden. Alles bleibt auf diesem Gerät erhalten.",
+      "otherAccount": "Im Google-Fenster wurde ein anderes Google-Konto gewählt als das hier angemeldete. Deshalb wurde nichts eingeschaltet und nichts geändert. Versuchen Sie es erneut und wählen Sie das Konto, mit dem Sie angemeldet sind.",
       "other": "Die Synchronisierung hat diesmal nicht geklappt. Alles bleibt auf diesem Gerät erhalten; es wird erneut versucht."
     }
   }

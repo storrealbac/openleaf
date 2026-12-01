@@ -21,6 +21,11 @@ export class RemoteAuthError extends Error {}      // no valid token, or the pro
 export class RemoteNetworkError extends Error {}
 export class RemoteNotFoundError extends Error {}  // deleted, or access removed
 export class RemoteQuotaError extends Error {}     // the user's storage is full, or still rate-limited after retries
+/**
+ * Each call belongs to the account signed in when it starts: once that account signs out, or another one signs in, the
+ * rest of the call rejects with RemoteAuthError and nothing more is sent (holdAccount). A new token of the same account
+ * goes on with it. SharingPort and PersonalRemotePort follow the same rule.
+ */
 export interface RemoteProjectStorePort {
   list(): Promise<RemoteProjectMeta[]>;            // newest first
   download(remoteId: string): Promise<{ meta: RemoteProjectMeta; bytes: Uint8Array }>;

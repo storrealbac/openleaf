@@ -89,20 +89,25 @@ export function authContract(factory: () => AuthHarness | Promise<AuthHarness>):
       expect(h.windowsOpened()).toBe(1);
     });
 
-    it('stops handing out the token in its last 60 seconds', async () => {
+    it('becomes expired at the moment it stops handing out the token, 60 seconds before its end, with no call on the port', async () => {
       const h = await factory();
       h.grantNext(ADA, HOUR);
       await h.auth.signIn();
       const { expiresAt } = signedIn(h.auth);
+      const states = record(h.auth);
       await vi.advanceTimersByTimeAsync(expiresAt - MARGIN - Date.now() - 1);
       expect(h.auth.token()).not.toBeNull();
-      await vi.advanceTimersByTimeAsync(2);
-      expect(h.auth.token()).toBeNull();
       expect(h.auth.getState().status).toBe('signed-in');
+      expect(states).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      // Told by the port's own timer: a screen that shows the account and one that needs the token agree.
+      expect(states).toEqual([{ status: 'expired', account: ADA }]);
+      expect(h.auth.token()).toBeNull();
+      expect(h.auth.getState()).toEqual({ status: 'expired', account: ADA });
       expect(h.windowsOpened()).toBe(1);
     });
 
-    it('becomes expired at expiresAt, keeping the account, telling listeners, opening no window', async () => {
+    it('stays expired past the token\'s end, keeping the account, telling listeners once, opening no window', async () => {
       const h = await factory();
       h.grantNext(ADA, HOUR);
       await h.auth.signIn();

@@ -2,7 +2,7 @@
 // closing: the last edits are saved, the close version recorded and the last Drive run made.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, Ports, ProjectSession } from '../index';
-import type { CompilerPort, ToolResult, ToolRun } from '../features/compile/compiler-port';
+import type { CompilerPort, ToolResult } from '../features/compile/compiler-port';
 import type { ProjectDocument } from '../shared/ports/project-document';
 import {
   FakeArchive,
@@ -27,7 +27,7 @@ const LOOP = '\\documentclass{article}\n\\begin{document}\n\\def\\a{\\a}\\a\n\\e
 
 /**
  * One engine for the page, as the browser adapter has it (libs/compiler-busytex/src/index.ts, run()):
- * runs are chained, so a run waits until every run before it has settled.
+ * runs are chained, so a run waits until every run before it has settled (an aborted one settles at once).
  */
 class OneEngine implements CompilerPort {
   private chain: Promise<unknown> = Promise.resolve();
@@ -35,8 +35,8 @@ class OneEngine implements CompilerPort {
   warmUp(onProgress?: (p: { loadedBytes: number; totalBytes: number | null }) => void): Promise<void> {
     return this.inner.warmUp(onProgress);
   }
-  run(req: ToolRun): Promise<ToolResult> {
-    const result = this.chain.then(() => this.inner.run(req));
+  run(...args: Parameters<CompilerPort['run']>): Promise<ToolResult> {
+    const result = this.chain.then(() => this.inner.run(...args));
     this.chain = result.catch(() => {});
     return result;
   }
@@ -55,8 +55,6 @@ interface Device {
 
 function device(): Device {
   const compiler = new FakeCompiler({ delayMs: 100 });
-  // The first engine run never answers: the TeX run loops.
-  compiler.enqueue(() => new Promise<ToolResult>(() => {}));
   const store = new MemoryProjectStore();
   const remote = new MemoryRemoteStore();
   let n = 0;
@@ -143,8 +141,8 @@ describe('a compile that never ends', () => {
     a.editor.setText('main.tex', LOOP);
     a.session.compileNow();
     await tick(10);
-    closeLater(a.session);
 
+    // A stays open here (closing it would end its run and free the engine).
     const b = await openLinked(d, 'Fine');
     b.session.compileNow();
     await tick(10);
@@ -157,5 +155,76 @@ describe('a compile that never ends', () => {
     expect(closed()).toBe(true);
     expect((await storedDoc(d, b.session.id)).readText('main.tex')).toBe(doc('Edited in B'));
     expect((await remoteDoc(d, b.remoteId)).readText('main.tex')).toBe(doc('Edited in B'));
+  });
+
+  it('ends when its project is left, so the next project compiles, its last edit too', async () => {
+    const d = device();
+    const a = await openLinked(d, 'Loops');
+    a.editor.setText('main.tex', LOOP);
+    a.session.compileNow();
+    // Long enough for the run to be inside its loop.
+    await tick(1_000);
+    expect(d.compiler.inFlight).toBe(1);
+    closeLater(a.session);
+
+    const b = await openLinked(d, 'Fine');
+    b.editor.setText('main.tex', doc('First'));
+    b.session.setAutoCompile(true);
+    b.session.compileNow();
+    await tick(10);
+    b.editor.setText('main.tex', doc('Last edit'));
+    await tick(60_000);
+
+    const state = b.session.getCompileState();
+    expect(state).toMatchObject({ status: 'done', outcome: 'ok' });
+    expect(new TextDecoder().decode(state.status === 'done' ? (state.pdf ?? undefined) : undefined)).toContain('(Last edit) Tj');
+    expect(d.compiler.inFlight).toBe(0);
+  });
+});
+
+describe('the engine and the project left (EngineOneCompile, cx1)', () => {
+  it("is free for the next project's compile at once, also from a run that would still end", async () => {
+    const d = device();
+    const a = await openLinked(d, 'Left');
+    a.editor.setText('main.tex', doc('Left'));
+    a.session.compileNow();
+    // Inside A's first pass (each run takes 100 ms); a second one was to follow.
+    await tick(50);
+    expect(d.compiler.inFlight).toBe(1);
+    closeLater(a.session);
+
+    const b = await openLinked(d, 'Next');
+    b.editor.setText('main.tex', doc('Next'));
+    b.session.compileNow();
+    await tick(10);
+    // A's run is off the engine and B's is on it: two runs, one in flight, long before A's would have ended.
+    expect(d.compiler.runs).toHaveLength(2);
+    expect(d.compiler.inFlight).toBe(1);
+    expect(new TextDecoder().decode(d.compiler.runs[1]?.files.get('main.tex'))).toBe(doc('Next'));
+    await tick(60_000);
+    // Nothing of A's compile came back: every later run is B's.
+    expect(d.compiler.runs.slice(1).every((r) => new TextDecoder().decode(r.files.get('main.tex')) === doc('Next'))).toBe(true);
+    expect(b.session.getCompileState()).toMatchObject({ status: 'done', outcome: 'ok' });
+  });
+
+  it('a project left while the engine loads runs nothing on it; the load serves the next project', async () => {
+    const d = device();
+    let loaded: () => void = () => {};
+    const loading = new Promise<void>((resolve) => (loaded = resolve));
+    vi.spyOn(d.compiler, 'warmUp').mockImplementation(() => loading);
+    const a = await openLinked(d, 'Left');
+    a.editor.setText('main.tex', doc('Left'));
+    a.session.compileNow();
+    await tick(10);
+    closeLater(a.session);
+    const b = await openLinked(d, 'Next');
+    b.editor.setText('main.tex', doc('Next'));
+    b.session.compileNow();
+    await tick(10);
+    expect(d.compiler.runs).toHaveLength(0);
+    loaded();
+    await tick(60_000);
+    expect(d.compiler.runs.every((r) => new TextDecoder().decode(r.files.get('main.tex')) === doc('Next'))).toBe(true);
+    expect(b.session.getCompileState()).toMatchObject({ status: 'done', outcome: 'ok' });
   });
 });

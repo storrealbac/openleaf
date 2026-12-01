@@ -13,6 +13,8 @@ export interface CompilerContractOptions {
 const HELLO = '\\documentclass{article}\n\\begin{document}\nHello, world.\n\\end{document}\n';
 /** The undefined command is on line 3. */
 const BROKEN = '\\documentclass{article}\n\\begin{document}\n\\undefinedcommandxyz\n\\end{document}\n';
+/** TeX never ends on this one: the macro expands to itself. */
+const LOOP = '\\documentclass{article}\n\\begin{document}\n\\def\\a{\\a}\\a\n\\end{document}\n';
 const WITH_INPUT =
   '\\documentclass{article}\n\\begin{document}\n\\input{sections/intro}\n\\end{document}\n';
 const BIB = '@book{knuth,\n  author = {Donald E. Knuth},\n  title = {The {\\TeX}book},\n  publisher = {Addison-Wesley},\n  year = {1984}\n}\n';
@@ -44,6 +46,9 @@ function expectWellFormed(result: ToolResult): void {
   expect(result.treeFetches).toBeGreaterThanOrEqual(0);
   expect(result.ms).toBeGreaterThanOrEqual(0);
 }
+
+/** What a run ended with: its result, or the error it rejected with. */
+const endOf = (run: Promise<ToolResult>): Promise<unknown> => run.catch((error: unknown) => error);
 
 function expectPdf(result: ToolResult, path = 'main.pdf'): void {
   const pdf = result.outputs.get(path);
@@ -185,6 +190,44 @@ export function compilerContract(
         const second = await compiler.run({ tool: 'pdflatex', mainFile: 'main.tex', files: carry(carry(sources, first), biber) });
         expect(second.exitCode, second.log).toBe(0);
         expectPdf(second);
+      },
+      timeout,
+    );
+
+    it(
+      'a run that never ends is ended by its signal, rejecting with the reason; the run asked for after it goes on',
+      async () => {
+        await compiler.warmUp();
+        const stop = new AbortController();
+        const reason = new Error('stopped');
+        const looping = compiler.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': LOOP }) }, { signal: stop.signal });
+        const after = compiler.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': HELLO }) });
+        const ended = endOf(looping);
+        // The engine is warm: once this ends, the looping run is with it.
+        await compiler.warmUp();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        stop.abort(reason);
+        expect(await ended).toBe(reason);
+        const good = await after;
+        expect(good.exitCode, good.log).toBe(0);
+        expectPdf(good);
+      },
+      timeout,
+    );
+
+    it(
+      'a run whose signal is aborted before it starts rejects with an AbortError; the run before it is not touched',
+      async () => {
+        const stop = new AbortController();
+        const before = compiler.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': HELLO }) });
+        const waiting = compiler.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': LOOP }) }, { signal: stop.signal });
+        const ended = endOf(waiting);
+        stop.abort();
+        expect(await ended).toMatchObject({ name: 'AbortError' });
+        const aborted = compiler.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': LOOP }) }, { signal: stop.signal });
+        expect(await endOf(aborted)).toMatchObject({ name: 'AbortError' });
+        const done = await before;
+        expect(done.exitCode, done.log).toBe(0);
       },
       timeout,
     );

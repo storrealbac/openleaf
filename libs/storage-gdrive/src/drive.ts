@@ -1,5 +1,5 @@
 import { RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf, type AuthPort, type RemoteOwner, type RemoteProjectMeta, type RemoteProjectStorePort } from '@core/application';
-import { DEFAULT_RETRY_DELAYS_MS, RateLimitedError, backoff, driveRequest, isRecord, readJson, type DriveRequest, type FetchLike, type HttpContext } from './http';
+import { DEFAULT_RETRY_DELAYS_MS, RateLimitedError, backoff, driveRequest, isRecord, operation, readJson, type DriveRequest, type FetchLike, type HttpContext, type OperationContext } from './http';
 
 /*
  * RemoteProjectStorePort on the Drive v3 REST API over fetch. Every call below was checked against
@@ -62,15 +62,30 @@ export interface DriveStoreOptions {
 
 export function createDriveStore(opts: DriveStoreOptions): RemoteProjectStorePort {
   const base = (opts.baseUrl ?? GOOGLE_API_ORIGIN).replace(/\/+$/, '');
-  const drive = `${base}/drive/v3`;
-  const upload = `${base}/upload/drive/v3`;
-  const uploadOrigin = new URL(upload).origin;
   const ctx: HttpContext = {
     auth: opts.auth,
     fetch: opts.fetch ?? ((input, init) => globalThis.fetch(input, init)),
     retryDelaysMs: opts.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS,
     random: opts.random ?? Math.random,
   };
+  /** Each call is one operation, tied to the account signed in when it starts. */
+  const asOperation = <T>(call: (store: Required<RemoteProjectStorePort>) => Promise<T>): Promise<T> => operation(ctx, (bound) => call(storeCalls(bound, base)));
+  return {
+    list: () => asOperation((store) => store.list()),
+    download: (remoteId) => asOperation((store) => store.download(remoteId)),
+    newFileId: () => asOperation((store) => store.newFileId()),
+    create: (name, bytes, id) => asOperation((store) => store.create(name, bytes, id)),
+    update: (remoteId, bytes, expectedRevision) => asOperation((store) => store.update(remoteId, bytes, expectedRevision)),
+    rename: (remoteId, name) => asOperation((store) => store.rename(remoteId, name)),
+    trash: (remoteId) => asOperation((store) => store.trash(remoteId)),
+  };
+}
+
+/** The store's calls, on the context of one operation. */
+function storeCalls(ctx: OperationContext, base: string): Required<RemoteProjectStorePort> {
+  const drive = `${base}/drive/v3`;
+  const upload = `${base}/upload/drive/v3`;
+  const uploadOrigin = new URL(upload).origin;
   const fileUrl = (id: string, params: Record<string, string>): string => `${drive}/files/${encodeURIComponent(id)}?${new URLSearchParams(params)}`;
 
   /** files.get, metadata. https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get */

@@ -4,9 +4,9 @@
 // text. The PDF has the image and the caption's text; in visual mode the figure is drawn.
 import { expect, test } from '@playwright/test';
 import { editorOf, fileRow } from './actions';
-import { cursorAtEndOf, documentText } from './collab';
-import { expectCompiledAfter, finishedCompiles, importProject, noisePng, pdfImageCount } from './compile-tools';
-import { COMPILE_TIMEOUT, downloadPdf, editor, expectOutcome, expectPdfText } from './helpers';
+import { cursorAtEndOf } from './collab';
+import { expectCompiledAfter, finishedCompiles, importAndCompile, noisePng, pdfImageCount } from './compile-tools';
+import { COMPILE_TIMEOUT, documentText, downloadPdf, editor, expectOutcome, expectPdfText } from './helpers';
 import { chooseMode, drawn } from './visual';
 import { insertButton, insertDialog, openInsertFromToolbar } from './visual-insert';
 
@@ -20,7 +20,7 @@ Quokkas live on Rottnest Island.
 const CAPTION = 'A quokka on Rottnest.';
 
 test('insert a figure with an uploaded image: the PDF has the image and the caption, and visual mode draws it', async ({ page }, testInfo) => {
-  await importProject(page, 'Insert figure', { 'main.tex': MAIN });
+  await importAndCompile(page, 'Insert figure', { 'main.tex': MAIN });
   await expectOutcome(page, 'ok');
   await fileRow(page, 'main.tex').click();
   await expect(editorOf(page, 'main.tex')).toBeVisible();

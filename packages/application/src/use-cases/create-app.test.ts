@@ -21,6 +21,7 @@ import {
 import { blankMainTex, createApp } from './create-app';
 import { encodeProjectFile } from '../shared/project-storage/project-file';
 import { contentFingerprint } from '../features/drive-sync/sync';
+import { RemoteAuthError, RemoteNotFoundError } from '../shared/ports/remote-store';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
 function setup() {
@@ -185,6 +186,91 @@ describe('createApp with the remote store', () => {
     remote.failNext('network');
     await expect(app.openRemoteProject(meta.remoteId)).rejects.toThrow();
     expect(await app.listProjects()).toEqual([]);
+  });
+});
+
+/** A remote whose downloads wait until the test answers them: with the file, or with an error. */
+class HeldDownloads extends MemoryRemoteStore {
+  readonly waiting: ((answer: 'file' | Error) => void)[] = [];
+  override download(remoteId: string): ReturnType<MemoryRemoteStore['download']> {
+    return new Promise((resolve, reject) => {
+      this.waiting.push((answer) => (answer === 'file' ? resolve(super.download(remoteId)) : reject(answer)));
+    });
+  }
+}
+
+describe('openRemoteProject when the account changes while the file downloads', () => {
+  const BOB = { email: 'bob@example.test', name: 'Bob Babbage' };
+
+  /** The app signed in as FakeAuth's account, with the file "Shared" in a remote whose downloads the test answers. */
+  async function heldSetup() {
+    const { ports } = setup();
+    const auth = new FakeAuth({ signedIn: true });
+    const remote = new HeldDownloads();
+    const app = createApp({ ...ports, auth, remote });
+    const doc = ports.documents.create({ name: 'Shared', mainFile: 'main.tex', engine: 'pdflatex' });
+    const bytes = await encodeProjectFile(ports, { state: doc.encode(), blobs: new Map(), access: null, chat: null }, 0);
+    doc.destroy();
+    const { remoteId } = remote.seed('Shared.texproj', bytes);
+    /** Starts an open and lets it reach the remote; `settled` is what it settles with. */
+    const open = async (): Promise<{ settled: Promise<unknown> }> => {
+      const settled = app.openRemoteProject(remoteId).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(0);
+      return { settled };
+    };
+    return { auth, remote, app, open };
+  }
+
+  it('the next account starts its own download, and the first account\'s answer is not its answer', async () => {
+    const h = await heldSetup();
+    const asAda = await h.open();
+    await h.auth.signOut();
+    h.auth.grant(BOB);
+    const asBob = await h.open();
+    expect(h.remote.waiting).toHaveLength(2);
+    h.remote.waiting[0]?.(new RemoteNotFoundError('not shared with Ada'));
+    h.remote.waiting[1]?.('file');
+    expect(await asAda.settled).toBeInstanceOf(RemoteNotFoundError);
+    expect(typeof (await asBob.settled)).toBe('string');
+    expect((await h.app.listProjects()).map((p) => p.name)).toEqual(['Shared']);
+  });
+
+  it('a file that arrives after another account signed in is not stored, and the open rejects', async () => {
+    const h = await heldSetup();
+    const asAda = await h.open();
+    await h.auth.signOut();
+    h.auth.grant(BOB);
+    h.remote.waiting[0]?.('file');
+    const answer = await asAda.settled;
+    expect(await h.app.listProjects()).toEqual([]);
+    expect(answer).toBeInstanceOf(RemoteAuthError);
+  });
+
+  it('after a sign-out the same account starts its own download too', async () => {
+    const h = await heldSetup();
+    const first = await h.open();
+    await h.auth.signOut();
+    h.auth.grant();
+    const again = await h.open();
+    expect(h.remote.waiting).toHaveLength(2);
+    h.remote.waiting[0]?.('file');
+    h.remote.waiting[1]?.('file');
+    expect(await first.settled).toBeInstanceOf(RemoteAuthError);
+    expect(typeof (await again.settled)).toBe('string');
+    expect(await h.app.listProjects()).toHaveLength(1);
+  });
+
+  it('a new token of the same account goes on, and shares the download with the open that follows', async () => {
+    const h = await heldSetup();
+    const first = await h.open();
+    h.auth.expire();
+    h.auth.grant();
+    const again = await h.open();
+    expect(h.remote.waiting).toHaveLength(1);
+    h.remote.waiting[0]?.('file');
+    expect(typeof (await first.settled)).toBe('string');
+    expect(await again.settled).toBe(await first.settled);
+    expect(h.auth.listenerCount).toBe(0);
   });
 });
 

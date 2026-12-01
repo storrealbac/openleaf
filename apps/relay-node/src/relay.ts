@@ -1,7 +1,7 @@
 // The Openleaf relay on Node, for a home server: the same rules as the Cloudflare Worker
 // (`@core/relay-core`), on `ws`. It forwards opaque binary frames between the sockets of
-// one room and stores nothing: rooms live in memory only while they have a socket, and
-// nothing is written to disk or to a log.
+// one room and stores nothing: rooms live in memory only while they have a socket, nothing
+// is written to disk, and the one thing it reports is a connection without the trusted header.
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
@@ -17,6 +17,8 @@ export const DEFAULT_HEARTBEAT_MS = 30_000;
  * is 32 MiB; 4 MiB keeps a home server's memory small.
  */
 const MAX_PAYLOAD_BYTES = 4 * 1024 * 1024;
+/** A proxy that does not send the header refuses every client, again and again: one line a minute says so. */
+const REPORT_EVERY_MS = 60_000;
 
 export interface RelayOptions {
   /** Exact origins; "*" allows any. */
@@ -25,8 +27,12 @@ export interface RelayOptions {
    * The request header that carries the client address when a proxy or tunnel sits in front
    * (`x-forwarded-for`, last entry, or `cf-connecting-ip`). Unset: the TCP peer address.
    * Set it only behind a proxy that overwrites the header, or clients choose their address.
+   * A connection that comes without it is refused: the TCP peer is then the proxy, shared by
+   * everyone, or a client that went around it.
    */
   trustProxyHeader?: string;
+  /** Takes a line for the person who runs the relay. It never holds a room id, an address or a frame. */
+  report?: (line: string) => void;
   heartbeatMs?: number;
 }
 
@@ -40,8 +46,8 @@ export interface Relay {
 
 interface Member { ws: WebSocket; peer: Peer; alive: boolean }
 
-function refuse(socket: Duplex, status: number, reason: string): void {
-  socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Type: text/plain\r\nContent-Length: 0\r\n\r\n`);
+function refuse(socket: Duplex, status: number, reason: string, body = ''): void {
+  socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Type: text/plain\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
 }
 
 function toBytes(data: RawData): Buffer {
@@ -54,14 +60,22 @@ export function createRelay(options: RelayOptions): Relay {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES });
   const proxyHeader = options.trustProxyHeader?.toLowerCase();
   let nextId = 0;
+  let reportedAt: number | null = null;
 
-  function addressOf(request: IncomingMessage): string {
-    if (proxyHeader) {
-      const raw = request.headers[proxyHeader];
-      const value = (Array.isArray(raw) ? raw.join(',') : raw)?.split(',').pop()?.trim();
-      if (value) return value;
-    }
-    return request.socket.remoteAddress ?? 'unknown';
+  /** The client's address, or the trusted header's name when it is missing or names no address. */
+  function addressOf(request: IncomingMessage): { address: string } | { missingHeader: string } {
+    if (proxyHeader === undefined) return { address: request.socket.remoteAddress ?? 'unknown' };
+    const raw = request.headers[proxyHeader];
+    const address = (Array.isArray(raw) ? raw.join(',') : raw)?.split(',').pop()?.trim();
+    return address ? { address } : { missingHeader: proxyHeader };
+  }
+
+  function reportMissingHeader(header: string): void {
+    // A clock that only moves forward: a corrected system time cannot silence the line.
+    const now = performance.now();
+    if (reportedAt !== null && now - reportedAt < REPORT_EVERY_MS) return;
+    reportedAt = now;
+    options.report?.(`relay refused a connection without the header ${header} (TRUST_PROXY_HEADER): the proxy in front must send it, and nothing may reach this port around the proxy. Said once a minute at most.`);
   }
 
   /** The route and origin checks shared by plain requests and upgrades. */
@@ -87,8 +101,12 @@ export function createRelay(options: RelayOptions): Relay {
     socket.on('error', () => socket.destroy());
     const result = check(request);
     if ('status' in result) return refuse(socket, result.status, result.reason);
-    const address = addressOf(request);
-    wss.handleUpgrade(request, socket, head, (ws) => join(result.roomId, ws, address));
+    const from = addressOf(request);
+    if ('missingHeader' in from) {
+      reportMissingHeader(from.missingHeader);
+      return refuse(socket, 400, 'Bad Request', `This relay takes connections through a proxy that sends the header ${from.missingHeader}, and this one came without it.`);
+    }
+    wss.handleUpgrade(request, socket, head, (ws) => join(result.roomId, ws, from.address));
   });
 
   function join(roomId: string, ws: WebSocket, address: string): void {

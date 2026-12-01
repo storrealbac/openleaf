@@ -4,7 +4,7 @@
 // there when its tab is shown again, before and after the change.
 import { expect, test, type Page } from '@playwright/test';
 import { editorTab, editorOf, fileRow } from './actions';
-import { importProject } from './compile-tools';
+import { importAndCompile } from './compile-tools';
 import { chooseIn, closeEditorSettings, fontSizeOf, openEditorSettings, setSwitch } from './editor-aids';
 import { expectOutcome } from './helpers';
 
@@ -39,7 +39,7 @@ async function showAndExpectEnd(page: Page, path: string, moment: string): Promi
 }
 
 test('font size and wrapping change every open editor in place, and survive a reload', async ({ page }, testInfo) => {
-  await importProject(page, 'Editor look', { 'main.tex': MAIN, 'chapters/long.tex': LONG });
+  await importAndCompile(page, 'Editor look', { 'main.tex': MAIN, 'chapters/long.tex': LONG });
   await expectOutcome(page, 'ok');
 
   // Both files open; the long one scrolled to its end, then hidden behind main.tex.

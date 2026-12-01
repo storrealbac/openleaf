@@ -1,5 +1,5 @@
 export type { ArchiveEntry, ArchivePort } from '../shared/ports/archive';
-export { AuthCancelledError } from '../shared/ports/auth';
+export { AuthCancelledError, AuthOtherAccountError, AuthSupersededError } from '../shared/ports/auth';
 export type { Account, AuthPort, AuthState } from '../shared/ports/auth';
 export type { ChatDocument, ChatDocumentFactory } from '../features/chat/chat-document-port';
 export type { CollabTransportPort, RelayStatus, Room, RoomHandlers } from '../features/collab/collab-transport-port';

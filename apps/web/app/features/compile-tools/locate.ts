@@ -65,7 +65,7 @@ export class LocateModel {
 
   private follow(s: CompileState): void {
     if (s.status === 'compiling' && s.pass === 1) this.reading = this.texts();
-    else if (s.status === 'done') {
+    else if (s.status === 'done' || s.status === 'stopped') {
       if (s.pdfFresh && this.reading) this.shown = this.reading;
       this.reading = null;
     }

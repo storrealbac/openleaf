@@ -362,6 +362,25 @@ describe('when the remote fails', () => {
     expect(auth.windowsOpened).toBe(0);
   });
 
+  it('a save refused because its account signed out goes on with the sign-in that came while it ran, instead of asking for one', async () => {
+    const auth = new FakeAuth({ signedIn: true });
+    const remote = new MemoryRemoteStore({ auth });
+    const h = await linked({ auth, remote });
+    h.editor.setText('main.tex', doc('Saved by the next sign-in'));
+    remote.pause();
+    await tick(EDIT_TO_UPLOAD);
+    expect(h.session.getSyncState()).toEqual({ status: 'syncing' });
+    // Signed out and in again while the save waits for Drive: the adapter refuses the rest of the save (RemoteAuthError).
+    await auth.signOut();
+    auth.grant();
+    remote.failNext('auth');
+    remote.resume();
+    await tick(0);
+    expect(updates(remote).map((c) => c.outcome)).toEqual(['auth', 'ok']);
+    expect(h.session.getSyncState().status).toBe('synced');
+    expect((await remoteDoc(h)).readText('main.tex')).toBe(doc('Saved by the next sign-in'));
+  });
+
   it('RemoteNetworkError gives offline and retries at 5 s, 15 s, then every 60 s', async () => {
     const h = await linked();
     h.remote.failWith('network');

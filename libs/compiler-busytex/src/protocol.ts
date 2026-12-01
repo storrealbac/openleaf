@@ -46,6 +46,10 @@ export type FailureKind = 'network' | 'internal';
 
 export type FromWorker =
   | { type: 'progress'; loadedBytes: number; totalBytes: number | null }
+  /** Bytes of a download `progress` does not count (a script) arrived while the engine loads. */
+  | { type: 'bytes' }
+  /** How many of the engine's downloads are unfinished now, while it loads: told when one starts or is over. */
+  | { type: 'downloads'; open: number }
   | { type: 'ready' }
   | { type: 'init-failed'; kind: FailureKind; message: string }
   | { type: 'result'; id: number; reply: RunReply }

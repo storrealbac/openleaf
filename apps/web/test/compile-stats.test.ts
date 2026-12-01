@@ -128,3 +128,36 @@ describe('the compile stats of a project reopened while the old session closes',
     await s2.close();
   });
 });
+
+describe('the monitored compiler', () => {
+  it('leaving a project ends its run on the engine behind the monitor (compile loop, VERDICT-cx4)', async () => {
+    const t = await tab();
+    const { closing } = await leaveDuringCompile(t);
+    await closing;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.inner.inFlight).toBe(0);
+  });
+});
+
+describe('a stopped compile', () => {
+  it('is not counted: the stats stay those of the last finished compile, and the next one counts its own runs only', async () => {
+    const t = await tab();
+    const s = await t.app.openProject(t.id);
+    const shown: CompileStats[] = [];
+    const off = new CompileStatsCounter((stats) => shown.push(stats)).watch(s, t.monitor);
+    s.compileNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.held).toHaveLength(1);
+    s.stopCompile();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.getCompileState().status).toBe('stopped');
+    expect(shown).toEqual([]);
+
+    t.releaseAll();
+    s.compileNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown).toEqual([{ runs: t.inner.runs.length - 1, treeFetches: 1 }]);
+    off();
+    await s.close();
+  });
+});

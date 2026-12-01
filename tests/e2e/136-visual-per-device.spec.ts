@@ -3,10 +3,10 @@
 // project, still edits in code. Cy, a viewer, may switch to visual too: everything is drawn,
 // there is no formatting toolbar, and he cannot change the text.
 import { expect, test } from '@playwright/test';
-import { ADA, BOB, CY, adaOpensSharedProject, browse, closeAll, documentText, e2eOrigin, shareAndJoin, type Browsing } from './collab';
+import { ADA, BOB, CY, adaOpensSharedProject, browse, closeAll, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { thirdJoins } from './chat';
 import { simReset } from './drive';
-import { expectOutcome } from './helpers';
+import { documentText, expectOutcome } from './helpers';
 import { startRelays, type Relays } from './relays';
 import { chooseMode, drawn, editorRoot, modeRadio, toolbar } from './visual';
 

@@ -2,8 +2,8 @@
 // read-only in the editor under a bar that says where it comes from; and a document
 // that cites one of its entries compiles with the citation resolved in the PDF.
 import { expect, test } from '@playwright/test';
-import { createProject, editor, expectPdfText, pdfText, downloadPdf, replaceText } from './helpers';
-import { adaLibrary, linkCollection, linkedBar, treeFile, useZotero, visibleText, zoteroAddItem, zoteroFixture, zoteroReset } from './zotero';
+import { createProject, documentText, editor, expectPdfText, pdfText, downloadPdf, replaceText } from './helpers';
+import { adaLibrary, linkCollection, linkedBar, treeFile, useZotero, zoteroAddItem, zoteroFixture, zoteroReset } from './zotero';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
@@ -42,11 +42,11 @@ test('a collection becomes references.bib, and a citation of it is in the PDF', 
   await expect(bar.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible();
   await expect(bar.getByRole('button', { name: 'Unlink', exact: true })).toBeVisible();
   await expect(editor(page)).toHaveAttribute('aria-readonly', 'true');
-  expect(await visibleText(page)).toContain('@book{quokkasworth1843,');
+  expect(await documentText(page)).toContain('@book{quokkasworth1843,');
   // Typing changes nothing.
   await editor(page).click();
   await page.keyboard.type('typed into a linked file');
-  expect(await visibleText(page)).not.toContain('typed into a linked file');
+  expect(await documentText(page)).not.toContain('typed into a linked file');
   await page.screenshot({ path: testInfo.outputPath('linked.png') });
 
   // The citation is resolved in the PDF: the entry's author in the bibliography, no [?].

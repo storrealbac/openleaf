@@ -2,8 +2,9 @@
 // character is lost and both end equal. Both killed: both say they work alone (and
 // keep editing). Both started again: both rejoin and end equal, with every edit.
 import { expect, test, type Page } from '@playwright/test';
-import { ADA, BOB, adaOpensSharedProject, browse, closeAll, collabState, cursorAtEndOf, documentText, e2eOrigin, shareAndJoin, type Browsing } from './collab';
+import { ADA, BOB, adaOpensSharedProject, browse, closeAll, collabState, cursorAtEndOf, e2eOrigin, shareAndJoin, type Browsing } from './collab';
 import { simReset } from './drive';
+import { documentText } from './helpers';
 import { startRelays, type Relays } from './relays';
 
 const MAIN = String.raw`\documentclass{article}

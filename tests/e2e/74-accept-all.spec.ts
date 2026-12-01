@@ -3,8 +3,8 @@
 // none drawn in the editor, no count in the file tree).
 import { expect, test } from '@playwright/test';
 import { cursorAtEndOf } from './collab';
-import { createProject, expectOutcome, replaceText } from './helpers';
-import { changes, sourceText, turnTrackingOn } from './review';
+import { createProject, documentText, expectOutcome, replaceText } from './helpers';
+import { changes, turnTrackingOn } from './review';
 
 const MAIN = String.raw`\documentclass{article}
 \begin{document}
@@ -46,7 +46,7 @@ test('accept all in a file with three suggestions leaves the text as edited and 
   await expect(changes(panel)).toHaveCount(0);
   await expect(page.locator('.cm-review-insert')).toHaveCount(0);
   await expect(count).toHaveCount(0);
-  const text = await sourceText(page);
+  const text = await documentText(page);
   expect(text).toContain('Gannets fish offshore. First.');
   expect(text).toContain('Puffins nest in burrows. Second.');
   expect(text).toContain('Terns migrate far. Third.');

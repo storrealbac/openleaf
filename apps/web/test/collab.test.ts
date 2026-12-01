@@ -1,4 +1,4 @@
-import { createApp, RemoteAuthError, type Ports, type SaveState, type SyncState } from '@core/application';
+import { createApp, encodeProjectFile, RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, SharingUnavailableError, type Ports, type SaveState, type SyncState } from '@core/application';
 import {
   FakeArchive,
   FakeAuth,
@@ -12,13 +12,13 @@ import {
   MemoryRemoteStore,
   inMemoryPorts,
 } from '@core/application/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseRelayUrls } from '../app/config';
 import { collabServices, shareLink } from '../app/composition/collab';
 import { inertTransport } from '../app/composition/collab-inert';
 import { MemoryStore } from '../app/composition/fakes';
 import { driveServices } from '../app/composition/drive';
-import { afterOpenFailure, joinStage } from '../app/features/collab/join';
+import { afterOpenFailure, askForAccess, joinStage, openLink, phaseAfterAuth } from '../app/features/collab/join';
 import { remoteIdFromHash } from '../app/features/collab/links';
 import { MAX_NAME_LENGTH, displayName, initials, safeColor } from '../app/features/collab/names';
 import { shareStage } from '../app/features/collab/share-stage';
@@ -125,14 +125,170 @@ describe('which projects are in Drive', () => {
   });
 });
 
+/** Drive, with downloads that wait until the test answers them: with the file, or with an error. */
+class HeldDownloads extends MemoryRemoteStore {
+  readonly waiting: ((answer: 'file' | Error) => void)[] = [];
+  override download(remoteId: string): ReturnType<MemoryRemoteStore['download']> {
+    return new Promise((resolve, reject) => {
+      this.waiting.push((answer) => (answer === 'file' ? resolve(super.download(remoteId)) : reject(answer)));
+    });
+  }
+}
+
 describe('the join screen', () => {
+  const BOB = { email: 'bob@example.test', name: 'Bob Babbage' };
+
+  /** The app with a file in Drive whose downloads the test answers, signed in as FakeAuth's account. */
+  async function heldApp() {
+    const auth = new FakeAuth({ signedIn: true });
+    const remote = new HeldDownloads();
+    let n = 0;
+    const ports: Ports = {
+      ...inMemoryPorts(),
+      compiler: new FakeCompiler({ delayMs: 1 }),
+      store: new MemoryProjectStore(),
+      documents: new MemoryProjectDocumentPort(),
+      archive: new FakeArchive(),
+      crypto: new FakeCrypto(),
+      auth,
+      remote,
+      transport: new MemoryRelayHub({ relays: 0 }).transport(),
+      sharing: new FakeSharing(),
+      references: new FakeReferenceSource(),
+      newId: () => `p${++n}`,
+      now: () => Date.now(),
+    };
+    const doc = ports.documents.create({ name: 'Shared', mainFile: 'main.tex', engine: 'pdflatex' });
+    const bytes = await encodeProjectFile(ports, { state: doc.encode(), blobs: new Map(), access: null, chat: null }, 0);
+    doc.destroy();
+    const { remoteId } = remote.seed('Shared.texproj', bytes);
+    const app = createApp(ports);
+    /** What the screen was told, in order: 'opened', or the phase of a failure. */
+    const told: string[] = [];
+    /** The screen's open of the link, as far as Drive. */
+    const open = async (via: 'link' | 'open-with') => {
+      openLink({ auth, via, approved: () => false, open: () => app.openRemoteProject(remoteId), opened: () => told.push('opened'), failed: (next) => told.push(next.phase) });
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    const answer = async (i: number, what: 'file' | Error) => {
+      remote.waiting[i]?.(what);
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    return { auth, remote, app, told, open, answer };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
   afterEach(() => {
     vi.useRealTimers();
   });
 
+  const answers: ['file' | '404' | 'failure', () => 'file' | Error][] = [
+    ['file', () => 'file'],
+    ['404', () => new RemoteNotFoundError('not shared with this account')],
+    ['failure', () => new RemoteNetworkError('offline')],
+  ];
+  for (const via of ['link', 'open-with'] as const) {
+    it.each(answers)(`${via}: the %s of one account's open is dropped once another account is signed in, whose own open answers`, async (_name, what) => {
+      const h = await heldApp();
+      await h.open(via);
+      await h.auth.signOut();
+      h.auth.grant(BOB);
+      await h.answer(0, what());
+      expect(h.told).toEqual([]);
+      expect(await h.app.listProjects()).toEqual([]);
+      await h.open(via);
+      expect(h.remote.waiting).toHaveLength(2);
+      await h.answer(1, 'file');
+      expect(h.told).toEqual(['opened']);
+      expect(await h.app.listProjects()).toHaveLength(1);
+      expect(h.auth.listenerCount).toBe(0);
+    });
+
+    it.each(answers)(`${via}: the %s that arrives after a sign-out, with nobody signed in, is dropped`, async (_name, what) => {
+      const h = await heldApp();
+      await h.open(via);
+      await h.auth.signOut();
+      await h.answer(0, what());
+      expect(h.told).toEqual([]);
+      expect(await h.app.listProjects()).toEqual([]);
+    });
+  }
+
+  it('an answer that arrives while the sign-in is expired belongs to that account, and is told', async () => {
+    const h = await heldApp();
+    await h.open('link');
+    h.auth.expire();
+    await h.answer(0, 'file');
+    expect(h.told).toEqual(['opened']);
+  });
+
+  describe('a request for Google\'s chooser', () => {
+    /** A request that Google answers only when the test says so; `told` is what the screen hears, in order. */
+    function held(auth: FakeAuth) {
+      const google: { granted: () => void; fails: (e: Error) => void } = { granted: () => {}, fails: () => {} };
+      const told: string[] = [];
+      askForAccess({
+        auth,
+        ask: () =>
+          new Promise((resolve, reject) => {
+            google.granted = () => resolve('granted');
+            google.fails = reject;
+          }),
+        answered: (answer) => told.push(answer.kind),
+      });
+      return { google, told };
+    }
+
+    const endings: [string, (auth: FakeAuth) => void | Promise<void>][] = [
+      ['signs out', (auth) => auth.signOut()],
+      ['gives way to another account', (auth) => auth.grant(BOB)],
+      ['has an expired sign-in', (auth) => auth.expire()],
+    ];
+    it.each(endings)('is over for the screen the moment its account %s, before any later open can fail, and its late answer is dropped', async (_name, end) => {
+      const auth = new FakeAuth({ signedIn: true });
+      const { google, told } = held(auth);
+      await end(auth);
+      expect(told).toEqual(['dropped']);
+      auth.grant(BOB);
+      google.granted();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(told).toEqual(['dropped']);
+      expect(auth.listenerCount).toBe(0);
+    });
+
+    it('whose chooser fails after the account changed moves the screen nowhere', async () => {
+      const auth = new FakeAuth({ signedIn: true });
+      const { google, told } = held(auth);
+      await auth.signOut();
+      auth.grant(BOB);
+      google.fails(new SharingUnavailableError('requestAccess: Google Picker could not load here'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(told).toEqual(['dropped']);
+    });
+
+    it('goes on through a new token of the same account, and is told once', async () => {
+      const auth = new FakeAuth({ signedIn: true });
+      const { google, told } = held(auth);
+      auth.grant();
+      google.granted();
+      await vi.advanceTimersByTimeAsync(0);
+      await auth.signOut();
+      expect(told).toEqual(['granted']);
+      expect(auth.listenerCount).toBe(0);
+    });
+  });
+
+  it('a sign-in starts over from the answer an earlier sign-in left, and never from an open project', () => {
+    for (const phase of ['idle', 'opening', 'needs-sign-in', 'needs-approval', 'chooser-unavailable', 'not-found', 'failed'] as const) {
+      expect(phaseAfterAuth(phase), phase).toBe('idle');
+    }
+    expect(phaseAfterAuth('opened')).toBe('opened');
+  });
+
   it('offers the sign-in when the open is refused for a token in its last minute, instead of a spinner with no control', async () => {
-    vi.useFakeTimers();
-    // Signed in less than an hour ago: 30 s are left, so the state says signed in and token() gives nothing.
+    // Signed in less than an hour ago: 30 s are left, so token() gives nothing and the state says expired.
     const auth = new FakeAuth({ signedIn: true, lifetimeMs: 30_000 });
     let n = 0;
     const ports: Ports = {
@@ -157,7 +313,7 @@ describe('the join screen', () => {
       (e: unknown) => e,
     );
     expect(error).toBeInstanceOf(RemoteAuthError);
-    expect(auth.getState().status).toBe('signed-in');
+    expect(auth.getState().status).toBe('expired');
     const next = afterOpenFailure(error, { via: 'link', approved: false, token: () => auth.token() });
     expect(joinStage({ drive: true, remoteId: 'file-1', phase: next.phase, auth: auth.getState(), cancelled: false, busy: false })).toEqual({ status: 'signed-out', signingIn: false });
   });

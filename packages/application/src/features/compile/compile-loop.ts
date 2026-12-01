@@ -20,10 +20,10 @@ export interface CompileInput {
   previousSynctex: Uint8Array | null;
   /** Given to every engine run (not to bibtex, biber or makeindex). */
   options: { haltOnError: boolean; draft: boolean };
-  /** Called before each engine pass, with the newest PDF available at that point. */
-  onPass(pass: number, pdf: Uint8Array | null): void;
-  /** Checked after every await; when true the loop stops and returns null. */
-  isCancelled(): boolean;
+  /** Called before each engine pass, with the newest PDF available at that point and its SyncTeX data. */
+  onPass(pass: number, pdf: Uint8Array | null, synctex: Uint8Array | null): void;
+  /** Given to every run. Once aborted, the run in flight ends, and the loop stops and returns null. */
+  signal: AbortSignal;
 }
 
 export interface CompileOutput {
@@ -52,7 +52,7 @@ const GAVE_UP =
 /**
  * One compile: asks the domain planner for each step, runs it on the compiler,
  * merges its outputs into the aux files, and repeats until the planner stops.
- * Returns null when cancelled; never throws for compiler failures.
+ * Returns null when its signal is aborted; never throws for compiler failures.
  *
  * Errors (M4d). By default (haltOnError false) TeX goes on past an error and
  * writes the PDF it can. An engine run that exits non-zero but wrote a PDF and
@@ -143,27 +143,30 @@ async function attempt(
     if (isEngine) {
       totals.passes++;
       if (pdf) totals.shown = { pdf, synctex };
-      input.onPass(totals.passes, kept().pdf);
+      input.onPass(totals.passes, kept().pdf, kept().synctex);
     }
     const files = new Map(input.sources);
     for (const [path, bytes] of aux) files.set(path, bytes);
 
     let result: ToolResult;
     try {
-      result = await input.compiler.run({
-        tool: ran,
-        mainFile: input.mainFile,
-        files,
-        prefetch: [...prefetch],
-        ...(isEngine ? { options: { ...input.options } } : {}),
-      });
+      result = await input.compiler.run(
+        {
+          tool: ran,
+          mainFile: input.mainFile,
+          files,
+          prefetch: [...prefetch],
+          ...(isEngine ? { options: { ...input.options } } : {}),
+        },
+        { signal: input.signal },
+      );
     } catch (error) {
-      if (input.isCancelled()) return null;
+      if (input.signal.aborted) return null;
       const message = error instanceof Error ? error.message : String(error);
       if (error instanceof CompilerNetworkError) return { output: done('network-error', message, [], false), retryWithoutAux: false };
       return { output: done('latex-error', message, [{ severity: 'error', file: null, line: null, message }], false), retryWithoutAux: false };
     }
-    if (input.isCancelled()) return null;
+    if (input.signal.aborted) return null;
 
     totals.ms += result.ms;
     for (const f of result.fetchedTexFiles) {

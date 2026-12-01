@@ -11,6 +11,8 @@ const TIMEOUT = 180_000;
 const TIKZ =
   '\\documentclass{article}\n\\usepackage{tikz}\n\\IfFileExists{no-such-file-in-the-tree.cfg}{}{}\n\\begin{document}\n\\tikz \\draw (0,0) -- (1,1);\n\\end{document}\n';
 const BOOKTABS = '\\documentclass{article}\n\\usepackage{booktabs}\n\\begin{document}\n\\begin{tabular}{l}\\toprule a\\\\\\bottomrule\\end{tabular}\n\\end{document}\n';
+/** Reads a package from the tree, then never ends: the macro expands to itself. */
+const LOOP = '\\documentclass{article}\n\\usepackage{booktabs}\n\\begin{document}\n\\def\\a{\\a}\\a\n\\end{document}\n';
 const REF = '\\documentclass{article}\n\\begin{document}\n\\section{A}\\label{a}\nSee \\ref{a}.\n\\end{document}\n';
 const CITE = '\\documentclass{article}\n\\begin{document}\nSee \\cite{knuth}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n';
 const BIB = '@book{knuth, author = {Donald E. Knuth}, title = {The TeXbook}, publisher = {Addison-Wesley}, year = {1984}}\n';
@@ -152,6 +154,33 @@ describe('network failure', () => {
       await unblock();
       await c.warmUp();
       const ok = await c.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': REF }) });
+      expect(ok.exitCode, ok.log).toBe(0);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('abort', () => {
+  it(
+    'ends TeX that never ends, with its worker; the run queued behind it compiles in a fresh one',
+    async () => {
+      compiler?.dispose();
+      compiler = null;
+      await clearTexCache();
+      const c = fresh();
+      await c.warmUp();
+      await resetServerLog();
+      const stop = new AbortController();
+      const reason = new Error('stopped');
+      const looping = c
+        .run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': LOOP }) }, { signal: stop.signal })
+        .catch((error: unknown) => error);
+      const behind = c.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': REF }) });
+      // TeX itself asks for the package, so once the server has the request TeX runs.
+      await expect.poll(async () => (await serverLog()).some((r) => r.path.endsWith('/booktabs.sty')), { timeout: 60_000 }).toBe(true);
+      stop.abort(reason);
+      expect(await looping).toBe(reason);
+      const ok = await behind;
       expect(ok.exitCode, ok.log).toBe(0);
     },
     TIMEOUT,

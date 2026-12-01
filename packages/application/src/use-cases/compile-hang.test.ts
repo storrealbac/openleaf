@@ -2,7 +2,7 @@
 // closing: the last edits are saved, the close version recorded and the last Drive run made.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, Ports, ProjectSession } from '../index';
-import type { CompilerPort, ToolResult, ToolRun } from '../features/compile/compiler-port';
+import type { CompilerPort, ToolResult } from '../features/compile/compiler-port';
 import type { ProjectDocument } from '../shared/ports/project-document';
 import {
   FakeArchive,
@@ -27,7 +27,7 @@ const LOOP = '\\documentclass{article}\n\\begin{document}\n\\def\\a{\\a}\\a\n\\e
 
 /**
  * One engine for the page, as the browser adapter has it (libs/compiler-busytex/src/index.ts, run()):
- * runs are chained, so a run waits until every run before it has settled.
+ * runs are chained, so a run waits until every run before it has settled (an aborted one settles at once).
  */
 class OneEngine implements CompilerPort {
   private chain: Promise<unknown> = Promise.resolve();
@@ -35,8 +35,8 @@ class OneEngine implements CompilerPort {
   warmUp(onProgress?: (p: { loadedBytes: number; totalBytes: number | null }) => void): Promise<void> {
     return this.inner.warmUp(onProgress);
   }
-  run(req: ToolRun): Promise<ToolResult> {
-    const result = this.chain.then(() => this.inner.run(req));
+  run(...args: Parameters<CompilerPort['run']>): Promise<ToolResult> {
+    const result = this.chain.then(() => this.inner.run(...args));
     this.chain = result.catch(() => {});
     return result;
   }
@@ -157,5 +157,29 @@ describe('a compile that never ends', () => {
     expect(closed()).toBe(true);
     expect((await storedDoc(d, b.session.id)).readText('main.tex')).toBe(doc('Edited in B'));
     expect((await remoteDoc(d, b.remoteId)).readText('main.tex')).toBe(doc('Edited in B'));
+  });
+
+  it('ends when its project is left, so the next project compiles, its last edit too', async () => {
+    const d = device();
+    const a = await openLinked(d, 'Loops');
+    a.editor.setText('main.tex', LOOP);
+    a.session.compileNow();
+    // Long enough for the run to be inside its loop.
+    await tick(1_000);
+    expect(d.compiler.inFlight).toBe(1);
+    closeLater(a.session);
+
+    const b = await openLinked(d, 'Fine');
+    b.editor.setText('main.tex', doc('First'));
+    b.session.setAutoCompile(true);
+    b.session.compileNow();
+    await tick(10);
+    b.editor.setText('main.tex', doc('Last edit'));
+    await tick(60_000);
+
+    const state = b.session.getCompileState();
+    expect(state).toMatchObject({ status: 'done', outcome: 'ok' });
+    expect(new TextDecoder().decode(state.status === 'done' ? (state.pdf ?? undefined) : undefined)).toContain('(Last edit) Tj');
+    expect(d.compiler.inFlight).toBe(0);
   });
 });

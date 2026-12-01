@@ -128,3 +128,13 @@ describe('the compile stats of a project reopened while the old session closes',
     await s2.close();
   });
 });
+
+describe('the monitored compiler', () => {
+  it('leaving a project ends its run on the engine behind the monitor (compile loop, VERDICT-cx4)', async () => {
+    const t = await tab();
+    const { closing } = await leaveDuringCompile(t);
+    await closing;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.inner.inFlight).toBe(0);
+  });
+});

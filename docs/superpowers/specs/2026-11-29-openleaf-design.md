@@ -227,7 +227,7 @@ Refined while building M3 (plan `docs/superpowers/plans/2026-11-30-m3b-collabora
 
 ### Languages
 
-- UI: English, Spanish, German and French in the first version. Every string goes through the i18n layer from day one, ICU plurals, lazy-loaded per language, RTL-safe CSS (logical properties). A language's texts that do not arrive are never shown as keys (2026-12-01): the app says so with "Try again", in the person's language, and a language chosen while its texts cannot be loaded is not switched to nor remembered, which a message says. Those few sentences are the only texts inside the code.
+- UI: English, Spanish, German and French in the first version. Every string goes through the i18n layer from day one, ICU plurals, lazy-loaded per language, RTL-safe CSS (logical properties). A language's texts that do not arrive are never shown as keys (2026-12-01): the app says so with "Try again", in the person's language, and a language chosen while its texts cannot be loaded is not switched to nor remembered, which a message says. Those few sentences are the only texts inside the code. A language picked on a public page is the editor's too, also in a tab where the editor was open before.
 - Public pages (landing, privacy policy, templates) are prerendered once per language, each under its own URL prefix.
 - Documents: XeLaTeX and LuaLaTeX selectable per project. Fonts come from the TeX Live tree on demand; users can also add font files to a project.
 

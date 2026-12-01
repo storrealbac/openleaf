@@ -126,6 +126,12 @@ export function preferredLanguage(options: Pick<LoadI18nOptions, 'storage' | 'br
   return detectLanguage({ stored: readStored(storage), browser: options.browserLanguages ?? defaultBrowserLanguages() });
 }
 
+/** The choice in the instance's storage, which another page may have changed since the instance was made. */
+export function rememberedLanguage(instance: i18n): Language | null {
+  const stored = readStored(storages.get(instance) ?? null);
+  return isLanguage(stored) ? stored : null;
+}
+
 /** The namespaces an instance has been asked for. */
 function namespacesOf(instance: i18n): readonly string[] {
   return [instance.options.ns ?? []].flat();

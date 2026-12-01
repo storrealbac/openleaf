@@ -1,4 +1,4 @@
-import { loadI18n, preferredLanguage, textsWithoutCatalogs } from '@lib/i18n';
+import { chooseLanguage, loadI18n, preferredLanguage, rememberedLanguage, textsWithoutCatalogs } from '@lib/i18n';
 import { Button, Toaster, TooltipProvider } from '@lib/ui';
 import type { i18n as I18n } from 'i18next';
 import { Suspense, useEffect } from 'react';
@@ -16,18 +16,22 @@ let instance: I18n | null = null;
 
 /**
  * The editor's pages load their catalogs before rendering; nothing here is prerendered. Catalogs that do not arrive
- * are asked for again by the next navigation, or by the person (TextsFailed).
+ * are asked for again by the next navigation, or by the person (TextsFailed). A language picked on a public page since
+ * is the app's from here on; one that cannot be loaded leaves the app in the one it is in.
  */
 export async function clientLoader() {
-  if (!instance) useLanguageStore.getState().set(preferredLanguage()); // <html lang>, also when the catalogs do not arrive
-  loading ??= loadI18n({ namespaces: ['projects', 'files', 'editor', 'compile', 'pdf', 'selftest'] });
+  // `document: null`: the root puts the language on <html>, which may be showing a public page when a change arrives.
+  loading ??= loadI18n({ namespaces: ['projects', 'files', 'editor', 'compile', 'pdf', 'selftest'], document: null });
   const asked = loading;
   try {
     instance = await asked;
+    const remembered = rememberedLanguage(instance);
+    if (remembered !== null && remembered !== instance.language) await chooseLanguage(instance, remembered);
   } catch (error) {
     console.error(error);
-    if (loading === asked) loading = null;
+    if (instance === null && loading === asked) loading = null;
   }
+  useLanguageStore.getState().set(instance?.language ?? preferredLanguage());
   return null;
 }
 
@@ -69,7 +73,7 @@ export default function AppLayout() {
   if (!instance) return <TextsFailed />;
   return (
     <I18nextProvider i18n={instance}>
-      <ServicesContext.Provider value={productionServices()}>
+      <ServicesContext.Provider value={productionServices(instance.language)}>
         <TooltipProvider>
           <Suspense fallback={<Blank />}>
             <Outlet />

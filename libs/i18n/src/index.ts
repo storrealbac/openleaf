@@ -12,6 +12,7 @@ export {
   createI18n,
   loadI18n,
   preferredLanguage,
+  rememberedLanguage,
   rememberLanguage,
   LANGUAGE_STORAGE_KEY,
   type LanguageDocument,

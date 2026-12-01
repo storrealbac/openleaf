@@ -47,7 +47,7 @@ import { createApp } from './create-app';
 import { decodeProjectFile } from '../shared/project-storage/project-file';
 import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
 import { INDEX_DEBOUNCE_MS, type SessionIndex } from '../features/project-index/project-index';
-import { TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../features/drive-sync/sync';
+import { REMOTE_CHECK_MS, TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../features/drive-sync/sync';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -352,6 +352,77 @@ describe('roles and sharing (step 2)', () => {
       ['a@example.test', 'owner'],
       ['bob@example.test', 'editor'],
     ]);
+    await closeAll(w);
+  });
+
+  it('a project open on another device when sharing is turned on joins the room at its next read of Drive (X1)', async () => {
+    const w = makeWorld();
+    const a = makeBrowser(w, 'a');
+    a.session = await a.app.openProject(await a.app.createProject('Paper'));
+    watch(a);
+    await a.session.linkToRemote();
+    w.remoteId = w.drive.files()[0]?.meta.remoteId ?? '';
+    const b = await joiner(w, 'b');
+    await tick(10_000);
+    expect(b.session.isShared()).toBe(false);
+    await a.session.enableSharing();
+    // No room before that read: nothing has told b.
+    await tick(1_000);
+    expect(b.transport.rooms()).toEqual([]);
+    await tick(REMOTE_CHECK_MS + ANSWER_WAIT_MS + ANNOUNCE_MS);
+    expect([live(a)?.saver, live(b)?.saver].sort()).toEqual(['me', 'peer']);
+    expect((await accessOf(b)).editors.map((e) => e.email).sort()).toEqual(['a@example.test', 'b@example.test']);
+    editor(b).setText('main.tex', doc('From the other device.'));
+    await tick(SEND_WINDOW_MS + 100);
+    expect(a.session.document.readText('main.tex')).toBe(doc('From the other device.'));
+    await closeAll(w);
+  });
+
+  it('a project open in another tab when sharing is turned on joins the room too (X1)', async () => {
+    const w = makeWorld();
+    const a = makeBrowser(w, 'a');
+    const id = await a.app.createProject('Paper');
+    a.session = await a.app.openProject(id);
+    watch(a);
+    await a.session.linkToRemote();
+    w.remoteId = w.drive.files()[0]?.meta.remoteId ?? '';
+    const tab = await a.app.openProject(id);
+    tab.setAutoCompile(false);
+    await tick(10_000);
+    await a.session.enableSharing();
+    await tick(REMOTE_CHECK_MS + ANSWER_WAIT_MS + ANNOUNCE_MS);
+    expect(tab.isShared()).toBe(true);
+    expect(tab.getCollabState()).toMatchObject({ status: 'live' });
+    expect(a.transport.rooms()).toHaveLength(2);
+    await tab.close();
+    await closeAll(w);
+  });
+
+  it('a project that was not read from Drive in this session does not join a room it hears of from another tab', async () => {
+    const w = makeWorld();
+    const a = makeBrowser(w, 'a');
+    const id = await a.app.createProject('Paper');
+    a.session = await a.app.openProject(id);
+    watch(a);
+    await a.session.linkToRemote();
+    w.remoteId = w.drive.files()[0]?.meta.remoteId ?? '';
+    await a.session.flush();
+    // The second tab opens with Drive out of reach.
+    w.drive.pause();
+    const tab = await a.app.openProject(id);
+    tab.setAutoCompile(false);
+    await tick(100);
+    const second = a.transport.rooms().length;
+    void a.session.enableSharing().catch(() => {});
+    await tick(5_000);
+    tab.document.createText('second.tex', 'x');
+    await tick(AUTOSAVE_DEBOUNCE_MS + 1_000);
+    expect(tab.isShared()).toBe(true);
+    expect(a.transport.rooms()).toHaveLength(second);
+    w.drive.resume();
+    await tick(REMOTE_CHECK_MS + ANSWER_WAIT_MS + ANNOUNCE_MS);
+    expect(tab.getCollabState()).toMatchObject({ status: 'live' });
+    await tab.close();
     await closeAll(w);
   });
 

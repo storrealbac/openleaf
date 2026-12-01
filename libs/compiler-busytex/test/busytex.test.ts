@@ -15,6 +15,7 @@ const BOOKTABS = '\\documentclass{article}\n\\usepackage{booktabs}\n\\begin{docu
 const LOOP = '\\documentclass{article}\n\\usepackage{booktabs}\n\\begin{document}\n\\def\\a{\\a}\\a\n\\end{document}\n';
 const REF = '\\documentclass{article}\n\\begin{document}\n\\section{A}\\label{a}\nSee \\ref{a}.\n\\end{document}\n';
 const CITE = '\\documentclass{article}\n\\begin{document}\nSee \\cite{knuth}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n';
+const BIBLATEX = '\\documentclass{article}\n\\usepackage[backend=biber]{biblatex}\n\\addbibresource{refs.bib}\n\\begin{document}\nSee \\cite{knuth}.\n\\printbibliography\n\\end{document}\n';
 const BIB = '@book{knuth, author = {Donald E. Knuth}, title = {The TeXbook}, publisher = {Addison-Wesley}, year = {1984}}\n';
 
 let compiler: CompilerPort | null = null;
@@ -179,6 +180,26 @@ describe('network failure', () => {
       await c.warmUp();
       const ok = await c.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': REF }) });
       expect(ok.exitCode, ok.log).toBe(0);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('a biber that cannot be downloaded', () => {
+  it(
+    'rejects the run with CompilerNetworkError, and the same run works once it can',
+    async () => {
+      const c = fresh();
+      const sources = files({ 'main.tex': BIBLATEX, 'refs.bib': BIB });
+      const tex = await c.run({ tool: 'pdflatex', mainFile: 'main.tex', files: sources });
+      expect(tex.exitCode, tex.log).toBe(0);
+      const biber = { tool: 'biber' as const, mainFile: 'main.tex', files: new Map([...sources, ...tex.outputs]) };
+      await block('/biber/');
+      await expect(c.run(biber)).rejects.toBeInstanceOf(CompilerNetworkError);
+      await unblock();
+      const ok = await c.run(biber);
+      expect(ok.exitCode, ok.log).toBe(0);
+      expect(ok.outputs.has('main.bbl')).toBe(true);
     },
     TIMEOUT,
   );

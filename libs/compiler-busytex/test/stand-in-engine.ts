@@ -55,7 +55,10 @@ const BIBER_LOADER_JS = `self.BusytexBiber = class {
 
 /** A failed data file is asked for once more; when that fails too, the module waits for it without end. */
 const BIBER_JS = `self.biber = (data) => new Promise((resolve) => {
-  const get = async () => (await fetch(data)).arrayBuffer();
+  const get = async () => {
+    const reader = (await fetch(data)).body.getReader();
+    while (!(await reader.read()).done);
+  };
   const start = async () => {
     try {
       await get();

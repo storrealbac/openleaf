@@ -61,23 +61,23 @@ describe('what a cell shows', () => {
 describe('the header row', () => {
   it('booktabs: \\toprule above it and \\midrule under it', () => {
     const s = lines(R`\begin{tabular}{ll}`, R`\toprule`, R`Name & Value \\`, R`\midrule`, R`x & 1 \\`, R`\bottomrule`, R`\end{tabular}`);
-    expect(headerRow(s, table(s))).toBe(true);
+    expect(headerRow(table(s))).toBe(true);
   });
 
   it('a rule under it and every non-empty cell bold', () => {
     const s = lines(R`\begin{tabular}{lll}`, R`\textbf{A} & \textbf{B} & \\`, R`\hline`, R`1 & 2 & 3 \\`, R`\end{tabular}`);
-    expect(headerRow(s, table(s))).toBe(true);
+    expect(headerRow(table(s))).toBe(true);
   });
 
   it('not guessed: no rule under it, a cell not bold, one row only, a rule above only', () => {
-    expect(headerRow(T1, table(T1))).toBe(false);
-    expect(headerRow(T2, table(T2))).toBe(false);
+    expect(headerRow(table(T1))).toBe(false);
+    expect(headerRow(table(T2))).toBe(false);
     const notAllBold = lines(R`\begin{tabular}{ll}`, R`\textbf{A} & B \\`, R`\hline`, R`1 & 2 \\`, R`\end{tabular}`);
-    expect(headerRow(notAllBold, table(notAllBold))).toBe(false);
+    expect(headerRow(table(notAllBold))).toBe(false);
     const oneRow = lines(R`\begin{tabular}{l}`, R`\textbf{A} \\`, R`\hline`, R`\end{tabular}`);
-    expect(headerRow(oneRow, table(oneRow))).toBe(false);
+    expect(headerRow(table(oneRow))).toBe(false);
     const empty = lines(R`\begin{tabular}{ll}`, R` & \\`, R`\hline`, R`1 & 2 \\`, R`\end{tabular}`);
-    expect(headerRow(empty, table(empty))).toBe(false);
+    expect(headerRow(table(empty))).toBe(false);
   });
 });
 

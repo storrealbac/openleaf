@@ -275,7 +275,7 @@ export function NewFromZoteroDialog({ session, files, open, onOpenChange, onOpen
 
 export type NewFromZoteroStage = 'connect' | 'choose' | 'fetching' | 'done';
 
-export interface NewFromZoteroDialogViewProps {
+interface NewFromZoteroDialogViewProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   onOpenChangeComplete?(open: boolean): void;
@@ -321,7 +321,7 @@ export interface NewFromZoteroDialogViewProps {
   onOpenFile(): void;
 }
 
-export function NewFromZoteroDialogView(props: NewFromZoteroDialogViewProps) {
+function NewFromZoteroDialogView(props: NewFromZoteroDialogViewProps) {
   const t = useT('editor');
   const { open, onOpenChange, stage, confirmReplace } = props;
   const fetching = stage === 'fetching';

@@ -25,7 +25,7 @@ export function SpellingNote({ spelling, active, onRetry }: { spelling: ProjectS
 }
 
 /** The note for a state. */
-export function SpellingNoteView({ state, active, onRetry }: { state: SpellingState; active: boolean; onRetry(): void }) {
+function SpellingNoteView({ state, active, onRetry }: { state: SpellingState; active: boolean; onRetry(): void }) {
   const t = useT('editor');
   const [dismissed, setDismissed] = useState(false);
   const loading = active && state.status === 'loading';

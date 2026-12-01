@@ -54,7 +54,7 @@ function readOnce(source: string): TableRead | null {
   if ('reason' in t) return t.reason === 'not-a-table' ? null : { kind: 'unsupported', reason: t.reason };
   // The grammar and the reader must agree on where the table ends; otherwise it is not certain.
   if (t.from !== 0 || t.to !== source.length || !GRID_ENVIRONMENTS.has(t.environment)) return { kind: 'unsupported', reason: 'unbalanced' };
-  return { kind: 'table', model: { source, table: t, header: headerRow(source, t) } };
+  return { kind: 'table', model: { source, table: t, header: headerRow(t) } };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -187,7 +187,7 @@ function allBold(cell: TabularCell): boolean | null {
  * first one (`\hline` or `\midrule`), and either booktabs (`\toprule` above it, `\midrule`
  * under it) or every non-empty cell of it bold. Otherwise no header semantics: not guessed.
  */
-export function headerRow(_source: string, t: Tabular): boolean {
+export function headerRow(t: Tabular): boolean {
   const [first, second] = t.rows as [TabularRow | undefined, TabularRow | undefined];
   if (!first || !second || second.borderTop === 'none') return false;
   if (first.borderTop === 'rule' && second.borderTop === 'rule') return true;

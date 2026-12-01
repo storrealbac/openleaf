@@ -1,5 +1,6 @@
-import type { CompileChoices, CompileState, PdfBox } from '@core/application';
+import type { CompileChoices, CompileState } from '@core/application';
 import { usePdfViewerLabels, useT } from '@lib/i18n';
+import type { PdfHighlight } from '@lib/pdf-viewer';
 // PDF.js loads when a PDF is to be shown (apps/web/CODE-SPLITTING.md).
 import { PdfViewer } from '../../lazy/pdf-viewer';
 import { Button, Progress } from '@lib/ui';
@@ -54,7 +55,7 @@ export function PdfPane({
   onShowLog(): void;
   choices?: CompileChoices;
   onChoicesChange?(patch: Partial<CompileChoices>): void;
-  highlight?: { box: PdfBox; token: number } | null;
+  highlight?: PdfHighlight | null;
   onLocate?(p: { page: number; x: number; y: number }): void;
   /** The shown PDF's SyncTeX data is read (for the end-to-end tests: `data-locate`). */
   locateReady?: boolean;

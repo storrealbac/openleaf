@@ -94,11 +94,6 @@ export function isOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
-/** Whether an abort came from the caller's own cancel. */
-export function isAbort(error: unknown, signal: AbortSignal): boolean {
-  return signal.aborted && (error === signal.reason || (error instanceof DOMException && error.name === 'AbortError'));
-}
-
 /** The default file name of a new linked file. */
 export const DEFAULT_BIB_PATH = 'references.bib';
 

@@ -40,7 +40,7 @@ export function InsertTableDialog({ session, files, onInsert, onClosed }: Insert
   );
 }
 
-export interface InsertTableDialogViewProps {
+interface InsertTableDialogViewProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   onOpenChangeComplete?(open: boolean): void;
@@ -56,7 +56,7 @@ const sizeOf = (value: string): number | null => {
   return value.trim() !== '' && isTableSize(n) ? n : null;
 };
 
-export function InsertTableDialogView(props: InsertTableDialogViewProps) {
+function InsertTableDialogView(props: InsertTableDialogViewProps) {
   const t = useT('editor');
   const id = useId();
   const { labels } = props;

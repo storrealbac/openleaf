@@ -106,10 +106,6 @@ export class ZoteroClient {
   }
 }
 
-/** Why an operation's signal fired. */
-export const FORGOTTEN = Symbol('forgotten');
-export const SUPERSEDED = Symbol('superseded');
-
 /** One port call: its name, its signals and its share of the wait budget. */
 export interface Operation {
   name: string;

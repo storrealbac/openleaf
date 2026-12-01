@@ -134,7 +134,7 @@ export function LinkedFileBar({ session, path, link, readOnly, now = Date.now }:
   );
 }
 
-export interface LinkedFileBarViewProps {
+interface LinkedFileBarViewProps {
   path: string;
   link: FileLink;
   /** The time "refreshed … ago" counts from. */
@@ -152,7 +152,7 @@ export interface LinkedFileBarViewProps {
   onCancelUnlink(): void;
 }
 
-export function LinkedFileBarView(props: LinkedFileBarViewProps) {
+function LinkedFileBarView(props: LinkedFileBarViewProps) {
   const t = useT('editor');
   const { i18n } = useTranslation();
   const { path, link, canEdit, state } = props;

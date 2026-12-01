@@ -44,7 +44,7 @@ export interface PdfViewerProps {
   theme: 'light' | 'dark';
   labels: PdfViewerLabels;
   onPointClick?(p: { page: number; x: number; y: number }): void;   // PDF points, origin bottom-left
-  highlight?: { box: PdfBox; token: number } | null;    // scrolls the box into view and marks it briefly; a new token repeats it for the same box
+  highlight?: PdfHighlight | null;    // scrolls the box into view and marks it briefly; a new token repeats it for the same box
   onLocate?(p: { page: number; x: number; y: number }): void;   // the user asked where this place comes from (double click, or the context key on a focused page)
   /**
    * For tests and stories only: how long a highlight stays, in milliseconds,

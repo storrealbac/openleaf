@@ -98,7 +98,7 @@ export function ZoteroAccountDialog({ open, onOpenChange }: { open: boolean; onO
   );
 }
 
-export interface ZoteroAccountDialogViewProps {
+interface ZoteroAccountDialogViewProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   account: ReferenceAccount | null;
@@ -113,7 +113,7 @@ export interface ZoteroAccountDialogViewProps {
   onForget(): void;
 }
 
-export function ZoteroAccountDialogView(props: ZoteroAccountDialogViewProps) {
+function ZoteroAccountDialogView(props: ZoteroAccountDialogViewProps) {
   const t = useT('editor');
   const { open, onOpenChange, account, connecting } = props;
   return (

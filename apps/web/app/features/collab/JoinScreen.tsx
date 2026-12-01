@@ -163,7 +163,7 @@ export function JoinScreen({ remoteId, via }: { remoteId: string | null; via: 'l
   );
 }
 
-export interface JoinViewProps {
+interface JoinViewProps {
   stage: JoinStage;
   onSignIn(): void;
   onPrepareSignIn(): void;
@@ -173,7 +173,7 @@ export interface JoinViewProps {
   onRetry(): void;
 }
 
-export function JoinView({ stage, onSignIn, onPrepareSignIn, onApprove, onRetryChooser, onRetry }: JoinViewProps) {
+function JoinView({ stage, onSignIn, onPrepareSignIn, onApprove, onRetryChooser, onRetry }: JoinViewProps) {
   const t = useT('projects');
   const back = (
     <Link to="/projects" className={buttonVariants({ variant: 'outline' })}>

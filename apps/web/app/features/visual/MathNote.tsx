@@ -20,7 +20,7 @@ export function MathNote({ math, active }: { math: MathLoading; active: boolean 
  * - when it could not be loaded: one note that formulas stay source, with "Try again" and a way
  *   to hide it. Never a dialog, never a toast. A polite live region, always there.
  */
-export function MathNoteView({ status, active, onRetry }: { status: MathStatus; active: boolean; onRetry(): void }) {
+function MathNoteView({ status, active, onRetry }: { status: MathStatus; active: boolean; onRetry(): void }) {
   const t = useT('editor');
   const [dismissed, setDismissed] = useState(false);
   const loading = active && status === 'loading';

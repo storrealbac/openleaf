@@ -97,7 +97,7 @@ export function InsertFigureDialog({ session, files, imageUrl, onInsert, onClose
   );
 }
 
-export interface InsertFigureDialogViewProps {
+interface InsertFigureDialogViewProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   onOpenChangeComplete?(open: boolean): void;
@@ -116,7 +116,7 @@ export interface InsertFigureDialogViewProps {
 
 type UploadProblem = { kind: 'folder' } | { kind: 'name' | 'type' | 'failed'; name: string };
 
-export function InsertFigureDialogView(props: InsertFigureDialogViewProps) {
+function InsertFigureDialogView(props: InsertFigureDialogViewProps) {
   const t = useT('editor');
   const id = useId();
   const { images, labels } = props;

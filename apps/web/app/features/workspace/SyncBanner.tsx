@@ -52,7 +52,7 @@ export function SyncBanner({ session }: { session: ProjectSession }) {
   );
 }
 
-export interface SyncBannerViewProps {
+interface SyncBannerViewProps {
   sync: SyncState;
   busy?: boolean;
   onSignIn(): void;
@@ -63,7 +63,7 @@ export interface SyncBannerViewProps {
   onRetry(): void;
 }
 
-export function SyncBannerView({ sync, busy = false, onSignIn, onPrepareSignIn, onSaveAsNew, onKeepLocal, onRetry }: SyncBannerViewProps) {
+function SyncBannerView({ sync, busy = false, onSignIn, onPrepareSignIn, onSaveAsNew, onKeepLocal, onRetry }: SyncBannerViewProps) {
   const t = useT('editor');
   const kind =
     sync.status === 'needs-sign-in'

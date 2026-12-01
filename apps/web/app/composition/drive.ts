@@ -106,8 +106,3 @@ export function driveServices(store: ProjectStorePort): DriveServices {
     },
   };
 }
-
-/** A Drive file's name without the project-file extension, for display. */
-export function remoteDisplayName(name: string): string {
-  return name.replace(/\.texproj$/i, '') || name;
-}

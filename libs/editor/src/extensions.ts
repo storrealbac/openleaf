@@ -136,8 +136,6 @@ export const caretLineBand = ViewPlugin.fromClass(
  */
 export const appShortcutsLeftToTheApp: Extension = Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => true, preventDefault: true }]));
 
-/** The default size of the editor's text, in CSS pixels (theme.ts). */
-export const DEFAULT_FONT_SIZE = 14;
 export const MIN_FONT_SIZE = 8;
 export const MAX_FONT_SIZE = 48;
 

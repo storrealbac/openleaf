@@ -12,7 +12,6 @@ export type FormatToolbarCommand = 'bold' | 'italic' | 'itemize' | 'enumerate' |
 export type InsertCommand = 'insertFigure' | 'insertTable';
 export type ToolbarCommand = FormatToolbarCommand | InsertCommand;
 
-export const INSERT_COMMANDS: readonly InsertCommand[] = ['insertFigure', 'insertTable'];
 export const isInsertCommand = (c: ToolbarCommand): c is InsertCommand => c === 'insertFigure' || c === 'insertTable';
 export type HeadingLevel = 'text' | 'section' | 'subsection' | 'subsubsection' | 'paragraph';
 

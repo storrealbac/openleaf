@@ -12,7 +12,7 @@ import { formatSyncedAt, offersRetry, shownOf, statusKey, switchEnabled, switchO
 /** Where the switch is shown: the dashboard's side list (under the tags), or the editor settings (beside "My words"). */
 export type PersonalSyncPlace = 'dashboard' | 'editor';
 
-export interface PersonalSyncViewProps {
+interface PersonalSyncViewProps {
   place: PersonalSyncPlace;
   shown: PersonalSyncShown;
   /** Signed in to Google now: "Try again" needs it. */
@@ -29,7 +29,7 @@ export interface PersonalSyncViewProps {
  * sentence, then where it stands in words (role="status"), what turning it off does while it is on,
  * and "Try again" after a declined permission or an error. The same view in both places.
  */
-export function PersonalSyncView({ place, shown, signedIn, onTurnOn, onTurnOff, prepare }: PersonalSyncViewProps) {
+function PersonalSyncView({ place, shown, signedIn, onTurnOn, onTurnOff, prepare }: PersonalSyncViewProps) {
   const t = useT('projects');
   const { i18n } = useTranslation();
   const ids = { title: useId(), what: useId(), status: useId() };

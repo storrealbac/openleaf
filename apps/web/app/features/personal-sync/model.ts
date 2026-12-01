@@ -27,9 +27,6 @@ export type PersonalSyncShown =
 
 export type PersonalSyncKind = PersonalSyncShown['kind'];
 
-/** Every kind, in the order the stories show them. */
-export const PERSONAL_SYNC_KINDS: readonly PersonalSyncKind[] = ['needs-sign-in', 'off', 'turned-off', 'asking', 'syncing', 'synced', 'offline', 'declined', 'error'];
-
 export interface ShownInput {
   state: PersonalSyncState;
   /** The Google account is signed in now (not signed out, signing in or expired). */

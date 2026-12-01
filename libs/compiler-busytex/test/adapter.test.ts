@@ -272,6 +272,42 @@ describe('the engine started again while the browser is offline (engine assets, 
   });
 });
 
+describe('a manifest that breaks off half way', () => {
+  it('fails the load as a network error, and a retry loads', async () => {
+    vi.stubGlobal('fetch', async () => {
+      const parts = [new TextEncoder().encode('{"version":"test","engine":{')];
+      return new Response(
+        new ReadableStream({
+          pull(controller) {
+            const part = parts.shift();
+            if (part) controller.enqueue(part);
+            else controller.error(new TypeError('network error'));
+          },
+        }),
+      );
+    });
+    const c = compiler();
+    const warm = watch(c.warmUp());
+    await vi.waitFor(() => expect(warm.state).toBe('rejected'));
+    expect(warm.value).toBeInstanceOf(CompilerNetworkError);
+    expect(worker(0).terminated).toBe(true);
+
+    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => MANIFEST }));
+    const retry = watch(c.warmUp());
+    await settle();
+    worker(1).send({ type: 'ready' });
+    await settle();
+    expect(retry.state).toBe('resolved');
+  });
+
+  it('a whole answer that is not a manifest is not the network’s fault', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<!doctype html>'));
+    const warm = watch(compiler().warmUp());
+    await vi.waitFor(() => expect(warm.state).toBe('rejected'));
+    expect(warm.value).not.toBeInstanceOf(CompilerNetworkError);
+  });
+});
+
 describe("a worker whose own script does not arrive (engine assets, cx3)", () => {
   it('fails the load as a network error for every caller that waits, also when the manifest never comes; a retry loads', async () => {
     vi.stubGlobal('fetch', hanging([]));

@@ -75,6 +75,48 @@ async function join(roomId: string, headers: Record<string, string> = {}): Promi
   return client;
 }
 
+/**
+ * A client end that gets the relay's close frame and leaves it unanswered, so it can still send: what a
+ * browser's socket is when its "ping" crosses the relay's close frame on the way.
+ */
+interface HalfOpenClient { socket: WebSocket; texts: string[]; closed: number | null }
+
+async function halfOpen(roomId: string, address: string): Promise<HalfOpenClient> {
+  const response = await exports.default.fetch(`http://${RELAY_HOST}/r/${roomId}`, {
+    headers: { Origin: RELAY_ORIGIN, Upgrade: 'websocket', 'CF-Connecting-IP': address },
+  });
+  const socket = response.webSocket;
+  if (!socket) throw new Error(`no socket, status ${response.status}`);
+  const client: HalfOpenClient = { socket, texts: [], closed: null };
+  socket.addEventListener('message', (event) => {
+    if (typeof event.data === 'string') client.texts.push(event.data);
+  });
+  socket.addEventListener('close', (event) => {
+    client.closed = event.code;
+  });
+  socket.accept({ allowHalfOpen: true });
+  return client;
+}
+
+/**
+ * The text answers to a "ping". A frame follows the ping on the same socket: once the object's handler
+ * ran for it, the runtime has dealt with the ping, and a request to the Worker gives the client's events
+ * a turn. So an empty list means no answer, not an answer still on its way.
+ */
+async function answersToPing(client: HalfOpenClient): Promise<string[]> {
+  const handler = vi.spyOn(Room.prototype, 'webSocketMessage');
+  try {
+    client.socket.send(HEARTBEAT.request);
+    client.socket.send(new Uint8Array([7]));
+    await until(() => handler.mock.calls.length > 0, 'the frame after the ping');
+    const health = await exports.default.fetch(`http://${RELAY_HOST}/health`);
+    await health.body?.cancel();
+    return [...client.texts];
+  } finally {
+    handler.mockRestore();
+  }
+}
+
 async function exchange(a: TestClient, b: TestClient, tag: number): Promise<void> {
   const [atA, atB] = [a.binaries.length, b.binaries.length];
   a.ws.send(new Uint8Array([tag, 1]));
@@ -199,6 +241,44 @@ describe('Worker relay', { timeout: 20_000 }, () => {
     expect(recentOf(after.attachments, '192.0.2.3')).toBeGreaterThanOrEqual(1);
     expect(recentOf(after.attachments, '192.0.2.4')).toBeGreaterThanOrEqual(1);
     expect([a.closed, b.closed, c.closed]).toEqual([null, null, null]);
+  });
+
+  // The client counts a relay that refused it as open again once its "ping" is answered
+  // (libs/transport-relay), so the runtime's automatic response must stay silent on a closed socket.
+  // This is what the workerd of this package does. Production runs the same open-source runtime
+  // (io/legacy-hibernation-manager.c++ checks `closedOutgoingConnection`); these tests do not ask it.
+  describe('the automatic heartbeat answer on a socket that the client has not finished closing', () => {
+    it('comes back while the relay keeps the socket (the check can fail)', async () => {
+      const client = await halfOpen(newRoomId(), '192.0.2.20');
+      expect(await answersToPing(client)).toEqual([HEARTBEAT.response]);
+      expect(client.closed).toBeNull();
+    });
+
+    it('does not come back after the relay refused the socket at the join', async () => {
+      const room = newRoomId();
+      for (let i = 0; i < LIMITS.maxPeersPerAddress; i++) await join(room, { 'CF-Connecting-IP': '192.0.2.21' });
+      const client = await halfOpen(room, '192.0.2.21');
+      await until(() => client.closed !== null, 'the refusal');
+      expect(client.closed).toBe(CLOSE.tooManyFromAddress);
+      expect(await answersToPing(client)).toEqual([]);
+    });
+
+    it('does not come back after the relay closed the socket, nor after the object was evicted on top of that', async () => {
+      const room = newRoomId();
+      const stub = env.ROOM.getByName(room);
+      const client = await halfOpen(room, '192.0.2.22');
+      await runInDurableObject(stub, (_instance: Room, state) => {
+        for (const ws of state.getWebSockets()) ws.close(1001, 'closed by the test');
+      });
+      await until(() => client.closed !== null, 'the close');
+      expect(await answersToPing(client)).toEqual([]);
+
+      await evictDurableObject(stub, { webSockets: 'hibernate' });
+      expect(await answersToPing(client)).toEqual([]);
+      // The frame after the ping woke a new instance; the socket is not a member there either.
+      const states = await runInDurableObject(stub, (_instance: Room, state) => state.getWebSockets().map((ws) => ws.readyState));
+      expect(states).not.toContain(WebSocket.OPEN);
+    });
   });
 });
 

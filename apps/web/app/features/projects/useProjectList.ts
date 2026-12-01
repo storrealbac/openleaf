@@ -86,6 +86,14 @@ export function useProjectList(app: App, driveEnabled: boolean): ProjectListStat
   useEffect(() => app.projects.onChange(refreshOrganization), [app, refreshOrganization]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
+
+  // Drive was unreachable: the list is read again as soon as the browser is back online, without a click.
+  const offline = state.remote === 'offline';
+  useEffect(() => {
+    if (!offline || typeof window === 'undefined') return;
+    window.addEventListener('online', reload);
+    return () => window.removeEventListener('online', reload);
+  }, [offline, reload]);
   const forget = useCallback((keys: readonly string[]) => {
     const gone = new Set(keys);
     setState((s) => (s.projects ? { ...s, projects: s.projects.filter((p) => !gone.has(p.key)) } : s));

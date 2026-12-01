@@ -685,6 +685,8 @@ class Session implements ProjectSession {
     else this.collab.setAccess(access);
     // After a rotation by someone else this device's key may need listing again (it is, unless removed).
     if (this.readRemote && this.deviceKey && this.getRole() === 'editor') this.register(access, this.deviceKey);
+    // Sharing turned on in another tab or on another device, after this session's first read of Drive.
+    if (!this.collab.isJoined()) this.maybeJoin();
   }
 
   /**

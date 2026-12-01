@@ -7,14 +7,16 @@ Layout, commands and import rules: `README.md`. Design, decisions and how the wo
 
 - **Search with git.** Use `git ls-files` and `git grep`. `.claude/worktrees/` holds dozens of whole
   copies of the repository, so a recursive search from the root reads all of them.
-- **One test run at a time on the machine.** The owner's computer has run out of memory twice under
-  parallel browser tests. Put every test command behind the lock:
-  `flock "$(git rev-parse --git-common-dir)/test.lock" bun x vitest run <one test file>` from the
-  package's folder. An agent runs single test files. The suites (`bun run selftest`, `turbo run test`,
-  Playwright) and anything in `libs/compiler-busytex` belong to the organizer, who runs them behind the
-  same lock when no agent is working.
+- **One heavy command at a time on the machine, and the whole session under 5 GB of memory.** The
+  owner's computer has run out of memory three times under parallel agents. Put every type check,
+  lint, test file, install and model check behind the one lock:
+  `flock "$(git rev-parse --git-common-dir)/test.lock" <command>`. An agent runs single test files
+  (`bun x vitest run <one test file>` from the package's folder). The suites (`bun run selftest`,
+  `turbo run test`, Playwright) and anything in `libs/compiler-busytex` belong to the organizer, who
+  runs them behind the same lock when no agent is working. The organizer runs three or four agents at
+  a time and caps the session's memory before starting them.
 - **Check your own package.** `bun run typecheck` in the package folder, and
-  `bun x eslint --max-warnings 0 <paths>` from the root.
+  `bun x eslint --max-warnings 0 <paths>` from the root, each behind the lock.
 - **`main` publishes.** A push or merge to `main` deploys the site after a green self-test
   (`.github/workflows/deploy.yml`). Work on a branch and leave pushing to the owner.
 - **Behaviour changes need a cause.** With a valid configuration, observable behaviour, public import

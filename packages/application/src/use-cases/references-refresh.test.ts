@@ -1,6 +1,6 @@
 // ProjectSession.references when two fetches, or a fetch and a collaborator's change, cross: the export is
 // held open by the test and answered late, in the order the formal review found (references-refresh cx1, cx2,
-// cx4, cx5). A change made on the session's document while an export is held stands for a collaborator's update
+// cx4 to cx6). A change made on the session's document while an export is held stands for a collaborator's update
 // arriving over the relay: the relay applies exactly that change to this document.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ports, ProjectSession } from '../index';
@@ -289,6 +289,59 @@ describe('references: a replace of a linked file that a collaborator refreshes d
     await other;
     expect(s.document.readText('refs.bib')).toBe(answer?.text);
     expect(s.references.links().get('refs.bib')?.collectionId).toBe(reading.collectionId);
+    await s.close();
+  });
+});
+
+describe('references: a replace of a file that stops being the one that was confirmed during the fetch (cx6)', () => {
+  it('a file that got another source meanwhile keeps it: the replace writes nothing and says so', async () => {
+    const { s, held, hold } = await setup();
+    await s.references.link('refs.bib', thesis, NAMES);
+    hold();
+    // Ada confirmed the replace of refs.bib with the whole library; Bob, with the reading list. Bob's lands first.
+    const ada = outcome(s.references.link('refs.bib', { ...thesis, collectionId: null }, { library: 'Ada Lovelace', collection: null }));
+    const bob = s.references.link('refs.bib', reading, READING);
+    await vi.advanceTimersByTimeAsync(0);
+    heldAt(held, 1).resolve(await heldAt(held, 1).answer());
+    await bob;
+    const text = s.document.readText('refs.bib');
+    const link = s.references.links().get('refs.bib');
+    const sent = updates(s);
+    heldAt(held, 0).resolve(await heldAt(held, 0).answer());
+    const result = await ada;
+    expect(s.document.readText('refs.bib')).toBe(text);
+    expect(s.references.links().get('refs.bib')).toEqual(link);
+    expect(sent).toEqual([]);
+    expect(result).toEqual({ error: expect.any(LinkTargetChangedError) });
+    await s.close();
+  });
+
+  it('a file that was unlinked, linked for the first time, removed or renamed away meanwhile is not the confirmed one: nothing is written', async () => {
+    const { s, held, hold } = await setup();
+    await s.references.link('refs.bib', thesis, NAMES);
+    s.document.createText('plain.bib', '@book{mine, title={Typed by hand}}\n');
+    await s.references.link('gone.bib', thesis, NAMES);
+    await s.references.link('moved.bib', thesis, NAMES);
+    const other = s.references.links().get('refs.bib');
+    if (!other) throw new Error('refs.bib is not linked');
+    hold();
+    const during = async (path: string, change: () => void) => {
+      const at = held.length;
+      const replace = outcome(s.references.link(path, reading, READING));
+      await vi.advanceTimersByTimeAsync(0);
+      change();
+      const sent = updates(s);
+      heldAt(held, at).resolve(await heldAt(held, at).answer());
+      expect(await replace).toEqual({ error: expect.any(LinkTargetChangedError) });
+      expect(sent).toEqual([]);
+    };
+    await during('refs.bib', () => s.document.setFileLink('refs.bib', null));
+    await during('plain.bib', () => s.document.setFileLink('plain.bib', other));
+    await during('gone.bib', () => s.document.remove('gone.bib'));
+    await during('moved.bib', () => s.document.rename('moved.bib', 'bib/moved.bib'));
+    expect(s.document.readText('plain.bib')).toContain('Typed by hand');
+    expect(s.document.listFiles().has('gone.bib')).toBe(false);
+    expect(s.document.listFiles().has('moved.bib')).toBe(false);
     await s.close();
   });
 });

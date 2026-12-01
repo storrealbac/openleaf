@@ -86,7 +86,8 @@ export function CompileStatus({ state, stats, compiles, onClick }: { state: Comp
       data-compiles={compiles}
       onClick={onClick}
       className={cn(
-        'max-w-56 min-w-0 gap-1.5 px-2 font-normal',
+        // The text gives way (cut with an ellipsis, down to the icon) before any control is pushed out of the window.
+        'max-w-56 min-w-8 shrink-[1000] gap-1.5 px-2 font-normal',
         tone === 'ok' && 'text-muted-foreground',
         tone === 'muted' && 'text-muted-foreground',
         tone === 'error' && 'bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive',

@@ -21,8 +21,26 @@ export class MemoryPersonalSyncStore implements PersonalSyncStorePort {
 
   save(record: PersonalSyncRecord): Promise<void> {
     if (this.failSaves) return Promise.reject(this.failSaves);
+    this.put(record);
+    return Promise.resolve();
+  }
+
+  /** Read, change and write with nothing in between, as the adapter's single transaction. */
+  update(change: (current: PersonalSyncRecord) => PersonalSyncRecord): Promise<PersonalSyncRecord> {
+    if (this.failSaves) return Promise.reject(this.failSaves);
+    const current = this.record === null ? EMPTY_PERSONAL_SYNC_RECORD : parsePersonalSyncRecord(this.record);
+    let next: PersonalSyncRecord;
+    try {
+      next = change(current);
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+    this.put(next);
+    return Promise.resolve(parsePersonalSyncRecord(this.record));
+  }
+
+  private put(record: PersonalSyncRecord): void {
     this.record = JSON.parse(JSON.stringify({ ...record, base: record.base ? personalDataDocument(record.base) : null })) as unknown;
     this.saves++;
-    return Promise.resolve();
   }
 }

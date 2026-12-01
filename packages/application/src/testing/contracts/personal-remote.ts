@@ -142,6 +142,7 @@ const S = {
   roundTrip: 'save then load (here and after a reload) gives the record back, the base as data',
   replace: 'a save replaces the whole record',
   unreadable: 'a record it cannot read loads as empty; a record partly wrong keeps what is right',
+  update: 'update changes the record as stored now (another tab\'s save included) in one step; a change that throws writes nothing',
 } as const;
 
 /** The case names of personalSyncStoreContract. */
@@ -185,6 +186,23 @@ export function personalSyncStoreContract(factory: () => PersonalSyncStoreHarnes
       expect(loaded.base?.words).toEqual(['ok']);
       expect(loaded.base?.organization).toEqual(EMPTY_ORGANIZATION);
       expect(loaded.syncedAt).toBe(5);
+    });
+
+    // The rule the sync relies on with several tabs: a choice another tab stored is never overwritten by a change made
+    // from an older read.
+    test(S.update, async () => {
+      const h = await factory();
+      const other = h.make();
+      await other.save({ choice: 'off', base: sample(), account: 'ada@example.test', syncedAt: 1 });
+      expect(await h.store.update((r) => ({ ...r, syncedAt: 2 }))).toEqual({ choice: 'off', base: sample(), account: 'ada@example.test', syncedAt: 2 });
+      await Promise.all([h.store.update((r) => ({ ...r, choice: 'on' })), other.update((r) => ({ ...r, account: 'bob@example.test' }))]);
+      expect(await h.make().load()).toEqual({ choice: 'on', base: sample(), account: 'bob@example.test', syncedAt: 2 });
+      await expect(
+        h.store.update(() => {
+          throw new Error('no change');
+        }),
+      ).rejects.toThrow('no change');
+      expect(await h.make().load()).toEqual({ choice: 'on', base: sample(), account: 'bob@example.test', syncedAt: 2 });
     });
   });
 }

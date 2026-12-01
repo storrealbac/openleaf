@@ -6,8 +6,14 @@
 // load() hands back a record that is always usable: a record it cannot read
 // loads as EMPTY_PERSONAL_SYNC_RECORD (off, no base), and the base goes
 // through parsePersonalData (@core/domain). save() replaces the record in one
-// step. Two tabs share the record (the last save wins: each save is a whole
-// record made by one finished sync, so either is a correct base).
+// step. update() reads the record as stored now and writes what `change` makes
+// of it, in one step (one IndexedDB readwrite transaction): no save of another
+// tab can land between the read and the write.
+//
+// Every tab of the browser shares the record, so a tab reads it again before
+// each decision instead of trusting its own copy: a choice another tab stored
+// ('off', 'declined') wins, and a sync stores its base with update(), keeping
+// whatever choice is stored.
 import { parsePersonalData, type PersonalData } from '@core/domain';
 
 /** 'declined': the user turned it on and then declined the permission (or took it back); nothing asks again until turnOn. */
@@ -36,4 +42,6 @@ export function parsePersonalSyncRecord(json: unknown): PersonalSyncRecord {
 export interface PersonalSyncStorePort {
   load(): Promise<PersonalSyncRecord>;
   save(record: PersonalSyncRecord): Promise<void>;
+  /** Reads the stored record, writes `change(record)` in the same step and answers what was written. `change` must not await. */
+  update(change: (current: PersonalSyncRecord) => PersonalSyncRecord): Promise<PersonalSyncRecord>;
 }

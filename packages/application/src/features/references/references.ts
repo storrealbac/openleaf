@@ -27,10 +27,11 @@
  * merge. close() aborts a fetch in flight and drops every listener.
  */
 import { checkBibKeys, normalizePath, parseBibEntries, type BibEntry, type BibKeyReport } from '@core/domain';
-import type { ProjectReferences, ProjectRole } from '../index';
-import type { FileLink, ProjectDocument } from '../shared/ports/project-document';
-import type { ReferenceSourcePort, ReferenceSourceRef } from '../ports/reference-source';
-import { ReadOnlyProjectError } from '../shared/errors';
+import type { ProjectReferences } from './api';
+import type { ProjectRole } from '../../shared/roles';
+import type { FileLink, ProjectDocument } from '../../shared/ports/project-document';
+import type { ReferenceSourcePort, ReferenceSourceRef } from './reference-source-port';
+import { ReadOnlyProjectError } from '../../shared/errors';
 
 /** refresh() of a file that has no link, or lost it (unlinked, removed, linked elsewhere) while the export was on its way. */
 export class NotLinkedError extends Error {}

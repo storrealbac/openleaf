@@ -21,7 +21,7 @@ import type { StoredProject } from '../shared/ports/project-store';
 import { CollabSession } from './collab';
 import { SessionHistory } from './history';
 import { SessionReview } from './review';
-import { SessionReferences } from './references';
+import { SessionReferences } from '../features/references/references';
 import { SessionLocate } from '../features/locate/locate';
 import { SessionIndex } from './project-index';
 import { SessionSpelling, spellingPorts } from './spelling';

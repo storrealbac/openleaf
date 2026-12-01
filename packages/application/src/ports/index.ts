@@ -32,7 +32,7 @@ export type {
   VersionInfo,
 } from '../shared/ports/project-document';
 export type { ProjectMeta, ProjectStorePort, StoredProject } from '../shared/ports/project-store';
-export { ReferenceAuthError, ReferenceBusyError, ReferenceNetworkError, ReferenceNotFoundError } from './reference-source';
+export { ReferenceAuthError, ReferenceBusyError, ReferenceNetworkError, ReferenceNotFoundError } from '../features/references/reference-source-port';
 export type {
   BibFormat,
   ReferenceAccount,
@@ -41,7 +41,7 @@ export type {
   ReferenceLibrary,
   ReferenceSourcePort,
   ReferenceSourceRef,
-} from './reference-source';
+} from '../features/references/reference-source-port';
 export { MAX_OWNER_NAME_LENGTH, RemoteAuthError, RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, ownerOf } from '../shared/ports/remote-store';
 export type { RemoteOwner, RemoteProjectMeta, RemoteProjectStorePort } from '../shared/ports/remote-store';
 export type { OrganizationPort } from './organization';

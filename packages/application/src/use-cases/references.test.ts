@@ -5,7 +5,7 @@ import { parseBibEntries } from '@core/domain';
 import type { Ports, ProjectSession } from '../index';
 import { NotLinkedError, ReadOnlyProjectError } from '../index';
 import type { Account } from '../shared/ports/auth';
-import { ReferenceAuthError, ReferenceNetworkError, ReferenceNotFoundError } from '../ports/reference-source';
+import { ReferenceAuthError, ReferenceNetworkError, ReferenceNotFoundError } from '../features/references/reference-source-port';
 import {
   FAKE_REFERENCE_COLLECTIONS,
   FAKE_REFERENCE_KEYS,

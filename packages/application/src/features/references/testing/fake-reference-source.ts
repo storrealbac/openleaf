@@ -10,7 +10,7 @@ import {
   type ReferenceLibrary,
   type ReferenceSourcePort,
   type ReferenceSourceRef,
-} from '../ports/reference-source';
+} from '../reference-source-port';
 
 /*
  * ReferenceSourcePort in memory (M4c): a FakeReferenceService stands for

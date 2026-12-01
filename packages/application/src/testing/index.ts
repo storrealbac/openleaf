@@ -20,8 +20,8 @@ export { authContract, type AuthHarness } from '../shared/testing/contracts/auth
 export { remoteProjectStoreContract, REMOTE_STORE_CAN_EDIT_CASES, REMOTE_STORE_OWNER_CASES, type RemoteStoreHarness } from '../shared/testing/contracts/remote-store';
 export { collabTransportContract, COLLAB_TRANSPORT_CASES, type CollabTransportHarness } from './contracts/collab-transport';
 export { sharingContract, SHARING_CASES, type SharingHarness } from './contracts/sharing';
-export { referenceSourceContract, REFERENCE_SOURCE_CASES, type ReferenceSourceHarness } from './contracts/reference-source';
-export { fakeReferenceHarness } from './fake-reference-harness';
+export { referenceSourceContract, REFERENCE_SOURCE_CASES, type ReferenceSourceHarness } from '../features/references/testing/reference-source-contract';
+export { fakeReferenceHarness } from '../features/references/testing/fake-reference-harness';
 export { spellCheckContract, SPELL_CHECK_CASES, SPELL_SAMPLES, type SpellCheckHarness, type SpellSample } from './contracts/spell-check';
 export { personalWordsContract, PERSONAL_WORDS_CASES, type PersonalWordsHarness } from './contracts/personal-words';
 export { organizationContract, ORGANIZATION_CASES, type OrganizationHarness } from './contracts/organization';

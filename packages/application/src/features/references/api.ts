@@ -1,0 +1,39 @@
+// What the references slice shows the rest of the application: the session's linked `.bib` files.
+// @core/application re-exports it from src/index.ts.
+import type { BibEntry, BibKeyReport } from '@core/domain';
+import type { FileLink } from '../../shared/ports/project-document';
+import type { ReferenceSourceRef } from './reference-source-port';
+
+/**
+ * Linked reference files (M4c): a `.bib` file fetched from the user's
+ * reference manager, with its link (FileLink) in the document. See
+ * references.ts.
+ *
+ * A fetch writes once: the file's text and its link change together, in one
+ * change of the document, only once the whole export has arrived. A cancelled
+ * or failed fetch changes nothing. The errors of the port (ReferenceAuthError,
+ * ReferenceNetworkError, ReferenceNotFoundError, ReferenceBusyError, the
+ * signal's reason) are passed on unchanged. The key is this device's
+ * (App.references): it never enters the session, the document or an error.
+ */
+export interface ProjectReferences {
+  links(): ReadonlyMap<string, FileLink>;
+  /** A link changed (here, by a collaborator, by a merge from Drive), or a `.bib` file did (entries() reads anew). */
+  onChange(listener: () => void): () => void;
+  /**
+   * Editors only (else ReadOnlyProjectError, and nothing is fetched). Fetches the source and writes it to `path`, a
+   * `.bib` path: a new file, or replacing the text of the text file there after the caller confirmed (a binary file
+   * there is refused before fetching). `entries`: what the BibTeX reader finds in the text.
+   */
+  link(path: string, source: ReferenceSourceRef, names: { library: string; collection: string | null }, opts?: { signal?: AbortSignal; onProgress?(done: number, total: number | null): void }): Promise<{ entries: number; keys: BibKeyReport }>;
+  /**
+   * Editors only, with this device's own key (none: the port's ReferenceAuthError). 'unchanged' when the service says
+   * nothing changed since the link's version, or the text it sends is the file's text: then nothing is touched. A file
+   * not linked, or unlinked, removed or linked elsewhere during the fetch: NotLinkedError, nothing written.
+   */
+  refresh(path: string, opts?: { signal?: AbortSignal; onProgress?(done: number, total: number | null): void }): Promise<{ status: 'unchanged' } | { status: 'updated'; entries: number; keys: BibKeyReport }>;
+  /** Editors only. The file stays, as an ordinary file; a file with no link is left alone. */
+  unlink(path: string): void;
+  /** Every entry of every `.bib` file of the project (linked or not), by path then line: read once and kept until one of those files changes. */
+  entries(): readonly (BibEntry & { path: string })[];
+}

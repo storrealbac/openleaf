@@ -9,8 +9,8 @@ import {
   type ReferenceAccount,
   type ReferenceSourcePort,
   type ReferenceSourceRef,
-} from '../../ports/reference-source';
-import { registrar, type ContractOptions } from '../../shared/testing/contracts/helpers';
+} from '../reference-source-port';
+import { registrar, type ContractOptions } from '../../../shared/testing/contracts/helpers';
 
 /**
  * What referenceSourceContract needs to drive one adapter and the service

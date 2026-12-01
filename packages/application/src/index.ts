@@ -1,6 +1,6 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { BibEntry, BibKeyReport, ChatMessage, FileChange, LabelEntry, ListedProject, Organization, ProjectAccess, TextRange, WordCount } from '@core/domain';
+import type { BibEntry, ChatMessage, FileChange, LabelEntry, ListedProject, Organization, ProjectAccess, TextRange, WordCount } from '@core/domain';
 import type { ArchivePort } from './shared/ports/archive';
 import type { ChatDocumentFactory } from './ports/chat-document';
 import type { AuthPort } from './shared/ports/auth';
@@ -9,8 +9,9 @@ import type { CompileChoices, CompileState } from './features/compile/api';
 import type { CompilerPort } from './features/compile/compiler-port';
 import type { ProjectLocate } from './features/locate/api';
 import type { CryptoPort } from './shared/ports/crypto';
-import type { CommentMessage, CommentThread, FileLink, FileTrackedChange, ProjectDocument, ProjectDocumentPort, VersionContent, VersionInfo } from './shared/ports/project-document';
-import type { ReferenceSourcePort, ReferenceSourceRef } from './ports/reference-source';
+import type { CommentMessage, CommentThread, FileTrackedChange, ProjectDocument, ProjectDocumentPort, VersionContent, VersionInfo } from './shared/ports/project-document';
+import type { ProjectReferences } from './features/references/api';
+import type { ReferenceSourcePort } from './features/references/reference-source-port';
 import type { ProjectMeta, ProjectStorePort } from './shared/ports/project-store';
 import type { RemoteProjectMeta, RemoteProjectStorePort } from './shared/ports/remote-store';
 import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
@@ -24,6 +25,7 @@ import type { ProjectRole } from './shared/roles';
 export * from './ports/index';
 export type { CompileChoices, CompileState } from './features/compile/api';
 export type { ProjectLocate } from './features/locate/api';
+export type { ProjectReferences } from './features/references/api';
 export type { ProjectRole } from './shared/roles';
 // The domain's types that the session's interfaces use, for the UI.
 export type { BibEntry, BibKeyReport, ChatMessage, ChatSegment, FileScan, LabelEntry, ListFilter, ListSort, ListedProject, Organization, PdfBox, Tag, WordCount } from '@core/domain';
@@ -40,7 +42,7 @@ export { NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from './s
 export { BEFORE_RESTORE_LABEL } from './use-cases/history';
 export { ReviewItemGoneError } from './use-cases/review';
 // NotLinkedError lives beside the references for the same reason.
-export { NotLinkedError } from './use-cases/references';
+export { NotLinkedError } from './features/references/references';
 export { BUILT_IN_WORDS } from './use-cases/spelling';
 // ChatError lives beside the chat for the same reason.
 export { ChatError } from './use-cases/chat';
@@ -190,39 +192,6 @@ export interface ProjectReview {
   reject(changeId: string): void;
   acceptAll(path?: string): number;      // how many; one change
   rejectAll(path?: string): number;      // how many; one change
-}
-/**
- * Linked reference files (M4c): a `.bib` file fetched from the user's
- * reference manager, with its link (FileLink) in the document. See
- * use-cases/references.ts.
- *
- * A fetch writes once: the file's text and its link change together, in one
- * change of the document, only once the whole export has arrived. A cancelled
- * or failed fetch changes nothing. The errors of the port (ReferenceAuthError,
- * ReferenceNetworkError, ReferenceNotFoundError, ReferenceBusyError, the
- * signal's reason) are passed on unchanged. The key is this device's
- * (App.references): it never enters the session, the document or an error.
- */
-export interface ProjectReferences {
-  links(): ReadonlyMap<string, FileLink>;
-  /** A link changed (here, by a collaborator, by a merge from Drive), or a `.bib` file did (entries() reads anew). */
-  onChange(listener: () => void): () => void;
-  /**
-   * Editors only (else ReadOnlyProjectError, and nothing is fetched). Fetches the source and writes it to `path`, a
-   * `.bib` path: a new file, or replacing the text of the text file there after the caller confirmed (a binary file
-   * there is refused before fetching). `entries`: what the BibTeX reader finds in the text.
-   */
-  link(path: string, source: ReferenceSourceRef, names: { library: string; collection: string | null }, opts?: { signal?: AbortSignal; onProgress?(done: number, total: number | null): void }): Promise<{ entries: number; keys: BibKeyReport }>;
-  /**
-   * Editors only, with this device's own key (none: the port's ReferenceAuthError). 'unchanged' when the service says
-   * nothing changed since the link's version, or the text it sends is the file's text: then nothing is touched. A file
-   * not linked, or unlinked, removed or linked elsewhere during the fetch: NotLinkedError, nothing written.
-   */
-  refresh(path: string, opts?: { signal?: AbortSignal; onProgress?(done: number, total: number | null): void }): Promise<{ status: 'unchanged' } | { status: 'updated'; entries: number; keys: BibKeyReport }>;
-  /** Editors only. The file stays, as an ordinary file; a file with no link is left alone. */
-  unlink(path: string): void;
-  /** Every entry of every `.bib` file of the project (linked or not), by path then line: read once and kept until one of those files changes. */
-  entries(): readonly (BibEntry & { path: string })[];
 }
 /**
  * The project index (M4e): every label, bibliography entry and file of the

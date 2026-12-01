@@ -1,4 +1,4 @@
-import type { ReferenceSourceHarness } from './contracts/reference-source';
+import type { ReferenceSourceHarness } from './reference-source-contract';
 import { FAKE_REFERENCE_COLLECTIONS, FAKE_REFERENCE_KEYS, FAKE_REFERENCE_LIBRARIES, FakeReferenceDevice, FakeReferenceService, FakeReferenceSource } from './fake-reference-source';
 
 /** The harness referenceSourceContract drives FakeReferenceSource with: a fresh service and device. */

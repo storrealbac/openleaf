@@ -848,3 +848,150 @@ describe('leaving a project in a room, and the tab closes while the goodbye is o
     await closeAll(w);
   });
 });
+
+describe("leaving the project while Drive is taking someone's rights away", () => {
+  /** Two editors, the saver and the one who stands by, and c, whom one of the two removes. */
+  async function twoAndCarol() {
+    const w = await room(['b', 'c']);
+    const [a, b, c] = w.browsers as [Browser, Browser, Browser];
+    // c cannot save: one of a and b is the saver.
+    (c.ports.auth as FakeAuth).expire();
+    await tick(1_000);
+    const s = a.session.getCollabState();
+    const [saver, standby] = s.status === 'live' && s.saver === 'me' ? [a, b] : [b, a];
+    return { w, c, saver, standby };
+  }
+
+  /** From now on Drive takes a removal, or a role, and its answer comes after release(). */
+  function heldAnswers(by: Browser, c: Browser): { release: () => void } {
+    const gate = deferred();
+    const remove = by.sharing.remove.bind(by.sharing);
+    by.sharing.remove = async (remoteId, personId) => {
+      await remove(remoteId, personId);
+      c.remote.revoked = true;
+      await gate.promise;
+    };
+    const setRole = by.sharing.setRole.bind(by.sharing);
+    by.sharing.setRole = async (remoteId, personId, role) => {
+      const person = await setRole(remoteId, personId, role);
+      c.remote.canEdit = role === 'editor';
+      await gate.promise;
+      return person;
+    };
+    return gate;
+  }
+
+  it.each([
+    ['the saver', 'removes c', 'saver', 'remove'],
+    ['an editor who stands by', 'removes c', 'standby', 'remove'],
+    ['the saver', 'makes c a viewer', 'saver', 'viewer'],
+    ['an editor who stands by', 'makes c a viewer', 'standby', 'viewer'],
+  ] as const)('%s %s and leaves: the new list reaches Drive, and the others leave the old room at their next check', async (_, __, who, what) => {
+    const x = await twoAndCarol();
+    const { w, c } = x;
+    const [by, other] = who === 'saver' ? [x.saver, x.standby] : [x.standby, x.saver];
+    const carol = await by.session.invite('c@example.test', 'editor');
+    const old = await accessOf(by);
+    const gate = heldAnswers(by, c);
+    const done = (what === 'remove' ? by.session.removePerson(carol.id) : by.session.setPersonRole(carol.id, 'viewer')).then(() => 'done');
+    await tick(10);
+    const closing = by.session.close();
+    await tick(10);
+    // The room is left at once, whatever Drive does.
+    expect(by.transport.rooms()).toEqual([]);
+    gate.release();
+    expect(await done).toBe('done');
+    await closing;
+    expect((await accessOf(by)).epoch).toBe(2);
+    await tick(1_000);
+    const next = (await driveFile(w, other)).access;
+    expect(next?.epoch).toBe(2);
+    expect(next?.editors.map((e) => e.email).sort()).toEqual(['a@example.test', 'b@example.test']);
+    await tick(REMOTE_CHECK_MS + 1_000);
+    expect(other.transport.rooms()).toEqual([next?.roomId]);
+    expect(next?.roomId).not.toBe(old.roomId);
+    await closeAll(w);
+  });
+
+  it('with Drive out of reach after that, the new list waits on the device, and the next time the project is opened there it is written', async () => {
+    const { w, c, standby, saver } = await twoAndCarol();
+    const carol = await standby.session.invite('c@example.test', 'editor');
+    const gate = heldAnswers(standby, c);
+    const done = standby.session.removePerson(carol.id).catch(() => {});
+    await tick(10);
+    const closing = standby.session.close();
+    await tick(10);
+    standby.remote.updateError = new RemoteNetworkError('no network');
+    gate.release();
+    await done;
+    await closing;
+    await tick(5_000);
+    expect(await driveEpoch(w, saver)).toBe(1);
+    expect((await accessOf(standby)).epoch).toBe(2);
+    standby.remote.updateError = null;
+    standby.session = await standby.app.openProject(standby.session.id);
+    watch(standby);
+    await tick(5_000);
+    expect(await driveEpoch(w, saver)).toBe(2);
+    await closeAll(w);
+  });
+
+  it('a removal that Drive refuses changes nothing, and the project still closes', async () => {
+    const { w, saver, standby } = await twoAndCarol();
+    const carol = await standby.session.invite('c@example.test', 'editor');
+    const gate = deferred();
+    standby.sharing.remove = async () => {
+      await gate.promise;
+      throw new RemoteNetworkError('no network');
+    };
+    const removal = standby.session.removePerson(carol.id).then(
+      () => 'removed',
+      (e: unknown) => String(e),
+    );
+    await tick(10);
+    const closing = standby.session.close();
+    await tick(10);
+    gate.release();
+    expect(await removal).toContain('no network');
+    await closing;
+    await tick(5_000);
+    expect([await driveEpoch(w, saver), (await accessOf(standby)).epoch]).toEqual([1, 1]);
+    expect(standby.app.lastRunsInFlight()).toBe(0);
+    await closeAll(w);
+  });
+
+  it('the browser asks before the tab goes while the answer is on its way, with the project open and after it was left', async () => {
+    const { w, c, standby } = await twoAndCarol();
+    const carol = await standby.session.invite('c@example.test', 'editor');
+    expect(standby.session.hasUnsynced()).toBe(false);
+    const gate = heldAnswers(standby, c);
+    const removal = standby.session.removePerson(carol.id);
+    await tick(10);
+    expect(standby.session.hasUnsynced()).toBe(true);
+    const closing = standby.session.close();
+    await tick(10);
+    expect(standby.app.lastRunsInFlight()).toBe(1);
+    gate.release();
+    await removal;
+    await closing;
+    await tick(1_000);
+    expect(standby.app.lastRunsInFlight()).toBe(0);
+    await closeAll(w);
+  });
+
+  it('the new list is stored on the device as soon as Drive has answered, not after the pause of the automatic save', async () => {
+    const { w, c, standby } = await twoAndCarol();
+    const carol = await standby.session.invite('c@example.test', 'editor');
+    const gate = heldAnswers(standby, c);
+    const upload = deferred();
+    standby.remote.beforeUpdate = upload.promise;
+    const removal = standby.session.removePerson(carol.id);
+    await tick(10);
+    gate.release();
+    await tick(10);
+    expect((await accessOf(standby)).epoch).toBe(2);
+    upload.release();
+    await removal;
+    await closeAll(w);
+  });
+});

@@ -1225,6 +1225,7 @@
     "errors": {
       "chooseImage": "Choose an image, or upload one.",
       "placement": "Choose at least one placement.",
+      "blocked": "This file cannot be edited now, so nothing is inserted. What you typed stays here.",
       "number": "Enter a whole number from {{min}} to {{max}}.",
       "uploadName": "{{name}} cannot be used in LaTeX as it is named. Rename it without { } # % & ~ ^ or quotation marks, then upload it again.",
       "uploadType": "{{name}} is not a PNG, JPEG or PDF image.",

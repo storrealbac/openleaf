@@ -1258,6 +1258,7 @@
     "errors": {
       "chooseImage": "Elige una imagen o sube una.",
       "placement": "Elige al menos una ubicación.",
+      "blocked": "Este archivo no se puede editar ahora, así que no se inserta nada. Lo que escribiste se queda aquí.",
       "number": "Escribe un número entero de {{min}} a {{max}}.",
       "uploadName": "{{name}} no puede usarse en LaTeX con ese nombre. Cámbiale el nombre sin { } # % & ~ ^ ni comillas y vuelve a subirla.",
       "uploadType": "{{name}} no es una imagen PNG, JPEG o PDF.",

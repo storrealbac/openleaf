@@ -39,7 +39,7 @@ import {
   type Insertion,
   type Placement,
 } from './insert-latex';
-import { CaptionAndLabel, FieldError, NeedsPackage, checkCaption, checkLabel, projectLabels, useCaptionError, useLabelError, useLoadedPackages } from './insert-parts';
+import { CaptionAndLabel, FieldError, InsertBlocked, NeedsPackage, checkCaption, checkLabel, projectLabels, useCaptionError, useLabelError, useLoadedPackages } from './insert-parts';
 
 /** The folder an uploaded image goes into, unless changed. */
 export const DEFAULT_FIGURE_FOLDER = 'figures';
@@ -49,6 +49,8 @@ export interface InsertFigureDialogProps {
   files: ReadonlyMap<string, DocEntry>;
   /** A URL of a PNG or JPEG of the project for its preview (ProjectImages.urlFor); null: no preview. */
   imageUrl(path: string): string | null;
+  /** The file cannot be edited now (a viewer, a linked file): nothing is inserted or uploaded, and that is said. */
+  blocked: boolean;
   /** Inserts at the shown editor's cursor (one undo step). */
   onInsert(insertion: Insertion): void;
   /** The dialog has closed (inserted or cancelled): the text takes the focus back. */
@@ -61,7 +63,7 @@ export interface InsertFigureDialogProps {
  * file tree does (addFiles: a binary file at folder/name; a name that exists is replaced only
  * once confirmed).
  */
-export function InsertFigureDialog({ session, files, imageUrl, onInsert, onClosed }: InsertFigureDialogProps) {
+export function InsertFigureDialog({ session, files, imageUrl, blocked, onInsert, onClosed }: InsertFigureDialogProps) {
   const [open, setOpen] = useState(true);
   const images = useMemo(
     () =>
@@ -81,6 +83,7 @@ export function InsertFigureDialog({ session, files, imageUrl, onInsert, onClose
       onOpenChangeComplete={(o) => {
         if (!o) onClosed();
       }}
+      blocked={blocked}
       images={images}
       labels={labels}
       needsGraphicx={!packages.has('graphicx')}
@@ -101,6 +104,7 @@ interface InsertFigureDialogViewProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   onOpenChangeComplete?(open: boolean): void;
+  blocked: boolean;
   /** The project's images a figure can include, sorted, with a preview URL where there is one. */
   images: readonly { path: string; url: string | null }[];
   /** The project's labels, each with the file that defines it. */
@@ -155,6 +159,7 @@ function InsertFigureDialogView(props: InsertFigureDialogViewProps) {
             : t('files:upload.failed', { name: uploadProblem.name });
 
   const doUpload = (target: string, file: File) => {
+    if (props.blocked) return;
     setUploading(file.name);
     props.upload(target, file).then(
       () => {
@@ -197,6 +202,7 @@ function InsertFigureDialogView(props: InsertFigureDialogViewProps) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (props.blocked) return;
     setSubmitted(true);
     if (path === null || captionText !== null || labelText !== null || placementText !== null || uploading !== null) {
       // The first field said to be wrong takes the focus.
@@ -290,7 +296,7 @@ function InsertFigureDialogView(props: InsertFigureDialogViewProps) {
                   aria-describedby={uploadText ? `${id}-folder-hint ${id}-upload-error` : `${id}-folder-hint`}
                 />
               </div>
-              <Button type="button" variant="outline" disabled={uploading !== null} data-slot="insert-upload" onClick={() => uploadInput.current?.click()}>
+              <Button type="button" variant="outline" disabled={uploading !== null || props.blocked} data-slot="insert-upload" onClick={() => uploadInput.current?.click()}>
                 {uploading !== null ? <LoaderCircle className="animate-spin" aria-hidden /> : <Upload aria-hidden />}
                 {t('visualInsert.figure.upload')}
               </Button>
@@ -382,6 +388,7 @@ function InsertFigureDialogView(props: InsertFigureDialogViewProps) {
             <FieldError id={`${id}-placement-error`}>{placementText}</FieldError>
           </fieldset>
 
+          <InsertBlocked blocked={props.blocked} />
           <DialogFooter>
             <Button type="button" variant="outline" data-slot="insert-cancel" onClick={() => props.onOpenChange(false)}>
               {t('common:actions.cancel')}

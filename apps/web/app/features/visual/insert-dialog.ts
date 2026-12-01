@@ -6,6 +6,10 @@ import { canBeVisual, type InsertCommand } from './commands';
  * Which insert dialog is open: asked for by the formatting toolbar and the command
  * palette, shown by the editor pane (which has the session, the shown file and its editor). One
  * per page, as the workspace's view state; the editor pane closes it when it goes.
+ *
+ * A dialog belongs to the file it was opened in. It stays while that file is shown, also while the
+ * file cannot be edited (what was typed in it is kept, and nothing is inserted then), and closes for
+ * good when another file is shown or the file goes: it never comes back by itself.
  */
 
 export type InsertDialogKind = 'figure' | 'table';
@@ -31,7 +35,9 @@ export function shownFileOf(
 }
 
 interface InsertDialogState {
-  open: InsertDialogKind | null;
+  open: { kind: InsertDialogKind; file: string } | null;
+  shown: ShownFile | null;
+  /** Opens a dialog in the shown file; nothing when that file cannot be edited. */
   show(kind: InsertDialogKind): void;
   close(): void;
   /** The editor pane shows this file now. */
@@ -40,13 +46,15 @@ interface InsertDialogState {
 
 export const useInsertDialog = create<InsertDialogState>()((set) => ({
   open: null,
-  show: (kind) => set({ open: kind }),
+  shown: null,
+  show: (kind) => set((s) => (s.shown?.editable ? { open: { kind, file: s.shown.id } } : {})),
   close: () => set({ open: null }),
-  fileShown: () => undefined,
+  fileShown: (file) => set((s) => ({ shown: file, open: s.open && s.open.file === file?.id ? s.open : null })),
 }));
 
 /** The dialog the editor pane draws while it shows `file`. */
-export const dialogOver = (state: Pick<InsertDialogState, 'open'>, file: ShownFile | null): InsertDialogKind | null => (file?.editable ? state.open : null);
+export const dialogOver = ({ open }: Pick<InsertDialogState, 'open'>, file: ShownFile | null): InsertDialogKind | null =>
+  open !== null && open.file === file?.id ? open.kind : null;
 
 /** Opens a dialog from outside React's tree (the command palette). */
 export const showInsertDialog = (kind: InsertDialogKind): void => useInsertDialog.getState().show(kind);

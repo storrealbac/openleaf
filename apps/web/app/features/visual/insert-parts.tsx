@@ -53,6 +53,17 @@ export function FieldError({ id, children }: { id: string; children: string | nu
   );
 }
 
+/** Said while the file cannot be edited: the dialog stays, with what was typed, and inserts nothing. */
+export function InsertBlocked({ blocked }: { blocked: boolean }) {
+  const t = useT('editor');
+  if (!blocked) return null;
+  return (
+    <p role="alert" data-slot="insert-blocked" className="text-sm text-destructive">
+      {t('visualInsert.errors.blocked')}
+    </p>
+  );
+}
+
 /** "Needs \usepackage{…} in the preamble.": a note, not an error; nothing is changed in the preamble. */
 export function NeedsPackage({ name }: { name: NeededPackage }) {
   const t = useT('editor');

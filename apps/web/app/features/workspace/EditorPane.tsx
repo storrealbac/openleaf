@@ -259,7 +259,7 @@ export function EditorPane({
   const closeInsert = useInsertDialog((s) => s.close);
   const fileShown = useInsertDialog((s) => s.fileShown);
   useLayoutEffect(() => fileShown(shownId === null ? null : { id: shownId, editable: shownEditable }), [fileShown, shownId, shownEditable]);
-  useEffect(() => () => closeInsert(), [closeInsert]);
+  useEffect(() => () => fileShown(null), [fileShown]);
   const insertBlock = (insertion: Insertion) => {
     const api = active === null ? null : registry.api(active);
     api?.insert(insertion.text, { cursorOffset: insertion.cursorOffset });
@@ -452,9 +452,9 @@ export function EditorPane({
         <SpellingNote spelling={session.spelling} active={active !== null && activeEntry?.kind === 'text' && checked(active)} onRetry={() => retrySpelling(session)} />
       </div>
       {insertOpen === 'figure' ? (
-        <InsertFigureDialog session={session} files={files} imageUrl={(path) => images.urlFor(path)} onInsert={insertBlock} onClosed={insertClosed} />
+        <InsertFigureDialog session={session} files={files} imageUrl={(path) => images.urlFor(path)} blocked={!shownEditable} onInsert={insertBlock} onClosed={insertClosed} />
       ) : null}
-      {insertOpen === 'table' ? <InsertTableDialog session={session} files={files} onInsert={insertBlock} onClosed={insertClosed} /> : null}
+      {insertOpen === 'table' ? <InsertTableDialog session={session} files={files} blocked={!shownEditable} onInsert={insertBlock} onClosed={insertClosed} /> : null}
       {symbolsOpen ? <SymbolPalette onInsert={insertSymbol} onClose={closeSymbols} blocked={symbolsBlocked} /> : null}
     </section>
   );

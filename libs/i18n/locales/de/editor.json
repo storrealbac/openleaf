@@ -1225,6 +1225,7 @@
     "errors": {
       "chooseImage": "Wählen Sie ein Bild aus oder laden Sie eines hoch.",
       "placement": "Wählen Sie mindestens eine Platzierung.",
+      "blocked": "Diese Datei kann gerade nicht bearbeitet werden, deshalb wird nichts eingefügt. Ihre Eingaben bleiben hier stehen.",
       "number": "Geben Sie eine ganze Zahl von {{min}} bis {{max}} ein.",
       "uploadName": "{{name}} kann mit diesem Namen nicht in LaTeX verwendet werden. Benennen Sie die Datei ohne { } # % & ~ ^ oder Anführungszeichen um und laden Sie sie erneut hoch.",
       "uploadType": "{{name}} ist kein PNG-, JPEG- oder PDF-Bild.",

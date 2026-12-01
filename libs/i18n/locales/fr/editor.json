@@ -1258,6 +1258,7 @@
     "errors": {
       "chooseImage": "Choisissez une image ou importez-en une.",
       "placement": "Choisissez au moins une position.",
+      "blocked": "Ce fichier ne peut pas être modifié pour le moment, donc rien n’est inséré. Ce que vous avez saisi reste ici.",
       "number": "Saisissez un nombre entier de {{min}} à {{max}}.",
       "uploadName": "{{name}} ne peut pas être utilisé dans LaTeX sous ce nom. Renommez-le sans { } # % & ~ ^ ni guillemets, puis importez-le de nouveau.",
       "uploadType": "{{name}} n’est pas une image PNG, JPEG ou PDF.",

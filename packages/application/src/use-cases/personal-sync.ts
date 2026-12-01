@@ -77,6 +77,8 @@ const OFF: PersonalSyncState = Object.freeze({ status: 'off', syncedAt: null });
 
 type Outcome = { status: 'synced' | 'offline' } | { status: 'error'; reason: 'newer-app' | 'remote-full' | 'other' };
 
+type Again = 'none' | 'echo' | 'full';
+
 export class AppPersonalSync implements PersonalSync {
   private readonly remote: PersonalRemotePort | null;
   private readonly store: PersonalSyncStorePort;
@@ -93,7 +95,7 @@ export class AppPersonalSync implements PersonalSync {
   private syncing = false;
   private running: Promise<void> | null = null;
   /** A request that came during a run: none, one that may be the echo of the run's own device write, or a full one. */
-  private again: 'none' | 'echo' | 'full' = 'none';
+  private again: Again = 'none';
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private pullTimer: ReturnType<typeof setTimeout> | null = null;
   /** What the last sync left on the device, for the echo check. */
@@ -255,12 +257,19 @@ export class AppPersonalSync implements PersonalSync {
 
   private async loop(checkEcho: boolean): Promise<void> {
     let echo = checkEcho;
+    let again: Again;
     do {
       this.again = 'none';
       await this.syncOnce(echo);
-      echo = this.again === 'echo';
-    } while (this.again !== 'none' && this.record.choice === 'on');
+      again = this.pendingAgain();
+      echo = again === 'echo';
+    } while (again !== 'none' && this.record.choice === 'on');
     this.armPull();
+  }
+
+  /** Read through a method: the compiler would otherwise take `again` as still 'none' after the await. */
+  private pendingAgain(): Again {
+    return this.again;
   }
 
   private armPull(): void {

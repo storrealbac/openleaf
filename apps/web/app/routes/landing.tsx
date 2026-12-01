@@ -1,32 +1,6 @@
 import { useT } from '@lib/i18n';
 import { Button } from '@lib/ui';
-import {
-  ArrowLeftRight,
-  ArrowRight,
-  BookMarked,
-  ClipboardPaste,
-  Cloud,
-  Cpu,
-  FileArchive,
-  FolderSearch,
-  Heading,
-  HistoryIcon,
-  Infinity as InfinityIcon,
-  Keyboard,
-  LayoutTemplate,
-  MapPin,
-  MessageSquare,
-  MessagesSquare,
-  Scale,
-  Share2,
-  Sigma,
-  SpellCheck,
-  TextCursorInput,
-  Users,
-  WholeWord,
-  Zap,
-} from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { Link, useLocation, type MetaArgs } from 'react-router';
 import { publicCatalogsOf, publicI18n } from '../features/public/i18n';
 import { languageOfPath, pathInLanguage } from '../state/language';
@@ -39,56 +13,10 @@ export function meta({ matches }: MetaArgs) {
 }
 
 /**
- * What the app does, in four groups: each group a heading (`features.groups.<group>` in
- * landing.json), each item a title and a sentence or two (`features.<key>`). Name only what the
- * app has, and nothing about data or accounts that the Privacy page does not say.
+ * Why someone would use it, in three short points (`why.<key>` in landing.json). Name only what
+ * the app has, and nothing about data or accounts that the Privacy page does not say.
  */
-const GROUPS = [
-  {
-    group: 'write',
-    items: [
-      { key: 'visual', icon: <Heading aria-hidden /> },
-      { key: 'paste', icon: <ClipboardPaste aria-hidden /> },
-      { key: 'completion', icon: <TextCursorInput aria-hidden /> },
-      { key: 'symbols', icon: <Sigma aria-hidden /> },
-      { key: 'spelling', icon: <SpellCheck aria-hidden /> },
-      { key: 'keys', icon: <Keyboard aria-hidden /> },
-    ],
-  },
-  {
-    group: 'compile',
-    items: [
-      { key: 'local', icon: <Cpu aria-hidden /> },
-      { key: 'engines', icon: <InfinityIcon aria-hidden /> },
-      { key: 'errors', icon: <MapPin aria-hidden /> },
-      { key: 'autoCompile', icon: <Zap aria-hidden /> },
-      { key: 'syncTex', icon: <ArrowLeftRight aria-hidden /> },
-      { key: 'wordCount', icon: <WholeWord aria-hidden /> },
-    ],
-  },
-  {
-    group: 'together',
-    items: [
-      { key: 'drive', icon: <Cloud aria-hidden /> },
-      { key: 'share', icon: <Share2 aria-hidden /> },
-      { key: 'live', icon: <Users aria-hidden /> },
-      { key: 'review', icon: <MessageSquare aria-hidden /> },
-      { key: 'chat', icon: <MessagesSquare aria-hidden /> },
-      { key: 'history', icon: <HistoryIcon aria-hidden /> },
-    ],
-  },
-  {
-    group: 'organize',
-    items: [
-      { key: 'projects', icon: <FolderSearch aria-hidden /> },
-      { key: 'templates', icon: <LayoutTemplate aria-hidden /> },
-      { key: 'zip', icon: <FileArchive aria-hidden /> },
-      { key: 'zotero', icon: <BookMarked aria-hidden /> },
-    ],
-  },
-] as const;
-
-const NOTES = ['firstVisit', 'storage', 'account', 'desktop'] as const;
+const WHY = ['timeout', 'live', 'yours'] as const;
 
 export default function Landing() {
   const t = useT('landing');
@@ -96,120 +24,148 @@ export default function Landing() {
   const language = languageOfPath(pathname);
   return (
     <main id="main" className="flex-1">
-      <section className="mx-auto grid max-w-5xl items-center gap-10 px-4 py-16 md:grid-cols-[1.1fr_1fr] md:py-24">
-        <div className="flex flex-col items-start gap-5">
-          <h1 className="text-3xl font-semibold tracking-tight text-balance md:text-4xl">{t('hero.title')}</h1>
-          <p className="max-w-prose text-base text-pretty text-muted-foreground">{t('hero.subtitle')}</p>
-          <div className="flex flex-wrap gap-2">
+      <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 pt-16 pb-20 md:pt-24 lg:grid-cols-[1fr_1.05fr]">
+        <div className="flex flex-col items-start gap-6">
+          <h1 className="text-4xl leading-[1.05] font-semibold tracking-tight text-balance md:text-6xl">{t('hero.title')}</h1>
+          <p className="max-w-lg text-lg text-pretty text-muted-foreground">{t('hero.subtitle')}</p>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <Button size="lg" nativeButton={false} render={<Link to="/projects" />}>
               {t('hero.start')}
               <ArrowRight className="rtl:rotate-180" aria-hidden />
             </Button>
-            <Button size="lg" variant="outline" nativeButton={false} render={<Link to={pathInLanguage('/privacy', language)} />}>
+            <Link to={pathInLanguage('/privacy', language)} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
               {t('hero.privacy')}
-            </Button>
+            </Link>
           </div>
+          <p className="text-sm text-muted-foreground">{t('hero.note')}</p>
         </div>
         <Preview />
       </section>
-      <section aria-labelledby="features" className="border-t bg-muted/30">
-        <div className="mx-auto flex max-w-5xl flex-col gap-12 px-4 py-14">
-          <h2 id="features" className="text-lg font-semibold">
-            {t('features.title')}
+
+      <section aria-labelledby="why" className="border-t">
+        <div className="mx-auto max-w-6xl px-4 py-16">
+          <h2 id="why" className="sr-only">
+            {t('why.title')}
           </h2>
-          {GROUPS.map(({ group, items }) => (
-            <section key={group} aria-labelledby={`features-${group}`}>
-              <h3 id={`features-${group}`} className="mb-6 text-base font-semibold">
-                {t(`features.groups.${group}`)}
-              </h3>
-              <ul className="grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-                {items.map((f) => (
-                  <Feature key={f.key} icon={f.icon} title={t(`features.${f.key}.title`)} body={t(`features.${f.key}.body`)} />
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      </section>
-      <section aria-labelledby="notes" className="mx-auto max-w-5xl px-4 pt-12">
-        <h2 id="notes" className="mb-6 text-lg font-semibold">
-          {t('notes.title')}
-        </h2>
-        <ul className="grid gap-4 text-sm text-muted-foreground md:grid-cols-2">
-          {NOTES.map((note) => (
-            <li key={note} className="rounded-lg border p-4">
-              {t(`notes.${note}`)}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section aria-labelledby="free" className="mx-auto max-w-5xl px-4 py-12">
-        <div className="flex gap-3">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-background text-foreground [&>svg]:size-4">
-            <Scale aria-hidden />
-          </span>
-          <div className="flex flex-col gap-1">
-            <h2 id="free" className="text-lg font-semibold">
-              {t('free.title')}
-            </h2>
-            <p className="max-w-prose text-sm text-muted-foreground">
-              {t('free.body')}{' '}
-              <Link to={pathInLanguage('/licenses', language)} className="text-foreground underline underline-offset-4 hover:no-underline">
-                {t('free.licenses')}
-              </Link>
-            </p>
-          </div>
+          <ul className="grid gap-10 md:grid-cols-3">
+            {WHY.map((key) => (
+              <li key={key} className="flex flex-col gap-2">
+                <h3 className="text-lg font-semibold tracking-tight">{t(`why.${key}.title`)}</h3>
+                <p className="text-pretty text-muted-foreground">{t(`why.${key}.body`)}</p>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
     </main>
   );
 }
 
-function Feature({ icon, title, body }: { icon: ReactNode; title: string; body: string }) {
-  return (
-    <li className="flex gap-3">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-background text-foreground [&>svg]:size-4">{icon}</span>
-      <div className="flex flex-col gap-1">
-        <h4 className="text-sm font-medium">{title}</h4>
-        <p className="text-sm text-muted-foreground">{body}</p>
-      </div>
-    </li>
-  );
-}
+/** One line of the drawn source: [text, tone] pieces. */
+type Code = readonly (readonly [string, 'cmd' | 'arg' | 'text' | 'math' | 'comment'])[];
 
-/** A drawing of the editor: source on the left, the PDF page on the right. Decorative. */
+const SOURCE: readonly Code[] = [
+  [
+    ['\\documentclass', 'cmd'],
+    ['{article}', 'arg'],
+  ],
+  [
+    ['\\usepackage', 'cmd'],
+    ['{amsmath}', 'arg'],
+  ],
+  [],
+  [
+    ['\\begin', 'cmd'],
+    ['{document}', 'arg'],
+  ],
+  [
+    ['\\section', 'cmd'],
+    ['{Puffins}', 'arg'],
+  ],
+  [['A colony grows as', 'text']],
+  [
+    ['\\[ ', 'math'],
+    ['N(t) = N_0 e^{rt}', 'math'],
+    [' \\]', 'math'],
+  ],
+  [['% r: growth rate', 'comment']],
+  [
+    ['\\end', 'cmd'],
+    ['{document}', 'arg'],
+  ],
+];
+
+const TONE: Record<Code[number][1], string> = {
+  cmd: 'text-sky-700 dark:text-sky-400',
+  arg: 'text-violet-700 dark:text-violet-400',
+  text: 'text-foreground',
+  math: 'text-amber-700 dark:text-amber-400',
+  comment: 'text-muted-foreground italic',
+};
+
+/** The drawing's own text: an example document, the same in every language. */
+const DRAWN = {
+  file: 'main.tex',
+  cursor: 'Bea',
+  heading: '1\u2002Puffins',
+  line: 'A colony grows as',
+  math: ['N(t) = N', '0', '\u2009e', 'rt'],
+} as const;
+
+/** A drawing of the editor: source on the left, the PDF page on the right, a collaborator's cursor. Decorative. */
 function Preview() {
-  const line = (w: string, tone = 'bg-muted-foreground/25') => <span className={`block h-2 rounded-full ${tone}`} style={{ width: w }} />;
+  const bar = (w: string) => <span className="block h-1.5 rounded-full bg-neutral-800/25" style={{ width: w }} />;
   return (
-    <div aria-hidden className="relative rounded-xl border bg-background shadow-sm">
-      <div className="flex h-8 items-center gap-1.5 border-b px-3">
-        <span className="size-2.5 rounded-full bg-muted-foreground/20" />
-        <span className="size-2.5 rounded-full bg-muted-foreground/20" />
-        <span className="size-2.5 rounded-full bg-muted-foreground/20" />
-      </div>
-      <div className="grid grid-cols-2">
-        <div className="flex flex-col gap-2.5 border-e p-4 font-mono">
-          {line('55%', 'bg-primary/40')}
-          {line('70%')}
-          {line('40%', 'bg-primary/40')}
-          {line('85%')}
-          {line('78%')}
-          {line('62%')}
-          {line('30%', 'bg-destructive/50')}
-          {line('80%')}
-          {line('66%')}
-          {line('45%', 'bg-primary/40')}
+    <div aria-hidden dir="ltr" className="relative">
+      <div className="overflow-hidden rounded-2xl border bg-background shadow-xl">
+        <div className="flex h-10 items-center gap-3 border-b bg-muted/50 px-4">
+          <div className="flex gap-1.5">
+            <span className="size-2.5 rounded-full bg-muted-foreground/30" />
+            <span className="size-2.5 rounded-full bg-muted-foreground/30" />
+            <span className="size-2.5 rounded-full bg-muted-foreground/30" />
+          </div>
+          <span className="rounded-md border bg-background px-2 py-0.5 font-mono text-[11px] text-muted-foreground">{DRAWN.file}</span>
+          <span className="ms-auto flex -space-x-1.5">
+            <span className="flex size-5 items-center justify-center rounded-full bg-sky-700 text-[9px] font-semibold text-white ring-2 ring-background">A</span>
+            <span className="flex size-5 items-center justify-center rounded-full bg-rose-700 text-[9px] font-semibold text-white ring-2 ring-background">B</span>
+          </span>
         </div>
-        <div className="bg-muted p-4">
-          <div className="flex aspect-[1/1.3] flex-col gap-2 rounded-sm bg-white p-4 shadow-sm dark:bg-neutral-100">
-            <span className="mx-auto mb-2 block h-2.5 w-1/2 rounded-full bg-neutral-800/70" />
-            {['92%', '96%', '88%', '94%', '60%'].map((w) => (
-              <span key={w} className="block h-1.5 rounded-full bg-neutral-800/30" style={{ width: w }} />
+        <div className="grid grid-cols-[1.1fr_1fr]">
+          <pre className="relative overflow-hidden border-e p-4 font-mono text-[11px] leading-[1.7] sm:text-xs">
+            {SOURCE.map((line, i) => (
+              <div key={i} className="flex gap-3 whitespace-pre">
+                <span className="w-4 shrink-0 text-end text-muted-foreground/60 select-none">{i + 1}</span>
+                <span>
+                  {line.map(([text, tone], j) => (
+                    <span key={j} className={TONE[tone]}>
+                      {text}
+                    </span>
+                  ))}
+                  {i === 5 && (
+                    <span className="relative ms-0.5 inline-block h-3.5 w-0.5 translate-y-0.5 bg-rose-700">
+                      <span className="absolute -top-4 start-0 rounded-sm bg-rose-700 px-1 font-sans text-[9px] leading-tight text-white">{DRAWN.cursor}</span>
+                    </span>
+                  )}
+                </span>
+              </div>
             ))}
-            <span className="mt-2 block h-2 w-1/3 rounded-full bg-neutral-800/60" />
-            {['95%', '90%', '93%', '70%'].map((w) => (
-              <span key={w} className="block h-1.5 rounded-full bg-neutral-800/30" style={{ width: w }} />
-            ))}
+          </pre>
+          <div className="bg-muted/60 p-4">
+            <div className="flex aspect-[1/1.25] flex-col gap-2 rounded-sm bg-white p-4 font-serif text-neutral-900 shadow-md">
+              <span className="text-[13px] font-bold">{DRAWN.heading}</span>
+              <span className="text-[10px] leading-snug">{DRAWN.line}</span>
+              <span className="my-1 text-center text-[12px] italic">
+                {DRAWN.math[0]}
+                <sub className="text-[8px]">{DRAWN.math[1]}</sub>
+                {DRAWN.math[2]}
+                <sup className="text-[8px]">{DRAWN.math[3]}</sup>
+              </span>
+              {bar('94%')}
+              {bar('88%')}
+              {bar('91%')}
+              {bar('62%')}
+              <span className="mt-auto text-center text-[9px] text-neutral-500">1</span>
+            </div>
           </div>
         </div>
       </div>

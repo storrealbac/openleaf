@@ -1,10 +1,23 @@
-import type { SaveState, SyncState } from '@core/application';
-import { describe, expect, it } from 'vitest';
+import { createApp, RemoteAuthError, type Ports, type SaveState, type SyncState } from '@core/application';
+import {
+  FakeArchive,
+  FakeAuth,
+  FakeCompiler,
+  FakeCrypto,
+  FakeReferenceSource,
+  FakeSharing,
+  MemoryProjectDocumentPort,
+  MemoryProjectStore,
+  MemoryRelayHub,
+  MemoryRemoteStore,
+} from '@core/application/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseRelayUrls } from '../app/config';
 import { collabServices, shareLink } from '../app/composition/collab';
 import { inertTransport } from '../app/composition/collab-inert';
 import { MemoryStore } from '../app/composition/fakes';
 import { driveServices } from '../app/composition/drive';
+import { afterOpenFailure, joinStage } from '../app/features/collab/join';
 import { remoteIdFromHash } from '../app/features/collab/links';
 import { MAX_NAME_LENGTH, displayName, initials, safeColor } from '../app/features/collab/names';
 import { shareStage } from '../app/features/collab/share-stage';
@@ -108,5 +121,42 @@ describe('which projects are in Drive', () => {
     // No project is loaded to find out.
     store.load = () => Promise.reject(new Error('loaded'));
     expect([...(await driveServices(store).linkedProjects())]).toEqual(['b']);
+  });
+});
+
+describe('the join screen', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('offers the sign-in when the open is refused for a token in its last minute, instead of a spinner with no control', async () => {
+    vi.useFakeTimers();
+    // Signed in less than an hour ago: 30 s are left, so the state says signed in and token() gives nothing.
+    const auth = new FakeAuth({ signedIn: true, lifetimeMs: 30_000 });
+    let n = 0;
+    const ports: Ports = {
+      compiler: new FakeCompiler({ delayMs: 1 }),
+      store: new MemoryProjectStore(),
+      documents: new MemoryProjectDocumentPort(),
+      archive: new FakeArchive(),
+      crypto: new FakeCrypto(),
+      auth,
+      remote: new MemoryRemoteStore({ auth }),
+      transport: new MemoryRelayHub({ relays: 0 }).transport(),
+      sharing: new FakeSharing(),
+      references: new FakeReferenceSource(),
+      newId: () => `p${++n}`,
+      now: () => Date.now(),
+    };
+    const app = createApp(ports);
+    // The link is opened in that minute: the screen's automatic open runs and is refused.
+    const error = await app.openRemoteProject('file-1').then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(RemoteAuthError);
+    expect(auth.getState().status).toBe('signed-in');
+    const next = afterOpenFailure(error, { via: 'link', approved: false, token: () => auth.token() });
+    expect(joinStage({ drive: true, remoteId: 'file-1', phase: next.phase, auth: auth.getState(), cancelled: false, busy: false })).toEqual({ status: 'signed-out', signingIn: false });
   });
 });

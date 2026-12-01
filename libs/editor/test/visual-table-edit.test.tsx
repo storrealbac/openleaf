@@ -860,6 +860,24 @@ describe('a text typed in an open cell is never lost, and never saved elsewhere'
     expect(view.state.doc.toString()).toBe(doc(T1.replace('a & b', 'a & zebra')));
   });
 
+  it.each(['{Enter}', '{F2}', 'q'])('a refused text and %s on another cell: it stays in its editor, with its reason and the focus', async (key) => {
+    const { view } = await visual(doc(T1));
+    await typed(view, 0, 1, 'x & zebra');
+    view.focus();
+    await frames();
+    await cursor(view, at(view, 'Before.') + 7);
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(cellOf(view, 0, 0));
+    await userEvent.keyboard(key);
+    await frames();
+    expect(inputAt(view).value).toBe('x & zebra');
+    expect(inputAt(view).closest('td')?.dataset['col']).toBe('1');
+    expect(inputAt(view).getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(inputOf(view));
+    expect(keptPanel(view)).toBeNull();
+    expect(view.state.doc.toString()).toBe(doc(T1));
+  });
+
   it('a table that cannot be read for a moment: the text is on the page, and open again when it can', async () => {
     const { view } = await visual(doc(T1));
     await typed(view, 0, 0, 'zebra');

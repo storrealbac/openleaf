@@ -22,7 +22,7 @@ import { CollabSession } from './collab';
 import { SessionHistory } from './history';
 import { SessionReview } from './review';
 import { SessionReferences } from './references';
-import { SessionLocate } from './locate';
+import { SessionLocate } from '../features/locate/locate';
 import { SessionIndex } from './project-index';
 import { SessionSpelling, spellingPorts } from './spelling';
 import { ChatPart, SessionChat, chatFactoryOf, readMarkOf, setReadMarkOf } from './chat';

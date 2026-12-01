@@ -19,7 +19,7 @@ import {
   FakeReferenceSource,
 } from '../testing/index';
 import { createApp } from './create-app';
-import { LOCATE_SLICE_LINES, projectPaths } from './locate';
+import { LOCATE_SLICE_LINES, projectPaths } from '../features/locate/locate';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const SP_PER_BP = 65781.76;

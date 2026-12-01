@@ -1,12 +1,13 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { BibEntry, BibKeyReport, ChatMessage, FileChange, LabelEntry, ListedProject, Organization, PdfBox, ProjectAccess, TextRange, WordCount } from '@core/domain';
+import type { BibEntry, BibKeyReport, ChatMessage, FileChange, LabelEntry, ListedProject, Organization, ProjectAccess, TextRange, WordCount } from '@core/domain';
 import type { ArchivePort } from './shared/ports/archive';
 import type { ChatDocumentFactory } from './ports/chat-document';
 import type { AuthPort } from './shared/ports/auth';
 import type { CollabTransportPort } from './ports/collab-transport';
 import type { CompileChoices, CompileState } from './features/compile/api';
 import type { CompilerPort } from './features/compile/compiler-port';
+import type { ProjectLocate } from './features/locate/api';
 import type { CryptoPort } from './shared/ports/crypto';
 import type { CommentMessage, CommentThread, FileLink, FileTrackedChange, ProjectDocument, ProjectDocumentPort, VersionContent, VersionInfo } from './shared/ports/project-document';
 import type { ReferenceSourcePort, ReferenceSourceRef } from './ports/reference-source';
@@ -22,12 +23,13 @@ import type { ProjectRole } from './shared/roles';
 
 export * from './ports/index';
 export type { CompileChoices, CompileState } from './features/compile/api';
+export type { ProjectLocate } from './features/locate/api';
 export type { ProjectRole } from './shared/roles';
 // The domain's types that the session's interfaces use, for the UI.
 export type { BibEntry, BibKeyReport, ChatMessage, ChatSegment, FileScan, LabelEntry, ListFilter, ListSort, ListedProject, Organization, PdfBox, Tag, WordCount } from '@core/domain';
 export { createApp } from './use-cases/create-app';
 // How the session maps the engine's SyncTeX input names to project paths (for tests on real engine output).
-export { projectPaths } from './use-cases/locate';
+export { projectPaths } from './features/locate/locate';
 export { readUnencodable, unencodableMessage } from './use-cases/project-session';
 // The project file (format 1). The error classes live beside the functions, to
 // keep this module free of value imports in both directions; they are exported
@@ -221,18 +223,6 @@ export interface ProjectReferences {
   unlink(path: string): void;
   /** Every entry of every `.bib` file of the project (linked or not), by path then line: read once and kept until one of those files changes. */
   entries(): readonly (BibEntry & { path: string })[];
-}
-/**
- * Source to PDF and back (M4d), from the SyncTeX data of the compile whose PDF
- * is shown. Read after the compile's result is shown, in slices; see
- * use-cases/locate.ts. Lines are 1-based, columns 0-based, PDF places in
- * points from the bottom left of a 1-based page.
- */
-export interface ProjectLocate {
-  available(): boolean;                                                    // the last compile left SyncTeX data and it was read
-  onChange(listener: () => void): () => void;                              // it became available, or changed with a new compile
-  toPdf(path: string, line: number, column?: number): PdfBox | null;       // path: a project file
-  toSource(page: number, x: number, y: number): { path: string; line: number; column: number | null } | null;   // null also when the place is in a file outside the project (a class or package file)
 }
 /**
  * The project index (M4e): every label, bibliography entry and file of the

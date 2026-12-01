@@ -17,8 +17,8 @@
 // file's folder) maps from there, and anything else (a class, a package)
 // maps to nothing.
 import { pdfPageHeights, pdfToSource, sourceToPdf, startSynctexParse, type PdfBox, type SynctexIndex, type SynctexParse } from '@core/domain';
-import type { ProjectLocate } from '../index';
-import type { ArchivePort } from '../shared/ports/archive';
+import type { ProjectLocate } from './api';
+import type { ArchivePort } from '../../shared/ports/archive';
 
 /** Lines of SyncTeX data read per task: about 5 ms on a laptop (a 300-page thesis has some 300 000). */
 export const LOCATE_SLICE_LINES = 20_000;

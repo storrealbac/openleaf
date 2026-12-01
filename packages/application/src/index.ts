@@ -1,6 +1,6 @@
 // Public API of @core/application: what the UI calls. The interfaces below are
 // fixed by the plan's "Contracts". createApp is implemented in use-cases/.
-import type { BibEntry, ChatMessage, LabelEntry, ListedProject, Organization, ProjectAccess, WordCount } from '@core/domain';
+import type { ChatMessage, ListedProject, Organization, ProjectAccess, WordCount } from '@core/domain';
 import type { ArchivePort } from './shared/ports/archive';
 import type { ChatDocumentFactory } from './ports/chat-document';
 import type { AuthPort } from './shared/ports/auth';
@@ -13,6 +13,7 @@ import type { ProjectDocument, ProjectDocumentPort, VersionInfo } from './shared
 import type { ProjectReferences } from './features/references/api';
 import type { ProjectReview } from './features/review/api';
 import type { ProjectHistory } from './features/history/api';
+import type { ProjectIndex } from './features/project-index/api';
 import type { ReferenceSourcePort } from './features/references/reference-source-port';
 import type { ProjectMeta, ProjectStorePort } from './shared/ports/project-store';
 import type { RemoteProjectMeta, RemoteProjectStorePort } from './shared/ports/remote-store';
@@ -30,6 +31,7 @@ export type { ProjectLocate } from './features/locate/api';
 export type { ProjectReferences } from './features/references/api';
 export type { ProjectReview } from './features/review/api';
 export type { ProjectHistory } from './features/history/api';
+export type { IndexedLabel, ProjectIndex } from './features/project-index/api';
 export type { ProjectRole } from './shared/roles';
 // The domain's types that the session's interfaces use, for the UI.
 export type { BibEntry, BibKeyReport, ChatMessage, ChatSegment, FileScan, LabelEntry, ListFilter, ListSort, ListedProject, Organization, PdfBox, Tag, WordCount } from '@core/domain';
@@ -160,25 +162,6 @@ export type SaveState =
   | { status: 'unsaved' }
   | { status: 'saving' }
   | { status: 'error'; reason: 'storage-full' | 'other'; message: string };
-/**
- * The project index (M4e): every label, bibliography entry and file of the
- * project, for completion. Read from memory; kept current by scanning only the
- * file that changed, after a pause. See use-cases/project-index.ts.
- *
- * Each list is the same array object while nothing changed (for
- * useSyncExternalStore), and never throws. Keys and contexts are text other
- * people wrote: plain text only, already cut (scanLatex in @core/domain).
- */
-export interface IndexedLabel extends LabelEntry { path: string }
-export interface ProjectIndex {
-  labels(): readonly IndexedLabel[];                                   // every text file, in file then line order
-  citations(): readonly (BibEntry & { path: string })[];               // the same data as references.entries()
-  files(): readonly { path: string; kind: 'text' | 'binary' }[];
-  duplicateLabels(): readonly string[];
-  onChange(listener: () => void): () => void;                          // after a pause in the edits, here or from a collaborator
-  /** The first build is done (until then the lists hold what is known so far); onChange fires once when it is. */
-  ready(): boolean;
-}
 /**
  * The spell check (M4f): the project's language, this device's switch and
  * checker, and this person's own words. The editor finds the words

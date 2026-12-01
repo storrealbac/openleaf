@@ -19,7 +19,7 @@ import {
   type MemoryProjectDocument,
 } from '../testing/index';
 import { createApp } from './create-app';
-import { INDEX_DEBOUNCE_MS, INDEX_SLICE_CHARS, SessionIndex } from './project-index';
+import { INDEX_DEBOUNCE_MS, INDEX_SLICE_CHARS, SessionIndex } from '../features/project-index/project-index';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 

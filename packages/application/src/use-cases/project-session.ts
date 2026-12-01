@@ -23,7 +23,7 @@ import { SessionHistory } from '../features/history/history';
 import { SessionReview } from '../features/review/review';
 import { SessionReferences } from '../features/references/references';
 import { SessionLocate } from '../features/locate/locate';
-import { SessionIndex } from './project-index';
+import { SessionIndex } from '../features/project-index/project-index';
 import { SessionSpelling, spellingPorts } from './spelling';
 import { ChatPart, SessionChat, chatFactoryOf, readMarkOf, setReadMarkOf } from './chat';
 import { runCompile } from '../features/compile/compile-loop';

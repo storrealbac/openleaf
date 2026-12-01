@@ -1,6 +1,7 @@
 // createBusytexCompiler against workers the test answers for: no engine is started and nothing is
 // downloaded. The engine itself is covered by busytex.test.ts and contract.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CompilerNetworkError } from '@core/application';
 import { createBusytexCompiler, type TexAssetManifest } from '../src/index';
 import type { FromWorker, ToWorker } from '../src/protocol';
 import { files } from './support';
@@ -187,5 +188,113 @@ describe('abort of a run', () => {
     late.abort();
     await settle();
     expect(worker(0).terminated).toBe(false);
+  });
+});
+
+describe('an engine load whose downloads stall (compile loop, VERDICT-cx7)', () => {
+  const MINUTE = 60_000;
+  const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+  it('fails as a network error after 60 s without a byte, for every caller that waits; a retry starts clean', async () => {
+    const c = compiler();
+    const first = watch(c.warmUp());
+    const second = watch(c.warmUp());
+    const queued = watch(c.run(run('main.tex')));
+    await settle();
+    expect(worker(0).posted.map((m) => m.type)).toEqual(['init']);
+    await wait(MINUTE - 1);
+    expect([first.state, second.state, queued.state]).toEqual(['pending', 'pending', 'pending']);
+    await wait(1);
+    expect([first.state, second.state, queued.state]).toEqual(['rejected', 'rejected', 'rejected']);
+    for (const w of [first, second, queued]) expect(w.value).toBeInstanceOf(CompilerNetworkError);
+    expect(worker(0).terminated).toBe(true);
+
+    const seen: number[] = [];
+    const retry = watch(c.warmUp((p) => seen.push(p.loadedBytes)));
+    await settle();
+    expect(workers).toHaveLength(2);
+    expect(worker(1).posted.map((m) => m.type)).toEqual(['init']);
+    // Nothing of the stalled load reaches the new one.
+    worker(0).send({ type: 'ready' });
+    worker(0).send({ type: 'progress', loadedBytes: 999, totalBytes: 1000 });
+    await settle();
+    expect(retry.state).toBe('pending');
+    worker(1).send({ type: 'progress', loadedBytes: 1, totalBytes: 1000 });
+    worker(1).send({ type: 'ready' });
+    await settle();
+    expect(retry.state).toBe('resolved');
+    expect(seen).toEqual([1]);
+    const ok = watch(c.run(run('main.tex')));
+    await settle();
+    worker(1).answer();
+    await settle();
+    expect(ok.state).toBe('resolved');
+  });
+
+  it('any byte starts the 60 s again: of the counted downloads, and of the others', async () => {
+    const c = compiler();
+    const warm = watch(c.warmUp());
+    await wait(MINUTE - 1);
+    worker(0).send({ type: 'progress', loadedBytes: 1, totalBytes: 1000 });
+    await wait(MINUTE - 1);
+    worker(0).send({ type: 'bytes' });
+    await wait(MINUTE - 1);
+    expect(warm.state).toBe('pending');
+    await wait(1);
+    expect(warm).toMatchObject({ state: 'rejected' });
+    expect(warm.value).toBeInstanceOf(CompilerNetworkError);
+  });
+
+  it('a manifest that never comes fails the same way, its request is given up, and a retry works', async () => {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      if (init?.signal) signals.push(init.signal);
+      return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
+    });
+    const c = compiler();
+    const warm = watch(c.warmUp());
+    await wait(MINUTE);
+    expect(warm.state).toBe('rejected');
+    expect(warm.value).toBeInstanceOf(CompilerNetworkError);
+    expect(signals.map((s) => s.aborted)).toEqual([true]);
+    expect(worker(0).posted).toEqual([]);
+
+    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => MANIFEST }));
+    const retry = watch(c.warmUp());
+    await settle();
+    worker(1).send({ type: 'ready' });
+    await settle();
+    expect(retry.state).toBe('resolved');
+  });
+
+  it('counts only while the engine loads: a run may take any time, and a load that failed or was disposed leaves no timer', async () => {
+    const c = compiler();
+    const warm = watch(c.warmUp());
+    await settle();
+    worker(0).send({ type: 'ready' });
+    await settle();
+    expect(warm.state).toBe('resolved');
+    const long = watch(c.run(run('long.tex')));
+    await wait(10 * MINUTE);
+    expect(long.state).toBe('pending');
+    expect(worker(0).terminated).toBe(false);
+    worker(0).answer();
+    await settle();
+    expect(long.state).toBe('resolved');
+    expect(vi.getTimerCount()).toBe(0);
+
+    const failing = compiler();
+    const failed = watch(failing.warmUp());
+    await settle();
+    worker(1).send({ type: 'init-failed', kind: 'internal', message: 'no' });
+    await settle();
+    expect(failed.state).toBe('rejected');
+    const disposed = compiler();
+    const gone = watch(disposed.warmUp());
+    await settle();
+    disposed.dispose();
+    await settle();
+    expect(gone.state).toBe('rejected');
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

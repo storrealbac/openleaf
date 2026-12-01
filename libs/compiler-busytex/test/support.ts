@@ -20,6 +20,11 @@ export async function resetServerLog(): Promise<void> {
   await fetch(`${ASSETS}__control/reset`, { method: 'POST' });
 }
 
+/** Requests under `prefix` get the first bytes and then nothing, the connection staying open, until `unblock()`. */
+export async function stall(prefix: string): Promise<void> {
+  await fetch(`${ASSETS}__control/stall?prefix=${encodeURIComponent(prefix)}`, { method: 'POST' });
+}
+
 /** Requests under `prefix` get their connection dropped until `unblock()`. */
 export async function block(prefix: string): Promise<void> {
   await fetch(`${ASSETS}__control/block?prefix=${encodeURIComponent(prefix)}`, { method: 'POST' });

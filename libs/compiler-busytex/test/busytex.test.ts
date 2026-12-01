@@ -2,10 +2,10 @@
 // tree client (index, persistence, prefetch), network failures and progress.
 // Each test that needs a fresh worker disposes the previous one first, so at
 // most one engine (about 1.2 GB) is alive at a time.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CompilerNetworkError, type CompilerPort } from '@core/application';
 import { createBusytexCompiler, type TexAssetManifest } from '../src/index';
-import { ASSETS, block, clearTexCache, files, resetServerLog, serverLog, unblock } from './support';
+import { ASSETS, block, clearTexCache, files, resetServerLog, serverLog, stall, unblock } from './support';
 
 const TIMEOUT = 180_000;
 const TIKZ =
@@ -151,6 +151,34 @@ describe('network failure', () => {
       await block('/engine/');
       const c = fresh();
       await expect(c.warmUp()).rejects.toBeInstanceOf(CompilerNetworkError);
+      await unblock();
+      await c.warmUp();
+      const ok = await c.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': REF }) });
+      expect(ok.exitCode, ok.log).toBe(0);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('a stalled engine download', () => {
+  it(
+    'rejects warmUp with CompilerNetworkError after 60 s, and a retry loads the engine',
+    async () => {
+      compiler?.dispose();
+      compiler = null;
+      await stall('/engine/busytex.wasm');
+      await resetServerLog();
+      // Only the page's timers: the worker's downloads run in real time.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const c = fresh();
+      try {
+        const warm = c.warmUp().catch((error: unknown) => error);
+        await expect.poll(async () => (await serverLog()).some((r) => r.path === '/engine/busytex.wasm'), { timeout: 60_000 }).toBe(true);
+        vi.advanceTimersByTime(60_000);
+        expect(await warm).toBeInstanceOf(CompilerNetworkError);
+      } finally {
+        vi.useRealTimers();
+      }
       await unblock();
       await c.warmUp();
       const ok = await c.run({ tool: 'pdflatex', mainFile: 'main.tex', files: files({ 'main.tex': REF }) });

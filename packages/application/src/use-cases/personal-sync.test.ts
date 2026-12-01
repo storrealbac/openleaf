@@ -820,6 +820,73 @@ describe('PersonalSync: other tabs, sign-outs and other accounts during a sync',
     expect(cloud.read(ADA.email)?.words).toEqual(['w']);
   });
 
+  it('signed out and in again with the permission while a request of a sync waits for Drive: its late "no permission" is not stored, and the sync runs again with the new sign-in', async () => {
+    const noPermission = () => Promise.reject(new PersonalAccessError("the permission for the app's hidden folder was not given"));
+    const cloud = new FakePersonalCloud();
+    const d = await on(cloud);
+    // The read's answer: to a request sent before the sign-in the person made meanwhile.
+    const releaseRead = holdNextRead(d, noPermission);
+    await d.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    await d.auth.signOut();
+    d.auth.grant();
+    releaseRead();
+    await run();
+    expect((await d.store.load()).choice).toBe('on');
+    expect(d.app.personalSync.state().status).toBe('synced');
+    expect(d.remote.asking).toBe(true);
+    expect(cloud.read(ADA.email)?.words).toEqual(['w']);
+    // The same for the write's answer.
+    let releaseWrite: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      releaseWrite = resolve;
+    });
+    const write = d.remote.write.bind(d.remote);
+    d.remote.write = async () => {
+      d.remote.write = write;
+      await gate;
+      return noPermission();
+    };
+    await d.ports.personalWords!.add('x');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    await d.auth.signOut();
+    d.auth.grant();
+    releaseWrite();
+    await run();
+    expect((await d.store.load()).choice).toBe('on');
+    expect(d.app.personalSync.state().status).toBe('synced');
+    expect(cloud.read(ADA.email)?.words).toEqual(['w', 'x']);
+  });
+
+  it('the permission taken back in the Google account: "no permission" to a request of the present sign-in is declined', async () => {
+    const cloud = new FakePersonalCloud();
+    const d = await on(cloud);
+    // The session still says the permission was given; Drive says otherwise.
+    const release = holdNextRead(d, () => Promise.reject(new PersonalAccessError('Google Drive refused (403 insufficientPermissions)')));
+    await d.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    release();
+    await run();
+    expect(d.remote.granted()).toBe(true);
+    expect((await d.store.load()).choice).toBe('declined');
+    expect(d.app.personalSync.state().status).toBe('declined');
+  });
+
+  it('signed in again without the permission while a request of a sync waits for Drive: its "no permission" is declined', async () => {
+    const cloud = new FakePersonalCloud();
+    const d = await on(cloud);
+    const release = holdNextRead(d, () => Promise.reject(new PersonalAccessError('Google Drive refused (403 insufficientPermissions)')));
+    await d.ports.personalWords!.add('w');
+    await run(PERSONAL_SYNC_DEBOUNCE_MS + 100);
+    await d.auth.signOut();
+    cloud.declines.add(ADA.email);
+    d.auth.grant();
+    release();
+    await run();
+    expect((await d.store.load()).choice).toBe('declined');
+    expect(d.app.personalSync.state().status).toBe('declined');
+  });
+
   it("signed out and in as another account during a sync: the first account's base touches neither the second's document nor the stored base", async () => {
     const cloud = new FakePersonalCloud();
     const d = await on(cloud);

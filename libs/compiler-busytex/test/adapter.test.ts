@@ -197,6 +197,81 @@ describe('abort of a run', () => {
   });
 });
 
+describe('the engine started again while the browser is offline (engine assets, cx5)', () => {
+  /** The asset host, with the browser's HTTP cache in front of it. */
+  function host() {
+    const h = { online: true, cached: false, asked: [] as string[] };
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      const cache = init?.cache ?? 'default';
+      h.asked.push(cache);
+      if (!h.online && !(cache === 'force-cache' && h.cached)) throw new TypeError('Failed to fetch');
+      h.cached = true;
+      return { ok: true, json: async () => MANIFEST };
+    });
+    return h;
+  }
+
+  it('after Stop, the fresh engine loads with the manifest the browser kept', async () => {
+    const h = host();
+    const c = compiler();
+    const stop = new AbortController();
+    const looping = watch(c.run(run('loop.tex'), { signal: stop.signal }));
+    await settle();
+    worker(0).send({ type: 'ready' });
+    await settle();
+    h.online = false;
+    stop.abort();
+    await settle();
+    expect(looping).toMatchObject({ state: 'rejected', value: { name: 'AbortError' } });
+
+    const again = watch(c.run(run('main.tex')));
+    await settle();
+    expect(again.state).toBe('pending');
+    expect(worker(1).posted.map((m) => m.type)).toEqual(['init']);
+    worker(1).send({ type: 'ready' });
+    await settle();
+    worker(1).answer();
+    await settle();
+    expect(again.state).toBe('resolved');
+    expect(h.asked).toEqual(['no-cache', 'no-cache', 'force-cache']);
+  });
+
+  it('with no manifest kept, the load fails as a network error', async () => {
+    const h = host();
+    h.online = false;
+    const warm = watch(compiler().warmUp());
+    await settle();
+    expect(warm.state).toBe('rejected');
+    expect(warm.value).toBeInstanceOf(CompilerNetworkError);
+    expect(h.asked).toEqual(['no-cache', 'force-cache']);
+  });
+
+  it('the host is asked first: its answer is used, and an error it answers is not covered by a kept manifest', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      asked.push(init?.cache ?? 'default');
+      return { ok: false, status: 503 };
+    });
+    const warm = watch(compiler().warmUp());
+    await settle();
+    expect(warm.state).toBe('rejected');
+    expect(warm.value).toBeInstanceOf(CompilerNetworkError);
+    expect(asked).toEqual(['no-cache']);
+  });
+
+  it('a load given up while the manifest is asked for asks no more', async () => {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal('fetch', hanging(signals));
+    const c = compiler();
+    const warm = watch(c.warmUp());
+    await settle();
+    c.dispose();
+    await settle();
+    expect(warm.state).toBe('rejected');
+    expect(signals).toHaveLength(1);
+  });
+});
+
 describe("a worker whose own script does not arrive (engine assets, cx3)", () => {
   it('fails the load as a network error for every caller that waits, also when the manifest never comes; a retry loads', async () => {
     vi.stubGlobal('fetch', hanging([]));

@@ -18,7 +18,7 @@ import { ReadOnlyProjectError } from '../../shared/errors';
 import { MAX_SAVE_ROUNDS, exportEntries, importZip, storedProject } from '../../shared/project-storage/import-export';
 import { PROJECT_FILE_EXTENSION, decodeProjectFile } from '../../shared/project-storage/project-file';
 
-/** deleteOrLeave on a project that is not in the trash list: nothing is touched. */
+/** deleteOrLeave on a project that is not in the trash list: nothing is touched. Or one restored meanwhile: this device's copy stays. */
 export class NotInTrashError extends Error {}
 /** A project name that cannot be one (projectNameProblem). */
 export class ProjectNameError extends Error {}
@@ -262,14 +262,16 @@ export class AppProjectList implements ProjectList {
 
   async deleteOrLeave(key: string): Promise<'deleted' | 'left'> {
     const organizations = this.ports.organization;
-    const { trashed } = await organizations.load();
     const local = await this.localMetas();
     // The key as the project has it now: one shown before its project was saved to Drive (in another tab, or in this one
     // after the list was read) still names it by its device id.
     const saved = local.find((m) => m.remoteId !== null && `local:${m.id}` === key);
     const at = saved ? projectKey({ localId: saved.id, remoteId: saved.remoteId }) : key;
-    if (!trashed.includes(key) && !trashed.includes(at)) throw new NotInTrashError(`only a project in the trash list can be deleted or left: ${key}`);
     const onDevice = local.filter((m) => projectKey({ localId: m.id, remoteId: m.remoteId }) === at).map((m) => m.id);
+    // A restore in another tab (or that the personal sync brings) wins until this device's copy is removed: asked now,
+    // and again before each step that this cannot take back.
+    const inTrash = () => this.assertInTrash([key, at], onDevice);
+    await inTrash();
     const entry = this.last.get(at) ?? mergeProjects(local, null).find((p) => p.key === at);
     // "Deleted" is never said of what was not there to delete.
     if (!entry || (entry.remoteId === null && onDevice.length === 0)) throw new UnknownProjectError(`project not found: ${key}`);
@@ -284,10 +286,14 @@ export class AppProjectList implements ProjectList {
     // delete wins, and the new file goes to Drive's trash with it.
     for (const m of mine ? await this.localMetas() : []) {
       if (!onDevice.includes(m.id) || m.remoteId === null || m.remoteId === entry.remoteId || !(m.owner?.me ?? m.canEdit)) continue;
+      await inTrash();
       await this.trashFile(m.remoteId);
       file = `remote:${m.remoteId}`;
     }
-    for (const id of onDevice) await this.ports.store.remove(id);
+    for (const id of onDevice) {
+      await inTrash();
+      await this.ports.store.remove(id);
+    }
     // Only after the rest succeeded. A project left is remembered as left (it is still shared with this account in
     // Drive, so the next listing would bring it back); one of this device only is forgotten. One deleted in Drive keeps
     // its place in the trash list and its tags, under its Drive key: no list shows it here any more, and the personal
@@ -303,6 +309,15 @@ export class AppProjectList implements ProjectList {
     }
     this.emit();
     return mine ? 'deleted' : 'left';
+  }
+
+  /** Rejects unless the project is in the trash list under one of these keys, or under the Drive key its records (`ids`) have by now. */
+  private async assertInTrash(keys: readonly string[], ids: readonly string[]): Promise<void> {
+    const { trashed } = await this.ports.organization.load();
+    if (keys.some((key) => trashed.includes(key))) return;
+    // Read after the organization: a key moves to the Drive key only once the link it moves for is stored.
+    const moved = (await this.localMetas()).some((m) => ids.includes(m.id) && m.remoteId !== null && trashed.includes(`remote:${m.remoteId}`));
+    if (!moved) throw new NotInTrashError(`only a project in the trash list can be deleted or left: ${keys[0] ?? ''}`);
   }
 
   /** To Drive's trash, never a delete. Any failure but "not there any more" is passed on: the caller removes nothing then. */

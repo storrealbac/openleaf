@@ -83,6 +83,8 @@ describe('a record removed with a `seen` that is not what it should be', () => {
 
   it('the characters of a deletion another copy says it resolved: billions', () => {
     const { ada, eve, record, id } = setup('delete');
+    // Ada's own write of the runs stays the last one: what Eve says counts as what the resolution knew.
+    eve.ydoc.clientID = 1;
     eve.ydoc.transact(() => {
       record.set('runs', [1, 0, BILLIONS]);
       record.set('text', 'cd');

@@ -25,8 +25,9 @@ export interface Step {
  * stand-in); a deployed build never has it. The empty Google settings and relay list keep
  * a developer's own, from a local env file, out of the test build: e2e 10 expects Google
  * and the relay "not configured", and e2e 40 to 52 give each page its relays at run time.
- * The TeX files' address is stated for the same reason: it is the app's own default
- * (apps/web/app/composition/production.ts), and a production env file on the computer
+ * The TeX files' address is stated for the same reason: it is the development server's address
+ * (apps/web/.env.development; a build has no default and stops without it, apps/web/app/config.ts,
+ * as it does without VITE_RELAY_URLS, so both are given here), and a production env file on the computer
  * (apps/web/.env.production.local, which `vite build` reads) would otherwise send the test
  * build to the published files, which refuse a localhost page: that failed the whole corpus
  * layer on 2026-11-30.

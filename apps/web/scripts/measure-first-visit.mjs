@@ -4,7 +4,8 @@
 // seconds, then reloads and measures the second visit's first compile.
 //
 // The built app must be served on --app (default http://127.0.0.1:5201), built with
-// VITE_ASSETS_BASE_URL pointing at the asset server to measure.
+// VITE_ASSETS_BASE_URL pointing at the asset server to measure (and VITE_RELAY_URLS, empty for none:
+// a build stops without it).
 //
 // Usage: node apps/web/scripts/measure-first-visit.mjs [--app http://127.0.0.1:5201]
 import { chromium } from 'playwright';

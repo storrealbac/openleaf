@@ -10,7 +10,8 @@
 // gets build/client/404.html (status 404), the SPA shell written by
 // scripts/write-404.mjs: the app boots there and shows its "not found" page.
 //
-// Set VITE_ASSETS_BASE_URL at build time to the TeX asset origin (R2 custom domain).
+// Set VITE_ASSETS_BASE_URL (the TeX asset origin, the R2 custom domain) and VITE_RELAY_URLS (empty: no
+// collaboration) at build time: the build stops without them (app/config.ts, README.md).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "latex-editor-web",

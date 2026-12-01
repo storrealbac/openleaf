@@ -21,11 +21,11 @@
 //
 // It never uploads TeX files: that is upload-r2.mjs, by hand, when the TeX set changes.
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-// The app's own parser (Node strips the types): the relays checked are the ones the site connects to.
-import { ConfigError, parseRelayUrls } from '../../apps/web/app/config.ts';
+// Node strips the types. Tested in apps/web/test/release-relays.test.ts.
+import { relayHealth, relayVerdict } from './relay-health.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 // Wrangler is installed in apps/relay, so every Wrangler command runs there.
@@ -93,13 +93,6 @@ function live(worker) {
   return { versionId, commit };
 }
 
-/** `/health` of each relay the site connects to: wss://<host> becomes https://<host>/health. */
-function relayHealthUrls(value) {
-  const relays = parseRelayUrls(value, { insecureAllowed: false });
-  if (relays instanceof ConfigError) return relays;
-  return relays.kind === 'absent' ? [] : relays.urls.map((u) => `${u.replace(/^wss:/i, 'https:')}/health`);
-}
-
 /** Whether one relay answers `ok` on /health within about a minute. */
 async function relayAnswers(url) {
   for (let attempt = 0; attempt < 12; attempt += 1) {
@@ -130,8 +123,8 @@ if (missing.length > 0) {
   console.error(`deploy: not set: ${missing.join(', ')} (infra/release/env.md)`);
   process.exit(2);
 }
-const RELAY_HEALTH = relayHealthUrls(process.env.VITE_RELAY_URLS);
-if (RELAY_HEALTH instanceof ConfigError) {
+const RELAY_HEALTH = relayHealth(process.env.VITE_RELAY_URLS, readFileSync(RELAY_CONFIG_SOURCE, 'utf8'));
+if (RELAY_HEALTH instanceof Error) {
   console.error(`deploy: ${RELAY_HEALTH} (infra/release/env.md)`);
   process.exit(2);
 }
@@ -177,11 +170,14 @@ if (relayChanged) {
   } finally {
     rmSync(join(RELAY_DIR, RELAY_CONFIG_COPY), { force: true });
   }
-  const silent = [];
-  for (const url of RELAY_HEALTH) if (!(await relayAnswers(url))) silent.push(url);
-  if (silent.length > 0) {
+  // All at once, so that a relay that is down costs one wait and not one after the other.
+  const urls = [...RELAY_HEALTH.published, ...RELAY_HEALTH.others];
+  const answers = await Promise.all(urls.map(relayAnswers));
+  const { broken, warnings } = relayVerdict(RELAY_HEALTH, urls.filter((_, i) => !answers[i]));
+  for (const url of warnings) note(`WARNING: ${url} did not answer. This script does not publish that relay, so nothing was put back because of it.`);
+  if (broken.length > 0) {
     wrangler('rollback', relay.versionId, '--name', RELAY_WORKER, '--message', `${commit.slice(0, 12)}: the relay did not answer /health`, '--yes');
-    note(`FAILED: the relay at ${commit.slice(0, 12)} did not answer ${silent.join(', ')}. The previous relay is back; the site was not touched.`);
+    note(`FAILED: the relay at ${commit.slice(0, 12)} did not answer ${broken.join(', ')}. The previous relay is back; the site was not touched.`);
     writeSummary();
     process.exit(1);
   }

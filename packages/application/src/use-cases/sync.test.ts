@@ -1527,3 +1527,131 @@ describe('the saver of another session saves while this one encodes its upload (
     await h.session.close();
   });
 });
+
+describe('nothing is written again, and nobody is asked, for what Drive has (drive-sync-runs cx9, cx10, cx11)', () => {
+  const syncOf = (h: Harness) => (h.session as unknown as { sync: RemoteSync }).sync;
+
+  /** The record names another file, chosen later by another tab, that holds just this content; the session meets it at its next save. */
+  async function otherTabSavedAsNew(h: Harness, document: ProjectDocument): Promise<string> {
+    const meta = h.remote.seed('Other.texproj', await encodeProjectFile(h.ports, { state: document.encode(), blobs: new Map(), access: null, chat: null }, Date.now()));
+    const stored = await h.store.load(h.session.id);
+    if (!stored) throw new Error('not stored');
+    const link = { remoteId: meta.remoteId, revision: meta.revision, syncedAt: Date.now(), syncedFingerprint: contentFingerprint(document), canEdit: true, owner: null };
+    await h.store.save({ ...stored, state: document.encode(), remote: link, linkChosenAt: Date.now() + 1_000 });
+    return meta.remoteId;
+  }
+
+  it('cx9: a run left behind for another file marks nothing of that file as not written', async () => {
+    const h = await linked();
+    await tick(1_000);
+    h.editor.createText('x.tex', 'x\n');
+    h.remote.failWith('network');
+    await h.session.close();
+    h.remote.failWith(null);
+    // Opened with something left to upload, whose encode takes a while.
+    const zip = h.ports.archive.zip.bind(h.ports.archive);
+    let release = (): void => {};
+    let held = false;
+    h.ports.archive.zip = async (...args: Parameters<typeof zip>) => {
+      if (!held) {
+        held = true;
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      return zip(...args);
+    };
+    h.session = await h.app.openProject(h.session.id);
+    h.session.setAutoCompile(false);
+    await tick(10);
+    expect(held).toBe(true);
+    const other = await otherTabSavedAsNew(h, h.session.document);
+    h.session.setCompileChoices({ draft: true });
+    await tick(10);
+    expect(syncOf(h).getLink()?.remoteId).toBe(other);
+    release();
+    await tick(10);
+    expect(h.session.hasUnsynced()).toBe(false);
+    await tick(REMOTE_CHECK_MS + UPLOAD_DEBOUNCE_MS);
+    expect(updates(h.remote).filter((c) => c.remoteId === other)).toEqual([]);
+    expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+
+  it('cx10: a followed file that holds just this content is not written', async () => {
+    const h = await linked();
+    await tick(1_000);
+    h.editor.createText('x.tex', 'x\n');
+    await tick(10);
+    const states: SyncState[] = [];
+    h.session.onSyncState((s) => states.push(s));
+    const other = await otherTabSavedAsNew(h, h.session.document);
+    await tick(AUTOSAVE_DEBOUNCE_MS + 10);
+    expect(syncOf(h).getLink()?.remoteId).toBe(other);
+    expect(h.session.hasUnsynced()).toBe(false);
+    await tick(REMOTE_CHECK_MS + UPLOAD_DEBOUNCE_MS);
+    expect(updates(h.remote)).toEqual([]);
+    expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+
+  it("cx11: a write whose answer was lost, with the saver's `saved` on top, leaves nothing to write and nothing to ask", async () => {
+    const h = await linked();
+    await tick(1_000);
+    h.editor.createText('x.tex', 'x\n');
+    h.remote.failWith('network');
+    await h.session.close();
+    h.remote.failWith(null);
+    // Opened with something left to upload: its write lands, its answer never comes.
+    const update = h.remote.update.bind(h.remote);
+    let lose = (): void => {};
+    let first = true;
+    h.remote.update = async (...args: Parameters<typeof update>) => {
+      const answer = await update(...args);
+      if (!first) return answer;
+      first = false;
+      await new Promise<void>((_, reject) => {
+        lose = () => reject(new RemoteNetworkError('the answer was lost'));
+      });
+      return answer;
+    };
+    h.session = await h.app.openProject(h.session.id);
+    h.session.setAutoCompile(false);
+    await tick(10);
+    expect(savedUpdates(h.remote)).toHaveLength(1);
+    const meta = h.remote.writeBehind(h.remoteId, await encodeProjectFile(h.ports, { state: h.session.document.encode(), blobs: new Map(), access: null, chat: null }, Date.now()));
+    expect(syncOf(h).recordSaved(meta.revision, contentFingerprint(h.session.document))).toBe(true);
+    lose();
+    await tick(10);
+    expect(h.session.hasUnsynced()).toBe(false);
+    await tick(2 * REMOTE_CHECK_MS);
+    expect(savedUpdates(h.remote)).toHaveLength(1);
+    expect(h.session.getSyncState().status).toBe('synced');
+    await h.session.close();
+  });
+
+  it('a write that failed with something left to write is tried again, as before', async () => {
+    const h = await linked();
+    await tick(1_000);
+    h.editor.createText('x.tex', 'x\n');
+    h.remote.failWith('network');
+    await h.session.close();
+    h.remote.failWith(null);
+    h.session = await h.app.openProject(h.session.id);
+    h.session.setAutoCompile(false);
+    h.remote.update = ((update) => {
+      let first = true;
+      return (...args: Parameters<typeof update>) => {
+        if (!first) return update(...args);
+        first = false;
+        return Promise.reject(new RemoteNetworkError('no network'));
+      };
+    })(h.remote.update.bind(h.remote));
+    await tick(10);
+    expect(h.session.getSyncState().status).toBe('offline');
+    expect(h.session.hasUnsynced()).toBe(true);
+    await tick((NETWORK_RETRY_MS[0] ?? 0) + 100);
+    expect((await remoteDoc(h)).readText('x.tex')).toBe('x\n');
+    await h.session.close();
+  });
+});

@@ -26,7 +26,7 @@ Notes:
   (R2) serves precompressed or uncompressed files and has no such cost.
 - The reload downloads the engine again because the local asset servers send
   `cache-control: no-store`. With the immutable cache headers the R2 upload sets
-  (`infra/texlive/upload-r2.example.sh`), the reload would fetch close to nothing.
+  (`infra/release/upload-r2.mjs`), the reload would fetch close to nothing.
   The reload's compile still made 0 one-at-a-time fetches: the TeX Live files came
   from the Cache API and the project's saved prefetch list.
 - The app's own 2.2 MB includes the bundled i18n catalogs for the prerendered

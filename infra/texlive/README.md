@@ -41,7 +41,6 @@ gzip index counts as is) for every file outside `texmf/`.
 | `scripts/build-manifest.mjs` | links `engine/` and `biber/`, computes sizes and version, writes `manifest.json` |
 | `scripts/serve.mjs` | static server; no lookup logic |
 | `scripts/check.mjs` | the five cases below, first-visit bytes per case, PDFs and a JSON report in `vendor/reports/` |
-| `upload-r2.example.sh` | R2 upload under `<version>/`, immutable cache headers, CORS. Written, not run |
 
 ## The core bundle
 

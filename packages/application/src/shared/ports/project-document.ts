@@ -99,6 +99,8 @@ export interface DocumentPresence {
  *     removed stay removed, with no suggestion (a version of the history has the
  *     text as it was). The in-memory adapter, which merges a file's text whole,
  *     does not do this, nor the next;
+ *   - one types inside an insertion while its author types at its ends: each has
+ *     their own text pending (the copies that typed see to it, as above);
  *   - one accepts or rejects an insertion while someone else types inside it: it is
  *     resolved whole, and only what they typed is pending;
  *   - the tracking switch: the later write wins.

@@ -37,12 +37,13 @@ import { RunSet, TextIndex, follow, joinRuns, listToRuns, runsLength, runsToList
  *                      MAX_DELETED_TEXT_LENGTH), runs: [client, clock, length, ...]
  *                      the ids of its removed characters in text order (as many as
  *                      `text` has), insertion?: { id, author, at }
- *       both      seen: { had, gone, accepted }, written by the copy that accepts or
- *                      rejects it, in the change that removes it. had: [client,
- *                      clock, ...], how far that copy had the changes of everyone who
- *                      wrote in the suggestion. gone: the characters of an insertion
- *                      it knew to be removed, as runs. Absent from what earlier
- *                      versions removed
+ *       both      seen: { had, gone, accepted, start?, end? }, written by the copy
+ *                      that accepts or rejects it, in the change that removes it.
+ *                      had: [client, clock, ...], how far that copy had the changes
+ *                      of everyone who wrote in the suggestion. Of an insertion:
+ *                      gone, the characters it knew to be removed, as runs; start
+ *                      and end, as it had them. Absent from what earlier versions
+ *                      removed
  *   getMap('reviewRevived')   "client:clock" -> [length, client, clock]: the
  *                      characters from that id on were brought back as the
  *                      characters from the second id on (a rejected deletion, or an
@@ -68,6 +69,12 @@ import { RunSet, TextIndex, follow, joinRuns, listToRuns, runsLength, runsToList
  * suggestion of its own, is resolved with the rest by that copy. Only the copy that
  * did it does so, so it is done once; when that copy was closed or reloaded before
  * the removal reached it (another client id), nobody does, and it stays as it is.
+ *
+ * Two copies may write one anchor of an insertion at once (its author types at its
+ * end while someone types inside it), and Yjs keeps one of the two writes. The copy
+ * that typed looks whether what it typed is still in a suggestion of its author, or
+ * was decided in one, and makes one of what is not; the copy whose split was undone
+ * splits again (keepTyped).
  *
  * Old documents have none of these maps: no threads, no suggestions, tracking
  * off. Every record is read field by field, with the limits applied again, and
@@ -193,8 +200,8 @@ function lastValue(map: Y.Map<unknown>, key: string): unknown {
 type Clocks = ReadonlyMap<number, number>;
 const had = (clocks: Clocks, client: number, k: number): boolean => k < (clocks.get(client) ?? 0);
 
-/** What a copy knew of a suggestion it accepted or rejected: how far it had each client's changes and, of an insertion, the characters removed already. */
-interface Seen { had: Clocks; gone: RunSet; accepted: boolean; stored: unknown }
+/** What a copy knew of a suggestion it accepted or rejected: how far it had each client's changes and, of an insertion, the characters removed already and its first and last one. */
+interface Seen { had: Clocks; gone: RunSet; accepted: boolean; span: { start: Id; end: Id } | null; stored: unknown }
 
 /** A value of `seen` as another copy wrote it: checked whole, null for anything that is not one (it then counts as none). */
 function readSeenValue(value: unknown): Seen | null {
@@ -206,7 +213,8 @@ function readSeenValue(value: unknown): Seen | null {
     clocks.set(c, k);
   }
   const gone = value.gone.length === 0 ? [] : listToRuns(value.gone);
-  return gone && { had: clocks, gone: new RunSet(gone), accepted: value.accepted, stored: value };
+  const [start, end] = [readId(value.start), readId(value.end)];
+  return gone && { had: clocks, gone: new RunSet(gone), accepted: value.accepted, span: start && end ? { start, end } : null, stored: value };
 }
 
 /** Every `seen` written into a removed suggestion: one for each copy that resolved it. */
@@ -300,12 +308,16 @@ export class YjsReview implements DocumentReview {
   /** Characters this copy removed from a pending insertion of its own name, which needed no record, by the insertion. */
   private readonly cuts = new Map<string, Run[]>();
   /** Insertions this copy made of the end of another one, by that one, with the clock of that. */
-  private readonly tails = new Map<string, { id: string; clock: number }[]>();
+  private readonly tails = new Map<string, { id: string; clock: number; head: Id }[]>();
   /**
    * The suggestions under those names, and the ones with a tail, that are gone: how much their resolutions had seen, as
    * last read, and the suggestions made of the rest, and of the cuts.
    */
   private readonly removed = new Map<string, { map: Y.Map<unknown>; seen: number; made: string[] | null; cut: Map<string, { key: string; id: string }> }>();
+  /** What this copy typed as suggestions and nobody decided yet, by file and author. */
+  private readonly typed = new Map<string, { file: string; author: string; runs: { run: Run; at: number }[] }>();
+  /** Insertions whose anchors another copy's changes moved, or that it removed, since keepTyped looked. */
+  private readonly moved = new Set<string>();
   /** The deletions keepUnseen made (and followUndo again). */
   private readonly madeDeletions = new Set<string>();
   /** Characters an undo here took out of those, with the deletion they were in. */
@@ -494,6 +506,7 @@ export class YjsReview implements DocumentReview {
       for (let i = Math.max(0, cut.from); i < Math.min(own.length, cut.to); i++) own[i] = true;
       this.cuts.set(cut.id, joinRuns(this.cuts.get(cut.id) ?? [], takeRuns(takeRuns(runs, cut.from).rest, cut.to - cut.from).taken));
     }
+    if (edit.inserted.length > 0) this.noteTyped(fileId, who, at, this.index(text).runsAt(edit.from, edit.inserted.length));
     if (ops.length === 0) return;
     let stream: Run[] = [];
     let rest: Run[] = [...runs];
@@ -518,8 +531,7 @@ export class YjsReview implements DocumentReview {
         this.noteSeen(c, true);
         this.changeMap.delete(id);
         if (c.kind === 'insert') this.unlink(id);
-        // Another copy may be accepting it with more characters.
-        if (this.cuts.has(id)) this.noteRemoved(id);
+        this.noteRemoved(id, true);
       }
     });
   }
@@ -534,7 +546,7 @@ export class YjsReview implements DocumentReview {
         const live = this.host.liveText(c.file);
         this.noteSeen(c, false);
         this.changeMap.delete(id);
-        if (this.cuts.has(id)) this.noteRemoved(id);
+        this.noteRemoved(id, true);
         this.gen++;
         if (!live) continue;
         if (c.kind === 'insert') {
@@ -688,7 +700,10 @@ export class YjsReview implements DocumentReview {
   private readonly afterTransaction = (tr: Y.Transaction): void => {
     if (!this.destroyed) {
       if (this.contested.length > 0 && tr.deleteSet.clients.size > 0) this.settleRevived(this.contested);
-      if (!tr.local) this.keepUnseen();
+      if (!tr.local) {
+        this.keepUnseen();
+        this.keepTyped();
+      }
     }
     const paths = this.pendingPaths;
     const fire = this.pendingFire;
@@ -725,11 +740,17 @@ export class YjsReview implements DocumentReview {
     const ids = new Set<string>();
     for (const e of events) {
       if (e.target === this.changeMap) for (const k of (e as Y.YMapEvent<unknown>).keysChanged) ids.add(k);
-      else if (typeof e.path[0] === 'string') ids.add(e.path[0]);
+      else if (typeof e.path[0] === 'string') {
+        ids.add(e.path[0]);
+        const keys = (e as Y.YMapEvent<unknown>).keysChanged;
+        if (!tr.local && (keys.has('start') || keys.has('end'))) this.moved.add(e.path[0]);
+      }
     }
     for (const id of ids) {
       this.touched(`c:${id}`, readChange(id, this.changeMap.get(id))?.file ?? null);
-      if (!tr.local && !this.changeMap.has(id)) this.noteRemoved(id);
+      if (tr.local || this.changeMap.has(id)) continue;
+      this.noteRemoved(id);
+      this.moved.add(id);
     }
   };
 
@@ -1127,14 +1148,14 @@ export class YjsReview implements DocumentReview {
     }
     for (const key of c.kind === 'insert' ? ['start', 'end'] : ['runs']) for (const v of values(c.map, key)) clients.add(v.client);
     const store = this.host.ydoc.store;
-    c.map.set('seen', { had: [...clients].flatMap((client) => [client, Y.getState(store, client)]), gone: runsToList(joinRuns([], gone)), accepted });
+    c.map.set('seen', { had: [...clients].flatMap((client) => [client, Y.getState(store, client)]), gone: runsToList(joinRuns([], gone)), accepted, ...(c.kind === 'insert' ? { start: c.start, end: c.end } : {}) });
   }
 
-  /** Suggestion `id` is gone; when this copy wrote in it, keepUnseen looks at what those who resolved it had seen. */
-  private noteRemoved(id: string): void {
+  /** Suggestion `id` is gone; when this copy wrote in it, keepUnseen looks at what those who resolved it had seen. `here`: this copy removed it, so nothing in it was unseen. */
+  private noteRemoved(id: string, here = false): void {
     const content = this.changeMap._map.get(id)?.content;
     const c = content instanceof Y.ContentType ? readChange(id, content.type, lastValue) : null;
-    if (c && (this.names.has(c.author) || this.tails.has(id))) this.removed.set(id, { map: c.map, seen: 0, made: null, cut: new Map() });
+    if (c && (this.names.has(c.author) || this.tails.has(id))) this.removed.set(id, { map: c.map, seen: 0, made: here ? [] : null, cut: new Map() });
   }
 
   /**
@@ -1180,6 +1201,122 @@ export class YjsReview implements DocumentReview {
         }
       });
     }
+  }
+
+  private noteTyped(file: string, author: string, at: number, runs: readonly Run[]): void {
+    const key = `${file}\n${author}`;
+    const of = this.typed.get(key) ?? { file, author, runs: [] };
+    this.typed.set(key, of);
+    for (const run of runs) {
+      const last = of.runs.at(-1);
+      if (last && last.run[0] === run[0] && last.run[1] + last.run[2] === run[1]) last.run = [run[0], last.run[1], last.run[2] + run[2]];
+      else of.runs.push({ run, at });
+    }
+  }
+
+  /**
+   * After another copy moved an anchor of an insertion under this copy's name, or removed one: two copies may have written
+   * one anchor at once (Yjs keeps the write of the higher client id), and then characters typed here may be in no
+   * suggestion of their author any more, undecided. They become one. And where this copy split an insertion, and the
+   * author's anchor undid that, it is split again.
+   */
+  private keepTyped(): void {
+    const ids = [...this.moved];
+    this.moved.clear();
+    const files = new Set<string>();
+    for (const id of ids) {
+      const value = this.changeMap._map.get(id)?.content;
+      const c = value instanceof Y.ContentType ? readChange(id, value.type, lastValue) : null;
+      if (c?.kind !== 'insert') continue;
+      if (this.names.has(c.author)) files.add(c.file);
+      const live = this.tails.has(id) && this.changeMap.has(id) ? this.host.liveText(c.file) : null;
+      if (live) this.write(() => this.splitAgain(c, this.index(live.text)));
+    }
+    for (const of of this.typed.values()) {
+      const live = files.has(of.file) ? this.host.liveText(of.file) : null;
+      if (live) this.write(() => this.markTyped(of, live.text));
+    }
+  }
+
+  private splitAgain(c: InsertRecord, index: TextIndex): void {
+    const range = index.range(c.start, c.end);
+    if (!range) return;
+    const inside = (this.tails.get(c.id) ?? []).flatMap((tail) => {
+      const t = readChange(tail.id, this.changeMap.get(tail.id));
+      const at = t?.kind === 'insert' ? index.range(t.start, t.end) : null;
+      return t?.kind === 'insert' && at && range.from < at.from && at.from < range.to ? [{ t, at, head: tail.head }] : [];
+    });
+    inside.sort((p, q) => p.at.from - q.at.from);
+    const [first, last] = [inside[0], inside.at(-1)];
+    if (!first || !last) return;
+    if (range.to > last.at.to) last.t.map.set('end', c.end);
+    c.map.set('end', first.head);
+  }
+
+  private markTyped(of: { file: string; author: string; runs: { run: Run; at: number }[] }, text: Y.Text): void {
+    this.gen++;
+    const doc = this.host.ydoc;
+    const index = this.index(text);
+    const covered = this.resolvedOf(of.file, '', text).filter((r) => r.change.kind === 'insert' && r.change.author === of.author);
+    // In text order, as resolvedOf lists them; those that meet are one.
+    const ranges: TextRange[] = [];
+    for (const { change } of covered) {
+      if (change.kind !== 'insert') continue;
+      const last = ranges.at(-1);
+      if (last && change.range.from <= last.to) last.to = Math.max(last.to, change.range.to);
+      else ranges.push({ ...change.range });
+    }
+    const isCovered = (offset: number): boolean => {
+      let lo = 0;
+      let hi = ranges.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if ((ranges[mid]?.from ?? 0) <= offset) lo = mid + 1;
+        else hi = mid;
+      }
+      return offset < (ranges[lo - 1]?.to ?? 0);
+    };
+    const order = (id: Id | undefined): number => (id && index.point(id[0], id[1])?.order) ?? NaN;
+    // What was decided: as the one who decided it had it; as widely as it ever was when that is not said (an earlier version).
+    const decided = [...this.removed.values()].flatMap((r) => {
+      const c = readChange('', r.map, lastValue);
+      if (c?.kind !== 'insert' || c.file !== of.file || c.author !== of.author) return [];
+      const seen: (Seen | null)[] = readSeen(r.map);
+      return (seen.length > 0 ? seen : [null]).map((s) => {
+        const spans = s?.span ? [s.span] : [];
+        const starts = spans.length > 0 ? spans.map((x) => order(x.start)) : [...values(r.map, 'start')].map((v) => order(readId(v.value) ?? undefined));
+        const ends = spans.length > 0 ? spans.map((x) => order(x.end)) : [...values(r.map, 'end')].map((v) => order(readId(v.value) ?? undefined));
+        return { seen: s, from: Math.min(...starts.filter((x) => !Number.isNaN(x))), to: Math.max(...ends.filter((x) => !Number.isNaN(x))) };
+      });
+    });
+    const lost: { run: Run; at: number }[] = [];
+    const left: { run: Run; at: number }[] = [];
+    for (const { run, at } of of.runs) {
+      for (let k = run[1]; k < run[1] + run[2]; k++) {
+        const one: Run = [run[0], k, 1];
+        const p = index.point(run[0], k);
+        if (p?.visible && !isCovered(p.offset)) {
+          // As the one who decided may have had it: as it was typed, or as an undo brought it back.
+          const ids: Id[] = [];
+          for (let id: Id | null = [run[0], k]; id && ids.length < 100; ) {
+            ids.push(id);
+            const item: unknown = Y.getItem(doc.store, Y.createID(id[0], id[1]));
+            id = item instanceof Y.Item && item.redone ? [item.redone.client, item.redone.clock + id[1] - item.id.clock] : null;
+          }
+          const by = decided.find(({ seen, from, to }) => from <= p.order && p.order <= to && (!seen || ids.some(([c, i]) => had(seen.had, c, i))));
+          if (by?.seen) continue;
+          if (!by) lost.push({ run: one, at });
+        }
+        const last = left.at(-1);
+        if (last && last.run[0] === one[0] && last.run[1] + last.run[2] === k) last.run = [one[0], last.run[1], last.run[2] + 1];
+        else left.push({ run: one, at });
+      }
+    }
+    of.runs = left;
+    for (const r of this.stretches(text, lost.map((x) => x.run), covered)) {
+      this.changeMap.set(this.host.newId(), newMap({ kind: 'insert', file: of.file, author: of.author, at: lost[0]?.at ?? 0, start: index.idAt(r.from), end: index.idAt(r.to - 1) }));
+    }
+    this.gen++;
   }
 
   /**
@@ -1416,7 +1553,7 @@ export class YjsReview implements DocumentReview {
             );
             const tailId = this.host.newId();
             const { store, clientID } = this.host.ydoc;
-            this.tails.set(op.id, [...(this.tails.get(op.id) ?? []), { id: tailId, clock: Y.getState(store, clientID) }]);
+            this.tails.set(op.id, [...(this.tails.get(op.id) ?? []), { id: tailId, clock: Y.getState(store, clientID), head: index.idAt(op.range.from - 1) }]);
             this.changeMap.set(tailId, newMap({ kind: 'insert', file: fileId, author: v.author, at: v.at, start: index.idAt(op.range.to), end: v.end }));
             v.map.set('end', index.idAt(op.range.from - 1));
             for (const r of deletions) {
@@ -1449,7 +1586,7 @@ export class YjsReview implements DocumentReview {
         case 'remove':
           this.changeMap.delete(op.id);
           // Emptied here; another copy may be accepting it.
-          if (this.cuts.has(op.id)) this.noteRemoved(op.id);
+          if (this.cuts.has(op.id)) this.noteRemoved(op.id, true);
           break;
       }
       this.gen++;

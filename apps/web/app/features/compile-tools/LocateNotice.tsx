@@ -14,13 +14,10 @@ export interface LocateNoticeState {
 }
 
 /** How long a note stays. */
-export const NOTICE_MS = 4000;
+const NOTICE_MS = 4000;
 
-/**
- * The note on screen and a way to show one. A new note replaces the last; a
- * found place clears it. `holdMs` (stories) keeps it longer; Infinity holds it.
- */
-export function useLocateNotice(holdMs: number = NOTICE_MS): { notice: LocateNoticeState | null; show(where: LocateNoticeState['where'], kind: LocateNoticeKind): void; clear(): void } {
+/** The note on screen and a way to show one. A new note replaces the last; a found place clears it. */
+export function useLocateNotice(): { notice: LocateNoticeState | null; show(where: LocateNoticeState['where'], kind: LocateNoticeKind): void; clear(): void } {
   const [notice, setNotice] = useState<LocateNoticeState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const token = useRef(0);
@@ -34,9 +31,9 @@ export function useLocateNotice(holdMs: number = NOTICE_MS): { notice: LocateNot
       if (timer.current !== null) clearTimeout(timer.current);
       token.current += 1;
       setNotice({ where, kind, token: token.current });
-      timer.current = Number.isFinite(holdMs) ? setTimeout(() => setNotice(null), holdMs) : null;
+      timer.current = setTimeout(() => setNotice(null), NOTICE_MS);
     },
-    [holdMs],
+    [],
   );
   useEffect(() => () => {
     if (timer.current !== null) clearTimeout(timer.current);

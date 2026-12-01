@@ -22,8 +22,6 @@ export interface PersonalSyncViewProps {
   onTurnOff(): void;
   /** Loads Google's script ahead of the click (prepareSignIn). */
   prepare?: { onPointerEnter(): void; onFocus(): void };
-  /** For stories: the time zone the time of the last sync is shown in. Default the reader's. */
-  timeZone?: string;
 }
 
 /**
@@ -31,14 +29,14 @@ export interface PersonalSyncViewProps {
  * sentence, then where it stands in words (role="status"), what turning it off does while it is on,
  * and "Try again" after a declined permission or an error. The same view in both places.
  */
-export function PersonalSyncView({ place, shown, signedIn, onTurnOn, onTurnOff, prepare, timeZone }: PersonalSyncViewProps) {
+export function PersonalSyncView({ place, shown, signedIn, onTurnOn, onTurnOff, prepare }: PersonalSyncViewProps) {
   const t = useT('projects');
   const { i18n } = useTranslation();
   const ids = { title: useId(), what: useId(), status: useId() };
   const on = switchOn(shown);
   const retry = offersRetry(shown, signedIn);
   const key = statusKey(shown);
-  const text = shown.kind === 'synced' && shown.at !== null ? t('personalSync.status.synced', { when: formatSyncedAt(shown.at, i18n.language, timeZone) }) : t(`personalSync.status.${key}`);
+  const text = shown.kind === 'synced' && shown.at !== null ? t('personalSync.status.synced', { when: formatSyncedAt(shown.at, i18n.language) }) : t(`personalSync.status.${key}`);
   const alarming = shown.kind === 'error';
   return (
     <div

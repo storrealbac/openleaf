@@ -112,8 +112,6 @@ export interface InsertFigureDialogViewProps {
   /** Adds `file` to the project at `path`; rejects when it could not be added. */
   upload(path: string, file: File): Promise<void>;
   onInsert(insertion: Insertion): void;
-  /** Stories: the fields as they start. */
-  initial?: { path?: string; folder?: string; width?: number; caption?: string; label?: string; placement?: readonly Placement[] };
 }
 
 type UploadProblem = { kind: 'folder' } | { kind: 'name' | 'type' | 'failed'; name: string };
@@ -121,13 +119,13 @@ type UploadProblem = { kind: 'folder' } | { kind: 'name' | 'type' | 'failed'; na
 export function InsertFigureDialogView(props: InsertFigureDialogViewProps) {
   const t = useT('editor');
   const id = useId();
-  const { images, labels, initial } = props;
-  const [path, setPath] = useState<string | null>(initial?.path ?? null);
-  const [folder, setFolder] = useState(initial?.folder ?? DEFAULT_FIGURE_FOLDER);
-  const [width, setWidth] = useState(initial?.width ?? DEFAULT_WIDTH);
-  const [caption, setCaption] = useState(initial?.caption ?? '');
-  const [typedLabel, setTypedLabel] = useState<string | null>(initial?.label ?? null);
-  const [placement, setPlacement] = useState<readonly Placement[]>(initial?.placement ?? PLACEMENTS);
+  const { images, labels } = props;
+  const [path, setPath] = useState<string | null>(null);
+  const [folder, setFolder] = useState(DEFAULT_FIGURE_FOLDER);
+  const [width, setWidth] = useState(DEFAULT_WIDTH);
+  const [caption, setCaption] = useState('');
+  const [typedLabel, setTypedLabel] = useState<string | null>(null);
+  const [placement, setPlacement] = useState<readonly Placement[]>(PLACEMENTS);
   const [submitted, setSubmitted] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
   const [uploadProblem, setUploadProblem] = useState<UploadProblem | null>(null);

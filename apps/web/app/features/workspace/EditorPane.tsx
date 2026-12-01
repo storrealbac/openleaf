@@ -160,10 +160,8 @@ export function EditorPane({
   onTurnOffTracking,
   onSelectMark,
   onAddComment,
-  now,
   onShowInPdf,
   notice = null,
-  testRevealDurationMs,
   editorSettings = DEFAULT_EDITOR_SETTINGS,
   completion,
   symbolsOpen = false,
@@ -187,14 +185,10 @@ export function EditorPane({
   onSelectMark?(id: string): void;
   /** Comment on the selection of the file at `path` (editors). */
   onAddComment?(path: string, range: TextRange): void;
-  /** The clock of the linked file bar's "refreshed … ago" (stories fix it). */
-  now?: () => number;
   /** "Show in PDF" from the file at `path` (its shortcut, or the control above the editor); for viewers and linked files too: it edits nothing. */
   onShowInPdf?(path: string, place: { line: number; column: number }): void;
   /** A quiet note on a jump that found nothing (shown when it is the editor's). */
   notice?: LocateNoticeState | null;
-  /** Stories: how long a revealed line stays marked. */
-  testRevealDurationMs?: number;
   /** This device's editor settings (editor-aids/settings.ts), applied to every open editor in place. */
   editorSettings?: EditorSettings;
   /** Labels, citations and files of the project, for every editor (each gets its own view). */
@@ -398,7 +392,7 @@ export function EditorPane({
           ) : null}
         </div>
       ) : null}
-      {activeLink && active !== null ? <LinkedFileBar key={active} session={session} path={active} link={activeLink} readOnly={readOnly} now={now} /> : null}
+      {activeLink && active !== null ? <LinkedFileBar key={active} session={session} path={active} link={activeLink} readOnly={readOnly} /> : null}
       {tracking && activeEntry?.kind === 'text' ? <TrackingIndicator onTurnOff={readOnly ? null : (onTurnOffTracking ?? null)} /> : null}
       {formattable ? (
         <FormatToolbar
@@ -421,7 +415,6 @@ export function EditorPane({
                 onSelectMark={onSelectMark}
                 onAddComment={onAddComment && !readOnly ? (range) => onAddComment(path, range) : undefined}
                 onShowInPdf={onShowInPdf ? (place) => onShowInPdf(path, place) : undefined}
-                testRevealDurationMs={testRevealDurationMs}
                 readOnly={readOnly || links.has(path)}
                 diagnostics={byFile.get(path) ?? NONE}
                 theme={theme}

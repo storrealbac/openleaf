@@ -49,8 +49,6 @@ export interface InsertTableDialogViewProps {
   /** The project loads booktabs: no note when its rules are chosen. */
   booktabsLoaded: boolean;
   onInsert(insertion: Insertion): void;
-  /** Stories: the fields as they start. */
-  initial?: { rows?: string; columns?: string; header?: boolean; borders?: Borders; caption?: string; label?: string };
 }
 
 const sizeOf = (value: string): number | null => {
@@ -61,13 +59,13 @@ const sizeOf = (value: string): number | null => {
 export function InsertTableDialogView(props: InsertTableDialogViewProps) {
   const t = useT('editor');
   const id = useId();
-  const { initial, labels } = props;
-  const [rows, setRows] = useState(initial?.rows ?? String(DEFAULT_TABLE.rows));
-  const [columns, setColumns] = useState(initial?.columns ?? String(DEFAULT_TABLE.columns));
-  const [header, setHeader] = useState(initial?.header ?? true);
-  const [borders, setBorders] = useState<Borders>(initial?.borders ?? 'none');
-  const [caption, setCaption] = useState(initial?.caption ?? '');
-  const [label, setLabel] = useState(initial?.label ?? '');
+  const { labels } = props;
+  const [rows, setRows] = useState(String(DEFAULT_TABLE.rows));
+  const [columns, setColumns] = useState(String(DEFAULT_TABLE.columns));
+  const [header, setHeader] = useState(true);
+  const [borders, setBorders] = useState<Borders>('none');
+  const [caption, setCaption] = useState('');
+  const [label, setLabel] = useState('');
   const [hover, setHover] = useState<{ rows: number; columns: number } | null>(null);
   const rowsField = useRef<HTMLInputElement>(null);
   const columnsField = useRef<HTMLInputElement>(null);

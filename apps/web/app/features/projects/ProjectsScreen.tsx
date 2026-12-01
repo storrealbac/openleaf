@@ -33,7 +33,7 @@ import { useServices } from '../../composition/services';
 import { PersonalSyncSetting } from '../personal-sync/PersonalSyncSetting';
 import { prepareSignIn, signInFromClick } from '../drive/hooks';
 import { AppHeader } from '../settings/AppHeader';
-import { httpTemplateCatalog, type TemplateCatalog } from '../templates/catalog';
+import { httpTemplateCatalog } from '../templates/catalog';
 // The gallery loads when first opened (apps/web/CODE-SPLITTING.md).
 import { TemplateGallery } from '../../lazy/projects';
 import { DriveNotice } from './DriveNotice';
@@ -70,10 +70,8 @@ function newTagId(): string {
 }
 
 export interface ProjectsScreenProps {
-  /** "Now" for the "edited 5 minutes ago" texts; stories fix it. */
+  /** "Now" for the "edited 5 minutes ago" texts. */
   now?: () => number;
-  /** The templates gallery's data; the build's static files by default (stories pass their own). */
-  templates?: TemplateCatalog;
 }
 
 /**
@@ -82,12 +80,12 @@ export interface ProjectsScreenProps {
  * search, the three sorts, actions on a selection, and 20 rows at a time. The
  * rules of the lists are @core/domain's; this screen only arranges them.
  */
-export function ProjectsScreen({ now = Date.now, templates }: ProjectsScreenProps) {
+export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
   const t = useT('projects');
   const { i18n } = useTranslation();
   const { app, drive: driveServices } = useServices();
   const navigate = useNavigate();
-  const catalog = useMemo(() => templates ?? httpTemplateCatalog(), [templates]);
+  const catalog = useMemo(() => httpTemplateCatalog(), []);
   const list = useProjectList(app, driveServices !== null);
   const { projects, organization } = list;
   const driveOn = driveServices !== null;

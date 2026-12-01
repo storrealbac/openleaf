@@ -47,7 +47,6 @@ export function PdfPane({
   onLocate,
   locateReady = false,
   notice = null,
-  testHighlightDurationMs,
 }: {
   state: CompileState;
   pdf: Uint8Array | null;
@@ -60,7 +59,6 @@ export function PdfPane({
   /** The shown PDF's SyncTeX data is read (for the end-to-end tests: `data-locate`). */
   locateReady?: boolean;
   notice?: LocateNoticeState | null;
-  testHighlightDurationMs?: number;
 }) {
   const t = useT('compile');
   const base = usePdfViewerLabels();
@@ -127,7 +125,6 @@ export function PdfPane({
           highlight={highlight}
           preload={state.status === 'compiling'}
           {...(onLocate ? { onLocate } : {})}
-          {...(testHighlightDurationMs === undefined ? {} : { testHighlightDurationMs })}
         />
         {state.status === 'loading-engine' && pdf === null ? <EngineDownload loaded={state.loadedBytes} total={state.totalBytes} /> : null}
         <LocateNotice notice={notice?.where === 'pdf' ? notice : null} />

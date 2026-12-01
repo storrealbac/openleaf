@@ -24,20 +24,20 @@ export function SpellingNote({ spelling, active, onRetry }: { spelling: ProjectS
   return <SpellingNoteView state={state} active={active} onRetry={onRetry} />;
 }
 
-/** The note for a state (stories draw it from a fixed state). */
-export function SpellingNoteView({ state, active, onRetry, loadingDelayMs = LOADING_NOTE_DELAY_MS }: { state: SpellingState; active: boolean; onRetry(): void; loadingDelayMs?: number }) {
+/** The note for a state. */
+export function SpellingNoteView({ state, active, onRetry }: { state: SpellingState; active: boolean; onRetry(): void }) {
   const t = useT('editor');
   const [dismissed, setDismissed] = useState(false);
   const loading = active && state.status === 'loading';
   const [loadingShown, setLoadingShown] = useState(false);
   useEffect(() => {
-    if (!loading || loadingDelayMs <= 0) return;
-    const timer = setTimeout(() => setLoadingShown(true), loadingDelayMs);
+    if (!loading) return;
+    const timer = setTimeout(() => setLoadingShown(true), LOADING_NOTE_DELAY_MS);
     return () => {
       clearTimeout(timer);
       setLoadingShown(false);
     };
-  }, [loading, loadingDelayMs]);
+  }, [loading]);
   const unavailable = active && state.status === 'unavailable' && !dismissed;
   const language = t(spellLanguageKey(state.language));
   const percent = percentOf(state.progress);
@@ -59,7 +59,7 @@ export function SpellingNoteView({ state, active, onRetry, loadingDelayMs = LOAD
             <X aria-hidden />
           </Button>
         </div>
-      ) : loading && (loadingShown || loadingDelayMs <= 0) ? (
+      ) : loading && loadingShown ? (
         <p
           data-slot="spellcheck-note"
           data-kind="loading"

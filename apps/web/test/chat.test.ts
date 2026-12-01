@@ -1,12 +1,11 @@
-// The chat pane's model (app/features/chat/model.ts and hooks.ts chatConnection)
-// and the story fake: days and groups, which messages are drawn, cutting a long
-// message without breaking a link or a formula, which arrival is announced, the
-// title and the counter, refusals in words, Enter while composing. The screen
-// itself is tested end to end (tests/e2e/140 to 145).
+// The chat pane's model (app/features/chat/model.ts and hooks.ts chatConnection):
+// days and groups, which messages are drawn, cutting a long message without
+// breaking a link or a formula, which arrival is announced, the title and the
+// counter, refusals in words, Enter while composing. The screen itself is tested
+// end to end (tests/e2e/140 to 145).
 import { ChatError, NotOwnMessageError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR, type ChatMessage } from '@core/application';
 import { MAX_CHAT_MESSAGE_LENGTH, chatSegments } from '@core/domain';
 import { describe, expect, it } from 'vitest';
-import { StoryChat } from '../app/features/chat/fakes';
 import { chatConnection } from '../app/features/chat/hooks';
 import {
   ArrivalWatcher,
@@ -217,33 +216,5 @@ describe('chatConnection', () => {
     expect(chatConnection({ status: 'connecting' }, true)).toBe('waiting');
     expect(chatConnection({ status: 'unreachable', reason: 'no-relay' }, true)).toBe('waiting');
     expect(chatConnection({ status: 'access-lost' }, true)).toBe('waiting');
-  });
-});
-
-describe('StoryChat (the stories’ ProjectChat)', () => {
-  it('follows the session’s rules: viewers read, only the author edits, the limits hold', () => {
-    const viewer = new StoryChat({ me: ADA, role: 'viewer', now: () => NOW });
-    expect(viewer.canPost()).toBe(false);
-    expect(() => viewer.post('hi')).toThrow(ReadOnlyProjectError);
-
-    const bobs = msg(BOB, NOW - MIN);
-    const chat = new StoryChat({ me: ADA, messages: [bobs], now: () => NOW, readUpTo: null });
-    expect(chat.unread()).toBe(1);
-    const before = chat.messages();
-    expect(chat.messages()).toBe(before);
-    chat.post('mine');
-    expect(chat.messages()).not.toBe(before);
-    expect(chat.unread()).toBe(1);
-    chat.markRead();
-    expect(chat.unread()).toBe(0);
-    expect(() => chat.edit(bobs.id, 'x')).toThrow(NotOwnMessageError);
-    expect(() => chat.post('   ')).toThrow(ChatError);
-    expect(() => chat.post('x'.repeat(MAX_CHAT_MESSAGE_LENGTH + 1))).toThrow(ChatError);
-    chat.remove(bobs.id);
-    expect(chat.messages().map((m) => m.text)).toEqual(['mine']);
-
-    const unreadable = new StoryChat({ me: ADA, unreadable: true, now: () => NOW });
-    expect(unreadable.canPost()).toBe(false);
-    expect(() => unreadable.post('hi')).toThrow(ChatError);
   });
 });

@@ -60,10 +60,10 @@ import { CollabBanner, CollabStatus } from '../collab/CollabStatus';
 import { CompileLog } from '../compile-log/CompileLog';
 import { CompileChoicesMenu } from '../compile-tools/CompileChoicesMenu';
 import { LocateModel } from '../compile-tools/locate';
-import { NOTICE_MS, useLocateNotice } from '../compile-tools/LocateNotice';
+import { useLocateNotice } from '../compile-tools/LocateNotice';
 import { ProjectCompletion } from '../editor-aids/completion';
 import type { EditorSettingsFocus } from '../editor-aids/EditorSettingsDialog';
-import { deviceEditorSettings, useEditorSettings, type EditorSettingsStore } from '../editor-aids/settings';
+import { deviceEditorSettings, useEditorSettings } from '../editor-aids/settings';
 import { windowShortcut } from '../editor-aids/shortcuts';
 import { signInFromClick, useAuthState, useCollabState, useRole, useSyncOnFocus, useSyncState } from '../drive/hooks';
 import { FileTree, type TreeCommands } from '../file-tree/FileTree';
@@ -74,7 +74,7 @@ import { useLatch, useSpellingSwitch } from '../spelling/hooks';
 import { isLatexPath } from '../spelling/language';
 import { ProjectSpellingSource } from '../spelling/source';
 import { canBeVisual } from '../visual/commands';
-import { appMath, useChatMathLoader, type MathLoading } from '../visual/math';
+import { appMath, useChatMathLoader } from '../visual/math';
 import { CompileStatus } from './CompileStatus';
 import { EditorPane, EditorRegistry } from './EditorPane';
 import { useCompileState, useCompileStats, useFiles, useFinishedCompiles, useSettings } from './hooks';
@@ -111,21 +111,10 @@ export function fileBaseName(name: string): string {
 
 export interface WorkspaceProps {
   session: ProjectSession;
-  /** The clock and time zone of the history's days and times (stories fix them). */
-  now?: () => number;
-  timeZone?: string;
-  /** Stories: how long a located box (PDF) and a revealed line (editor) stay marked; Infinity holds them. */
-  testMarkDurationMs?: number;
-  /** Stories: how long a "nothing found" note stays; Infinity holds it. */
-  testNoticeMs?: number;
-  /** Where the editor settings are kept: this browser's (the default), or a story's own. */
-  editorSettingsStore?: EditorSettingsStore;
-  /** The formula typesetter (visual mode and chat): the page's MathJax, imported on first need, or a story's stand-in. */
-  math?: MathLoading;
 }
 
 /** `/p/:id`: file tree, editor and log, PDF; or the history in place of the editor and PDF. */
-export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoticeMs, editorSettingsStore = deviceEditorSettings, math = appMath }: WorkspaceProps) {
+export function Workspace({ session }: WorkspaceProps) {
   const t = useT('editor');
   const { monitor, app, drive, collab } = useServices();
   const navigate = useNavigate();
@@ -140,8 +129,6 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   const state = useCompileState(session);
   const stats = useCompileStats(session, monitor);
   const compiles = useFinishedCompiles(session);
-  // The clock of tracked edits (stories fix it): the first one given, so a new function on every render changes nothing.
-  const [clock] = useState(() => now ?? Date.now);
   // Comments and track changes, per session: the selection shared by the panel and the editors, the comment being written, the snapshots.
   const { selection, drafts, feed } = useMemo(
     () => ({ selection: new ReviewSelection(), drafts: new DraftStore(), feed: new ReviewFeed(session.review, session.document, () => session.review.author()) }),
@@ -153,11 +140,11 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   const chatMe = 'account' in auth ? auth.account.email.toLowerCase() : '';
   const me = session.review.author();
   const registry = useMemo(
-    () => new EditorRegistry(session, collab !== null, { selection, author: () => session.review.author(), now: clock }),
-    [session, collab, selection, clock],
+    () => new EditorRegistry(session, collab !== null, { selection, author: () => session.review.author(), now: Date.now }),
+    [session, collab, selection],
   );
   // Editor aids (M4e): this device's editor settings, one completion source for every editor of the project, the symbol palette.
-  const editorSettings = useEditorSettings(editorSettingsStore);
+  const editorSettings = useEditorSettings(deviceEditorSettings);
   const completion = useMemo(() => new ProjectCompletion(session.index), [session]);
   useEffect(() => completion.start(), [completion]);
   const [editorSettingsOpen, setEditorSettingsOpen] = useState(false);
@@ -232,7 +219,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   const locateReady = useSyncExternalStore(subscribeLocate, () => session.locate.available());
   const [highlight, setHighlight] = useState<{ box: PdfBox; token: number } | null>(null);
   const highlightToken = useRef(0);
-  const { notice, show: showNotice, clear: clearNotice } = useLocateNotice(testNoticeMs ?? NOTICE_MS);
+  const { notice, show: showNotice, clear: clearNotice } = useLocateNotice();
 
   const setLogOpen = (open: boolean, tab?: 'diagnostics' | 'raw') => {
     store().setLog(open, tab);
@@ -369,7 +356,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   const latexEditorOpen = !readOnly && openFiles.some((p) => isLatexPath(p) && files.get(p)?.kind === 'text' && !fileLinks.has(p));
   const latexSeen = useLatch(latexEditorOpen, session);
   useSpellingSwitch(session, editorSettings.spellCheck && latexSeen);
-  const toggleSpellCheck = useCallback(() => editorSettingsStore.set({ spellCheck: !editorSettingsStore.get().spellCheck }), [editorSettingsStore]);
+  const toggleSpellCheck = useCallback(() => deviceEditorSettings.set({ spellCheck: !deviceEditorSettings.get().spellCheck }), []);
   const [zoteroOpen, setZoteroOpen] = useState(false);
   // The history takes the place of the editor and the PDF; they stay mounted (and live) behind it.
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -456,10 +443,10 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
   }, []);
   const toggleChat = useCallback(() => (chatOpen ? closeChat() : setChatOpen({ focus: true })), [chatOpen, closeChat]);
   // The chat typesets its formulas with the same MathJax as the visual mode (loaded once, on first need).
-  const chatMath = useChatMathLoader(math);
+  const chatMath = useChatMathLoader(appMath);
 
   // Visual mode (M4h): this device's choice; the formatting commands act on the shown editor and give it the focus back.
-  const setEditorMode = useCallback((mode: 'source' | 'visual') => editorSettingsStore.set({ mode }), [editorSettingsStore]);
+  const setEditorMode = useCallback((mode: 'source' | 'visual') => deviceEditorSettings.set({ mode }), []);
   const formattable = activeIsText && active !== null && canBeVisual(active) && !readOnly && !fileLinks.has(active);
   const formatActive = useCallback(
     (command: FormatCommand) => {
@@ -612,13 +599,13 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
         open={editorSettingsOpen}
         onOpenChange={setEditorSettingsOpen}
         settings={editorSettings}
-        onChange={(patch) => editorSettingsStore.set(patch)}
+        onChange={(patch) => deviceEditorSettings.set(patch)}
         focus={settingsFocus}
       />
       {readOnly ? null : <NewFromZoteroDialog session={session} files={files} open={zoteroOpen} onOpenChange={setZoteroOpen} onOpenFile={(path) => openFile(path, true)} />}
 
       {historyOpen ? (
-        <HistoryView history={session.history} document={session.document} readOnly={readOnly} onClose={closeHistory} now={now} timeZone={timeZone} />
+        <HistoryView history={session.history} document={session.document} readOnly={readOnly} onClose={closeHistory} />
       ) : null}
       {/* A wrapper: the panel group sets its own inline display. */}
       <div className={historyOpen ? 'hidden' : 'flex min-h-0 flex-1'} data-slot="workspace-panes">
@@ -651,10 +638,8 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
                   onTurnOffTracking={turnOffTracking}
                   onSelectMark={onSelectMark}
                   onAddComment={onAddComment}
-                  now={now}
                   onShowInPdf={showInPdf}
                   notice={notice}
-                  {...(testMarkDurationMs === undefined ? {} : { testRevealDurationMs: testMarkDurationMs })}
                   editorSettings={editorSettings}
                   completion={completion}
                   symbolsOpen={symbolsOpen}
@@ -662,7 +647,7 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
                   onOpenSettings={() => openEditorSettings()}
                   {...(editorSettings.spellCheck ? { spelling: spellSource } : {})}
                   onEditorModeChange={setEditorMode}
-                  math={math}
+                  math={appMath}
                 />
               </ResizablePanel>
               <ResizableHandle aria-label={t('panes.resize')} />
@@ -702,8 +687,6 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
                   readOnly={readOnly}
                   me={me}
                   onClose={closeReview}
-                  now={now}
-                  timeZone={timeZone}
                   focusOnOpen={reviewOpen.focus}
                 />
               </ResizablePanel>
@@ -721,8 +704,6 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
                   connection={chatConnectionState}
                   onClose={closeChat}
                   active={!historyOpen}
-                  now={now}
-                  timeZone={timeZone}
                   focusOnOpen={chatOpen.focus}
                   math={chatMath}
                 />
@@ -742,7 +723,6 @@ export function Workspace({ session, now, timeZone, testMarkDurationMs, testNoti
               onLocate={showInSource}
               locateReady={locateReady}
               notice={notice}
-              {...(testMarkDurationMs === undefined ? {} : { testHighlightDurationMs: testMarkDurationMs })}
             />
           </ResizablePanel>
         </ResizablePanelGroup>

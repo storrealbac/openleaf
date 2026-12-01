@@ -35,7 +35,7 @@ export interface LinkedFileBarProps {
   link: FileLink;
   /** A viewer: the bar and no action. */
   readOnly: boolean;
-  /** The clock of "refreshed 5 minutes ago" (stories fix it). */
+  /** The clock of "refreshed 5 minutes ago". */
   now?: () => number;
 }
 

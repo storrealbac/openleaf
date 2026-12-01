@@ -33,7 +33,9 @@ import { RemoteAuthError, RemoteNetworkError, RemoteQuotaError } from '../../sha
  * started: once another account (or none) is signed in, it writes nothing more
  * to Drive, and a sign-in of the other account syncs again with no base. Only
  * a missing permission while that same account is signed in, and while the
- * stored choice is still 'on', is 'declined': a sync turned off stays off.
+ * stored choice is still 'on', is 'declined': a sync turned off stays off. And
+ * not when the answer is to a request of an older sign-in and the present one
+ * has the permission: that sync runs again.
  * Before its own write to Drive has succeeded, such a check stops the sync.
  * After it, the sync still writes the device and saves the base for its
  * account (Drive already holds the merge; a base left behind would make an item
@@ -327,6 +329,12 @@ export class AppPersonalSync implements PersonalSync {
     return s.status === 'signed-in' && s.account.email !== account;
   }
 
+  /** Whether another token is in use now than `sentWith`. */
+  private tokenReplaced(sentWith: string | null): boolean {
+    const token = this.ports.auth.token();
+    return token !== null && token !== sentWith;
+  }
+
   /**
    * The base after a sync whose merge is in Drive and on the device: saved even when the sync was turned off or the
    * account signed out meanwhile (it is what that account's document holds, and the device matches it), but never with
@@ -493,6 +501,8 @@ export class AppPersonalSync implements PersonalSync {
     const account = auth.account.email;
     // Checked after every await and before every write: off elsewhere, or another account (or none) signed in, ends the sync.
     const goOn = async (): Promise<boolean> => (await this.stillOn()) && this.signedInAs(account);
+    /** The token of the last call to Drive, as it was sent (in memory only, to tell whether a later sign-in replaced it). */
+    let sentWith: string | null = null;
     try {
       await this.finishPending();
       if (checkEcho && this.lastDevice && samePersonalData(await this.loadDevice(), this.lastDevice)) return;
@@ -502,6 +512,7 @@ export class AppPersonalSync implements PersonalSync {
         // The base as stored now, read before Drive and the device: another tab's sync may have moved it since.
         if (!(await goOn())) return this.stopped(account);
         const kept = this.record.account === account ? this.record.base : null;
+        sentWith = this.ports.auth.token();
         const doc = await remote.read();
         // Read with the token of now: another account's document is not this sync's.
         if (!this.signedInAs(account)) return this.stopped(account);
@@ -517,6 +528,7 @@ export class AppPersonalSync implements PersonalSync {
         if (!samePersonalData(shared, drive) || (!doc && !samePersonalData(shared, EMPTY_PERSONAL_DATA))) {
           if (!(await goOn())) return this.stopped(account);
           const before = this.record;
+          sentWith = this.ports.auth.token();
           const result = await remote.write(shared, doc?.revision ?? null);
           if (!result.saved) continue;
           readAtWrite = before;
@@ -553,6 +565,12 @@ export class AppPersonalSync implements PersonalSync {
       // once the sync was turned off (here or in another tab): turning it off stops asking for the permission, so a
       // sign-in after it gives a session without it, and the off stays.
       if (error instanceof PersonalAccessError && !this.signedInAs(account)) return this.stopped(account);
+      // Nor is the answer to a request of an older sign-in, when the present one has the permission (the person gave it
+      // meanwhile): the sync runs again. An answer to the present token is one, whatever the session says it carries.
+      if (error instanceof PersonalAccessError && remote.granted() && this.tokenReplaced(sentWith)) {
+        this.again = 'full';
+        return;
+      }
       if (error instanceof PersonalAccessError) {
         this.syncing = false;
         await this.declineIfStillOn();

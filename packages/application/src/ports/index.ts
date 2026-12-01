@@ -51,7 +51,7 @@ export { SPELL_LANGUAGES, SpellUnavailableError, isSpellLanguage } from '../feat
 export type { SpellCheckPort, SpellChecker, SpellLanguage } from '../features/spelling/spell-check-port';
 export { MAX_PERSONAL_WORDS, MAX_PERSONAL_WORD_LENGTH, PersonalWordError, personalWordProblem } from '../features/spelling/personal-words-port';
 export type { PersonalWordsPort } from '../features/spelling/personal-words-port';
-export { PersonalAccessError, PersonalDataNewerError } from './personal-remote';
-export type { PersonalRemotePort } from './personal-remote';
-export { EMPTY_PERSONAL_SYNC_RECORD, parsePersonalSyncRecord } from './personal-sync-store';
-export type { PersonalSyncChoice, PersonalSyncRecord, PersonalSyncStorePort } from './personal-sync-store';
+export { PersonalAccessError, PersonalDataNewerError } from '../features/personal-sync/personal-remote-port';
+export type { PersonalRemotePort } from '../features/personal-sync/personal-remote-port';
+export { EMPTY_PERSONAL_SYNC_RECORD, parsePersonalSyncRecord } from '../features/personal-sync/personal-sync-store-port';
+export type { PersonalSyncChoice, PersonalSyncRecord, PersonalSyncStorePort } from '../features/personal-sync/personal-sync-store-port';

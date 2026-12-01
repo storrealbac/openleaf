@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_ORGANIZATION, TAG_COLORS, withProjectsArchived, withProjectsTagged, withTag, type PersonalData } from '@core/domain';
-import { PersonalAccessError, PersonalDataNewerError, type PersonalRemotePort } from '../../ports/personal-remote';
-import { EMPTY_PERSONAL_SYNC_RECORD, type PersonalSyncStorePort } from '../../ports/personal-sync-store';
-import { RemoteAuthError, RemoteNetworkError } from '../../shared/ports/remote-store';
-import { registrar, type ContractOptions } from '../../shared/testing/contracts/helpers';
+import { PersonalAccessError, PersonalDataNewerError, type PersonalRemotePort } from '../personal-remote-port';
+import { EMPTY_PERSONAL_SYNC_RECORD, type PersonalSyncStorePort } from '../personal-sync-store-port';
+import { RemoteAuthError, RemoteNetworkError } from '../../../shared/ports/remote-store';
+import { registrar, type ContractOptions } from '../../../shared/testing/contracts/helpers';
 
 /** What personalRemoteContract needs: a port for a signed-in account with no document yet and no permission given. */
 export interface PersonalRemoteHarness {

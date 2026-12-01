@@ -1,5 +1,5 @@
 import { personalDataDocument } from '@core/domain';
-import { EMPTY_PERSONAL_SYNC_RECORD, parsePersonalSyncRecord, type PersonalSyncRecord, type PersonalSyncStorePort } from '../ports/personal-sync-store';
+import { EMPTY_PERSONAL_SYNC_RECORD, parsePersonalSyncRecord, type PersonalSyncRecord, type PersonalSyncStorePort } from '../personal-sync-store-port';
 
 /*
  * PersonalSyncStorePort in memory (M4g, Task 6): one record per device, stored

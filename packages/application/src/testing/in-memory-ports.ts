@@ -3,7 +3,7 @@ import { MemoryChatDocumentFactory } from '../features/chat/testing/memory-chat-
 import { UnavailableSpellCheck } from '../features/spelling/testing/fake-spell-check';
 import { MemoryPersonalWords } from '../features/spelling/testing/memory-personal-words';
 import { MemoryOrganization } from '../features/project-list/testing/memory-organization';
-import { MemoryPersonalSyncStore } from './memory-personal-sync-store';
+import { MemoryPersonalSyncStore } from '../features/personal-sync/testing/memory-personal-sync-store';
 
 /** The members of Ports that a page without this device's storage or Google Drive still has to pass. */
 export type InMemoryPorts = Pick<Ports, 'spellCheck' | 'personalWords' | 'spellLanguage' | 'organization' | 'chats' | 'personalRemote' | 'personalSyncStore'>;

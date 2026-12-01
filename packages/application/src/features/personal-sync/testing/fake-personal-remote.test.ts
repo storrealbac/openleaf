@@ -1,10 +1,12 @@
 // The personal sync's fakes (M4g, Task 6) pass their own contract suites, as the real adapters do; and the fake's knobs.
 import { describe, expect, it } from 'vitest';
 import { EMPTY_PERSONAL_DATA, MAX_SYNCED_WORDS, MAX_SYNCED_WORD_LENGTH } from '@core/domain';
-import { MAX_PERSONAL_WORDS, MAX_PERSONAL_WORD_LENGTH } from '../features/spelling/personal-words-port';
-import { RemoteAuthError, RemoteNetworkError } from '../shared/ports/remote-store';
-import { DEFAULT_ACCOUNT, FakeAuth, FakePersonalCloud, FakePersonalRemote, MemoryPersonalSyncStore } from './fakes';
-import { personalRemoteContract, personalSyncStoreContract } from './index';
+import { MAX_PERSONAL_WORDS, MAX_PERSONAL_WORD_LENGTH } from '../../spelling/personal-words-port';
+import { RemoteAuthError, RemoteNetworkError } from '../../../shared/ports/remote-store';
+import { DEFAULT_ACCOUNT, FakeAuth } from '../../../shared/testing/fake-auth';
+import { FakePersonalCloud, FakePersonalRemote } from './fake-personal-remote';
+import { MemoryPersonalSyncStore } from './memory-personal-sync-store';
+import { personalRemoteContract, personalSyncStoreContract } from './personal-remote-contract';
 
 personalRemoteContract(() => {
   const cloud = new FakePersonalCloud();

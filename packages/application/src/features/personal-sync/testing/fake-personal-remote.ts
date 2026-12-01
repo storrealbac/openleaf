@@ -1,8 +1,8 @@
 import { PERSONAL_DATA_FORMAT, parsePersonalData, personalDataDocument, personalDataFormat, type PersonalData } from '@core/domain';
-import type { AuthPort } from '../shared/ports/auth';
-import { PersonalAccessError, PersonalDataNewerError, type PersonalRemotePort } from '../ports/personal-remote';
-import { RemoteAuthError } from '../shared/ports/remote-store';
-import { DEFAULT_ACCOUNT } from '../shared/testing/fake-auth';
+import type { AuthPort } from '../../../shared/ports/auth';
+import { PersonalAccessError, PersonalDataNewerError, type PersonalRemotePort } from '../personal-remote-port';
+import { RemoteAuthError } from '../../../shared/ports/remote-store';
+import { DEFAULT_ACCOUNT } from '../../../shared/testing/fake-auth';
 
 /*
  * PersonalRemotePort in memory (M4g, Task 6). A FakePersonalCloud is Google's

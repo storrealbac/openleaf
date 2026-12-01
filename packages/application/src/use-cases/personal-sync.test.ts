@@ -3,7 +3,7 @@ import { EMPTY_PERSONAL_DATA, TAG_COLORS, withProjectsArchived, withProjectsTagg
 import type { App, Ports } from '../index';
 import type { Account } from '../shared/ports/auth';
 import { RemoteNetworkError } from '../shared/ports/remote-store';
-import { PersonalAccessError } from '../ports/personal-remote';
+import { PersonalAccessError } from '../features/personal-sync/personal-remote-port';
 import {
   FakeArchive,
   FakeAuth,
@@ -22,7 +22,7 @@ import {
   MemoryRemoteStore,
 } from '../testing/index';
 import { createApp } from './create-app';
-import { PERSONAL_SYNC_DEBOUNCE_MS, PERSONAL_SYNC_PULL_MS, PERSONAL_SYNC_RETRY_MS } from './personal-sync';
+import { PERSONAL_SYNC_DEBOUNCE_MS, PERSONAL_SYNC_PULL_MS, PERSONAL_SYNC_RETRY_MS } from '../features/personal-sync/personal-sync';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const RED = TAG_COLORS[1] ?? '';

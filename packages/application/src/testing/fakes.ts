@@ -71,6 +71,6 @@ export {
   type FakeReferenceSourceOptions,
   type FakeRequest,
 } from '../features/references/testing/fake-reference-source';
-export { FakePersonalCloud, FakePersonalRemote, type FakePersonalRemoteOptions, type PersonalRemoteOp } from './fake-personal-remote';
-export { MemoryPersonalSyncStore } from './memory-personal-sync-store';
+export { FakePersonalCloud, FakePersonalRemote, type FakePersonalRemoteOptions, type PersonalRemoteOp } from '../features/personal-sync/testing/fake-personal-remote';
+export { MemoryPersonalSyncStore } from '../features/personal-sync/testing/memory-personal-sync-store';
 export { inMemoryPorts, type InMemoryPorts } from './in-memory-ports';

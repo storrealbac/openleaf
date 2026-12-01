@@ -3,7 +3,7 @@ import { isSpellLanguage } from '../features/spelling/spell-check-port';
 import { importZip, storedProject } from '../shared/project-storage/import-export';
 import { openSession } from './project-session';
 import { AppProjectList, rejoinProject } from '../features/project-list/project-list';
-import { AppPersonalSync } from './personal-sync';
+import { AppPersonalSync } from '../features/personal-sync/personal-sync';
 import { listRemoteProjects, remoteProjectOpener, runFinalSync } from './sync';
 
 /** Characters LaTeX treats specially, and how to write them as text. */

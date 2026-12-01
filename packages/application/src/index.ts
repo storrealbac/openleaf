@@ -17,6 +17,7 @@ import type { ProjectIndex } from './features/project-index/api';
 import type { ProjectSpelling } from './features/spelling/api';
 import type { ProjectChat } from './features/chat/api';
 import type { ProjectList } from './features/project-list/api';
+import type { PersonalSync } from './features/personal-sync/api';
 import type { ReferenceSourcePort } from './features/references/reference-source-port';
 import type { ProjectMeta, ProjectStorePort } from './shared/ports/project-store';
 import type { RemoteProjectMeta, RemoteProjectStorePort } from './shared/ports/remote-store';
@@ -24,8 +25,8 @@ import type { SharePerson, ShareRole, SharingPort } from './ports/sharing';
 import type { PersonalWordsPort } from './features/spelling/personal-words-port';
 import type { OrganizationPort } from './features/project-list/organization-port';
 import type { SpellCheckPort, SpellLanguage } from './features/spelling/spell-check-port';
-import type { PersonalRemotePort } from './ports/personal-remote';
-import type { PersonalSyncStorePort } from './ports/personal-sync-store';
+import type { PersonalRemotePort } from './features/personal-sync/personal-remote-port';
+import type { PersonalSyncStorePort } from './features/personal-sync/personal-sync-store-port';
 import type { ProjectRole } from './shared/roles';
 
 export * from './ports/index';
@@ -38,6 +39,7 @@ export type { IndexedLabel, ProjectIndex } from './features/project-index/api';
 export type { ProjectSpelling, SpellingState, SpellingStatus } from './features/spelling/api';
 export type { ProjectChat } from './features/chat/api';
 export type { ProjectList } from './features/project-list/api';
+export type { PersonalSync, PersonalSyncState, PersonalSyncStatus } from './features/personal-sync/api';
 export type { ProjectRole } from './shared/roles';
 export type { ProjectFileContent } from './shared/project-storage/types';
 // The domain's types that the session's interfaces use, for the UI.
@@ -171,25 +173,4 @@ export interface ProjectSession {
   invite(email: string, role: ShareRole): Promise<SharePerson>;              // turns sharing on first when needed
   setPersonRole(personId: string, role: ShareRole): Promise<SharePerson>;    // to viewer: also removes their keys and rotates the room
   removePerson(personId: string): Promise<void>;                             // provider first, then keys out, room rotated, upload now
-}
-/**
- * One person's own data (the organization of the project list and the personal words) kept in the app's hidden folder
- * in their Google Drive and merged with this device's. See use-cases/personal-sync.ts.
- *
- * - off: this device does not sync (its choice, remembered on the device).
- * - syncing: a sync runs (or is about to, right after sign-in).
- * - synced: the last sync succeeded, at syncedAt.
- * - offline: signed out, the sign-in expired, or Drive unreachable: the device keeps working; the next chance syncs.
- * - declined: the permission was declined (or taken back); nothing asks again until turnOn().
- * - error: reason 'newer-app' (Drive holds a document of a newer version of the app: left alone, not overwritten),
- *   'remote-full' (Drive is full), 'other' (also: turnOn's window could not open).
- * The same object while nothing changed (for useSyncExternalStore).
- */
-export type PersonalSyncStatus = 'off' | 'syncing' | 'synced' | 'offline' | 'declined' | 'error';
-export interface PersonalSyncState { status: PersonalSyncStatus; syncedAt: number | null; reason?: 'newer-app' | 'remote-full' | 'other' }
-export interface PersonalSync {
-  state(): PersonalSyncState;
-  onChange(listener: () => void): () => void;
-  turnOn(): Promise<void>;    // from a user's action: asks for the permission, then merges and writes. Never rejects
-  turnOff(): void;            // this device stops syncing; nothing is deleted anywhere
 }

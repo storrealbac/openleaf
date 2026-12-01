@@ -372,7 +372,7 @@ export function withProjectsTrashed(o: Organization, keys: readonly string[], on
   return withFlag(o, keys, on, 'trashed');
 }
 
-/** Forgets a key everywhere (after a delete or a leave). */
+/** Forgets a key everywhere (after a device-only project is deleted, or a leave). */
 export function withProjectForgotten(o: Organization, key: string): Organization {
   const inTagged = Object.hasOwn(o.tagged, key);
   if (!inTagged && !o.archived.includes(key) && !o.trashed.includes(key)) return o;

@@ -484,18 +484,23 @@ describe('deleteOrLeave', () => {
     expect((await d.organization.load()).archived).toEqual([p.key]);
   });
 
-  it("the owner's delete: one move to Drive's trash, the device's copy goes, the key is forgotten", async () => {
+  it("the owner's delete: one move to Drive's trash, the device's copy goes, the project is in no list and its key stays in the trash", async () => {
     const remote = new MemoryRemoteStore();
     const d = device(remote);
     const p = await linked(d, 'Mine');
     await d.app.projects.organize((o) => withProjectsTrashed(withProjectsTagged(withTag(o, { name: 'T', color: RED }, 't'), [p.key], 't', true), [p.key], true));
+    const before = await d.organization.load();
     await d.app.projects.load();
     remote.calls.length = 0;
     expect(await d.app.projects.deleteOrLeave(p.key)).toBe('deleted');
     expect(remote.calls.map((c) => [c.op, c.remoteId, c.outcome])).toEqual([['trash', p.remoteId, 'ok']]);
     expect(remote.file(p.remoteId)?.trashed).toBe(true);
     expect(await d.store.load(p.id)).toBeNull();
-    expect(await d.organization.load()).toEqual({ ...EMPTY_ORGANIZATION, tags: [{ id: 't', name: 'T', color: RED }] });
+    // Another computer of this person that has a copy keeps it in its trash (the personal sync shares this).
+    expect(await d.organization.load()).toEqual(before);
+    const after = await d.app.projects.load();
+    expect(after.projects).toEqual([]);
+    expect(counts(after.projects, after.organization)).toMatchObject({ all: 0, trashed: 0, byTag: { t: 0 } });
   });
 
   it('Drive unreachable: nothing at all is removed, and the error is passed on', async () => {
@@ -582,7 +587,8 @@ describe('deleteOrLeave', () => {
     expect(await d.app.projects.deleteOrLeave(`remote:${mine.remoteId}`)).toBe('deleted');
     expect(remote.calls.map((c) => c.op)).toEqual(['trash']);
     expect(remote.file(mine.remoteId)?.trashed).toBe(true);
-    expect((await d.organization.load()).trashed).toEqual([]);
+    expect((await d.organization.load()).trashed).toEqual([`remote:${mine.remoteId}`]);
+    expect((await d.app.projects.load()).projects).toEqual([]);
   });
 
   it("a file already gone from Drive: the owner's delete still takes the device's copy", async () => {

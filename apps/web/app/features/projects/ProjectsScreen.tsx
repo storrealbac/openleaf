@@ -37,7 +37,7 @@ import { httpTemplateCatalog } from '../templates/catalog';
 // The gallery loads when first opened (apps/web/CODE-SPLITTING.md).
 import { TemplateGallery } from '../../lazy/projects';
 import { DriveNotice } from './DriveNotice';
-import { ALL, DEFAULT_SORT, PAGE_SIZE, downloadName, freshColor, listActions, listOf, nextSort, removalKinds, sameFilter } from './model';
+import { ALL, DEFAULT_SORT, PAGE_SIZE, countTagged, downloadName, freshColor, listActions, listOf, nextSort, removalKinds, sameFilter } from './model';
 import { CopyProjectDialog, ImportReportDialog, NewProjectDialog, RemoveDialog, RenameProjectDialog, type ImportReport } from './ProjectDialogs';
 import { ProjectTable, type RowHandlers } from './ProjectTable';
 import { SelectionBar } from './SelectionBar';
@@ -642,7 +642,7 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
       />
       <DeleteTagDialog
         tag={deletingTag}
-        count={deletingTag ? countTagged(organization, deletingTag.id) : 0}
+        count={deletingTag ? countTagged(projects ?? [], organization, deletingTag.id) : 0}
         onClose={() => setDeletingTag(null)}
         finalFocus={finalFocus}
         onConfirm={(g) => {
@@ -654,13 +654,6 @@ export function ProjectsScreen({ now = Date.now }: ProjectsScreenProps) {
       <ImportReportDialog report={report} onClose={() => setReport(null)} onOpen={(id) => void navigate(`/p/${id}`)} />
     </div>
   );
-}
-
-/** How many projects carry a tag, in every list (deleting the tag takes it off all of them). */
-function countTagged(organization: Organization, tagId: string): number {
-  let n = 0;
-  for (const ids of Object.values(organization.tagged)) if (ids.includes(tagId)) n++;
-  return n;
 }
 
 function SearchBox({ value, onChange }: { value: string; onChange(value: string): void }) {

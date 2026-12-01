@@ -262,9 +262,12 @@ export class AppProjectList implements ProjectList {
       }
     }
     for (const id of onDevice) await this.ports.store.remove(id);
-    // Forgotten only after the rest succeeded. A project left is remembered as left (it is still shared with this
-    // account in Drive, so the next listing would bring it back); one deleted is forgotten.
-    await organizations.update((o) => (mine ? withProjectForgotten(o, key) : withProjectLeft(o, key)));
+    // Only after the rest succeeded. A project left is remembered as left (it is still shared with this account in
+    // Drive, so the next listing would bring it back); one of this device only is forgotten. One deleted in Drive keeps
+    // its place in the trash list and its tags: no list shows it here any more, and the personal sync takes a key that
+    // left the trash for a restore, so it would become active on another computer that still has a copy in its trash.
+    if (!mine) await organizations.update((o) => withProjectLeft(o, key));
+    else if (!key.startsWith('remote:')) await organizations.update((o) => withProjectForgotten(o, key));
     this.last.delete(key);
     this.emit();
     return mine ? 'deleted' : 'left';

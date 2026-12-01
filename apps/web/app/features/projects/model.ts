@@ -158,6 +158,19 @@ export function tagsOf(organization: Organization, key: string): Tag[] {
   return organization.tags.filter((t) => on.has(t.id));
 }
 
+/**
+ * How many projects carry a tag, in every list (deleting the tag takes it off all of them). A project deleted from
+ * Drive keeps its tags and its key in the trash for another computer that has a copy; with no project listed under
+ * that key here, it is not one any more.
+ */
+export function countTagged(projects: readonly ListedProject[], organization: Organization, tagId: string): number {
+  const listed = new Set(projects.map((p) => p.key));
+  const trashed = new Set(organization.trashed);
+  let n = 0;
+  for (const [key, ids] of Object.entries(organization.tagged)) if (ids.includes(tagId) && (listed.has(key) || !trashed.has(key))) n++;
+  return n;
+}
+
 /** Whether every, some or none of these projects carry the tag. */
 export function tagCoverage(organization: Organization, keys: readonly string[], tagId: string): 'all' | 'some' | 'none' {
   let with_ = 0;

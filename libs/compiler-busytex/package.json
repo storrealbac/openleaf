@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "serve-test-assets": "node scripts/asset-server.mjs",
     "default-prefetch": "vitest run --config scripts/gen.config.ts default-prefetch",
+    "package-prefetch": "vitest run --config scripts/gen.config.ts package-prefetch",
     "capture-logs": "vitest run --config scripts/gen.config.ts capture-logs"
   },
   "dependencies": {

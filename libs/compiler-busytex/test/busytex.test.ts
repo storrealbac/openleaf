@@ -16,7 +16,7 @@ const BIB = '@book{knuth, author = {Donald E. Knuth}, title = {The TeXbook}, pub
 let compiler: CompilerPort | null = null;
 function fresh(): CompilerPort {
   compiler?.dispose();
-  compiler = createBusytexCompiler({ assetsBaseUrl: ASSETS, defaultPrefetch: false });
+  compiler = createBusytexCompiler({ assetsBaseUrl: ASSETS, defaultPrefetch: false, packagePrefetch: false });
   return compiler;
 }
 

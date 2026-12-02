@@ -12,7 +12,7 @@ it('records the tree files hello world reads on each engine', async () => {
   const engines = { pdflatex: [] as string[], xelatex: [] as string[], lualatex: [] as string[] };
   for (const engine of ENGINES) {
     await clearTexCache();
-    const compiler = createBusytexCompiler({ assetsBaseUrl: ASSETS, defaultPrefetch: false });
+    const compiler = createBusytexCompiler({ assetsBaseUrl: ASSETS, defaultPrefetch: false, packagePrefetch: false });
     try {
       const r = await compiler.run({ tool: engine, mainFile: 'main.tex', files: files({ 'main.tex': HELLO }) });
       if (r.exitCode !== 0) throw new Error(`${engine} hello world failed:\n${r.log}`);

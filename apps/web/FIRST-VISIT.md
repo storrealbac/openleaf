@@ -35,3 +35,18 @@ Notes:
   real network. At a real connection's bandwidth the 25.5 MB of TeX assets
   dominate (about 20 s at 10 Mbit/s); the engine download progress is shown in the
   PDF pane during that time.
+
+## A report with TikZ on the published host (2026-12-02)
+
+A 12-page report (article, Babel Spanish, T1 fonts, amsmath, algorithms, TikZ with six
+libraries, hyperref), imported as a zip into a fresh profile of headless Chromium, TeX
+files from `openleaf-tex.seba.zip` over a connection with a 160 ms round trip. The first
+compile reads 216 tree files.
+
+| Build | Seconds to the first PDF | Of which pass 1 | One-at-a-time tree fetches | Tree files requested |
+|---|---|---|---|---|
+| Before (`61cd07c`), files not yet in Cloudflare's cache | 103.1 | 95.7 | 211 | 216 |
+| Before, the same files now in Cloudflare's cache | 62.8 | 53.1 | 211 | 216 |
+| With the recorded package files requested ahead | 12.6 | 4.3 | 9 | 253 |
+
+The engine's own download is 7 to 8 s of each row. A recompile takes 0.9 s in all three.

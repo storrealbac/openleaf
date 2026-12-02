@@ -13,6 +13,7 @@ export const DEFAULT_PREFETCH: DefaultPrefetch = generatedPrefetch;
 export interface BusytexCompilerOptions {
   assetsBaseUrl: string;
   defaultPrefetch?: Partial<Record<EngineKind, readonly string[]>> | false;
+  packagePrefetch?: boolean;
 }
 
 export interface TexAssetManifest {
@@ -52,6 +53,7 @@ export function workerConfig(
   manifest: TexAssetManifest,
   manifestUrl: string,
   defaultPrefetch: WorkerConfig['defaultPrefetch'] = DEFAULT_PREFETCH.engines,
+  packagePrefetch = true,
 ): WorkerConfig {
   const at = (rel: string): string => new URL(rel, manifestUrl).href;
   const engine = at(manifest.engine.dir);
@@ -70,6 +72,7 @@ export function workerConfig(
     indexUrl: at(manifest.index),
     texmfBase: at(manifest.texmf),
     defaultPrefetch,
+    packagePrefetch,
   };
   const sizes = manifest.sizes ?? {};
   const bySize = new Map(Object.entries(sizes).map(([rel, s]) => [at(rel), s.raw]));
@@ -212,7 +215,7 @@ export function createBusytexCompiler(opts: BusytexCompilerOptions): CompilerPor
         const manifest = await loadManifest(manifestUrl, e.loading);
         e.alive();
         const defaults = opts.defaultPrefetch === false ? {} : (opts.defaultPrefetch ?? DEFAULT_PREFETCH.engines);
-        const msg: ToWorker = { type: 'init', config: workerConfig(manifest, manifestUrl, defaults) };
+        const msg: ToWorker = { type: 'init', config: workerConfig(manifest, manifestUrl, defaults, opts.packagePrefetch !== false) };
         e.worker.postMessage(msg);
       } catch (error) {
         drop(e, error);

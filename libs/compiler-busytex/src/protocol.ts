@@ -14,6 +14,7 @@ export interface WorkerConfig {
   indexUrl: string;
   texmfBase: string;
   defaultPrefetch: Partial<Record<'pdflatex' | 'xelatex' | 'lualatex', readonly string[]>>;
+  packagePrefetch: boolean;
   progressTotals: Record<string, number> | null;
 }
 

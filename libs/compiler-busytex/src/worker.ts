@@ -2,6 +2,8 @@ import type { FailureKind, FromWorker, RunReply, RunRequest, ToWorker, WorkerCon
 import { patchBusytexSource, wasmMemoryPatchStream } from './engine-patch';
 import { BIBER_PERL_ARGS, BIBER_PERL_DIR, BIBER_PERL_MODULE, BIBER_UTF8_MODULE } from './biber-utf8';
 import { watchBody } from './watch-body';
+import recorded from './package-prefetch.json';
+import { prefetchMentioned, type PackagePrefetch } from './predict';
 import { REMOTE_DIR, TreeClient, TreeFetchError, extensionAlias, type TexEngine } from './tree-client';
 
 interface EmFS {
@@ -95,6 +97,7 @@ const realFetch = scope.fetch.bind(scope);
 
 let tree: TreeClient | null = null;
 let defaultPrefetch: WorkerConfig['defaultPrefetch'] = {};
+let packagePrefetch = false;
 let pipeline: Pipeline | null = null;
 let memHeader: Uint8Array | null = null;
 let currentEngine: TexEngine = 'pdflatex';
@@ -254,6 +257,7 @@ async function init(config: WorkerConfig): Promise<void> {
   failed.catch(() => {});
   tree = new TreeClient({ texmfBase: config.texmfBase, version: config.version }, syncGet);
   defaultPrefetch = config.defaultPrefetch;
+  packagePrefetch = config.packagePrefetch;
   scope.XMLHttpRequest = LookupXhr;
 
   const treeReady = Promise.all([tree.loadIndex(config.indexUrl), tree.loadPersistent()]);
@@ -278,6 +282,7 @@ async function init(config: WorkerConfig): Promise<void> {
 }
 
 const ENGINES: ReadonlySet<string> = new Set(['pdflatex', 'xelatex', 'lualatex']);
+const PACKAGE_PREFETCH: PackagePrefetch = recorded;
 
 function dirnameOf(path: string): string {
   const i = path.lastIndexOf('/');
@@ -373,7 +378,11 @@ async function runTool(req: RunRequest): Promise<RunReply> {
   engineFS = FS;
   t.beginRun();
   currentEngine = ENGINES.has(req.tool) ? (req.tool as TexEngine) : 'pdflatex';
-  if (ENGINES.has(req.tool)) await t.prefetchOptional(defaultPrefetch[currentEngine] ?? []);
+  if (ENGINES.has(req.tool)) {
+    const defaults = defaultPrefetch[currentEngine] ?? [];
+    if (packagePrefetch) await prefetchMentioned(t, PACKAGE_PREFETCH, req.files, currentEngine, defaults);
+    else await t.prefetchOptional(defaults);
+  }
   try {
     await t.prefetch(req.prefetch);
   } catch (e) {

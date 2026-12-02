@@ -119,7 +119,7 @@ export class TreeClient {
   constructor(opts: TreeClientOptions, private readonly syncGet: SyncGet) {
     this.texmfBase = opts.texmfBase;
     this.cacheName = CACHE_PREFIX + opts.version;
-    this.concurrency = opts.concurrency ?? 16;
+    this.concurrency = opts.concurrency ?? 64;
   }
 
   urlOf(path: string): string {
@@ -219,6 +219,14 @@ export class TreeClient {
       }
     };
     await Promise.all(Array.from({ length: Math.min(this.concurrency, missing.length) }, lane));
+  }
+
+  resolve(name: string, format: number, engine: TexEngine): string | null {
+    return resolveTexFile(this.index, name, format, engine);
+  }
+
+  held(path: string): Uint8Array<ArrayBuffer> | undefined {
+    return this.files.get(path);
   }
 
   private isTreePath(path: string): boolean {

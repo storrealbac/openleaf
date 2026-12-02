@@ -50,7 +50,7 @@ TeX file requests per visit (unchanged; now R2 reads or cache hits, not Worker r
 |---|---:|---|
 | Start-up, any engine | 9 | `manifest.json` (fetched with `cache: 'no-cache'`, so revalidated once per page load), 5 engine files, `core.js`, `core.data`, the index |
 | Default prefetch | 5 / 10 / 61 | pdfLaTeX / XeLaTeX / LuaLaTeX (`default-prefetch.json`) |
-| A first real document | 11 to 124 | tree files measured in the spike |
+| A first real document | 11 to about 260 | tree files. What a class, package, language or TikZ library was recorded to read (`package-prefetch.json`) is requested ahead, in parallel, so a first compile asks for more files than it reads: 253 requested and 216 read for a report with TikZ, Babel, T1 fonts and hyperref (2026-12-02) |
 | Biber, first use | 3 | `biber.js`, `biber.wasm`, `biber.data` |
 | **First visit, typical** | **about 95** | 9 + 5 + about 80 |
 | **Returning visit** | **about 2 to 10** | the browser keeps the rest (Cache API and `immutable` HTTP cache) |

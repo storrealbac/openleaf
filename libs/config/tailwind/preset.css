@@ -2,3 +2,4 @@
 @source "../../../libs/*/src/**/*.{ts,tsx}";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant can-hover (@media (hover: hover));

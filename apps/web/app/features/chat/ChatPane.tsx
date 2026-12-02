@@ -273,11 +273,11 @@ export function ChatPane({ chat, me, readOnly, connection, onClose, active = tru
               days.map((day) => {
                 const label = dayLabel(day.at, today, language);
                 return (
-                  <div key={day.key} data-slot="chat-day" data-day={day.key} className="flex flex-col gap-3 pb-3">
-                    <h3 className="sticky top-0 z-10 bg-background py-1 text-center text-xs font-medium text-muted-foreground">
+                  <div key={day.key} data-slot="chat-day" data-day={day.key} className="flex flex-col gap-1 pb-2">
+                    <h3 className="sticky top-0 z-10 -mx-3 bg-background px-3 py-1 text-center text-xs font-medium text-muted-foreground">
                       {label.kind === 'today' ? t('chat.today') : label.kind === 'yesterday' ? t('chat.yesterday') : label.text}
                     </h3>
-                    <ol className="flex flex-col gap-3">
+                    <ol className="flex flex-col gap-2">
                       {day.groups.map((g) => (
                         <Group
                           key={g.key}
@@ -372,7 +372,7 @@ const Group = memo(function Group({ group, name, me, canWrite, editing, actions,
   return (
     <li data-slot="chat-group" data-author={group.authorId} data-own={own} className="flex gap-2">
       <span aria-hidden className="mt-1.5 inline-block size-2.5 shrink-0 rounded-full" style={{ backgroundColor: safeColor(presenceColor(group.authorId || group.authorName)) }} />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 flex-col">
         <p className="flex min-w-0 items-baseline gap-2">
           <span className="min-w-0 truncate text-sm font-medium" data-slot="chat-author">
             <bdi>{name}</bdi>
@@ -381,7 +381,7 @@ const Group = memo(function Group({ group, name, me, canWrite, editing, actions,
             {timeLabel(group.at, language)}
           </time>
         </p>
-        <ol className="flex flex-col gap-1">
+        <ol className="flex flex-col">
           {group.messages.map((m, i) => (
             <Message
               key={m.id}
@@ -425,7 +425,7 @@ function Message({ message, first, name, own, canEdit, canDelete, editing, actio
       data-message-id={message.id}
       data-own={own}
       data-edited={edited}
-      className="group/message flex min-w-0 flex-col gap-0.5"
+      className="group/message relative -mx-1 flex min-w-0 flex-col rounded-sm px-1 py-px hover:bg-muted/60 has-[:focus-visible]:bg-muted/60"
     >
       {first ? null : (
         <span className="sr-only">
@@ -437,42 +437,41 @@ function Message({ message, first, name, own, canEdit, canDelete, editing, actio
       ) : (
         <MessageText text={message.text} math={math} />
       )}
-      {edited || canEdit || canDelete ? (
-        <div className="flex min-h-6 items-center gap-1">
-          {edited ? (
-            <span className="text-xs text-muted-foreground" data-slot="chat-edited">
-              ({t('chat.edited')})
-            </span>
+      {edited ? (
+        <span className="text-xs text-muted-foreground" data-slot="chat-edited">
+          ({t('chat.edited')})
+        </span>
+      ) : null}
+      {!editing && (canEdit || canDelete) ? (
+        <span
+          data-slot="chat-actions"
+          className="flex items-center gap-0.5 self-end group-hover/message:opacity-100 group-has-[:focus-visible]/message:opacity-100 can-hover:absolute can-hover:end-1 can-hover:-top-4 can-hover:z-1 can-hover:rounded-md can-hover:border can-hover:bg-background can-hover:opacity-0 can-hover:shadow-xs"
+        >
+          {canEdit ? (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t('chat.message.editLabel', { time })}
+              title={t('chat.message.editLabel', { time })}
+              onClick={() => actions.edit(message.id)}
+              data-slot="chat-edit"
+            >
+              <Pencil aria-hidden />
+            </Button>
           ) : null}
-          {!editing && (canEdit || canDelete) ? (
-            <span className="ms-auto flex items-center gap-0.5">
-              {canEdit ? (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t('chat.message.editLabel', { time })}
-                  title={t('chat.message.editLabel', { time })}
-                  onClick={() => actions.edit(message.id)}
-                  data-slot="chat-edit"
-                >
-                  <Pencil aria-hidden />
-                </Button>
-              ) : null}
-              {canDelete ? (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={own ? t('chat.message.deleteOwnLabel', { time }) : t('chat.message.deleteLabel', { author: name, time })}
-                  title={own ? t('chat.message.deleteOwnLabel', { time }) : t('chat.message.deleteLabel', { author: name, time })}
-                  onClick={() => actions.remove(message)}
-                  data-slot="chat-delete"
-                >
-                  <Trash2 aria-hidden />
-                </Button>
-              ) : null}
-            </span>
+          {canDelete ? (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={own ? t('chat.message.deleteOwnLabel', { time }) : t('chat.message.deleteLabel', { author: name, time })}
+              title={own ? t('chat.message.deleteOwnLabel', { time }) : t('chat.message.deleteLabel', { author: name, time })}
+              onClick={() => actions.remove(message)}
+              data-slot="chat-delete"
+            >
+              <Trash2 aria-hidden />
+            </Button>
           ) : null}
-        </div>
+        </span>
       ) : null}
     </li>
   );

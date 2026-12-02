@@ -186,12 +186,14 @@ export class SessionChat implements ProjectChat {
     if (problem) throw new ChatError(problem, problem === 'empty' ? 'a message needs some text' : 'a message is at most 10,000 characters');
     const me = this.author();
     const now = this.host.now();
+    const last = this.messages().at(-1);
+    const at = last ? Math.max(now, Math.min(last.at + 1, now + CHAT_FUTURE_MS)) : now;
     const mine = this.host.part.doc.messages().filter((m) => m.author.id === me.id).map((m) => m.at);
-    if (!withinRate(mine, now)) throw new ChatError('too-fast', 'too many messages in a short time; wait a moment');
+    if (!withinRate(mine, at)) throw new ChatError('too-fast', 'too many messages in a short time; wait a moment');
     const doc = this.host.part.doc;
     let id = this.host.newId();
     for (let tries = 0; tries < 3 && doc.messages().some((m) => m.id === id); tries++) id = this.host.newId();
-    doc.post({ id, author: me, at: now, text, editedAt: null });
+    doc.post({ id, author: me, at, text, editedAt: null });
   }
 
   edit(id: string, text: string): void {

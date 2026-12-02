@@ -315,6 +315,22 @@ describe('ProjectChat on one device', () => {
     await s.close();
   });
 
+  it('a reply is placed after the message it answers also when that one was sent from a clock ahead of this device', async () => {
+    const s = await open(device(new MemoryRemoteStore()));
+    arrives(s, theirs('b1', Date.now() + 30_000, 'a question'));
+    s.chat.post('the answer');
+    s.chat.post('and one more');
+    expect(texts(s)).toEqual(['a question', 'the answer', 'and one more']);
+    expect(s.chat.messages().map((m) => m.at - Date.now())).toEqual([30_000, 30_001, 30_002]);
+    await tick(60_000);
+    s.chat.post('a minute later');
+    expect(s.chat.messages().at(-1)?.at).toBe(Date.now());
+    arrives(s, theirs('b2', Date.now() + CHAT_FUTURE_MS, 'at the limit'));
+    s.chat.post('still shown');
+    expect(texts(s).slice(-2).sort()).toEqual(['at the limit', 'still shown']);
+    await s.close();
+  });
+
   it('a tab whose copy lacks what another tab read does not take its own mark back (chat cx8)', async () => {
     const d = device(new MemoryRemoteStore());
     const s = await open(d);

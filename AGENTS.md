@@ -36,8 +36,7 @@ Layout, commands and import rules: `CONTRIBUTING.md`. This file holds what it do
 - **English, whatever the conversation's language.** Commit messages, branch names, pull request titles
   and descriptions, review comments and replies, issues, identifiers, test names and every document in
   the repository are in English, even when the owner writes to you in Spanish. Other languages live only
-  in the translation catalogs of `libs/i18n`. The `language` workflow checks the pull request's title,
-  description and commits (`node libs/config/bin/check-english.mjs <base>..HEAD` runs it locally).
+  in the translation catalogs of `libs/i18n`.
 - **Words.** A commit subject says what the user or developer now gets
   (`fix(sync): a save that fails offline is tried again when the browser is back online`). The reason
   for a change goes in the commit body, since the code has no comment to hold it.

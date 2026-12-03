@@ -1,7 +1,7 @@
 import type { CompileOptions } from '../index';
-import { createCompileLoop } from '../features/compile/compile-loop';
-import { createReferences } from '../features/references/references';
+import { SessionReferences } from '../features/references/api';
 import type { ProjectReferences } from '../features/references/api';
+import type { CompilerPort } from '../features/compile/compiler-port';
 
-export const fixture = [createCompileLoop, createReferences];
-export type Fixture = [CompileOptions, ProjectReferences];
+export const fixture = [SessionReferences];
+export type Fixture = [CompileOptions, ProjectReferences, CompilerPort];

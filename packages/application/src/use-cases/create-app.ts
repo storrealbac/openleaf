@@ -3,9 +3,9 @@ import type { FinalSync } from '../features/drive-sync/api';
 import { isSpellLanguage } from '../features/spelling/spell-check-port';
 import { importZip, storedProject } from '../shared/project-storage/import-export';
 import { openSession } from './project-session';
-import { AppProjectList, rejoinProject } from '../features/project-list/project-list';
-import { AppPersonalSync } from '../features/personal-sync/personal-sync';
-import { listRemoteProjects, remoteProjectOpener, runFinalSync } from '../features/drive-sync/sync';
+import { AppProjectList, rejoinProject } from '../features/project-list/api';
+import { AppPersonalSync } from '../features/personal-sync/api';
+import { listRemoteProjects, remoteProjectOpener, runFinalSync } from '../features/drive-sync/api';
 
 const LATEX_ESCAPES: Record<string, string> = {
   '\\': '\\textbackslash{}',

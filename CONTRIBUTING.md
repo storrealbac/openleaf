@@ -67,7 +67,8 @@ The adapters, one technology each:
 The import rules are the ESLint rule `openleaf/boundaries` (`libs/config/eslint/boundaries.js`), proved by
 `libs/config/test/boundaries.test.mjs`. Relative paths that climb into another package count too.
 In `packages/application/src`, a slice (`features/<slice>/`) imports its own files, `shared/` and `@core/domain`, and another
-slice only through its `api.ts` and `*-port.ts` files; `shared/` imports no slice; neither imports the barrels or `use-cases/`;
+slice only through its `api.ts` and `*-port.ts` files; the shipped code of `use-cases/` reaches a slice the same way; `shared/` imports no slice;
+neither a slice nor `shared/` imports the barrels or `use-cases/`;
 shipped code imports no `testing/` folder (`libs/config/test/slice-boundaries.test.mjs`).
 
 Rules born of past bugs, each proved by a test beside it:

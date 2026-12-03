@@ -15,7 +15,9 @@ import {
 } from '../testing/index';
 import { CompilerNetworkError } from '../features/compile/compiler-port';
 import { createApp } from './create-app';
-import { AUTO_VERSION_MS, AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS, readUnencodable, unencodableMessage } from './project-session';
+import { AUTO_VERSION_MS } from '../features/history/api';
+import { AUTOSAVE_DEBOUNCE_MS } from '../features/project-save/api';
+import { COMPILE_DEBOUNCE_MS, readUnencodable, unencodableMessage } from '../features/compile/api';
 import { inMemoryPorts } from '../testing/in-memory-ports';
 
 const text = (b: Uint8Array | null | undefined) => (b ? new TextDecoder().decode(b) : '');

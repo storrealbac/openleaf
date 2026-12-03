@@ -20,3 +20,5 @@ export interface SpellingPorts {
   personalWords: PersonalWordsPort;
   spellLanguage: SpellLanguage;
 }
+
+export { SessionSpelling, spellingPorts } from './spelling';

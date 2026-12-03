@@ -6,3 +6,5 @@ export interface ProjectLocate {
   toPdf(path: string, line: number, column?: number): PdfBox | null;
   toSource(page: number, x: number, y: number): { path: string; line: number; column: number | null } | null;
 }
+
+export { SessionLocate } from './locate';

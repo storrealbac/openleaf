@@ -10,3 +10,5 @@ export type CompileState =
       synctex: Uint8Array | null; diagnostics: readonly Diagnostic[]; log: string; passes: number; ms: number;
       appPartMissing?: true };
 export interface CompileChoices { stopOnFirstError: boolean; draft: boolean }
+
+export { COMPILE_DEBOUNCE_MS, SessionCompile, mainFileOf, readUnencodable, unencodableMessage } from './session-compile';

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { App, Ports, ProjectSession } from '../index';
-import type { CompilerPort, ToolResult } from '../features/compile/compiler-port';
-import type { ProjectDocument } from '../shared/ports/project-document';
+import type { App, Ports, ProjectSession } from '../../index';
+import type { CompilerPort, ToolResult } from '../../features/compile/compiler-port';
+import type { ProjectDocument } from '../../shared/ports/project-document';
 import {
   FakeArchive,
   FakeAuth,
@@ -15,9 +15,9 @@ import {
   MemoryRemoteStore,
   inMemoryPorts,
   type MemoryProjectDocument,
-} from '../testing/index';
-import { createApp } from './create-app';
-import { decodeProjectFile } from '../shared/project-storage/project-file';
+} from '../../testing/index';
+import { createApp } from '../create-app';
+import { decodeProjectFile } from '../../shared/project-storage/project-file';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const doc = (title: string) => `\\documentclass{article}\n\\begin{document}\n\\section{${title}}\n\\end{document}\n`;

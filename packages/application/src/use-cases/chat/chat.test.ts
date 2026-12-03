@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_FUTURE_MS, type ChatMessage } from '@core/domain';
-import type { Ports, ProjectSession } from '../index';
-import { ChatError, NotOwnMessageError, ReadOnlyProjectError } from '../index';
-import type { Account } from '../shared/ports/auth';
-import type { ChatDocument } from '../features/chat/chat-document-port';
+import type { Ports, ProjectSession } from '../../index';
+import { ChatError, NotOwnMessageError, ReadOnlyProjectError } from '../../index';
+import type { Account } from '../../shared/ports/auth';
+import type { ChatDocument } from '../../features/chat/chat-document-port';
 import {
   FakeArchive,
   FakeAuth,
@@ -17,12 +17,13 @@ import {
   MemoryRemoteStore,
   FakeReferenceSource,
   type MemoryProjectDocument,
-} from '../testing/index';
-import { createApp } from './create-app';
-import { CHAT_PATH, decodeProjectFile, encodeProjectFile } from '../shared/project-storage/project-file';
-import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
-import { UPLOAD_DEBOUNCE_MS } from '../features/drive-sync/sync';
-import { inMemoryPorts } from '../testing/in-memory-ports';
+} from '../../testing/index';
+import { createApp } from '../create-app';
+import { CHAT_PATH, decodeProjectFile, encodeProjectFile } from '../../shared/project-storage/project-file';
+import { AUTOSAVE_DEBOUNCE_MS } from '../../features/project-save/api';
+import { COMPILE_DEBOUNCE_MS } from '../../features/compile/api';
+import { UPLOAD_DEBOUNCE_MS } from '../../features/drive-sync/sync';
+import { inMemoryPorts } from '../../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const tex = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;

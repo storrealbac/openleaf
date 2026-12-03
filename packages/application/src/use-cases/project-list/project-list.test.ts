@@ -14,10 +14,10 @@ import {
   type Organization,
   type ProjectAccess,
 } from '@core/domain';
-import type { App, Ports, ProjectSession } from '../index';
-import { NotInTrashError, ProjectNameError, ReadOnlyProjectError, UnknownProjectError } from '../index';
-import type { Account } from '../shared/ports/auth';
-import { RemoteAuthError, RemoteNetworkError } from '../shared/ports/remote-store';
+import type { App, Ports, ProjectSession } from '../../index';
+import { NotInTrashError, ProjectNameError, ReadOnlyProjectError, UnknownProjectError } from '../../index';
+import type { Account } from '../../shared/ports/auth';
+import { RemoteAuthError, RemoteNetworkError } from '../../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,
@@ -33,10 +33,10 @@ import {
   MemoryRemoteStore,
   sampleLink,
   type MemoryProjectDocument,
-} from '../testing/index';
-import { createApp } from './create-app';
-import { encodeProjectFile } from '../shared/project-storage/project-file';
-import { inMemoryPorts } from '../testing/in-memory-ports';
+} from '../../testing/index';
+import { createApp } from '../create-app';
+import { encodeProjectFile } from '../../shared/project-storage/project-file';
+import { inMemoryPorts } from '../../testing/in-memory-ports';
 
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 const RED = TAG_COLORS[1] ?? '';

@@ -22,3 +22,5 @@ export interface ProjectListPorts extends ProjectStoragePorts {
 }
 
 export type FinalDriveSync = (last: FinalSync) => Promise<void>;
+
+export { AppProjectList, copyProjectKey, moveProjectKey, rejoinProject } from './project-list';

@@ -21,3 +21,5 @@ export interface PersonalSyncPorts {
   personalRemote: PersonalRemotePort | null;
   personalSyncStore: PersonalSyncStorePort;
 }
+
+export { AppPersonalSync } from './personal-sync';

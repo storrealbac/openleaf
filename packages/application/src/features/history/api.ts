@@ -11,3 +11,6 @@ export interface ProjectHistory {
   restore(id: string): { skipped: readonly string[] };
   restoreFile(id: string, path: string): { restored: boolean };
 }
+
+export { BEFORE_RESTORE_LABEL, SessionHistory } from './history';
+export { AUTO_VERSION_MS, AutoVersions } from './auto-versions';

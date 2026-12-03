@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Ports } from '../index';
-import type { ArchiveEntry } from '../shared/ports/archive';
+import type { Ports } from '../../index';
+import type { ArchiveEntry } from '../../shared/ports/archive';
 import {
   FakeArchive,
   FakeCompiler,
@@ -13,9 +13,9 @@ import {
   MemoryRelayHub,
   MemoryRemoteStore,
   FakeReferenceSource,
-} from '../testing/index';
-import { createApp } from './create-app';
-import { inMemoryPorts } from '../testing/in-memory-ports';
+} from '../../testing/index';
+import { createApp } from '../create-app';
+import { inMemoryPorts } from '../../testing/in-memory-ports';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const text = (b: Uint8Array | undefined) => (b ? new TextDecoder().decode(b) : '');

@@ -7,3 +7,5 @@ export type CollabState =
   | { status: 'live'; relaysOpen: number; relayCount: number; peers: readonly CollabPeer[]; saver: 'me' | 'peer' | 'none' }
   | { status: 'unreachable'; reason: 'no-relay' | 'room-full' }
   | { status: 'access-lost' };
+
+export { CLOSE_ANSWER_MS, SessionSharing } from './session-sharing';

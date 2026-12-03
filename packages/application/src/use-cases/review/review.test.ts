@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_NAME_LENGTH, beforeEdit } from '@core/domain';
-import type { Ports, ProjectSession } from '../index';
-import { NotOwnMessageError, ReadOnlyProjectError, ReviewItemGoneError } from '../index';
-import type { Account } from '../shared/ports/auth';
+import type { Ports, ProjectSession } from '../../index';
+import { NotOwnMessageError, ReadOnlyProjectError, ReviewItemGoneError } from '../../index';
+import type { Account } from '../../shared/ports/auth';
 import {
   FakeArchive,
   FakeAuth,
@@ -15,12 +15,13 @@ import {
   MemoryRemoteStore,
   FakeReferenceSource,
   type MemoryProjectDocument,
-} from '../testing/index';
-import { createApp } from './create-app';
-import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
-import { SIGNED_OUT_AUTHOR } from '../shared/errors';
-import { UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../features/drive-sync/sync';
-import { inMemoryPorts } from '../testing/in-memory-ports';
+} from '../../testing/index';
+import { createApp } from '../create-app';
+import { AUTOSAVE_DEBOUNCE_MS } from '../../features/project-save/api';
+import { COMPILE_DEBOUNCE_MS } from '../../features/compile/api';
+import { SIGNED_OUT_AUTHOR } from '../../shared/errors';
+import { UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../../features/drive-sync/sync';
+import { inMemoryPorts } from '../../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const tex = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;

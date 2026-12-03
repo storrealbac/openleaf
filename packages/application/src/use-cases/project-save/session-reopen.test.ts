@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { App, ProjectSession } from '../index';
-import type { Account } from '../shared/ports/auth';
-import type { StoredProject } from '../shared/ports/project-store';
-import type { RemoteProjectMeta } from '../shared/ports/remote-store';
+import type { App, ProjectSession } from '../../index';
+import type { Account } from '../../shared/ports/auth';
+import type { StoredProject } from '../../shared/ports/project-store';
+import type { RemoteProjectMeta } from '../../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,
@@ -15,9 +15,9 @@ import {
   MemoryRelayHub,
   MemoryRemoteStore,
   inMemoryPorts,
-} from '../testing/index';
-import { createApp } from './create-app';
-import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
+} from '../../testing/index';
+import { createApp } from '../create-app';
+import { AUTOSAVE_DEBOUNCE_MS } from '../../features/project-save/api';
 
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 const MAIN = '\\documentclass{article}\n\\begin{document}\n\\section{One}\n\\end{document}\n';

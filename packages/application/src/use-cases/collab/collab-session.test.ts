@@ -1,9 +1,9 @@
 import { beforeEdit, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NotOwnMessageError, ReadOnlyProjectError, ReferenceAuthError, type App, type CollabState, type Ports, type ProjectSession } from '../index';
-import type { ChatDocument } from '../features/chat/chat-document-port';
-import type { Account } from '../shared/ports/auth';
-import { RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../shared/ports/remote-store';
+import { NotOwnMessageError, ReadOnlyProjectError, ReferenceAuthError, type App, type CollabState, type Ports, type ProjectSession } from '../../index';
+import type { ChatDocument } from '../../features/chat/chat-document-port';
+import type { Account } from '../../shared/ports/auth';
+import { RemoteNetworkError, RemoteNotFoundError, RemoteQuotaError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,
@@ -23,7 +23,7 @@ import {
   type MemoryCollabTransport,
   type MemoryProjectDocument,
   type MemoryRelayHubOptions,
-} from '../testing/index';
+} from '../../testing/index';
 import {
   ANNOUNCE_MS,
   ANSWER_WAIT_MS,
@@ -39,13 +39,13 @@ import {
   roomKeys,
   sealMessage,
   type Message,
-} from '../features/collab/collab';
-import { createApp } from './create-app';
-import { decodeProjectFile, encodeProjectFile } from '../shared/project-storage/project-file';
-import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
-import { INDEX_DEBOUNCE_MS, type SessionIndex } from '../features/project-index/project-index';
-import { REMOTE_CHECK_MS, TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from '../features/drive-sync/sync';
-import { inMemoryPorts } from '../testing/in-memory-ports';
+} from '../../features/collab/collab';
+import { createApp } from '../create-app';
+import { decodeProjectFile, encodeProjectFile } from '../../shared/project-storage/project-file';
+import { AUTOSAVE_DEBOUNCE_MS } from '../../features/project-save/api';
+import { INDEX_DEBOUNCE_MS, type SessionIndex } from '../../features/project-index/project-index';
+import { REMOTE_CHECK_MS, TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from '../../features/drive-sync/sync';
+import { inMemoryPorts } from '../../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -280,7 +280,7 @@ function forgedUpdate(from: Browser, target: Browser, text: string): Message {
   return { type: 'update', seq: 99, replyTo: null, updates: [update] };
 }
 
-const sid = (b: Browser): string => (b.session as unknown as { collab: { sessionId: string } }).collab.sessionId;
+const sid = (b: Browser): string => (b.session as unknown as { sharing: { live: { sessionId: string } } }).sharing.live.sessionId;
 
 async function opened(keys: ReturnType<typeof roomKeys>, frames: readonly { seq: number; bytes: Uint8Array; from: string }[]) {
   const crypto = new FakeCrypto();
@@ -744,11 +744,11 @@ describe('joining while relays open at different moments (J1, J2, J3)', () => {
 async function tabGoes(w: World, b: Browser): Promise<void> {
   await b.session.flush();
   w.hub.disconnect(b.transport);
-  const gone = b.session as unknown as { sync: { close(): void }; collab: { closed: boolean }; closed: boolean; saveTimer: ReturnType<typeof setTimeout> | null; versionTimer: ReturnType<typeof setTimeout> | null };
+  const gone = b.session as unknown as { sync: { close(): void }; sharing: { live: { closed: boolean } }; closed: boolean; saves: { saveTimer: ReturnType<typeof setTimeout> | null }; versions: { timer: ReturnType<typeof setTimeout> | null } };
   gone.sync.close();
-  gone.collab.closed = true;
+  gone.sharing.live.closed = true;
   gone.closed = true;
-  for (const timer of [gone.saveTimer, gone.versionTimer]) if (timer !== null) clearTimeout(timer);
+  for (const timer of [gone.saves.saveTimer, gone.versions.timer]) if (timer !== null) clearTimeout(timer);
 }
 
 describe('opening a shared project with something to upload that cannot be written (J9, J10)', () => {
@@ -1742,7 +1742,7 @@ describe('project index (M4e)', () => {
 });
 
 const chatOf = (b: Browser): ChatDocument => (b.session as unknown as { chatPart: { doc: ChatDocument } }).chatPart.doc;
-const statsOf = (b: Browser) => (b.session as unknown as { collab: { stats: { unknownSigner: number; chatRefused: number; chatApplied: number } } }).collab.stats;
+const statsOf = (b: Browser) => (b.session as unknown as { sharing: { live: { stats: { unknownSigner: number; chatRefused: number; chatApplied: number } } } }).sharing.live.stats;
 const chatTexts = (b: Browser) => b.session.chat.messages().map((m) => m.text);
 
 function chatCopy(b: Browser): { copy: ChatDocument; updates: Uint8Array[] } {

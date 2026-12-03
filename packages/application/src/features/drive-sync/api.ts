@@ -32,3 +32,11 @@ export interface DriveSyncPorts extends ProjectStoragePorts, ChatPorts {
   remote: RemoteProjectStorePort;
   auth: AuthPort;
 }
+
+export { RemoteSync, listRemoteProjects, remoteProjectOpener, runFinalSync } from './sync';
+
+export interface SyncedChat {
+  bytes(): Uint8Array | null;
+  fingerprint(): string | null;
+  mergeSaved(bytes: Uint8Array | null): void;
+}

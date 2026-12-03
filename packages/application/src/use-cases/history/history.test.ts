@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Ports, ProjectSession } from '../index';
-import { ReadOnlyProjectError } from '../index';
-import type { Account } from '../shared/ports/auth';
+import type { Ports, ProjectSession } from '../../index';
+import { ReadOnlyProjectError } from '../../index';
+import type { Account } from '../../shared/ports/auth';
 import {
   FakeArchive,
   FakeAuth,
@@ -14,12 +14,14 @@ import {
   MemoryRemoteStore,
   type MemoryProjectDocument,
   FakeReferenceSource,
-} from '../testing/index';
-import { createApp } from './create-app';
-import { BEFORE_RESTORE_LABEL } from '../features/history/history';
-import { AUTO_VERSION_MS, AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
-import { UPLOAD_DEBOUNCE_MS } from '../features/drive-sync/sync';
-import { inMemoryPorts } from '../testing/in-memory-ports';
+} from '../../testing/index';
+import { createApp } from '../create-app';
+import { BEFORE_RESTORE_LABEL } from '../../features/history/history';
+import { AUTO_VERSION_MS } from '../../features/history/api';
+import { AUTOSAVE_DEBOUNCE_MS } from '../../features/project-save/api';
+import { COMPILE_DEBOUNCE_MS } from '../../features/compile/api';
+import { UPLOAD_DEBOUNCE_MS } from '../../features/drive-sync/sync';
+import { inMemoryPorts } from '../../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const tex = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;

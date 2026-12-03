@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Ports, ProjectRole, SpellingState } from '../index';
-import { ReadOnlyProjectError } from '../index';
-import { PersonalWordError } from '../features/spelling/personal-words-port';
-import type { SpellCheckPort, SpellChecker, SpellLanguage } from '../features/spelling/spell-check-port';
+import type { Ports, ProjectRole, SpellingState } from '../../index';
+import { ReadOnlyProjectError } from '../../index';
+import { PersonalWordError } from '../../features/spelling/personal-words-port';
+import type { SpellCheckPort, SpellChecker, SpellLanguage } from '../../features/spelling/spell-check-port';
 import {
   FakeArchive,
   FakeAuth,
@@ -17,11 +17,12 @@ import {
   MemoryRelayHub,
   MemoryRemoteStore,
   type MemoryProjectDocument,
-} from '../testing/index';
-import { createApp } from './create-app';
-import { AUTOSAVE_DEBOUNCE_MS, COMPILE_DEBOUNCE_MS } from './project-session';
-import { SPELL_CACHE_SIZE, SessionSpelling } from '../features/spelling/spelling';
-import { inMemoryPorts } from '../testing/in-memory-ports';
+} from '../../testing/index';
+import { createApp } from '../create-app';
+import { AUTOSAVE_DEBOUNCE_MS } from '../../features/project-save/api';
+import { COMPILE_DEBOUNCE_MS } from '../../features/compile/api';
+import { SPELL_CACHE_SIZE, SessionSpelling } from '../../features/spelling/spelling';
+import { inMemoryPorts } from '../../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 

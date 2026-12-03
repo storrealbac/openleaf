@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { App, Ports, ProjectSession } from '../index';
-import type { Account } from '../shared/ports/auth';
+import type { App, Ports, ProjectSession } from '../../index';
+import type { Account } from '../../shared/ports/auth';
 import {
   FakeArchive,
   FakeAuth,
@@ -15,11 +15,11 @@ import {
   type MemoryCollabTransport,
   type MemoryProjectDocument,
   type MemoryRelayHubOptions,
-} from '../testing/index';
-import { ANNOUNCE_MS, ANSWER_WAIT_MS, BLOB_RETRY_MS, CHUNK_BODY_BYTES, SEND_WINDOW_MS, openFrame, parseInner, roomKeys, sealMessage, type RoomKeys } from '../features/collab/collab';
-import { createApp } from './create-app';
-import { AUTO_VERSION_MS } from './project-session';
-import { inMemoryPorts } from '../testing/in-memory-ports';
+} from '../../testing/index';
+import { ANNOUNCE_MS, ANSWER_WAIT_MS, BLOB_RETRY_MS, CHUNK_BODY_BYTES, SEND_WINDOW_MS, openFrame, parseInner, roomKeys, sealMessage, type RoomKeys } from '../../features/collab/collab';
+import { createApp } from '../create-app';
+import { AUTO_VERSION_MS } from '../../features/history/api';
+import { inMemoryPorts } from '../../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const doc = (body: string) => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
@@ -130,7 +130,7 @@ async function keysOf(b: Browser): Promise<RoomKeys> {
   return roomKeys(access);
 }
 
-const sid = (b: Browser): string => (b.session as unknown as { collab: { sessionId: string } }).collab.sessionId;
+const sid = (b: Browser): string => (b.session as unknown as { sharing: { live: { sessionId: string } } }).sharing.live.sessionId;
 
 async function ask(w: World, b: Browser, from: string, everyone: boolean, hash: string): Promise<void> {
   const keys = await keysOf(b);

@@ -5,7 +5,7 @@ const SPANISH_WORDS = new Set([
 ]);
 
 const ACCENTED = /[áéíóúñÁÉÍÓÚÑ]/;
-const TRAILER = /^[A-Za-z][A-Za-z-]*: .*$/;
+const TRAILER = /^[A-Za-z]+(-[A-Za-z]+)+: .*$/;
 
 function prose(text) {
   return text

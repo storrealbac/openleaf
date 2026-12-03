@@ -6,6 +6,7 @@ describe('the English check of commits and pull requests', () => {
     expect(spanishMarkers('refactor(application): cada flujo de la sesión vive en su slice y solo los compone')).not.toEqual([]);
     expect(spanishMarkers('Refactor estructural, sin cambios de comportamiento. Ahora cada parte está en su slice.')).not.toEqual([]);
     expect(spanishMarkers('¿Funciona?')).toEqual(['¿']);
+    expect(spanishMarkers('fix: cada flujo de la sesión vive en su slice y solo los compone')).not.toEqual([]);
   });
 
   it('passes English text that names Spanish words, people and catalogs', () => {

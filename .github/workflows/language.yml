@@ -11,6 +11,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  DO_NOT_TRACK: '1'
+
 jobs:
   english:
     runs-on: ubuntu-24.04

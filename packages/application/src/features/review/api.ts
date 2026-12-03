@@ -19,3 +19,5 @@ export interface ProjectReview {
   acceptAll(path?: string): number;
   rejectAll(path?: string): number;
 }
+
+export { SessionReview } from './review';

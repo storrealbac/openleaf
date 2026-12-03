@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { scanLatex, type BibEntry } from '@core/domain';
-import type { Ports, ProjectSession } from '../index';
+import type { Ports, ProjectSession } from '../../index';
 import {
   FakeArchive,
   FakeAuth,
@@ -14,10 +14,10 @@ import {
   MemoryRelayHub,
   MemoryRemoteStore,
   type MemoryProjectDocument,
-} from '../testing/index';
-import { createApp } from './create-app';
-import { INDEX_DEBOUNCE_MS, INDEX_SLICE_CHARS, SessionIndex } from '../features/project-index/project-index';
-import { inMemoryPorts } from '../testing/in-memory-ports';
+} from '../../testing/index';
+import { createApp } from '../create-app';
+import { INDEX_DEBOUNCE_MS, INDEX_SLICE_CHARS, SessionIndex } from '../../features/project-index/project-index';
+import { inMemoryPorts } from '../../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 

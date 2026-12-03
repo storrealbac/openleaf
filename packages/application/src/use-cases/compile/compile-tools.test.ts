@@ -1,8 +1,8 @@
 import { countWords } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CompileState, Ports, ProjectSession } from '../index';
-import type { ProjectStorePort, StoredProject } from '../shared/ports/project-store';
-import type { ToolResult, ToolRun } from '../features/compile/compiler-port';
+import type { CompileState, Ports, ProjectSession } from '../../index';
+import type { ProjectStorePort, StoredProject } from '../../shared/ports/project-store';
+import type { ToolResult, ToolRun } from '../../features/compile/compiler-port';
 import {
   FakeArchive,
   FakeAuth,
@@ -16,10 +16,10 @@ import {
   gzipStored,
   type MemoryProjectDocument,
   FakeReferenceSource,
-} from '../testing/index';
-import { createApp } from './create-app';
-import { LOCATE_SLICE_LINES, projectPaths } from '../features/locate/locate';
-import { inMemoryPorts } from '../testing/in-memory-ports';
+} from '../../testing/index';
+import { createApp } from '../create-app';
+import { LOCATE_SLICE_LINES, projectPaths } from '../../features/locate/locate';
+import { inMemoryPorts } from '../../testing/in-memory-ports';
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const SP_PER_BP = 65781.76;

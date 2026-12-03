@@ -18,3 +18,5 @@ export interface ProjectChat {
 export interface ChatPorts {
   chats: ChatDocumentFactory;
 }
+
+export { SessionChat } from './chat';

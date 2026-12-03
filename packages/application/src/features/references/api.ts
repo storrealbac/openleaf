@@ -12,3 +12,5 @@ export interface ProjectReferences {
   unlink(path: string): void;
   entries(): readonly (BibEntry & { path: string })[];
 }
+
+export { SessionReferences } from './references';

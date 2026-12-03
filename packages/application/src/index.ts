@@ -47,7 +47,7 @@ export type { ProjectFileContent } from './shared/project-storage/types';
 export type { BibEntry, BibKeyReport, ChatMessage, ChatSegment, FileScan, LabelEntry, ListFilter, ListSort, ListedProject, Organization, PdfBox, Tag, WordCount } from '@core/domain';
 export { MissingPortError, createApp } from './use-cases/create-app';
 export { projectPaths } from './features/locate/locate';
-export { readUnencodable, unencodableMessage } from './use-cases/project-session';
+export { readUnencodable, unencodableMessage } from './features/compile/api';
 export { NewerFormatError, NotAProjectFileError, decodeProjectFile, encodeProjectFile } from './shared/project-storage/project-file';
 export { NotOwnMessageError, ProjectDeletedError, ReadOnlyProjectError, SIGNED_OUT_AUTHOR } from './shared/errors';
 export { holdAccount, type AccountHold } from './shared/account-hold';

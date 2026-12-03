@@ -1,8 +1,8 @@
 import { toBase64url, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { App, CompileState, Ports, ProjectSession, SyncState } from '../index';
-import type { ProjectDocument } from '../shared/ports/project-document';
-import { RemoteNetworkError, RemoteNotFoundError } from '../shared/ports/remote-store';
+import type { App, CompileState, Ports, ProjectSession, SyncState } from '../../index';
+import type { ProjectDocument } from '../../shared/ports/project-document';
+import { RemoteNetworkError, RemoteNotFoundError } from '../../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,
@@ -16,12 +16,12 @@ import {
   type MemoryProjectDocument,
   type RemoteFailure,
   FakeReferenceSource,
-} from '../testing/index';
-import { createApp } from './create-app';
-import { decodeProjectFile, encodeProjectFile } from '../shared/project-storage/project-file';
-import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
-import { LAST_RUN_WAIT_MS, MAX_MERGE_ROUNDS, NETWORK_RETRY_MS, REMOTE_CHECK_MS, RemoteSync, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from '../features/drive-sync/sync';
-import { inMemoryPorts } from '../testing/in-memory-ports';
+} from '../../testing/index';
+import { createApp } from '../create-app';
+import { decodeProjectFile, encodeProjectFile } from '../../shared/project-storage/project-file';
+import { AUTOSAVE_DEBOUNCE_MS } from '../../features/project-save/api';
+import { LAST_RUN_WAIT_MS, MAX_MERGE_ROUNDS, NETWORK_RETRY_MS, REMOTE_CHECK_MS, RemoteSync, UPLOAD_DEBOUNCE_MS, contentFingerprint, syncFingerprint } from '../../features/drive-sync/sync';
+import { inMemoryPorts } from '../../testing/in-memory-ports';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const doc = (title: string) => `\\documentclass{article}\n\\begin{document}\n\\section{${title}}\n\\end{document}\n`;

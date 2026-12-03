@@ -1,8 +1,8 @@
 import { withProjectsTrashed, type ProjectAccess } from '@core/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { App, CollabState, Ports, ProjectSession } from '../index';
-import type { Account } from '../shared/ports/auth';
-import { RemoteNetworkError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../shared/ports/remote-store';
+import type { App, CollabState, Ports, ProjectSession } from '../../index';
+import type { Account } from '../../shared/ports/auth';
+import { RemoteNetworkError, RemoteNotFoundError, type RemoteProjectMeta, type RemoteProjectStorePort } from '../../shared/ports/remote-store';
 import {
   FakeArchive,
   FakeAuth,
@@ -18,12 +18,12 @@ import {
   FakeReferenceSource,
   type MemoryCollabTransport,
   type MemoryProjectDocument,
-} from '../testing/index';
-import { ANNOUNCE_MS, ANSWER_WAIT_MS, HOLD_AFTER_READ_MS, HOLD_BYTES, HOLD_MS, MOVED_CLOSE_MS, MOVED_RETRY_MS, SEND_WINDOW_MS, openFrame, parseInner, roomKeys, sealMessage, type Message } from '../features/collab/collab';
-import { createApp } from './create-app';
-import { CLOSE_ANSWER_MS } from './project-session';
-import { decodeProjectFile } from '../shared/project-storage/project-file';
-import { NETWORK_RETRY_MS, REMOTE_CHECK_MS, TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../features/drive-sync/sync';
+} from '../../testing/index';
+import { ANNOUNCE_MS, ANSWER_WAIT_MS, HOLD_AFTER_READ_MS, HOLD_BYTES, HOLD_MS, MOVED_CLOSE_MS, MOVED_RETRY_MS, SEND_WINDOW_MS, openFrame, parseInner, roomKeys, sealMessage, type Message } from '../../features/collab/collab';
+import { createApp } from '../create-app';
+import { CLOSE_ANSWER_MS } from '../../features/collab/api';
+import { decodeProjectFile } from '../../shared/project-storage/project-file';
+import { NETWORK_RETRY_MS, REMOTE_CHECK_MS, TAKEOVER_MS, UPLOAD_DEBOUNCE_MS, contentFingerprint } from '../../features/drive-sync/sync';
 
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const deferred = () => {

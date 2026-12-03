@@ -9,3 +9,5 @@ export interface ProjectIndex {
   onChange(listener: () => void): () => void;
   ready(): boolean;
 }
+
+export { SessionIndex } from './project-index';

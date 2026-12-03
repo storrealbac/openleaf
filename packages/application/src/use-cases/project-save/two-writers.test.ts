@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withProjectsTrashed } from '@core/domain';
-import type { App, Ports } from '../index';
-import { ProjectDeletedError, UnknownProjectError } from '../index';
-import type { Account } from '../shared/ports/auth';
-import type { ProjectMeta, StoredProject } from '../shared/ports/project-store';
+import type { App, Ports } from '../../index';
+import { ProjectDeletedError, UnknownProjectError } from '../../index';
+import type { Account } from '../../shared/ports/auth';
+import type { ProjectMeta, StoredProject } from '../../shared/ports/project-store';
 import {
   FakeArchive,
   FakeAuth,
@@ -16,10 +16,10 @@ import {
   MemoryProjectStore,
   MemoryRelayHub,
   MemoryRemoteStore,
-} from '../testing/index';
-import { createApp } from './create-app';
-import { AUTOSAVE_DEBOUNCE_MS } from './project-session';
-import { inMemoryPorts } from '../testing/in-memory-ports';
+} from '../../testing/index';
+import { createApp } from '../create-app';
+import { AUTOSAVE_DEBOUNCE_MS } from '../../features/project-save/api';
+import { inMemoryPorts } from '../../testing/in-memory-ports';
 
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };
 

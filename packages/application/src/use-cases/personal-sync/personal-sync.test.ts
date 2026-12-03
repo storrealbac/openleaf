@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_PERSONAL_DATA, TAG_COLORS, visibleProjects, withProjectsArchived, withProjectsTagged, withProjectsTrashed, withTag, withTagChanged, withoutTag, type ListFilter, type PersonalData } from '@core/domain';
-import type { App, Ports } from '../index';
-import { AuthOtherAccountError, type Account } from '../shared/ports/auth';
-import { RemoteNetworkError } from '../shared/ports/remote-store';
-import { PersonalAccessError } from '../features/personal-sync/personal-remote-port';
+import type { App, Ports } from '../../index';
+import { AuthOtherAccountError, type Account } from '../../shared/ports/auth';
+import { RemoteNetworkError } from '../../shared/ports/remote-store';
+import { PersonalAccessError } from '../../features/personal-sync/personal-remote-port';
 import {
   FakeArchive,
   FakeAuth,
@@ -20,10 +20,10 @@ import {
   MemoryProjectStore,
   MemoryRelayHub,
   MemoryRemoteStore,
-} from '../testing/index';
-import { createApp } from './create-app';
-import { PERSONAL_SYNC_DEBOUNCE_MS, PERSONAL_SYNC_PULL_MS, PERSONAL_SYNC_RETRY_MS } from '../features/personal-sync/personal-sync';
-import { inMemoryPorts } from '../testing/in-memory-ports';
+} from '../../testing/index';
+import { createApp } from '../create-app';
+import { PERSONAL_SYNC_DEBOUNCE_MS, PERSONAL_SYNC_PULL_MS, PERSONAL_SYNC_RETRY_MS } from '../../features/personal-sync/personal-sync';
+import { inMemoryPorts } from '../../testing/in-memory-ports';
 
 const RED = TAG_COLORS[1] ?? '';
 const ADA: Account = { email: 'ada@example.test', name: 'Ada Lovelace' };

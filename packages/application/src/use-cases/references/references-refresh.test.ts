@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Ports, ProjectSession } from '../index';
-import type { ReferenceExport, ReferenceSourceRef } from '../features/references/reference-source-port';
+import type { Ports, ProjectSession } from '../../index';
+import type { ReferenceExport, ReferenceSourceRef } from '../../features/references/reference-source-port';
 import {
   FAKE_REFERENCE_COLLECTIONS,
   FAKE_REFERENCE_KEYS,
@@ -16,11 +16,11 @@ import {
   MemoryProjectStore,
   MemoryRelayHub,
   MemoryRemoteStore,
-} from '../testing/index';
-import { LinkTargetChangedError } from '../features/references/references';
-import { ReadOnlyProjectError } from '../shared/errors';
-import { createApp } from './create-app';
-import { inMemoryPorts } from '../testing/in-memory-ports';
+} from '../../testing/index';
+import { LinkTargetChangedError } from '../../features/references/references';
+import { ReadOnlyProjectError } from '../../shared/errors';
+import { createApp } from '../create-app';
+import { inMemoryPorts } from '../../testing/in-memory-ports';
 
 type ExportOptions = Parameters<FakeReferenceSource['export']>[1];
 interface Held {

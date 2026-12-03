@@ -5,6 +5,8 @@
   from the root, and the tests of the flow you touched.
 - The house rules are in [`AGENTS.md`](AGENTS.md), for people and coding agents alike. The one that
   surprises: source files carry no comments, and the reason for a change goes in the commit body.
+- Commits, pull requests and everything written in the repository are in English; the `language` workflow
+  checks the pull request and its commits.
 - German and French need a review by native speakers who write LaTeX
   ([`libs/i18n/README.md`](libs/i18n/README.md)).
 

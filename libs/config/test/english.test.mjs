@@ -13,5 +13,6 @@ describe('the English check of commits and pull requests', () => {
     expect(spanishMarkers('Adds the `para`, `con` and `que` keys.\n\n```\nuna cada ahora\n```\nSee https://example.com/que/para/con')).toEqual([]);
     expect(spanishMarkers('feat(sync): a save that fails offline is tried again\n\nCo-authored-by: José Núñez <jose@example.com>')).toEqual([]);
     expect(spanishMarkers('fix(editor): \\sin and \\cos render in visual mode')).toEqual([]);
+    expect(spanishMarkers('Notes:\r\n  ```\r\n  strip ``` blocks\r\n  flag ¿ or ¡\r\n  ```\r\nDone.')).toEqual([]);
   });
 });

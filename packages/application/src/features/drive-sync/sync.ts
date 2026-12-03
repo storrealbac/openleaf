@@ -1,5 +1,5 @@
 import { fingerprint, mergeAccess, type ProjectAccess } from '@core/domain';
-import type { DriveSyncPorts as Ports, FinalSync, RemoteLink, RemoteListing, SyncState } from './api';
+import type { DriveSyncPorts as Ports, FinalSync, RemoteLink, RemoteListing, SyncedChat, SyncState } from './api';
 import type { AuthState } from '../../shared/ports/auth';
 import type { ProjectDocument } from '../../shared/ports/project-document';
 import type { StoredProject } from '../../shared/ports/project-store';
@@ -67,7 +67,7 @@ export interface SyncHost {
   roleKnown?(canEdit: boolean): void;
   uploaded?(revision: string, fingerprint: string, access: ProjectAccess | null): void;
   merged?(): void;
-  readonly chat?: ChatPart;
+  readonly chat?: SyncedChat;
 }
 
 export interface RemoteSyncOptions {
@@ -892,7 +892,7 @@ async function storeMerged(
   blobs: ReadonlyMap<string, Uint8Array>,
   link: RemoteLink,
   access: ProjectAccess | null,
-  chat: ChatPart,
+  chat: SyncedChat,
   from: RemoteLink,
 ): Promise<boolean> {
   try {

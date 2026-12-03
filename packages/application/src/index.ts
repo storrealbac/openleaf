@@ -18,6 +18,8 @@ import type { ProjectList } from './features/project-list/api';
 import type { PersonalSync } from './features/personal-sync/api';
 import type { RemoteListing, SyncState } from './features/drive-sync/api';
 import type { CollabState } from './features/collab/api';
+import type { SaveState } from './features/project-save/api';
+export type { SaveState } from './features/project-save/api';
 import type { ReferenceSourcePort } from './features/references/reference-source-port';
 import type { ProjectMeta, ProjectStorePort } from './shared/ports/project-store';
 import type { RemoteProjectStorePort } from './shared/ports/remote-store';
@@ -84,11 +86,6 @@ export interface App {
   requestRemoteAccess(remoteId: string, signal?: AbortSignal): Promise<'granted' | 'cancelled'>;
   readonly personalSync: PersonalSync;
 }
-export type SaveState =
-  | { status: 'saved' }
-  | { status: 'unsaved' }
-  | { status: 'saving' }
-  | { status: 'error'; reason: 'storage-full' | 'other'; message: string };
 export interface ProjectSession {
   readonly id: string;
   readonly document: ProjectDocument;

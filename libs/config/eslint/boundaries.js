@@ -182,6 +182,11 @@ function sliceViolation(rel, source, fileDir, rootDir, typeOnly) {
     if (inner === 'api' || /^[^/]+-port$/.test(inner)) return null;
     return `features/${fromSlice.slice} may import features/${toSlice.slice} only through its api.ts or its *-port.ts files, not '${source}'. The rest of a slice is its own; export what you need from features/${toSlice.slice}/api.ts.`;
   }
+  if (from.startsWith('use-cases/') && !test && toSlice && !inTestingFolder(toSlice.inner)) {
+    const { inner } = toSlice;
+    if (inner === 'api' || /^[^/]+-port$/.test(inner)) return null;
+    return `use-cases/ may import features/${toSlice.slice} only through its api.ts or its *-port.ts files, not '${source}'. A use case composes slices; export what it needs from features/${toSlice.slice}/api.ts.`;
+  }
   if (fromSlice && to.startsWith('ports/')) {
     return `features/${fromSlice.slice} may not import '${source}': src/ports/ holds only the public barrel. Put the port in its slice as a *-port.ts file, or in shared/ports/ when two slices use it.`;
   }

@@ -45,8 +45,15 @@ describe('slice boundaries in the application package', { timeout: 30_000 }, () 
     expect(errors[0]?.message).toContain('src/ports/ holds only the public barrel');
   });
 
-  it('passes when use-cases/ imports the barrels and any file of a slice', async () => {
+  it('passes when use-cases/ imports the barrels and a slice through api.ts or a port file', async () => {
     expect(await errorsAt('use-case-imports-slices.ts', 'use-cases/project-session.ts')).toEqual([]);
+  });
+
+  it("fails when shipped code of use-cases/ imports the inside of a slice, and passes in its tests", async () => {
+    const errors = await errorsAt('use-case-imports-slice-internal.ts', 'use-cases/project-session.ts');
+    expect(errors.map((e) => e.line)).toEqual([1, 2]);
+    expect(errors[0]?.message).toContain('api.ts');
+    expect(await errorsAt('use-case-imports-slice-internal.ts', 'use-cases/collab/collab-session.test.ts')).toEqual([]);
   });
 
   it('fails when shared/ imports a slice, and passes on the known type imports of project-document.ts', async () => {
